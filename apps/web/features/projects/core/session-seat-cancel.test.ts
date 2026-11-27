@@ -64,6 +64,11 @@ Deno.test("seatCancelCopy — each outcome is stated before the press, in the se
 		"Full refund: the provider moved it",
 	);
 	assertEquals(seatCancelCopy(workspace("normal", "partial"))?.outcome, "Part refund");
+	// A started cohort's dissenter (Decision #344 (f), Option A): the sessions still to come come back.
+	const exit = seatCancelCopy(workspace("group", "dissent_exit"))!;
+	assertEquals(exit.outcome, "Part refund: the provider moved a session");
+	assert(exit.detail.includes("sessions still to come are refunded"), exit.detail);
+	assertStrictEquals(exit.refunds, false);
 	// A group seat and a 1-1 booking name themselves.
 	assertEquals(seatCancelCopy(workspace("group", "refund"))?.action, "Cancel my seat");
 	assertEquals(seatCancelCopy(workspace("normal", "refund"))?.action, "Cancel my booking");
@@ -101,6 +106,10 @@ Deno.test("previewSeatCancel — the switcher replaces the stated outcome only, 
 	assertEquals(
 		previewSeatCancel(ws, "provider_moved", NOW).membership?.cancel?.terms,
 		"provider_moved",
+	);
+	assertEquals(
+		previewSeatCancel(ws, "dissent_exit", NOW).membership?.cancel?.terms,
+		"dissent_exit",
 	);
 	assertEquals(
 		previewSeatCancel(ws, "grace", NOW).membership?.cancel,

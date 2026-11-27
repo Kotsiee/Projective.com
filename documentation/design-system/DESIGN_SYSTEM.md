@@ -3708,7 +3708,8 @@ forfeit. The order history's tier-5 **Cancel** on a digital product whose sale i
 with the same props. Under a hairline label ("Your seat" on a group session, "Your booking" on a 1-1)
 it states the outcome BEFORE the press as body text a step heavier than its reason (`--fw-medium`;
 "Full refund", "Full refund: inside your hour's grace", "Full refund: the provider moved it", "Part
-refund", "The provider keeps the payment"), then the reason as `--text-secondary` meta, then a tier-5
+refund: the provider moved a session" (a started cohort's dissent exit, #344 (f)), "Part refund",
+"The provider keeps the payment"), then the reason as `--text-secondary` meta, then a tier-5
 **Cancel my seat** / **Cancel my booking** text button that opens `CommitReview` (If you cancel now ·
 Why; its tier-1 commit beside **Keep it**). The outcome is the server's (`membership.cancel`), worded
 by `seatCancelCopy` (`core/seat-cancel-view.ts`); the island never derives it. After a cancel the page

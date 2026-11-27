@@ -439,11 +439,22 @@ export type CohortView = z.infer<typeof CohortViewSchema>;
  *   grace           a full refund: booked inside the notice, and still within the grace of its hold;
  *   provider_moved  a full refund: the provider moved it inside the money window and this attendee
  *                   did not back the move;
+ *   dissent_exit    a part refund: the cohort has started and the provider moved a session this
+ *                   attendee did not agree to, so the sessions still to come are refunded and the
+ *                   provider keeps those already held (Decision #344 (f), Option A);
  *   forfeit         the provider keeps the payment;
  *   partial         a 1-1 block across the notice line: some sittings refund, the rest go to the provider;
  *   nothing         every sitting has started, so there is nothing left to cancel.
  */
-export const SeatCancelTerms = z.enum(["refund", "grace", "provider_moved", "forfeit", "partial", "nothing"]);
+export const SeatCancelTerms = z.enum([
+	"refund",
+	"grace",
+	"provider_moved",
+	"dissent_exit",
+	"forfeit",
+	"partial",
+	"nothing",
+]);
 export type SeatCancelTerms = z.infer<typeof SeatCancelTerms>;
 
 /** {@link SeatCancelTerms}, and when a grace runs out. */

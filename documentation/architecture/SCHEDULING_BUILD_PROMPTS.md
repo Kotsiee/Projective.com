@@ -6,8 +6,8 @@
 > rulings D0–D9 in §12, formerly SDG, so SDG §n.m is audit §12.n.m) under the owner's rulings C1–C7
 > on **Decision #343**.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 2 partly done, 11 done (§0 ledger).
-> Runnable now: SCH-WP6. SCH-WP7 keeps only step 6, which waits on its 🧑 (#344 (f)).
+> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 1 partly done, 12 done (§0 ledger).
+> Runnable now: SCH-WP6, never beside FINANCE DB13 or DB19 (`finance.place_wallet_order`, `00001210`).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -42,6 +42,7 @@ edits, never a new "fix" file.
 | SCH-WP4b | One `scheduling.rooms` row per room on the host's account; direct calendar sync; `/meet/[roomSlug]`                  | `ac19de8f`, `4c15a1b4` (#392)                 | `f2e25929` |
 | SCH-WP5  | `scheduling.presence_events`, `fn_room_presence` and one `scheduling.record_presence` door                           | `ac19de8f`, `4c15a1b4` (#392)                 | `f2e25929` |
 | SCH-WP8  | A sitting with no presence evidence is held for review; the attendance audit's thresholds (#383 R6)                  | `ac19de8f`, `4c15a1b4` (#392)                 | `f2e25929` |
+| SCH-WP7  | The money window, the 60-minute grace and the provider-move backstop (`fn_cancel_terms`, #575); the group vote and the dissent exit (#344 (f), Option A; #576); the sitting routes, the seat's Cancel | `267b449e`, __STEP6__ | `60deef50` |
 | SCH-WP9  | One majority denominator, a bounded ballot, courtesy no-shows in Standing (#419)                                     | `44382c08`                                    | `f2e25929` |
 | SCH-WP10 | Authoring hidden, `?view=&date=&zoom=&kind=`, windowed reads, Add to a calendar, Month (#413); step 6 by #411        | `44382c08` (built as the unmerged `8851d4dc`) | `f2e25929` |
 | SCH-WP11 | S-16's `call_settings` column grant and S-32's `restrictBooking`; the signed-in half in SCH-WP3                      | `942c8dde`, `ac19de8f`                        | — (Wave 0) |
@@ -54,12 +55,11 @@ packages with no prompt text in this file.
 
 | Phase               | Prompts           | Why this order                                                                                                                                                                                                                 |
 | :------------------ | :---------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **4 — Money rules** | SCH-WP7 → SCH-WP6 | C2's windows route money through the cancel and sweep paths SCH-WP8 corrected, and lift SCH-WP1's group-sitting freeze (7). Then C1's paid consultations, which inherit both through the session rail (6; audit §12.4 step 5). |
+| **4 — Money rules** | SCH-WP6           | C1's paid consultations, which inherit SCH-WP7's windows (done, #575) through the session rail (audit §12.4 step 5).                                                                                                           |
 | **Last**            | SCH-Z1            | The docs sweep and the audit's status column.                                                                                                                                                                                  |
 
-**Every SQL step is serial** (SCH-WP7 → SCH-WP6). They share `00001155` (sessions, a §B.0 hot file),
-`00001510` (scheduling) and the one local database. They also both add a Dev Context Switcher axis
-in `features/devtools` + `dev-seam.ts`, so never run them at the same time.
+**SCH-WP6 runs alone** on `00001155` (sessions, a §B.0 hot file), `00001510` (scheduling) and the one
+local database. SCH-WP7 ran before it, and its group-only step 6 landed with it (#576).
 
 ### 0.1 Cross-track conflicts
 
@@ -67,10 +67,10 @@ The §B.0 hot files have one writer at a time:
 
 | Hot file                                                                                              | This track writes it in                            | Other writers: never at the same time                                                      |
 | :---------------------------------------------------------------------------------------------------- | :------------------------------------------------- | :----------------------------------------------------------------------------------------- |
-| `00001155` (sessions)                                                                                 | SCH-WP7, SCH-WP6                                   | none planned; MARKETPLACE SC3 wrote `open_cohort` here (Decision #498), so check `git log` |
-| `00002510` (grants)                                                                                   | SCH-WP7, SCH-WP6                                   | many: edit it last in your session, after re-reading it                                    |
+| `00001155` (sessions)                                                                                 | SCH-WP6                                            | none planned; MARKETPLACE SC3 wrote `open_cohort` here (Decision #498), so check `git log` |
+| `00002510` (grants)                                                                                   | SCH-WP6                                            | many: edit it last in your session, after re-reading it                                    |
 | `stripe-webhook.ts` + `00001230`                                                                      | none: SCH-WP6 rides the existing card → order path | S·S4.       If SCH-WP6 finds `00001230` enumerating line kinds, that edit waits for them  |
-| `features/devtools` + `dev-seam.ts`                                                                   | SCH-WP7, SCH-WP6                                   | F·UI3, S·S4, S·S6, I·F6                                                                    |
+| `features/devtools` + `dev-seam.ts`                                                                   | SCH-WP6                                            | F·UI3, S·S4, S·S6, I·F6                                                                    |
 | `00005060` · `00001300` · `00001020` · `00001060` · `00001240` · `live-wallet.ts` / `wallet-scope.ts` | none                                               | —                                                                                          |
 
 Shared files that are not on the §B.0 list:
@@ -81,28 +81,21 @@ Shared files that are not on the §B.0 list:
 - `00001210` (`place_wallet_order`): SCH-WP6. Also F·DB3 and F's M8 prompt (the refunded and
   cancelled order writers).
 - `CheckoutBackendService.ts` / `live-basket.ts`: SCH-WP6. Also F·SV5.
-- `00005001` platform params: SCH-WP7. Every track.
-- Docs: the `SYSTEM_ARCHITECTURE.md` env contract (every track); `ROUTING.md` (SCH-WP7's sitting
-  routes; P·WP8 also edits URL rules); `DESIGN_SYSTEM.md` (pull before every edit).
+- Docs: the `SYSTEM_ARCHITECTURE.md` env contract (every track); `ROUTING.md` (SCH-WP6's checkout
+  route if any; P·WP8 also edits URL rules); `DESIGN_SYSTEM.md` (pull before every edit).
 
 ### 0.2 Cross-track waits
 
 | Step                     | Waits on                                                                                                                                                       | Why                                                                                   |
 | :----------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
-| SCH-WP6                  | SCH-WP7's windows (met: steps 1–5 and 8–11 landed; step 6 is group-only and not needed). Better after F's M8 prompt (refunded order lines) and F's payout gate (M4). F·DB7 and F·SV4 are done. | A paid call is a checkout line, and a declined call's refund is an order-line refund. |
-| Other tracks on this one | I·IW-M13 waits on every SCH SQL step (SCH-WP7, SCH-WP6). P·WP8 builds on the calendar URL rules SCH-WP10 wrote into `ROUTING.md` (Decision #413), not its own. | Part B §B.3                                                                           |
+| SCH-WP6                  | SCH-WP7 (met: #575, #576). Better after F's M8 prompt (refunded order lines) and F's payout gate (M4). F·DB7 and F·SV4 are done. | A paid call is a checkout line, and a declined call's refund is an order-line refund. |
+| Other tracks on this one | I·IW-M13 waits on every SCH SQL step (SCH-WP6 is the last; SCH-WP7 is done). P·WP8 builds on the calendar URL rules SCH-WP10 wrote into `ROUTING.md` (Decision #413), not its own. | Part B §B.3                                                                           |
 
 ### 0.3 Open decisions (🧑)
 
-4. **SCH-WP7 step 6: a started group cohort's dissenters** (Decision #344 (f), unruled). This is a
-   contradiction. PRODUCT_SPEC's Reschedule row (`:134`, written in Wave 1.1) says a move is decided
-   before the window "so every attendee can still cancel against either time". But a group seat is
-   "one transaction for the whole cohort, timed from its first sitting" (`:149`;
-   `cancel_cohort_membership`, `00001155`). Once a cohort has started, no dissenter can cancel
-   without forfeiting. Recommendation: a dissent exit that refunds the share of the sittings not yet
-   held.
-
-The stop keeps its old number, which other docs cite. Every other stop this file raised is ruled: 1
+No stop is open. The last one, 4 (SCH-WP7 step 6, a started group cohort's dissenters), was ruled on
+Decision #344 (f) on 2026-11-27: Option A, a dissent exit refunding the share of the sittings not yet
+held, built in SCH-WP7 step 6 (#576). The other stops this file raised are ruled too: 1
 (SCH-WP3's re-proposal), 2 and 3 (SCH-WP4b's calendar strategy and platform room) and 5 (SCH-WP8's
 held-for-review) on Decision #383; 6 (SCH-WP9's D7 weight) on Decision #419; 7 (SCH-WP10's unmerged
 write path, merged 2026-11-03) on Decision #413.
@@ -228,64 +221,6 @@ commit as the work:
 ---
 
 ## 5. Phase 4 — Money rules
-
-### SCH-WP7 — Windows: the money window, the grace and the provider's move
-
-> **Status 2026-11-27:** Partly done. Steps 1–5 and 8–11 landed in `267b449e` (#575); step 7
-> landed in OPS2 (`dd1ee9a2`, Decision #513). Built: the
-> money predicate and the two windows in TS and SQL (`isMoneyBearing` · `lockoutHoursFor` ·
-> `voteLeadHoursFor` = `scheduling.fn_event_is_money_bearing` · `fn_reschedule_lockout_hours` ·
-> `fn_vote_lead_hours`, read by `fn_vote_deadline`, `propose_call_time`, the planner, the reader and
-> the Event Modal); the 60-minute grace and the provider-move backstop (`projects.fn_cancel_terms`,
-> from `event_reschedules.decided_at` / `decided_by_user_id`); the group mirror seated with its
-> seat-holders (`fn_sync_sitting_mirrors`, `trg_cohort_seat_mirrors`); the sitting routes and the
-> provider's Sessions list; the seat's Cancel (S-22); the review-window copy; the
-> `sessionCancelWindow` axis; S-12's Functions.md §9 note. Probe `session_windows.sql`. **Open: step
-> 6 only**, which waits on its 🧑 (#344 (f), unruled). Until then a group sitting keeps its time:
-> `trg_sitting_round_guard` is unchanged and the reader marks the mirror `rescheduleFixed`.
-
-```text
-PROMPT SCH-WP7 (step 6): A started group cohort's dissenters, and the group-sitting vote
-
-ROLE: Postgres + TypeScript engineer (the coordination engine). Audit §12.2; Decision #344 (f).
-
-CONTEXT:
-  - Everything else in SCH-WP7 has landed. Money-bearing events lock and resolve at the money window
-    (scheduling.fn_vote_deadline, 24 h before both times); a group sitting's mirror is seated with
-    the provider and every seat-holder (projects.fn_sync_sitting_mirrors); projects.fn_cancel_terms
-    holds the grace and the provider-move backstop, which for a group seat applies only before the
-    cohort's first sitting; live-calendar.ts marks a group mirror `rescheduleFixed`, so the planner
-    refuses `time_fixed`; trg_sitting_round_guard (00001155 §4c) refuses every round on it.
-
-🧑 DECISION — STOP before lifting the group-sitting freeze. This is a new contradiction:
-PRODUCT_SPEC's Reschedule row says a move is decided before the window "so every attendee can still
-cancel against either time". But a group seat is "one transaction for the whole cohort, timed from
-its first sitting" (cancel_cohort_membership, 00001155 §5). Once a cohort has held its first
-sitting, a dissenter can no longer cancel without forfeiting, so a move decided outside the window
-binds them with no exit. Put this to me:
-  Option A (recommended): a dissent exit. A seat-holder who did not vote for a carried
-  host-proposed move may leave until its new start, refunded the share of the sittings not yet held
-  (finance.fn_split_seat_escrow). The provider keeps what was delivered.
-  Option B: narrow PRODUCT_SPEC's promise to seats that can still be cancelled; a started cohort's
-  dissenters carry the vote's outcome.
-  Option C: every carried host-proposed move on a started cohort counts as a provider cancellation,
-  which is a full seat refund under #171 (D).
-
-STEPS:
-  6. After the 🧑: trg_sitting_round_guard admits a voting round on a group mirror, live-calendar.ts
-     stops marking it `rescheduleFixed`, and a started cohort's dissenter gets the exit the ruling
-     chose (in projects.fn_cancel_terms and fn_cancel_preview, so the seat's Cancel states it before
-     the press).
-
-SAME CHANGE: PRODUCT_SPEC's Reschedule paragraph and PRODUCT_MANAGEMENT §3.5's group-sitting
-exception (both cite #344 (f) as open); documentation/database/{projects,scheduling}/Functions.md;
-group_sitting_doors.sql's freeze assertion; the sessionCancelWindow axis gains the exit if it is a
-new outcome.
-
-ACCEPTANCE:
-  - session_windows.sql §4: a group vote carries and moves the sitting, with its seat-holders on the
-    roster; a started cohort's dissenter takes the ruled exit and a supporter does not.
-```
 
 ### SCH-WP6 — Paid consultations on the host's hidden Consultations engagement
 

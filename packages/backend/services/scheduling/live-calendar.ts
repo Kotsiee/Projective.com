@@ -866,8 +866,6 @@ interface AssemblyContext {
 	coord: Coordination;
 	/** `session_cancel_notice_hours`: a money-bearing event's lockout and vote lead. */
 	noticeHours: number;
-	/** `projects.session_kind` of each engagement a sitting mirror on this page belongs to. */
-	sessionKinds: Map<string, string>;
 }
 
 function partyFor(ctx: AssemblyContext, userId: string | null): SchedulingParty {
@@ -1042,12 +1040,6 @@ function toCalendarEvent(row: EventRow, ctx: AssemblyContext): CalendarEvent {
 	// window, anything else at 12 hours.
 	const windows = windowsFor({ sourceSessionEventId: row.source_session_event_id }, ctx.noticeHours);
 	event.rescheduleWindows = windows;
-	// A group session's sitting keeps its time (`projects.trg_sitting_round_guard`, #344 (f)). A sitting
-	// whose engagement this reader cannot see is treated the same: no move is offered that the table
-	// would refuse.
-	if (row.source_session_event_id && ctx.sessionKinds.get(row.project_id ?? "") !== "normal") {
-		event.rescheduleFixed = true;
-	}
 
 	const meeting = toMeeting(row);
 	if (meeting) event.meeting = meeting;
@@ -1196,30 +1188,6 @@ export async function readEntries(
 }
 
 /** Assemble event rows into settled projections — the one path every calendar event takes. */
-/**
- * The `session_kind` of each engagement a sitting mirror among `rows` belongs to, read as the viewer.
- * Only a sitting needs it: a 1-1 sitting is agreed between its two parties, a group one keeps its time.
- */
-async function loadSessionKinds(
-	actor: ReadActor & { accessToken: string },
-	rows: readonly EventRow[],
-): Promise<Map<string, string>> {
-	const ids = [
-		...new Set(
-			rows.filter((r) => r.source_session_event_id && r.project_id).map((r) => r.project_id as string),
-		),
-	];
-	const kinds = new Map<string, string>();
-	if (ids.length === 0) return kinds;
-	const found = await readIn<{ id: string; session_kind: string | null }>(
-		ids,
-		(chunk) => db(actor, "projects").from("projects").select("id, session_kind").in("id", chunk).order("id"),
-		"projects.projects",
-	);
-	for (const p of found) if (p.session_kind) kinds.set(p.id, p.session_kind);
-	return kinds;
-}
-
 async function assemble(
 	actor: ReadActor & { accessToken: string },
 	rows: readonly EventRow[],
@@ -1235,11 +1203,10 @@ async function assemble(
 		unrecorded: Set<string>;
 	}
 > {
-	const [coord, withRooms, params, sessionKinds] = await Promise.all([
+	const [coord, withRooms, params] = await Promise.all([
 		loadCoordination(actor, rows.map((r) => r.id), now),
 		mergeRooms(actor, rows),
 		sessionParams(actor),
-		loadSessionKinds(actor, rows),
 	]);
 	const parties = await fetchParties(actor, [...coordinationUserIds(coord, withRooms), ...extraUserIds]);
 	const ctx: AssemblyContext = {
@@ -1248,7 +1215,6 @@ async function assemble(
 		parties,
 		coord,
 		noticeHours: params.noticeHours,
-		sessionKinds,
 	};
 	const events = withRooms.map((row) => toCalendarEvent(row, ctx));
 	const { raced, unrecorded } = await settleDecidedVotes(events, coord.rounds, now, tz);

@@ -835,13 +835,4 @@ Deno.test("reschedule — a sitting inside its money window cannot be moved at a
 		planReschedule(event({ roster: pair, asHost: true, startsInHours: 20 }), later, NOW, MEMBER).ok,
 	);
 });
-
-Deno.test("reschedule — a group session's sitting keeps its time", () => {
-	const fixed: CalendarEvent = {
-		...event({ roster: groupRoster("h"), asHost: true }),
-		rescheduleFixed: true,
-	};
-	const propose = input("propose", { start: NOW + 96 * HOUR, end: NOW + 97 * HOUR });
-	assertEquals(refused(planReschedule(fixed, propose, NOW, MEMBER)).reason, "time_fixed");
-});
 // #endregion

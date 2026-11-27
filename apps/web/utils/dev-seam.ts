@@ -262,10 +262,17 @@ export type DevChatEdits = "auto" | "open" | "archived" | "dispute";
  * The simulated seat-cancel window (Decision #343, ruling C2 (b)): what cancelling the viewer's seat
  * would do, as the session sidebar's Cancel states it before the press. `refundable` is outside the
  * notice, `grace` inside the late-booking grace, `forfeit` inside the notice, `provider_moved` a move
- * the provider made inside the money window. Each takes a booking at the right hour or a provider's
+ * the provider made inside the money window, `dissent_exit` a started cohort's carried move the viewer
+ * did not back (Decision #344 (f)). Each takes a booking at the right hour or a provider's
  * late move to reach. Client-side only: the cancel door still decides what happens to the money.
  */
-export type DevSessionCancelWindow = "auto" | "refundable" | "grace" | "forfeit" | "provider_moved";
+export type DevSessionCancelWindow =
+	| "auto"
+	| "refundable"
+	| "grace"
+	| "forfeit"
+	| "provider_moved"
+	| "dissent_exit";
 
 export type DevDisputeState =
 	| "auto"
@@ -1006,6 +1013,7 @@ const SESSION_CANCEL_WINDOWS: readonly DevSessionCancelWindow[] = [
 	"grace",
 	"forfeit",
 	"provider_moved",
+	"dissent_exit",
 ];
 const DISPUTE_STATES: readonly DevDisputeState[] = [
 	"auto",

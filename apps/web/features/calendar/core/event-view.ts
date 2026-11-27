@@ -527,8 +527,6 @@ export function rescheduleView(
 	/** The refusal that applies to EVERY action, or `null` when none does. */
 	const blanket: RescheduleGate | null = live.state === "passed"
 		? no("event_passed")
-		: event.rescheduleFixed
-		? no("time_fixed")
 		: !canReschedule(nowMs, event.start, windows)
 		? no("inside_lockout", windows)
 		: !isEventPartyView(event)

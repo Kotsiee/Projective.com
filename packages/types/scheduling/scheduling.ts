@@ -217,12 +217,6 @@ export const CalendarEventSchema = z.object({
 	 * 12-hour default. Party-only (not in privacy.ts `PUBLIC_EVENT_FIELDS`).
 	 */
 	rescheduleWindows: RescheduleWindowsSchema.optional(),
-	/**
-	 * This event keeps its time: a group session's sitting, which no round may move until #344 (f) is
-	 * ruled (`projects.trg_sitting_round_guard`). The planner refuses every move on it (`time_fixed`)
-	 * and no surface offers one.
-	 */
-	rescheduleFixed: z.literal(true).optional(),
 	/** The append-only audit log: edits, proposals, votes, responses, attachments. */
 	history: z.array(EventHistoryEntrySchema).max(100).optional(),
 	/**

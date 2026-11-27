@@ -198,10 +198,11 @@ vote is decided at least that long before both the old time and every option, so
 still cancel against either. The grace runs from when the money was held: a group seat is judged
 against its cohort's first sitting, a 1-1 sitting against its own start. A seat's Cancel says which
 of these applies before it is pressed. Events with no money behind them (a sync, a milestone, a
-courtesy call) keep a 12-hour reschedule lockout and vote lead. A group session's sittings keep the
-time they were given for now: once a cohort has held its first sitting its seats can no longer be
-cancelled without forfeiting, so a carried move would bind its dissenters (Decision #344 (f), open,
-SCH-WP7 step 6). A late cancellation
+courtesy call) keep a 12-hour reschedule lockout and vote lead. A group session's sittings move by
+its cohort's majority vote. Once a cohort has held its first sitting its seats can no longer be
+cancelled against it, so a seat-holder who did not vote for a carried host-proposed move may leave
+until its new start, refunded the share of the sittings not yet held; the provider keeps what was
+delivered (the dissent exit, Decision #344 (f), Option A). A late cancellation
 forfeits 100% (Decision #343, ruling C2 (a)); a provider may refund a forfeit voluntarily, in full
 (Decision #337, ruling M8; FBP DB21). The first 24 hours are the **review window**, distinct from
 the 7-day **Pending** clearing that follows (Decision #343, ruling C2 (c)); the windows' values are

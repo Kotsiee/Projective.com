@@ -220,7 +220,12 @@ through a ticket-level Fair Exit door. Today either act pays the freelancer 100%
 - **The provider's move** (the backstop): a host-proposed move decided inside the money window is a
   provider cancellation, a full refund until the new start, for every attendee who neither voted for
   it nor confirmed it. Under the money-window deadline it is unreachable unless the windows are ever
-  set apart. A group seat's case after its cohort's first sitting is Decision #344 (f), open.
+  set apart. For a group seat it applies before the cohort's first sitting.
+- **The dissent exit** (Decision #344 (f), Option A): once a group cohort has held its first sitting,
+  a seat-holder who did not vote for a carried host-proposed move may leave until its new start. The
+  seat's escrow splits by `finance.fn_split_seat_escrow` at the provider's share of the sittings
+  already held (`projects.fn_dissent_exit_bp`: held ÷ all, in basis points, floored): the provider is
+  paid that share net of the 5% fee, and the payer is refunded the rest.
 - **Paid discovery calls** (Decision #343, ruling C1). Paid calls are off until they have a money
   path: a paid request is refused (`paid_unavailable`) and the paid card hidden. Then each host gets
   one hidden _Consultations_ engagement on the session rail (Decision #211): the fee is held at

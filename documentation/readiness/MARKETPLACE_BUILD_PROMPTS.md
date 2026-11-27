@@ -149,7 +149,7 @@ their prompts with their decision numbers.
 | 7  | Plan files: frozen or live, whether a manual reveal notifies, readable after a refund           | SC12          | None yet: the prompt asks                                |
 | 8  | File answers: where they live, their limits and scan; a number's starting value in a follow-up  | SC13          | None yet: the prompt asks                                |
 | 9  | Close #219 (d) as sanctioned                                                                    | MKZ           | Yes: SA already names it the second sanctioned loosening |
-| —  | SCH-WP7 step 6 (#344 (f)); SBP S4's (f)                                                         | their prompts | Their own                                                |
+| —  | SBP S4's (f) (SCH-WP7 step 6's #344 (f) was ruled and built, #576)                              | their prompts | Their own                                                |
 
 **For counsel** (build behind a switch that stays off; never switch it on). Each item is in
 [FOUNDER_QUESTIONNAIRE.md](../architecture/FOUNDER_QUESTIONNAIRE.md) Part E.2, LEGAL LG2's brief

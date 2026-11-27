@@ -945,16 +945,14 @@ the money window is a provider cancellation for every attendee who did not back 
 (`projects.fn_cancel_terms`), whoever closed it. A caller that bypassed the planner could still move
 an event inside its lockout; that is the trust this note records, accepted as the audit recommends.
 
-**A session sitting's mirror is negotiated 1-on-1 or not at all.** `trg_sitting_round_guard`
-(`BEFORE INSERT OR UPDATE OF event_id, mode` on `event_reschedules`, function
-`projects.trg_sitting_round_guard` in `00001155` §4c) refuses (`55000`) any round on an event whose
-`source_session_event_id` names a sitting, unless the round is `counterparty` and the sitting's
-engagement is a 1-1 (`session_kind = 'normal'`). So no round, and no vote, can move a group sitting,
-whichever role writes — see [`database/projects/Functions.md`](../projects/Functions.md) § Sessions —
-group sittings for why (a seat's refund is judged against the cohort's first sitting, and a started
-cohort's dissenter is Decision #344 (f), open). Its mirror is seated with the provider and every
-seat-holder, so it is on their calendars; the reader marks it `rescheduleFixed` and the planner
-refuses `time_fixed` before the table has to.
+**A 1-1 sitting's mirror is negotiated 1-on-1; a group sitting's by its cohort.**
+`trg_sitting_round_guard` (`BEFORE INSERT OR UPDATE OF event_id, mode` on `event_reschedules`,
+function `projects.trg_sitting_round_guard` in `00001155` §4c) refuses (`55000`) a vote on an event
+whose `source_session_event_id` names a 1-1 sitting (`session_kind = 'normal'`), whichever role
+writes. A group sitting's mirror is seated with the provider and every seat-holder, so it is on their
+calendars and takes a vote; once the cohort has started, a seat-holder who did not back a carried
+host-proposed move has the dissent exit — see [`database/projects/Functions.md`](../projects/Functions.md)
+§ Sessions — group sittings (Decision #344 (f), Option A).
 
 `SECURITY INVOKER`; `EXECUTE` to `service_role` only (`00002510`) — there is no client write path
 into coordination. The service calls it on the read path when `settleVote` finds a decided vote (the

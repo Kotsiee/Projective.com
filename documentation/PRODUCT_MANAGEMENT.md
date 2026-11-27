@@ -358,14 +358,15 @@ column for them.** Their canonical definitions are the enum + doc listed:
 > session — the same "one row, many attempts" discipline the call's counter expresses, kept per round
 > in `EventReschedule.round`.
 >
-> **A paid group-session sitting is the exception (2026-10-30).** A seat is refunded or forfeited
-> against the cohort's first sitting, so once a cohort has held it, an attendee who voted against a
-> carried move could not cancel without forfeiting. The window rule below protects every seat that
-> can still be cancelled; a STARTED cohort's dissenter is Decision #344 (f), still open (SCH-WP7 step
-> 6). Until it is ruled, a group sitting takes no round: its calendar mirror is seated with the
-> provider and every seat-holder (`projects.fn_sync_sitting_mirrors`, so each of them sees it on
-> their calendar), the reader marks it `rescheduleFixed` (the planner refuses `time_fixed`), and
-> `trg_sitting_round_guard` refuses one at the table. A 1-1 sitting is agreed 1-on-1.
+> **A paid group-session sitting carries one more rule.** A seat is refunded or forfeited against
+> the cohort's first sitting, so once a cohort has held it, an attendee who voted against a carried
+> move could not cancel without forfeiting. The window rule below protects every seat that can still
+> be cancelled; a STARTED cohort's seat-holder who did not back a carried host-proposed move takes the
+> **dissent exit** (Decision #344 (f), Option A): they may leave until its new start, refunded the
+> share of the sittings not yet held (`projects.fn_cancel_terms`, `finance.fn_split_seat_escrow`). A
+> group sitting's calendar mirror is seated with the provider and every seat-holder
+> (`projects.fn_sync_sitting_mirrors`), so each of them sees it and votes on it. A 1-1 sitting is agreed
+> 1-on-1, never by vote (`trg_sitting_round_guard`).
 >
 > **The caps come in two classes of event, and they are policy, not implementation details**
 > (pinned by `coordination.test.ts` and, against SQL, `coordination.contract.test.ts`). The lockout

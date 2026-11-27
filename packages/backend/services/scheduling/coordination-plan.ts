@@ -184,8 +184,6 @@ export function planReschedule(
 	if (eventLiveStatus(now, event.start, event.end).state === "passed") {
 		return refuse(409, "event_passed");
 	}
-	// A group session's sitting keeps its time (`projects.trg_sitting_round_guard`, #344 (f)).
-	if (event.rescheduleFixed) return refuse(409, "time_fixed");
 	// The event's own windows: the money window on a sitting or a paid call, 12 hours otherwise.
 	const windows = event.rescheduleWindows ?? DEFAULT_RESCHEDULE_WINDOWS;
 	// Rule 1 — nothing moves inside the lockout, whoever is asking.

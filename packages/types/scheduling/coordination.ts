@@ -493,7 +493,6 @@ export const RescheduleRefusalReason = z.enum([
 	"proposer_quota",
 	"duration_changed",
 	"slot_too_long",
-	"time_fixed",
 ]);
 export type RescheduleRefusalReason = z.infer<typeof RescheduleRefusalReason>;
 
@@ -521,7 +520,6 @@ export const RESCHEDULE_REFUSAL_COPY: Record<RescheduleRefusalReason, string> = 
 		"A new time keeps the meeting's length. It moves the meeting, it doesn't make it longer or shorter.",
 	slot_too_long:
 		`This runs longer than ${RESCHEDULE_SLOT_MAX_HOURS} hours, so it can't be moved by offering a new time.`,
-	time_fixed: "A group session keeps the time it was given. It can't be put to a vote yet.",
 };
 
 /**

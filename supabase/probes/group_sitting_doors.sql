@@ -6,9 +6,10 @@
 --      the provider and the cohort's seat-holders (fn_sync_sitting_mirrors)
 --      on the provider's schedule, anchored to the engagement, so the mirror occupies free/busy and
 --      the slot predicate every booking gate asks (fn_slot_is_free).
---   2. No client writes the mirror (it is anchored to the engagement), and no reschedule round —
---      vote or 1-on-1 — opens on a group sitting's mirror, for the service role too
---      (trg_sitting_round_guard). A 1-1 sitting's mirror still takes a 1-on-1 round.
+--   2. No client writes the mirror (it is anchored to the engagement). A group sitting's mirror takes a
+--      reschedule round now (its cohort's vote; Decision #344 (f), Option A, guards a started cohort's
+--      dissenter), while a 1-1 sitting's mirror still takes only a 1-on-1 round, for the service role
+--      too (trg_sitting_round_guard).
 --   3. Once a seat is taken, a new sitting may not start before the cohort's first sitting (a seat is
 --      refunded or forfeited against it), nor — with no sitting yet — inside the cancellation notice.
 --   4. The mirrors' attendee_count follows the paid seats (fn_sync_sitting_mirrors), on a new sitting
@@ -243,20 +244,10 @@ SET LOCAL ROLE service_role;
 DO $$
 DECLARE v_round uuid; v_plain uuid;
 BEGIN
-    BEGIN
-        INSERT INTO scheduling.event_reschedules (event_id, round, mode, status, opened_by_user_id, opened_at)
-        VALUES (current_setting('probe.mirror')::uuid, 0, 'vote', 'collecting', current_setting('probe.host')::uuid, now());
-        RAISE EXCEPTION 'FAIL a vote was opened on a group sitting';
-    EXCEPTION WHEN object_not_in_prerequisite_state THEN
-        RAISE NOTICE 'PASS no vote opens on a group sitting, even as the service role [%]', SQLERRM;
-    END;
-    BEGIN
-        INSERT INTO scheduling.event_reschedules (event_id, round, mode, status, opened_by_user_id, opened_at)
-        VALUES (current_setting('probe.mirror')::uuid, 0, 'counterparty', 'collecting', current_setting('probe.host')::uuid, now());
-        RAISE EXCEPTION 'FAIL a 1-on-1 round was opened on a group sitting';
-    EXCEPTION WHEN object_not_in_prerequisite_state THEN
-        RAISE NOTICE 'PASS no 1-on-1 round opens on a group sitting either [%]', SQLERRM;
-    END;
+    -- A group sitting is its cohort's to vote on (#344 (f) ruled; session_windows.sql §4 carries one).
+    INSERT INTO scheduling.event_reschedules (event_id, round, mode, status, opened_by_user_id, opened_at)
+    VALUES (current_setting('probe.mirror')::uuid, 0, 'vote', 'collecting', current_setting('probe.host')::uuid, now());
+    RAISE NOTICE 'PASS a vote opens on a group sitting';
 
     INSERT INTO scheduling.event_reschedules (event_id, round, mode, status, opened_by_user_id, opened_at)
     VALUES (current_setting('probe.one_mirror')::uuid, 0, 'counterparty', 'collecting', current_setting('probe.host')::uuid, now())

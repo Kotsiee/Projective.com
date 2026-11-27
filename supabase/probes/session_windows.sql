@@ -13,8 +13,11 @@
 --   3. The backstop: a host-proposed move of a 1-1 sitting decided inside the money window refunds the
 --      attendee who did not back it, as a provider cancellation, and not one who confirmed it.
 --   4. A group cohort's sitting mirror is seated with the provider and every seat-holder
---      (fn_sync_sitting_mirrors, through trg_cohort_seat_mirrors), a cancelled seat leaves it, and it
---      still takes no reschedule round (trg_sitting_round_guard; #344 (f) is open).
+--      (fn_sync_sitting_mirrors, through trg_cohort_seat_mirrors), a cancelled seat leaves it; a group
+--      vote carries and moves the sitting, its seat-holders on the roster; and once the cohort has
+--      started, a seat-holder who did not back the carried move takes the dissent exit — the sittings
+--      not yet held refunded, the held one paid — while a supporter forfeits (Decision #344 (f),
+--      Option A).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -96,7 +99,7 @@ END $$;
 
 DO $$
 DECLARE
-    v_host uuid; v_schedule uuid; v_a uuid; v_b uuid;
+    v_host uuid; v_schedule uuid; v_a uuid; v_b uuid; v_c uuid;
 BEGIN
     SELECT s.owner_id, s.id INTO v_host, v_schedule
       FROM scheduling.schedules s
@@ -110,7 +113,12 @@ BEGIN
      WHERE w.currency = 'USD' AND w.owner_type IN ('user', 'freelancer') AND w.owner_id NOT IN (v_host, v_a)
        AND NOT org.fn_is_minor(w.owner_id)
      ORDER BY w.owner_id LIMIT 1;
-    IF v_schedule IS NULL OR v_a IS NULL OR v_b IS NULL THEN
+    SELECT w.owner_id INTO v_c FROM finance.wallets w
+     WHERE w.currency = 'USD' AND w.owner_type IN ('user', 'freelancer') AND w.owner_id NOT IN (v_host, v_a, v_b)
+       AND NOT org.fn_is_minor(w.owner_id)
+     ORDER BY w.owner_id LIMIT 1;
+    PERFORM set_config('probe.c', v_c::text, true);
+    IF v_schedule IS NULL OR v_a IS NULL OR v_b IS NULL OR v_c IS NULL THEN
         RAISE EXCEPTION 'FAIL no fixture: need a published personal schedule and two adults with USD wallets (deno task db:reset)';
     END IF;
     PERFORM set_config('probe.host', v_host::text, true);
@@ -399,14 +407,90 @@ BEGIN
     END IF;
     RAISE NOTICE 'PASS 4: a cancelled seat leaves the roster (archived, not deleted)';
 
-    -- Seated now, but still not movable: the round guard holds until #344 (f) is ruled.
-    BEGIN
-        INSERT INTO scheduling.event_reschedules (event_id, round, mode, status, opened_by_user_id, opened_at)
-        VALUES (v_mirror, 0, 'vote', 'collecting', current_setting('probe.host')::uuid, now());
-        RAISE EXCEPTION 'FAIL 4: a vote opened on a group sitting';
-    EXCEPTION WHEN SQLSTATE '55000' THEN
-        RAISE NOTICE 'PASS 4: a seated group sitting still takes no reschedule round [%]', SQLERRM;
-    END;
+END $$;
+
+-- A started cohort (one sitting held, two to come) with three seat-holders. The vote on its next
+-- sitting carries for `b` and `c`; `a` never votes.
+DO $$
+DECLARE
+    v_cohort uuid := pg_temp.engagement('group', 10, 'active');
+    v_held uuid; v_next uuid; v_last uuid;
+    v_round uuid; v_p1 uuid; v_p2 uuid;
+    v_seat_b uuid; v_seat_c uuid;
+    v_line uuid;
+    v_seated integer;
+BEGIN
+    v_held := pg_temp.sitting(v_cohort, date_trunc('hour', now()) - interval '2 days');
+    v_next := pg_temp.sitting(v_cohort, date_trunc('hour', now()) + interval '5 days');
+    v_last := pg_temp.sitting(v_cohort, date_trunc('hour', now()) + interval '12 days');
+    PERFORM set_config('probe.exit_a', pg_temp.seat(v_cohort, current_setting('probe.a')::uuid, now() - interval '10 days')::text, true);
+    PERFORM set_config('probe.exit_b', pg_temp.seat(v_cohort, current_setting('probe.b')::uuid, now() - interval '10 days')::text, true);
+    PERFORM pg_temp.seat(v_cohort, current_setting('probe.c')::uuid, now() - interval '10 days');
+
+    SELECT count(*) INTO v_seated FROM scheduling.event_attendees
+     WHERE event_id = v_next AND archived_at IS NULL AND role = 'participant';
+    IF v_seated <> 3 THEN
+        RAISE EXCEPTION 'FAIL 4: the next sitting seats % seat-holders (expected 3)', v_seated;
+    END IF;
+
+    -- The writer's path (the service role, here the owner): collecting, the host's two slots, voting.
+    INSERT INTO scheduling.event_reschedules (event_id, round, mode, status, opened_by_user_id, opened_at)
+    VALUES (v_next, 0, 'vote', 'collecting', current_setting('probe.host')::uuid, now())
+    RETURNING id INTO v_round;
+    INSERT INTO scheduling.reschedule_proposals (reschedule_id, starts_at, ends_at, proposed_by_user_id, proposed_by_role, approved)
+    VALUES (v_round, date_trunc('hour', now()) + interval '7 days', date_trunc('hour', now()) + interval '7 days 1 hour',
+            current_setting('probe.host')::uuid, 'host', true)
+    RETURNING id INTO v_p1;
+    INSERT INTO scheduling.reschedule_proposals (reschedule_id, starts_at, ends_at, proposed_by_user_id, proposed_by_role, approved)
+    VALUES (v_round, date_trunc('hour', now()) + interval '8 days', date_trunc('hour', now()) + interval '8 days 1 hour',
+            current_setting('probe.host')::uuid, 'host', true)
+    RETURNING id INTO v_p2;
+    UPDATE scheduling.event_reschedules SET status = 'voting' WHERE id = v_round;
+    INSERT INTO scheduling.proposal_votes (reschedule_id, proposal_id, attendee_id)
+    SELECT v_round, v_p1, ea.id FROM scheduling.event_attendees ea
+     WHERE ea.event_id = v_next AND ea.user_id IN (current_setting('probe.b')::uuid, current_setting('probe.c')::uuid);
+    PERFORM scheduling.close_reschedule_round(v_round, 'resolved', v_p1, NULL, 'Moved', 'Carried by a majority of the attendees.');
+
+    IF (SELECT start_time FROM projects.session_events se JOIN scheduling.events ev ON ev.source_session_event_id = se.id
+         WHERE ev.id = v_next) <> date_trunc('hour', now()) + interval '7 days' THEN
+        RAISE EXCEPTION 'FAIL 4: the carried vote did not move the group sitting';
+    END IF;
+    RAISE NOTICE 'PASS 4: a group vote carries and moves the sitting, its three seat-holders on the roster';
+
+    IF projects.fn_cancel_preview(current_setting('probe.exit_a')::uuid, false) ->> 'terms' <> 'dissent_exit'
+       OR projects.fn_cancel_preview(current_setting('probe.exit_b')::uuid, false) ->> 'terms' <> 'forfeit' THEN
+        RAISE EXCEPTION 'FAIL 4: the preview misreads the started cohort''s dissenter or supporter';
+    END IF;
+    RAISE NOTICE 'PASS 4: the preview offers the dissenter the exit and not the supporter';
+END $$;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims',
+    json_build_object('sub', current_setting('probe.a'), 'role', 'authenticated')::text, true);
+SELECT set_config('probe.exit_a_result', projects.cancel_cohort_membership(current_setting('probe.exit_a')::uuid)::text, true);
+SELECT set_config('request.jwt.claims',
+    json_build_object('sub', current_setting('probe.b'), 'role', 'authenticated')::text, true);
+SELECT set_config('probe.exit_b_result', projects.cancel_cohort_membership(current_setting('probe.exit_b')::uuid)::text, true);
+RESET ROLE;
+
+DO $$
+DECLARE
+    ra jsonb := current_setting('probe.exit_a_result')::jsonb;
+    rb jsonb := current_setting('probe.exit_b_result')::jsonb;
+BEGIN
+    -- One of three sittings held: the provider is paid a third (less the fee), the rest comes back.
+    IF ra ->> 'outcome' <> 'partial' OR (ra ->> 'refunded_minor')::bigint <= 0 OR (ra ->> 'forfeited_minor')::bigint <= 0
+       OR (ra ->> 'refunded_minor')::bigint < 3000 THEN
+        RAISE EXCEPTION 'FAIL 4: the dissenter did not take the exit (the sittings not yet held refunded): %', ra;
+    END IF;
+    IF (SELECT status FROM finance.escrows WHERE cohort_membership_id = current_setting('probe.exit_a')::uuid) <> 'released' THEN
+        RAISE EXCEPTION 'FAIL 4: the dissenter''s escrow was not settled by the split';
+    END IF;
+    RAISE NOTICE 'PASS 4: a started cohort''s dissenter leaves refunded the sittings not yet held [%]', ra;
+    IF rb ->> 'outcome' <> 'forfeited' THEN
+        RAISE EXCEPTION 'FAIL 4: a supporter of the carried move escaped the forfeit: %', rb;
+    END IF;
+    RAISE NOTICE 'PASS 4: a supporter of the carried move forfeits as before';
 END $$;
 -- #endregion
 

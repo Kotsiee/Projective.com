@@ -15,7 +15,8 @@ export type SeatCancelWindowPreview =
 	| "refundable"
 	| "grace"
 	| "forfeit"
-	| "provider_moved";
+	| "provider_moved"
+	| "dissent_exit";
 
 /** "Thu 17 Jul · 14:30 UTC": the sidebar's one time label (`session-model.ts` `sittingLabel`). */
 function utcLabel(iso: string): string {
@@ -122,6 +123,14 @@ export function seatCancelCopy(ws: SessionWorkspace): SeatCancelCopy | null {
 					group ? "a session" : "this session"
 				} inside the ${notice}-hour notice and you didn't agree to it, so you can cancel for a full refund until it starts.`,
 				refunds: true,
+			};
+		case "dissent_exit":
+			return {
+				...base,
+				outcome: "Part refund: the provider moved a session",
+				detail:
+					"The provider moved a session you didn't agree to, so you can leave before it: the sessions still to come are refunded, and the provider keeps those already held.",
+				refunds: false,
 			};
 		case "partial":
 			return {

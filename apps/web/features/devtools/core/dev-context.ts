@@ -493,7 +493,8 @@ export interface DevOverrides {
 	disputeState: DevDisputeState;
 	/**
 	 * What the session sidebar's seat Cancel states before the press (Decision #343, ruling C2 (b)):
-	 * `auto` · `refundable` · `grace` · `forfeit` · `provider_moved`. Each takes a booking at the right
+	 * `auto` · `refundable` · `grace` · `forfeit` · `provider_moved` · `dissent_exit` (#344 (f)). Each
+	 * takes a booking at the right
 	 * hour or a provider's late move to reach.
 	 */
 	sessionCancelWindow: DevSessionCancelWindow;
@@ -1319,6 +1320,7 @@ export const DEV_SESSION_CANCEL_WINDOWS: ReadonlyArray<DevOption<DevSessionCance
 	{ value: "grace", label: "Grace" },
 	{ value: "forfeit", label: "Forfeit" },
 	{ value: "provider_moved", label: "Provider moved" },
+	{ value: "dissent_exit", label: "Dissent exit" },
 ];
 
 /** No-show dispute options (Decision #212). */
