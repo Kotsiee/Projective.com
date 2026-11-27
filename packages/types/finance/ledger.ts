@@ -161,10 +161,22 @@ export const EscrowSchema = z.object({
 	amountCents: minorUnitsPositive,
 	platformFeeCents: minorUnitsNonNeg,
 	/**
-	 * Refused above 0 until a bonus is held with its escrow (`ck_escrows_bonus_unfunded`, Decision
-	 * #337, ruling M7).
+	 * The deadline bonus held with this escrow (Decision #337, ruling M7 (A); FBP DB13): debited in the
+	 * same hold as {@link amountCents}, written once. What became of it is {@link deadlineBonusOutcome}.
 	 */
-	deadlineBonusCents: z.literal(0),
+	deadlineBonusCents: minorUnitsNonNeg,
+	/**
+	 * The instant the approved submission must have been sent before for the bonus to be paid: 00:00
+	 * UTC on the day after the due date (Decisions #468 (A), #572). Set whenever a bonus is held
+	 * (`ck_escrows_bonus_deadline`); fixed when the escrow is bound to its payee.
+	 */
+	bonusDeadlineAt: timestamp.nullable(),
+	/**
+	 * `null` while the bonus is held, `paid` when a release found the deadline met, `refunded` when it
+	 * went back to the payer fee-free (`deadline_bonus_refund`). Only with a bonus, and `paid` only on
+	 * a released escrow (`ck_escrows_bonus_outcome`).
+	 */
+	deadlineBonusOutcome: z.enum(["paid", "refunded"]).nullable(),
 	currency,
 	status: EscrowStatus,
 	/**

@@ -114,6 +114,8 @@ export function reasonMeta(reason: string, direction: "credit" | "debit"): Reaso
 			return { category: "earning", label: "Vault share of a fair-exit release", refKind: "stage" };
 		case "fair_exit_refund":
 			return { category: "refund", label: "Fair-exit refund", refKind: "stage" };
+		case "deadline_bonus_refund":
+			return { category: "refund", label: "Deadline bonus returned", refKind: "stage" };
 		case "order_refund":
 			return { category: "refund", label: "Purchase refunded", refKind: null };
 		case "forfeit_refund":

@@ -9,7 +9,7 @@ import {
 	isSelfClaimable,
 	TICKET_INTENSITY_LABEL,
 } from "./board.ts";
-import { DEADLINE_BONUS_FUNDED } from "./create.ts";
+import { DEADLINE_BONUS_FUNDED, DEADLINE_BONUS_RATE } from "./create.ts";
 import type { MemberRosterPage } from "./members.ts";
 import { type ProjectOverview, ProjectOverviewSchema } from "./overview.ts";
 import {
@@ -684,7 +684,7 @@ export function briefOf(setup: ProjectSetup): WorkspaceBrief {
 		terms.push({
 			label: "Deadline bonuses",
 			value: DEADLINE_BONUS_FUNDED
-				? "Offered for early delivery"
+				? `+${Math.round(DEADLINE_BONUS_RATE * 100)}% for delivery by each ticket's due date`
 				: "Due dates only; no bonus is paid yet",
 		});
 	}

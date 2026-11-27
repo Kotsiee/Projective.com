@@ -126,18 +126,20 @@ export function ndaDocumentFor(mode: NdaMode, documentId: string | null): string
 }
 
 /**
- * The uplift a client offers for early delivery, as a fraction of the ticket price: the +10%
- * starting dial of `finance-model.md` §13 (Decision #337, ruling M7). It never enters a money path;
- * it only lets a surface state the offer, and only once {@link DEADLINE_BONUS_FUNDED}.
+ * The deadline bonus a client offers for delivery by the due date, as a fraction of the ticket's price
+ * in a stage: the +10% starting dial of `finance-model.md` §13 (Decision #337, ruling M7), the seeded
+ * `deadline_bonus_bp` (1000) as a fraction, pinned to it by `deadline-bonus.test.ts`. It never enters a
+ * money path: the hold computes the bonus in SQL (`projects.fn_deadline_bonus_minor`, floored), and
+ * every quote reads that figure. Surfaces use it only to state the offer.
  */
 export const DEADLINE_BONUS_RATE = 0.1;
 
 /**
- * Whether a deadline bonus is held with its escrow at funding (Decision #337, ruling M7, step A).
- * While it is not, `finance.escrows` refuses a non-zero bonus (`ck_escrows_bonus_unfunded`), so no
- * surface states the uplift or promises a bonus.
+ * Whether a deadline bonus is held with its escrow at funding (Decision #337, ruling M7 (A); FBP
+ * DB13): it is, so a surface states the uplift. Release pays it when the approved submission was sent
+ * by the due date (Decision #468 (A)); otherwise it goes back to the client, fee-free.
  */
-export const DEADLINE_BONUS_FUNDED = false;
+export const DEADLINE_BONUS_FUNDED = true;
 
 /**
  * The URL-safe address derived from a title.

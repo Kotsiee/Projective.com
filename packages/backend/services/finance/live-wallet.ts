@@ -105,6 +105,7 @@ import {
 	type WalletContext,
 } from "./wallet-scope.ts";
 import { standingFor } from "./wallet-standing.ts";
+import { readStageFundingQuote } from "./stage-funding.ts";
 
 /**
  * live-wallet — every `/wallet` read projection, built from the finance tables as the signed-in viewer.
@@ -864,10 +865,12 @@ const FUNDABLE_STAGE_STATUSES = ["open", "assigned", "in_progress"] as const;
 /**
  * Stages this wallet may fund right now (Decision #197): a business vault funds its client projects, a
  * person's own wallet the projects they own with no client business. A stage qualifies while open,
- * assigned or in progress with tickets nobody has paid for — claimed or not — priced as
- * `projects.fn_stage_funding_need` prices them. A stage with an unpriced ticket is listed with its
- * `unpricedCount` so the dialog can say why it cannot be funded yet; the figure a payer commits is
- * re-quoted by the database at the press (`wallet-actions.fundEscrow`).
+ * assigned or in progress with tickets nobody has paid for — claimed or not — at the figure the
+ * database quotes for it (`projects.get_stage_funding_quote`, which reads `fn_stage_funding_need`: each
+ * ticket's intensity price plus the deadline bonus held beside it, FBP DB13), so the list never shows
+ * a figure the hold does not take. A stage with an unpriced ticket is listed with its `unpricedCount`
+ * so the dialog can say why it cannot be funded yet; the figure a payer commits is re-quoted by the
+ * database at the press (`wallet-actions.fundEscrow`).
  */
 export async function fundableStages(ctx: WalletContext, account: WalletAccount): Promise<FundableStage[]> {
 	if (!account.capabilities.includes("spend")) return [];
@@ -900,13 +903,16 @@ export async function fundableStages(ctx: WalletContext, account: WalletAccount)
 	if (ticketsRes.error) throw new Error(`projects.tickets read failed: ${ticketsRes.error.message}`);
 	const tickets = (ticketsRes.data ?? []) as { current_stage_id: string; unit_price_cents: number | null }[];
 
+	const candidates = stages
+		.filter((stage) => tickets.some((t) => t.current_stage_id === stage.id))
+		.slice(0, 40);
+	const quotes = await Promise.all(
+		candidates.map((stage) => readStageFundingQuote(ctx.actor.accessToken, stage.project_id, stage.id)),
+	);
 	const out: FundableStage[] = [];
-	for (const stage of stages) {
-		const own = tickets.filter((t) => t.current_stage_id === stage.id);
-		if (own.length === 0) continue;
-		// Priced exactly as `fn_hold_ticket_escrow` will price it: the ticket's own rate, else the stage's.
-		const prices = own.map((t) => Number(t.unit_price_cents ?? stage.unit_price_cents ?? 0) || 0);
-		const amount = prices.reduce((sum, p) => sum + (p > 0 ? p : 0), 0);
+	candidates.forEach((stage, i) => {
+		const quote = quotes[i];
+		if (!quote.ok || quote.value.ticketCount === 0) return;
 		const project = projects.find((p) => p.id === stage.project_id)!;
 		out.push({
 			projectId: clip(project.slug, 64),
@@ -914,12 +920,12 @@ export async function fundableStages(ctx: WalletContext, account: WalletAccount)
 			projectTitle: clip(project.title, 160),
 			stageId: stage.id,
 			stageName: clip(stage.name, 120),
-			amount: money(ctx, amount, (project.currency ?? "USD").toUpperCase()),
-			ticketCount: own.length,
-			unpricedCount: prices.filter((p) => p <= 0).length,
+			amount: money(ctx, quote.value.amountMinor, quote.value.currency),
+			ticketCount: quote.value.ticketCount,
+			unpricedCount: quote.value.unpricedCount,
 		});
-	}
-	return out.slice(0, 40);
+	});
+	return out;
 }
 
 async function spendingCaps(ctx: WalletContext, account: WalletAccount): Promise<SpendingCapView[]> {

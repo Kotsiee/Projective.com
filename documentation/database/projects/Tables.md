@@ -821,6 +821,7 @@ The formal handover of work for review — one row per delivery against a (stage
 | `feedback`         | jsonb       | null     | —                   | The reviewer's feedback; only `review_submission` writes it (`feedback->>'global'` seeds the revision request's reason). |
 | `revision_of`      | uuid        | null     | —                   | FK → `projects.stage_submissions.id` (self), `ON DELETE SET NULL`. The submission this one revises. No RPC writes it yet. |
 | `updated_at`       | timestamptz | NOT NULL | `now()`             | No touch trigger — the writers set it explicitly.                                                           |
+| `sent_at`          | timestamptz | null     | —                   | When it was SENT for review: stamped by `submit_deliverable`, `send_submission_draft` and the in-review placeholder (`00001120`); `NULL` while a draft. A deadline bonus is met when the submission later approved was sent before its escrow's `bonus_deadline_at` (Decision #468 (A), `finance.fn_escrow_bonus_met`); a row older than the column reads `created_at`. |
 
 **Constraints:** `stage_submissions_pkey` · `stage_submissions_status_check` ·
 `stage_submissions_stage_number_key` UNIQUE (`project_stage_id`, `number`) — "Submission 3" names one

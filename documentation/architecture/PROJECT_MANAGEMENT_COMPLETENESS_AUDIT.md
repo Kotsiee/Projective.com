@@ -707,7 +707,7 @@ Every D item was put to the owner on 2026-10-30 (FQ Part C); the OWNER RULINGS t
 | D13         | Board view state in the URL                      | P7 ⭐                                                                                                     | #338              | Open → PM-WP8                                                 |
 | D14         | Addresses inside the Submissions tree            | P7 ⭐                                                                                                     | #338              | Open → PM-WP9                                                 |
 | D15         | The Global Workload Kanban                       | P3 ⭐ Planned                                                                                             | #338              | Ruled → P3: Planned (roadmap)                                 |
-| D16-a       | The deadline bonus                               | M7 ⭐ C then A; ✎ one-offs and pipelines; +10 % the starting dial                                         | #337 (#338 D16-a) | Pointer → FCA N4, FDD D-11; Open → FBP DB12, DB13             |
+| D16-a       | The deadline bonus                               | M7 ⭐ C then A; ✎ one-offs and pipelines; +10 % the starting dial                                         | #337 (#338 D16-a) | Pointer → FCA N4, FDD D-11; Fixed (FBP DB12, DB13 #578); Open → FBP DB13b |
 | D16-b       | `due_date` after a claim                         | P5 (c) ✎ a change needs the other side's agreement                                                        | #338              | Open → PM-WP6 (step 6)                                        |
 | D16-c       | Who hears of a Fair Exit                         | P1 ✎ owner and acting reviewer, as built                                                                  | #338              | Ruled → P1: as built (closes #198 (e))                        |
 | (k) / S11   | Chain Reaction price                             | P6 ✎ per stage                                                                                            | #338              | Open → PM-P6 (🧑 #344 (e))                                    |
@@ -945,8 +945,8 @@ The decision log listed three items without letters; FQ and PMBP cite them as D1
 - **D16-a.** The deadline bonus: +10 % appears in no source-of-truth doc, and PS gives it to
   one-offs while the build makes it pipeline-only (`flows/Projects.md` §4.4). **Pointer:** owned by
   FCA (N4; FDD D-11); this delta is kept here because FCA lacks it. **Ruled:** M7 ⭐ C then A; ✎
-  one-offs and pipelines; +10 % the starting dial (#337). **Status:** Open → FBP DB12, DB13; when
-  "met" is judged is #344 (j).
+  one-offs and pipelines; +10 % the starting dial (#337). **Status:** Fixed (FBP DB12; DB13, #578: the
+  setup offers it on both); "met" ruled #468 (A), #572; a bought One-Off's checkout bonus → FBP DB13b.
 - **D16-b.** `due_date` is not locked after a claim, for either party (#291 (c)). **Ruled:** P5 (c)
   ✎ — the form answered "No" with "due date should stay the same if there is a claim"; the follow-up
   ruled that after a claim a change needs the other side's agreement (closes #291 (c)). **Status:**
@@ -976,7 +976,7 @@ fixed-price auto-release, which freelancers already expect.
 
 **Ruled:** P3 ⭐ Build (Decision #337, FDD D-9 (a)). **Status:** Open → PM-GH1 (waits F·DB3, which
 makes the release refuse an open dispute, and the comms worker from the jobs merge; runs in the
-finance window). Whether a ghosted deadline bonus is "met" follows FBP DB13 (→ FCA, M7).
+finance window). Whether a ghosted deadline bonus is "met" follows FBP DB13 (#578: the auto-approve accepts the submission, judged by when it was sent).
 
 ### 12.4 Cross-domain topics this file owns
 

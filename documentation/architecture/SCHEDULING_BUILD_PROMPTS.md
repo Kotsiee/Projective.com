@@ -7,7 +7,7 @@
 > on **Decision #343**.
 >
 > **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 1 partly done, 12 done (§0 ledger).
-> Runnable now: SCH-WP6, never beside FINANCE DB13 or DB19 (`finance.place_wallet_order`, `00001210`).
+> Runnable now: SCH-WP6, never beside FINANCE DB13b or DB19 (`finance.place_wallet_order`, `00001210`); DB13 landed (#578).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).

@@ -212,7 +212,9 @@ const fees = helpArticle({
 					items: [
 						"The fee is worked out in whole pennies and rounded down, so it is never more than 5%.",
 						...(DEADLINE_BONUS_FUNDED
-							? ["A deadline bonus is paid on top of the escrow, with no fee taken from it."]
+							? [
+								"A deadline bonus is held with the escrow and paid on top of it, with no fee taken from it, when the work the client approves was sent by its due date. Otherwise it goes back to the client in full.",
+							]
 							: []),
 						"In a Fair Exit, the fee is charged only on the share the freelancer earned; the refunded part comes back to the client without a fee.",
 						"Your plan never changes the fee. Only an approved volume contract with an enterprise or business can.",

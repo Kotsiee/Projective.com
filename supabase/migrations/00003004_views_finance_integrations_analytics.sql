@@ -131,7 +131,8 @@ SELECT r.wallet_id, r.owner_type, r.owner_id, r.currency, r.balance_cents, r.led
 --           the source side of every FX conversion (`principal_minor`)
 --   held    wallet balances (pots are earmarks inside them, DB5) · every escrow not yet released or
 --           refunded (`held`, `reserved` #430, `disputed`, the unused `funded` default) at its
---           `amount_cents` · pending releases not yet matured, net of chargeback recoveries
+--           `amount_cents` plus the deadline bonus still held with it (FBP DB13) · pending releases not
+--           yet matured, net of chargeback recoveries
 --   fees    released escrows' `platform_fee_cents`, less the fee a ticket dispute gave back on money
 --           already in its pending window (`settlement.fee_returned_minor`, PROJECTS EX2) · orders'
 --           `platform_fee_minor` (the product lines' commission) · FX spreads (`spread_minor`, in the
@@ -178,7 +179,11 @@ WITH terms (currency, term, minor) AS (
     UNION ALL
     SELECT w.currency, 'held_wallets', w.balance_cents FROM finance.wallets w
     UNION ALL
-    SELECT e.currency, 'held_escrows', e.amount_cents
+    -- A deadline bonus is held with its escrow from the hold (FBP DB13), so it counts here until it is
+    -- paid with the release or refunded to the payer (`deadline_bonus_outcome`), when it is in a pending
+    -- row or a wallet instead.
+    SELECT e.currency, 'held_escrows',
+           e.amount_cents + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END
       FROM finance.escrows e
      WHERE e.status NOT IN ('released', 'refunded')
     UNION ALL

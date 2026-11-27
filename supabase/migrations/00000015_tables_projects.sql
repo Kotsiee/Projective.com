@@ -656,6 +656,11 @@ CREATE TABLE projects.stage_submissions (
   feedback         jsonb,
   revision_of      uuid REFERENCES projects.stage_submissions(id) ON DELETE SET NULL,
   updated_at       timestamptz NOT NULL DEFAULT now(),
+  -- When the submission was SENT for review: stamped by projects.submit_deliverable and
+  -- projects.send_submission_draft, NULL while it is a draft. A deadline bonus is met when the
+  -- submission later approved was sent before its escrow's `bonus_deadline_at` (Decision #468 (A));
+  -- a row sent before this column existed reads its `created_at`.
+  sent_at          timestamptz,
 
   CONSTRAINT stage_submissions_pkey PRIMARY KEY (id),
   CONSTRAINT stage_submissions_project_stage_id_fkey FOREIGN KEY (project_stage_id) REFERENCES projects.project_stages(id),

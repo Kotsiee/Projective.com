@@ -46,7 +46,9 @@ transaction it writes:
    `structure_variation` `one_off` (milestones) or `single_task` (a Direct Deliverable),
    `budget_amount_cents` = every stage's price, `source_blueprint_id`, and `allow_deadline_bonuses`
    on only when the buyer chose a target date. A due date needs those terms
-   (`fn_enforce_ticket_due_date`), and the bonus itself stays 0 (`ck_escrows_bonus_unfunded`).
+   (`fn_enforce_ticket_due_date`), but a bought One-Off or Task holds no bonus
+   (`projects.fn_ticket_stage_bonus_cutoff`) until checkout offers the buyer the choice (Decision #468
+   (B), FBP DB13b).
 2. **Its stages, seats and rooms** (`fn_write_blueprint_stages`), then the Discussion room.
 3. **The one master ticket** (`fn_enforce_structure_variation`), authored by the buyer. It is titled
    as the listing and takes the brief as its description. It runs every stage in order at that

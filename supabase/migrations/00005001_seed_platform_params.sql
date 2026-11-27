@@ -39,6 +39,8 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'A no-show claim is dismissed by the attendance audit when the room''s logs show the provider and the claimant each present for at least this percentage of the sitting (PRODUCT_SPEC §Dispute Resolution 3, Decision #212).'),
     ('platform_fee_bp', '500'::jsonb,
         'Platform service fee in basis points: 5% (root CLAUDE.md §8 Decision #2 — finance-model.md is canonical; Stripe processing fees are absorbed by the platform, Decision #531 (A)). An admin-approved finance.negotiated_rates row may override it per payer (finance.fn_effective_platform_fee_bp).'),
+    ('deadline_bonus_bp', '1000'::jsonb,
+        'The deadline bonus in basis points of a ticket''s price in a stage: 10%, the starting dial (finance-model.md §13; Decision #337, ruling M7). Held with the escrow at funding (projects.fn_deadline_bonus_minor, floored), paid with the release when the approved submission was sent by its due date, else refunded to the payer fee-free. DEADLINE_BONUS_RATE (@projective/types/projects) is pinned to it.'),
     ('freelancer_bad_faith_penalty', '0'::jsonb,
         'Discovery-rank penalty severity applied to a freelancer whose report is audited bad-faith.'),
     ('client_no_adjust_penalty', '0'::jsonb,

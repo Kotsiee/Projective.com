@@ -1307,6 +1307,13 @@ GRANT EXECUTE ON FUNCTION finance.fund_with_conversion (uuid, uuid, uuid, uuid, 
 REVOKE ALL ON FUNCTION finance.fn_execute_fx_quote (uuid, uuid, text, uuid, boolean) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_stamp_escrow_fx (uuid, uuid[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_refund_escrow_to_payer (uuid, bigint, text) FROM PUBLIC, anon, authenticated;
+-- The deadline bonus held with the escrow (00001200, FBP DB13): reached only through the hold, bind and
+-- release doors and the escrow exit trigger.
+REVOKE ALL ON FUNCTION finance.fn_stamp_bonus_deadline (uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_refund_deadline_bonus (uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_escrow_bonus_met (uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_escrow_bonus_returned (uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.tg_escrow_bonus_exit () FROM PUBLIC, anon, authenticated, service_role;
 -- The order-refund writer and its helpers (00001210 §9b, FBP DB19): reached only through the refund doors.
 REVOKE ALL ON FUNCTION finance.fn_promo_uses (text, text, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_order_line_of_escrow (uuid) FROM PUBLIC, anon, authenticated;
@@ -1648,6 +1655,10 @@ REVOKE ALL ON FUNCTION projects.fn_stage_intensity_terms () FROM PUBLIC, anon, a
 -- Intensity pricing (00001120, Decision #414): read only inside the definer money doors.
 REVOKE ALL ON FUNCTION projects.fn_intensity_price_multiplier (text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_ticket_stage_price (jsonb, bigint, projects.project_stages) FROM PUBLIC, anon, authenticated, service_role;
+-- Deadline bonus terms (00001120, FBP DB13): read only inside the definer money doors and quotes.
+REVOKE ALL ON FUNCTION projects.fn_ticket_stage_bonus_cutoff (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_deadline_bonus_minor (bigint) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_ticket_stage_bonus (uuid, uuid, bigint) FROM PUBLIC, anon, authenticated, service_role;
 
 -- --- membership doors (00001135) ---
 

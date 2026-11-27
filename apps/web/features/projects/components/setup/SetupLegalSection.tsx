@@ -60,7 +60,10 @@ function AutoFundField({ setup }: { setup: ProjectSetup }): JSX.Element | null {
 	if (!inherited) return null;
 	const options = [
 		{ label: `Business default — ${AUTO_FUND_LABEL[inherited]}`, value: "inherit" },
-		...(Object.keys(AUTO_FUND_LABEL) as AutoFundMode[]).map((value) => ({ label: AUTO_FUND_LABEL[value], value })),
+		...(Object.keys(AUTO_FUND_LABEL) as AutoFundMode[]).map((value) => ({
+			label: AUTO_FUND_LABEL[value],
+			value,
+		})),
 	];
 	return (
 		<Field
@@ -445,12 +448,12 @@ export function RulesSection(
 
 				{
 					/*
-					 * A deadline bonus is paid per TICKET, and only a pipeline has tickets. On every other
-					 * format the control is ABSENT rather than disabled: absence is for a capability that does
-					 * not exist here, and a greyed switch would advertise one that does.
+					 * A deadline bonus is held with each dated ticket's escrow, on One-Offs and Pipelines
+					 * alike (Decision #337, ruling M7). A Session has no tickets, so there the control is
+					 * ABSENT rather than disabled: absence is for a capability that does not exist here.
 					 */
 				}
-				{setup.format === "pipeline" && (
+				{setup.format !== "session" && (
 					<div class="psu-toggles">
 						<ToggleSwitch
 							value={rules.allowDeadlineBonuses}
@@ -458,10 +461,7 @@ export function RulesSection(
 								patchSetup({ rules: { allowDeadlineBonuses } })}
 							label="Allow deadline bonuses on tickets"
 						/>
-						<Note>
-							{DEADLINE_BONUS_NOTE}{" "}
-							Pipelines only — a one-off has one deadline, which is the delivery itself.
-						</Note>
+						<Note>{DEADLINE_BONUS_NOTE}</Note>
 					</div>
 				)}
 			</Disclosure>

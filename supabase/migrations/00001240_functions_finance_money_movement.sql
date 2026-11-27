@@ -2952,7 +2952,10 @@ BEGIN
           JOIN projects.project_stages ps ON ps.id = rv.project_stage_id
          WHERE rv.id = p_revision_id AND ps.id = p_stage_id AND ps.project_id = p_project_id;
     ELSIF p_ticket_id IS NOT NULL THEN
-        SELECT projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps) INTO v_need
+        -- The whole hold: the price there and its deadline bonus (FBP DB13).
+        SELECT projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps)
+                 + projects.fn_ticket_stage_bonus(tk.id, ps.id,
+                       projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ps)) INTO v_need
           FROM projects.tickets tk
           JOIN projects.project_stages ps ON ps.id = projects.fn_ticket_funding_stage(tk.id)
          WHERE tk.id = p_ticket_id AND tk.project_id = p_project_id AND ps.id = p_stage_id;

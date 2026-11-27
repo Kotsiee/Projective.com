@@ -681,13 +681,26 @@ stored — only an opaque Stripe reference + safe display fragments (`brand`, `l
   conservation identity is unchanged. **Not built yet** (Decision #337, ruling M6): the wallet's pot
   controls stay locked (`pots_not_running`) until the Pots dialog ships. Clients read pots and write
   them only through the doors.
-- **Deadline bonus** (Decision #337, ruling M7): a client may offer a bonus for delivery by a
-  stage's deadline, on one-off and pipeline projects alike, of **+10%** of the stage price
-  (`DEADLINE_BONUS_RATE = 0.1`, the starting dial). It is held with the escrow at funding; release
-  pays it when the deadline was met, and it is refunded to the payer fee-free when it was missed.
-  **Not built yet**: until the bonus is held, a non-zero bonus is refused (a CHECK). Today release
-  pays `amount + deadline_bonus_cents − fee`, nothing funds the bonus, and only a pipeline's form
-  offers it.
+- **Deadline bonus** (Decision #337, ruling M7 (A); Decisions #468 (A), #572; FBP DB13): a client
+  may offer a bonus for delivery by a stage's due date, on one-off and pipeline projects alike, of
+  **+10%** of the ticket's price in that stage, floored to the minor unit (`deadline_bonus_bp =
+  1000`, the starting dial; `DEADLINE_BONUS_RATE = 0.1` is pinned to it). A ticket on a project with
+  the bonus terms on, whose stage (else the ticket) has a due date, holds **price + bonus in one
+  hold**: one debit, one escrow row recording both, and every quote (stage funding, a ticket line, a
+  card lock, a conversion) and the payer's spend gate and approval count the whole hold.
+  - **Met** ⇔ the submission the release settles (the one approved, or the one still awaiting review
+    when the whole stage is approved) was **sent before 00:00 UTC on the day after the due date**
+    the escrow is judged against: that stage's own date, else the ticket's (#572 (a), (b)). The
+    client's review time never counts. The date is fixed when the escrow is bound to its payee at
+    the claim (#572 (c)); a ticket date cleared before the claim gives the bonus back at once.
+  - **Paid:** the payee is credited `amount + bonus − fee`, the 5% fee on the amount alone.
+  - **Missed**, or **any other exit** (Fair Exit, a dispute ruling, a refund of the escrow — removal
+    before work, the claim TTL, the prepaid sweep, a cancelled project): the payee gets what that
+    exit pays on the amount, and the bonus goes back to the payer at once, fee-free, as a
+    `deadline_bonus_refund` credit.
+  - A held bonus counts in the conservation identity's `held_escrows` until it is paid or refunded.
+  - **Not built yet** (Decision #468 (B)): a bought One-Off or Task offers the bonus at checkout
+    (FBP DB13b); until then its target date carries none (#457).
 
 ### 13.1 AML monitoring and the Safety Hold (Decision #529; #336 ruling I1 ⚖️, pending counsel)
 

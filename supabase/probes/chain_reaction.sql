@@ -47,10 +47,13 @@ UPDATE finance.wallets w SET approval_threshold_cents = NULL
  WHERE p.id = :'project' AND w.owner_type = 'business' AND w.owner_id = p.client_business_id;
 UPDATE security.platform_params SET value = '{"default": 0}'::jsonb WHERE key = 'vault_approval_threshold_cents';
 
+-- Undated, so the next stage holds its price alone: a deadline bonus held beside it is
+-- deadline_bonus.sql's (FBP DB13), and the seeded wallet is sized to the price.
 UPDATE projects.tickets
    SET required_stages = jsonb_build_array(
            jsonb_build_object('stage_id', :'stage', 'order', 1),
-           jsonb_build_object('stage_id', :'next_stage', 'order', 2))
+           jsonb_build_object('stage_id', :'next_stage', 'order', 2)),
+       due_date = NULL
  WHERE id = :'ticket';
 SELECT pg_temp.check((SELECT chain_reaction FROM projects.project_stages WHERE id = :'next_stage'),
     'fixture: chain_reaction defaults on');

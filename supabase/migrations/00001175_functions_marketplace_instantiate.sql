@@ -733,8 +733,9 @@ COMMENT ON FUNCTION marketplace.instantiate_service_blueprint (uuid, jsonb, text
 --      `structure_variation` `one_off` (milestones) or `single_task` (a Direct Deliverable), draft and
 --      unlisted until step 5. `budget_amount_cents` is every stage's price, the one-off's escrow
 --      budget. `allow_deadline_bonuses` is on only when the buyer chose a target date, because a due
---      date needs those terms (`fn_enforce_ticket_due_date`); the bonus stays 0 until it is held with
---      the escrow (`ck_escrows_bonus_unfunded`);
+--      date needs those terms (`fn_enforce_ticket_due_date`). The target date carries no bonus: a
+--      bought One-Off or Task holds none (projects.fn_ticket_stage_bonus_cutoff) until checkout offers
+--      the buyer the choice (#468 (B); FBP DB13b), so its escrow stays the line's price;
 --   2. its stages, seats and rooms (`fn_write_blueprint_stages`, from `p_terms` or the listing's own)
 --      and the project-wide Discussion room;
 --   3. the ONE master ticket (`fn_enforce_structure_variation`), authored by the buyer: titled as the

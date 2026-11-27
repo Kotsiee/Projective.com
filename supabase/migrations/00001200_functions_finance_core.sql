@@ -342,7 +342,7 @@ BEGIN
         RETURN 0;
     END IF;
     WITH funded AS (
-        SELECT e.id, e.amount_cents::numeric AS amount
+        SELECT e.id, (e.amount_cents + e.deadline_bonus_cents)::numeric AS amount
           FROM finance.escrows e
          WHERE e.id = ANY (p_escrow_ids) AND e.currency = c.to_currency AND e.fx_conversion_id IS NULL
     ), parts AS (
@@ -380,7 +380,10 @@ $$;
 -- nothing passes through the payer's wallet in the escrow's currency. The credit carries `p_reason` and
 -- names the escrow either way. The order line the escrow was bought on records the refund first, in
 -- the escrow's currency (finance.fn_record_order_line_refund, FBP DB19). Returns what was credited, in
--- the currency it was credited in. Internal.
+-- the currency it was credited in. The pro-rata base is the whole hold, amount + deadline bonus, and
+-- a converted escrow never returns more than it cost across all its refunds: the bonus and the amount
+-- come back as two refunds (FBP DB13), each rounded up in the payer's favour, so the second is capped
+-- at what the earlier unwinds left. Internal.
 CREATE OR REPLACE FUNCTION finance.fn_refund_escrow_to_payer(p_escrow_id uuid, p_amount bigint, p_reason text)
 RETURNS bigint
 LANGUAGE plpgsql
@@ -395,6 +398,7 @@ DECLARE
     v_payer uuid;
     v_type text;
     v_back bigint;
+    v_unwound bigint;
 BEGIN
     IF p_amount IS NULL OR p_amount <= 0 THEN
         RETURN 0;
@@ -418,7 +422,11 @@ BEGIN
     IF w.owner_id IS DISTINCT FROM v_payer THEN
         RAISE EXCEPTION 'escrow: % was funded from a wallet that is not its payer''s', r.id USING ERRCODE = 'PL409';
     END IF;
-    v_back := finance.fn_fx_refund_minor(p_amount, r.amount_cents, r.fx_source_minor);
+    SELECT COALESCE(pg_catalog.sum(u.to_minor), 0) INTO v_unwound
+      FROM finance.fx_conversions u
+     WHERE u.kind = 'unwind' AND u.parent_id = c.id AND u.ref_table = 'escrows' AND u.ref_id = r.id;
+    v_back := LEAST(finance.fn_fx_refund_minor(p_amount, r.amount_cents + r.deadline_bonus_cents, r.fx_source_minor),
+                    GREATEST(r.fx_source_minor - v_unwound, 0));
     IF v_back <= 0 THEN
         RETURN 0;
     END IF;
@@ -897,11 +905,18 @@ $$;
 -- PW404 or a negative balance after an escrow row nobody paid for. On success the payee and the client
 -- are told (`escrow.funded`). A stage the client prepaid (Decision #430) is held from its reservation
 -- instead (fn_activate_ticket_reservation): nothing is debited twice and nothing can be refused.
+-- A stage that carries a deadline bonus (projects.fn_ticket_stage_bonus, FBP DB13) holds it in the SAME
+-- hold: one debit of price + bonus, one escrow row recording both and the cut-off it is judged against
+-- (`bonus_deadline_at`), and every check above (the balance, the spend gate, the approval threshold,
+-- the PF402 DETAIL's `amount_minor`) counts the whole hold.
 CREATE OR REPLACE FUNCTION finance.fn_hold_ticket_escrow(p_ticket_id uuid)
 RETURNS uuid AS $$
 DECLARE
     v record;
     v_amount bigint;
+    v_price bigint;
+    v_bonus bigint := 0;
+    v_cutoff timestamptz;
     v_escrow_id uuid;
     v_payee_type assignment_type;
     v_payee_id uuid;
@@ -937,7 +952,14 @@ BEGIN
     LEFT JOIN projects.project_stages ps ON ps.id = t.current_stage_id
     WHERE t.id = p_ticket_id;
 
-    v_amount := v.amount;
+    v_price := v.amount;
+    IF v_price > 0 AND v.stage_id IS NOT NULL THEN
+        v_cutoff := projects.fn_ticket_stage_bonus_cutoff(p_ticket_id, v.stage_id);
+        IF v_cutoff IS NOT NULL THEN
+            v_bonus := projects.fn_deadline_bonus_minor(v_price);
+        END IF;
+    END IF;
+    v_amount := v_price + v_bonus;
 
     SELECT tp.payee_type, tp.payee_id INTO v_payee_type, v_payee_id
       FROM finance.fn_ticket_payee(v.stage_id, v.payee_id) tp;
@@ -1017,11 +1039,12 @@ BEGIN
     BEGIN
         INSERT INTO finance.escrows (
             project_stage_id, ticket_id, payer_business_id, payer_user_id,
-            payee_type, payee_id, amount_cents, currency, status, expires_at
+            payee_type, payee_id, amount_cents, deadline_bonus_cents, bonus_deadline_at, currency, status,
+            expires_at
         )
         VALUES (
             v.stage_id, p_ticket_id, v.payer, v_payer_user,
-            v_payee_type, v_payee_id, v_amount, v_currency, 'held',
+            v_payee_type, v_payee_id, v_price, v_bonus, CASE WHEN v_bonus > 0 THEN v_cutoff END, v_currency, 'held',
             CASE WHEN v_ttl_hours IS NOT NULL THEN now() + make_interval(hours => v_ttl_hours) END
         )
         RETURNING id INTO v_escrow_id;
@@ -1071,7 +1094,8 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance, projects
 -- unbound held escrow needs no debit, only a payee, and the work gate then finds it held. Returns the
 -- bound escrow, or NULL when there was nothing to bind (the hold runs instead). The new payee is told
 -- they can start, as a hold tells them. Binding stops the prepaid refund clock (Decision #428): from
--- here an unstarted claim is the claim TTL's (`claim_ttl_minutes`).
+-- here an unstarted claim is the claim TTL's (`claim_ttl_minutes`). Binding also fixes the deadline a
+-- held bonus is judged against (Decision #572 (c), finance.fn_stamp_bonus_deadline).
 CREATE OR REPLACE FUNCTION finance.fn_bind_ticket_escrow(p_ticket_id uuid)
 RETURNS uuid AS $$
 DECLARE
@@ -1102,6 +1126,7 @@ BEGIN
     IF v_escrow_id IS NULL THEN
         RETURN NULL;
     END IF;
+    PERFORM finance.fn_stamp_bonus_deadline(v_escrow_id);
 
     IF v.assignee IS NOT NULL THEN
         PERFORM comms.fn_notify(
@@ -1165,7 +1190,7 @@ BEGIN
                expires_at = CASE WHEN v_ttl_hours IS NOT NULL
                                  THEN now() + make_interval(hours => v_ttl_hours) END
          WHERE e.ticket_id = p_ticket_id AND e.project_stage_id = v.stage_id AND e.status = 'reserved'
-        RETURNING e.id, e.amount_cents, e.currency INTO v_escrow_id, v_amount, v_currency;
+        RETURNING e.id, e.amount_cents + e.deadline_bonus_cents, e.currency INTO v_escrow_id, v_amount, v_currency;
     EXCEPTION WHEN unique_violation THEN
         GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME;
         IF v_constraint IS DISTINCT FROM 'uq_escrows_ticket_base_held' THEN
@@ -1175,6 +1200,10 @@ BEGIN
     END;
     IF v_escrow_id IS NULL THEN
         RETURN NULL;
+    END IF;
+    -- Held bound: its bonus deadline is fixed now, as a claim fixes it (Decision #572 (c)).
+    IF v_payee_id IS NOT NULL THEN
+        PERFORM finance.fn_stamp_bonus_deadline(v_escrow_id);
     END IF;
 
     UPDATE projects.tickets SET payment_status = 'escrow_funded'::payment_status WHERE id = p_ticket_id;
@@ -1211,6 +1240,9 @@ DECLARE
     v record;
     v_refusal text;
     v_amount bigint;
+    v_price bigint;
+    v_bonus bigint := 0;
+    v_cutoff timestamptz;
     v_payer_type text;
     v_payer_id uuid;
     v_payer_user uuid;
@@ -1244,8 +1276,16 @@ BEGIN
         RAISE EXCEPTION 'This stage can''t be prepaid on this ticket (%).', v_refusal USING ERRCODE = 'check_violation';
     END IF;
 
-    SELECT projects.fn_ticket_stage_price(v.required_stages, v.unit_price_cents, ps) INTO v_amount
+    SELECT projects.fn_ticket_stage_price(v.required_stages, v.unit_price_cents, ps) INTO v_price
       FROM projects.project_stages ps WHERE ps.id = p_stage_id;
+    -- That stage's deadline bonus is prepaid with it, in the same debit (FBP DB13).
+    IF v_price > 0 THEN
+        v_cutoff := projects.fn_ticket_stage_bonus_cutoff(p_ticket_id, p_stage_id);
+        IF v_cutoff IS NOT NULL THEN
+            v_bonus := projects.fn_deadline_bonus_minor(v_price);
+        END IF;
+    END IF;
+    v_amount := v_price + v_bonus;
 
     v_payer_id := COALESCE(v.payer, v.spender);
     v_payer_user := CASE WHEN v.payer IS NULL THEN v.spender END;
@@ -1280,9 +1320,10 @@ BEGIN
     BEGIN
         INSERT INTO finance.escrows (
             project_stage_id, ticket_id, payer_business_id, payer_user_id,
-            amount_cents, currency, status
+            amount_cents, deadline_bonus_cents, bonus_deadline_at, currency, status
         )
-        VALUES (p_stage_id, p_ticket_id, v.payer, v_payer_user, v_amount, v_currency, 'reserved')
+        VALUES (p_stage_id, p_ticket_id, v.payer, v_payer_user, v_price, v_bonus,
+                CASE WHEN v_bonus > 0 THEN v_cutoff END, v_currency, 'reserved')
         RETURNING id INTO v_escrow_id;
     EXCEPTION WHEN unique_violation THEN
         GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME;
@@ -1509,6 +1550,133 @@ BEGIN
 END;
 $$;
 
+-- #region Deadline bonuses held with the escrow (Decision #337, ruling M7 (A); #468; #572; FBP DB13)
+-- A bonus is debited with its escrow at the hold (fn_hold_ticket_escrow, fn_reserve_ticket_stage_escrow)
+-- and leaves it in one of two ways, recorded in `deadline_bonus_outcome`: `paid` to the payee with the
+-- escrow when a release finds the deadline met (fn_release_ticket_escrow; the fee stays on the amount
+-- alone), or `refunded` to the payer at once and fee-free as a `deadline_bonus_refund` credit. Every
+-- exit that is not a met release refunds it: a missed deadline, a Fair Exit, a dispute ruling, a refund
+-- of the escrow (removal before work, the claim TTL, the prepaid sweep, a cancelled project), and the
+-- claim of a ticket whose due date was cleared first. The exits need not know: the trigger below
+-- (finance.tg_escrow_bonus_exit, bound in 00001830) refunds a bonus still held whenever its escrow
+-- becomes `released` or `refunded`.
+
+-- Fix the deadline a held bonus is judged against when its escrow is bound to its payee (Decision #572
+-- (c)): its stage's cut-off as the ticket stands at the claim. Before the claim the date is the
+-- client's to edit; after it, a ticket date that still moves (PM-WP6 step 6 is not built) no longer
+-- moves this. A bonus whose stage carries no due date by then goes back to the payer at once. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_stamp_bonus_deadline(p_escrow_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    e finance.escrows;
+    v_cutoff timestamptz;
+BEGIN
+    SELECT * INTO e FROM finance.escrows x WHERE x.id = p_escrow_id FOR UPDATE;
+    IF NOT FOUND OR e.ticket_id IS NULL OR e.deadline_bonus_cents = 0 OR e.deadline_bonus_outcome IS NOT NULL THEN
+        RETURN;
+    END IF;
+    v_cutoff := projects.fn_ticket_stage_bonus_cutoff(e.ticket_id, e.project_stage_id);
+    IF v_cutoff IS NULL THEN
+        PERFORM finance.fn_refund_deadline_bonus(e.id);
+        RETURN;
+    END IF;
+    UPDATE finance.escrows SET bonus_deadline_at = v_cutoff
+     WHERE id = e.id AND bonus_deadline_at IS DISTINCT FROM v_cutoff;
+END;
+$$;
+
+-- Give a held bonus back to its payer, whole and fee-free (`deadline_bonus_refund`, through
+-- fn_refund_escrow_to_payer, so a converted escrow returns it in the payer's own currency). The flip to
+-- `refunded` is conditional on the bonus still being held, so a replay or a racing exit returns it
+-- once. Returns what was credited (0 when there was nothing to give back). Internal.
+CREATE OR REPLACE FUNCTION finance.fn_refund_deadline_bonus(p_escrow_id uuid)
+RETURNS bigint
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_id uuid;
+    v_bonus bigint;
+BEGIN
+    UPDATE finance.escrows
+       SET deadline_bonus_outcome = 'refunded'
+     WHERE id = p_escrow_id AND deadline_bonus_cents > 0 AND deadline_bonus_outcome IS NULL
+    RETURNING id, deadline_bonus_cents INTO v_id, v_bonus;
+    IF v_id IS NULL THEN
+        RETURN 0;
+    END IF;
+    RETURN finance.fn_refund_escrow_to_payer(v_id, v_bonus, 'deadline_bonus_refund');
+END;
+$$;
+
+-- Whether a bonus escrow's deadline was met (Decision #468 (A)): the submission its release settles —
+-- the one accepted on that ticket and stage, else the one still awaiting review when the whole stage
+-- is approved — was SENT before `bonus_deadline_at`, so the client's review time never costs the
+-- freelancer the bonus. A release with no such submission (a removal mid-work, an empty approval) did
+-- not meet it. A row sent before `sent_at` existed reads its `created_at`. PM-GH1's ghosting
+-- auto-approve accepts the submission, so it is judged here the same way. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_escrow_bonus_met(p_escrow_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT COALESCE(s.sent_at, s.created_at) < e.bonus_deadline_at
+          FROM projects.stage_submissions s
+         WHERE s.ticket_id = e.ticket_id AND s.project_stage_id = e.project_stage_id
+           AND s.status IN ('accepted', 'pending_review')
+         ORDER BY (s.status = 'accepted') DESC, s.reviewed_at DESC NULLS LAST,
+                  COALESCE(s.sent_at, s.created_at) DESC, s.id DESC
+         LIMIT 1), false)
+      FROM finance.escrows e
+     WHERE e.id = p_escrow_id AND e.bonus_deadline_at IS NOT NULL;
+$$;
+
+-- What a refunded bonus credited its payer, in the currency it was credited in (the payer's own, for a
+-- converted escrow): the `deadline_bonus_refund` credits that name the escrow. 0 for a bonus paid or
+-- still held. The consolidated invoice reads it, so a bonus that came back is never billed. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_escrow_bonus_returned(p_escrow_id uuid)
+RETURNS bigint
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE(pg_catalog.sum(t.amount_cents), 0)::bigint
+      FROM finance.transactions t
+     WHERE t.ref_table = 'escrows' AND t.ref_id = p_escrow_id
+       AND t.reason = 'deadline_bonus_refund' AND t.direction = 'credit';
+$$;
+
+-- The exit rule, on every door at once: an escrow that becomes `released` or `refunded` with its bonus
+-- still held gives the bonus back to the payer (fn_refund_deadline_bonus). A met release marks the bonus
+-- `paid` in the same UPDATE that releases it, so nothing is left for this to refund. AFTER UPDATE OF
+-- status, per row, bound in 00001830; it writes only `deadline_bonus_outcome`, so it never fires itself.
+CREATE OR REPLACE FUNCTION finance.tg_escrow_bonus_exit()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF NEW.status IN ('released', 'refunded') AND OLD.status NOT IN ('released', 'refunded')
+       AND NEW.deadline_bonus_cents > 0 AND NEW.deadline_bonus_outcome IS NULL THEN
+        PERFORM finance.fn_refund_deadline_bonus(NEW.id);
+    END IF;
+    RETURN NULL;
+END;
+$$;
+-- #endregion
+
 -- Release all held escrow for a ticket to its recorded payee (fee + bonus applied, splits for teams).
 -- An individual payee is credited to the person wallet they actually hold (fn_person_wallet_type),
 -- created if missing, because fn_wallet_credit raises PW404 for a wallet that does not exist.
@@ -1516,6 +1684,9 @@ $$;
 -- Idempotent under concurrency (Decision #188): the ticket row, then each held escrow, is locked, and
 -- the flip to 'released' is conditional on the row still being 'held'. A second caller racing on the
 -- same ticket waits on the lock, then finds nothing held and credits nothing.
+-- A deadline bonus held with the escrow (FBP DB13) is paid with it when the deadline was met
+-- (finance.fn_escrow_bonus_met): amount + bonus − fee, the fee on the amount alone. Missed, the payee
+-- gets amount − fee and the bonus goes back to the payer at once, fee-free (tg_escrow_bonus_exit).
 CREATE OR REPLACE FUNCTION finance.fn_release_ticket_escrow(p_ticket_id uuid)
 RETURNS void AS $$
 DECLARE
@@ -1523,6 +1694,7 @@ DECLARE
     v_fee_bp integer;
     v_fee bigint;
     v_payout bigint;
+    v_met boolean;
     v_ticket_status ticket_status;
     v_payee_wallet text;
     v_flipped uuid;
@@ -1545,10 +1717,14 @@ BEGIN
         PERFORM finance.fn_assert_no_open_dispute(r.id);
         v_fee_bp := finance.fn_escrow_fee_bp(r.payer_business_id, r.payer_user_id);
         v_fee := (r.amount_cents * v_fee_bp) / 10000;
-        v_payout := r.amount_cents + COALESCE(r.deadline_bonus_cents, 0) - v_fee;
+        v_met := r.deadline_bonus_cents > 0 AND r.deadline_bonus_outcome IS NULL
+                 AND finance.fn_escrow_bonus_met(r.id);
+        v_payout := r.amount_cents + CASE WHEN v_met THEN r.deadline_bonus_cents ELSE 0 END - v_fee;
         IF v_payout < 0 THEN v_payout := 0; END IF;
 
-        UPDATE finance.escrows SET status = 'released', platform_fee_cents = v_fee, released_at = now()
+        UPDATE finance.escrows
+           SET status = 'released', platform_fee_cents = v_fee, released_at = now(),
+               deadline_bonus_outcome = CASE WHEN v_met THEN 'paid' ELSE deadline_bonus_outcome END
         WHERE id = r.id AND status = 'held'
         RETURNING id INTO v_flipped;
         CONTINUE WHEN v_flipped IS NULL;
@@ -1621,7 +1797,10 @@ BEGIN
     FOR c IN
         WITH spend AS (
             SELECT upper(COALESCE(cv.from_currency, e.currency)) AS currency,
-                   SUM(COALESCE(e.fx_source_minor, e.amount_cents + e.deadline_bonus_cents)) AS subtotal,
+                   -- What the period's releases cost the business: a bonus that went back to it
+                   -- (`deadline_bonus_refund`, FBP DB13) was not spent.
+                   SUM(COALESCE(e.fx_source_minor, e.amount_cents + e.deadline_bonus_cents)
+                       - finance.fn_escrow_bonus_returned(e.id)) AS subtotal,
                    SUM(CASE WHEN cv.id IS NULL THEN e.platform_fee_cents
                             ELSE div(e.platform_fee_cents::numeric * e.fx_source_minor, e.amount_cents::numeric)::bigint
                        END) AS fee
@@ -1680,7 +1859,8 @@ BEGIN
         END IF;
 
         FOR r IN
-            SELECT e.id, e.amount_cents, e.deadline_bonus_cents, e.platform_fee_cents,
+            SELECT e.id, e.amount_cents, e.deadline_bonus_cents, e.deadline_bonus_outcome, e.platform_fee_cents,
+                   finance.fn_escrow_bonus_returned(e.id) AS bonus_returned,
                    upper(e.currency) AS origin_currency, e.fx_source_minor, e.fx_rate, e.fx_as_of,
                    cv.id AS conversion_id, upper(COALESCE(cv.from_currency, e.currency)) AS currency
             FROM finance.escrows e
@@ -1694,8 +1874,10 @@ BEGIN
             IF r.conversion_id IS NOT NULL THEN
                 INSERT INTO finance.invoice_line_items (invoice_id, ref_type, ref_id, description, amount_cents, currency,
                                                         origin_minor, origin_currency, fx_rate, fx_as_of)
-                VALUES (v_invoice, 'escrow', r.id, 'Released escrow (converted, margin included)', r.fx_source_minor, r.currency,
-                        r.amount_cents, r.origin_currency, r.fx_rate, r.fx_as_of);
+                VALUES (v_invoice, 'escrow', r.id, 'Released escrow (converted, margin included)',
+                        r.fx_source_minor - r.bonus_returned, r.currency,
+                        r.amount_cents + CASE WHEN r.deadline_bonus_outcome = 'paid' THEN r.deadline_bonus_cents ELSE 0 END,
+                        r.origin_currency, r.fx_rate, r.fx_as_of);
                 IF r.platform_fee_cents > 0 THEN
                     INSERT INTO finance.invoice_line_items (invoice_id, ref_type, ref_id, description, amount_cents, currency,
                                                             origin_minor, origin_currency, fx_rate, fx_as_of)
@@ -1709,7 +1891,7 @@ BEGIN
             INSERT INTO finance.invoice_line_items (invoice_id, ref_type, ref_id, description, amount_cents, currency)
             VALUES (v_invoice, 'escrow', r.id, 'Released escrow', r.amount_cents, r.currency);
 
-            IF r.deadline_bonus_cents > 0 THEN
+            IF r.deadline_bonus_outcome = 'paid' THEN
                 INSERT INTO finance.invoice_line_items (invoice_id, ref_type, ref_id, description, amount_cents, currency)
                 VALUES (v_invoice, 'bonus', r.id, 'Deadline bonus', r.deadline_bonus_cents, r.currency);
             END IF;
@@ -2238,7 +2420,8 @@ AS $$
                    ELSE 'held_bound'
                END AS kind,
                e.currency::text AS currency,
-               e.amount_cents AS amount_minor,
+               e.amount_cents + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END
+                   AS amount_minor,
                e.created_at AS since
           FROM finance.escrows e
          WHERE e.status IN ('held', 'reserved', 'disputed')

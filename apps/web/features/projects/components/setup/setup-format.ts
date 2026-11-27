@@ -143,12 +143,16 @@ export function typeHint(setup: ProjectSetup): string {
 export const DEADLINE_BONUS_PERCENT = Math.round(DEADLINE_BONUS_RATE * 100);
 
 /**
- * The sentence beside the deadline-bonus toggle. It states the uplift only once the bonus is held
- * with its escrow ({@link DEADLINE_BONUS_FUNDED}); until then the toggle only gates ticket due dates.
+ * The sentence beside the deadline-bonus toggle, worded as ruled (Decision #468 (A)): the bonus is
+ * held with the ticket's escrow when it is funded, paid when the work that is approved was sent by
+ * the due date, and otherwise returned to the client without a fee. It states the uplift only while
+ * the bonus is held with its escrow ({@link DEADLINE_BONUS_FUNDED}).
  */
 export const DEADLINE_BONUS_NOTE = DEADLINE_BONUS_FUNDED
-	? "A freelancer who delivers a ticket ahead of its due date earns an extra " +
-		`${DEADLINE_BONUS_PERCENT}% of its price.`
+	? `Tickets can carry due dates, and each dated ticket holds an extra ${DEADLINE_BONUS_PERCENT}% ` +
+		"of its price with its escrow. The freelancer earns it if the work you approve was sent by " +
+		"the due date (your review time never counts against them); otherwise it comes back to you, " +
+		"with no fee."
 	: "For now this only lets tickets carry due dates: no bonus for early delivery is paid yet.";
 
 export const SESSION_KIND_OPTIONS: Option[] = [

@@ -255,6 +255,11 @@ export const StageSubmissionRowSchema = z.object({
 	feedback: z.unknown().nullable(),
 	revisionOf: uuid.nullable(),
 	updatedAt: timestamp,
+	/**
+	 * When it was sent for review; `null` while a draft. A deadline bonus is met when the submission
+	 * later approved was sent before its escrow's `bonusDeadlineAt` (Decision #468 (A), FBP DB13).
+	 */
+	sentAt: timestamp.nullable(),
 });
 export type StageSubmissionRow = z.infer<typeof StageSubmissionRowSchema>;
 // #endregion

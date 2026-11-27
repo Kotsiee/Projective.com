@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **76%** |           13 | 10 |  0 |  3 |           2 |
 | **UAT**          | **72%** |           71 | 45 |  8 | 18 |           4 |
-| **Production**   | **52%** |          158 | 63 | 30 | 65 |          14 |
+| **Production**   | **52%** |          158 | 63 | 31 | 64 |          14 |
 
 Three ⏸ rows (PRD-F18, PRD-F19, PRD-C30) are excluded.
 
@@ -56,7 +56,7 @@ Three ⏸ rows (PRD-F18, PRD-F19, PRD-C30) are excluded.
 | C. Security & access control       |   36 | 19 |  4 | 13 |   62% |
 | D. Trust, safety & moderation      |   14 |  3 |  1 | 10 |   25% |
 | E. Communications & delivery       |   18 |  7 |  7 |  4 |   55% |
-| F. Money, ledger & reconciliation  |   24 | 10 |  5 |  9 |   55% |
+| F. Money, ledger & reconciliation  |   24 | 10 |  6 |  8 |   56% |
 | G. Scheduled jobs & operations     |   10 |  5 |  2 |  3 |   63% |
 | H. Secrets & configuration         |    5 |  2 |  1 |  2 |   61% |
 | I. Data contract                   |    5 |  2 |  1 |  2 |   61% |
@@ -220,7 +220,7 @@ Work orders for every open row, with the run order:
 | PRD-F10 | DB CHECKs on `escrows.status` and `wallets.owner_type`                        | ✅     | High     | PROD | DB8 (#538): `escrows.status` (five values, DEFAULT `held`), `wallets.owner_type` (five) and `transactions.reason` (29 codes) CHECKed in `00000017`, pinned to Zod by `ledger-reasons.contract.test.ts`                           | DB8 ✅ |
 | PRD-F11 | Failed payouts handled                                                        | ❌     | High     | PROD | Not built                                                                                                                                                                                                                        | SV8              |
 | PRD-F12 | Platform-initiated card refunds and the order lifecycle                       | 🟡     | High     | PROD | No `refunds.create`; refunds are recorded only from `charge.refunded`. Buyer and provider refunds are built (DB21, #542, #543, `product_refunds.sql`): a buyer cancels a digital product while its sale clears, or after a download reports a faulty or missing file (the seller's earnings frozen, an operator rules), and a provider gives a session forfeit back. Operator card refunds (MR3) are open. The order lifecycle is built (DB19, #511): an escrow refund marks the line it bought `refunded` or `cancelled` and the order rolls up from its lines; an account redeems a promo code once by default (`order_refund_lifecycle.sql`, `promo_redemption_concurrency.sql`)                                                                                     | DB21, MR3 |
-| PRD-F13 | Bonus held; team payout splits                                                | ❌     | Normal   | PROD | Not built                                                                                                                                                                                                                        | DB13, DB20       |
+| PRD-F13 | Bonus held; team payout splits                                                | 🟡     | Normal   | PROD | The bonus half built (DB13, Decisions #468, #572, DB13_COMMIT): a dated ticket on a project with the terms holds price + 10% in one hold; release pays it when the approved submission was sent by the due date, else refunds it fee-free, as every other exit does (`deadline_bonus.sql`). Left: the team-split half (DB20) and a bought One-Off's checkout bonus (DB13b) | DB20, DB13b      |
 | PRD-F14 | Plan and subscription checkout (Stripe Billing)                               | ❌     | High     | UAT  | Nothing can be bought (`services/finance/PlanBackendService.ts:17`), yet `business_plan_gates_enforced` is on, so a new entity is locked out of Business Pro and Pro Team features (caps, intervaled invoicing, split templates) | SBP S4, #252     |
 | PRD-F15 | The escrow holding period is ruled                                            | ❌     | Critical | PROD | Open, pending counsel (#337). Brief written 2026-11-18; awaiting counsel (#473, `FOUNDER_QUESTIONNAIRE.md` Part D). The escrow ages are measurable: `finance.read_escrow_age` (operators), probe `escrow_age.sql`; operators read them as `/admin/ledger`'s Escrow age section (FBP DB16, #483) | MR7, 🧑 counsel |
 | PRD-F16 | System wallets and double-entry ruled and built                               | ❌     | High     | PROD | Single-entry ledger with materialised balances (`00001200:44, 148`); ruled #463 (the journal is built before PROD, written in the money doors); not built                                                                        | MR8a → MR8b     |
@@ -502,3 +502,4 @@ Work orders for every open row, with the run order:
 | 2026-11-27 | DB17 step 1 (#573, the vendor ruled: Open Exchange Rates): no row flips; PRD-F21 narrowed (the vendor's adapter asks for the 12 against GBP, keeps every rate exact, and refuses a failed fetch, a non-2xx or an unreadable body with nothing recorded and no key in a log); it stays 🟡 on the App ID (a human step), the staleness mark (UI5) and the hosted dispatch (PRD-G6) | 76% | 71% | 52% |
 | 2026-11-27 | DB14 (#574): PRD-F6 🟡 → ✅ (no ticket is born in a work status, for any role, so the escrow gate, the claim and the payout-ready check always run; `fund_stage` takes the figure the payer confirmed and refuses a re-price with PC409 `price_changed`, holding nothing, on the wallet path and the card settlement; DB15 landed in `9329d713`) | 76% | 72% | 52% |
 | 2026-11-27 | #577 (#539 (a) ruled B + C): no row flips; PRD-F21 narrowed (the FX feed runs hourly, and a rate ages in market hours, so a quote is no longer refused after one failed run or over a weekend); it stays 🟡 on the App ID (a human step), the staleness mark (UI5) and the hosted dispatch (PRD-G6) | 76% | 72% | 52% |
+| 2026-11-27 | DB13 (#572, #578): PRD-F13 ❌ → 🟡 (a deadline bonus is held with its escrow and paid only when the approved submission was sent by the due date, else refunded fee-free; the team-split half is DB20's, and a bought One-Off's checkout bonus is DB13b's) | 76% | 72% | 52% |

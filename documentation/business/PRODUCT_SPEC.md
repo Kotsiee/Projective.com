@@ -562,12 +562,18 @@ One-off projects are essentially single-ticket Pipelines designed for a specific
   `fn_enforce_structure_variation`). A **Task** (below) is the same single ticket with **one** stage
   and no milestones to run.
 - **Deadlines:** - **Soft Deadline:** A target date set by the client. Freelancers can be
-  incentivised via a **Deadline Bonus**—a financial top-up released only if the final stage is
-  approved before the soft deadline. One-offs and Pipelines both offer it (Decision #337, ruling
-  M7). The client funds the bonus together with the escrow it rides on, so the money exists before
-  it is promised; it is paid with that release when the work is approved in time, and refunded to
-  the client, with no fee taken, when the deadline is missed. Its rate is in `finance-model.md`.
-  **Not built yet:** until the bonus is held with the escrow, a non-zero bonus is refused.
+  incentivised via a **Deadline Bonus**—a financial top-up on a stage's escrow, paid only if the
+  work was delivered by that stage's due date. One-offs and Pipelines both offer it (Decision #337,
+  ruling M7) once the client turns on the project's deadline bonus terms. The client funds the bonus
+  in the same hold as the escrow it rides on, so the money exists before it is promised. It is
+  judged per escrow (Decision #468 (A)): against that stage's own due date, else the ticket's, and
+  **met when the submission that is later approved was SENT by the end of that day (00:00 UTC the
+  day after)**, so the client's review time never costs the freelancer the bonus (Decision #572 (a),
+  (b)). The date is fixed for the bonus when the ticket is claimed (#572 (c)); after the claim it
+  moves only by both sides' agreement (#338 P5 (c)). Met, the bonus is paid with the stage's release;
+  missed, or on any other exit (a Fair Exit, a dispute ruling, a refund of the escrow, a removal
+  before the work is approved), it goes back to the client at once with no fee taken. Its rate is in
+  `finance-model.md` §13.
   - **Hard Deadline:** Defined simply by the completion and approval of all internal stages.
 - **Visualization:** **Timeline View (Gantt Chart).** Focuses on the linear progression of stages
   toward a single delivery point.
@@ -605,7 +611,8 @@ Pipelines are designed for high-volume, recurring, or complex multi-part work.
 - **Structure:** Multiple "Tickets" moving through various columns/stages.
 - **Dynamics:** Ideal for ongoing maintenance, content production, or software development where
   work is fed into the system continuously.
-- **Deadline Bonus:** the same funded bonus as a One-Off (above; Decision #337, ruling M7).
+- **Deadline Bonus:** the same funded bonus as a One-Off (above; Decision #337, ruling M7), held
+  per ticket and stage and judged the same way.
 - **Visualization:** **Kanban Board.** Focuses on throughput, bottlenecks, and the current status of
   various work units.
 
@@ -683,8 +690,10 @@ held at payment, or every milestone's when the buyer chose to fund the whole pro
 held as the work reaches it. Otherwise each later milestone locks when it begins, after the previous
 one is approved (the Chain Reaction), or waits as Needs funding. The charge is the funded
 milestones' own prices, the figure the dialog totalled; a Task is charged the listing's price. The
-target date is the soft deadline on the final milestone, with no deadline bonus until the bonus is
-held with the escrow. The seller starts the work by claiming the ticket. A payment that fails leaves
+target date is the soft deadline on the final milestone. **Not built yet** (Decision #468 (B)):
+the buyer may add a deadline bonus to a bought One-Off or Task at checkout, held with the milestone
+escrow and judged as above (FINANCE_BUILD_PROMPTS DB13b); until then a bought engagement's target
+date carries no bonus. The seller starts the work by claiming the ticket. A payment that fails leaves
 no engagement behind, and an engagement that cannot be funded takes no payment: a card payment
 refused after it was captured stays in the buyer's wallet (Decision #200). The order's confirmation
 links the new engagement. **Not built yet:** a business account cannot buy a One-Off or a Task

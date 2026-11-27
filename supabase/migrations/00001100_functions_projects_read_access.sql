@@ -297,9 +297,8 @@ BEGIN
                 CASE WHEN v_nda_mode = 'custom'::projects.nda_mode THEN 'custom' ELSE 'platform' END,
                 NULLIF(payload->>'nda_document_id', '')::uuid,
                 COALESCE(NULLIF(payload->>'portfolio_display_rights', '')::portfolio_rights, 'allowed'::portfolio_rights),
-                -- Pipeline-only, and deliberately NOT clamped to the format here: the flag arriving
-                -- on a one-off is a caller contradiction, and `ck_projects_deadline_bonus_format`
-                -- refusing it is more honest than this function quietly dropping what was sent.
+                -- Offered on One-Offs and Pipelines alike (Decision #337, ruling M7): a ticket with a
+                -- due date then holds its bonus with its escrow (projects.fn_ticket_stage_bonus).
                 COALESCE(NULLIF(payload->>'allow_deadline_bonuses', '')::boolean, false),
                 projects.fn_payload_text_array(payload->'location_restriction'),
                 projects.fn_payload_text_array(payload->'language_requirement'),

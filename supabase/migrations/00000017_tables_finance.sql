@@ -62,7 +62,7 @@ CREATE TABLE finance.transactions (
         'fair_exit_release_vault_retention', 'team_split', 'team_finder_fee', 'product_sale', 'product_royalty',
         -- money in, and the payer's own money back
         'topup', 'transfer_in', 'escrow_refund', 'fair_exit_refund', 'order_refund', 'payout_reversal',
-        'on_account_credit',
+        'on_account_credit', 'deadline_bonus_refund',
         -- the developer simulator (finance.simulate_wallet_transaction), never a real movement
         'simulated_escrow_lock', 'simulated_escrow_release', 'simulated_platform_fee',
         'simulated_split_payout', 'simulated_top_up', 'simulated_refund'
@@ -205,10 +205,14 @@ CREATE TABLE finance.escrows (
     payee_id uuid,
     amount_cents bigint NOT NULL CHECK (amount_cents > 0),
     platform_fee_cents bigint NOT NULL DEFAULT 0 CHECK (platform_fee_cents >= 0),
-    -- Refused above 0 until a bonus is held with its escrow (Decision #337, ruling M7): release pays
-    -- amount + bonus − fee, and nothing funds the bonus (FCA N4).
+    -- The deadline bonus held with this escrow (Decision #337, ruling M7 (A); FBP DB13): debited from the
+    -- payer in the same hold as `amount_cents`, ⌊amount × `deadline_bonus_bp` / 10000⌋, on a ticket
+    -- whose project allows bonuses and whose stage (or, failing that, the ticket) has a due date
+    -- (projects.fn_ticket_stage_bonus). 0 everywhere else. Written once, at the hold; what became of it
+    -- is `deadline_bonus_outcome`, so a refunded bonus keeps its figure for the record and the FX
+    -- pro-rata base (amount + bonus) never moves.
     deadline_bonus_cents bigint NOT NULL DEFAULT 0
-        CONSTRAINT ck_escrows_bonus_unfunded CHECK (deadline_bonus_cents = 0),
+        CONSTRAINT ck_escrows_bonus_nonneg CHECK (deadline_bonus_cents >= 0),
     currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     -- The values the doors write, and nothing else (FCA N24): `held` (every hold, the DEFAULT) ·
     -- `released` · `refunded` · `disputed`, and `reserved` (Decision #430): a later ticket stage paid for ahead — debited from the payer's wallet, bound to nobody, with
@@ -237,6 +241,22 @@ CREATE TABLE finance.escrows (
     fx_as_of timestamptz,
     fx_conversion_id uuid REFERENCES finance.fx_conversions (id) ON DELETE RESTRICT,
     fx_source_minor bigint CHECK (fx_source_minor IS NULL OR fx_source_minor >= 0),
+    -- The instant a bonus escrow's approved submission must have been SENT before (Decision #468 (A),
+    -- Decision #572): 00:00 UTC on the day after the due date it is judged against — its stage's own
+    -- `required_stages[].due_at`, else the ticket's `due_date` (#572 (a), (b)). Stamped at the hold and
+    -- again when the escrow is bound to its payee (#572 (c)); after that a ticket's date may move
+    -- without moving this, until PM-WP6's agreed change writes it.
+    bonus_deadline_at timestamptz,
+    -- What became of `deadline_bonus_cents`: NULL while it is held with the escrow, `paid` when a
+    -- release found the deadline met (finance.fn_release_ticket_escrow), `refunded` when it went back
+    -- to the payer fee-free as a `deadline_bonus_refund` credit (finance.fn_refund_deadline_bonus: a
+    -- missed deadline, every other exit, or a due date gone by the time of the claim).
+    deadline_bonus_outcome text CHECK (deadline_bonus_outcome IN ('paid', 'refunded')),
+    CONSTRAINT ck_escrows_bonus_deadline CHECK (deadline_bonus_cents = 0 OR bonus_deadline_at IS NOT NULL),
+    CONSTRAINT ck_escrows_bonus_outcome CHECK (
+        deadline_bonus_outcome IS NULL
+        OR (deadline_bonus_cents > 0 AND (deadline_bonus_outcome = 'refunded' OR status = 'released'))
+    ),
     CONSTRAINT ck_escrows_one_payer CHECK (num_nonnulls (payer_business_id, payer_user_id) = 1),
     CONSTRAINT ck_escrows_one_subject CHECK (num_nonnulls (ticket_id, cohort_membership_id) <= 1),
     CONSTRAINT ck_escrows_sitting_on_seat CHECK (session_event_id IS NULL OR cohort_membership_id IS NOT NULL),

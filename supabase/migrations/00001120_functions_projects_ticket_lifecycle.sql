@@ -69,6 +69,89 @@ BEGIN
 END;
 $$;
 
+-- #region Deadline bonus terms (Decision #337, ruling M7 (A); Decisions #468, #572; FBP DB13)
+-- The instant a deadline bonus on one stage of a ticket is judged against: 00:00 UTC on the day after
+-- the date it is due — that stage's own `required_stages[].due_at`, else the ticket's `due_date`
+-- (Decision #572 (a), (b)) — when its project allows deadline bonuses. NULL when the stage carries no
+-- bonus: no due date, a project without the terms, or a bought One-Off or Task, whose target date
+-- carries none until checkout offers the choice (FBP DB13b; #457 stays in force for bought work until
+-- then). Internal.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_stage_bonus_cutoff(p_ticket_id uuid, p_stage_id uuid)
+RETURNS timestamptz
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_due date;
+BEGIN
+    IF p_ticket_id IS NULL OR p_stage_id IS NULL THEN
+        RETURN NULL;
+    END IF;
+    SELECT COALESCE(
+               (SELECT NULLIF(e->>'due_at', '')::date
+                  FROM pg_catalog.jsonb_array_elements(
+                           CASE WHEN pg_catalog.jsonb_typeof(t.required_stages) = 'array' THEN t.required_stages
+                                ELSE '[]'::jsonb END) e
+                 WHERE e->>'stage_id' = p_stage_id::text
+                 LIMIT 1),
+               (t.due_date AT TIME ZONE 'UTC')::date)
+      INTO v_due
+      FROM projects.tickets t
+      JOIN projects.projects p ON p.id = t.project_id
+     WHERE t.id = p_ticket_id
+       AND p.allow_deadline_bonuses
+       AND NOT (p.source_blueprint_id IS NOT NULL AND p.format::text = 'one_off');
+    IF v_due IS NULL THEN
+        RETURN NULL;
+    END IF;
+    RETURN (v_due + 1)::timestamp AT TIME ZONE 'UTC';
+END;
+$$;
+
+-- A deadline bonus on `p_amount`: ⌊amount × `deadline_bonus_bp` / 10000⌋, floored (finance-model §13:
+-- +10%, the starting dial; DEADLINE_BONUS_RATE in @projective/types/projects is pinned to the param).
+-- 0 on no amount. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_deadline_bonus_minor(p_amount bigint)
+RETURNS bigint
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_bp integer;
+BEGIN
+    IF COALESCE(p_amount, 0) <= 0 THEN
+        RETURN 0;
+    END IF;
+    SELECT (pp.value #>> '{}')::integer INTO v_bp
+      FROM security.platform_params pp WHERE pp.key = 'deadline_bonus_bp';
+    RETURN (p_amount * GREATEST(COALESCE(v_bp, 1000), 0)) / 10000;
+END;
+$$;
+
+-- The bonus one stage of a ticket holds beside `p_amount`, its price there: the bonus on that price
+-- when the stage carries a cut-off (fn_ticket_stage_bonus_cutoff), else 0. What the hold debits, what
+-- a reservation debits, and what every quote (fn_stage_funding_need, get_ticket_funding_quote, the
+-- basket's ticket line) adds, so a payer is quoted the figure the hold takes. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_stage_bonus(p_ticket_id uuid, p_stage_id uuid, p_amount bigint)
+RETURNS bigint
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF COALESCE(p_amount, 0) <= 0 OR projects.fn_ticket_stage_bonus_cutoff(p_ticket_id, p_stage_id) IS NULL THEN
+        RETURN 0;
+    END IF;
+    RETURN projects.fn_deadline_bonus_minor(p_amount);
+END;
+$$;
+-- #endregion
+
 -- The stage a ticket is funded in (Decision #428): the stage it sits in, else — for a ticket in the
 -- stage-less New lane (Decision #421) — the first stage it runs through, by its own order. The one rule
 -- fund_ticket, begin_card_payment, the basket and the ticket funding quote share. NULL: no stage at all.
@@ -515,10 +598,10 @@ BEGIN
     FROM projects.stage_submissions WHERE project_stage_id = NEW.current_stage_id;
 
     INSERT INTO projects.stage_submissions
-        (project_stage_id, ticket_id, submitted_by, title, description, checked_item_ids, status, number)
+        (project_stage_id, ticket_id, submitted_by, title, description, checked_item_ids, status, number, sent_at)
     VALUES
         (NEW.current_stage_id, NEW.id, NEW.current_assignee_id,
-         'Review: ' || NEW.title, '{}'::jsonb, '[]'::jsonb, 'pending_review', v_number);
+         'Review: ' || NEW.title, '{}'::jsonb, '[]'::jsonb, 'pending_review', v_number, now());
 
     RAISE LOG '[KANBAN_TRIGGER] review->ledger created submission for ticket=% stage=% number=%',
         NEW.id, NEW.current_stage_id, v_number;

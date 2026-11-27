@@ -18,8 +18,9 @@
 --   3  doors conserve: a release and a refund of seeded escrows leave every imbalance where it was
 --   4  a credit with no cash behind it (FCA CO20's shape) shows as an imbalance of exactly its amount,
 --      in its own currency only: a `topup` in a currency nobody holds, and an `on_account_credit`
---   5  a released unfunded deadline bonus (FCA N4's shape: ck_escrows_bonus_unfunded dropped inside
---      this transaction) shows as an imbalance of exactly the bonus in the escrow's currency
+--   5  an unfunded deadline bonus (FCA N4's shape: a bonus written onto a held escrow with nothing
+--      debited) shows as an imbalance of exactly the bonus in the escrow's currency the moment it is
+--      written, since a held bonus counts in `held_escrows` (FBP DB13), and its release moves nothing more
 --   6  the nightly check: one ops row per currency under one run id — `error` for the imbalanced
 --      currency, `metric` for a balanced one — with every term in `data`, and it corrects nothing
 --   7  the operator read: a member and a caller with no JWT get 42501; an operator gets the identity
@@ -257,22 +258,27 @@ END $$;
 ROLLBACK TO SAVEPOINT co20;
 -- #endregion
 
--- #region 5. A released unfunded deadline bonus (N4's shape)
+-- #region 5. An unfunded deadline bonus (N4's shape)
 SAVEPOINT n4;
-ALTER TABLE finance.escrows DROP CONSTRAINT ck_escrows_bonus_unfunded;
 DO $$
 DECLARE
     v_before jsonb;
     e finance.escrows := pg_temp.releasable_escrow();
     v_moved jsonb;
 BEGIN
-    UPDATE finance.escrows SET deadline_bonus_cents = 12500 WHERE id = e.id;
+    v_before := pg_temp.imbalances();
+    UPDATE finance.escrows SET deadline_bonus_cents = 12500, bonus_deadline_at = now() + interval '30 days'
+     WHERE id = e.id;
+    v_moved := pg_temp.moved(v_before, pg_temp.imbalances());
+    PERFORM pg_temp.check(v_moved = jsonb_build_object(upper(e.currency), 12500),
+        format('5 writing a 12500 bonus nothing funded reads +12500 in %s only, at once (moved %s)',
+               upper(e.currency), v_moved));
     v_before := pg_temp.imbalances();
     PERFORM finance.fn_release_ticket_escrow(e.ticket_id);
     v_moved := pg_temp.moved(v_before, pg_temp.imbalances());
-    PERFORM pg_temp.check(v_moved = jsonb_build_object(upper(e.currency), 12500),
-        format('5 releasing a 12500 bonus nothing funded reads +12500 in %s only (moved %s)',
-               upper(e.currency), v_moved));
+    PERFORM pg_temp.check(v_moved = '{}'::jsonb,
+        format('5 releasing it moves nothing further: the bonus leaves held_escrows for the wallet it is refunded to (moved %s)',
+               v_moved));
 END $$;
 ROLLBACK TO SAVEPOINT n4;
 -- #endregion

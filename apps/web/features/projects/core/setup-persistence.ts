@@ -35,21 +35,21 @@ import {
 
 // #region The payload
 /**
- * The engagement terms, with the two pairs the database refuses to store inconsistently resolved.
+ * The engagement terms, with the pairs that only make sense together resolved.
  *
- * `nda_document_id` is permitted only alongside `nda_source = 'custom'` (`ck_projects_nda_document`),
- * while `allow_deadline_bonuses` is permitted only on a pipeline (`ck_projects_deadline_bonus_format`).
- * The form already normalises each of them at the moment the control changes; doing it again on the
- * way out is what makes it impossible for this client to post a body Postgres will answer with a
- * `23514` the owner cannot act on — a stored row that predates either constraint reaches the draft the
- * same way an edit does.
+ * `nda_document_id` is permitted only alongside `nda_source = 'custom'` (`ck_projects_nda_document`).
+ * `allow_deadline_bonuses` is offered on One-Offs and Pipelines alike (Decision #337, ruling M7), and a
+ * Session has no tickets to date, so it is dropped there. The form already normalises each of them at
+ * the moment the control changes; doing it again on the way out is what makes it impossible for this
+ * client to post a body Postgres will answer with a `23514` the owner cannot act on — a stored row
+ * that predates a constraint reaches the draft the same way an edit does.
  */
 function normalisedRules(setup: ProjectSetup): ProjectRules {
 	const rules = setup.rules;
 	return {
 		...rules,
 		ndaDocumentId: rules.ndaSource === "custom" ? rules.ndaDocumentId : null,
-		allowDeadlineBonuses: setup.format === "pipeline" && rules.allowDeadlineBonuses,
+		allowDeadlineBonuses: setup.format !== "session" && rules.allowDeadlineBonuses,
 	};
 }
 

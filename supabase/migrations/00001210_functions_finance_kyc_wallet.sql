@@ -2098,7 +2098,10 @@ BEGIN
                tk.title AS ticket_title, ts.id AS ticket_stage_id,
                CASE WHEN bi.ticket_id IS NOT NULL THEN projects.fn_ticket_stage_fundable(tk.id, ts.id) END
                    AS ticket_stage_refusal,
-               projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ts) AS ticket_price,
+               -- The whole hold the line pays: the price there and its deadline bonus (FBP DB13).
+               projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ts)
+                 + projects.fn_ticket_stage_bonus(tk.id, ts.id,
+                       projects.fn_ticket_stage_price(tk.required_stages, tk.unit_price_cents, ts)) AS ticket_price,
                pr.currency AS project_currency, pr.client_business_id,
                COALESCE(pr.client_user_id, pr.owner_user_id) AS project_owner,
                bi.seats, bi.metadata, bi.scheduled_at, bi.timezone

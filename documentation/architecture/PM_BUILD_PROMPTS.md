@@ -806,8 +806,9 @@ clock and its doors are the projects'. Both WAITs it once had are met: F·DB3 (4
 refuses an open dispute) and the jobs merge (817dbbd1). It takes the first Wave 2 slot in FBP
 §0.1's SQL lane, before F·DB6, because it releases money through 00001200 and 00001240; it never
 runs beside an F prompt that edits them. Its release keeps conservation_identity.sql green, and it
-judges a deadline bonus as FBP DB13 will (#468: met when the approved submission was SENT by the
-due date); before DB13 lands a bonus is still refused (DB12), so there is nothing to judge.
+judges a deadline bonus as FBP DB13 built it (#468, #578: met when the approved submission was SENT
+by the due date): the auto-approve accepts the submission, so finance.fn_escrow_bonus_met judges it
+with no change here.
 PROJECTS EX1 has landed (#569): the auto-approve calls projects.fn_complete_project after each
 accepted row (step 3). An acceptance never settles its stage, and an engagement completes only
 once every stage is settled (#569 (a)), so say in your report whether the sweep should also

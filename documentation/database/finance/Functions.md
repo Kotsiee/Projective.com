@@ -151,8 +151,12 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   fires (debits the payer wallet; prefers an accepted team assignment as payee). The amount is the
   ticket's price in its current stage, `projects.fn_ticket_stage_price` — the stage rate at the
   ticket's intensity there (0.75 / 1 / 1.5×, a seller's tier price, or a fixed stage's one price;
-  Decision #414) — the same figure `place_wallet_order`'s ticket lines, `begin_card_payment`'s ticket
-  and stage intents and the auto-fund queue and drain read. **A hold that cannot
+  Decision #414) — plus the deadline bonus held beside it (`projects.fn_ticket_stage_bonus`, FBP
+  DB13: ⌊price × `deadline_bonus_bp` / 10000⌋ when the project allows bonuses and the stage, else the
+  ticket, has a due date), in ONE debit and one escrow row that records both and the cut-off
+  (`bonus_deadline_at`). The balance, the spend gate, the approval threshold and the PF402 `DETAIL`
+  count the whole hold. It is the same figure `place_wallet_order`'s ticket lines, `begin_card_payment`'s
+  ticket and stage intents, `fund_with_conversion` and the auto-fund queue and drain read. **A hold that cannot
   be made is refused, never skipped (Decision #165):** `PF402`, a "Needs funding — …" message, and
   `DETAIL` = `{state: 'needs_funding', reason, amount_minor, currency}` with `reason` one of `no_price`
   · `no_wallet` (no payer wallet in the project's currency) · `insufficient_funds` (checked for both
@@ -198,11 +202,14 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   lets the ordinary hold run. Debits nothing; clears `expires_at` (Decision #428 — from here an
   unstarted claim is the claim TTL's, `claim_ttl_minutes`); tells the new payee "Funded — you can
   start" (`escrow.funded`). Internal, revoked as above. A `reserved` escrow is never bound here: it
-  has no stage at work yet (Decision #430).
+  has no stage at work yet (Decision #430). Binding fixes a held bonus's deadline
+  (`fn_stamp_bonus_deadline`, Decision #572 (c)), as `fn_activate_ticket_reservation` does when it
+  holds a reservation bound.
 - **`finance.fn_reserve_ticket_stage_escrow(ticket_id, stage_id)`** → escrow id or `NULL` (Decision
   #430) — prepays ONE later stage: refuses (`check_violation`) the stage the ticket is funded in (that
   one is held, never reserved) and any stage `projects.fn_ticket_stage_fundable` refuses (`prepaid` →
-  `NULL`, `unpriced` → the hold's `PF402 no_price`); prices it with `projects.fn_ticket_stage_price`;
+  `NULL`, `unpriced` → the hold's `PF402 no_price`); prices it with `projects.fn_ticket_stage_price`
+  and prepays that stage's deadline bonus in the same debit, judged against that stage's own date;
   the hold's payer, wallet and `PF402` `no_wallet` / `insufficient_funds` refusals (`DETAIL` adds
   `stage_id`); inserts a `reserved` row (no payee, no `expires_at`) and debits `escrow_hold`
   (`fn_wallet_debit`, so a pot's earmark refuses it like any voluntary debit). It does **not** ask the
@@ -257,7 +264,10 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   held rows by `fn_release_ticket_escrow`.
 - **`finance.fn_release_ticket_escrow(ticket_id)`** — releases held escrow to the payee, applying
   the canonical **5%** fee (`security.platform_params.platform_fee_bp = 500`, set in `0305`) and
-  routing team payees through `fn_split_team_payout`. **Exactly once under concurrency** (Decision
+  routing team payees through `fn_split_team_payout`. **Deadline bonus (FBP DB13):** paid with the
+  release (`amount + bonus − fee`, the fee on the amount alone; `deadline_bonus_outcome = 'paid'`)
+  when `fn_escrow_bonus_met` says the deadline was met; otherwise the payee gets `amount − fee` and
+  `trg_escrows_bonus_exit` refunds the bonus to the payer fee-free. **Exactly once under concurrency** (Decision
   #188): it locks the ticket row, then each held escrow `FOR UPDATE` in id order, and flips it with
   `UPDATE … WHERE id = r.id AND status = 'held' RETURNING id`; no row back means another caller
   settled it first, and nothing is credited. Before #188 the loop read without a lock and the flip
@@ -269,6 +279,29 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   held escrow with a live dispute (`fn_escrow_has_open_dispute`) is not released — `PD409`
   `dispute_open`, through `fn_assert_no_open_dispute` — so every caller (approval, completion, the
   ghosting auto-approve to come) waits for the ruling.
+- **The deadline bonus primitives** (`00001200`, FBP DB13; Decision #337, ruling M7 (A); Decisions
+  #468 (A), #572), all internal, revoked from every client role:
+  - **`finance.fn_stamp_bonus_deadline(escrow_id)`** → void — fixes a held bonus's `bonus_deadline_at`
+    from its stage's cut-off as the ticket stands when the escrow is bound to its payee
+    (`fn_bind_ticket_escrow`, a bound `fn_activate_ticket_reservation`); a stage that no longer carries
+    a due date gives the bonus back at once (`fn_refund_deadline_bonus`).
+  - **`finance.fn_refund_deadline_bonus(escrow_id)`** → bigint — flips a still-held bonus to
+    `refunded` and credits it to the payer fee-free (`deadline_bonus_refund`, through
+    `fn_refund_escrow_to_payer`, so a converted escrow returns it in the payer's own currency). The flip
+    is conditional, so it returns a bonus once. Returns what was credited.
+  - **`finance.fn_escrow_bonus_met(escrow_id)`** → boolean (`LANGUAGE sql`, STABLE) — true when the
+    submission the release settles on that ticket and stage (the accepted one, else the one still
+    `pending_review` when the whole stage is approved) was sent (`sent_at`, else `created_at` for a
+    row older than the column) before `bonus_deadline_at`. No such submission → false.
+  - **`finance.fn_escrow_bonus_returned(escrow_id)`** → bigint — the `deadline_bonus_refund` credits
+    naming the escrow; `fn_generate_consolidated_invoice` subtracts it, so a returned bonus is never
+    billed.
+  - **`finance.tg_escrow_bonus_exit()`** — `trg_escrows_bonus_exit` (`00001830`, AFTER UPDATE OF
+    status, per row): an escrow that becomes `released` or `refunded` with its bonus still held gives
+    the bonus back. A met release has marked it `paid` in the same UPDATE, so every other exit (a
+    missed deadline, `fn_fair_exit_release`, a dispute ruling, `fn_refund_ticket_escrow`, the prepaid
+    sweep, `fn_refund_ticket_reservations`, a cancelled project) refunds it without knowing it.
+  Probe: `supabase/probes/deadline_bonus.sql`.
 - **`finance.fn_assert_no_open_dispute(escrow_id)`** → void (`00001200`, internal, no grant) — raises
   `PD409` `dispute_open: …` (`DETAIL {escrow_id}`) while `fn_escrow_has_open_dispute` is true. Asked by
   `fn_release_ticket_escrow`, `fn_fair_exit_release` and the forfeit of
@@ -293,7 +326,9 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   second session adds no ledger row. It commits, so it runs against a disposable copy of the
   database (recipe in its header), never the shared dev DB.
 - **`finance.fn_generate_consolidated_invoice(business_id, start, end)`** — consolidates a period's
-  released escrows/fees/bonuses into one itemised `consolidated_monthly` invoice. Its `tax_cents` is
+  released escrows/fees/bonuses into one itemised `consolidated_monthly` invoice (a bonus line only
+  for a bonus `paid`; a bonus refunded to the business is subtracted from what it spent,
+  `fn_escrow_bonus_returned`, FBP DB13). Its `tax_cents` is
   the period's stored order tax (`finance.fn_order_tax_held` over the business's orders placed in it:
   what each was charged, less its refunded lines' tax), one `tax` line per order ("Tax on order
   PJ-… · United Kingdom VAT 20%"), and `total_cents` = subtotal + tax (Decision #490, CK4). 0 while
@@ -443,7 +478,8 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
     `amount_cents`, whole) · `out_invoices_minor` (paid invoices' `amount_due_cents`) · `out_fx_minor`
     (`fx_conversions.principal_minor` in `from_currency`);
   - held — `held_wallets_minor` (`balance_cents`; pots are earmarks inside it) · `held_escrows_minor`
-    (`amount_cents` of every escrow not `released` / `refunded`: `held`, `reserved` #430, `disputed`) ·
+    (`amount_cents` of every escrow not `released` / `refunded`: `held`, `reserved` #430, `disputed`,
+    plus its deadline bonus while `deadline_bonus_outcome` is `NULL`, FBP DB13) ·
     `held_pending_minor` (`pending_releases` not `available`, `amount_cents − recovered_cents`) ·
     `tax_payable_minor` (`orders.tax_minor` less the tax of lines `refunded` / `cancelled`: the tax
     checkout collected, which the platform holds to remit; Decision #490, CK4);
@@ -2632,8 +2668,10 @@ honoured from any caller (it refuses only its sender); `on` loosens the gate, so
   `fn_fair_exit_release` (`00001200`), `fn_refund_seat_escrow` (`00001155`), `fn_split_seat_escrow`
   (`00001260`) and the lost-chargeback refund in `record_dispute_closed` (`00001240`). An unconverted
   escrow is credited in its currency, as before; a converted one is credited to the conversion's
-  source wallet in the payer's currency at its pinned figure (`fn_fx_refund_minor`), recorded as an
-  `unwind`, never passing through the escrow currency's wallet. Before the credit, the order line the
+  source wallet in the payer's currency at its pinned figure (`fn_fx_refund_minor` on the whole hold,
+  `amount_cents + deadline_bonus_cents`), recorded as an `unwind`, never passing through the escrow
+  currency's wallet; capped at what the escrow's earlier unwinds left, so a bonus refund and the
+  amount's refund together return exactly what it cost (FBP DB13). Before the credit, the order line the
   escrow was bought on records the refund in the escrow's currency (`fn_record_order_line_refund`,
   FBP DB19, below). Returns what was credited.
 - **`finance.fn_carry_spend_cover(p_from_wallet, p_to_wallet, p_to_amount)`** (`00001210`, internal):

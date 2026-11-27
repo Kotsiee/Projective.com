@@ -114,9 +114,10 @@ conversion never reaches earmarked money; statements count `fx_spread` as a fee.
 list: `order_payment` and `invoice_payment` (spends), `order_refund` (a digital product line its
 buyer cancels, FBP DB21) and `forfeit_refund` (a provider giving a session forfeit back, voluntary;
 FBP DB21), `on_account_credit` (credit drawn for an order
-bought on account), `transfer_in` / `transfer_out` and `team_distribution` (both sides), `payout` and
+bought on account), `deadline_bonus_refund` (a deadline bonus going back to its payer, fee-free:
+FBP DB13), `transfer_in` / `transfer_out` and `team_distribution` (both sides), `payout` and
 `payout_reversal`, `product_sale`, and the simulator's six `simulated_*` codes
-(`finance.simulate_wallet_transaction`). The CHECK holds all 32 (FINANCE DB8, DB21; `product_royalty`, MARKETPLACE SC7: a client's royalty on a product sold under their grant, credited through the pending window). `fn_wallet_debit`'s
+(`finance.simulate_wallet_transaction`). The CHECK holds all 33 (FINANCE DB8, DB21, DB13; `product_royalty`, MARKETPLACE SC7: a client's royalty on a product sold under their grant, credited through the pending window). `fn_wallet_debit`'s
 voluntary and involuntary lists and `fn_is_income_reason` classify them and may name nothing outside
 it (`supabase/probes/currency_integrity.sql`); `LEDGER_KIND_REASONS` files every non-simulated code
 in one ledger family (`ledger-reasons.contract.test.ts`).
@@ -146,7 +147,7 @@ later stage). Nothing wrote the old default `funded`, so it is gone (FCA N24).
 | `payee_type`,`payee_id`        | assignment_type,uuid | `freelancer` or `team` payee. **NULL** on a PREPAID escrow until a claim binds it (Decision #197): `ck_escrows_payee_pair` (both or neither) and `ck_escrows_unbound` (an unbound escrow is a base ticket escrow that is `held`, or `refunded` — never released). |
 | `amount_cents`                 | bigint               | Principal (`CHECK > 0`).                          |
 | `platform_fee_cents`           | bigint               | Fee applied at release (0 while held).            |
-| `deadline_bonus_cents`         | bigint               | `NOT NULL DEFAULT 0`. **Refused unless 0** (`ck_escrows_bonus_unfunded`) until a bonus is held with its escrow; see below. |
+| `deadline_bonus_cents`         | bigint               | `NOT NULL DEFAULT 0`, `CHECK >= 0` (`ck_escrows_bonus_nonneg`). The deadline bonus held with this escrow, debited in the same hold as `amount_cents` and written once; see below. |
 | `currency`                     | text                 | Origin currency, CHECK `^[A-Z]{3}$`.              |
 | `status`                       | text                 | `NOT NULL DEFAULT 'held'`, CHECK `held`/`reserved`/`released`/`refunded`/`disputed` (`EscrowStatus`, pinned by `ledger-reasons.contract.test.ts`). `reserved` (Decision #430) is a later ticket stage prepaid: debited, unbound, no `expires_at` (`ck_escrows_reserved_shape`), turned `held` by `finance.fn_activate_ticket_reservation` when the ticket reaches the stage, else `refunded` by `finance.fn_refund_ticket_reservations`. |
 | `created_at`                   | timestamptz          | `NOT NULL DEFAULT now()`.                         |
@@ -155,7 +156,9 @@ later stage). Nothing wrote the old default `funded`, so it is gone (FCA N24).
 | `auto_funded`                  | boolean              | `NOT NULL DEFAULT false`. Held by the From-wallet auto-fund queue (`finance.fn_auto_fund_drain`) rather than by a person. |
 | `fx_rate`,`fx_base`,`fx_as_of` | numeric,char(3),timestamptz | The snapshot of the conversion that funded this escrow (Decision #435): one `fx_base` (the payer's currency) bought `fx_rate` of this escrow's currency at mid-market, observed `fx_as_of`. Written by a converted purchase (Decision #435, `finance.fn_stamp_escrow_fx`), so no longer reserved (Decision #337, ruling Q0.2 (d), FA C7); `fx_rate`/`fx_as_of` are `NULL` on an escrow held from a balance already in its currency, and `fx_base` keeps its `GBP` default there. `fx_base` CHECK `^[A-Z]{3}$`. |
 | `fx_conversion_id`             | uuid                 | FK → `finance.fx_conversions` (RESTRICT). The purchase conversion that funded it. |
-| `fx_source_minor`              | bigint               | `CHECK >= 0`. What the escrow cost in `fx_base`, margin included: its largest-remainder share of the conversion's charge, so the shares of one conversion sum to exactly what was charged. A refund returns it pro rata (`finance.fn_refund_escrow_to_payer`). |
+| `fx_source_minor`              | bigint               | `CHECK >= 0`. What the escrow cost in `fx_base`, margin included: its largest-remainder share of the conversion's charge (on `amount_cents + deadline_bonus_cents`), so the shares of one conversion sum to exactly what was charged. A refund returns it pro rata of the whole hold, and the refunds of one escrow never return more than it cost (`finance.fn_refund_escrow_to_payer`). |
+| `bonus_deadline_at`            | timestamptz          | The instant the approved submission must have been sent before for the bonus to be paid: 00:00 UTC on the day after the due date (the stage's `required_stages[].due_at`, else the ticket's `due_date`; Decisions #468 (A), #572 (a), (b)). Set whenever a bonus is held (`ck_escrows_bonus_deadline`); stamped at the hold and again when the escrow is bound to its payee (#572 (c), `finance.fn_stamp_bonus_deadline`). |
+| `deadline_bonus_outcome`       | text                 | CHECK `paid`/`refunded`, `NULL` while the bonus is held. `paid` by a release that found the deadline met; `refunded` when it went back to the payer fee-free (`deadline_bonus_refund`). Only with a bonus, and `paid` only on a `released` escrow (`ck_escrows_bonus_outcome`). |
 
 The four FX columns are written together, once, by `finance.fn_stamp_escrow_fx`
 (`ck_escrows_fx_snapshot`: all four or none). Releases and payouts never read them: escrow is held and
@@ -202,13 +205,17 @@ is in; the Chain Reaction's hold into the next stage stamps its own clock only i
 practice it binds to the continuing payee, whose unstarted claim is then the claim TTL's). Probe:
 `supabase/probes/prepaid_escrow_ttl.sql`.
 
-**No unfunded deadline bonus (Decision #337, ruling M7, step C).** A release pays
-`amount_cents + deadline_bonus_cents − platform_fee_cents`, and no hold debits the bonus from the
-payer, so a non-zero bonus would be money created at release (FCA N4). `ck_escrows_bonus_unfunded`
-(`CHECK (deadline_bonus_cents = 0)`) refuses one with `23514` until step A holds the bonus with the
-escrow at funding. The column stays, neither dropped nor retyped, for that step; the seeds write
-`0`, and `EscrowSchema.deadlineBonusCents` is `z.literal(0)`. Probe:
-`supabase/probes/escrow_bonus_unfunded.sql`.
+**The deadline bonus is held with its escrow (Decision #337, ruling M7 (A); FBP DB13).** A ticket on
+a project with `allow_deadline_bonuses`, whose stage (else the ticket) has a due date, holds
+`price + ⌊price × deadline_bonus_bp / 10000⌋` in one hold (`finance.fn_hold_ticket_escrow`; a prepaid
+later stage through `finance.fn_reserve_ticket_stage_escrow`), so a bonus is funded before it is
+promised (FCA N4). A release pays `amount + bonus − fee` when the deadline was met
+(`finance.fn_escrow_bonus_met`), the fee on the amount alone, and marks it `paid`. Every other way out
+of `held` (a missed deadline, a Fair Exit, a dispute ruling, any refund) gives the bonus back to the
+payer fee-free through the `trg_escrows_bonus_exit` trigger (`finance.fn_refund_deadline_bonus`). A
+bonus still held counts in the conservation identity's `held_escrows`. The DB12 CHECK that refused a
+non-zero bonus (`ck_escrows_bonus_unfunded`) is gone with it. Probe:
+`supabase/probes/deadline_bonus.sql`.
 
 ### Other existing engine tables
 

@@ -480,6 +480,21 @@ element for the stage (absent = `standard`, so every ticket written before it pr
 (`@projective/types/projects`). `IMMUTABLE`, `search_path = ''`; `EXECUTE` revoked from every role
 (read inside definer doors only).
 
+### Deadline bonus terms — `projects.fn_ticket_stage_bonus_cutoff(p_ticket_id, p_stage_id) → timestamptz`, `projects.fn_deadline_bonus_minor(p_amount) → bigint`, `projects.fn_ticket_stage_bonus(p_ticket_id, p_stage_id, p_amount) → bigint`
+
+`00001120` (Decision #337, ruling M7 (A); Decisions #468, #572; FBP DB13). The cut-off is 00:00 UTC on
+the day after the date the stage is due: its `required_stages[].due_at`, else the ticket's `due_date`;
+`NULL` when the project has no `allow_deadline_bonuses`, the stage carries no date, or the project is a
+bought One-Off or Task (`source_blueprint_id` set, `format = 'one_off'`: no bonus until checkout offers
+it, FBP DB13b). The bonus is ⌊amount × `deadline_bonus_bp` / 10000⌋ (`00005001`, 1000), 0 on no
+amount; `fn_ticket_stage_bonus` is that bonus when the stage has a cut-off, else 0. Every hold and
+quote adds it beside `fn_ticket_stage_price`: `fn_hold_ticket_escrow`, `fn_reserve_ticket_stage_escrow`,
+`fn_stage_funding_need` (`amount_cents` the whole hold, `bonus_cents` its bonus part),
+`get_ticket_funding_quote` (`amount_cents` and `bonus_cents` per stage and for the funding stage),
+`fund_ticket`, `place_wallet_order`'s ticket lines, `begin_card_payment`'s ticket intent,
+`fund_with_conversion` and the auto-fund queue and drain. `STABLE`, definer, `search_path = ''`;
+`EXECUTE` revoked from every role. Probe: `supabase/probes/deadline_bonus.sql`.
+
 ### `projects.fn_ticket_funding_stage(p_ticket_id uuid) → uuid`
 
 `00001120` (Decision #428). The stage a ticket is funded in: the stage it sits in, else — for a ticket

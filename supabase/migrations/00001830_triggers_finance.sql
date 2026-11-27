@@ -235,6 +235,17 @@ CREATE TRIGGER trg_escrows_activate_funded_service
     EXECUTE FUNCTION projects.fn_activate_funded_service ();
 -- #endregion
 
+-- #region Deadline bonuses (00001200, FBP DB13; Decision #337, ruling M7 (A))
+-- An escrow leaving `held` (released or refunded, by any door) with its deadline bonus still held gives
+-- the bonus back to its payer, fee-free; a met release has already marked it paid.
+CREATE TRIGGER trg_escrows_bonus_exit
+    AFTER UPDATE OF status ON finance.escrows
+    FOR EACH ROW
+    WHEN (NEW.status IN ('released', 'refunded') AND OLD.status NOT IN ('released', 'refunded')
+          AND NEW.deadline_bonus_cents > 0 AND NEW.deadline_bonus_outcome IS NULL)
+    EXECUTE FUNCTION finance.tg_escrow_bonus_exit ();
+-- #endregion
+
 -- #region Priced only in a settlement currency (Decision #337, ruling M5 (a); #423 (B); FBP DB9)
 -- Every priced row, whoever writes it (a door, a direct write, the seed), is in a currency Projective
 -- settles in: org.trg_settlement_currency (00001020) refuses any other with 22023 `currency`.
