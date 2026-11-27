@@ -122,7 +122,7 @@ Why this order:
 - `00001230` + `stripe-webhook.ts`: MR3, MR5, MR8b.
 - `00002510`: DB18, MR3, MR5 (SV7 if it adds a read).
 - `00005060`: MR5. `00005001`: DB18. `00001830`: DB18, MR3, MR8a. `00003004`: DB18, MR5,
-  MR8a. `00001150`: MR8b.
+  MR8a. `00001150`: MR8b. `00001510`: MR8b.
 - `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR3, MR5 and MR8b each add a section,
   one at a time.
 - `wallet-actions.ts`: DB18. The checkout services (`CheckoutBackendService.ts`,
@@ -141,6 +141,7 @@ Why this order:
 | `00005060` (jobs)                    | MR5                                                      | PM-GH1; comms, PM, scheduling and security packages that add a job |
 | `00001150` (stage funding)           | MR8b                                                     | PM-GH1 and every P-track SQL step on it                            |
 | `00001155` (sessions)                | MR8b                                                     | every SCH work package                                             |
+| `00001510` (scheduling)              | MR8b                                                     | every SCH work package                                             |
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
 | `00002510` (grants)                  | DB18, MR3, MR5 (SV7 if it adds a read)                   | many                                                               |
 | `stripe-webhook.ts` + `00001230`     | MR3, MR5, MR8b                                           | SBP S4                                                             |
