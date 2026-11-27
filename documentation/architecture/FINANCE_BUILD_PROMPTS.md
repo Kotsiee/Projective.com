@@ -50,7 +50,7 @@
 | DB10 | On-account limit and approval threshold per currency (`finance.fn_param_minor`)                           | `f408e708`             | `f2e25929` |
 | DB11 | A product sale pays the seller's Standing-tapered commission; the Agency contract ruled B (#252)          | `9d15fcd0`             | `f2e25929` |
 | DB12 | A non-zero deadline bonus is refused (`ck_escrows_bonus_unfunded`)                                        | `4ff0ede2`             | `f2e25929` |
-| DB14 | No ticket is born in work (`trg_ticket_insert_work_gate`, PF402); `fund_stage` holds only the figure the payer confirmed (`p_expected_minor`, PC409 `price_changed`) (#574) | #574                   | `552b2473` |
+| DB14 | No ticket is born in work (`trg_ticket_insert_work_gate`, PF402); `fund_stage` holds only the figure the payer confirmed (`p_expected_minor`, PC409 `price_changed`) (#574) | `a9931900` (#574)      | `552b2473` |
 | DB15 | Payout-ready before earning without a ticket: publish, booking (HINT `seller`), paid calls; N14           | `9329d713`             | `86843081` |
 | DB16 | Per-currency conservation identity, checked nightly, read on `/admin/ledger`; the seed conserves (#483)   | `85e7d4e4`             | `f2e25929` |
 | DB17 | A daily FX feed: `record_fx_rates`, the `finance-fx-daily` job (#539); the Open Exchange Rates adapter (#573) | #539, #573             | `349afd3a` |
