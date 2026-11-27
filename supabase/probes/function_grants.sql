@@ -168,6 +168,7 @@ INSERT INTO probe_actor_reviewed VALUES
     ('finance.save_split_rule(uuid,finance.split_rule_type,integer,uuid,integer)', 'authorised: manage_finances; the finder is an active member', NULL),
     ('finance.set_invoicing_terms(text,uuid,text,integer)',  'authorised: manage_billing on the business', NULL),
     ('marketplace.get_quotes_with(uuid)',                    'caller: only quotes between auth.uid() and the counterpart', NULL),
+    ('marketplace.issue_quote(uuid,uuid,text,text[],bigint,integer,integer)', 'authorised: the caller''s own published, non-group listing, to a counterpart who is not a minor and has written to the caller in a DM or inquiry (no_conversation otherwise); moves no money, the buyer may decline; a conversation either side deleted still counts, as a new request does (#522)', NULL),
     ('org.archive_portfolio_piece(text,uuid,uuid)',          'authorised: fn_profile_manages', NULL),
     ('org.can_manage_profile(text,uuid)',                    'predicate: may auth.uid() edit this profile', NULL),
     ('org.fn_compute_profile_setup_progress(uuid)',          'caller: raises unless the id is auth.uid()', NULL),
