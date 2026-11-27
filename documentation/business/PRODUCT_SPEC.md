@@ -693,8 +693,8 @@ milestones' own prices, the figure the dialog totalled; a Task is charged the li
 target date is the soft deadline on the final milestone. Beside it the buyer may add a **deadline
 bonus** (Decision #468 (B)): each funded milestone then holds 10% of its price with its escrow,
 judged as above, and the charge includes it; later milestones hold theirs as they are funded. A target
-date without it carries no bonus. **Open** (Decision #582 (a)): whether an accepted quote offer, bought
-as a One-Off on the seller's terms, may carry one; today it does not. The seller starts the work by claiming the ticket. A payment that fails leaves
+date without it carries no bonus. An accepted quote offer, bought as a One-Off on the seller's terms,
+takes the same choice when the buyer accepts it (Decision #582 (a)): its delivery date is the target. The seller starts the work by claiming the ticket. A payment that fails leaves
 no engagement behind, and an engagement that cannot be funded takes no payment: a card payment
 refused after it was captured stays in the buyer's wallet (Decision #200). The order's confirmation
 links the new engagement. **Not built yet:** a business account cannot buy a One-Off or a Task

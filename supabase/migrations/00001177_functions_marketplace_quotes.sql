@@ -741,7 +741,11 @@ $$;
 -- exactly one `one_off_service` line joins the buyer's personal basket, carrying the offer's id; the
 -- line's price is a display snapshot only. Accepting again is idempotent: it returns the live line, or
 -- re-adds one the buyer removed, and refuses once a line has been paid for or the offer has expired.
-CREATE OR REPLACE FUNCTION marketplace.accept_quote_offer(p_offer uuid)
+-- `p_deadline_bonus` is the buyer's choice of a deadline bonus on the offer's target date (Decisions
+-- #468 (B), #582 (a) ruled A): carried on the line as `deadlineBonus`, priced at checkout by
+-- finance.place_wallet_order. NULL leaves the live line's choice as it is (a re-accept from the card or
+-- its Checkout), false or true sets it.
+CREATE OR REPLACE FUNCTION marketplace.accept_quote_offer(p_offer uuid, p_deadline_bonus boolean DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -817,13 +821,20 @@ BEGIN
                 'attachments', '[]'::jsonb,
                 'quoteOfferId', o.id,
                 'quoteTermsHash', o.terms_hash,
-                'quoteRequestId', q.id
+                'quoteRequestId', q.id,
+                'deadlineBonus', COALESCE(p_deadline_bonus, false)
             )
         )
         RETURNING id INTO v_line;
         UPDATE finance.baskets SET updated_at = pg_catalog.now() WHERE id = v_basket;
     ELSE
         SELECT bi.basket_id INTO v_basket FROM finance.basket_items bi WHERE bi.id = v_line;
+        IF p_deadline_bonus IS NOT NULL THEN
+            UPDATE finance.basket_items
+               SET metadata = metadata || pg_catalog.jsonb_build_object('deadlineBonus', p_deadline_bonus),
+                   updated_at = pg_catalog.now()
+             WHERE id = v_line;
+        END IF;
     END IF;
 
     IF v_first THEN
@@ -1210,8 +1221,8 @@ COMMENT ON FUNCTION marketplace.fn_quote_terms (marketplace.quote_offers) IS
 'An offer''s terms in canonical form (UTC instants): what its SHA-256 terms_hash is taken over and what a quote event snapshots (Decision #522).';
 COMMENT ON FUNCTION marketplace.send_quote_offer (uuid, text, text[], bigint, integer, integer) IS
 'The host prices a sent or answered request: scope, deliverables (a checklist, one escrow), price in the listing''s currency, turnaround 1-90 days, expiry 3-30 days. Supersedes the pending offer (withdrawn, superseded_by). Notifies the buyer (quote.offer_received).';
-COMMENT ON FUNCTION marketplace.accept_quote_offer (uuid) IS
-'The buyer accepts the pending, unexpired offer: offer and request accepted, exactly one one_off_service basket line carrying quoteOfferId. Idempotent; refused once paid for or past its expiry. Charges nothing.';
+COMMENT ON FUNCTION marketplace.accept_quote_offer (uuid, boolean) IS
+'The buyer accepts the pending, unexpired offer: offer and request accepted, exactly one one_off_service basket line carrying quoteOfferId and the buyer''s deadline-bonus choice (p_deadline_bonus; NULL keeps a live line''s, #582 (a)). Idempotent; refused once paid for or past its expiry. Charges nothing.';
 COMMENT ON FUNCTION marketplace.fn_quote_offer_terms (uuid, uuid) IS
 'Checkout''s price, brief, target date and one-stage p_terms for a basket line that buys an accepted, unexpired offer. Internal to finance.place_wallet_order.';
 COMMENT ON FUNCTION marketplace.get_quotes_with (uuid) IS

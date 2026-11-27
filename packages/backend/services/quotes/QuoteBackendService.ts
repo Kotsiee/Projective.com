@@ -224,7 +224,10 @@ function doorOf(
 		case "withdraw_offer":
 			return { fn: "withdraw_quote_offer", args: { p_offer: input.offerId } };
 		case "accept_offer":
-			return { fn: "accept_quote_offer", args: { p_offer: input.offerId } };
+			return {
+				fn: "accept_quote_offer",
+				args: { p_offer: input.offerId, p_deadline_bonus: input.deadlineBonus ?? null },
+			};
 		case "decline_offer":
 			return { fn: "decline_quote_offer", args: { p_offer: input.offerId } };
 		case "decline_request":

@@ -1031,7 +1031,7 @@ export const QUOTE_LINE_CLOSED = {
  */
 export function quoteOfferPurchase(
 	offer: QuoteOfferFact | null,
-	line: { item_type: PurchasableItemKind; item_id: string },
+	line: { item_type: PurchasableItemKind; item_id: string; metadata?: unknown },
 	owner: Pick<ResolvedOwner, "ownerType" | "ownerId">,
 	now: number = Date.now(),
 ): { price: Price | null; closed: string | null } {
@@ -1045,7 +1045,13 @@ export function quoteOfferPurchase(
 	) {
 		return { price: null, closed: QUOTE_LINE_CLOSED.gone };
 	}
-	const price: Price = { minor: offer.priceCents, currency: offer.currency };
+	// A deadline bonus the buyer added on accepting (Decisions #468 (B), #582 (a) ruled A): the offer's
+	// one milestone holds its floored bonus beside the price, as place_wallet_order charges it.
+	const bonus = typeof line.metadata === "object" && line.metadata !== null &&
+			(line.metadata as { deadlineBonus?: unknown }).deadlineBonus === true
+		? deadlineBonusMinor(offer.priceCents)
+		: 0;
+	const price: Price = { minor: offer.priceCents + bonus, currency: offer.currency };
 	if (Date.parse(offer.expiresAt) <= now) return { price, closed: QUOTE_LINE_CLOSED.expired };
 	return { price, closed: null };
 }

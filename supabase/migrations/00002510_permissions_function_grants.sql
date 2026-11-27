@@ -2978,8 +2978,8 @@ REVOKE ALL ON FUNCTION marketplace.withdraw_quote_offer (uuid) FROM PUBLIC, anon
 GRANT EXECUTE ON FUNCTION marketplace.withdraw_quote_offer (uuid) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION marketplace.decline_quote_request (uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION marketplace.decline_quote_request (uuid, text) TO authenticated, service_role;
-REVOKE ALL ON FUNCTION marketplace.accept_quote_offer (uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION marketplace.accept_quote_offer (uuid) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION marketplace.accept_quote_offer (uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION marketplace.accept_quote_offer (uuid, boolean) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION marketplace.decline_quote_offer (uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION marketplace.decline_quote_offer (uuid) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION marketplace.withdraw_quote_request (uuid) FROM PUBLIC, anon;

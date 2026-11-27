@@ -13,6 +13,8 @@
 --                  expired and offers only Withdraw (owner ruling A: the offer's expiry bounds payment)
 --   7  not yours   a stranger's line naming the buyer's offer refuses; another currency refuses
 --   8  pipeline    a quote on a Pipeline listing is bought as a one-milestone One-Off engagement
+--   8b bonus      a buyer who adds a deadline bonus on accepting pays the offer + its floored 10%;
+--                  the escrow holds both; a re-accept naming no choice keeps it (#582 (a) ruled A)
 --   9  conserved   finance.v_conservation_identity (FBP DB16) reads the same imbalance after every
 --                  order above as after the fixtures: the flow moves wallet money into escrow and
 --                  adds no term of its own
@@ -448,6 +450,50 @@ BEGIN
         AND (SELECT count(*) FROM projects.project_stages WHERE project_id = v_ol.project_id) = 1
         AND pg_temp.balance(pg_temp.s('buyer')) = v_b0 - 64000,
         '8 a Pipeline''s quote is paid at 64000 into a one-milestone One-Off engagement');
+END $$;
+-- #endregion
+
+-- #region 8b. A deadline bonus the buyer adds on accepting (Decisions #468 (B), #582 (a) ruled A)
+DO $$
+DECLARE
+    v_req jsonb;
+    v_o jsonb;
+    v_acc jsonb;
+    v_b0 bigint;
+    v_out jsonb;
+    v_ol record;
+BEGIN
+    v_req := pg_temp.door(pg_temp.s('buyer'), format(
+        'marketplace.request_quote(%L::uuid, %L)', pg_temp.s('pipe'), 'A brand sprint, with a bonus for the date'));
+    v_o := pg_temp.door(pg_temp.s('pipe_seller'), pg_temp.offer((v_req ->> 'id')::uuid, 50005, 7));
+    v_acc := pg_temp.door(pg_temp.s('buyer'), format('marketplace.accept_quote_offer(%L::uuid, true)', v_o ->> 'id'));
+    PERFORM pg_temp.check((SELECT bi.metadata ->> 'deadlineBonus' FROM finance.basket_items bi
+                            WHERE bi.id = (v_acc ->> 'basket_item_id')::uuid) = 'true',
+        '8b accepting with the bonus puts the choice on the line');
+    -- A re-accept with no choice (the card's Checkout) keeps it.
+    PERFORM pg_temp.door(pg_temp.s('buyer'), format('marketplace.accept_quote_offer(%L::uuid)', v_o ->> 'id'));
+    PERFORM pg_temp.check((SELECT bi.metadata ->> 'deadlineBonus' FROM finance.basket_items bi
+                            WHERE bi.id = (v_acc ->> 'basket_item_id')::uuid) = 'true',
+        '8b a re-accept that names no choice keeps the bonus');
+    PERFORM set_config('probe.line8b', v_acc ->> 'basket_item_id', true);
+END $$;
+SELECT pg_temp.refused(pg_temp.s('buyer'),
+    'SELECT ' || pg_temp.pay_sql(pg_temp.s('line8b'), 50005, 'probe-582-price'),
+    'PC409', 'changed while you were paying', '8b the offer''s price without its bonus refuses');
+DO $$
+DECLARE
+    v_b0 bigint := pg_temp.balance(pg_temp.s('buyer'));
+    v_out jsonb;
+    v_ol record;
+BEGIN
+    v_out := pg_temp.door(pg_temp.s('buyer'), pg_temp.pay_sql(pg_temp.s('line8b'), 55005, 'probe-582-pay'));
+    SELECT * INTO v_ol FROM finance.order_lines WHERE order_id = (v_out ->> 'order_id')::uuid;
+    PERFORM pg_temp.check(v_ol.line_total_minor = 55005
+        AND EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id = v_ol.escrow_id AND e.status = 'held'
+                     AND e.amount_cents = 50005 AND e.deadline_bonus_cents = 5000 AND e.bonus_deadline_at IS NOT NULL)
+        AND (SELECT p.allow_deadline_bonuses FROM projects.projects p WHERE p.id = v_ol.project_id)
+        AND pg_temp.balance(pg_temp.s('buyer')) = v_b0 - 55005,
+        '8b the offer is paid at 50005 + its floored 5000 bonus; the escrow holds both against the target date');
 END $$;
 -- #endregion
 

@@ -14,6 +14,7 @@ import { basketHref } from "@web/features/checkout/core/basket-model.ts";
 import { QuoteService } from "../core/QuoteService.ts";
 import { QuoteCard } from "./QuoteCard.tsx";
 import { type QuoteConfirmation, QuoteConfirmDialog } from "./QuoteConfirmDialog.tsx";
+import { QuoteAcceptDialog } from "./QuoteAcceptDialog.tsx";
 import { QuoteOfferDialog } from "./QuoteOfferDialog.tsx";
 
 /** Props for {@link QuotePanel}. */
@@ -84,6 +85,7 @@ export function QuotePanel(props: QuotePanelProps): JSX.Element | null {
 	const offerOpen = useSignal(false);
 	const confirmKind = useSignal<QuoteActionKind | null>(null);
 	const confirmOpen = useSignal(false);
+	const acceptOpen = useSignal(false);
 	const handle = useSignal(props.handle);
 	if (handle.peek() !== props.handle) handle.value = props.handle;
 	const idBase = useId(undefined, props.idBase);
@@ -189,7 +191,13 @@ export function QuotePanel(props: QuotePanelProps): JSX.Element | null {
 			offerOpen.value = true;
 			return;
 		}
-		if (kind === "accept_offer" || kind === "checkout") {
+		// Accepting asks once, with the deadline bonus the buyer may add (#582 (a)); Checkout re-accepts
+		// the accepted offer as it stands, so its earlier choice is kept.
+		if (kind === "accept_offer") {
+			if (quote.offer) acceptOpen.value = true;
+			return;
+		}
+		if (kind === "checkout") {
 			if (quote.offer) void run(quote, kind, { action: "accept_offer", offerId: quote.offer.id });
 			return;
 		}
@@ -295,6 +303,22 @@ export function QuotePanel(props: QuotePanelProps): JSX.Element | null {
 					onSend={(offer, listing) => void issue(offer, listing)}
 				/>
 			)}
+			<QuoteAcceptDialog
+				visible={acceptOpen}
+				offer={target.value?.offer ?? null}
+				busy={busy.value?.kind === "accept_offer"}
+				onAccept={(deadlineBonus) => {
+					const quote = target.peek();
+					if (!quote?.offer) return;
+					void run(quote, "accept_offer", {
+						action: "accept_offer",
+						offerId: quote.offer.id,
+						deadlineBonus,
+					}).then((done) => {
+						if (done) acceptOpen.value = false;
+					});
+				}}
+			/>
 			<QuoteConfirmDialog
 				visible={confirmOpen}
 				confirmation={confirmKind.value ? CONFIRMATIONS[confirmKind.value] ?? null : null}

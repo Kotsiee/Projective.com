@@ -82,3 +82,13 @@ Deno.test("quoteOfferIdOf — only a non-empty string id names an offer", () => 
 	assertEquals(quoteOfferIdOf({ quoteOfferId: 7 }), null);
 	assertEquals(quoteOfferIdOf(null), null);
 });
+
+Deno.test("quoteOfferPurchase — a deadline bonus the buyer added is the offer + its floored 10% (#582 (a))", () => {
+	const withBonus = { ...line, metadata: { quoteOfferId: "x", deadlineBonus: true } };
+	assertEquals(quoteOfferPurchase(offer({ priceCents: 50_005 }), withBonus, owner, NOW).price, {
+		minor: 55_005,
+		currency: "USD",
+	});
+	const without = { ...line, metadata: { quoteOfferId: "x", deadlineBonus: false } };
+	assertEquals(quoteOfferPurchase(offer(), without, owner, NOW).price?.minor, 90_000);
+});

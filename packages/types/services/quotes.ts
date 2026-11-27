@@ -528,7 +528,14 @@ const offerAct = <T extends string>(action: T) =>
 export const QuoteActInputSchema = z.discriminatedUnion("action", [
 	SendQuoteOfferInputSchema,
 	offerAct("withdraw_offer"),
-	offerAct("accept_offer"),
+	offerAct("accept_offer").extend({
+		/**
+		 * The buyer adds a deadline bonus on the offer's target date (Decisions #468 (B), #582 (a)
+		 * ruled A): checkout then charges the offer + its floored 10%, held with its escrow. Absent keeps
+		 * the choice an earlier accept made (the card's Checkout re-accepts without one).
+		 */
+		deadlineBonus: z.boolean().optional(),
+	}),
 	offerAct("decline_offer"),
 	z.object({
 		action: z.literal("decline_request"),

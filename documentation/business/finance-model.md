@@ -708,7 +708,8 @@ stored — only an opaque Stripe reference + safe display fragments (`brand`, `l
   - **A bought One-Off or Task** (Decision #468 (B), #582): the buyer may add the bonus at checkout
     beside a target date; each funded milestone's escrow holds its own floored bonus and the line
     charges exactly the holds (`marketplace.fn_scoped_service_bonus`). A target date alone holds none.
-    An accepted quote offer carries none until #582 (a) is ruled.
+    An accepted quote offer takes the same choice on accepting (#582 (a), ruled A): the offer's one
+    milestone holds `fn_deadline_bonus_minor` of its price, judged against its delivery date.
 
 ### 13.1 AML monitoring and the Safety Hold (Decision #529; #336 ruling I1 ⚖️, pending counsel)
 

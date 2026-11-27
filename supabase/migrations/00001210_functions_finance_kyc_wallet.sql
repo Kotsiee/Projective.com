@@ -2248,21 +2248,29 @@ BEGIN
                     RAISE EXCEPTION 'This order is priced in %, not %', pg_catalog.upper(v_offer.currency), v_currency
                         USING ERRCODE = 'PC409';
                 END IF;
+                v_offer_terms := marketplace.fn_quote_offer_terms(v_offer.id, v_line.id);
+                -- A deadline bonus the buyer added on accepting (Decisions #468 (B), #582 (a) ruled A): the
+                -- offer's one milestone holds its floored bonus beside the price, judged against the offer's
+                -- target date, so the line charges price + bonus and the hold comes to exactly that.
+                v_scoped_bonus := CASE
+                    WHEN COALESCE(v_line.metadata ->> 'deadlineBonus', '') = 'true'
+                         AND NULLIF(v_offer_terms ->> 'target_date', '') IS NOT NULL
+                    THEN projects.fn_deadline_bonus_minor(v_offer.price_cents)
+                    ELSE 0 END;
                 IF p_units IS NULL OR (p_units ->> v_line.id::text) IS NULL
-                   OR (p_units ->> v_line.id::text)::bigint <> v_offer.price_cents THEN
+                   OR (p_units ->> v_line.id::text)::bigint <> v_offer.price_cents + v_scoped_bonus THEN
                     RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
                         USING ERRCODE = 'PC409';
                 END IF;
-                v_offer_terms := marketplace.fn_quote_offer_terms(v_offer.id, v_line.id);
-                v_subtotal := v_subtotal + v_offer.price_cents;
-                v_escrow_total := v_escrow_total + v_offer.price_cents;
+                v_subtotal := v_subtotal + v_offer.price_cents + v_scoped_bonus;
+                v_escrow_total := v_escrow_total + v_offer.price_cents + v_scoped_bonus;
                 v_lines := v_lines || pg_catalog.jsonb_build_object(
                     'id', v_line.id,
                     'item_id', v_line.item_id,
                     'item_type', v_line.item_type,
                     'title', v_line.title,
                     'quantity', 1,
-                    'gross', v_offer.price_cents,
+                    'gross', v_offer.price_cents + v_scoped_bonus,
                     'creator', 0,
                     'scoped', true,
                     'brief', v_offer_terms ->> 'brief',
@@ -2271,7 +2279,8 @@ BEGIN
                     'target_date', (v_offer_terms ->> 'target_date')::date,
                     'whole', true,
                     'terms', v_offer_terms -> 'terms',
-                    'quote_offer_id', v_offer.id
+                    'quote_offer_id', v_offer.id,
+                    'deadline_bonus', v_scoped_bonus > 0
                 );
                 CONTINUE;
             END IF;
