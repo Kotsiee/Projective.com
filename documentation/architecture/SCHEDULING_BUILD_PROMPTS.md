@@ -231,7 +231,7 @@ commit as the work:
 
 ### SCH-WP7 — Windows: the money window, the grace and the provider's move
 
-> **Status 2026-11-27:** Partly done. Steps 1–5 and 8–11 landed in SCH-WP7's own commit; step 7
+> **Status 2026-11-27:** Partly done. Steps 1–5 and 8–11 landed in `267b449e` (#575); step 7
 > landed in OPS2 (`dd1ee9a2`, Decision #513). Built: the
 > money predicate and the two windows in TS and SQL (`isMoneyBearing` · `lockoutHoursFor` ·
 > `voteLeadHoursFor` = `scheduling.fn_event_is_money_bearing` · `fn_reschedule_lockout_hours` ·
