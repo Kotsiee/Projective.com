@@ -8,8 +8,8 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 15 open, 5 partly done, 32 done or superseded
-> (§0 ledger). Runnable now: SV8 and DB13b (SQL lane, one at a time); SV5, UI1
+> **Verified against code 2026-11-23 at `f2e25929`.** 14 open, 5 partly done, 33 done or superseded
+> (§0 ledger). Runnable now: SV8 (SQL lane, one at a time); SV5, UI1
 > and UI3 (app lane).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -51,6 +51,7 @@
 | DB11 | A product sale pays the seller's Standing-tapered commission; the Agency contract ruled B (#252)          | `9d15fcd0`             | `f2e25929` |
 | DB12 | A non-zero deadline bonus is refused (`ck_escrows_bonus_unfunded`)                                        | `4ff0ede2`             | `f2e25929` |
 | DB13 | A deadline bonus is held with its escrow (price + 10%, one hold, every quote the same figure) and paid only when the approved submission was sent by the due date, else refunded fee-free on every exit (#572, #578); the bought One-Off half split off as DB13b | `b3bd2913` (#578)      | `fcd34e5e` |
+| DB13b | A buyer may add a deadline bonus to a bought One-Off or Task at checkout (each funded milestone holds its floored 10%; the line charges exactly the holds); the basket's ticket lines send price + bonus (#582) | DB13B_COMMIT | `48c6fb81` |
 | DB14 | No ticket is born in work (`trg_ticket_insert_work_gate`, PF402); `fund_stage` holds only the figure the payer confirmed (`p_expected_minor`, PC409 `price_changed`) (#574) | `a9931900` (#574)      | `552b2473` |
 | DB15 | Payout-ready before earning without a ticket: publish, booking (HINT `seller`), paid calls; N14           | `9329d713`             | `86843081` |
 | DB16 | Per-currency conservation identity, checked nightly, read on `/admin/ledger`; the seed conserves (#483)   | `85e7d4e4`             | `f2e25929` |
@@ -86,7 +87,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | **SV5** (F20) · **UI1**                                                                                   |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | **SV8** (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → **DB13b** (F13) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · **SV7** · **UI5** (after SV5)                                                                     |
+| 3       | **SV8** (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 waits on its 🧑) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · **SV7** · **UI5** (after SV5)                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
 | Later   | **DB18** (after its 🧑) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
@@ -116,8 +117,8 @@ Why this order:
 ### 0.2 Prompts in this file that may not run in parallel
 
 - `00001240`: DB18, SV8, MR8b.
-- `00001210`: DB13b, MR8b. `00001200`: MR8a.
-- `00000017`: DB18, MR3, MR5, MR8a. `00001120`, `00001175`: DB13b.
+- `00001210`: MR8b. `00001200`: MR8a.
+- `00000017`: DB18, MR3, MR5, MR8a.
 - `00001230` + `stripe-webhook.ts`: MR3, MR5, MR8b.
 - `00002510`: DB18, MR3, MR5 (SV7 if it adds a read).
 - `00005060`: MR5. `00005001`: DB18. `00001830`: DB18, MR3, MR8a. `00003004`: DB18, MR5,
@@ -148,8 +149,8 @@ Why this order:
 
 ### 0.4 Cross-track waits
 
-- **SCH-WP6** (paid consultations) is done (#581): its `discovery_call` line is in `place_wallet_order`,
-  so DB13b edits that function on top of it. **E3**'s wait on it is met.
+- **SCH-WP6** (paid consultations) is done (#581), and DB13b (#582) edited `place_wallet_order`'s One-Off
+  line on top of it. **E3**'s wait on it is met.
 - **PM-WP4** (the Fair Exit floor, the ticket-level Fair Exit, removal refunds) no longer waits: DB6 landed (#532, B.3).
   DB20 (done, #579) changed `fn_team_split_plan` in `00001200`, the plan its releases split by.
 - **PM-GH1** (the ghosting auto-approve, FDD D-9 (a)) is `PM_BUILD_PROMPTS.md`'s; it takes Wave 2's
@@ -181,8 +182,9 @@ Why this order:
 | Prompt | Question                                                                                                                                                                    | Recommendation                                     |
 | :----- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------- |
 | DB18   | Whether to offer a free-standing own-wallet Convert at all: #435 built conversion only inside a purchase the payer confirms, and ruling M5 (c) asked for the own-wallet one | None yet: counsel's answer to #435 (a) comes first |
+| #582 (a) | After DB13b: may a buyer add a deadline bonus to an accepted quote offer (bought as a One-Off on the seller's terms, #458 (a))? (A) yes, at checkout, the same rule · (B) only when the seller's offer includes one · (C) never. Today a quote line carries none. PRD-F13 stays 🟡 until it is ruled | A, built on the quote acceptance surface: one bonus rule for every project kind (#468 (B)) |
 
-**Ruled, and written into their prompts as steps:** DB13b (#468 (B)), DB18's margin (#435 (C)), MR3 (#464), MR5 (#460)
+**Ruled, and written into their prompts as steps:** DB18's margin (#435 (C)), MR3 (#464), MR5 (#460)
 and MR8a (#463).
 
 **⚖️ ruled, pending counsel** (build behind a flag that stays off; never switch it on). One brief
@@ -240,7 +242,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F10   | High · PROD             | ✅  | DB8 done (#538; N24)                                                    | —                               |
 | PRD-F11   | High · PROD             | ❌  | **SV8**                                                                 | ⚖️ M9 as built (no flag needed) |
 | PRD-F12   | High · PROD             | 🟡  | **MR3** (DB21 done, #542, #543; DB19 #511)                             | ruled (#464)                    |
-| PRD-F13   | Normal · PROD           | 🟡  | **DB13b** (DB13 done, #578; DB20 done, #579)                           | ruled (#468)                    |
+| PRD-F13   | Normal · PROD           | 🟡  | No prompt yet: DB13, DB20 and DB13b done (#578, #579, #582)            | 🧑 #582 (a) (quote offers)      |
 | PRD-F14   | High · UAT              | ❌  | SBP **S1 → S2 → S3 → S4**                                               | ruled (#252 (f); #472)          |
 | PRD-F15   | Critical · PROD         | ❌  | No prompt: counsel (MR7 done wrote the brief, #473)                     | ⚖️ counsel + Stripe             |
 | PRD-F16   | High · PROD             | ❌  | **MR8a → MR8b**                                                         | ruled (#463)                    |
@@ -415,66 +417,6 @@ commit as the work:
 ---
 
 ## 3. Phase 1 — Database RPCs, ledger gaps & webhook hardening
-
-### DB13b — A buyer may add a deadline bonus to a bought One-Off or Task at checkout (#468 (B))
-
-**Status:** new 2026-11-27, split from DB13 (`b3bd2913`, #578 flag (a)). DB13 built the bonus for
-client projects; a bought engagement still holds none (`projects.fn_ticket_stage_bonus_cutoff`
-excludes `source_blueprint_id` + `format = 'one_off'`), so #457's "no bonus" stands there until this
-lands.
-
-```text
-PROMPT DB13b: A buyer may add a deadline bonus to a bought One-Off or Task at checkout
-
-ROLE: Ledger engineer, then the checkout's app engineer.
-
-CONTEXT: Decision #468 (B) (amends #457): once DB13 lands, a buyer may add a deadline bonus to a bought
-One-Off or Task at checkout, held with the milestone escrow and judged as every bonus is (#468 (A),
-#572: per escrow, against the stage's own date else the ticket's, met when the approved submission was
-SENT before 00:00 UTC the day after). DB13 (#578) built the hold, the release and every exit for client
-projects: projects.fn_ticket_stage_bonus is the one bonus rule, finance.escrows carries
-deadline_bonus_cents, bonus_deadline_at and deadline_bonus_outcome, and trg_escrows_bonus_exit refunds a
-bonus on every exit. Today a bought engagement's target date carries no bonus: the cut-off excludes a
-project with source_blueprint_id set and format = 'one_off', and fn_buy_scoped_service turns
-allow_deadline_bonuses on whenever a target date is chosen (fn_enforce_ticket_due_date needs it for a
-due date at all), so the target date and the bonus are not yet separable.
-
-FILES:
-  - supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql (the cut-off's bought-work
-    exclusion becomes the buyer's choice)
-  - supabase/migrations/00001110_functions_projects_ticket_guards.sql and/or 00000015 (how a bought
-    engagement says "target date, no bonus": the design is step 1's)
-  - supabase/migrations/00001175_functions_marketplace_instantiate.sql (fn_buy_scoped_service takes the
-    choice) and 00002510 (its grant signature, if it changes)
-  - supabase/migrations/00001210_functions_finance_kyc_wallet.sql (place_wallet_order's One-Off line and
-    the quote-offer line: the line's price includes the bonus the hold will take, checked against
-    p_units; marketplace.fn_scoped_service_price or a sibling quotes it)
-  - the checkout services that compute a One-Off line's units (CheckoutBackendService.ts,
-    live-basket.ts) and the two configure dialogs (ScopeBriefModal.island.tsx, ServiceDetailModal.tsx)
-  - supabase/probes/deadline_bonus.sql (extend) and one_off_checkout.sql
-  - PRODUCT_SPEC.md (bought One-Offs: its **Not built yet** marker), finance-model.md §13's marker,
-    documentation/database/{projects,marketplace,finance}/*
-
-STEPS:
-  1. Separate the target date from the bonus on a bought engagement (a per-project flag, or the
-     due-date guard admitting a bought engagement's date without bonus terms), recording the buyer's
-     choice. Recommend the smallest additive shape and say why.
-  2. place_wallet_order's One-Off line (and the quote-offer line) prices milestone 1, or every milestone
-     under the whole-project prepay, plus the bonus each will hold, by projects.fn_ticket_stage_bonus's
-     rule, and refuses a p_units that differs (PC409, as today). fn_buy_scoped_service writes the
-     choice before fund_ticket holds, so the hold takes the figure the line charged.
-  3. The configure dialogs offer "Add a deadline bonus (+10%)" beside the target date (disabled with no
-     date), show the uplift as a MoneyView, and the checkout line carries the choice in its metadata.
-  4. Probes: a bought One-Off with the bonus holds price + bonus per funded milestone and is judged as
-     DB13's; without it, the target date still holds no bonus; the order total equals the holds.
-
-ACCEPTANCE: deadline_bonus.sql and one_off_checkout.sql pass; finance_invariants.sql and
-conservation_identity.sql pass. Readiness: closes PRD-F13 (DB20 done, #579).
-
-SQL SESSION: as every SQL-lane prompt; never beside a P-track step on 00001110 (SCH-WP6 is done, #581).
-SAME CHANGE: migrations edited in place; Zod + documentation/database/*; the #468 (B) markers in
-PRODUCT_SPEC.md and finance-model.md removed.
-```
 
 ### DB18 — Conversion between one's own wallets at a disclosed margin (M5 (c), (d)) — 🧑 whether
 

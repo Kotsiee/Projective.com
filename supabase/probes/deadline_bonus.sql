@@ -9,8 +9,8 @@
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
 --     < supabase/probes/deadline_bonus.sql
 --   1. The dial: deadline_bonus_bp = 1000, floored; the cut-off is the stage's own date, else the
---      ticket's, at 00:00 UTC the next day; no bonus without the terms, without a date, or on a bought
---      One-Off (FBP DB13b).
+--      ticket's, at 00:00 UTC the next day; no bonus without the terms or without a date; a bought
+--      One-Off has the terms only when its buyer added the bonus (FBP DB13b).
 --   2. Every quote (the stage's funding need, the ticket's funding quote) shows price + bonus.
 --   3. The hold: one debit of price + bonus, one escrow row recording both and the cut-off.
 --   4. On time: the payee is credited price + bonus − fee, the fee on the price alone; `paid`.
@@ -157,7 +157,7 @@ BEGIN
     PERFORM set_config('probe.undated', v_t::text, true);
 END $$;
 
--- No terms, no bonus; a bought One-Off holds none until checkout offers it (FBP DB13b).
+-- No terms, no bonus; a bought One-Off holds one only when its buyer added it (FBP DB13b, #468 (B)).
 SAVEPOINT terms;
 DO $$
 DECLARE
@@ -168,11 +168,15 @@ BEGIN
     PERFORM pg_temp.ok(projects.fn_ticket_stage_bonus(v_t, current_setting('probe.design')::uuid, 40000) = 0,
         '1: a project without the bonus terms holds no bonus');
     UPDATE projects.projects
-       SET allow_deadline_bonuses = true, format = 'one_off', structure_variation = 'one_off',
+       SET allow_deadline_bonuses = false, format = 'one_off', structure_variation = 'one_off',
            source_blueprint_id = (SELECT sb.id FROM marketplace.service_blueprints sb ORDER BY sb.id LIMIT 1)
      WHERE id = current_setting('probe.project')::uuid;
+    UPDATE projects.tickets SET due_date = '2030-07-03 00:00:00+00' WHERE id = v_t;
     PERFORM pg_temp.ok(projects.fn_ticket_stage_bonus(v_t, current_setting('probe.design')::uuid, 40000) = 0,
-        '1: a bought One-Off''s target date carries no bonus yet (#457 interim, FBP DB13b)');
+        '1: a bought One-Off''s target date is a due date without the terms, and carries no bonus');
+    UPDATE projects.projects SET allow_deadline_bonuses = true WHERE id = current_setting('probe.project')::uuid;
+    PERFORM pg_temp.ok(projects.fn_ticket_stage_bonus(v_t, current_setting('probe.design')::uuid, 40000) = 4000,
+        '1: a bought One-Off whose buyer added the bonus holds it like any project (#468 (B))');
 END $$;
 ROLLBACK TO SAVEPOINT terms;
 -- #endregion

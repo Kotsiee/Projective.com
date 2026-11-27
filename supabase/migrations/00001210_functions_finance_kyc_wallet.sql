@@ -2016,6 +2016,7 @@ DECLARE
     v_funded jsonb;
     v_scoped record;
     v_scoped_price bigint;
+    v_scoped_bonus bigint;
     v_target date;
     v_bought jsonb;
     v_offer marketplace.quote_offers;
@@ -2311,6 +2312,15 @@ BEGIN
                 RAISE EXCEPTION '% has no price for every stage yet — the provider confirms it before you pay', v_line.title
                     USING ERRCODE = 'PS501';
             END IF;
+            -- A deadline bonus the buyer added (Decision #468 (B), FBP DB13b), only beside a target date:
+            -- each funded milestone's own floored bonus, the figure its hold will take, so the line
+            -- charges price + bonus and fn_buy_scoped_service's holds come to exactly that.
+            v_scoped_bonus := CASE
+                WHEN v_target IS NOT NULL AND COALESCE(v_line.metadata ->> 'deadlineBonus', '') = 'true'
+                THEN COALESCE(marketplace.fn_scoped_service_bonus(
+                         v_line.item_id, v_line.metadata ->> 'fundingScope' = 'whole_project'), 0)
+                ELSE 0 END;
+            v_scoped_price := v_scoped_price + v_scoped_bonus;
             IF p_units IS NULL OR (p_units ->> v_line.id::text) IS NULL
                OR (p_units ->> v_line.id::text)::bigint <> v_scoped_price THEN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
@@ -2331,7 +2341,8 @@ BEGIN
                 'answers', CASE WHEN pg_catalog.jsonb_typeof(v_line.metadata -> 'answers') = 'object'
                                 THEN v_line.metadata -> 'answers' ELSE '{}'::jsonb END,
                 'target_date', v_target,
-                'whole', COALESCE(v_line.metadata ->> 'fundingScope', '') = 'whole_project'
+                'whole', COALESCE(v_line.metadata ->> 'fundingScope', '') = 'whole_project',
+                'deadline_bonus', v_scoped_bonus > 0
             );
             CONTINUE;
         END IF;
@@ -2874,7 +2885,8 @@ BEGIN
                 (v_line.l ->> 'item_id')::uuid, v_line.l ->> 'brief', v_line.l -> 'answers',
                 (v_line.l ->> 'target_date')::date, (v_line.l ->> 'whole')::boolean,
                 'order:' || (v_line.l ->> 'id'),
-                v_line.l -> 'terms'
+                v_line.l -> 'terms',
+                COALESCE((v_line.l ->> 'deadline_bonus')::boolean, false)
             );
             IF (v_bought ->> 'amount_cents')::bigint IS DISTINCT FROM (v_line.l ->> 'gross')::bigint THEN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.l ->> 'title'

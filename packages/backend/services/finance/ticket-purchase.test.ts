@@ -192,3 +192,15 @@ Deno.test("a ticket sitting in a stage it does not list is bought there (#421)",
 	assertEquals(ticketStageRefusal(unlisted, { ...STAGE, id: "stage-2" }), "not_listed");
 });
 // #endregion
+
+Deno.test("a dated ticket on a project with the bonus terms is priced with its deadline bonus (FBP DB13)", () => {
+	const terms = { ...PROJECT, allow_deadline_bonuses: true };
+	const dated = ticket("bonus", { due_date: "2030-06-10T00:00:00Z" });
+	assertEquals(ticketPurchase(dated, STAGE, terms, OWNER).price?.minor, 27_500);
+	assertEquals(ticketPurchase(dated, STAGE, PROJECT, OWNER).price?.minor, 25_000);
+	assertEquals(ticketPurchase(ticket("undated"), STAGE, terms, OWNER).price?.minor, 25_000);
+	const stageDated = ticket("stage-dated", {
+		required_stages: [{ stage_id: STAGE.id, order: 0, due_at: "2030-06-10" }],
+	});
+	assertEquals(ticketPurchase(stageDated, STAGE, terms, OWNER).price?.minor, 27_500);
+});

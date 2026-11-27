@@ -468,6 +468,32 @@ COMMENT ON FUNCTION marketplace.fn_scoped_service_price (uuid, boolean) IS
 'Checkout price of a One-Off (milestone 1, or every milestone when p_whole) or a Task (its one stage), from fn_blueprint_stage_terms; NULL when not scoped or unpriced. Internal.';
 
 -- ---------------------------------------------------------------------------------------------
+-- marketplace.fn_scoped_service_bonus(p_blueprint_id, p_whole) -> bigint
+--
+-- The deadline bonus a buyer who adds one at checkout pays beside fn_scoped_service_price (Decision
+-- #468 (B); FBP DB13b): for each milestone the line funds, the bonus its hold will take,
+-- projects.fn_deadline_bonus_minor of that milestone's price, floored PER MILESTONE as each escrow
+-- floors its own, so the line's charge is exactly what the holds debit. NULL when the price is.
+-- ---------------------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION marketplace.fn_scoped_service_bonus (p_blueprint_id uuid, p_whole boolean)
+RETURNS bigint
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT CASE WHEN pg_catalog.count(*) = 0 OR pg_catalog.bool_or(t.price IS NULL OR t.price <= 0) THEN NULL
+                ELSE pg_catalog.sum(projects.fn_deadline_bonus_minor(t.price::bigint))::bigint END
+      FROM marketplace.service_blueprints sb
+     CROSS JOIN LATERAL marketplace.fn_blueprint_stage_terms(sb) t
+     WHERE sb.id = p_blueprint_id
+       AND sb.delivery_model IN ('one_off', 'direct_deliverable')
+       AND (t.ord = 1 OR COALESCE(p_whole, false));
+$$;
+
+COMMENT ON FUNCTION marketplace.fn_scoped_service_bonus (uuid, boolean) IS
+'The deadline bonus a bought One-Off or Task holds beside fn_scoped_service_price when its buyer adds one (Decision #468 (B), FBP DB13b): each funded milestone''s bonus, floored per milestone as its escrow floors it; NULL when unpriced. Internal.';
+
+-- ---------------------------------------------------------------------------------------------
 -- marketplace.fn_intake_answers(p_fields, p_intake) -> jsonb
 --
 -- A buyer's answers reduced to the questions the listing asks (`intake_fields` ids): an answer to a
@@ -719,7 +745,7 @@ COMMENT ON FUNCTION marketplace.instantiate_service_blueprint (uuid, jsonb, text
 
 -- ---------------------------------------------------------------------------------------------
 -- marketplace.fn_buy_scoped_service(p_blueprint_id, p_brief, p_answers, p_target_date, p_whole,
---                                   p_idempotency_key, p_terms) -> jsonb
+--                                   p_idempotency_key, p_terms, p_deadline_bonus) -> jsonb
 --
 -- A One-Off or a Task paid at checkout becomes a funded engagement (Decision #457), inside the
 -- order's own transaction and AS ITS BUYER (`auth.uid()`). `finance.place_wallet_order` calls it for
@@ -732,10 +758,11 @@ COMMENT ON FUNCTION marketplace.instantiate_service_blueprint (uuid, jsonb, text
 --      buyer its client (`client_user_id`, Decision #427), `format = 'one_off'` with
 --      `structure_variation` `one_off` (milestones) or `single_task` (a Direct Deliverable), draft and
 --      unlisted until step 5. `budget_amount_cents` is every stage's price, the one-off's escrow
---      budget. `allow_deadline_bonuses` is on only when the buyer chose a target date, because a due
---      date needs those terms (`fn_enforce_ticket_due_date`). The target date carries no bonus: a
---      bought One-Off or Task holds none (projects.fn_ticket_stage_bonus_cutoff) until checkout offers
---      the buyer the choice (#468 (B); FBP DB13b), so its escrow stays the line's price;
+--      budget. `allow_deadline_bonuses` is the buyer's choice at checkout (`p_deadline_bonus`, Decision
+--      #468 (B); FBP DB13b), and only with a target date: each milestone's escrow then holds its deadline
+--      bonus beside its price (projects.fn_ticket_stage_bonus), judged as every bonus is (#468 (A)).
+--      A target date alone is still a due date (`fn_enforce_ticket_due_date` admits one on bought
+--      work) and holds no bonus;
 --   2. its stages, seats and rooms (`fn_write_blueprint_stages`, from `p_terms` or the listing's own)
 --      and the project-wide Discussion room;
 --   3. the ONE master ticket (`fn_enforce_structure_variation`), authored by the buyer: titled as the
@@ -765,7 +792,8 @@ CREATE OR REPLACE FUNCTION marketplace.fn_buy_scoped_service (
     p_target_date date DEFAULT NULL,
     p_whole boolean DEFAULT false,
     p_idempotency_key text DEFAULT NULL,
-    p_terms jsonb DEFAULT NULL
+    p_terms jsonb DEFAULT NULL,
+    p_deadline_bonus boolean DEFAULT false
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -860,7 +888,8 @@ BEGIN
                 CASE WHEN v_bp.delivery_model = 'direct_deliverable'::marketplace.service_delivery_model
                      THEN 'single_task' ELSE 'one_off' END::projects.structure_variation,
                 'none', 'draft'::project_status, 'unlisted'::visibility, v_currency,
-                'fixed_price'::budget_type, v_budget, v_bp.id, p_target_date IS NOT NULL, now()
+                'fixed_price'::budget_type, v_budget, v_bp.id,
+                p_target_date IS NOT NULL AND COALESCE(p_deadline_bonus, false), now()
             )
             RETURNING slug INTO v_slug;
             EXIT;
@@ -932,8 +961,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb) IS
-'A One-Off or Task paid at checkout becomes a funded engagement in the order''s transaction, as its buyer (Decision #457): the seller-owned project with the buyer as client, its stages, seats and rooms, the one master ticket, the instantiation record, projects.fund_ticket (first stage held; every stage under p_whole) and draft -> active. With p_terms (a quote offer''s, Decision #458 (a)) any listing the seller sells is bought as a One-Off on those terms. Internal: called by finance.place_wallet_order.';
+COMMENT ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb, boolean) IS
+'A One-Off or Task paid at checkout becomes a funded engagement in the order''s transaction, as its buyer (Decision #457): the seller-owned project with the buyer as client, its stages, seats and rooms, the one master ticket, the instantiation record, projects.fund_ticket (first stage held; every stage under p_whole) and draft -> active. With p_terms (a quote offer''s, Decision #458 (a)) any listing the seller sells is bought as a One-Off on those terms. With p_deadline_bonus and a target date each milestone holds its deadline bonus too (Decision #468 (B), FBP DB13b). Internal: called by finance.place_wallet_order.';
 
 -- ---------------------------------------------------------------------------------------------
 -- marketplace.archive_service_draft(p_project_slug text, p_reason text) -> jsonb

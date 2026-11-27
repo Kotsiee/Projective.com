@@ -10,7 +10,10 @@
 -- #414); when any does, the ticket's own `due_date` IS the latest of them, derived here so no writer
 -- can leave the two disagreeing. A `due_at` that is not a calendar date is refused (22007). Either
 -- way the date is a due date, and needs the project's deadline bonus terms — judged when a date is
--- set or moves, so an edit that leaves an existing date where it was is never refused for it.
+-- set or moves, so an edit that leaves an existing date where it was is never refused for it. A bought
+-- One-Off or Task (`source_blueprint_id` set, `format = 'one_off'`) carries its buyer's target date
+-- with or without a bonus (Decisions #457, #468 (B); FBP DB13b): there the terms say only whether the
+-- buyer added one.
 CREATE OR REPLACE FUNCTION projects.fn_enforce_ticket_due_date()
 RETURNS TRIGGER AS $$
 DECLARE
@@ -32,7 +35,8 @@ BEGIN
     END IF;
 
     -- Query the finance configuration on the parent project
-    SELECT allow_deadline_bonuses INTO v_allow_deadlines
+    SELECT allow_deadline_bonuses OR (source_blueprint_id IS NOT NULL AND format = 'one_off'::public.project_format)
+      INTO v_allow_deadlines
     FROM projects.projects
     WHERE id = NEW.project_id;
 

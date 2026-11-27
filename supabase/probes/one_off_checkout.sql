@@ -10,6 +10,9 @@
 --      milestone with the seller's seat and room, one master ticket over every milestone due on the
 --      target date, ONE held escrow on milestone 1 at its price, the wallet debited by exactly that,
 --      the project active.
+--   4b. A bonus the buyer added (Decision #468 (B), FBP DB13b): each funded milestone holds 10% of its
+--      price beside it, judged against the target date, and the buyer is charged exactly the holds.
+--      Without it (case 4) a target date is still the due date and turns no bonus terms on.
 --   5. The whole-project prepay: milestone 1 held, every later milestone reserved.
 --   6. A Task: one stage, single_task, held at the listing price, no due date and no bonus terms.
 --   7. A refused hold rolls everything back: no project, no ticket, no escrow, the wallet untouched.
@@ -117,6 +120,7 @@ BEGIN
     FOREACH v_sql IN ARRAY ARRAY[
         format('SELECT marketplace.fn_buy_scoped_service(%L, ''brief'', ''{}'', NULL, false, ''probe-lv2-role'')', current_setting('probe.oneoff')),
         format('SELECT marketplace.fn_scoped_service_price(%L, false)', current_setting('probe.oneoff')),
+        format('SELECT marketplace.fn_scoped_service_bonus(%L, false)', current_setting('probe.oneoff')),
         'SELECT marketplace.fn_intake_answers(''[]'', ''{}'')',
         format('SELECT * FROM marketplace.service_blueprints sb, marketplace.fn_blueprint_stage_terms(sb) WHERE sb.id = %L', current_setting('probe.oneoff'))
     ] LOOP
@@ -261,7 +265,7 @@ BEGIN
     SELECT * INTO v_p FROM projects.projects WHERE id = v_project;
     IF v_p.owner_user_id <> v_seller OR v_p.client_user_id <> v_buyer
        OR v_p.format <> 'one_off' OR v_p.structure_variation <> 'one_off'
-       OR v_p.status <> 'active' OR NOT v_p.allow_deadline_bonuses
+       OR v_p.status <> 'active' OR v_p.allow_deadline_bonuses
        OR v_p.budget_amount_cents <> 120000 + 80000 * (v_n - 1) OR v_p.source_blueprint_id <> v_oneoff THEN
         RAISE EXCEPTION 'FAIL 4 project %', to_jsonb(v_p);
     END IF;
@@ -307,6 +311,53 @@ BEGIN
         RAISE EXCEPTION 'FAIL 4 an answer to no question was kept';
     END IF;
     RAISE NOTICE 'PASS 4 one escrow held on milestone 1 at 120000 from the buyer, no bonus, wallet -120000';
+END $$;
+-- #endregion
+
+-- #region 4b. A deadline bonus the buyer added (Decision #468 (B), FBP DB13b)
+DO $$
+DECLARE
+    v_oneoff uuid := current_setting('probe.oneoff')::uuid;
+    v_buyer uuid := current_setting('probe.buyer')::uuid;
+    v_n integer;
+    v_b0 bigint;
+    v_out jsonb;
+    v_ticket uuid;
+    v_bonus bigint;
+    v_want bigint;
+BEGIN
+    SELECT jsonb_array_length(stage_template) INTO v_n FROM marketplace.service_blueprints WHERE id = v_oneoff;
+    v_bonus := 12000 + 8000 * (v_n - 1);
+    IF marketplace.fn_scoped_service_bonus(v_oneoff, false) <> 12000
+       OR marketplace.fn_scoped_service_bonus(v_oneoff, true) <> v_bonus THEN
+        RAISE EXCEPTION 'FAIL 4b fn_scoped_service_bonus: % / %', marketplace.fn_scoped_service_bonus(v_oneoff, false),
+            marketplace.fn_scoped_service_bonus(v_oneoff, true);
+    END IF;
+    RAISE NOTICE 'PASS 4b the checkout bonus is 10%% of each funded milestone (12000; % for the whole project)', v_bonus;
+
+    PERFORM pg_temp.act(v_buyer);
+    v_b0 := pg_temp.balance(v_buyer);
+    v_want := 120000 + 80000 * (v_n - 1) + v_bonus;
+    v_out := marketplace.fn_buy_scoped_service(v_oneoff, 'Everything, with a bonus for the date.', '{}',
+        current_date + 30, true, 'probe-db13b-4b', NULL, true);
+    v_ticket := (v_out->>'ticket_id')::uuid;
+    IF NOT (SELECT allow_deadline_bonuses FROM projects.projects WHERE id = (v_out->>'project_id')::uuid) THEN
+        RAISE EXCEPTION 'FAIL 4b the bonus the buyer added did not turn the terms on';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = v_ticket AND e.status = 'held'
+                    AND e.amount_cents = 120000 AND e.deadline_bonus_cents = 12000
+                    AND e.bonus_deadline_at = (current_date + 31)::timestamp AT TIME ZONE 'UTC')
+       OR (SELECT count(*) FROM finance.escrows e WHERE e.ticket_id = v_ticket AND e.status = 'reserved'
+            AND e.deadline_bonus_cents = 8000 AND e.amount_cents = 80000) <> v_n - 1 THEN
+        RAISE EXCEPTION 'FAIL 4b escrows %', (SELECT jsonb_agg(jsonb_build_object('status', e.status,
+            'amount', e.amount_cents, 'bonus', e.deadline_bonus_cents, 'cutoff', e.bonus_deadline_at))
+            FROM finance.escrows e WHERE e.ticket_id = v_ticket);
+    END IF;
+    IF (v_out->>'amount_cents')::bigint <> v_want OR pg_temp.balance(v_buyer) <> v_b0 - v_want THEN
+        RAISE EXCEPTION 'FAIL 4b charged %, wallet moved % (expected %)', v_out->>'amount_cents',
+            v_b0 - pg_temp.balance(v_buyer), v_want;
+    END IF;
+    RAISE NOTICE 'PASS 4b each milestone holds its bonus beside its price, judged against the target date; wallet -%', v_want;
 END $$;
 -- #endregion
 
@@ -487,6 +538,28 @@ BEGIN
         RAISE EXCEPTION 'FAIL 8 whole-project order line %', to_jsonb(v_ol);
     END IF;
     RAISE NOTICE 'PASS 8 whole project through checkout: milestone 1 held, % reserved', v_n - 1;
+
+    -- A deadline bonus the buyer added (Decision #468 (B), FBP DB13b): the line charges milestone 1 and
+    -- its bonus, the price alone is refused as moved, and the escrow holds both.
+    v_line := pg_temp.scoped_line(v_owner_type, v_buyer, v_oneoff, 'one_off_service',
+        jsonb_build_object('targetDate', to_char(current_date + 21, 'YYYY-MM-DD'), 'deadlineBonus', true));
+    SELECT basket_id INTO v_basket FROM finance.basket_items WHERE id = v_line;
+    BEGIN
+        PERFORM finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD',
+            jsonb_build_object(v_line::text, 120000), NULL, 'probe-db13b-8x', 120000);
+        RAISE EXCEPTION 'FAIL 8 a bonus line was charged without its bonus';
+    EXCEPTION WHEN SQLSTATE 'PC409' THEN
+        RAISE NOTICE 'PASS 8 a bonus line priced without its bonus is refused PC409';
+    END;
+    v_out := finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD',
+        jsonb_build_object(v_line::text, 132000), NULL, 'probe-db13b-8y', 132000);
+    SELECT * INTO v_ol FROM finance.order_lines WHERE order_id = (v_out ->> 'order_id')::uuid;
+    IF v_ol.line_total_minor <> 132000 OR (v_out ->> 'charged_minor')::bigint <> 132000
+       OR NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id = v_ol.escrow_id AND e.amount_cents = 120000
+                       AND e.deadline_bonus_cents = 12000 AND e.bonus_deadline_at IS NOT NULL) THEN
+        RAISE EXCEPTION 'FAIL 8 bonus order line %', to_jsonb(v_ol);
+    END IF;
+    RAISE NOTICE 'PASS 8 a bonus line charges 132000: the escrow holds 120000 and its 12000 bonus';
 
     -- Refusals leave nothing: a moved price, a promo beside the line, a past target date.
     SELECT count(*) INTO v_projects FROM projects.projects;

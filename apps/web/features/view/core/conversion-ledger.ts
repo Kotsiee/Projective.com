@@ -1,5 +1,6 @@
 import type { ProjectStage } from "@projective/types/explore";
 import { toMinorUnits } from "@projective/types/finance";
+import { DEADLINE_BONUS_RATE, deadlineBonusMinor } from "@projective/types/projects";
 
 /**
  * conversion-ledger — the live line items and total a `/view` conversion dialog's offer column shows
@@ -121,6 +122,34 @@ export function applyLedger(
 		lines,
 		total: null,
 		note: "Nothing is charged. The client reviews every proposal before seating anyone.",
+	};
+}
+
+/**
+ * A ledger with the deadline bonus a buyer adds to a bought One-Off or Task (Decision #468 (B), FBP
+ * DB13b): one line, each priced line's own floored bonus summed (`deadlineBonusMinor`, as each
+ * milestone's escrow floors its own and checkout charges), folded into the total. Unchanged when `on`
+ * is false or nothing is priced.
+ */
+export function withDeadlineBonus(ledger: ConversionLedger, on: boolean): ConversionLedger {
+	if (!on || !ledger.total) return ledger;
+	const currency = ledger.total.amount.currency;
+	const bonus = ledger.lines.reduce(
+		(sum, line) => sum + deadlineBonusMinor(line.amount?.minor ?? 0),
+		0,
+	);
+	if (bonus <= 0) return ledger;
+	return {
+		lines: [...ledger.lines, {
+			key: "deadline-bonus",
+			label: `Deadline bonus (+${Math.round(DEADLINE_BONUS_RATE * 100)}%)`,
+			amount: { minor: bonus, currency },
+			isFloor: ledger.total.isFloor,
+		}],
+		total: { ...ledger.total, amount: { minor: ledger.total.amount.minor + bonus, currency } },
+		note: ledger.note ??
+			"The bonus is held with the escrow: it is paid if the work you approve was sent by the " +
+				"target date, and comes back to you if not.",
 	};
 }
 

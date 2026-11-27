@@ -27,7 +27,7 @@ import {
 	type SittingSchedule,
 	STAGE_SELECTION_REFUSAL,
 } from "@projective/types/finance";
-import { stageCostCents, TicketIntensity } from "@projective/types/projects";
+import { deadlineBonusMinor, stageCostCents, TicketIntensity } from "@projective/types/projects";
 import {
 	BlueprintStageSchema,
 	type ExploreItem,
@@ -104,10 +104,11 @@ const LINE_COLS =
 	"destination_email, metadata, created_at, updated_at";
 const PROJECT_COLS =
 	"id, slug, title, status, currency, budget_amount_cents, owner_user_id, owner_team_id, client_user_id, " +
-	"client_business_id, owner_enterprise_id, source_blueprint_id, format, structure_variation";
+	"client_business_id, owner_enterprise_id, source_blueprint_id, format, structure_variation, " +
+	"allow_deadline_bonuses";
 const TICKET_COLS =
 	"id, slug, project_id, title, text_description, payment_status, current_stage_id, " +
-	"current_assignee_id, unit_price_cents, required_stages";
+	"current_assignee_id, unit_price_cents, required_stages, due_date";
 const REVISION_COLS = "id, status, price_cents, project_stage_id";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -174,6 +175,8 @@ interface ProjectFact {
 	source_blueprint_id: string | null;
 	format: string;
 	structure_variation: string;
+	/** The deadline bonus terms (FBP DB13): a dated ticket's hold carries its bonus. */
+	allow_deadline_bonuses?: boolean | null;
 }
 
 /** A board ticket a line buys (Decision #166). */
@@ -189,6 +192,8 @@ export interface TicketFact {
 	unit_price_cents: number | string | null;
 	/** `projects.tickets.required_stages` — where a New ticket is funded (Decision #428). */
 	required_stages?: unknown;
+	/** `projects.tickets.due_date`: with no stage date, what a deadline bonus is judged against. */
+	due_date?: string | null;
 }
 
 interface StageFact {
@@ -594,12 +599,22 @@ function unitPriceOf(
 		}
 		case "one_off_service":
 		case "single_service_task": {
-			const minor = scopedPriceCents(b, wholeProjectOf(meta));
+			const minor = scopedPriceCents(b, wholeProjectOf(meta), deadlineBonusOf(meta));
 			return minor === null ? null : { minor, currency: b.currency };
 		}
 		default:
 			return { minor: b.price_cents, currency: b.currency };
 	}
+}
+
+/**
+ * Whether a One-Off or Task line carries the deadline bonus its buyer added (`ScopedLineMeta`,
+ * Decision #468 (B), FBP DB13b): only beside a target date, as `place_wallet_order` reads it.
+ */
+function deadlineBonusOf(meta: unknown): boolean {
+	if (typeof meta !== "object" || meta === null) return false;
+	const m = meta as { deadlineBonus?: unknown; targetDate?: unknown };
+	return m.deadlineBonus === true && typeof m.targetDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(m.targetDate);
 }
 
 /** Whether a One-Off line's scope prepays every milestone (`ScopedLineMeta.fundingScope`). */
@@ -614,13 +629,17 @@ function wholeProjectOf(meta: unknown): boolean {
  * prepay, each at its own `priceCents` — a One-Off milestone sells locked at its stated price, the
  * figure the configure dialog totals, with no ticket-rate fallback. A Direct Deliverable (a Task) is
  * the listing's price. `null` when any charged milestone is unpriced or free: the provider confirms
- * the price before anyone pays.
+ * the price before anyone pays. With `bonus` (the buyer added a deadline bonus, FBP DB13b) each charged
+ * milestone adds its own floored bonus, the twin of `marketplace.fn_scoped_service_bonus`, so the line
+ * charges exactly what the holds debit.
  */
 export function scopedPriceCents(
 	b: Pick<BlueprintRow, "delivery_model" | "price_cents" | "stage_template">,
 	whole: boolean,
+	bonus = false,
 ): number | null {
-	if (b.delivery_model === "direct_deliverable") return b.price_cents > 0 ? b.price_cents : null;
+	const withBonus = (minor: number) => minor + (bonus ? deadlineBonusMinor(minor) : 0);
+	if (b.delivery_model === "direct_deliverable") return b.price_cents > 0 ? withBonus(b.price_cents) : null;
 	if (b.delivery_model !== "one_off") return null;
 	const stages = parseStoredList(BlueprintStageSchema, b.stage_template);
 	const charged = whole ? stages : stages.slice(0, 1);
@@ -628,7 +647,7 @@ export function scopedPriceCents(
 	let total = 0;
 	for (const stage of charged) {
 		if (stage.priceCents === undefined || stage.priceCents <= 0) return null;
-		total += stage.priceCents;
+		total += withBonus(stage.priceCents);
 	}
 	return total;
 }
@@ -704,6 +723,30 @@ export function ticketStagePriceCents(
 }
 
 /**
+ * The deadline bonus a ticket's hold in one stage carries beside `priceMinor` — the twin of
+ * `projects.fn_ticket_stage_bonus` (FBP DB13): {@link deadlineBonusMinor} of the price when the project
+ * has the bonus terms and the stage has a due date (its own `required_stages[].due_at`, else the
+ * ticket's `due_date`), else 0. `place_wallet_order` checks a ticket line's units against price +
+ * bonus, so the basket must send the same figure.
+ */
+export function ticketStageBonusCents(
+	ticket: Pick<TicketFact, "required_stages" | "due_date">,
+	stageId: string,
+	project: Pick<ProjectFact, "allow_deadline_bonuses">,
+	priceMinor: number | null,
+): number {
+	if (project.allow_deadline_bonuses !== true || priceMinor === null || priceMinor <= 0) return 0;
+	const stageDue = Array.isArray(ticket.required_stages)
+		? (ticket.required_stages as unknown[]).some((e) =>
+			!!e && typeof e === "object" && (e as Record<string, unknown>).stage_id === stageId &&
+			typeof (e as Record<string, unknown>).due_at === "string" &&
+			((e as Record<string, unknown>).due_at as string) !== ""
+		)
+		: false;
+	return stageDue || !!ticket.due_date ? deadlineBonusMinor(priceMinor) : 0;
+}
+
+/**
  * Whether one stage of a ticket can be bought now, else why not — `projects.fn_ticket_stage_fundable`
  * (Decision #430), so a line says before Pay what the database would refuse at it. The stage it is
  * funded in is held; a later one it lists is prepaid. `null` while it can be bought.
@@ -741,15 +784,17 @@ export function ticketStageRefusal(
 export function ticketPurchase(
 	ticket: TicketFact,
 	stage: TicketStageFact | null,
-	project: Pick<ProjectFact, "client_business_id" | "owner_user_id" | "currency">,
+	project: Pick<ProjectFact, "client_business_id" | "owner_user_id" | "currency" | "allow_deadline_bonuses">,
 	owner: Pick<ResolvedOwner, "ownerType" | "ownerId" | "isEntity">,
 	escrows: TicketEscrowFacts = NO_ESCROWS,
 ): { price: Price | null; closed: string | null } {
-	const minor = stage
+	const base = stage
 		? ticketStagePriceCents(ticket, stage)
 		: ticket.unit_price_cents === null
 		? null
 		: Number(ticket.unit_price_cents);
+	// The whole hold, as the database charges it: the price and its deadline bonus (FBP DB13).
+	const minor = base !== null && stage ? base + ticketStageBonusCents(ticket, stage.id, project, base) : base;
 	const price = minor !== null && minor > 0 ? { minor, currency: project.currency } : null;
 	const refusal = stage ? ticketStageRefusal(ticket, stage, escrows) : null;
 	const closed = !paysFor(project, owner)

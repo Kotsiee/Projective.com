@@ -9,6 +9,7 @@ import {
 	seatLedger,
 	sessionLedger,
 	stageLedger,
+	withDeadlineBonus,
 } from "./conversion-ledger.ts";
 
 function stage(index: number, min: number, max = min): ProjectStage {
@@ -138,4 +139,15 @@ Deno.test("pipelineLedger lists every stage at its own price and states no total
 	assertEquals(ledger.lines.map((l) => l.isFloor), [false, true]);
 	assertEquals(ledger.total, null);
 	assertEquals(typeof ledger.note, "string");
+});
+
+Deno.test("a deadline bonus adds each stage's own floored 10% as one line, and to the total (FBP DB13b)", () => {
+	const base = stageLedger([stage(1, 1200.05), stage(2, 800.09)], "USD");
+	const out = withDeadlineBonus(base, true);
+	const bonus = out.lines.find((l) => l.key === "deadline-bonus");
+	assertEquals(bonus?.amount, { minor: 12_000 + 8_000, currency: "USD" });
+	assertEquals(out.total?.amount.minor, 120_005 + 80_009 + 20_000);
+	assertEquals(withDeadlineBonus(base, false), base);
+	const unpriced = flatLedger({ amount: null, fallback: "Quoted", isFloor: false }, "Deliverable");
+	assertEquals(withDeadlineBonus(unpriced, true), unpriced);
 });

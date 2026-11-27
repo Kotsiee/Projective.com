@@ -2907,10 +2907,12 @@ REVOKE ALL ON FUNCTION marketplace.fn_write_blueprint_stages (uuid, marketplace.
 GRANT EXECUTE ON FUNCTION marketplace.fn_write_blueprint_stages (uuid, marketplace.service_blueprints, jsonb) TO service_role;
 REVOKE ALL ON FUNCTION marketplace.fn_scoped_service_price (uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION marketplace.fn_scoped_service_price (uuid, boolean) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_scoped_service_bonus (uuid, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_scoped_service_bonus (uuid, boolean) TO service_role;
 REVOKE ALL ON FUNCTION marketplace.fn_intake_answers (jsonb, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION marketplace.fn_intake_answers (jsonb, jsonb) TO service_role;
-REVOKE ALL ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb, boolean) TO service_role;
 -- #endregion
 
 -- #region Promoted placements (00001176, Decision #454)

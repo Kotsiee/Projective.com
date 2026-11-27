@@ -8,6 +8,7 @@ import {
 	FileUpload,
 	FormControl,
 	Textarea,
+	ToggleSwitch,
 } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
@@ -18,7 +19,8 @@ import { CtaButton } from "../components/CtaButton.tsx";
 import { OfferLedger } from "../components/OfferLedger.tsx";
 import { useCtaFeedback } from "../core/cta-feedback.ts";
 import { commitConfigure } from "../core/booking-commits.ts";
-import { flatLedger, stageLedger } from "../core/conversion-ledger.ts";
+import { flatLedger, stageLedger, withDeadlineBonus } from "../core/conversion-ledger.ts";
+import { DEADLINE_BONUS_NOTE_CHECKOUT, DEADLINE_BONUS_TOGGLE_LABEL } from "../core/target-date.ts";
 import type { OfferSummary } from "../core/offer-summary.ts";
 import {
 	clearSimulationOutcome,
@@ -86,6 +88,7 @@ export default function ScopeBriefModal(
 	const briefRefused = useSignal(false);
 	const scope = useSignal<StageFundingScope>("first_stage");
 	const target = useSignal<DateValue>(null);
+	const bonus = useSignal(false);
 	const files = useSignal<readonly File[]>([]);
 	const fileNote = useSignal<string | null>(null);
 	const pickKey = useSignal(0);
@@ -105,6 +108,7 @@ export default function ScopeBriefModal(
 		briefRefused.value = false;
 		scope.value = "first_stage";
 		target.value = null;
+		bonus.value = false;
 		files.value = [];
 		fileNote.value = null;
 		error.value = null;
@@ -116,10 +120,15 @@ export default function ScopeBriefModal(
 		!isOneOff.value ? [] : scope.value === "whole_project" ? stages : stages.slice(0, 1)
 	);
 
+	// The deadline bonus counts only beside a target date, as checkout reads it (FBP DB13b).
+	const withBonus = useComputed(() => bonus.value && targetDateOf(target.value) !== null);
 	const ledger = useComputed(() =>
-		isOneOff.value
-			? stageLedger(funded.value, currency ?? summary.price.amount?.currency ?? "USD")
-			: flatLedger(summary.price, "One fixed-scope deliverable")
+		withDeadlineBonus(
+			isOneOff.value
+				? stageLedger(funded.value, currency ?? summary.price.amount?.currency ?? "USD")
+				: flatLedger(summary.price, "One fixed-scope deliverable"),
+			withBonus.value,
+		)
 	);
 
 	async function submit(): Promise<boolean> {
@@ -146,6 +155,7 @@ export default function ScopeBriefModal(
 			})),
 			answers: intakeState.answers.value,
 			targetDate: targetDateOf(target.value),
+			deadlineBonus: withBonus.value,
 		});
 		if (out.simulated) return true;
 		const res = out.value;
@@ -217,6 +227,15 @@ export default function ScopeBriefModal(
 							showIcon
 							showButtonBar
 							fluid
+						/>
+					)}
+				</FormControl>
+				<FormControl hint={DEADLINE_BONUS_NOTE_CHECKOUT}>
+					{() => (
+						<ToggleSwitch
+							value={bonus}
+							label={DEADLINE_BONUS_TOGGLE_LABEL}
+							disabled={targetDateOf(target.value) === null}
 						/>
 					)}
 				</FormControl>

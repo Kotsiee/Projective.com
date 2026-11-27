@@ -73,9 +73,9 @@ $$;
 -- The instant a deadline bonus on one stage of a ticket is judged against: 00:00 UTC on the day after
 -- the date it is due — that stage's own `required_stages[].due_at`, else the ticket's `due_date`
 -- (Decision #572 (a), (b)) — when its project allows deadline bonuses. NULL when the stage carries no
--- bonus: no due date, a project without the terms, or a bought One-Off or Task, whose target date
--- carries none until checkout offers the choice (FBP DB13b; #457 stays in force for bought work until
--- then). Internal.
+-- bonus: no due date, or a project without the terms. A bought One-Off or Task has the terms only when
+-- its buyer added the bonus at checkout (Decision #468 (B), FBP DB13b: marketplace.fn_buy_scoped_service
+-- writes the choice), so its target date alone carries none. Internal.
 CREATE OR REPLACE FUNCTION projects.fn_ticket_stage_bonus_cutoff(p_ticket_id uuid, p_stage_id uuid)
 RETURNS timestamptz
 LANGUAGE plpgsql
@@ -101,8 +101,7 @@ BEGIN
       FROM projects.tickets t
       JOIN projects.projects p ON p.id = t.project_id
      WHERE t.id = p_ticket_id
-       AND p.allow_deadline_bonuses
-       AND NOT (p.source_blueprint_id IS NOT NULL AND p.format::text = 'one_off');
+       AND p.allow_deadline_bonuses;
     IF v_due IS NULL THEN
         RETURN NULL;
     END IF;

@@ -969,7 +969,8 @@ export class BookingBackendService {
 			});
 		}
 
-		// The line's scope (Decision #457): no price and no bonus — checkout prices it from the listing.
+		// The line's scope (Decision #457): no price — checkout prices it from the listing, with the
+		// deadline bonus the buyer added beside a target date (Decision #468 (B), FBP DB13b).
 		const meta: ScopedLineMeta = {
 			serviceId: item.id,
 			sourceType: item.type,
@@ -984,6 +985,7 @@ export class BookingBackendService {
 				assetId: a.assetId,
 			})),
 			targetDate: input.targetDate,
+			deadlineBonus: input.targetDate !== null && input.deadlineBonus,
 		};
 		const add: AddBasketItem = {
 			basketId: null,

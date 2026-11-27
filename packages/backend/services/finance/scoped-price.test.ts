@@ -60,3 +60,16 @@ Deno.test("a Task is the listing's price; any other delivery model is not scoped
 		null,
 	);
 });
+
+Deno.test("a deadline bonus the buyer added is each charged milestone's own floored 10% (FBP DB13b)", () => {
+	const bp = oneOff([stage("Discovery", 120_005), stage("Build", 80_009), stage("Launch", 80_000)]);
+	assertEquals(scopedPriceCents(bp, false, true), 120_005 + 12_000);
+	assertEquals(scopedPriceCents(bp, true, true), 280_014 + 12_000 + 8_000 + 8_000);
+	const task = {
+		delivery_model: "direct_deliverable" as const,
+		price_cents: 190_000,
+		stage_template: [],
+	};
+	assertEquals(scopedPriceCents(task, false, true), 209_000);
+	assertEquals(scopedPriceCents(task, false), 190_000);
+});

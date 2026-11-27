@@ -690,10 +690,11 @@ held at payment, or every milestone's when the buyer chose to fund the whole pro
 held as the work reaches it. Otherwise each later milestone locks when it begins, after the previous
 one is approved (the Chain Reaction), or waits as Needs funding. The charge is the funded
 milestones' own prices, the figure the dialog totalled; a Task is charged the listing's price. The
-target date is the soft deadline on the final milestone. **Not built yet** (Decision #468 (B)):
-the buyer may add a deadline bonus to a bought One-Off or Task at checkout, held with the milestone
-escrow and judged as above (FINANCE_BUILD_PROMPTS DB13b); until then a bought engagement's target
-date carries no bonus. The seller starts the work by claiming the ticket. A payment that fails leaves
+target date is the soft deadline on the final milestone. Beside it the buyer may add a **deadline
+bonus** (Decision #468 (B)): each funded milestone then holds 10% of its price with its escrow,
+judged as above, and the charge includes it; later milestones hold theirs as they are funded. A target
+date without it carries no bonus. **Open** (Decision #582 (a)): whether an accepted quote offer, bought
+as a One-Off on the seller's terms, may carry one; today it does not. The seller starts the work by claiming the ticket. A payment that fails leaves
 no engagement behind, and an engagement that cannot be funded takes no payment: a card payment
 refused after it was captured stays in the buyer's wallet (Decision #200). The order's confirmation
 links the new engagement. **Not built yet:** a business account cannot buy a One-Off or a Task

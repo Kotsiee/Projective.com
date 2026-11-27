@@ -126,13 +126,28 @@ export function ndaDocumentFor(mode: NdaMode, documentId: string | null): string
 }
 
 /**
- * The deadline bonus a client offers for delivery by the due date, as a fraction of the ticket's price
- * in a stage: the +10% starting dial of `finance-model.md` §13 (Decision #337, ruling M7), the seeded
- * `deadline_bonus_bp` (1000) as a fraction, pinned to it by `deadline-bonus.test.ts`. It never enters a
- * money path: the hold computes the bonus in SQL (`projects.fn_deadline_bonus_minor`, floored), and
- * every quote reads that figure. Surfaces use it only to state the offer.
+ * The deadline bonus in basis points of a ticket's price in a stage: the +10% starting dial of
+ * `finance-model.md` §13 (Decision #337, ruling M7), the seeded `deadline_bonus_bp`, pinned to it by
+ * `deadline-bonus.test.ts`.
  */
-export const DEADLINE_BONUS_RATE = 0.1;
+export const DEADLINE_BONUS_BP = 1000;
+
+/**
+ * {@link DEADLINE_BONUS_BP} as a fraction, for a surface that states the offer ("+10%"). Money is
+ * never computed from it: the hold computes the bonus in SQL (`projects.fn_deadline_bonus_minor`) and
+ * a basket line mirrors that through {@link deadlineBonusMinor}.
+ */
+export const DEADLINE_BONUS_RATE = DEADLINE_BONUS_BP / 10_000;
+
+/**
+ * The deadline bonus on one escrow's `amountMinor`, floored as `projects.fn_deadline_bonus_minor` floors
+ * it (integer minor units; 0 on no amount). A bought One-Off's basket line sums it per funded milestone,
+ * as each milestone's escrow floors its own (Decision #468 (B), FBP DB13b).
+ */
+export function deadlineBonusMinor(amountMinor: number): number {
+	if (!Number.isFinite(amountMinor) || amountMinor <= 0) return 0;
+	return Math.floor((Math.trunc(amountMinor) * DEADLINE_BONUS_BP) / 10_000);
+}
 
 /**
  * Whether a deadline bonus is held with its escrow at funding (Decision #337, ruling M7 (A); FBP

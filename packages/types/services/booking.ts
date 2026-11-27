@@ -137,14 +137,20 @@ export const ServiceBriefInputSchema = z.object({
 	answers: IntakeAnswersSchema.default({}),
 	/** The optional soft deadline for the final milestone ({@link ScopedTargetDateSchema}). */
 	targetDate: ScopedTargetDateSchema.nullable().default(null),
+	/**
+	 * Whether the buyer adds a deadline bonus (Decision #468 (B), FBP DB13b): each funded milestone then
+	 * holds 10% of its price beside it, paid to the seller when the approved work was sent by its due
+	 * date, else returned to the buyer. Only with a {@link targetDate}; ignored without one.
+	 */
+	deadlineBonus: z.boolean().default(false),
 });
 export type ServiceBriefInput = z.infer<typeof ServiceBriefInputSchema>;
 
 /**
  * What a One-Off or Task basket line carries (`finance.basket_items.metadata`, Decision #457): the
  * scope checkout re-prices and the engagement is created from. It never carries a price — checkout
- * prices the line from the listing's own milestones (`marketplace.fn_scoped_service_price`) — and no
- * bonus. Loose, so a field another flow adds to the same line (a quote's offer id) survives a read.
+ * prices the line from the listing's own milestones (`marketplace.fn_scoped_service_price`, plus
+ * `fn_scoped_service_bonus` when {@link deadlineBonus} is on beside a target date). Loose, so a field another flow adds to the same line (a quote's offer id) survives a read.
  */
 export const ScopedLineMetaSchema = z.object({
 	serviceId: z.string().min(1).max(160),
@@ -158,6 +164,8 @@ export const ScopedLineMetaSchema = z.object({
 	answers: IntakeAnswersSchema.default({}),
 	attachments: z.array(BriefAttachmentSchema.omit({ mimeType: true })).max(10).default([]),
 	targetDate: ScopedTargetDateSchema.nullable().default(null),
+	/** The buyer added a deadline bonus (FBP DB13b); meaningful only beside a {@link targetDate}. */
+	deadlineBonus: z.boolean().default(false),
 }).loose();
 export type ScopedLineMeta = z.infer<typeof ScopedLineMetaSchema>;
 // #endregion

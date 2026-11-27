@@ -3,7 +3,15 @@ import { type Signal, useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { RatingStars } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
-import { Button, DatePicker, type DateValue, FormControl, Textarea } from "@projective/ui/fields";
+import {
+	Button,
+	DatePicker,
+	type DateValue,
+	FormControl,
+	Textarea,
+	ToggleSwitch,
+} from "@projective/ui/fields";
+import { deadlineBonusMinor } from "@projective/types/projects";
 import { Message } from "@projective/ui/feedback";
 import type { EntityView } from "@projective/types/explore";
 import type { IntakeAnswers, IntakeRefusal, ServiceBookingOffer } from "@projective/types/services";
@@ -19,6 +27,8 @@ import { serviceStartingPrice } from "@features/explore/core/pricing.ts";
 import { BookingService } from "@features/view/core/BookingService.ts";
 import { offerSummaryFor } from "@features/view/core/offer-summary.ts";
 import {
+	DEADLINE_BONUS_NOTE_CHECKOUT,
+	DEADLINE_BONUS_TOGGLE_LABEL,
 	earliestTargetDate,
 	TARGET_DATE_HINT,
 	targetDateOf,
@@ -97,6 +107,9 @@ export default function ServiceDetailModal(
 
 	const message = useSignal("");
 	const target = useSignal<DateValue>(null);
+	/** The deadline bonus the buyer adds (FBP DB13b); it counts only beside a target date. */
+	const bonus = useSignal(false);
+	const withBonus = useComputed(() => bonus.value && targetDateOf(target.value) !== null);
 	const answers = useSignal<IntakeAnswers>({});
 	const intakeBlock = useSignal<IntakeRefusal | null>(null);
 	const attempted = useSignal(false);
@@ -161,6 +174,7 @@ export default function ServiceDetailModal(
 		if (!picked) return;
 		message.value = "";
 		target.value = null;
+		bonus.value = false;
 		answers.value = {};
 		intakeBlock.value = null;
 		attempted.value = false;
@@ -234,6 +248,7 @@ export default function ServiceDetailModal(
 						attachments: [],
 						answers: answers.value,
 						targetDate: targetDateOf(target.value),
+						deadlineBonus: withBonus.value,
 					});
 					if (!res.ok || !res.data) {
 						error.value = res.message ?? "Could not stage that. Please try again.";
@@ -315,6 +330,17 @@ export default function ServiceDetailModal(
 								{price.isFloor && <span class="pf-split__from">From</span>}{" "}
 								<MoneyView minor={price.amount.minor} currency={price.amount.currency} hideOrigin />
 								{price.unit && <span class="pf-split__unit">/ {price.unit}</span>}
+								{withBonus.value && (
+									<span class="pf-split__unit">
+										{" + "}
+										<MoneyView
+											minor={deadlineBonusMinor(price.amount.minor)}
+											currency={price.amount.currency}
+											hideOrigin
+										/>
+										{" deadline bonus"}
+									</span>
+								)}
 							</>
 						)
 						: price?.fallback}
@@ -401,6 +427,15 @@ export default function ServiceDetailModal(
 								showButtonBar
 								fluid
 								disabled={loading.value || sending.value}
+							/>
+						)}
+					</FormControl>
+					<FormControl hint={DEADLINE_BONUS_NOTE_CHECKOUT}>
+						{() => (
+							<ToggleSwitch
+								value={bonus}
+								label={DEADLINE_BONUS_TOGGLE_LABEL}
+								disabled={loading.value || sending.value || targetDateOf(target.value) === null}
 							/>
 						)}
 					</FormControl>

@@ -705,8 +705,10 @@ stored — only an opaque Stripe reference + safe display fragments (`brand`, `l
     exit pays on the amount, and the bonus goes back to the payer at once, fee-free, as a
     `deadline_bonus_refund` credit.
   - A held bonus counts in the conservation identity's `held_escrows` until it is paid or refunded.
-  - **Not built yet** (Decision #468 (B)): a bought One-Off or Task offers the bonus at checkout
-    (FBP DB13b); until then its target date carries none (#457).
+  - **A bought One-Off or Task** (Decision #468 (B), #582): the buyer may add the bonus at checkout
+    beside a target date; each funded milestone's escrow holds its own floored bonus and the line
+    charges exactly the holds (`marketplace.fn_scoped_service_bonus`). A target date alone holds none.
+    An accepted quote offer carries none until #582 (a) is ruled.
 
 ### 13.1 AML monitoring and the Safety Hold (Decision #529; #336 ruling I1 ⚖️, pending counsel)
 

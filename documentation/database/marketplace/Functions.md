@@ -45,10 +45,12 @@ transaction it writes:
    with the buyer as `client_user_id` (Decision #427). `format = 'one_off'` with
    `structure_variation` `one_off` (milestones) or `single_task` (a Direct Deliverable),
    `budget_amount_cents` = every stage's price, `source_blueprint_id`, and `allow_deadline_bonuses`
-   on only when the buyer chose a target date. A due date needs those terms
-   (`fn_enforce_ticket_due_date`), but a bought One-Off or Task holds no bonus
-   (`projects.fn_ticket_stage_bonus_cutoff`) until checkout offers the buyer the choice (Decision #468
-   (B), FBP DB13b).
+   the buyer's choice at checkout (`p_deadline_bonus`, Decision #468 (B), FBP DB13b), and only beside a
+   target date: each milestone's escrow then holds its deadline bonus. A target date alone is still a
+   due date: `fn_enforce_ticket_due_date` admits one on a bought One-Off or Task without the terms.
+   `marketplace.fn_scoped_service_bonus(blueprint, whole)` is the bonus beside
+   `fn_scoped_service_price`: each funded milestone's `projects.fn_deadline_bonus_minor`, floored per
+   milestone, so `place_wallet_order`'s One-Off line (metadata `deadlineBonus`) charges exactly the holds.
 2. **Its stages, seats and rooms** (`fn_write_blueprint_stages`), then the Discussion room.
 3. **The one master ticket** (`fn_enforce_structure_variation`), authored by the buyer. It is titled
    as the listing and takes the brief as its description. It runs every stage in order at that
