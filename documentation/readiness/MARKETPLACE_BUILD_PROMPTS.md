@@ -182,7 +182,7 @@ check, #447). Record each run in its row's evidence; MKZ step 1 checks them.
 
 - **MK-21's wallet + card split** (CO17) is Planned with no prompt (FBP §0.6). Un-planning it is
   your call; then it needs a `PRODUCT_SPEC.md` entry first.
-- **MK-27** (pay in your own currency) stays ⏸ until counsel answers #435 (d)
+- **MK-27** (pay in your own currency) stays ⏸ until counsel answers #435 (a)
   (`FOUNDER_QUESTIONNAIRE.md` Part D).
 - **MK-41's screening** is T&S SN2 → SN3; the safety node lives outside this repo (PRD-D10).
 - **MK-56** (a business buys a One-Off) is ruled individuals-only for now (#457).

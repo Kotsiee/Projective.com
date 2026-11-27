@@ -175,7 +175,7 @@ Why this order:
 
 | Prompt | Question                                                                                                                                                                    | Recommendation                                     |
 | :----- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------- |
-| DB18   | Whether to offer a free-standing own-wallet Convert at all: #435 built conversion only inside a purchase the payer confirms, and ruling M5 (c) asked for the own-wallet one | None yet: counsel's answer to #435 (d) comes first |
+| DB18   | Whether to offer a free-standing own-wallet Convert at all: #435 built conversion only inside a purchase the payer confirms, and ruling M5 (c) asked for the own-wallet one | None yet: counsel's answer to #435 (a) comes first |
 | DB17   | #539 (a): a once-a-day feed against the 24-hour window leaves conversion quotes refused (`fx_rate_stale`) from each day's fix + 24 h until the next run, for a whole day after one failed run, and from Saturday afternoon to Monday's run every weekend (no fix is published then). Keep it (A), run the feed hourly (B), or age a rate in market time, so the weekend closure (Fri 22:00 – Sun 22:00 UTC) does not count (C)? | B + C, before `fx_checkout_enabled` is switched on |
 
 **Ruled, and written into their prompts as steps:** DB13 (#468), DB17 (#471;
@@ -189,7 +189,7 @@ holds all three: `FOUNDER_QUESTIONNAIRE.md` Part D (#473, MR7).
   Charges & Transfers (PRD-F15). Nothing here builds on it.
 - **M9:** a failed bank payout stays in the connected account's Stripe balance, as built (#202 (a)).
   SV8 only tells the right people and changes no money path, so it needs no flag.
-- **#435 (d):** whether converting a held balance is a regulated service. `fx_checkout_enabled`
+- **#435 (a):** whether converting a held balance is a regulated service. `fx_checkout_enabled`
   stays off (PRD-F18), and DB18 waits.
 
 **Open, and not this track's:** whether `project_stages.create_category` stays a label (#338 P4,
@@ -242,7 +242,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F15   | Critical · PROD         | ❌  | No prompt: counsel (MR7 done wrote the brief, #473)                     | ⚖️ counsel + Stripe             |
 | PRD-F16   | High · PROD             | ❌  | **MR8a → MR8b**                                                         | ruled (#463)                    |
 | PRD-F17   | Critical · PROD         | 🟡  | No prompt: a human's live run of MR6's preflight (MR6 done, #476)       | human Dashboard acts            |
-| PRD-F18   | ⏸                       |  ⏸  | not scored (rides DB17 step 1 + counsel #435 (d))                       | —                               |
+| PRD-F18   | ⏸                       |  ⏸  | not scored (rides DB17 step 1 + counsel #435 (a))                       | —                               |
 | PRD-F19   | ⏸                       |  ⏸  | not scored (#343)                                                       | —                               |
 | PRD-F20   | High · UAT              | ❌  | **SV5 → UI5**                                                           | —                               |
 | PRD-F21   | High · PROD             | 🟡  | **DB17 step 1** (the vendor's adapter) → **UI5** (DB17 steps 2–4 done, #539) | ruled (#471); 🧑 the vendor; 🧑 #539 (a) |
@@ -604,13 +604,13 @@ CONTEXT: FA C4 (FCA: balances are stranded per currency; there is no own-wallet 
 D-8 (c), (d). Decision #337, ruling M5 (c): the owner chose to build the disclosed-spread conversion
 now. Ruling M5 (d): mid-market plus a disclosed margin, paid by whoever converts; the margin is a
 platform_params dial (ruled: Decision #435 (C), fx_spread_bp, a per-currency map seeded
-{"default": 150} and switched off by fx_checkout_enabled until counsel answers #435 (d)). This
+{"default": 150} and switched off by fx_checkout_enabled until counsel answers #435 (a)). This
 prompt writes the transactions' fx_* columns, as #435's purchase conversions do. DB5 (earmarks) and
 DB9's settlement currencies are in place; it depends on DB17 step 1 (fresh rates).
 
 🧑 DECISION (before step 1): whether to offer a free-standing own-wallet Convert at all. #435 built
 conversion only inside a purchase the payer confirms. Put it to me only after counsel has answered
-#435 (d) (is converting held client money a regulated currency-exchange service?); build nothing
+#435 (a) (is converting held client money a regulated currency-exchange service?); build nothing
 before the answer. If built, it stays locked ('conversion_not_priced') while fx_checkout_enabled is
 off.
 
@@ -1561,7 +1561,7 @@ STEPS:
   4. In this file, do the closing duty for every prompt you find done (the §0.0 ledger) and bring
      §0.7's row map to the statuses you set.
   5. Final message: §F's score (old → new) and a table of what remains, with whose act it is:
-     counsel (F15, M9, #435 (d)), the live Stripe run (F17), the hosted alert send (F9), hosted
+     counsel (F15, M9, #435 (a)), the live Stripe run (F17), the hosted alert send (F9), hosted
      secrets (PRD-G6), and any 🧑 the owner deferred.
 ```
 
