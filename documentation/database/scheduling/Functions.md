@@ -112,9 +112,23 @@ No row for a schedule the caller may not read: it answers a published one (`fn_s
 whose prices its call offer already shows, and its manager (`fn_can_manage_schedule`). Granted by
 name to anon, authenticated and service_role, revoked from PUBLIC (`00002510`).
 
-Paid calls are off (Decision #343, ruling C1) and `request_discovery_call` refuses one before any
-price is asked, so nothing charges this yet: it is the price the paid path holds when it is built,
-and what a surface shows beside a slot.
+It is the price a paid call is charged (SCH-WP6): `finance.place_wallet_order`'s `discovery_call`
+line re-prices through it at the slot, and `get_paid_call_quote` (below) reads it for the basket.
+
+### `scheduling.get_paid_call_quote(schedule, starts_at = NULL) → jsonb` (`00001510` §3; SCH-WP6)
+
+A paid call as a buyer or a visitor may buy it: `{offered, payable, fee_amount_minor, fee_currency,
+duration_minutes}`. `offered` — the schedule takes calls, has paid calls on and belongs to a person
+or a team (a business or enterprise calendar sells none: its money would name no earner);
+`payable` — offered, priced, and its earner payout-ready by the booking door's own rule
+(`finance.fn_assert_seller_payout_ready`: every shareholder of a team's), read as a yes or no so a
+buyer is never told who still has to act. The fee is `fn_resolved_slot_fee`'s at `starts_at`, the
+schedule's own fee when no start is named. NULL for a schedule the caller may not read, or one with
+no call settings. The one read the public call offer (`live-call-offer.ts`), the basket
+(`live-basket.ts`) and so checkout price a paid call by, so none shows a call
+`place_wallet_order` would refuse. `SECURITY DEFINER`, `STABLE`; `EXECUTE` to `anon`,
+`authenticated`, `service_role`, revoked from PUBLIC (`00002510`). Probe:
+`supabase/probes/paid_consultation.sql` §9.
 
 ### `scheduling.fn_has_conflicting_event(schedule, starts_at, ends_at) → boolean` (`20260724102000`)
 
@@ -335,7 +349,7 @@ a platform and (optionally) the listing the call is about; everything else is de
 
 - the **host** is `fn_schedule_host(schedule)`, never a caller's claim;
 - the **flavour** is courtesy only, so the row carries no fee: a paid request is refused
-  `paid_unavailable` (below);
+  `paid_unavailable` (below), because a paid call is born only through checkout;
 - the **platform** must be one of the host's `call_platforms`, and is required when they list any;
 - the **listing** must be a published blueprint the host (or the host's team) sells;
 - an **agenda** is demanded when `agenda_required`;
@@ -345,15 +359,19 @@ The slot itself — working hours (Decision #408), notice, horizon, free time, w
 is judged by the existing BEFORE INSERT gate (`fn_enforce_call_request`, §5), which fires because
 the insert runs with the caller's `auth.uid()`.
 
-**Paid calls are refused** (audit S-02; Decision #343, ruling C1). Nothing writes a paid call's
-`payment_ref` or `escrow_id`, so this door booked a paid consultation with no money behind it, born
-`confirmed` under `auto_confirm`, outside the courtesy caps and with nothing to expire it. A request
-with `call_type = 'paid'` now raises `paid_unavailable`, after the sign-in and age checks and before
-the schedule lock and the insert, so it never queues behind a real request. The signature is
-unchanged and the refusal is permanent: the ruled money path (one hidden Consultations engagement per
-host on the session rail) books a paid call through checkout, never through this door. The app hides
-the flavour through one seam, `PAID_CALLS_LIVE` (`packages/types/scheduling/calls.ts`): the public
-call offer reports `paidEnabled: false` and the booking service refuses a paid request first.
+**Paid calls are refused here** (audit S-02; Decision #343, ruling C1). This door once booked a paid
+consultation with no money behind it, born `confirmed` under `auto_confirm`. A request with
+`call_type = 'paid'` raises `paid_unavailable` after the sign-in check and before the schedule lock,
+so it never queues behind a real request. The refusal is permanent: a paid call is booked through
+checkout (SCH-WP6), whose `discovery_call` line holds the fee first
+(`projects.fn_book_consultation`) and then writes the call through the same internal insert.
+
+**`scheduling.fn_insert_call_request(schedule, requester, call_type, starts_at, ends_at, agenda,
+timezone, provider_slug, blueprint, session_event_id?, escrow_id?, fee?, currency?) → jsonb`** is that
+insert, for both doors: every validation below, the insert (whose BEFORE INSERT gate judges the slot
+under the caller's `auth.uid()`) and the host's notice. A paid call names the sitting and escrow its
+fee is held on and the fee it was priced at (`ck_call_paid_has_sitting`), and its notice says it is
+already paid for. Internal: no client grant.
 
 **One request at a time per schedule** (audit S-07, 2026-10-30). Before anything is derived, the
 function takes `SELECT … FROM scheduling.schedules WHERE id = p_schedule FOR UPDATE`. The gate reads
@@ -373,7 +391,7 @@ reason is either one of the gate codes in §4 or one of these:
 | Code                   | Cause                                                        |
 | :--------------------- | :----------------------------------------------------------- |
 | `not_signed_in`        | No `auth.uid()`.                                             |
-| `paid_unavailable`     | A paid call: off until its money path exists (above).        |
+| `paid_unavailable`     | A paid call: booked only through checkout (above).           |
 | `calls_not_offered`    | The schedule is unpublished, has no host, or takes no calls. |
 | `self_booking`         | The requester is the host.                                   |
 | `agenda_required`      | The host requires an agenda and none was given.              |
@@ -433,7 +451,7 @@ reminders.
 | `decline_discovery_call(call, reason?)` | The host, at any time                                                   | `proposed → declined`                   | `not_open` · `not_your_move`                                           |
 | `propose_call_time(call, start, end)`   | Either party, outside the call's lockout at both ends (12 h courtesy, the money window paid: `fn_reschedule_lockout_hours`) | `proposed` or `confirmed` → `proposed`  | `not_open` · `inside_lockout` · `duration_mismatch` · any gate refusal |
 | `cancel_discovery_call(call, reason?)`  | Either party; a requester may also withdraw                             | `confirmed` or `proposed` → `cancelled` | `not_open` · `slot_passed`                                             |
-| `mark_call_no_show(call, party)`        | Either party, naming the other; a verified courtesy mark costs Standing | `confirmed → no_show`                   | `not_open` · `not_your_move` · `too_early` · `attendance_contradicts`  |
+| `mark_call_no_show(call, party)`        | Either party, naming the other; a verified courtesy mark costs Standing; on a paid call only the requester, naming the host, which opens the sitting's claim | `confirmed → no_show` (a paid call: through its sitting) | `not_open` · `not_your_move` · `too_early` · `attendance_contradicts` · `paid_no_show_is_a_claim` |
 
 **Who accepts** (Decision #383, SCH-WP3): `discovery_calls.proposed_by` names who made the proposal
 on the table, and its counterparty accepts it, so a host cannot confirm their own new time.
@@ -446,7 +464,12 @@ again with the call itself excluded. A confirmed call returns to `proposed`, whi
 **A no-show** opens `session_presence_minutes` after `confirmed_start`. Where `call_attendance`
 shows the named party in the room by then, the mark is refused (`attendance_contradicts`). A
 courtesy mark the room verified is then charged to the absent person's Standing
-(`fn_charge_call_no_show`, below), and their `call.no_show` notice says so.
+(`fn_charge_call_no_show`, below), and their `call.no_show` notice says so. A **paid** call's
+no-show is its sitting's, because the money and the attendance audit are on the session rail
+(SCH-WP6): the requester's report that the host never came opens the sitting's no-show claim
+(`projects.claim_session_no_show`, decided by the room's record and the dispute flow) and returns its
+answer with the call; the call then follows its sitting to `no_show`. The host's mark on a paid call is
+refused `paid_no_show_is_a_claim`: the session sweep pays a host whose attendee never joined.
 
 ### `scheduling.fn_charge_call_no_show(call row, marker, marked, window_closes) → uuid`
 
@@ -475,8 +498,19 @@ lapses. Returns the penalty id, or `NULL` when none was written. `SECURITY DEFIN
 `search_path = ''`; `EXECUTE` revoked from `public` · `anon` · `authenticated` (`00002510`). Probe:
 `supabase/probes/coordination_rules.sql` §3.
 
-Paid calls: the decline refund and completion through a sitting are SCH-WP6's. Probe:
-`supabase/probes/discovery_call_doors.sql`.
+Probe: `supabase/probes/discovery_call_doors.sql`.
+
+### `scheduling.trg_paid_call_settles() → trigger` (`00001510` §7b2; SCH-WP6)
+
+AFTER UPDATE OF `status` on `discovery_calls` (`00001860`), for a paid call only (one naming a
+sitting). The doors keep their rules (`fn_enforce_call_transition` stays the legality authority);
+this moves the money and the sitting, whichever door moved the call: `confirmed` moves and confirms
+the sitting's calendar mirror (the sitting follows it, `projects.trg_sitting_follows_calendar`) and
+accepts the requester's seat; `declined`, `expired` or a withdrawal while `proposed` refunds the
+hold in full and ends the sitting (`projects.fn_unwind_consultation`); an agreed call `cancelled` by
+either party ends through `projects.cancel_cohort_membership` as the caller, so the session's terms
+price it (the host's refunds; the requester's by the money window and the grace). A move back to
+`proposed` changes no money. Probe: `supabase/probes/paid_consultation.sql`.
 
 ### `scheduling.fn_enqueue_due_reminders() → integer`
 
@@ -689,8 +723,10 @@ Settings → Verification) or `team`. It sits on the table, not in this function
 call settings" policy lets the owner write the row directly too. Keeping paid calls on (a re-save, a
 new fee) and switching them off are never refused, and an `INSERT … ON CONFLICT DO UPDATE` — this
 function's upsert — is judged as the update it becomes: the trigger lets the proposed row pass when
-the stored one already has paid calls on. A business or enterprise schedule is not gated here; where
-its paid calls' money lands is SCH-WP6's. Paid requests stay refused (`paid_unavailable`) until then.
+the stored one already has paid calls on. A business or enterprise schedule is not gated here: it
+sells no paid call (`get_paid_call_quote` reads it as not offered, and
+`projects.fn_consultation_engagement_for` refuses it `paid_not_offered`). A host whose set-up lapses
+after switching paid calls on keeps the setting, and no buyer is offered one until it is restored.
 
 The caller-side wrapper is `packages/backend/services/scheduling/live-owner-availability.ts`
 (`saveOwnerAvailability`). Two refusals happen before the database is asked: the Zod SSOT

@@ -1113,6 +1113,69 @@ BEGIN
 END;
 $$;
 
+-- A paid call as a buyer or a visitor may buy it (SCH-WP6; Decision #343, ruling C1): whether the
+-- schedule sells paid calls (`offered`), whether it can take this one now (`payable`: offered, priced,
+-- and its earner payout-ready by the booking door's own rule, finance.fn_assert_seller_payout_ready —
+-- every shareholder of a team's, read as a yes or no, so a buyer is never told who still has to act),
+-- the price at p_starts_at (fn_resolved_slot_fee; the schedule's own fee when no start is named) and
+-- the paid length. The one read the public call offer, the basket and checkout price a paid call by,
+-- so none shows a call finance.place_wallet_order would refuse. NULL for a schedule the caller may not
+-- read, or one with no call settings. A business or enterprise calendar sells no paid call: its money
+-- would name no earner (projects.fn_consultation_engagement_for).
+CREATE OR REPLACE FUNCTION scheduling.get_paid_call_quote(p_schedule uuid, p_starts_at timestamptz DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_s scheduling.schedules;
+    cs scheduling.call_settings;
+    v_host uuid;
+    v_earner boolean;
+    v_ready boolean := false;
+    v_fee bigint;
+    v_cur text;
+BEGIN
+    IF NOT (scheduling.fn_schedule_is_public (p_schedule) OR scheduling.fn_can_manage_schedule (p_schedule)) THEN
+        RETURN NULL;
+    END IF;
+    SELECT * INTO v_s FROM scheduling.schedules WHERE id = p_schedule;
+    SELECT * INTO cs FROM scheduling.call_settings WHERE schedule_id = p_schedule;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    v_earner := v_s.owner_type IN ('user'::scheduling.owner_type, 'freelancer'::scheduling.owner_type,
+                                   'team'::scheduling.owner_type);
+    v_host := scheduling.fn_schedule_host (p_schedule);
+    IF v_s.owner_type = 'team'::scheduling.owner_type THEN
+        v_ready := NOT EXISTS (
+            SELECT 1 FROM finance.fn_team_shareholders (v_s.owner_id) AS s(uid)
+             WHERE NOT finance.fn_freelancer_payout_ready (s.uid)
+        );
+    ELSIF v_earner AND v_host IS NOT NULL THEN
+        v_ready := finance.fn_freelancer_payout_ready (v_host);
+    END IF;
+
+    IF p_starts_at IS NULL THEN
+        v_fee := cs.fee_amount_minor;
+        v_cur := cs.fee_currency;
+    ELSE
+        SELECT f.fee_amount_minor, f.fee_currency INTO v_fee, v_cur
+          FROM scheduling.fn_resolved_slot_fee (p_schedule, p_starts_at) f;
+    END IF;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'offered', cs.accepts_calls AND cs.paid_enabled AND v_earner,
+        'payable', cs.accepts_calls AND cs.paid_enabled AND v_earner AND v_ready AND COALESCE(v_fee, 0) > 0,
+        'fee_amount_minor', v_fee,
+        'fee_currency', pg_catalog.upper(v_cur),
+        'duration_minutes', cs.paid_duration_minutes
+    );
+END;
+$$;
+
 -- #endregion
 
 -- #region 3. Slot availability (buffers + blackouts + existing events + confirmed calls)
@@ -2942,7 +3005,8 @@ BEGIN
 END;
 $$;
 
--- The host says no, at any time while the call is proposed. A paid call's refund is SCH-WP6's.
+-- The host says no, at any time while the call is proposed. A paid call's hold is refunded in full by
+-- scheduling.trg_paid_call_settles as the status lands (projects.fn_unwind_consultation).
 CREATE OR REPLACE FUNCTION scheduling.decline_discovery_call(p_call uuid, p_reason text DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -3179,7 +3243,12 @@ $$;
 -- A party reports the other as a no-show, from session_presence_minutes after the start. Where the
 -- room reported attendance, a mark that evidence contradicts is refused: "where the call is tracked"
 -- (ruling C3). A party never marks themselves. A courtesy mark the room verified is charged to the
--- absent person's Standing (fn_charge_call_no_show), and the notice says so.
+-- absent person's Standing (fn_charge_call_no_show), and the notice says so. A PAID call's no-show is
+-- its sitting's (Decision #343, ruling C1; SCH-WP6), because the money and the attendance audit are on
+-- the session rail: the requester's report that the host never came opens the sitting's no-show claim
+-- (projects.claim_session_no_show), which the room's own record and the dispute flow decide, and the
+-- call follows its sitting; the host's is refused `paid_no_show_is_a_claim`, since the session sweep
+-- already pays a host whose attendee never joined.
 CREATE OR REPLACE FUNCTION scheduling.mark_call_no_show(p_call uuid, p_party scheduling.call_party)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -3208,6 +3277,13 @@ BEGIN
         mins => projects.fn_session_param('session_presence_minutes', 15));
     IF pg_catalog.now() < v_opens THEN
         RAISE EXCEPTION 'Discovery call refused: too_early' USING ERRCODE = 'check_violation';
+    END IF;
+    IF c.call_type = 'paid'::scheduling.call_type THEN
+        IF p_party <> 'host'::scheduling.call_party THEN
+            RAISE EXCEPTION 'Discovery call refused: paid_no_show_is_a_claim' USING ERRCODE = 'check_violation';
+        END IF;
+        RETURN pg_catalog.jsonb_build_object('id', c.id, 'status', c.status)
+            || projects.claim_session_no_show(c.session_event_id, 'The host did not join the paid consultation.');
     END IF;
     IF EXISTS (
         SELECT 1 FROM scheduling.call_attendance a
@@ -3248,6 +3324,67 @@ AS $$
      WHERE s.schedule_id = p_schedule
        AND scheduling.fn_can_manage_schedule(p_schedule);
 $$;
+-- #endregion
+
+-- #region 7b2. A paid call's money follows the call (Decision #343, ruling C1; SCH-WP6)
+-- AFTER UPDATE OF status on discovery_calls (00001860), for a PAID call only (it names a sitting). The
+-- call doors keep their rules (fn_enforce_call_transition stays the legality authority); this moves the
+-- money and the sitting the call settles on, whichever door moved the call:
+--   * confirmed — the sitting's calendar mirror takes the agreed time and is confirmed (the sitting
+--     follows its mirror, projects.trg_sitting_follows_calendar), and the requester's seat is accepted;
+--   * declined or expired — the hold is refunded in full and the sitting ends
+--     (projects.fn_unwind_consultation);
+--   * cancelled — a request withdrawn before it was agreed refunds in full, as a decline does; an
+--     agreed call cancelled by either party ends through the session's own cancel rule
+--     (projects.cancel_cohort_membership, as the caller: the host's refunds, the requester's is judged
+--     by the money windows, the grace and the 24-hour notice).
+-- A move to `proposed` changes no money: the mirror keeps the agreed time until the new one is.
+CREATE OR REPLACE FUNCTION scheduling.trg_paid_call_settles()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_membership uuid;
+BEGIN
+    IF NEW.session_event_id IS NULL OR NEW.status = OLD.status THEN
+        RETURN NULL;
+    END IF;
+
+    IF NEW.status = 'confirmed'::scheduling.call_status THEN
+        UPDATE scheduling.events
+           SET starts_at = NEW.confirmed_start, ends_at = NEW.confirmed_end,
+               status = 'confirmed'::scheduling.event_status, updated_at = pg_catalog.now()
+         WHERE id = NEW.event_id
+           AND (starts_at, ends_at, status) IS DISTINCT FROM
+               (NEW.confirmed_start, NEW.confirmed_end, 'confirmed'::scheduling.event_status);
+        UPDATE scheduling.event_attendees
+           SET response = 'accepted'::scheduling.rsvp_response, responded_at = pg_catalog.now()
+         WHERE event_id = NEW.event_id AND user_id = NEW.requester_user_id
+           AND response <> 'accepted'::scheduling.rsvp_response;
+    ELSIF NEW.status IN ('declined'::scheduling.call_status, 'expired'::scheduling.call_status)
+          OR (NEW.status = 'cancelled'::scheduling.call_status
+              AND OLD.status = 'proposed'::scheduling.call_status) THEN
+        PERFORM projects.fn_unwind_consultation(NEW.id);
+    ELSIF NEW.status = 'cancelled'::scheduling.call_status THEN
+        SELECT cm.id INTO v_membership
+          FROM projects.session_events se
+          JOIN projects.cohort_memberships cm ON cm.cohort_id = se.cohort_id
+         WHERE se.id = NEW.session_event_id AND cm.status = 'active';
+        IF v_membership IS NOT NULL THEN
+            PERFORM projects.cancel_cohort_membership(v_membership);
+        END IF;
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION scheduling.trg_paid_call_settles() IS
+    'AFTER UPDATE OF status on discovery_calls, paid calls only: confirmed moves and confirms the '
+    'sitting''s mirror; declined, expired or a withdrawn request refunds in full '
+    '(projects.fn_unwind_consultation); an agreed call cancelled ends through '
+    'projects.cancel_cohort_membership as the caller.';
 -- #endregion
 
 -- #region 7c. Reminders (audit S-18)

@@ -628,6 +628,11 @@ CREATE TABLE scheduling.discovery_calls (
     fee_currency char(3) CHECK (fee_currency ~ '^[A-Z]{3}$'),
     payment_ref text,
     escrow_id uuid REFERENCES finance.escrows (id) ON DELETE SET NULL,
+    -- The sitting a PAID call settles on, on the host's hidden Consultations engagement (Decision #343,
+    -- ruling C1, Option C; projects.fn_book_consultation). The call is the funnel record; the sitting
+    -- and its one escrow are the money, released, refunded and disputed as any 1-1 sitting's. Written
+    -- before the call row (a CHECK cannot be deferred), so `ck_call_paid_has_sitting` holds at insert.
+    session_event_id uuid REFERENCES projects.session_events (id) ON DELETE RESTRICT,
     refund_amount_minor bigint CHECK (refund_amount_minor >= 0),
     penalty_amount_minor bigint CHECK (penalty_amount_minor >= 0),
     proposed_at timestamptz NOT NULL DEFAULT now(),
@@ -643,6 +648,13 @@ CREATE TABLE scheduling.discovery_calls (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_call_parties_distinct CHECK (host_user_id <> requester_user_id),
+    -- A paid call has money behind it from its request: a sitting, unless it was declined or expired
+    -- (whose hold was refunded). No paid call is ever born, or confirmed, with nothing held.
+    CONSTRAINT ck_call_paid_has_sitting CHECK (
+        call_type = 'courtesy'::scheduling.call_type
+        OR status IN ('declined'::scheduling.call_status, 'expired'::scheduling.call_status)
+        OR session_event_id IS NOT NULL
+    ),
     CONSTRAINT ck_call_proposed_by CHECK (proposed_by <> 'both'::scheduling.call_party),
     -- Rendered as a join link, like `events.meeting_url` (ck_event_meeting_url_https).
     CONSTRAINT ck_call_meeting_url_https CHECK (meeting_url ~ '^https://[^[:space:]]+$'),

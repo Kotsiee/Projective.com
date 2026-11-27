@@ -347,7 +347,14 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 				return false;
 			}
 			props.onAnnounce(res.data.result.confirmation);
-			setTimeout(() => props.onClose(), 900);
+			// A paid consult is paid for before it is requested: its line waits at checkout.
+			const next = res.data.result.navigateTo;
+			setTimeout(() => {
+				if (!next) return props.onClose();
+				try {
+					globalThis.location.href = next;
+				} catch { /* SSR / no window — non-fatal */ }
+			}, next ? 700 : 900);
 			return true;
 		}
 

@@ -64,18 +64,40 @@ EXCEPTION WHEN check_violation THEN
     RETURN '23514 ' || COALESCE(NULLIF(v_hint, ''), v_constraint, '?');
 END $$;
 
+-- A paid call has a sitting behind it (ck_call_paid_has_sitting, SCH-WP6): a one-seat sitting on the
+-- host's Consultations engagement (projects.fn_consultation_engagement_for). No money is held on it:
+-- this probe does not exercise the money.
+CREATE FUNCTION pg_temp.paid_sitting(p_schedule uuid, p_requester uuid, p_start timestamptz, p_end timestamptz)
+RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE v_eng record; v_cohort uuid; v_sitting uuid;
+BEGIN
+    SELECT * INTO v_eng FROM projects.fn_consultation_engagement_for(p_schedule, 'GBP');
+    INSERT INTO projects.cohorts (project_id, project_stage_id, name, max_seats, status)
+    VALUES (v_eng.o_project_id, v_eng.o_stage_id, 'Probe consultation', 1, 'active')
+    RETURNING id INTO v_cohort;
+    INSERT INTO projects.cohort_memberships (cohort_id, user_id, seats, status)
+    VALUES (v_cohort, p_requester, 1, 'active');
+    INSERT INTO projects.session_events (cohort_id, title, start_time, end_time)
+    VALUES (v_cohort, 'Probe paid consultation', p_start, p_end)
+    RETURNING id INTO v_sitting;
+    RETURN v_sitting;
+END $$;
+
 -- A confirmed call written straight to the table, already under way: the fixture is the state the
 -- no-show door starts from. auth.uid() is NULL here, so the request gate stands aside.
 CREATE FUNCTION pg_temp.call(p_host uuid, p_requester uuid, p_type scheduling.call_type)
 RETURNS uuid LANGUAGE sql AS $$
     INSERT INTO scheduling.discovery_calls (
         host_schedule_id, host_user_id, requester_user_id, call_type, status, proposed_start,
-        proposed_end, confirmed_start, confirmed_end, confirmed_at, fee_amount_minor, fee_currency
+        proposed_end, confirmed_start, confirmed_end, confirmed_at, fee_amount_minor, fee_currency,
+        session_event_id
     ) VALUES (
         current_setting('probe.schedule')::uuid, p_host, p_requester, p_type, 'confirmed',
         now() - interval '20 minutes', now() + interval '10 minutes',
         now() - interval '20 minutes', now() + interval '10 minutes', now() - interval '1 day',
-        CASE WHEN p_type = 'paid' THEN 2500 END, CASE WHEN p_type = 'paid' THEN 'GBP' END
+        CASE WHEN p_type = 'paid' THEN 2500 END, CASE WHEN p_type = 'paid' THEN 'GBP' END,
+        CASE WHEN p_type = 'paid' THEN pg_temp.paid_sitting(current_setting('probe.schedule')::uuid, p_requester,
+            now() - interval '20 minutes', now() + interval '10 minutes') END
     ) RETURNING id;
 $$;
 
@@ -258,6 +280,7 @@ DECLARE
     v_component numeric;
     v_points integer := projects.fn_session_param('call_no_show_penalty_points', 2);
     v_days integer := projects.fn_session_param('call_no_show_penalty_days', 90);
+    v_refused boolean;
     p security.penalties;
 BEGIN
     -- A host who is a seller with a Standing row, so the mark has a rung to move.
@@ -280,13 +303,22 @@ BEGIN
     SELECT es.penalty_severity INTO v_before FROM org.entity_standing es
      WHERE es.subject_type = 'freelancer' AND es.subject_id = v_host;
 
-    -- A paid call: money answers its no-show, so Standing never does.
+    -- A paid call: money answers its no-show, so Standing never does. It is its sitting's claim on that
+    -- money (SCH-WP6): only the requester reports the host missing, which opens the sitting's claim
+    -- (paid_consultation.sql 5d); the host's mark is refused, since the session sweep pays a host whose
+    -- attendee never joined.
     v_call := pg_temp.call(v_host, v_req, 'paid');
-    INSERT INTO scheduling.call_attendance (call_id, user_id, joined_at) VALUES (v_call, v_req, now() - interval '18 minutes');
-    PERFORM pg_temp.act(v_req);
-    PERFORM scheduling.mark_call_no_show(v_call, 'host');
+    INSERT INTO scheduling.call_attendance (call_id, user_id, joined_at) VALUES (v_call, v_host, now() - interval '18 minutes');
+    PERFORM pg_temp.act(v_host);
+    BEGIN
+        PERFORM scheduling.mark_call_no_show(v_call, 'requester');
+        v_refused := false;
+    EXCEPTION WHEN check_violation THEN
+        v_refused := SQLERRM LIKE '%paid_no_show_is_a_claim%';
+    END;
     PERFORM pg_temp.act(NULL);
-    PERFORM pg_temp.check(pg_temp.penalties(v_host) = 0, 'D7: a paid call''s no-show writes no penalty');
+    PERFORM pg_temp.check(v_refused AND pg_temp.penalties(v_req) = 0,
+        'D7: a paid call''s no-show is its sitting''s claim: the host''s mark is refused, and no penalty is written');
 
     -- Self-reported: the room recorded nobody, so the mark lands and costs nothing.
     v_call := pg_temp.call(v_host, v_req, 'courtesy');

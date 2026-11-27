@@ -114,6 +114,14 @@ CREATE OR REPLACE TRIGGER trg_call_mirrors_deleted
     BEFORE DELETE ON scheduling.discovery_calls
     FOR EACH ROW EXECUTE FUNCTION scheduling.trg_call_mirrors ();
 
+-- A paid call's money follows the call: confirmed, declined, expired or cancelled (00001510 §7b2,
+-- Decision #343, ruling C1). A courtesy call names no sitting and never reaches it.
+CREATE OR REPLACE TRIGGER trg_paid_call_settles
+    AFTER UPDATE OF status ON scheduling.discovery_calls
+    FOR EACH ROW
+    WHEN (NEW.session_event_id IS NOT NULL AND NEW.status IS DISTINCT FROM OLD.status)
+    EXECUTE FUNCTION scheduling.trg_paid_call_settles ();
+
 CREATE OR REPLACE TRIGGER trg_attendee_mirrors
     AFTER INSERT OR UPDATE OF response, user_id, archived_at OR DELETE ON scheduling.event_attendees
     FOR EACH ROW EXECUTE FUNCTION scheduling.trg_attendee_mirrors ();

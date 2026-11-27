@@ -1,9 +1,5 @@
 import type { SupabaseClient } from "supabaseClient";
-import {
-	ConferencingProviderSchema,
-	PAID_CALLS_LIVE,
-	type PublicCallOffer,
-} from "@projective/types/scheduling";
+import { ConferencingProviderSchema, type PublicCallOffer } from "@projective/types/scheduling";
 import type { ProfileOwnerType } from "@projective/types/profile";
 import { getAnonClient, getUserClient } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
@@ -29,8 +25,9 @@ import {
  * Returns `null` when the owner takes no calls (no published schedule, calls switched off, or no
  * flavour on offer — a paid call with no fee is no offer), and `undefined` when the database could
  * not answer. The consultation row is ABSENT for `null`, never disabled: the capability does not
- * exist. While paid calls are off ({@link PAID_CALLS_LIVE}, Decision #343 ruling C1) no paid call is
- * an offer either, whatever the owner stored, so every surface that reads this draws no paid card.
+ * exist. A paid call is an offer only while the host can take one now (`scheduling.get_paid_call_quote`:
+ * paid calls on, priced, and the host payout-ready, Decision #343 ruling C1): a host whose payout set-up
+ * lapsed keeps their stored setting, and no surface draws a paid card checkout would refuse.
  *
  * `platforms` is the owner's declared allow-list in their order. It is not yet intersected with the
  * owner's connected conferencing accounts — a visitor cannot read those — so an empty list reads as
@@ -48,7 +45,7 @@ export async function readPublicCallOffer(
 		// One request: the settings (one-to-one by schedule_id) and platforms embed in the schedule.
 		const schedule = await client.schema("scheduling").from("schedules")
 			.select(
-				`is_published, call_settings(${PUBLIC_CALL_COLUMNS}), call_platforms(provider_slug, position)`,
+				`id, is_published, call_settings(${PUBLIC_CALL_COLUMNS}), call_platforms(provider_slug, position)`,
 			)
 			.eq("owner_type", scheduleOwnerType(owner.type))
 			.eq("owner_id", owner.id)
@@ -57,6 +54,7 @@ export async function readPublicCallOffer(
 		if (schedule.error) return undefined;
 		const row = schedule.data as
 			| {
+				id: string;
 				is_published: boolean;
 				call_settings: PublicCallRow | null;
 				call_platforms: Array<{ provider_slug: string }> | null;
@@ -65,8 +63,8 @@ export async function readPublicCallOffer(
 		if (!row || !row.is_published || !row.call_settings) return null;
 		const settings = row.call_settings;
 		const { feeAmountMinor, feeCurrency } = callFee(settings);
-		const priced = PAID_CALLS_LIVE && settings.paid_enabled && feeAmountMinor !== null &&
-			feeAmountMinor > 0 && feeCurrency !== null;
+		const priced = settings.paid_enabled && feeAmountMinor !== null && feeAmountMinor > 0 &&
+			feeCurrency !== null && await paidCallPayable(client, row.id);
 		if (!settings.accepts_calls || (!settings.courtesy_enabled && !priced)) return null;
 		return {
 			acceptsCalls: true,
@@ -84,6 +82,18 @@ export async function readPublicCallOffer(
 	} catch {
 		return undefined;
 	}
+}
+
+/**
+ * Whether the schedule can take a paid call now: `get_paid_call_quote`'s `payable`, the rule checkout
+ * charges by. A failed read is `false`: a paid card is drawn only when it can be paid for.
+ */
+async function paidCallPayable(client: SupabaseClient, scheduleId: string): Promise<boolean> {
+	const { data, error } = await client.schema("scheduling").rpc("get_paid_call_quote", {
+		p_schedule: scheduleId,
+	});
+	if (error || !data) return false;
+	return (data as { payable?: unknown }).payable === true;
 }
 
 // #endregion

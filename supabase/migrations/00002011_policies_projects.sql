@@ -186,13 +186,17 @@ UPDATE TO public USING (projects.can_edit_project_details (id))
 WITH
     CHECK (projects.can_edit_project_details (id));
 
+-- A host's Consultations engagement (`session_kind = 'consultation'`, Decision #343, ruling C1) is no
+-- one's project: none of the three arms below admits it, so it is in no list, count, search or detail
+-- read made as a person. The doors and reads its money uses are definers (fn_book_consultation,
+-- get_session_workspace, the payout sweep), which this does not touch.
 CREATE POLICY "Users can view own projects" ON projects.projects FOR
-SELECT TO public USING (auth.uid () = owner_user_id);
+SELECT TO public USING (auth.uid () = owner_user_id AND session_kind <> 'consultation');
 
 -- A member of the paying business may be on no stage and hold no participant row, so
 -- has_project_access does not admit them; they still configure the engagement and must read it.
 CREATE POLICY "Reviewers can view their projects" ON projects.projects FOR
-SELECT TO authenticated USING (projects.can_review_project (id));
+SELECT TO authenticated USING (projects.can_review_project (id) AND session_kind <> 'consultation');
 
 -- The missing arm. Until this policy existed the only two SELECT paths on this
 -- table were "I own it" and "it is active AND public", so a freelancer hired onto
@@ -209,7 +213,7 @@ SELECT TO authenticated USING (projects.can_review_project (id));
 -- policy.
 CREATE POLICY "Participants can view their projects" ON projects.projects FOR
 SELECT TO authenticated USING (
-        projects.has_project_access (id)
+        projects.has_project_access (id) AND session_kind <> 'consultation'
     );
 
 -- SELECT only. Every write goes through the definer RPCs (00001150): review_submission raises a free

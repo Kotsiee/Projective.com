@@ -145,14 +145,16 @@ function hasBrief(item: BasketItem): boolean {
  * the same way on its ticket (Decision #167), or a cohort seat carrying its reservation (`holdId`,
  * Decision #171), held as the seat's escrow, or a 1-1 session or set-session block carrying its picked
  * time, held as one escrow per sitting (Decision #211), or a One-Off or Task carrying its brief, which
- * settles by creating the funded engagement (Decision #457). A whole project still escrows against
- * something a basket line does not carry.
+ * settles by creating the funded engagement (Decision #457), or a paid consultation carrying its slot,
+ * held as one escrow on the host's Consultations engagement before its request is written (SCH-WP6). A
+ * whole project still escrows against something a basket line does not carry.
  */
 function walletSettles(item: BasketItem): boolean {
 	return item.itemType === "digital_product" || item.itemType === "paid_revision" ||
 		(!!item.ticketId && TICKET_KINDS.has(item.itemType)) ||
 		(item.itemType === "course_group_session" && typeof item.metadata.holdId === "string") ||
 		(SESSION_KINDS.has(item.itemType) && !!item.scheduledAt) ||
+		(item.itemType === "discovery_call" && !!item.scheduledAt) ||
 		(SCOPED_KINDS.has(item.itemType) && hasBrief(item));
 }
 // #endregion
@@ -306,7 +308,7 @@ function blockersFor(
 					? `Reserve a seat for ${item.title} from its listing before paying.`
 					: SCOPED_KINDS.has(item.itemType)
 					? `Reopen ${item.title} from its listing and describe what you need before paying.`
-					: `${item.title} can't be paid for here yet — only digital products, project tickets, reserved seats, booked sessions, One-Offs and Tasks can. Save it for later to pay for the rest.`,
+					: `${item.title} can't be paid for here yet — only digital products, project tickets, reserved seats, booked sessions and consultations, One-Offs and Tasks can. Save it for later to pay for the rest.`,
 				itemId: item.id,
 			});
 		}

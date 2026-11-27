@@ -2537,24 +2537,29 @@ lowest-friction way for a client to establish fit and for a provider to qualify 
 | Money | None | Provider-set price |
 | Escrow | **No** | Held at request on the provider's hidden Consultations engagement (below) |
 | KYC gate | **No** | The provider must be payout-ready to switch paid calls on |
-| Flow | Request → Confirm → auto-generated meeting link (the **Calendar Handshake**) | As above, plus payment |
+| Flow | Request → Confirm → auto-generated meeting link (the **Calendar Handshake**) | Pay at checkout (held) → Confirm → as a 1-on-1 Session sitting |
 
-**Paid consultations are off until their money path exists** (Decision #343, ruling C1). Until then
-the paid card is hidden and a paid request is refused, because a paid call can otherwise be booked
-with no payment, no cap and no expiry. When built, a paid consultation's money is held on the
-provider's hidden **Consultations** engagement — one per provider, never shown as a project — at the
-moment of the request, so the host decides on a request that is already funded; it is refunded if
-the host declines or the request expires, and otherwise settles exactly as a 1-on-1 Session sitting
-does, creating no project either party manages and counting nothing toward Workload Intensity.
-Switching paid calls on needs the provider to be payout-ready, a team's every shareholder (Decision
-#337, ruling M4), wherever the setting is saved. The switch-off is built; the paid path is **Not
-built yet**.
+**A paid consultation is paid for when it is requested** (Decision #343, ruling C1, Option C). The
+client picks a time and pays at checkout, from their wallet (topped up by card where it must be);
+only then is the request sent. The fee is held on the provider's hidden **Consultations**
+engagement, one per provider and never shown as a project, so the host decides on a request that is
+already funded. A decline, a request nobody answered in time, or one the client withdraws before it
+is accepted is refunded in full. Once accepted it settles exactly as a 1-on-1 Session sitting does:
+released 24 hours after the call, cancelled under the session's own terms (the money window, the
+late-booking grace), and refunded when the host never joins a tracked room. It creates no project
+either party manages, takes no public-project slot and counts nothing toward Workload Intensity. A
+provider offers paid calls only while payout-ready, a team's every shareholder (Decision #337, ruling
+M4): switching them on needs it, wherever the setting is saved, and a provider whose set-up lapses
+keeps the setting but is offered to no client until it is restored. A paid call can never be booked
+outside checkout, so none exists with nothing held behind it.
 
 **Who may move a call, and when** (Decision #343, ruling C3). The host confirms or declines a
 request (a decline refunds a paid one). Either side may propose a new time outside the reschedule
 lockout, or cancel at any time, the lateness of a cancel being derived from the time left. Either
 side may mark a no-show from 15 minutes after the start, backed by presence evidence where the call
-is tracked. A request nobody answered expires, checked every 15 minutes: once it has waited 72 hours
+is tracked. A paid call's no-show is its session's, because the money is: the client reports a host
+who never came, which opens the session's no-show claim on the payment, decided by the room's own
+record; a client who never joins does not stop the host being paid. A request nobody answered expires, checked every 15 minutes: once it has waited 72 hours
 (a platform parameter) or its start time has come, it stops holding the time and both people are
 told. A courtesy call past its end time is completed by the platform. When a new time is proposed,
 the other person is the one who confirms it (Decision #383).
@@ -2569,9 +2574,8 @@ provider's product, and haggling over it reintroduces the friction the fixed-pri
 remove. The provider may price some of their hours differently — a rule of their availability
 template can carry its own price, an evening or a weekend dearer than a weekday — and a call costs
 the price of the hours it starts in, the call settings' fee wherever no rule names one (Decision
-#408). That is still the provider's fixed price for a time, never a negotiation; like the paid path
-itself, it is **Not built yet** for booking, and the editor draws the price field only once paid
-calls are switched on.
+#408). That is still the provider's fixed price for a time, never a negotiation, and it is the price
+checkout charges for the time picked.
 
 **Availability is one layer** (Decision #408, replacing the earlier two). A provider's **working
 hours** are the hours they can be booked in, for a call as for a session: a call is booked anywhere

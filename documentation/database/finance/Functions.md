@@ -1304,6 +1304,19 @@ seats. A per-session listing still costs `session_price × session_count` (a blo
 Card checkout replays this, so the card path prices the same. Probe
 `supabase/probes/session_hourly.sql`.
 
+**Paid consultation lines (SCH-WP6; Decision #343, ruling C1, Option C).** A `discovery_call` line
+(`item_id` = the host's schedule, `scheduled_at` = the slot) is re-priced NOW at the rule the call
+starts in (`scheduling.fn_resolved_slot_fee`, Decision #408), for the host's paid length, and checked
+against the unit the buyer saw (`p_units`, `PC409`); the order is in the call's own currency, and a
+buyer paying from another converts at the order (`p_fx_quote_id`), as for every line. It is refused
+`PC409` when the host no longer offers paid calls or the slot has passed, `PU422` on the buyer's own
+schedule, and `PS501` with no price. Its share leaves the wallet as ONE escrow hold on the host's
+hidden Consultations engagement, never a seller credit: the order line is written first, then
+`projects.fn_book_consultation` checks the host's payout readiness (`PK403`), runs the request gate
+under the schedule's lock and writes the sitting, the escrow and the call (`proposed`, or
+`confirmed` under the host's `auto_confirm`). A promo code never discounts it (an escrow line).
+Probe `supabase/probes/paid_consultation.sql`.
+
 **One-Off and Task lines (Decision #457).** A `one_off_service` / `single_service_task` line buys a
 listing's scoped engagement, and the payment creates it. While it is priced, the line is refused
 `PU422` from any account but a person's own (no business, team or enterprise buys one yet) or on the

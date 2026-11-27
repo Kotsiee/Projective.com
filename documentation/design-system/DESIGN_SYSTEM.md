@@ -4892,7 +4892,7 @@ Layer; choosing Remove clears a price and a colour), and Starts · Ends (`DatePi
 never, bounded by each other) are an auto-fit pair; the Label is a bare `InputText`, then **Colour**, a
 `SwatchPicker` (`sm`) for any rule that adds hours. The rule's **Call price** — a bare `MoneyInput` in
 the host's currency whose meta line names the inherited call price, empty to inherit — drawn only while
-the host passes `pricing` (once paid calls are live), the raw RRULE and the replace Priority sit in a
+the host passes `pricing` (always, since paid calls are booked: SCH-WP6), the raw RRULE and the replace Priority sit in a
 closed **Advanced** `<details>` above a single hairline. A colour shows in the rule list as a small dot
 before the rule's sentence. Field labels are the meta register, under the editor's section header. The weekday order
 everywhere — the rail, the weekday Select, the range calendar's first column — is the Root's

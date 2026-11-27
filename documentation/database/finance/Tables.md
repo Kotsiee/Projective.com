@@ -636,6 +636,15 @@ held on its ticket by `projects.fund_paid_revision` via `finance.place_wallet_or
 line is `item_type = 'paid_revision'`, `fulfilment = 'engagement'`, `line_total_minor` = the escrow
 held.
 
+**Paid consultation lines (SCH-WP6; Decision #343, ruling C1).** A `discovery_call` line (the last
+`purchasable_item_kind` member, as in the Zod enum) names the host's schedule (`item_id`) and the
+slot (`scheduled_at`); its `metadata` carries the agenda, the platform (`providerSlug`), the listing
+it was booked about (`serviceBlueprintId`) and the host's display name. The basket prices it through
+`scheduling.get_paid_call_quote` at that slot and refuses one the host cannot take now. Paying holds
+it on the host's Consultations engagement: the order line is `item_type = 'discovery_call'`,
+`fulfilment = 'session'`, its `stage_id` the engagement's stage, and the seat names it
+(`cohort_memberships.order_line_id`), so a decline's or an expiry's refund is recorded on it.
+
 ### `finance.saved_cards`
 
 The buyer-facing **display projection** of a saved payment instrument.

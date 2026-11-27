@@ -131,6 +131,7 @@ INSERT INTO probe_anon_allow VALUES
     ('scheduling.fn_preset_for_blueprint(uuid)',              'a published service''s booking preset'),
     ('scheduling.fn_resolved_slot_fee(uuid,timestamp with time zone)', 'a published schedule''s call fee (Decision #408)'),
     ('scheduling.fn_schedule_is_public(uuid)',                'whether a schedule is published'),
+    ('scheduling.get_paid_call_quote(uuid,timestamp with time zone)', 'a published schedule''s paid-call offer: price, length, on sale (SCH-WP6)'),
     ('scheduling.get_free_busy(uuid,timestamp with time zone,timestamp with time zone)', 'public booking calendar: free/busy of a published schedule'),
     ('scheduling.get_public_blackouts(uuid,timestamp with time zone,timestamp with time zone)', 'public booking calendar: published blackouts'),
     ('search.fn_log_query',                                   'guest /explore search telemetry; logs only as auth.uid() (#462)'),

@@ -888,7 +888,7 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 					/* A discovery call on `/calendar` (Decision #343, ruling C3): what its modal offers each
 				    side at each stage. The moves are still judged by the database. */
 				}
-				<Field label="Discovery call" hint="confirm · move · cancel · no-show">
+				<Field label="Discovery call" hint="confirm · move · cancel · no-show · paid hold">
 					<Segment
 						name="Discovery call"
 						options={DEV_DISCOVERY_CALLS}

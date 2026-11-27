@@ -1345,8 +1345,8 @@ COMMENT ON FUNCTION projects.retitle_sitting(uuid, text) IS
 the sitting changes. Refusals: 42501 · 22023 title · P0002.';
 
 -- BEFORE INSERT OR UPDATE OF event_id, mode on scheduling.event_reschedules (00001860). A sitting's
--- calendar mirror on a 1-1 engagement (`session_kind = 'normal'`, fn_book_session_slot's) is moved only
--- 1-on-1 (`counterparty`): the provider and their one client agreeing, never a vote, for the service
+-- calendar mirror on a 1-1 engagement (`session_kind = 'normal'`, fn_book_session_slot's, or `consultation`, a
+-- paid call's, SCH-WP6) is moved only 1-on-1 (`counterparty`): the provider and their one client agreeing, never a vote, for the service
 -- role too. A group sitting's mirror may be put to a round of either mode its roster calls for (a vote
 -- for three or more), now that every money-bearing vote is decided at the money window and a started
 -- cohort's dissenter has the dissent exit (Decision #344 (f), Option A; fn_cancel_terms). Every other
@@ -1374,6 +1374,355 @@ BEGIN
             MESSAGE = 'event: a 1-1 sitting is agreed between its provider and client — it is never put to a vote';
     END IF;
     RETURN NEW;
+END;
+$$;
+-- #endregion
+
+-- #region 4e. Paid consultations — the host's hidden Consultations engagement (Decision #343, ruling C1)
+-- A paid discovery call is paid at request and held on the host's ONE unlisted session engagement
+-- (`session_kind = 'consultation'`), so it settles exactly as a 1-1 sitting does: the payout sweep, the
+-- money windows, the evidence rules and the no-show claim, unchanged (Option C, audit §12.1.4). The
+-- engagement is nobody's project: the row policies leave it out of every list (00002011), it has no
+-- tickets (so no Workload Intensity) and it is unlisted (so it takes no public-project slot). The call
+-- row stays the funnel record and points at its sitting (`discovery_calls.session_event_id`).
+
+-- The host's one Consultations engagement for a schedule, found or made under an advisory lock per
+-- schedule, exactly as fn_session_engagement_for is per listing. A person's schedule (`user`,
+-- `freelancer`) makes it the person's; a team's, the team's (its payout goes to the team). A business or
+-- enterprise calendar sells no paid calls (`paid_not_offered`): its money would name no earner.
+CREATE OR REPLACE FUNCTION projects.fn_consultation_engagement_for(
+    p_schedule_id uuid,
+    p_currency text,
+    OUT o_project_id uuid,
+    OUT o_stage_id uuid
+)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_schedule scheduling.schedules;
+    v_host uuid;
+    v_team uuid;
+BEGIN
+    SELECT * INTO v_schedule FROM scheduling.schedules WHERE id = p_schedule_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Discovery call refused: calls_not_offered' USING ERRCODE = 'check_violation';
+    END IF;
+    IF v_schedule.owner_type NOT IN ('user'::scheduling.owner_type, 'freelancer'::scheduling.owner_type,
+                                     'team'::scheduling.owner_type) THEN
+        RAISE EXCEPTION 'Discovery call refused: paid_not_offered' USING ERRCODE = 'check_violation';
+    END IF;
+    v_host := scheduling.fn_schedule_host(p_schedule_id);
+    IF v_host IS NULL THEN
+        RAISE EXCEPTION 'Discovery call refused: calls_not_offered' USING ERRCODE = 'check_violation';
+    END IF;
+    v_team := CASE WHEN v_schedule.owner_type = 'team'::scheduling.owner_type THEN v_schedule.owner_id END;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('consultation-engagement:' || p_schedule_id::text, 0));
+
+    SELECT p.id INTO o_project_id
+      FROM projects.projects p
+     WHERE p.format = 'session'::public.project_format
+       AND p.session_kind = 'consultation'
+       AND p.status IN ('draft', 'active')
+       AND p.owner_user_id = v_host
+       AND p.owner_team_id IS NOT DISTINCT FROM v_team
+     ORDER BY p.created_at
+     LIMIT 1;
+    IF o_project_id IS NULL THEN
+        INSERT INTO projects.projects (
+            owner_user_id, owner_team_id, title, format, structure_variation, session_kind, status,
+            visibility, publish_visibility, currency, budget_type
+        ) VALUES (
+            v_host, v_team, 'Consultations', 'session'::public.project_format,
+            'standard'::projects.structure_variation, 'consultation', 'active'::public.project_status,
+            'unlisted'::public.visibility, 'unlisted'::public.visibility, pg_catalog.upper(p_currency),
+            'fixed_price'::public.budget_type
+        )
+        RETURNING id INTO o_project_id;
+    END IF;
+
+    SELECT ps.id INTO o_stage_id
+      FROM projects.project_stages ps
+     WHERE ps.project_id = o_project_id
+     ORDER BY ps.sort_order, ps.created_at
+     LIMIT 1;
+    IF o_stage_id IS NULL THEN
+        INSERT INTO projects.project_stages (project_id, name, sort_order)
+        VALUES (o_project_id, 'Consultations', 0)
+        RETURNING id INTO o_stage_id;
+    END IF;
+END;
+$$;
+
+COMMENT ON FUNCTION projects.fn_consultation_engagement_for(uuid, text) IS
+'The host''s one hidden Consultations engagement for a schedule (session_kind consultation), found or
+made under an advisory lock per schedule. Internal to fn_book_consultation.';
+
+-- Internal to finance.place_wallet_order's `discovery_call` line, already priced (the rule the call
+-- starts in, scheduling.fn_resolved_slot_fee) and paid for from `p_payer`'s wallet. Under the schedule's
+-- lock it runs the request gate (fn_call_request_refusal), seats the requester on a one-seat cohort of
+-- the host's Consultations engagement with ONE sitting and ONE escrow held from the paying wallet, and
+-- only then writes the call (fn_insert_call_request), pointing at the sitting: a CHECK cannot be
+-- deferred, so the money exists before the row that needs it. `auto_confirm` still applies: the call is
+-- born `confirmed` with the money held, or waits for the host as `proposed` with the money held. Last,
+-- the sitting is mirrored onto the host's calendar and the call names the mirror (`event_id`), so the
+-- calendar shows one entry and the money windows read it as money-bearing.
+-- Refusals roll the order back: any request-gate reason (`Discovery call refused: <reason>`, 23514) ·
+-- PK403 the host cannot be paid (finance.fn_assert_seller_payout_ready) · PU422 a payer that is not a
+-- person or a business · PF402 no price.
+CREATE OR REPLACE FUNCTION projects.fn_book_consultation(
+    p_schedule_id uuid,
+    p_requester uuid,
+    p_payer_type text,
+    p_payer_id uuid,
+    p_amount bigint,
+    p_currency text,
+    p_starts_at timestamptz,
+    p_ends_at timestamptz,
+    p_order_line_id uuid,
+    p_agenda text DEFAULT NULL,
+    p_requester_timezone text DEFAULT NULL,
+    p_provider_slug text DEFAULT NULL,
+    p_service_blueprint_id uuid DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_currency text := pg_catalog.upper(p_currency);
+    v_eng record;
+    v_project projects.projects;
+    v_payee_type public.assignment_type;
+    v_payee_id uuid;
+    v_reason text;
+    v_cohort uuid;
+    v_membership uuid;
+    v_sitting uuid;
+    v_escrow uuid;
+    v_call jsonb;
+    v_call_id uuid;
+    v_mirror uuid;
+BEGIN
+    IF p_payer_type NOT IN ('user', 'freelancer', 'business') THEN
+        RAISE EXCEPTION 'Book a consultation from your personal or business account' USING ERRCODE = 'PU422';
+    END IF;
+    IF p_amount IS NULL OR p_amount <= 0 THEN
+        RAISE EXCEPTION 'This consultation has no price to hold in escrow' USING ERRCODE = 'PF402';
+    END IF;
+    PERFORM org.fn_assert_adult(p_requester);
+
+    SELECT * INTO v_eng FROM projects.fn_consultation_engagement_for(p_schedule_id, v_currency);
+    SELECT * INTO v_project FROM projects.projects WHERE id = v_eng.o_project_id;
+    IF v_project.owner_team_id IS NOT NULL THEN
+        v_payee_type := 'team'::public.assignment_type;
+        v_payee_id := v_project.owner_team_id;
+    ELSE
+        v_payee_type := 'freelancer'::public.assignment_type;
+        v_payee_id := v_project.owner_user_id;
+    END IF;
+    PERFORM finance.fn_assert_seller_payout_ready(v_payee_type::text, v_payee_id);
+
+    -- The lock every booking of this schedule takes, then the gate the insert below runs again.
+    PERFORM 1 FROM scheduling.schedules WHERE id = p_schedule_id FOR UPDATE;
+    v_reason := scheduling.fn_call_request_refusal(
+        p_schedule_id, p_requester, 'paid'::scheduling.call_type, p_starts_at, p_ends_at
+    );
+    IF v_reason IS NOT NULL THEN
+        RAISE EXCEPTION 'Discovery call refused: %', v_reason USING ERRCODE = 'check_violation';
+    END IF;
+
+    INSERT INTO projects.cohorts (project_id, project_stage_id, name, max_seats, status)
+    VALUES (v_project.id, v_eng.o_stage_id, 'Consultation', 1, 'active'::projects.cohort_status)
+    RETURNING id INTO v_cohort;
+    INSERT INTO projects.cohort_memberships (cohort_id, user_id, seats, status, order_line_id)
+    VALUES (v_cohort, p_requester, 1, 'active', p_order_line_id)
+    RETURNING id INTO v_membership;
+    INSERT INTO projects.session_events (cohort_id, title, start_time, end_time)
+    VALUES (v_cohort, 'Paid consultation', p_starts_at, p_ends_at)
+    RETURNING id INTO v_sitting;
+    INSERT INTO finance.escrows (
+        project_stage_id, cohort_membership_id, session_event_id, payer_business_id, payer_user_id,
+        payee_type, payee_id, amount_cents, currency, status
+    ) VALUES (
+        v_eng.o_stage_id, v_membership, v_sitting,
+        CASE WHEN p_payer_type = 'business' THEN p_payer_id END,
+        CASE WHEN p_payer_type <> 'business' THEN p_payer_id END,
+        v_payee_type, v_payee_id, p_amount, v_currency, 'held'
+    )
+    RETURNING id INTO v_escrow;
+    PERFORM finance.fn_wallet_debit(p_payer_id, p_payer_type, v_currency, p_amount,
+        'escrow_hold', 'escrows', v_escrow);
+
+    v_call := scheduling.fn_insert_call_request(
+        p_schedule_id, p_requester, 'paid'::scheduling.call_type, p_starts_at, p_ends_at, p_agenda,
+        p_requester_timezone, p_provider_slug, p_service_blueprint_id, v_sitting, v_escrow, p_amount,
+        v_currency
+    );
+    v_call_id := (v_call ->> 'id')::uuid;
+
+    INSERT INTO scheduling.events (
+        schedule_id, project_id, kind, status, title, starts_at, ends_at, attendee_count, capacity,
+        source_session_event_id, created_by
+    ) VALUES (
+        p_schedule_id, v_project.id, 'session'::scheduling.event_kind,
+        CASE WHEN v_call ->> 'status' = 'confirmed' THEN 'confirmed'::scheduling.event_status
+             ELSE 'tentative'::scheduling.event_status END,
+        'Paid consultation', p_starts_at, p_ends_at, 1, 1, v_sitting, v_project.owner_user_id
+    )
+    RETURNING id INTO v_mirror;
+    INSERT INTO scheduling.event_attendees (event_id, user_id, role, response, responded_at)
+    VALUES
+        (v_mirror, v_project.owner_user_id, 'host'::scheduling.attendee_role,
+            'accepted'::scheduling.rsvp_response, pg_catalog.now()),
+        (v_mirror, p_requester, 'participant'::scheduling.attendee_role,
+            'accepted'::scheduling.rsvp_response, pg_catalog.now());
+    UPDATE scheduling.discovery_calls SET event_id = v_mirror WHERE id = v_call_id;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'call_id', v_call_id, 'status', v_call ->> 'status', 'project_id', v_project.id,
+        'stage_id', v_eng.o_stage_id, 'cohort_id', v_cohort, 'membership_id', v_membership,
+        'session_event_id', v_sitting, 'calendar_event_id', v_mirror, 'escrow_id', v_escrow
+    );
+END;
+$$;
+
+COMMENT ON FUNCTION projects.fn_book_consultation(uuid, uuid, text, uuid, bigint, text, timestamptz, timestamptz, uuid, text, text, text, uuid) IS
+'A paid discovery call, paid for: under the schedule lock the request gate, then a one-seat cohort on the
+host''s Consultations engagement with ONE sitting and ONE escrow held from the paying wallet, then the
+call row pointing at it (ck_call_paid_has_sitting), then the sitting''s calendar mirror, which the call
+names. Internal to finance.place_wallet_order.';
+
+-- A paid call that ends before it happened, on the CALL's side: declined by the host, expired unanswered,
+-- or withdrawn while still proposed. Its hold comes back in full (finance.fn_refund_seat_escrow, the door
+-- a provider no-show uses) and its sitting, calendar mirror, seat and one-seat cohort end with it.
+-- Idempotent: a hold already settled refunds nothing, and an ended sitting is left as it is. Records
+-- the refund on the call. Internal to scheduling.trg_paid_call_settles.
+CREATE OR REPLACE FUNCTION projects.fn_unwind_consultation(p_call_id uuid)
+RETURNS bigint
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    c scheduling.discovery_calls;
+    v_refunded bigint := 0;
+    v_membership uuid;
+    v_cohort uuid;
+BEGIN
+    SELECT * INTO c FROM scheduling.discovery_calls WHERE id = p_call_id;
+    IF NOT FOUND OR c.session_event_id IS NULL THEN
+        RETURN 0;
+    END IF;
+    SELECT cm.id, cm.cohort_id INTO v_membership, v_cohort
+      FROM projects.session_events se
+      JOIN projects.cohort_memberships cm ON cm.cohort_id = se.cohort_id
+     WHERE se.id = c.session_event_id;
+
+    SELECT COALESCE(sum(finance.fn_refund_seat_escrow(e.id)), 0) INTO v_refunded
+      FROM finance.escrows e
+     WHERE e.session_event_id = c.session_event_id AND e.status = 'held';
+
+    UPDATE projects.session_events
+       SET status = 'cancelled_by_freelancer'::projects.session_event_status, updated_at = pg_catalog.now()
+     WHERE id = c.session_event_id AND status = 'scheduled';
+    UPDATE scheduling.event_reschedules r
+       SET status = 'withdrawn', resolves_at = NULL, updated_at = pg_catalog.now()
+      FROM scheduling.events ev
+     WHERE ev.source_session_event_id = c.session_event_id
+       AND r.event_id = ev.id
+       AND r.status IN ('collecting', 'awaiting_counterparty', 'voting');
+    UPDATE scheduling.events SET status = 'cancelled'::scheduling.event_status
+     WHERE source_session_event_id = c.session_event_id
+       AND status IS DISTINCT FROM 'cancelled'::scheduling.event_status;
+    UPDATE projects.cohort_memberships SET status = 'cancelled', cancelled_at = pg_catalog.now()
+     WHERE id = v_membership AND status = 'active';
+    UPDATE projects.cohorts SET status = 'cancelled'::projects.cohort_status
+     WHERE id = v_cohort AND status IN ('enrolling', 'active');
+    PERFORM comms.fn_cancel_queued(NULL, 'projects.session_events', c.session_event_id);
+
+    IF v_refunded > 0 THEN
+        UPDATE scheduling.discovery_calls
+           SET refund_amount_minor = COALESCE(refund_amount_minor, 0) + v_refunded
+         WHERE id = c.id;
+    END IF;
+    RETURN v_refunded;
+END;
+$$;
+
+COMMENT ON FUNCTION projects.fn_unwind_consultation(uuid) IS
+'A paid call declined, expired or withdrawn before it was agreed: its hold refunds in full and its
+sitting, mirror, seat and cohort end. Idempotent. Internal.';
+
+-- AFTER UPDATE OF status, start_time, end_time on projects.session_events (00001820): a paid call follows
+-- its sitting. The sitting ends (the payout sweep marks it `completed`) → the call is `no_show` when the
+-- room's own record says one side never came — the judgement the same sweep then moves the money on
+-- (projects.fn_session_presence: a provider no-show on a tracked room refunds, an attendee no-show
+-- releases), naming that side — else `completed`; the sitting is cancelled (either party, the
+-- session's own cancel rules, which priced the money) → the call is `cancelled`, by the side that
+-- cancelled; the sitting moves (its round carried) → the agreed call moves with it. Every write is
+-- guarded on the call's own state, so the call's trigger answering it (scheduling.trg_paid_call_settles)
+-- finds nothing left to do.
+CREATE OR REPLACE FUNCTION projects.trg_call_follows_sitting()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    c scheduling.discovery_calls;
+    v_outcome text;
+BEGIN
+    SELECT * INTO c FROM scheduling.discovery_calls WHERE session_event_id = NEW.id;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    IF NEW.status = 'completed'::projects.session_event_status
+       AND c.status = 'confirmed'::scheduling.call_status THEN
+        v_outcome := projects.fn_session_presence(NEW.id) ->> 'outcome';
+        -- A no-show claim already decided for the attendee (claim_session_no_show → resolved_refund) is
+        -- the same verdict; the refund unseats them, so presence alone no longer says it.
+        IF (v_outcome = 'provider_no_show' AND NEW.provider_meeting_id IS NOT NULL)
+           OR EXISTS (SELECT 1 FROM finance.disputes d
+                       WHERE d.session_event_id = NEW.id AND d.status = 'resolved_refund') THEN
+            UPDATE scheduling.discovery_calls
+               SET status = 'no_show'::scheduling.call_status, no_show_party = 'host'::scheduling.call_party
+             WHERE id = c.id;
+        ELSIF v_outcome = 'attendee_no_show' THEN
+            UPDATE scheduling.discovery_calls
+               SET status = 'no_show'::scheduling.call_status, no_show_party = 'requester'::scheduling.call_party
+             WHERE id = c.id;
+        ELSE
+            UPDATE scheduling.discovery_calls
+               SET status = 'completed'::scheduling.call_status,
+                   completed_at = COALESCE(c.completed_at, pg_catalog.now())
+             WHERE id = c.id;
+        END IF;
+    ELSIF NEW.status IN ('cancelled_by_freelancer'::projects.session_event_status,
+                         'cancelled_by_client'::projects.session_event_status)
+          AND c.status IN ('proposed'::scheduling.call_status, 'confirmed'::scheduling.call_status) THEN
+        UPDATE scheduling.discovery_calls
+           SET status = 'cancelled'::scheduling.call_status,
+               cancelled_by = CASE WHEN NEW.status = 'cancelled_by_freelancer'::projects.session_event_status
+                                   THEN 'host'::scheduling.call_party ELSE 'requester'::scheduling.call_party END,
+               cancellation_reason = COALESCE(c.cancellation_reason, 'The session was cancelled')
+         WHERE id = c.id;
+    ELSIF NEW.status = 'scheduled'::projects.session_event_status
+          AND c.status = 'confirmed'::scheduling.call_status
+          AND (c.confirmed_start, c.confirmed_end) IS DISTINCT FROM (NEW.start_time, NEW.end_time) THEN
+        UPDATE scheduling.discovery_calls
+           SET confirmed_start = NEW.start_time, confirmed_end = NEW.end_time,
+               proposed_start = NEW.start_time, proposed_end = NEW.end_time
+         WHERE id = c.id;
+    END IF;
+    RETURN NULL;
 END;
 $$;
 -- #endregion

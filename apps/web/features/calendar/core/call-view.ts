@@ -22,17 +22,36 @@ export interface CallView {
 	status: CallStatus;
 	side: CallSide;
 	moves: CallMove[];
+	/** A paid consultation: paid at request and held until after the call (Decision #343, ruling C1). */
+	paid: boolean;
 	/** One line beside the actions, or `null` when there is nothing to add. */
 	note: string | null;
 }
 
 /** The simulated answer for each state of the `discoveryCall` axis. */
 const DEV_CALLS: Record<Exclude<DevDiscoveryCall, "auto">, Omit<CallView, "note">> = {
-	proposed_host: { status: "proposed", side: "host", moves: ["confirm", "propose", "decline"] },
-	proposed_requester: { status: "proposed", side: "requester", moves: ["propose", "cancel"] },
-	confirmed: { status: "confirmed", side: "requester", moves: ["propose", "cancel"] },
-	no_show_claimable: { status: "confirmed", side: "host", moves: ["cancel", "no_show"] },
-	expired: { status: "expired", side: "requester", moves: [] },
+	proposed_host: {
+		status: "proposed",
+		side: "host",
+		moves: ["confirm", "propose", "decline"],
+		paid: false,
+	},
+	proposed_requester: {
+		status: "proposed",
+		side: "requester",
+		moves: ["propose", "cancel"],
+		paid: false,
+	},
+	confirmed: { status: "confirmed", side: "requester", moves: ["propose", "cancel"], paid: false },
+	no_show_claimable: {
+		status: "confirmed",
+		side: "host",
+		moves: ["cancel", "no_show"],
+		paid: false,
+	},
+	expired: { status: "expired", side: "requester", moves: [], paid: false },
+	paid_held: { status: "proposed", side: "requester", moves: ["propose", "cancel"], paid: true },
+	paid_refunded: { status: "declined", side: "requester", moves: [], paid: true },
 };
 
 function noteFor(
@@ -40,10 +59,23 @@ function noteFor(
 	passed: boolean,
 	lockoutHours: number,
 ): string | null {
-	const { status, moves } = view;
+	const { status, moves, paid } = view;
+	// A paid call's money is held from the request and refunded in full if it is not accepted; once
+	// agreed it settles as a session does (Decision #343, ruling C1).
+	if (paid && status === "declined") return "Declined, so your payment was refunded in full.";
+	if (paid && status === "expired") {
+		return "Nobody confirmed it in time, so your payment was refunded in full.";
+	}
 	if (status === "proposed") {
-		if (moves.includes("confirm")) return "Confirm this time, or offer another.";
-		return passed ? null : "Waiting for the other person to confirm.";
+		if (moves.includes("confirm")) {
+			return paid
+				? "Paid and held until after the call. Declining refunds it in full."
+				: "Confirm this time, or offer another.";
+		}
+		if (passed) return null;
+		return paid
+			? "Paid and held until after the call. It's refunded in full if it isn't accepted."
+			: "Waiting for the other person to confirm.";
 	}
 	if (status === "confirmed") {
 		if (moves.includes("no_show")) return "If they have not joined, you can report a no-show.";
@@ -67,7 +99,12 @@ export function callViewOf(
 ): CallView | null {
 	if (!event.callId || !event.callStatus || !event.callSide) return null;
 	const view: Omit<CallView, "note"> = dev === "auto"
-		? { status: event.callStatus, side: event.callSide, moves: event.callMoves ?? [] }
+		? {
+			status: event.callStatus,
+			side: event.callSide,
+			moves: event.callMoves ?? [],
+			paid: event.callType === "paid",
+		}
 		: DEV_CALLS[dev];
 	// The call's own lockout (`lockoutHoursFor`): 12 hours on a courtesy call, the money window on a paid one.
 	const lockoutHours = (event.rescheduleWindows ?? DEFAULT_RESCHEDULE_WINDOWS).lockoutHours;

@@ -161,6 +161,25 @@ CREATE FUNCTION pg_temp.unmatched(p_event uuid) RETURNS integer LANGUAGE sql AS 
 $$;
 -- #endregion
 
+-- A paid call has a sitting behind it (ck_call_paid_has_sitting, SCH-WP6): a one-seat sitting on the
+-- host's Consultations engagement (projects.fn_consultation_engagement_for). No money is held on it:
+-- this probe does not exercise the money.
+CREATE FUNCTION pg_temp.paid_sitting(p_schedule uuid, p_requester uuid, p_start timestamptz, p_end timestamptz)
+RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE v_eng record; v_cohort uuid; v_sitting uuid;
+BEGIN
+    SELECT * INTO v_eng FROM projects.fn_consultation_engagement_for(p_schedule, 'GBP');
+    INSERT INTO projects.cohorts (project_id, project_stage_id, name, max_seats, status)
+    VALUES (v_eng.o_project_id, v_eng.o_stage_id, 'Probe consultation', 1, 'active')
+    RETURNING id INTO v_cohort;
+    INSERT INTO projects.cohort_memberships (cohort_id, user_id, seats, status)
+    VALUES (v_cohort, p_requester, 1, 'active');
+    INSERT INTO projects.session_events (cohort_id, title, start_time, end_time)
+    VALUES (v_cohort, 'Probe paid consultation', p_start, p_end)
+    RETURNING id INTO v_sitting;
+    RETURN v_sitting;
+END $$;
+
 -- #region 1. The mint queue says which rooms are paid
 DO $$
 DECLARE
@@ -199,8 +218,8 @@ BEGIN
     INSERT INTO scheduling.rooms (event_id, provider, status) VALUES (v_entry, 'zoom', 'pending')
     RETURNING id INTO v_room_entry;
 
-    -- The request door refuses a paid call today (Decision #343, ruling C1), so these rows are placed
-    -- directly. The facts must already read it right on the day that door opens.
+    -- The request door refuses a paid call (Decision #343, ruling C1: one is born only through checkout),
+    -- so these rows are placed directly, the paid one on a sitting as checkout would leave it.
     ALTER TABLE scheduling.discovery_calls DISABLE TRIGGER USER;
     INSERT INTO scheduling.discovery_calls (host_schedule_id, host_user_id, requester_user_id, call_type, status,
         proposed_start, proposed_end, confirmed_start, confirmed_end, provider_slug)
@@ -209,10 +228,12 @@ BEGIN
         now() + interval '2 days', now() + interval '2 days 30 minutes', 'zoom')
     RETURNING id INTO v_free;
     INSERT INTO scheduling.discovery_calls (host_schedule_id, host_user_id, requester_user_id, call_type, status,
-        proposed_start, proposed_end, confirmed_start, confirmed_end, provider_slug, fee_amount_minor, fee_currency)
+        proposed_start, proposed_end, confirmed_start, confirmed_end, provider_slug, fee_amount_minor, fee_currency,
+        session_event_id)
     VALUES (v_schedule, scheduling.fn_schedule_host(v_schedule), v_a, 'paid', 'confirmed',
         now() + interval '3 days', now() + interval '3 days 30 minutes',
-        now() + interval '3 days', now() + interval '3 days 30 minutes', 'zoom', 5000, 'GBP')
+        now() + interval '3 days', now() + interval '3 days 30 minutes', 'zoom', 5000, 'GBP',
+        pg_temp.paid_sitting(v_schedule, v_a, now() + interval '3 days', now() + interval '3 days 30 minutes'))
     RETURNING id INTO v_paid;
     ALTER TABLE scheduling.discovery_calls ENABLE TRIGGER USER;
     INSERT INTO scheduling.rooms (call_id, provider, status) VALUES (v_free, 'zoom', 'pending') RETURNING id INTO v_room_free;

@@ -211,7 +211,9 @@ export type DevCalendarInspect = "auto" | "panel" | "popover";
 
 /**
  * The simulated state of a discovery call (Decision #343, ruling C3): what its modal offers each side
- * at each stage. `auto` shows the server's answer. Client-side only: every door still judges the move.
+ * at each stage, and for a paid one (ruling C1, SCH-WP6) where its money stands — `paid_held` paid for
+ * and waiting on the host, `paid_refunded` declined and refunded. `auto` shows the server's answer.
+ * Client-side only: every door still judges the move, and the database moves the money.
  */
 export type DevDiscoveryCall =
 	| "auto"
@@ -219,7 +221,9 @@ export type DevDiscoveryCall =
 	| "proposed_requester"
 	| "confirmed"
 	| "no_show_claimable"
-	| "expired";
+	| "expired"
+	| "paid_held"
+	| "paid_refunded";
 
 /**
  * Whether the viewer has an account a meeting room can be made on (Decision #383, ruling R2): what the
@@ -993,6 +997,8 @@ const DISCOVERY_CALLS: readonly DevDiscoveryCall[] = [
 	"confirmed",
 	"no_show_claimable",
 	"expired",
+	"paid_held",
+	"paid_refunded",
 ];
 
 const SESSION_STATES: readonly DevSessionState[] = [

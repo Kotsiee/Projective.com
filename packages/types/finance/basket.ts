@@ -98,6 +98,9 @@ export const PurchasableItemKind = z.enum([
 	"set_session",
 	"course_group_session",
 	"paid_revision",
+	// A paid discovery call (Decision #343, ruling C1): `itemId` is the host's schedule, `scheduledAt` the
+	// slot; held on the host's hidden Consultations engagement by `finance.place_wallet_order`.
+	"discovery_call",
 ]);
 export type PurchasableItemKind = z.infer<typeof PurchasableItemKind>;
 
@@ -206,6 +209,14 @@ const ITEM_KIND_META: Record<PurchasableItemKind, ItemKindMeta> = {
 		group: "project",
 		needsEmail: false,
 		needsSchedule: false,
+		needsStage: false,
+	},
+	// A paid consultation (Decision #343, ruling C1): a booked slot, held like a 1-1 session.
+	discovery_call: {
+		label: "Paid consultation",
+		group: "session",
+		needsEmail: false,
+		needsSchedule: true,
 		needsStage: false,
 	},
 };

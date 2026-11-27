@@ -132,7 +132,12 @@ CREATE TYPE finance.purchasable_item_kind AS ENUM (
     'course_group_session',
     -- An extra revision round bought after a stage's free rounds are used (Decision #167). Its
     -- `basket_items.revision_id` names the `projects.stage_revision_requests` row it pays for.
-    'paid_revision'
+    'paid_revision',
+    -- A paid discovery call (Decision #343, ruling C1, Option C): `item_id` is the host's schedule,
+    -- `scheduled_at` the slot. finance.place_wallet_order prices it at the rule the call starts in
+    -- (scheduling.fn_resolved_slot_fee) and projects.fn_book_consultation holds it on the host's hidden
+    -- Consultations engagement, settling exactly as a 1-1 sitting does.
+    'discovery_call'
 );
 
 -- `card_brand` — the safe DISPLAY fragment Stripe returns for a saved instrument. It is a display

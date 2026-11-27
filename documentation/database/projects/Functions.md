@@ -2692,7 +2692,7 @@ decides every money-bearing vote at least `session_cancel_notice_hours` before b
 held its first sitting, a seat-holder who did not back a carried host-proposed move takes the dissent
 exit (`fn_cancel_terms` `dissent_exit`, Decision #344 (f), Option A). A 1-1 sitting is agreed 1-on-1
 (`counterparty`), since its one client is the only person a move affects: `trg_sitting_round_guard`
-refuses a vote on one, for the service role too.
+refuses a vote on one, for the service role too. A paid consultation's sitting is a 1-1 the same way.
 
 | Function | Door | What it does |
 | :-- | :-- | :-- |
@@ -2708,6 +2708,21 @@ and 24-hour limits to the SQL. `SessionBackendService.scheduleSitting` / `retitl
 behind `POST /api/sessions/cohorts/[cohortId]/sittings` and `POST /api/sessions/sittings/[eventId]/title`;
 the provider's session sidebar lists their sittings with Rename and, on a group session, Add a session
 (`SessionSittings`).
+
+## Sessions — paid consultations (`00001155` §4e; SCH-WP6, Decision #343, ruling C1, Option C)
+
+A paid discovery call is paid at request and held on the host's ONE hidden **Consultations**
+engagement (`session_kind = 'consultation'`), a 1-1 rail, so once agreed it settles exactly as a 1-1
+sitting does: the payout sweep, the money windows, the evidence rules and the no-show claim, unchanged.
+Probes: `supabase/probes/paid_consultation.sql` (rolled back) and `paid_consultation_race.sql`
+(commits; `--disposable`).
+
+| Function | Door | What it does |
+| :-- | :-- | :-- |
+| `projects.fn_consultation_engagement_for(schedule uuid, currency text) → (o_project_id, o_stage_id)` | Internal (`fn_book_consultation`) | Finds or makes the host's ONE Consultations engagement and its stage, under an advisory lock per schedule, as `fn_session_engagement_for` is per listing: a person's schedule (`user`, `freelancer`) makes it the person's, a team's the team's (its payout goes to the team). A business or enterprise calendar is refused `paid_not_offered`; a schedule with no host `calls_not_offered`. |
+| `projects.fn_book_consultation(schedule, requester, payer_type, payer_id, amount, currency, starts_at, ends_at, order_line_id, agenda?, timezone?, provider_slug?, blueprint?) → jsonb` | Internal (`finance.place_wallet_order`'s `discovery_call` line) | Checks the payer (`PU422`), the price (`PF402`), the requester's age and the host's payout readiness (`finance.fn_assert_seller_payout_ready`, `PK403`); under the schedule's lock runs the request gate (`scheduling.fn_call_request_refusal`); seats the requester on a one-seat cohort with ONE sitting and ONE escrow debited from the paying wallet; only then writes the call (`scheduling.fn_insert_call_request`) naming the sitting and the escrow (`ck_call_paid_has_sitting`: a CHECK cannot be deferred); and mirrors the sitting onto the host's calendar, which the call names (`event_id`), so the calendar draws it once, as the call. `auto_confirm` still applies: born `confirmed` with the money held, or `proposed` waiting for the host. Returns the call, project, stage, cohort, membership, sitting, mirror and escrow ids. |
+| `projects.fn_unwind_consultation(call uuid) → bigint` | Internal (`scheduling.trg_paid_call_settles`) | A paid call declined, expired or withdrawn before it was agreed: refunds its held escrow in full (`finance.fn_refund_seat_escrow`, which records the refund on the order line, FBP DB19) and ends its sitting, mirror, open rounds, seat and cohort; records `refund_amount_minor` on the call. Idempotent. |
+| `projects.trg_call_follows_sitting()` | AFTER UPDATE OF `status`, `start_time`, `end_time` on `projects.session_events` (`00001820`) | A paid call follows its sitting: when the sweep ends it, `no_show` naming the absent side where the room's record says so (`fn_session_presence`: a provider no-show on a tracked room, an attendee no-show) or a no-show claim on it was decided for the attendee (`resolved_refund`), else `completed`; cancelled by either party → `cancelled`; moved (a round carried) → the agreed call moves with it. Every write is guarded on the call's own state. |
 
 ## Sessions — seat links (`00001155` §16, Decision #522)
 

@@ -60,6 +60,8 @@ export interface SettingsReadInput {
 	deliveryOverride?: ChannelLivenessOverride | null;
 	/** The Dev Context Switcher's email-deliverability override ({@link deliverabilityOverrideOf}). */
 	deliverabilityOverride?: EmailDeliverabilityOverride | null;
+	/** The Dev Context Switcher's `payoutReadiness: not_ready` (`isPayoutNotReadyRequest`). */
+	payoutNotReady?: boolean;
 }
 
 /**
@@ -208,13 +210,17 @@ async function readSection(
 		}
 		case "scheduling": {
 			const handle = await personHandle(actor);
-			const [res, calendar] = await Promise.all([
+			const [res, calendar, verification] = await Promise.all([
 				handle ? ProfileBackendService.availability(handle, actor) : null,
 				SettingsBackendService.calendarPrefs(actor),
+				PaymentBackendService.verificationStatus(actor).catch(() => null),
 			]);
 			const availability = res?.ok && res.data ? res.data.availability : null;
+			const v = verification?.ok && verification.data ? verification.data : null;
+			const payoutReady = !input.payoutNotReady && !!v && v.kycStatus === "verified" &&
+				v.payoutReady;
 			return {
-				data: { section: "scheduling", handle, availability, calendar },
+				data: { section: "scheduling", handle, availability, calendar, payoutReady },
 				error: availability ? null : res?.message ?? "Your schedule couldn't be loaded just now.",
 			};
 		}
@@ -275,7 +281,13 @@ function emptySection(key: SettingsSectionKey, input: SettingsReadInput): Settin
 		case "messaging":
 			return { section: "messaging", settings: DEFAULT_MESSAGING_SETTINGS };
 		case "scheduling":
-			return { section: "scheduling", handle: null, availability: null, calendar: null };
+			return {
+				section: "scheduling",
+				handle: null,
+				availability: null,
+				calendar: null,
+				payoutReady: false,
+			};
 		case "billing":
 			return { section: "billing", plan: null };
 		case "verification":

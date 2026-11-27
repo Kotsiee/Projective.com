@@ -6,8 +6,8 @@
 > rulings D0–D9 in §12, formerly SDG, so SDG §n.m is audit §12.n.m) under the owner's rulings C1–C7
 > on **Decision #343**.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 1 partly done, 12 done (§0 ledger).
-> Runnable now: SCH-WP6, never beside FINANCE DB13b or DB19 (`finance.place_wallet_order`, `00001210`); DB13 landed (#578).
+> **Verified against code 2026-11-23 at `f2e25929`.** 0 open, 1 partly done, 13 done (§0 ledger).
+> Runnable now: SCH-Z1 (the docs sweep), last of this track; SCH-WP6 landed (#581).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -43,6 +43,7 @@ edits, never a new "fix" file.
 | SCH-WP5  | `scheduling.presence_events`, `fn_room_presence` and one `scheduling.record_presence` door                           | `ac19de8f`, `4c15a1b4` (#392)                 | `f2e25929` |
 | SCH-WP8  | A sitting with no presence evidence is held for review; the attendance audit's thresholds (#383 R6)                  | `ac19de8f`, `4c15a1b4` (#392)                 | `f2e25929` |
 | SCH-WP7  | The money window, the 60-minute grace and the provider-move backstop (`fn_cancel_terms`, #575); the group vote and the dissent exit (#344 (f), Option A; #576); the sitting routes, the seat's Cancel | `267b449e`, `31836cf8` | `60deef50` |
+| SCH-WP6  | Paid consultations paid at request and held on the host's hidden Consultations engagement: a `discovery_call` checkout line, `fn_book_consultation`, refunds on decline, expiry and withdrawal, the call following its sitting, the no-show as the sitting's claim, `get_paid_call_quote` (#581) | this change | — |
 | SCH-WP9  | One majority denominator, a bounded ballot, courtesy no-shows in Standing (#419)                                     | `44382c08`                                    | `f2e25929` |
 | SCH-WP10 | Authoring hidden, `?view=&date=&zoom=&kind=`, windowed reads, Add to a calendar, Month (#413); step 6 by #411        | `44382c08` (built as the unmerged `8851d4dc`) | `f2e25929` |
 | SCH-WP11 | S-16's `call_settings` column grant and S-32's `restrictBooking`; the signed-in half in SCH-WP3                      | `942c8dde`, `ac19de8f`                        | — (Wave 0) |
@@ -55,41 +56,21 @@ packages with no prompt text in this file.
 
 | Phase               | Prompts           | Why this order                                                                                                                                                                                                                 |
 | :------------------ | :---------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **4 — Money rules** | SCH-WP6           | C1's paid consultations, which inherit SCH-WP7's windows (done, #575) through the session rail (audit §12.4 step 5).                                                                                                           |
 | **Last**            | SCH-Z1            | The docs sweep and the audit's status column.                                                                                                                                                                                  |
 
-**SCH-WP6 runs alone** on `00001155` (sessions, a §B.0 hot file), `00001510` (scheduling) and the one
-local database. SCH-WP7 ran before it, and its group-only step 6 landed with it (#576).
+Every SQL prompt of this track has landed: SCH-WP6, the last, on 2026-11-27 (#581).
 
 ### 0.1 Cross-track conflicts
 
-The §B.0 hot files have one writer at a time:
-
-| Hot file                                                                                              | This track writes it in                            | Other writers: never at the same time                                                      |
-| :---------------------------------------------------------------------------------------------------- | :------------------------------------------------- | :----------------------------------------------------------------------------------------- |
-| `00001155` (sessions)                                                                                 | SCH-WP6                                            | none planned; MARKETPLACE SC3 wrote `open_cohort` here (Decision #498), so check `git log` |
-| `00002510` (grants)                                                                                   | SCH-WP6                                            | many: edit it last in your session, after re-reading it                                    |
-| `stripe-webhook.ts` + `00001230`                                                                      | none: SCH-WP6 rides the existing card → order path | S·S4.       If SCH-WP6 finds `00001230` enumerating line kinds, that edit waits for them  |
-| `features/devtools` + `dev-seam.ts`                                                                   | SCH-WP6                                            | F·UI3, S·S4, S·S6, I·F6                                                                    |
-| `00005060` · `00001300` · `00001020` · `00001060` · `00001240` · `live-wallet.ts` / `wallet-scope.ts` | none                                               | —                                                                                          |
-
-Shared files that are not on the §B.0 list:
-
-- `00000004` enums: SCH-WP6 (`purchasable_item_kind`). Every track edits this file, so rebase before
-  you start.
-- `00000015` projects tables: SCH-WP6. Also the P track (WP4, WP5).
-- `00001210` (`place_wallet_order`): SCH-WP6. Also F·DB3 and F's M8 prompt (the refunded and
-  cancelled order writers).
-- `CheckoutBackendService.ts` / `live-basket.ts`: SCH-WP6. Also F·SV5.
-- Docs: the `SYSTEM_ARCHITECTURE.md` env contract (every track); `ROUTING.md` (SCH-WP6's checkout
-  route if any; P·WP8 also edits URL rules); `DESIGN_SYSTEM.md` (pull before every edit).
+None left: SCH-WP6 was the last prompt here to write a migration, a §B.0 hot file or
+`live-basket.ts` / `CheckoutBackendService.ts`, and it has landed (#581). SCH-Z1 writes docs only;
+pull `DESIGN_SYSTEM.md` and `ROUTING.md` before it edits them.
 
 ### 0.2 Cross-track waits
 
 | Step                     | Waits on                                                                                                                                                       | Why                                                                                   |
 | :----------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
-| SCH-WP6                  | SCH-WP7 (met: #575, #576). Better after F's M8 prompt (refunded order lines) and F's payout gate (M4). F·DB7 and F·SV4 are done. | A paid call is a checkout line, and a declined call's refund is an order-line refund. |
-| Other tracks on this one | I·IW-M13 waits on every SCH SQL step (SCH-WP6 is the last; SCH-WP7 is done). P·WP8 builds on the calendar URL rules SCH-WP10 wrote into `ROUTING.md` (Decision #413), not its own. | Part B §B.3                                                                           |
+| Other tracks on this one | I·IW-M13's wait on every SCH SQL step is met (SCH-WP6, the last, landed: #581). FINANCE E3's wait on SCH-WP6 is met. P·WP8 builds on the calendar URL rules SCH-WP10 wrote into `ROUTING.md` (Decision #413), not its own. | Part B §B.3 |
 
 ### 0.3 Open decisions (🧑)
 
@@ -216,135 +197,6 @@ commit as the work:
     PRODUCTION_READINESS / USER_FLOWS Track cells, the audit's Status column, other prompts' waits,
     and this file's row in documentation/reference/build-prompts.md §3.
   - If the file has no prompts left, delete it, log it in build-prompts.md §4 and repoint its links.
-```
-
----
-
-## 5. Phase 4 — Money rules
-
-### SCH-WP6 — Paid consultations on the host's hidden Consultations engagement
-
-> **Status 2026-11-27:** Open; its wait on SCH-WP7 is met (the money windows, the grace and the
-> backstop landed; WP7 step 6 is group-only). `place_wallet_order` takes `p_expected_minor`.
-> Unverified: whether `place_wallet_order` (not only `fn_book_session_slot`, `00001155`) now carries
-> #411's `p_later_starts`.
-
-```text
-PROMPT SCH-WP6: A paid consultation is paid at request and held on the host's hidden Consultations
-engagement
-
-ROLE: Payments + Postgres engineer. Audit S-02; audit §12.1.3-§12.1.4 (Option C and its exact
-shapes); Decision #211. Better after F's M8 prompt (refunded order lines) and F's payout gate (M4).
-Depends on SCH-WP7.
-
-CONTEXT:
-  - Ruling (Decision #343, ruling C1 = #337 D-2, X2): Option C. Each host has one hidden
-    "Consultations" engagement on #211's session rail. The money is held at request and refunded on
-    decline or expiry; otherwise the call settles exactly as a 1-1 sitting does (release, cancel
-    windows, presence, disputes). paid_enabled requires a payout-ready host (#337, ruling M4, which
-    also requires it at booking). PRODUCT_SPEC §Discovery & Courtesy Calls already carries the
-    ratified wording.
-  - SCH-WP2 turned paid calls off (PAID_CALLS_LIVE = false; request_discovery_call refuses
-    paid_unavailable). That door keeps refusing 'paid': from now on a paid call arrives only through
-    checkout.
-  - The seed (08_scheduling.sql) holds a confirmed paid call with no sitting, which the new CHECK
-    refuses.
-  - The fee is the session rail's (fn_escrow_fee_bp, 00001155). Whether an Agency's contract rate
-    applies to it is the open #252 question: do not decide it. A paid call is priced in the host's
-    fee currency, and this prompt adds no conversion (the FX margin is still open, #337 M5).
-  - Postgres cannot defer a CHECK. Under ck_call_paid_has_sitting, create the sitting first and then
-    insert the call with its session_event_id; adjust audit §12.1.4's fn_book_consultation shape to
-    that.
-  - A call's price is per availability rule now (Decision #408): scheduling.fn_resolved_slot_fee
-    (schedule, starts_at) answers it, and nothing calls it yet (#408 (c)).
-  - A paid consultation's room is guarded under Decision #392 (a paid room never admits an attendee
-    without the host).
-
-FILES:
-  - supabase/migrations/00000015_tables_projects.sql (the session_kind CHECK gains 'consultation')
-  - supabase/migrations/00000022_tables_scheduling.sql (discovery_calls.session_event_id and
-    ck_call_paid_has_sitting, audit §12.1.4)
-  - supabase/migrations/00000004_enums_domains.sql (purchasable_item_kind gains 'discovery_call', in
-    place, at the same position as the Zod enum)
-  - supabase/migrations/00001155_functions_projects_sessions.sql (§4c:
-    fn_consultation_engagement_for and fn_book_consultation; the call follows its sitting to
-    completed, no_show or cancelled)
-  - supabase/migrations/00001210_functions_finance_kyc_wallet.sql (place_wallet_order: the
-    discovery_call line, priced NOW through scheduling.fn_resolved_slot_fee, against
-    p_expected_minor, with the payout-ready check)
-  - supabase/migrations/00001510_functions_scheduling.sql (SCH-WP3's decline and SCH-WP2's expiry
-    refund a paid call's hold through finance.fn_refund_seat_escrow; save_owner_availability refuses
-    paid_enabled for a host who is not payout-ready)
-  - supabase/migrations/00002510_permissions_function_grants.sql
-  - supabase/seeds/gen/schedules.ts, then `deno task db:seed:generate`: the seeded paid call books
-    through the engagement, or becomes a courtesy call
-  - packages/types/scheduling/calls.ts (sessionEventId; delete PAID_CALLS_LIVE);
-    packages/types/finance/* (the item kind, member for member)
-  - packages/backend/services/booking/BookingBackendService.ts (the paid path stages a basket line,
-    as /api/services/book-session does); packages/backend/services/finance/{CheckoutBackendService,
-    live-basket}.ts (the line kind); every project-list reader (grep session_kind and the projects
-    list services) excludes 'consultation'
-  - apps/web/features/profile/components/hire/ConsultationModal.tsx and
-    apps/web/features/view/islands/SessionBookingModal.island.tsx (the paid path goes to checkout);
-    AvailabilityEditor.island.tsx (the paid switch's lock becomes the payout-ready lock)
-  - supabase/probes/paid_consultation.sql (new)
-  - documentation/database/{projects,scheduling,finance}/*; business/PRODUCT_SPEC.md (:1962-1970);
-    business/finance-model.md §4 (:193-197); PRODUCT_MANAGEMENT.md §3.5 (the Discovery call row's
-    paid states); database/scheduling/Tables.md §3 (:300-307)
-
-STEPS:
-  1. Reproduce on the seed: the paid call is confirmed with no money behind it.
-  2. The schema per audit §12.1.4, edited in place. fn_consultation_engagement_for(p_schedule) finds or
-     makes the host's ONE unlisted session engagement (session_kind 'consultation'), serialised on
-     an advisory lock per schedule, exactly as fn_session_engagement_for is per listing.
-  3. place_wallet_order's discovery_call line re-prices through scheduling.fn_resolved_slot_fee
-     (the rule the call starts in) and refuses a host who is
-     not payout-ready (F's M4 door if it has landed, else finance.fn_assert_payout_ready). It runs
-     the request gate (fn_call_request_refusal under the schedule lock). Then fn_book_consultation
-     seats the payer on a one-seat cohort with one sitting and ONE escrow, and the call row is
-     written pointing at it. auto_confirm still applies: the call is born confirmed with the money
-     held, or waits for the host as proposed with the money held. discovery_calls.escrow_id is set
-     from the sitting's escrow; nothing is dropped.
-  4. Decline (SCH-WP3) and expiry (SCH-WP2) refund the hold (fn_refund_seat_escrow) and cancel the
-     sitting. The order line becomes refunded through F's M8 writer if it exists; otherwise leave
-     the line and say so in your report.
-  5. From here a confirmed paid call is a 1-1 sitting: the sweep, SCH-WP7's windows, SCH-WP8's
-     evidence rules and the no-show claim apply unchanged, and the call row follows its sitting.
-  6. The engagement stays hidden: it is excluded from every project list, dashboard count, search
-     index and workload read; it takes no public-project slot; neither party ever sees it as a
-     project.
-  7. Delete PAID_CALLS_LIVE. The paid card shows again where paid_enabled is on and the host is
-     payout-ready, and so does #408's rule Call price field, which no browser has tested yet
-     (#408 (i)). The modals' paid path goes to checkout, and the booking surfaces keep gate 10 (on
-     an entity view, the purchase stays in the lane).
-
-SAME CHANGE:
-  - Migrations edited in place (root §1).
-  - Zod (calls.ts; the finance item kind) with documentation/database/*.
-  - Remove the markers at PRODUCT_SPEC :1962-1970, finance-model §4 :193-197 and Tables.md §3.
-  - PRODUCT_MANAGEMENT §3.5 (a lifecycle change): a paid call is held at request and refunded on
-    decline or expiry.
-  - ROUTING.md for any changed route; DESIGN_SYSTEM §C.1 if a ui component changes.
-  - Dev Context Switcher: the existing payoutReadiness axis covers the editor's lock; extend
-    SCH-WP3's discoveryCall axis with "paid · held" and "paid · refunded".
-
-VERIFY (SQL):
-  - Run `deno task db:seed:generate` before your first reset.
-  - Run `deno task test:probes` while iterating (add a probe's name to run just that one).
-  - One local database: at most 2 SQL sessions at once, on disjoint migration files. Announce every
-    `deno task db:reset` to the other sessions before you run it.
-  - Finish with your own clean `deno task test:probes:fresh`, with no other reset during it.
-
-ACCEPTANCE:
-  - paid_consultation.sql (ROLLBACK): a paid request through place_wallet_order holds exactly one
-    escrow on the host's consultations engagement; two concurrent first requests mint one
-    engagement; decline and expiry refund in full and cancel the sitting; a confirmed call releases
-    through the sweep 24 h after its tracked sitting; a host who is not payout-ready cannot enable
-    paid calls; the engagement appears in neither party's project list (read as each, under RLS); a
-    direct request_discovery_call('paid') is still refused.
-  - finance_invariants.sql and session_settlement.sql pass.
-  - By hand: a seeded client books a paid consultation from a profile and pays from the wallet, the
-    host confirms, and the call appears on both calendars. Screenshots at 1440 and 390.
 ```
 
 ---

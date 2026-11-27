@@ -86,6 +86,25 @@ CREATE FUNCTION pg_temp.call(
     ) RETURNING id;
 $$;
 
+-- A paid call has a sitting behind it (ck_call_paid_has_sitting, SCH-WP6): a one-seat sitting on the
+-- host's Consultations engagement (projects.fn_consultation_engagement_for). No money is held on it:
+-- this probe does not exercise the money.
+CREATE FUNCTION pg_temp.paid_sitting(p_schedule uuid, p_requester uuid, p_start timestamptz, p_end timestamptz)
+RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE v_eng record; v_cohort uuid; v_sitting uuid;
+BEGIN
+    SELECT * INTO v_eng FROM projects.fn_consultation_engagement_for(p_schedule, 'GBP');
+    INSERT INTO projects.cohorts (project_id, project_stage_id, name, max_seats, status)
+    VALUES (v_eng.o_project_id, v_eng.o_stage_id, 'Probe consultation', 1, 'active')
+    RETURNING id INTO v_cohort;
+    INSERT INTO projects.cohort_memberships (cohort_id, user_id, seats, status)
+    VALUES (v_cohort, p_requester, 1, 'active');
+    INSERT INTO projects.session_events (cohort_id, title, start_time, end_time)
+    VALUES (v_cohort, 'Probe paid consultation', p_start, p_end)
+    RETURNING id INTO v_sitting;
+    RETURN v_sitting;
+END $$;
+
 CREATE FUNCTION pg_temp.notices(p_call uuid, p_type text, p_user uuid) RETURNS integer LANGUAGE sql AS $$
     SELECT count(*)::integer FROM comms.notifications n
      WHERE n.type = p_type AND n.entity_table = 'scheduling.discovery_calls'
@@ -380,7 +399,9 @@ BEGIN
     v_running := pg_temp.call('confirmed', now() - interval '10 minutes', now() + interval '20 minutes');
     v_paid := pg_temp.call('confirmed', now() - interval '3 hours', now() - interval '2 hours 30 minutes');
     UPDATE scheduling.discovery_calls
-       SET call_type = 'paid', fee_amount_minor = 5000, fee_currency = 'GBP' WHERE id = v_paid;
+       SET call_type = 'paid', fee_amount_minor = 5000, fee_currency = 'GBP',
+           session_event_id = pg_temp.paid_sitting(host_schedule_id, requester_user_id, confirmed_start, confirmed_end)
+     WHERE id = v_paid;
 
     PERFORM scheduling.fn_expire_discovery_calls();
     PERFORM pg_temp.check((SELECT status = 'completed' AND completed_at IS NOT NULL

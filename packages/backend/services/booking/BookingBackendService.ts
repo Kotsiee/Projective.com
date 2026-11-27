@@ -27,7 +27,6 @@ import {
 	type CallActionInput,
 	type ConferencingProvider,
 	dateInZone,
-	PAID_CALLS_LIVE,
 	type PublicCallOffer,
 	type SlotGrid,
 	type SlotQuery,
@@ -1110,6 +1109,8 @@ const CALL_MOVE_REFUSAL: Record<string, string> = {
 	inside_lockout: "That's too close to the call to move it, or the new time is too soon.",
 	too_early: "A no-show can be reported shortly after the start, not before.",
 	attendance_contradicts: "The room shows they joined, so this can't be reported as a no-show.",
+	paid_no_show_is_a_claim:
+		"A paid consultation pays out after the call unless your client reports you missing, and the room's record decides that.",
 };
 
 /** The door one move goes through, under the caller's own token. */
@@ -1152,7 +1153,7 @@ const CALL_REFUSAL: Record<string, { field: string; message: string }> = {
 	calls_not_offered: { field: "kind", message: "This provider is not taking calls." },
 	courtesy_not_offered: { field: "callType", message: "This provider does not offer free calls." },
 	paid_not_offered: { field: "callType", message: "This provider does not offer paid consultations." },
-	paid_unavailable: { field: "callType", message: "Paid consultations are not available yet." },
+	paid_unavailable: { field: "callType", message: "A paid consultation is booked and paid for at checkout." },
 	duration_mismatch: { field: "startsAt", message: "That call length does not match the provider's." },
 	duration_exceeds_platform_max: { field: "startsAt", message: "That call is longer than calls may run." },
 	inside_minimum_notice: { field: "startsAt", message: "That is too soon — this provider needs more notice." },
@@ -1190,8 +1191,12 @@ function refusalCode(message: string): string | null {
  * The slot is re-resolved through the reader that drew the grid (so the refusal names the control
  * the buyer used), then requested through `scheduling.request_discovery_call`, which derives the host
  * and the status from the schedule — and whose BEFORE INSERT gate re-judges the slot with the same
- * rules. The caller never writes the row directly: there is no client INSERT policy. A paid call is
- * refused `paid_unavailable`: here while {@link PAID_CALLS_LIVE} is false, and always by that door.
+ * rules. The caller never writes the row directly: there is no client INSERT policy.
+ *
+ * A paid call is paid for before it is requested (Decision #343, ruling C1): the resolved slot rides a
+ * `discovery_call` basket line to `/checkout`, where `finance.place_wallet_order` prices it at the
+ * rule it starts in, holds the fee on the host's Consultations engagement and only then writes the
+ * request, through the same gate. `request_discovery_call` itself still refuses a paid call.
  */
 async function bookDiscoveryCall(
 	input: DiscoveryCallRequest,
@@ -1199,10 +1204,6 @@ async function bookDiscoveryCall(
 ): Promise<ServiceResult<{ result: ContactActionResult }>> {
 	const handle = input.handle.replace(/^@+/, "");
 	if (!handle) return fail(422, { message: "That provider could not be resolved." });
-	// Paid calls are off until their money path exists (Decision #343, ruling C1). Refused before any
-	// read, as request_discovery_call refuses it before its lock.
-	if (input.callType === "paid" && !PAID_CALLS_LIVE) return refused("paid_unavailable");
-
 	// The owner: the listing's when the call was booked from one, else the profile's.
 	let owner: ScheduleOwner;
 	let hostName = "The provider";
@@ -1274,6 +1275,20 @@ async function bookDiscoveryCall(
 	if (scheduleId === undefined) return unavailable();
 	if (!scheduleId) return refused("calls_not_offered");
 
+	if (input.callType === "paid") {
+		return await stagePaidCall(actor, {
+			scheduleId,
+			handle,
+			hostName,
+			startsAt,
+			endsAt,
+			timezone: input.timezone ?? null,
+			agenda: input.agenda?.trim() || null,
+			platform,
+			blueprintId,
+		});
+	}
+
 	const { data, error } = await getUserClient(actor.accessToken!).schema("scheduling")
 		.rpc("request_discovery_call", {
 			p_schedule: scheduleId,
@@ -1303,6 +1318,70 @@ async function bookDiscoveryCall(
 				? "Your call is booked."
 				: `Requested. ${hostName} has been told and will confirm the time.`,
 			navigateTo: null,
+		},
+	}, { status: 201 });
+}
+
+/** A paid call's resolved slot, as its basket line carries it to checkout. */
+interface PaidCallLine {
+	scheduleId: string;
+	handle: string;
+	hostName: string;
+	startsAt: number;
+	endsAt: number;
+	timezone: string | null;
+	agenda: string | null;
+	platform: ConferencingProvider | null;
+	blueprintId: string | null;
+}
+
+/**
+ * Stage a paid call for checkout: ONE `discovery_call` line naming the host's schedule and the slot.
+ * The basket prices it through `scheduling.get_paid_call_quote` and refuses a call the host cannot
+ * take now; the request itself is written only once it is paid for (`finance.place_wallet_order`).
+ * The agenda, platform and listing ride the line, so the request checkout writes is the one asked for.
+ */
+async function stagePaidCall(
+	actor: BookingActor,
+	call: PaidCallLine,
+): Promise<ServiceResult<{ result: ContactActionResult }>> {
+	const scheduledAt = new Date(call.startsAt).toISOString();
+	const host = call.hostName === "The provider" ? `@${call.handle}` : call.hostName;
+	const write = await BasketBackendService.addItem(
+		{
+			basketId: null,
+			itemType: "discovery_call",
+			itemId: call.scheduleId,
+			quantity: 1,
+			scheduledAt,
+			timezone: call.timezone,
+			metadata: {
+				title: `Paid consultation with ${host}`,
+				hostName: host,
+				hostHandle: call.handle,
+				durationMinutes: Math.round((call.endsAt - call.startsAt) / 60_000),
+				agenda: call.agenda,
+				providerSlug: call.platform,
+				serviceBlueprintId: call.blueprintId,
+			},
+		},
+		{ basketId: null, owner: actor.owner ?? null, display: actor.display ?? null },
+		readerOf(actor),
+	);
+	if (!write.ok || !write.data) {
+		return fail(write.status, { message: write.message, errors: write.errors });
+	}
+	const line =
+		write.data.basket.items.find((l) =>
+			l.itemType === "discovery_call" && l.scheduledAt === scheduledAt
+		) ?? null;
+	return ok({
+		result: {
+			kind: "discovery_call",
+			referenceId: line?.id ?? null,
+			// Nothing is requested yet: the host hears of it once it is paid for.
+			confirmation: `Added to your basket. Pay at checkout to send ${host} the request.`,
+			navigateTo: "/checkout",
 		},
 	}, { status: 201 });
 }

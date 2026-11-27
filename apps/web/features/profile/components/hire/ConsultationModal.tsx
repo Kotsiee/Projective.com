@@ -321,8 +321,14 @@ export default function ConsultationModal(
 			if (res.errors?.slotId || res.errors?.startsAt) void loadGrid(windowFrom.value);
 			return;
 		}
-		done.value = res.data.result.confirmation;
 		onNotice(res.data.result.confirmation);
+		// A paid consultation is paid for before it is requested: the line waits at checkout.
+		const next = res.data.result.navigateTo;
+		if (next) {
+			globalThis.location.href = next;
+			return;
+		}
+		done.value = res.data.result.confirmation;
 	}
 
 	// ---- Presentation ----
@@ -367,7 +373,9 @@ export default function ConsultationModal(
 							<Button
 								variant="filled"
 								severity="primary"
-								label={sending.value ? "Requesting…" : "Confirm booking"}
+								label={paid
+									? (sending.value ? "Adding…" : "Continue to checkout")
+									: (sending.value ? "Requesting…" : "Confirm booking")}
 								loading={sending.value}
 								disabled={!canConfirm}
 								onClick={() => void submit()}

@@ -65,8 +65,11 @@ slug text NOT NULL,
   -- enum members, because everything else about a session -- its stages, its pricing, its channels --
   -- is identical either way, and folding the two into `project_format` would make every exhaustive
   -- map over that enum grow a case that changes nothing. `none` on any non-session format.
+  -- `consultation` is a host's ONE hidden engagement for paid discovery calls (Decision #343, ruling
+  -- C1; projects.fn_consultation_engagement_for): a 1-1 rail nobody sees as a project — the row
+  -- policies leave it out of every list (00002011) — so a paid call settles as a 1-1 sitting does.
   session_kind text NOT NULL DEFAULT 'none'
-    CHECK (session_kind IN ('none', 'normal', 'group')),
+    CHECK (session_kind IN ('none', 'normal', 'group', 'consultation')),
   status project_status NOT NULL DEFAULT 'draft'::project_status,
   industry_category_id uuid,
   -- Where the row sits RIGHT NOW. Server-derived from `status` and `publish_visibility` below; never

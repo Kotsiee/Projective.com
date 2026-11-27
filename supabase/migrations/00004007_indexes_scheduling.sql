@@ -47,6 +47,10 @@ CREATE INDEX IF NOT EXISTS idx_discovery_calls_schedule_window ON scheduling.dis
     confirmed_start,
     confirmed_end
 );
+-- A paid call's sitting (SCH-WP6): the call follows its sitting (projects.trg_call_follows_sitting),
+-- which finds the call by it, and one sitting settles at most one call.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_discovery_calls_session_event ON scheduling.discovery_calls (session_event_id)
+WHERE session_event_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_discovery_calls_blueprint ON scheduling.discovery_calls (service_blueprint_id)
     WHERE service_blueprint_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_call_attendance_call ON scheduling.call_attendance (call_id, joined_at);

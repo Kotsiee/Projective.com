@@ -205,10 +205,11 @@ export function callLedger(
 		{ key: "when", label: "Time", text: picked ?? "No time picked yet" },
 	];
 	if (kind === "courtesy") return { lines, total: null, note: "An intro call is free." };
-	if (!fee) {
-		return { lines, total: null, note: "The consult fee is confirmed when the provider accepts." };
-	}
-	return { lines, total: { label: "Due on acceptance", amount: fee, isFloor: false }, note: null };
+	// Paid at checkout and held until after the call; a decline or no answer refunds it in full
+	// (Decision #343, ruling C1). Checkout prices it at the time picked (Decision #408).
+	const held = "Held until after the call, and refunded in full if it isn't accepted.";
+	if (!fee) return { lines, total: null, note: `The fee is set at checkout. ${held}` };
+	return { lines, total: { label: "Paid at checkout", amount: fee, isFloor: false }, note: held };
 }
 
 /**

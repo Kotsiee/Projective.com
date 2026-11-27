@@ -1810,6 +1810,7 @@ function callEvent(
 			// A paid call locks at the money window, a courtesy call at 12 hours (`lockoutHoursFor`).
 			lockoutMs: lockoutHoursFor({ callType: call.call_type }, params.noticeHours) * HOUR_MS,
 			presenceMs: params.presenceMs,
+			callType: call.call_type,
 		}),
 		callType: call.call_type,
 		rescheduleWindows: windowsFor({ callType: call.call_type }, params.noticeHours),

@@ -2007,6 +2007,9 @@ DECLARE
     v_seat_unit bigint;
     v_order_line uuid;
     v_sess record;
+    v_call_cs record;
+    v_call_fee record;
+    v_call_host uuid;
     v_sess_count integer;
     v_sess_unit bigint;
     v_booking jsonb;
@@ -2435,6 +2438,65 @@ BEGIN
             );
             CONTINUE;
         END IF;
+        -- A paid discovery call (Decision #343, ruling C1; SCH-WP6): `item_id` is the host's schedule and
+        -- `scheduled_at` the slot. Priced NOW at the rule the call starts in
+        -- (scheduling.fn_resolved_slot_fee, Decision #408), in that rule's currency, for the host's paid
+        -- length; the host must still offer paid calls and the slot must lie ahead. Its share leaves the
+        -- wallet as ONE escrow hold on the host's Consultations engagement (projects.fn_book_consultation
+        -- below, which also runs the request gate and the host's payout-ready check), never as a seller
+        -- credit. It converts nothing of its own: the order is in the call's currency, and a buyer paying
+        -- from another currency converts at the order (p_fx_quote_id), as for every line.
+        IF v_line.item_type = 'discovery_call' THEN
+            SELECT cs.paid_enabled, cs.paid_duration_minutes INTO v_call_cs
+              FROM scheduling.call_settings cs
+             WHERE cs.schedule_id = v_line.item_id;
+            IF NOT FOUND OR NOT v_call_cs.paid_enabled THEN
+                RAISE EXCEPTION '% is no longer offered', v_line.title USING ERRCODE = 'PC409';
+            END IF;
+            IF v_line.scheduled_at IS NULL OR v_line.scheduled_at <= pg_catalog.now() THEN
+                RAISE EXCEPTION 'Pick a new time for % — the one you chose has passed', v_line.title
+                    USING ERRCODE = 'PC409';
+            END IF;
+            v_call_host := scheduling.fn_schedule_host(v_line.item_id);
+            IF v_call_host = v_uid THEN
+                RAISE EXCEPTION 'You can''t book a call with yourself — remove % to pay for the rest', v_line.title
+                    USING ERRCODE = 'PU422';
+            END IF;
+            SELECT f.fee_amount_minor, f.fee_currency INTO v_call_fee
+              FROM scheduling.fn_resolved_slot_fee(v_line.item_id, v_line.scheduled_at) f;
+            IF v_call_fee.fee_amount_minor IS NULL OR v_call_fee.fee_amount_minor <= 0 THEN
+                RAISE EXCEPTION '% has no price to hold in escrow', v_line.title USING ERRCODE = 'PS501';
+            END IF;
+            IF pg_catalog.upper(v_call_fee.fee_currency) <> v_currency THEN
+                RAISE EXCEPTION 'This order is priced in %, not %', pg_catalog.upper(v_call_fee.fee_currency), v_currency
+                    USING ERRCODE = 'PC409';
+            END IF;
+            IF p_units IS NULL OR (p_units ->> v_line.id::text) IS NULL
+               OR (p_units ->> v_line.id::text)::bigint <> v_call_fee.fee_amount_minor THEN
+                RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
+                    USING ERRCODE = 'PC409';
+            END IF;
+            v_subtotal := v_subtotal + v_call_fee.fee_amount_minor;
+            v_escrow_total := v_escrow_total + v_call_fee.fee_amount_minor;
+            v_lines := v_lines || pg_catalog.jsonb_build_object(
+                'id', v_line.id,
+                'item_id', v_line.item_id,
+                'item_type', v_line.item_type,
+                'title', v_line.title,
+                'quantity', 1,
+                'gross', v_call_fee.fee_amount_minor,
+                'creator', 0,
+                'call_fee', v_call_fee.fee_amount_minor,
+                'scheduled_at', v_line.scheduled_at,
+                'ends_at', v_line.scheduled_at + pg_catalog.make_interval(mins => v_call_cs.paid_duration_minutes),
+                'timezone', v_line.timezone,
+                'duration_minutes', v_call_cs.paid_duration_minutes,
+                'agenda', v_line.metadata ->> 'agenda',
+                'provider_slug', v_line.metadata ->> 'providerSlug',
+                'service_blueprint_id', v_line.metadata ->> 'serviceBlueprintId'
+            );
+            CONTINUE;
+        END IF;
         -- A 1-1 session or a set-session block (Decision #211): priced from its listing NOW — the session
         -- price, times the listing's session_count for a block — for the time the buyer picked, which
         -- must still lie ahead. Its share leaves the wallet as one escrow hold PER SITTING
@@ -2841,6 +2903,32 @@ BEGIN
                     (v_bought ->> 'project_id')::uuid, (v_bought ->> 'escrow_id')::uuid
                 );
             END IF;
+            UPDATE finance.basket_items
+               SET purchased_at = pg_catalog.now(), updated_at = pg_catalog.now()
+             WHERE id = (v_line.l ->> 'id')::uuid;
+            CONTINUE;
+        END IF;
+        -- A paid discovery call: the order line is its receipt, written first so the seat can name it;
+        -- the consultation then names the stage the line fulfils, and the call row points at its sitting.
+        IF v_line.l ? 'call_fee' THEN
+            INSERT INTO finance.order_lines (
+                order_id, basket_item_id, item_type, item_id, title, subtitle, quantity, line_total_minor,
+                currency, fulfilment, scheduled_at, timezone, duration_minutes, seats, position
+            ) VALUES (
+                v_order_id, (v_line.l ->> 'id')::uuid, 'discovery_call', (v_line.l ->> 'item_id')::uuid,
+                v_line.l ->> 'title', 'Paid consultation · escrow held', 1, (v_line.l ->> 'gross')::bigint,
+                v_currency, 'session', (v_line.l ->> 'scheduled_at')::timestamptz, v_line.l ->> 'timezone',
+                (v_line.l ->> 'duration_minutes')::integer, 1, v_i - 1
+            )
+            RETURNING id INTO v_order_line;
+            v_booking := projects.fn_book_consultation(
+                (v_line.l ->> 'item_id')::uuid, v_uid, v_wallet.owner_type, v_wallet.owner_id,
+                (v_line.l ->> 'call_fee')::bigint, v_currency,
+                (v_line.l ->> 'scheduled_at')::timestamptz, (v_line.l ->> 'ends_at')::timestamptz, v_order_line,
+                v_line.l ->> 'agenda', v_line.l ->> 'timezone', v_line.l ->> 'provider_slug',
+                NULLIF(v_line.l ->> 'service_blueprint_id', '')::uuid
+            );
+            UPDATE finance.order_lines SET stage_id = (v_booking ->> 'stage_id')::uuid WHERE id = v_order_line;
             UPDATE finance.basket_items
                SET purchased_at = pg_catalog.now(), updated_at = pg_catalog.now()
              WHERE id = (v_line.l ->> 'id')::uuid;

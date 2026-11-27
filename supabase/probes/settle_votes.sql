@@ -513,8 +513,9 @@ END $$;
 -- #region 7. A money-bearing round settles at its 24-hour deadline (Decision #343, ruling C2 (b))
 -- A group sitting takes no round yet (#344 (f)) and a 1-1 is never a vote, so the money-bearing vote
 -- is a paid call's entry. The call row is written by the owner with nobody signed in, which the request
--- gate lets through (fn_enforce_call_request): the door refuses a paid call until its checkout lands
--- (SCH-WP2), and only the call's type matters here.
+-- gate lets through (fn_enforce_call_request): a paid call is born only through checkout (SCH-WP6), and
+-- only the call's type matters here. It names a one-seat sitting on the host's Consultations engagement,
+-- as checkout leaves it (ck_call_paid_has_sitting), with no money held: this section tests the vote.
 RESET "TimeZone";
 DO $$
 DECLARE
@@ -524,6 +525,9 @@ DECLARE
     v_round uuid;
     v_event uuid;
     v_deadline timestamptz;
+    v_eng record;
+    v_cohort uuid;
+    v_sitting uuid;
 BEGIN
     INSERT INTO pg_temp.probe_fixture (n, name, seats, expect)
     VALUES (90, 'money_bearing', 'host participant:A participant:A participant:-', 'resolved:A');
@@ -531,10 +535,20 @@ BEGIN
         pg_catalog.current_setting('probe.schedule')::uuid, v_people, v_start - interval '90 hours');
     SELECT event_id, round_id INTO v_event, v_round FROM pg_temp.probe_fixture WHERE n = 90;
 
+    SELECT * INTO v_eng
+      FROM projects.fn_consultation_engagement_for(pg_catalog.current_setting('probe.schedule')::uuid, 'USD');
+    INSERT INTO projects.cohorts (project_id, project_stage_id, name, max_seats, status)
+    VALUES (v_eng.o_project_id, v_eng.o_stage_id, 'Probe consultation', 1, 'active')
+    RETURNING id INTO v_cohort;
+    INSERT INTO projects.cohort_memberships (cohort_id, user_id, seats, status) VALUES (v_cohort, v_people[1], 1, 'active');
+    INSERT INTO projects.session_events (cohort_id, title, start_time, end_time)
+    VALUES (v_cohort, 'Probe paid consultation', v_start, v_start + interval '1 hour')
+    RETURNING id INTO v_sitting;
     INSERT INTO scheduling.discovery_calls (host_schedule_id, host_user_id, requester_user_id, call_type, status,
-                                            proposed_start, proposed_end, event_id, fee_amount_minor, fee_currency)
+                                            proposed_start, proposed_end, event_id, fee_amount_minor, fee_currency,
+                                            session_event_id)
     VALUES (pg_catalog.current_setting('probe.schedule')::uuid, v_host, v_people[1], 'paid', 'proposed',
-            v_start, v_start + interval '1 hour', v_event, 5000, 'USD');
+            v_start, v_start + interval '1 hour', v_event, 5000, 'USD', v_sitting);
     PERFORM pg_temp.check(scheduling.fn_event_is_money_bearing(v_event), 'a paid call''s entry is money-bearing');
 
     v_deadline := scheduling.fn_vote_deadline(v_round);

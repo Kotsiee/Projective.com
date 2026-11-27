@@ -79,16 +79,22 @@ otherwise discard the table.
 
 | Policy                                 | Command  | Rule                                                                       |
 | :------------------------------------- | :------- | :------------------------------------------------------------------------- |
-| _Users can view own projects_          | `SELECT` | `auth.uid() = owner_user_id`                                               |
-| _Reviewers can view their projects_    | `SELECT` | `projects.can_review_project(id)`                                          |
+| _Users can view own projects_          | `SELECT` | `auth.uid() = owner_user_id AND session_kind <> 'consultation'`            |
+| _Reviewers can view their projects_    | `SELECT` | `projects.can_review_project(id) AND session_kind <> 'consultation'`       |
 | _Public can view active published…_    | `SELECT` | `status = 'active' AND visibility = 'public'`                              |
-| _Participants can view their…_         | `SELECT` | `projects.has_project_access(id)`                                          |
+| _Participants can view their…_         | `SELECT` | `projects.has_project_access(id) AND session_kind <> 'consultation'`       |
 | _Users can create projects_            | `INSERT` | `auth.uid() = owner_user_id`                                               |
 | _Reviewers can update their projects_  | `UPDATE` | `USING` **and** `WITH CHECK` both `projects.can_edit_project_details(id)` — review authority, except on a seller-owned service, whose provider alone configures it and whose client only reads it (Decision #427) |
 | _Users can delete own projects_        | `DELETE` | `auth.uid() = owner_user_id`                                               |
 
 _Participants can view their projects_ and _Reviewers can view their projects_ are `TO
 authenticated`; the other five are `TO public`.
+
+A host's **Consultations** engagement (`session_kind = 'consultation'`, SCH-WP6) is no one's project:
+none of the three owner, reviewer or participant arms admits it, and it is never `public`, so it is in
+no list, count, search or detail read made as a person, its host's own included. The doors and reads
+its money uses are definers (`fn_book_consultation`, the payout sweep, the dispute flow), which this
+does not touch. Probe: `supabase/probes/paid_consultation.sql` §7.
 
 **Review authority configures the engagement (Decision #163).** The `UPDATE` policy (previously
 _Users can update own projects_, owner only) and the reviewer `SELECT` arm admit

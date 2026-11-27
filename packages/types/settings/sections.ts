@@ -197,6 +197,13 @@ export const SchedulingSectionSchema = z.object({
 	availability: OwnerAvailabilitySchema.nullable(),
 	/** How a calendar entry opens and the alerts every entry gets. `null` when they could not be read. */
 	calendar: CalendarPrefsSchema.nullable(),
+	/**
+	 * Whether the owner can be paid: identity verified and a payout account added
+	 * (`finance.fn_freelancer_payout_ready`). Paid consultations are switched on only then
+	 * (`scheduling.trg_call_settings_paid_gate`, Decision #337 ruling M4), and a buyer is offered one only
+	 * while it holds (`scheduling.get_paid_call_quote`). `false` when it could not be read.
+	 */
+	payoutReady: z.boolean(),
 });
 
 /**

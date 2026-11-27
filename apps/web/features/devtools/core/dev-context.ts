@@ -1255,6 +1255,8 @@ export const DEV_DISCOVERY_CALLS: ReadonlyArray<DevOption<DevDiscoveryCall>> = [
 	{ value: "confirmed", label: "Confirmed" },
 	{ value: "no_show_claimable", label: "No-show claimable" },
 	{ value: "expired", label: "Expired" },
+	{ value: "paid_held", label: "Paid · held" },
+	{ value: "paid_refunded", label: "Paid · refunded" },
 ];
 
 /** How a picked entry opens on `/calendar` (Decision #388). */

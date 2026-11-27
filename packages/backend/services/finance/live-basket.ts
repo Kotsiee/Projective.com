@@ -208,7 +208,7 @@ interface StageFact {
 // #endregion
 
 // #region Purchasables
-type Family = "product" | "service" | "project";
+type Family = "product" | "service" | "project" | "call";
 
 /** Which family of purchasable each kind buys. */
 const FAMILY: Record<PurchasableItemKind, Family> = {
@@ -223,6 +223,9 @@ const FAMILY: Record<PurchasableItemKind, Family> = {
 	set_session: "service",
 	course_group_session: "service",
 	paid_revision: "project",
+	// A paid consultation's line names the host's schedule, not a listing: it is priced and judged by
+	// `scheduling.get_paid_call_quote` ({@link readCallQuotes}), as `finance.place_wallet_order` charges it.
+	discovery_call: "call",
 };
 
 /**
@@ -815,6 +818,79 @@ interface LineFacts {
 	revision?: { price: Price | null } | null;
 	/** A quote offer line's price, the offer's own (Decision #458; CK7); `null` for any other line. */
 	offer?: { price: Price | null } | null;
+	/** A paid consultation's price at its slot and its length (SCH-WP6); `null` for any other line. */
+	call?: { price: Price | null; minutes: number | null } | null;
+}
+
+/** `scheduling.get_paid_call_quote` as a paid call's basket line reads it. */
+interface CallQuote {
+	offered: boolean;
+	payable: boolean;
+	fee_amount_minor: number | string | null;
+	fee_currency: string | null;
+	duration_minutes: number | null;
+}
+
+/**
+ * Each paid consultation line's quote at its own slot (`scheduling.get_paid_call_quote`): whether the
+ * host can take it now, its price there and its length — the figures `finance.place_wallet_order`
+ * checks the buyer's against. `null` for a schedule the caller may not read. One read per line: a
+ * basket holds a handful.
+ */
+async function readCallQuotes(
+	session: Session,
+	lines: readonly Pick<LineRow, "id" | "item_id" | "scheduled_at">[],
+): Promise<Map<string, CallQuote | null>> {
+	const quotes = new Map<string, CallQuote | null>();
+	await Promise.all(lines.map(async (line) => {
+		const { data, error } = await session.db.schema("scheduling").rpc("get_paid_call_quote", {
+			p_schedule: line.item_id,
+			p_starts_at: line.scheduled_at,
+		});
+		if (error) throw new Error(`scheduling.get_paid_call_quote failed: ${error.message}`);
+		quotes.set(line.id, (data as CallQuote | null) ?? null);
+	}));
+	return quotes;
+}
+
+/** Why a paid consultation cannot be bought now, or `null` while it can. */
+function callClosed(quote: CallQuote | null): string | null {
+	if (!quote || !quote.offered) return "This provider no longer offers paid consultations.";
+	if (!quote.payable) return "This provider can't take paid consultations right now.";
+	return null;
+}
+
+/** The price a quote names, or `null` when it names none. */
+function callPrice(quote: CallQuote | null): Price | null {
+	const minor = quote?.fee_amount_minor == null ? null : Number(quote.fee_amount_minor);
+	return minor !== null && minor > 0 && quote?.fee_currency
+		? { minor, currency: quote.fee_currency.toUpperCase() }
+		: null;
+}
+
+/**
+ * A paid consultation as a line shows it: no listing, so its face is the host's own, from what the
+ * booking service wrote on the line (`hostName`, `hostHandle`) — display only, never money.
+ */
+function callPurchasable(
+	line: Pick<LineRow, "item_id" | "title" | "metadata">,
+	closed: string | null,
+): Purchasable {
+	const meta = line.metadata ?? {};
+	const handle = typeof meta.hostHandle === "string" ? meta.hostHandle.replace(/^@+/, "") : null;
+	const name = typeof meta.hostName === "string" ? meta.hostName : handle ? `@${handle}` : null;
+	return {
+		family: "call",
+		uuid: line.item_id,
+		slug: line.item_id,
+		type: "services",
+		title: clip(line.title || "Paid consultation", 200),
+		thumbnail: null,
+		sellerHandle: handle ? clip(handle, 60) : null,
+		sellerName: name ? clip(name, 120) : null,
+		href: handle ? clip(`/@${encodeURIComponent(handle)}`, 200) : null,
+		closed,
+	};
 }
 
 /**
@@ -993,6 +1069,10 @@ async function resolveLines(session: Session, lines: readonly LineRow[]): Promis
 	);
 	const ticketById = new Map(tickets.map((t) => [t.id, t]));
 	const escrowsByTicket = await readTicketEscrows(session, tickets.map((t) => t.id));
+	const callQuotes = await readCallQuotes(
+		session,
+		lines.filter((line) => FAMILY[line.item_type] === "call"),
+	);
 	const offerById = await readQuoteOffers(
 		session,
 		lines.flatMap((line) => {
@@ -1034,7 +1114,10 @@ async function resolveLines(session: Session, lines: readonly LineRow[]): Promis
 	for (const line of lines) {
 		const family = FAMILY[line.item_type];
 		let purchasable: Purchasable | null = null;
-		if (family === "project") {
+		const callQuote = family === "call" ? callQuotes.get(line.id) ?? null : null;
+		if (family === "call") {
+			purchasable = callPurchasable(line, callClosed(callQuote));
+		} else if (family === "project") {
 			// A paid revision line names its round, not a project; the project is its stage's.
 			const project = projectById.get(
 				line.revision_id ? stageById.get(line.stage_id ?? "")?.projectId ?? "" : line.item_id,
@@ -1113,6 +1196,9 @@ async function resolveLines(session: Session, lines: readonly LineRow[]): Promis
 			ticket,
 			revision,
 			offer: offer ? { price: offer.price } : null,
+			call: family === "call"
+				? { price: callPrice(callQuote), minutes: callQuote?.duration_minutes ?? null }
+				: null,
 		});
 
 		if (purchasable && !parents.has(purchasable.slug)) {
@@ -1234,6 +1320,8 @@ function toItem(line: LineRow, facts: LineFacts, money: MoneyProjector): BasketI
 		? facts.ticket?.price ?? null
 		: facts.offer
 		? facts.offer.price
+		: facts.call
+		? facts.call.price
 		: p
 		? unitPriceOf(line.item_type, p, stage, line.seats, line.metadata)
 		: null;
@@ -1256,7 +1344,7 @@ function toItem(line: LineRow, facts: LineFacts, money: MoneyProjector): BasketI
 		: null;
 
 	const stageLabel = stage ? stageLabelOf(stage) : null;
-	const listingMinutes = p?.blueprint?.session_minutes ?? null;
+	const listingMinutes = facts.call?.minutes ?? p?.blueprint?.session_minutes ?? null;
 	// The first sitting's own length (SC10), which is what `scheduled_at` books.
 	const sessionMinutes = listingMinutes === null
 		? null
@@ -1580,14 +1668,15 @@ export const PROMO_NOT_APPLICABLE =
 
 /**
  * Whether a line is escrow rather than a sale: a board ticket (Decision #166), a paid revision round
- * (#167), a cohort seat (#171) or a 1-1 session or block (#211) — the four kinds
- * `finance.place_wallet_order` holds as escrow instead of crediting a seller.
+ * (#167), a cohort seat (#171), a 1-1 session or block (#211), a One-Off or Task (#457) or a paid
+ * consultation (SCH-WP6) — the kinds `finance.place_wallet_order` holds as escrow instead of crediting
+ * a seller.
  */
 function isEscrowLine(item: BasketItem): boolean {
 	return !!item.ticketId || item.itemType === "paid_revision" ||
 		item.itemType === "course_group_session" || item.itemType === "service_session" ||
 		item.itemType === "set_session" || item.itemType === "one_off_service" ||
-		item.itemType === "single_service_task";
+		item.itemType === "single_service_task" || item.itemType === "discovery_call";
 }
 
 /**
@@ -2048,6 +2137,8 @@ async function purchasableForAdd(
 	reference: string,
 ): Promise<Purchasable | null> {
 	const family = FAMILY[kind];
+	// A paid consultation is staged by addCall, never resolved as a listing.
+	if (family === "call") return null;
 	if (family === "project") {
 		const column = UUID_RE.test(reference) ? "id" : "slug";
 		const [project] = await readProjects(session, column, [reference]);
@@ -2102,6 +2193,7 @@ export async function addItem(
 	if (input.itemType === "paid_revision") {
 		return addRevision(input.revisionId ?? input.itemId, input, query, actor);
 	}
+	if (input.itemType === "discovery_call") return addCall(input, query, actor);
 	const session = await openSession({ ...query, basketId: input.basketId }, actor);
 	if (!session) return SIGNED_OUT;
 	const gate = spendGate(session);
@@ -2217,6 +2309,99 @@ export async function addItem(
 		// A deliverable defaults to the buyer's own address — they take delivery unless they say
 		// otherwise — so adding a download does not block the checkout on a field nobody asked for.
 		destination_email: input.destinationEmail ?? (meta.needsEmail ? accountEmail(session) : null),
+		metadata,
+	});
+	if (error) return writeFailure(error);
+	await touch(session, basket.id);
+	return {
+		ok: true,
+		message: `Added ${clip(p.title, 80)} to ${clip(basket.name, 60)}.`,
+		value: await viewOf(session, basket.id),
+	};
+}
+
+/**
+ * Stage one paid consultation (SCH-WP6): `itemId` is the host's schedule and `scheduledAt` the slot the
+ * booking service resolved. Priced and judged by `scheduling.get_paid_call_quote` at that slot, so a
+ * call the host cannot take now is refused here rather than at Pay; the slot itself is judged again by
+ * the request gate when `finance.place_wallet_order` writes the call. One line per slot: the same slot
+ * staged again is the line already there.
+ */
+async function addCall(
+	input: AddBasketItem,
+	query: BasketQuery,
+	actor: ReadActor,
+): Promise<BasketOutcome<BasketView>> {
+	const session = await openSession({ ...query, basketId: input.basketId }, actor);
+	if (!session) return SIGNED_OUT;
+	const gate = spendGate(session);
+	if (gate) return gate;
+	if (!UUID_RE.test(input.itemId)) {
+		return refuse(404, "We couldn't find that provider's calendar.", { itemId: "not_found" });
+	}
+	const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt).toISOString() : null;
+	if (!scheduledAt) return refuse(422, "Pick a time for the call.", { scheduledAt: "required" });
+	if (Date.parse(scheduledAt) <= Date.now()) {
+		return refuse(409, "That time has passed — pick a new one.", { scheduledAt: "past" });
+	}
+	const itemId = input.itemId.toLowerCase();
+	const quote =
+		(await readCallQuotes(session, [{ id: "new", item_id: itemId, scheduled_at: scheduledAt }]))
+			.get("new") ?? null;
+	const closed = callClosed(quote);
+	if (closed) return refuse(409, closed, { itemId: "unavailable" });
+	const price = callPrice(quote);
+	if (!price) {
+		return refuse(409, "This consultation isn't priced yet, so it can't be booked.", {
+			itemId: "unpriced",
+		});
+	}
+
+	const basket = await writeTarget(session, input.basketId);
+	const items = () => session.db.schema("finance").from("basket_items");
+	const existing = await items().select("id")
+		.eq("basket_id", basket.id)
+		.eq("item_type", "discovery_call")
+		.eq("item_id", itemId)
+		.eq("scheduled_at", scheduledAt)
+		.eq("saved_for_later", false)
+		.is("removed_at", null)
+		.is("purchased_at", null)
+		.limit(1);
+	if (existing.error) {
+		throw new Error(`finance.basket_items read failed: ${existing.error.message}`);
+	}
+	const p = callPurchasable({
+		item_id: itemId,
+		title: String(input.metadata?.title ?? ""),
+		metadata: input.metadata ?? {},
+	}, null);
+	if ((existing.data ?? []).length > 0) {
+		return {
+			ok: true,
+			message: `${clip(p.title, 80)} is already in your basket.`,
+			value: await viewOf(session, basket.id),
+		};
+	}
+
+	const metadata: Record<string, unknown> = { ...(input.metadata ?? {}) };
+	delete metadata.projectId;
+	delete metadata.serviceId;
+	delete metadata.boardProjectId;
+	const { error } = await items().insert({
+		basket_id: basket.id,
+		item_type: "discovery_call",
+		item_id: itemId,
+		title: p.title,
+		subtitle: quote?.duration_minutes ? `${quote.duration_minutes}-minute paid consultation` : null,
+		unit_price_minor: price.minor,
+		currency: price.currency,
+		quantity: 1,
+		position: await nextPositionIn(session, basket.id),
+		scheduled_at: scheduledAt,
+		timezone: input.timezone ?? null,
+		seats: null,
+		destination_email: null,
 		metadata,
 	});
 	if (error) return writeFailure(error);

@@ -2583,6 +2583,11 @@ REVOKE ALL ON FUNCTION scheduling.trg_invalidate_preset_compilation () FROM PUBL
 -- nothing for a schedule the caller may not read.
 REVOKE ALL ON FUNCTION scheduling.fn_resolved_slot_fee (uuid, timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION scheduling.fn_resolved_slot_fee (uuid, timestamptz) TO anon, authenticated, service_role;
+-- A paid call's quote (SCH-WP6): the same public facts — its price, length and whether it is on sale —
+-- plus a yes or no for whether its host can be paid, which a buyer is shown as an available or
+-- unavailable call and never as who has to act. The public call offer reads it for a guest too.
+REVOKE ALL ON FUNCTION scheduling.get_paid_call_quote (uuid, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION scheduling.get_paid_call_quote (uuid, timestamptz) TO anon, authenticated, service_role;
 -- #endregion
 
 -- #region Email addresses (00001050, 2026-10-06)

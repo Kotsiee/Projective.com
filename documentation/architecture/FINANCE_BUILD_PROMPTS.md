@@ -88,7 +88,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
 | 3       | **SV8** (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → **DB13b** (F13) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · **SV7** · **UI5** (after SV5)                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
-| Later   | **DB18** (after its 🧑) · **E3** (after SCH-WP6)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
+| Later   | **DB18** (after its 🧑) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
 **SBP S1 → S2 (to its stop) → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
@@ -148,8 +148,8 @@ Why this order:
 
 ### 0.4 Cross-track waits
 
-- **SCH-WP6** (paid consultations) never runs beside DB13b, which also edits `place_wallet_order`'s
-  One-Off line (DB13 is done, #578). **E3** waits for SCH-WP6.
+- **SCH-WP6** (paid consultations) is done (#581): its `discovery_call` line is in `place_wallet_order`,
+  so DB13b edits that function on top of it. **E3**'s wait on it is met.
 - **PM-WP4** (the Fair Exit floor, the ticket-level Fair Exit, removal refunds) no longer waits: DB6 landed (#532, B.3).
   DB20 (done, #579) changed `fn_team_split_plan` in `00001200`, the plan its releases split by.
 - **PM-GH1** (the ghosting auto-approve, FDD D-9 (a)) is `PM_BUILD_PROMPTS.md`'s; it takes Wave 2's
@@ -471,7 +471,7 @@ STEPS:
 ACCEPTANCE: deadline_bonus.sql and one_off_checkout.sql pass; finance_invariants.sql and
 conservation_identity.sql pass. Readiness: closes PRD-F13 (DB20 done, #579).
 
-SQL SESSION: as every SQL-lane prompt; never beside SCH-WP6 (00001210) or a P-track step on 00001110.
+SQL SESSION: as every SQL-lane prompt; never beside a P-track step on 00001110 (SCH-WP6 is done, #581).
 SAME CHANGE: migrations edited in place; Zod + documentation/database/*; the #468 (B) markers in
 PRODUCT_SPEC.md and finance-model.md removed.
 ```
@@ -1356,7 +1356,7 @@ moment (verify, then restore).
 SAME CHANGE: the deno.json task with its $comment; no rule or schema changes here.
 ```
 
-### E3 — Paid consultations meet the finance contract (N2, after SCH-WP6)
+### E3 — Paid consultations meet the finance contract (N2; SCH-WP6 landed, #581)
 
 ```text
 PROMPT E3: Paid consultations meet the finance contract

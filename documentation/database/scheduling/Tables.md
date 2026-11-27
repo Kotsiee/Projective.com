@@ -407,24 +407,31 @@ The booking record.
 | Intent       | `agenda` · `service_blueprint_id` → `marketplace.service_blueprints` (SET NULL) — the listing the call was booked ABOUT, or NULL for a call booked from the seller's profile         |
 | Conferencing | `provider_slug` · `connection_id` · `meeting_url` · `meeting_external_id`                                                                                                            |
 | Calendar     | `event_id` → `scheduling.events` (SET NULL)                                                                                                                                          |
-| Money        | `fee_amount_minor` · `fee_currency` (CHECK `^[A-Z]{3}$`) · `payment_ref` · `escrow_id` · `refund_amount_minor` · `penalty_amount_minor`                                             |
+| Money        | `fee_amount_minor` · `fee_currency` (CHECK `^[A-Z]{3}$`) · `payment_ref` · `escrow_id` · `session_event_id` → `projects.session_events` (RESTRICT) · `refund_amount_minor` · `penalty_amount_minor` |
 | Lifecycle    | `proposed_at` · `responded_at` · `confirmed_at` · `cancelled_at` · `cancelled_by` · `cancellation_reason` · `is_late_cancel` · `completed_at` · `no_show_party` · `reschedule_count` |
 
 Constraints worth knowing: `ck_call_confirmed_has_slot` (a confirmed call must have an agreed slot),
 `ck_call_fee_matches_type` — **a paid call must carry its price and a courtesy call must not**
-(free means free, enforced in-DB) — and `ck_call_meeting_url_https` (the room is an https address
-or nothing, as on `events`).
+(free means free, enforced in-DB) — `ck_call_paid_has_sitting` — **a paid call names the sitting its
+fee is held on**, unless it was declined or expired (its hold refunded), so no paid call is born or
+confirmed with nothing behind it — and `ck_call_meeting_url_https` (the room is an https address
+or nothing, as on `events`). `uq_discovery_calls_session_event` (partial, where set): one sitting
+settles at most one call, and the call is found by its sitting.
 
-> ⚠️ **FLAGGED — paid calls cannot ride `finance.escrows` yet** (root `CLAUDE.md` §8).
-> `finance.escrows.project_stage_id` is NOT NULL, so a standalone 1-1 paid call has no escrow row.
-> `payer_business_id` is no longer the blocker: it is nullable since Decision #126, with
-> `payer_user_id` for an individual payer (exactly one is set). Session engagements are built
-> (Decision #211: a sitting's escrow rides its session-format project). `escrow_id` is nullable and
-> populated only when a call attaches to an already-funded stage; a paid call records its own
-> `payment_ref` and has no money path (scheduling (c); FDD X2). The ruled path is to refuse the paid
-> flavour now, then one hidden "Consultations" engagement per host on #211's session rail
-> (Decision #375, ruling C1). The refusal is built: `request_discovery_call` refuses a paid request
-> (`paid_unavailable`), so no new paid row is written. The engagement is **Not built yet**.
+**A paid call's money** (Decision #343, ruling C1, Option C; SCH-WP6). `session_event_id` is the
+sitting on the host's hidden _Consultations_ engagement (`projects.projects.session_kind =
+'consultation'`, [projects/Tables.md](../projects/Tables.md)) and `escrow_id` its one escrow, both
+written by checkout (`finance.place_wallet_order` → `projects.fn_book_consultation`) before the call
+row: a CHECK cannot be deferred, so the money exists before the row that needs it. The call is the
+funnel record; the sitting and its escrow are released, refunded and disputed as any 1-1 sitting's.
+`refund_amount_minor` records what a decline, an expiry or a withdrawal gave back.
+
+> **Resolved — a paid call rides `finance.escrows` through its sitting** (scheduling (c); FDD X2).
+> `finance.escrows.project_stage_id` is NOT NULL, so a standalone call could hold no escrow; the
+> ruled path (Decision #343, ruling C1, Option C) is built (SCH-WP6): one hidden "Consultations"
+> engagement per host on #211's session rail, whose stage the sitting's escrow names. A paid call is
+> born only through checkout; `request_discovery_call` still refuses a paid request
+> (`paid_unavailable`).
 
 > ⚠️ **FLAGGED — cancellation economics.** `finance-model.md` §4 says a late session cancel forfeits
 > 50%; `PRODUCT_SPEC.md` §Sessions says full forfeit (and wins per the hierarchy). That conflict is
@@ -456,9 +463,11 @@ occupied and left the new one bookable by somebody else. `declined` / `cancelled
 `no_show` / `expired` are terminal — nothing is hard-deleted (root `CLAUDE.md` §5). Enforced by
 `scheduling.fn_enforce_call_transition` and mirrored in `PRODUCT_MANAGEMENT.md` §3.5.
 
-> ⚠️ **Only the first arrow has a client door today.** A client creates a call through
-> `request_discovery_call` (`proposed`, or `confirmed` under `auto_confirm`; a courtesy call only,
-> since a paid request is refused `paid_unavailable`). The client `UPDATE` policy and grant were
+> ⚠️ **Only the first arrow has a client door today.** A client creates a courtesy call through
+> `request_discovery_call` (`proposed`, or `confirmed` under `auto_confirm`; a paid request is
+> refused `paid_unavailable`), and a paid one through checkout (`finance.place_wallet_order`'s
+> `discovery_call` line), which writes it the same way with its fee already held. A paid call then
+> follows its sitting to `completed`, `no_show` or `cancelled` ([projects/Functions.md](../projects/Functions.md)). The client `UPDATE` policy and grant were
 > removed on 2026-09-28 because either party could rewrite any column of the row
 > ([Policies.md](Policies.md)). Every later move goes through a definer door that names who may make
 > it ([Functions.md](Functions.md) §7c).

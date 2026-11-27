@@ -37,18 +37,6 @@ export const CallType = z.enum(["courtesy", "paid"]);
 export type CallType = z.infer<typeof CallType>;
 
 /**
- * Whether the paid flavour is live: the one seam that turns it off (Decision #343, ruling C1).
- *
- * Nothing writes a paid call's payment or escrow yet. While this is `false`, the public call
- * offer reports `paidEnabled: false` whatever the host stored, so no surface draws a paid card;
- * the booking service refuses a paid request (`paid_unavailable`), as
- * `scheduling.request_discovery_call` always does; and the owner's Availability editor shows the
- * paid switch locked, its stored setting kept. The paid money path's build removes it. Typed
- * `boolean`, not `false`, so the branches it closes stay type-checked.
- */
-export const PAID_CALLS_LIVE = false as boolean;
-
-/**
  * `scheduling.call_status` — the discovery-call DOMAIN lifecycle (PRODUCT_MANAGEMENT.md §3.5;
  * never a delivery-board column).
  *
@@ -97,8 +85,9 @@ export type CallAction = z.infer<typeof CallAction>;
 /**
  * The machine-readable refusal codes `scheduling.fn_call_request_refusal` returns, plus
  * `paid_unavailable`, which the request door (`scheduling.request_discovery_call`) raises before
- * the gate: paid calls are off ({@link PAID_CALLS_LIVE}). A reason rather than a bare boolean lets
- * the UI explain a refusal without re-deriving the rules client-side.
+ * the gate: a paid call is booked only through checkout (Decision #343, ruling C1), where its fee is
+ * held first. A reason rather than a bare boolean lets the UI explain a refusal without re-deriving
+ * the rules client-side.
  */
 export const CallRefusalReason = z.enum([
 	"calls_not_offered",
@@ -152,6 +141,12 @@ export interface CallMoveFacts {
 	lockoutMs: number;
 	/** How long after the start a no-show may be reported, in milliseconds. */
 	presenceMs: number;
+	/**
+	 * A paid call settles as a 1-1 sitting (Decision #343, ruling C1): its no-show is the sitting's claim
+	 * on the payment, which only the requester makes (`mark_call_no_show` opens
+	 * `projects.claim_session_no_show`, and refuses the host `paid_no_show_is_a_claim`).
+	 */
+	callType?: "courtesy" | "paid";
 }
 
 /**
@@ -172,7 +167,11 @@ export function callMovesFor(f: CallMoveFacts): CallMove[] {
 	if (f.status === "confirmed") {
 		if (movable) moves.push("propose");
 		if (f.now < f.end) moves.push("cancel");
-		if (f.now >= f.start + f.presenceMs) moves.push("no_show");
+		// A paid call's no-show is its sitting's claim on the payment: only the requester reports the host
+		// missing (`mark_call_no_show` opens `projects.claim_session_no_show`); a host whose attendee never
+		// came is paid by the session sweep.
+		const mayMark = f.callType !== "paid" || f.side === "requester";
+		if (mayMark && f.now >= f.start + f.presenceMs) moves.push("no_show");
 	}
 	return moves;
 }
@@ -303,8 +302,14 @@ export const DiscoveryCallSchema = z.object({
 	feeCurrency: currency.nullable(),
 	/** Opaque provider payment reference (Stripe PaymentIntent). No PII. */
 	paymentRef: z.string().max(200).nullable(),
-	/** The hold behind a paid call; nothing writes it while {@link PAID_CALLS_LIVE} is false. */
+	/** The hold behind a paid call: its sitting's one escrow (`projects.fn_book_consultation`). */
 	escrowId: uuid.nullable(),
+	/**
+	 * The sitting a paid call settles on, on the host's hidden Consultations engagement (Decision #343,
+	 * ruling C1). `null` on a courtesy call; required on a paid one unless it was declined or expired
+	 * (`ck_call_paid_has_sitting`).
+	 */
+	sessionEventId: uuid.nullable(),
 	/** Recorded outcomes, not a hard-coded policy. */
 	refundAmountMinor: minorUnits.nullable(),
 	penaltyAmountMinor: minorUnits.nullable(),
@@ -426,7 +431,7 @@ export const CALL_REFUSAL_COPY: Record<CallRefusalReason, string> = {
 	calls_not_offered: "This person isn't taking calls right now.",
 	courtesy_not_offered: "Free intro calls aren't offered here.",
 	paid_not_offered: "Paid consultations aren't offered here.",
-	paid_unavailable: "Paid consultations aren't available yet.",
+	paid_unavailable: "A paid consultation is booked and paid for at checkout.",
 	duration_mismatch: "Pick one of the offered call lengths.",
 	duration_exceeds_platform_max: "That call is longer than we allow.",
 	inside_minimum_notice: "That's too soon — pick a later slot.",

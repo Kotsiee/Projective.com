@@ -226,11 +226,15 @@ through a ticket-level Fair Exit door. Today either act pays the freelancer 100%
   seat's escrow splits by `finance.fn_split_seat_escrow` at the provider's share of the sittings
   already held (`projects.fn_dissent_exit_bp`: held ÷ all, in basis points, floored): the provider is
   paid that share net of the 5% fee, and the payer is refunded the rest.
-- **Paid discovery calls** (Decision #343, ruling C1). Paid calls are off until they have a money
-  path: a paid request is refused (`paid_unavailable`) and the paid card hidden. Then each host gets
-  one hidden _Consultations_ engagement on the session rail (Decision #211): the fee is held at
-  request and refunded in full on decline or expiry, and enabling paid calls needs a payout-ready
-  host (§10). That money path is **Not built yet**.
+- **Paid discovery calls** (Decision #343, ruling C1, Option C). A paid call is a checkout line
+  (`discovery_call`) priced at the rule its start falls in (Decision #408), in the host's fee
+  currency; a buyer paying from another currency converts at the order, as for any line. Paying holds
+  ONE escrow on the host's hidden _Consultations_ engagement on the session rail (Decision #211), and
+  only then is the request written. A decline, an expiry or a withdrawal before it is accepted refunds
+  it in full, recorded on the order line. Once accepted it is a 1-on-1 sitting: released 24 hours after
+  the call at the 5% fee, and cancelled, refunded on a host no-show or disputed under the session's own
+  rules above. Paid calls need a payout-ready host (§10), checked when they are switched on and again
+  at every booking.
 
 ### Maintenance-Based (Run/Test)
 

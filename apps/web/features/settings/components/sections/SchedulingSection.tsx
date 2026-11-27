@@ -370,7 +370,7 @@ export function SchedulingSection(props: SchedulingSectionProps): JSX.Element {
 										/>
 									}
 								/>
-								<PaidConsultationRows call={c} patch={patch} />
+								<PaidConsultationRows call={c} patch={patch} payoutReady={props.data.payoutReady} />
 							</div>
 						</SettingsBlock>
 

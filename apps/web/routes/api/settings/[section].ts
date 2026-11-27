@@ -1,6 +1,7 @@
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { asAuthenticatedContext } from "@projective/types/auth";
+import { isPayoutNotReadyRequest } from "@web/utils/payout-gate.ts";
 import { isSettingsSectionKey } from "@projective/types/settings";
 import {
 	deliverabilityOverrideOf,
@@ -38,6 +39,7 @@ export const handler = define.handlers({
 			a11y: ctx.state.a11y,
 			deliveryOverride: deliveryOverrideOf(ctx.req),
 			deliverabilityOverride: deliverabilityOverrideOf(ctx.req),
+			payoutNotReady: isPayoutNotReadyRequest(ctx.req),
 		});
 		return Response.json({ ok: true, ...envelope }, { headers: { "cache-control": "no-store" } });
 	},

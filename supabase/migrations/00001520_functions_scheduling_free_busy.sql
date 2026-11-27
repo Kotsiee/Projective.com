@@ -207,24 +207,34 @@ COMMENT ON FUNCTION scheduling.fn_detect_event_clashes(uuid, timestamptz, timest
 --   * the host is told, through the notification engine (`availability.booking_request`), so a
 --     request does not sit unseen until somebody happens to open their calendar.
 --
--- Only a courtesy call comes through here. A paid one is refused `paid_unavailable` (Decision #343,
--- ruling C1): nothing writes a paid call's payment or escrow, so this door used to book one with no
--- money behind it, born `confirmed` under auto_confirm. Its money path, once built, is checkout,
--- never this door, so the signature stays as it is.
+-- Only a courtesy call comes through this door. A paid one is refused `paid_unavailable` (Decision
+-- #343, ruling C1): a paid call is born only through checkout (finance.place_wallet_order's
+-- `discovery_call` line), which holds its fee on the host's Consultations engagement first
+-- (projects.fn_book_consultation) and then writes the call through the same internal insert,
+-- `fn_insert_call_request`, so both doors judge a request by one set of rules.
 --
 -- The slot itself — call window, notice, horizon, free time, weekly cap, cooldown — is judged by the
 -- existing BEFORE INSERT gate (`fn_enforce_call_request` → `fn_call_request_refusal`), which fires
 -- here because the insert runs with the caller's `auth.uid()`, under a row lock on the schedule. A
 -- refusal raises `check_violation` with a short machine-readable reason the app maps to a sentence.
-CREATE OR REPLACE FUNCTION scheduling.request_discovery_call(
+-- Internal: the request itself, for both doors — the validations above, the insert (whose BEFORE
+-- INSERT gate judges the slot under the caller's `auth.uid()`) and the host's notice. `p_requester` is
+-- the signed-in caller (the door's `auth.uid()`, checkout's buyer). A paid call names the sitting and
+-- the escrow its fee is already held on (`ck_call_paid_has_sitting`) and the fee it was priced at.
+CREATE OR REPLACE FUNCTION scheduling.fn_insert_call_request(
     p_schedule uuid,
+    p_requester uuid,
     p_call_type scheduling.call_type,
     p_starts_at timestamptz,
     p_ends_at timestamptz,
-    p_agenda text DEFAULT NULL,
-    p_requester_timezone text DEFAULT NULL,
-    p_provider_slug text DEFAULT NULL,
-    p_service_blueprint_id uuid DEFAULT NULL
+    p_agenda text,
+    p_requester_timezone text,
+    p_provider_slug text,
+    p_service_blueprint_id uuid,
+    p_session_event_id uuid DEFAULT NULL,
+    p_escrow_id uuid DEFAULT NULL,
+    p_fee_amount_minor bigint DEFAULT NULL,
+    p_fee_currency text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -232,7 +242,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-    v_requester uuid := auth.uid();
+    v_requester uuid := p_requester;
     v_host uuid;
     s scheduling.call_settings%ROWTYPE;
     v_has_platforms boolean;
@@ -244,11 +254,6 @@ BEGIN
     END IF;
     -- Booking a call with a seller is the start of buying (Decision #208).
     PERFORM org.fn_assert_adult(v_requester);
-
-    -- Before the schedule lock and the insert: a paid request never queues behind a real one.
-    IF p_call_type = 'paid'::scheduling.call_type THEN
-        RAISE EXCEPTION 'Discovery call refused: paid_unavailable' USING ERRCODE = 'check_violation';
-    END IF;
 
     IF NOT scheduling.fn_schedule_is_public (p_schedule) THEN
         RAISE EXCEPTION 'Discovery call refused: calls_not_offered' USING ERRCODE = 'check_violation';
@@ -310,11 +315,13 @@ BEGIN
         ELSE 'proposed'::scheduling.call_status
     END;
 
-    -- A courtesy call carries no fee (ck_call_fee_matches_type).
+    -- A courtesy call carries no fee (ck_call_fee_matches_type); a paid one carries the fee it was
+    -- priced at and the sitting and escrow holding it (ck_call_paid_has_sitting).
     INSERT INTO scheduling.discovery_calls (
         host_schedule_id, host_user_id, requester_user_id, call_type, status,
         proposed_start, proposed_end, confirmed_start, confirmed_end, confirmed_at,
-        requester_timezone, agenda, service_blueprint_id, provider_slug
+        requester_timezone, agenda, service_blueprint_id, provider_slug,
+        session_event_id, escrow_id, fee_amount_minor, fee_currency
     )
     VALUES (
         p_schedule, v_host, v_requester, p_call_type, v_status,
@@ -325,7 +332,8 @@ BEGIN
         NULLIF(btrim(COALESCE(p_requester_timezone, '')), ''),
         NULLIF(btrim(COALESCE(p_agenda, '')), ''),
         p_service_blueprint_id,
-        p_provider_slug
+        p_provider_slug,
+        p_session_event_id, p_escrow_id, p_fee_amount_minor, upper(p_fee_currency)
     )
     RETURNING id INTO v_id;
 
@@ -339,7 +347,10 @@ BEGIN
             THEN 'A call was booked with you'
             ELSE 'Someone requested a call with you'
         END,
-        'A free introductory call',
+        CASE WHEN p_call_type = 'paid'::scheduling.call_type
+            THEN 'A paid consultation, already paid for and held until after the call'
+            ELSE 'A free introductory call'
+        END,
         'scheduling.discovery_calls',
         v_id,
         jsonb_build_object('starts_at', p_starts_at, 'call_type', p_call_type, 'status', v_status),
@@ -347,6 +358,38 @@ BEGIN
     );
 
     RETURN jsonb_build_object('id', v_id, 'status', v_status);
+END;
+$$;
+
+-- The courtesy door (above): the signed-in caller requests a call; a paid one is refused, because it is
+-- booked only through checkout.
+CREATE OR REPLACE FUNCTION scheduling.request_discovery_call(
+    p_schedule uuid,
+    p_call_type scheduling.call_type,
+    p_starts_at timestamptz,
+    p_ends_at timestamptz,
+    p_agenda text DEFAULT NULL,
+    p_requester_timezone text DEFAULT NULL,
+    p_provider_slug text DEFAULT NULL,
+    p_service_blueprint_id uuid DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Discovery call refused: not_signed_in' USING ERRCODE = 'check_violation';
+    END IF;
+    -- Before the schedule lock and the insert: a paid request never queues behind a real one.
+    IF p_call_type = 'paid'::scheduling.call_type THEN
+        RAISE EXCEPTION 'Discovery call refused: paid_unavailable' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN scheduling.fn_insert_call_request(
+        p_schedule, auth.uid(), p_call_type, p_starts_at, p_ends_at, p_agenda, p_requester_timezone,
+        p_provider_slug, p_service_blueprint_id
+    );
 END;
 $$;
 

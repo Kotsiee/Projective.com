@@ -29,7 +29,7 @@ and high-level metadata.
 | `description_text`          | text                          | NOT NULL `DEFAULT ''`. Flattened text of `description`.                                                 |
 | `format`                    | project_format                | NOT NULL `DEFAULT 'pipeline'`. `one_off`, `pipeline`, `session`.                                        |
 | `structure_variation`       | projects.structure_variation  | NOT NULL `DEFAULT 'standard'`. `standard`, `one_off`, `single_task`, `single_stage`.                    |
-| `session_kind`              | text                          | NOT NULL `DEFAULT 'none'`, CHECK `none` \| `normal` \| `group`. `none` on any non-session format.       |
+| `session_kind`              | text                          | NOT NULL `DEFAULT 'none'`, CHECK `none` \| `normal` \| `group` \| `consultation`. `none` on any non-session format. |
 | `status`                    | project_status                | NOT NULL `DEFAULT 'draft'`. `draft`, `active`, `on_hold`, `completed`, `cancelled`, `archived`.         |
 | `industry_category_id`      | uuid                          | No FK — there is no categories table (see Refactor Notes).                                              |
 | `visibility`                | visibility                    | NOT NULL `DEFAULT 'public'`. Where the row sits NOW. **Server-derived**, never a client value.          |
@@ -132,7 +132,11 @@ that warnable state, where `RESTRICT` would stop an owner tidying their own libr
 would delete a **project** because somebody removed a file.
 
 **The session kind.** `format` says an engagement is delivered as sessions; `session_kind` says
-whether those sessions are 1-1 or a cohort. Two axes rather than two more `project_format` members,
+whether those sessions are 1-1 or a cohort, or a host's hidden **Consultations** engagement
+(`consultation`, SCH-WP6; Decision #343, ruling C1): the one 1-1 rail per host that paid discovery
+calls are held and settled on (`fn_consultation_engagement_for`). Nobody sees it as a project: the
+three SELECT policies leave it out ([Policies.md](Policies.md)), it has no tickets (so no Workload
+Intensity) and it is unlisted (so it takes no public-project slot). Two axes rather than two more `project_format` members,
 because everything else about a session — its stages, its pricing, its channels — is identical
 either way, and folding them in would grow a case in every exhaustive map over that enum that
 changes nothing. It also has to be STORED rather than inferred: nothing else on the row

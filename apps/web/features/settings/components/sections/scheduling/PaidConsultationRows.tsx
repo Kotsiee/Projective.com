@@ -1,19 +1,32 @@
 import type { JSX } from "preact";
 import { CurrencySelect, NumberInput, Select, ToggleSwitch } from "@projective/ui/fields";
-import { type OwnerCallSettings, PAID_CALLS_LIVE } from "@projective/types/scheduling";
+import type { OwnerCallSettings } from "@projective/types/scheduling";
 import { DISPLAY_CURRENCIES, toMajorUnits, toMinorUnits } from "@projective/types/finance";
 import { SettingsRow, useSynced } from "../../SettingsParts.tsx";
 
 /**
  * PaidConsultationRows — Settings → Scheduling's paid consultation (Decision #439, moved from the
- * retired `/[handle]/edit/availability`): whether a seller offers one, and — once paid calls are live
- * — its length, fee and currency. While they are not ({@link PAID_CALLS_LIVE}, Decision #343 ruling
- * C1) the switch is locked at what is stored and says why, and the fee rows are not drawn: a setting
- * nothing reads is not one to offer (gate 11).
+ * retired `/[handle]/edit/availability`): whether a seller offers one, and its length, fee and
+ * currency. A client pays at booking and the fee is held until after the call (Decision #343, ruling
+ * C1). Switching it on needs a payout-ready owner (`scheduling.trg_call_settings_paid_gate`, ruling M4),
+ * so until they are the switch is locked off and says what to do; one already on stays switchable off,
+ * and says why no client can book it meanwhile.
  */
 export interface PaidConsultationRowsProps {
 	call: OwnerCallSettings;
 	patch: (part: Partial<OwnerCallSettings>) => void;
+	/** Identity verified and a payout account added (`finance.fn_freelancer_payout_ready`). */
+	payoutReady: boolean;
+}
+
+/** What the switch says, by whether the owner can be paid and whether it is on. */
+export function paidSwitchCopy(payoutReady: boolean, enabled: boolean): string {
+	if (payoutReady) {
+		return "A longer call clients pay for when they book. The fee is held until after the call.";
+	}
+	return enabled
+		? "Clients can't book it until you verify your identity and add a payout account in Settings → Verification."
+		: "Verify your identity and add a payout account in Settings → Verification to offer one.";
 }
 
 const LENGTHS = [15, 20, 30, 45, 60, 90, 120].map((m) => ({
@@ -22,20 +35,20 @@ const LENGTHS = [15, 20, 30, 45, 60, 90, 120].map((m) => ({
 }));
 const DEFAULT_CURRENCY = "GBP";
 
-export function PaidConsultationRows({ call, patch }: PaidConsultationRowsProps): JSX.Element {
+export function PaidConsultationRows(
+	{ call, patch, payoutReady }: PaidConsultationRowsProps,
+): JSX.Element {
 	const enabled = useSynced(call.paidEnabled);
 	return (
 		<>
 			<SettingsRow
 				label="Offer a paid consultation"
 				descId="stg-paid-desc"
-				description={PAID_CALLS_LIVE
-					? "A longer call clients pay for when they book."
-					: "Paid consultations open once clients can pay for them, so this can't be changed for now."}
+				description={paidSwitchCopy(payoutReady, call.paidEnabled)}
 				control={
 					<ToggleSwitch
 						value={enabled}
-						disabled={!PAID_CALLS_LIVE}
+						disabled={!payoutReady && !call.paidEnabled}
 						aria-label="Offer a paid consultation"
 						aria-describedby="stg-paid-desc"
 						onValueChange={(on) =>
@@ -43,7 +56,7 @@ export function PaidConsultationRows({ call, patch }: PaidConsultationRowsProps)
 					/>
 				}
 			/>
-			{PAID_CALLS_LIVE && call.paidEnabled && <PaidTerms call={call} patch={patch} />}
+			{call.paidEnabled && <PaidTerms call={call} patch={patch} payoutReady={payoutReady} />}
 		</>
 	);
 }
