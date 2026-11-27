@@ -1349,6 +1349,7 @@ REVOKE ALL ON FUNCTION finance.fn_wallet_debit_fx (uuid, text, text, bigint, tex
 REVOKE ALL ON FUNCTION finance.fn_currency_exponent (text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_fx_quote_minor (bigint, text, text, numeric, numeric, integer) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_fx_refund_minor (bigint, bigint, bigint) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_fx_market_hours (timestamptz, timestamptz) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_fx_conversions_append_only () FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION finance.fn_fx_quotes_guard () FROM PUBLIC, anon, authenticated, service_role;
 -- The FX switch as one request sees it (Decision #436): read only inside the quote door.

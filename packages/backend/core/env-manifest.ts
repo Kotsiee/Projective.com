@@ -200,7 +200,7 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	app("STRIPE_APPLE_PAY_DOMAIN_ASSOCIATION", "config"),
 
 	// The daily FX feed (Decision #471; Open Exchange Rates, Decision #573): read by configuredFxFeed
-	// (services/finance/fx-feed.ts); unset, each finance-fx-daily run logs feed_not_configured.
+	// (services/finance/fx-feed.ts); unset, each finance-fx-hourly run logs feed_not_configured.
 	// Required in production (#573 (c), owner ruling), so no release there runs on seed rates.
 	app("FX_FEED_URL", "url", PRODUCTION),
 	app("FX_FEED_API_KEY", "secret", PRODUCTION),

@@ -122,14 +122,15 @@ SELECT 'finance-payout-schedules', 'http', '3,18,33,48 * * * *', NULL, '/api/fin
  WHERE pg_catalog.to_regprocedure('finance.fn_claim_due_payout_schedules(integer)') IS NOT NULL
 ON CONFLICT (name) DO NOTHING;
 
--- The daily FX feed (Decision #337, ruling M5 (f); Decision #471; FBP DB17). The app fetches the
--- provider's GBP-based rates and records them through finance.record_fx_rates, so an http job on the
--- money crons' secret, registered only where that door exists. 16:23 UTC is after the London 4 pm fix in
--- both GMT and BST (and the ECB's afternoon reference rates), on a minute no other job uses. A run that
--- finds nothing new records nothing, so a retry is safe.
+-- The FX feed (Decision #337, ruling M5 (f); Decision #471; FBP DB17), hourly since Decision #577 (#539
+-- (a), ruled B + C): one failed run no longer leaves a day without a fresh rate, and a rate ages in
+-- market hours (finance.fn_fx_market_hours). The app fetches the provider's GBP-based rates and records
+-- them through finance.record_fx_rates, so an http job on the money crons' secret, registered only where
+-- that door exists, at :23, a minute no other hourly job uses. A run that finds nothing new records
+-- nothing (the vendor's same `timestamp` is a replay), so a retry is safe.
 INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description)
-SELECT 'finance-fx-daily', 'http', '23 16 * * *', NULL, '/api/finance/cron/fx', 'FINANCE_CRON_SECRET',
-       'Records the day''s exchange rates for the 12 display currencies against GBP, all of them or none (a refused or failed feed leaves a finance.fx error and the last rates stand); a replay records nothing (FxService.refreshRates).'
+SELECT 'finance-fx-hourly', 'http', '23 * * * *', NULL, '/api/finance/cron/fx', 'FINANCE_CRON_SECRET',
+       'Records the latest exchange rates for the 12 display currencies against GBP, all of them or none (a refused or failed feed leaves a finance.fx error and the last rates stand); a replay records nothing (FxService.refreshRates).'
  WHERE pg_catalog.to_regprocedure('finance.record_fx_rates(text,timestamp with time zone,jsonb,text)') IS NOT NULL
 ON CONFLICT (name) DO NOTHING;
 

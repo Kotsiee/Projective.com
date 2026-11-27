@@ -2235,12 +2235,14 @@ Projective is currency-global by design.
 - **Converting a balance is disclosed.** A wallet holder may convert a balance into another of the
   twelve currencies at the mid-market rate plus a disclosed margin, paid by whoever converts; the
   margin is shown before the conversion is confirmed (rulings M5 (c), (d)).
-- **Rates are fresh, and say so.** Rates come from a daily feed, and every converted figure carries
-  a mark when its rate is stale (ruling M5 (f)).
+- **Rates are fresh, and say so.** Rates come from an hourly feed, and every converted figure carries
+  a mark when its rate is stale (ruling M5 (f)). A rate's age counts market hours only: the weekly
+  closure, Friday 22:00 to Sunday 22:00 UTC, does not count, so Friday's rate is not stale on Monday
+  morning (Decision #577, ruling #539 (a) B + C).
 
 "Converting a balance is disclosed" and "Rates are fresh, and say so" are **Not built yet**
 (Decision #337, ruling M5): conversion is built only inside a purchase the payer confirms, switched
-off (Decision #435), and the daily feed runs without a provider, so rates are still the seeded ones
+off (Decision #435), and the hourly feed has no App ID yet, so rates are still the seeded ones
 (`finance-model.md` §11). (The base-currency choice, rate-snapshot
 mechanics, display-conversion service, the settlement currencies, the country map, the conversion
 margin and the staleness rule are in `finance-model.md` §11 Multi-Currency & FX.)

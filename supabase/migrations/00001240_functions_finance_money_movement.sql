@@ -2606,14 +2606,39 @@ AS $$
     END;
 $$;
 
+-- The hours the FX market was open between `p_from` and `p_to` (Decision #539 (a), ruled B + C;
+-- Decision #577): the elapsed time less every weekly closure, Friday 22:00 to Sunday 22:00 UTC, so a
+-- rate published before the weekend does not age while no fix is published. 0 when `p_to` is not after
+-- `p_from`. Fixed UTC hours, never the session time zone. `fxMarketAgeMs`
+-- (packages/types/finance/fx.ts) is its mirror, pinned to the same vectors (probe `fx_market_age`).
+CREATE OR REPLACE FUNCTION finance.fn_fx_market_hours(p_from timestamptz, p_to timestamptz)
+RETURNS numeric
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT CASE
+        WHEN p_from IS NULL OR p_to IS NULL OR p_to <= p_from THEN 0::numeric
+        ELSE (EXTRACT(EPOCH FROM p_to) - EXTRACT(EPOCH FROM p_from)
+              - COALESCE((
+                  SELECT pg_catalog.sum(GREATEST(0::numeric,
+                             EXTRACT(EPOCH FROM LEAST(p_to, w.monday + interval '166 hours'))
+                             - EXTRACT(EPOCH FROM GREATEST(p_from, w.monday + interval '118 hours'))))
+                    FROM pg_catalog.generate_series(
+                             (pg_catalog.date_trunc('week', p_from AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
+                                 - interval '168 hours',
+                             p_to, interval '168 hours') AS w (monday)), 0)) / 3600
+    END;
+$$;
+
 -- Quote what `p_to_minor` of `p_to_currency` costs the account in `p_from_currency` (user door). The
 -- caller pays for the account (themselves; a member who can spend for an entity's basket; a funder of
 -- the project), and what is quoted is named: a checkout's basket, or the stage, ticket or revision a
 -- card lock or a wallet funding pays for, whose payer is the account. Refused, before anything is
 -- written, while paying in another currency is switched off (PX503 `fx_unavailable`), with no margin set
 -- (PX500 `fx_spread_not_configured`), for a currency outside `settlement_currencies` (PX422
--- `currency_not_settled`, Decision #423), or on a rate older than `fx_rate_max_age_hours` (PX503
--- `fx_rate_stale`). The margin is the higher of the two currencies' `fx_spread_bp`. Returns the quote,
+-- `currency_not_settled`, Decision #423), or on a rate older than `fx_rate_max_age_hours` market hours
+-- (`fn_fx_market_hours`: the weekend closure does not count, Decision #577; PX503 `fx_rate_stale`). The margin is the higher of the two currencies' `fx_spread_bp`. Returns the quote,
 -- usable for `fx_quote_ttl_minutes`.
 CREATE OR REPLACE FUNCTION finance.quote_fx_conversion(
     p_owner_type text,
@@ -2753,7 +2778,7 @@ BEGIN
     END IF;
     -- A development `on` (Decision #436) quotes on the newest recorded rate whatever its age where the
     -- database honours it: a local database has no rate feed (DB17).
-    IF v_as_of < pg_catalog.now() - pg_catalog.make_interval(hours => v_max_age)
+    IF finance.fn_fx_market_hours(v_as_of, pg_catalog.now()) > v_max_age
        AND NOT (finance.fn_dev_fx_checkout() IS NOT DISTINCT FROM 'on' AND finance.fn_dev_overrides_honoured()) THEN
         RAISE EXCEPTION 'fx_rate_stale: the exchange rate for % to % is out of date', v_from, v_to
             USING ERRCODE = 'PX503';

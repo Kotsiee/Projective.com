@@ -3,6 +3,7 @@ import {
 	convertMinorUnits,
 	currencyExponent,
 	FX_RATE_MAX_AGE_HOURS,
+	fxMarketAgeMs,
 	type FxQuote,
 	type FxRateTable,
 	type FxRecordAnswer,
@@ -66,10 +67,10 @@ import {
  * ## The feed
  *
  * {@link FxService.refreshRates} is the one writer besides the seed (Decision #337, ruling M5 (f);
- * Decision #471; FBP DB17): the `finance-fx-daily` job fetches the provider's rates, checks them, and
- * records them all through `finance.record_fx_rates`, or none. A refused or failed feed leaves the last
- * rates standing, so they age past {@link STALE_AFTER_MS} into the stale mark, the same window the
- * conversion quote refuses them after.
+ * Decision #471; FBP DB17; hourly since #577): the `finance-fx-hourly` job fetches the provider's
+ * rates, checks them, and records them all through `finance.record_fx_rates`, or none. A refused or
+ * failed feed leaves the last rates standing, so they age past {@link STALE_AFTER_MS} of market time
+ * into the stale mark, the same window the conversion quote refuses them after.
  */
 
 // #region Cache
@@ -77,7 +78,8 @@ import {
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
 /**
- * How old a table may be before figures derived from it are disclosed as stale: the same
+ * How old a table may be, in market time ({@link fxMarketAgeMs}: the weekend closure does not count,
+ * Decision #577), before figures derived from it are disclosed as stale: the same
  * {@link FX_RATE_MAX_AGE_HOURS} after which `finance.quote_fx_conversion` refuses a rate.
  */
 const STALE_AFTER_MS = FX_RATE_MAX_AGE_HOURS * 60 * 60 * 1000;
@@ -142,7 +144,7 @@ interface FxRow {
 /** Whether a table's newest observation is old enough to disclose. */
 function isStale(asOf: string, now: number): boolean {
 	const observed = Date.parse(asOf);
-	return Number.isNaN(observed) ? true : now - observed > STALE_AFTER_MS;
+	return Number.isNaN(observed) ? true : fxMarketAgeMs(observed, now) > STALE_AFTER_MS;
 }
 
 /**

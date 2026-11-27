@@ -343,7 +343,7 @@ ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
 -- #region finance.fx_rates — baseline reference observations (platform base GBP)
--- A FLOOR, not a feed. The daily feed (`finance-fx-daily` → finance.record_fx_rates, FBP DB17) appends
+-- A FLOOR, not a feed. The hourly feed (`finance-fx-hourly` → finance.record_fx_rates, FBP DB17, #577) appends
 -- newer observations beside these, and the newest `as_of` wins; these rows exist so a from-scratch reset
 -- can resolve every supported display currency immediately instead of silently rendering unconverted
 -- origin amounts on a fresh database. The GBP-based rows also name the currencies a feed must quote

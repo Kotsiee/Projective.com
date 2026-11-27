@@ -575,14 +575,17 @@ The abstract intent ("price and be paid in your own currency; see prices in your
   Q0.2 (d), FA C7). A row in its own currency carries no rate.
 - **Display conversion is read-time only.** Balances/prices are shown in the viewer's
   `org.user_preferences.preferred_display_currency` using the latest `finance.fx_rates` row; this
-  **never** mutates stored amounts or affects settlement. Rates come from a **daily FX feed** (ruling
-  M5 (f); Decision #471): the `finance-fx-daily` job records the 12 display currencies against GBP all
-  or none, and a refused or failed feed records nothing, so the last rates stand. The provider is Open
+  **never** mutates stored amounts or affects settlement. Rates come from an **hourly FX feed** (ruling
+  M5 (f); Decision #471; hourly since Decision #577): the `finance-fx-hourly` job records the 12 display
+  currencies against GBP all or none, and a refused or failed feed records nothing, so the last rates stand. The provider is Open
   Exchange Rates (Decision #573; its paid plan is still the owner's to name); until its key is
   configured (`FX_FEED_URL`, `FX_FEED_API_KEY`), every converted figure uses the seed rate dated
   2026-08-01. Every converted figure carries a **staleness mark** naming its rate's date
-  once that rate is older than `fx_rate_max_age_hours` (24), the age at which a conversion quote
-  refuses it (ruling M5 (f)) — **Not built yet** (Decision #337, ruling M5 (f); FBP UI5).
+  once that rate is older than `fx_rate_max_age_hours` (24) **market hours**, the age at which a
+  conversion quote refuses it (ruling M5 (f)). A rate ages only while the market is open: the weekly
+  closure, Friday 22:00 to Sunday 22:00 UTC, does not count (Decision #577, ruling #539 (a) B + C;
+  `finance.fn_fx_market_hours`, mirrored by `fxMarketAgeMs`). The quote door and FxService age a rate
+  this way now; the mark itself is **Not built yet** (Decision #337, ruling M5 (f); FBP UI5).
 - **Paying in one's own currency** (rulings M5 (c), (d); Decision #435) — **built, switched off**
   (`fx_checkout_enabled` = false until counsel and a live feed). A purchase priced in another
   currency (a checkout, or since Decision #436 funding a stage or a paid revision round from its

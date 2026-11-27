@@ -178,7 +178,6 @@ Why this order:
 | Prompt | Question                                                                                                                                                                    | Recommendation                                     |
 | :----- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------- |
 | DB18   | Whether to offer a free-standing own-wallet Convert at all: #435 built conversion only inside a purchase the payer confirms, and ruling M5 (c) asked for the own-wallet one | None yet: counsel's answer to #435 (a) comes first |
-| #539 (a) | A once-a-day feed against the 24-hour window leaves conversion quotes refused (`fx_rate_stale`) from each day's fix + 24 h until the next run, for a whole day after one failed run, and from Saturday afternoon to Monday's run every weekend (no fix is published then). Keep it (A), run the feed hourly (B), or age a rate in market time, so the weekend closure (Fri 22:00 – Sun 22:00 UTC) does not count (C)? | B + C, before `fx_checkout_enabled` is switched on |
 
 **Ruled, and written into their prompts as steps:** DB13 (#468), DB18's margin (#435 (C)), MR3 (#464), MR5 (#460)
 and MR8a (#463).
@@ -246,7 +245,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F18   | ⏸                       |  ⏸  | not scored (rides counsel #435 (a); the feed is built, DB17)            | —                               |
 | PRD-F19   | ⏸                       |  ⏸  | not scored (#343)                                                       | —                               |
 | PRD-F20   | High · UAT              | ❌  | **SV5 → UI5**                                                           | —                               |
-| PRD-F21   | High · PROD             | 🟡  | **UI5** (DB17 done, #539, #573; left: the App ID, a human step)              | ruled (#471, #573); 🧑 the plan; 🧑 #539 (a) |
+| PRD-F21   | High · PROD             | 🟡  | **UI5** (DB17 done, #539, #573; left: the App ID, a human step)              | ruled (#471, #573, #577); 🧑 the plan |
 | PRD-F22   | Critical · UAT          | ✅  | MR2 done (#479)                                                         | —                               |
 | PRD-F23   | Critical · UAT          | ❌  | PM **PM-GH1** (PM-WP1 done, `07d853f6`)                                 | —                               |
 | PRD-F24   | Critical · UAT          | ✅  | MR1 done (#474)                                                         | —                               |
@@ -255,7 +254,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 **What no prompt here can close.** PRD-F15 needs counsel and Stripe; PRD-F17's live half is a
 human's run of MR6's preflight on the production account; PRD-F9's hosted send needs
 `OPS_CRON_SECRET` in the hosted Vault and the two alert targets set. Hosted dispatch of every job
-these prompts add (`finance-fx-daily`, `finance-stripe-reconcile`, PM-GH1's sweep) needs its bearer
+these prompts add (`finance-fx-hourly`, `finance-stripe-reconcile`, PM-GH1's sweep) needs its bearer
 and `CRON_APP_URL` in the hosted Vault: PRD-G6, outside §F. PRD-F18 and F19 are ⏸ by decision (#435,
 #343) and are not scored.
 

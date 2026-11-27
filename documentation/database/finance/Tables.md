@@ -251,9 +251,9 @@ reproduces the exact rate used at commit.
 display currency ships as reference data (`provider = 'seed'`, a FIXED `as_of`, never `now()`, so a
 reset is reproducible) — a from-scratch database can resolve any display currency immediately
 instead of silently rendering unconverted origin amounts. Its GBP-based rows also name the currencies
-the daily feed must quote (`finance.fn_fx_feed_currencies`).
+the feed must quote (`finance.fn_fx_feed_currencies`).
 
-**The daily feed (FBP DB17).** `finance.record_fx_rates` (service role, the `finance-fx-daily` job)
+**The hourly feed (FBP DB17; #577).** `finance.record_fx_rates` (service role, the `finance-fx-hourly` job)
 appends all 12 GBP-based rates at the provider's `as_of`, or none (Functions.md §The daily rate feed);
 the newest `as_of` wins over the floor.
 

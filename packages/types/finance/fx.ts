@@ -406,13 +406,40 @@ export function pinnedRefundMinor(
 }
 // #endregion
 
-// #region The daily rate feed (Decision #337, ruling M5 (f); Decision #471; FBP DB17)
+// #region The rate feed (Decision #337, ruling M5 (f); Decision #471; FBP DB17; hourly since #577)
 /**
- * How old a rate may be, in hours, before a figure converted on it is disclosed as stale (FxService)
- * and a conversion quote refuses it (`fx_rate_stale`). The database's `fx_rate_max_age_hours`
- * (`00005001`) holds the same value; `fx-feed.contract.test.ts` fails when the two differ.
+ * How old a rate may be, in market hours ({@link fxMarketAgeMs}), before a figure converted on it is
+ * disclosed as stale (FxService) and a conversion quote refuses it (`fx_rate_stale`). The database's
+ * `fx_rate_max_age_hours` (`00005001`) holds the same value; `fx-feed.contract.test.ts` fails when the
+ * two differ.
  */
 export const FX_RATE_MAX_AGE_HOURS = 24;
+
+const HOUR_MS = 60 * 60 * 1000;
+const WEEK_MS = 168 * HOUR_MS;
+/** Monday 1970-01-05 00:00 UTC: the Unix epoch fell on a Thursday. */
+const FIRST_MONDAY_MS = 4 * 24 * HOUR_MS;
+/** The weekly closure opens 118 hours into the UTC week (Friday 22:00) and lasts 48 (to Sunday 22:00). */
+const CLOSE_OPENS_MS = 118 * HOUR_MS;
+const CLOSE_LASTS_MS = 48 * HOUR_MS;
+
+/**
+ * How long the FX market was open between two instants, in milliseconds (Decision #539 (a), ruled
+ * B + C; Decision #577): the elapsed time less every weekly closure, Friday 22:00 to Sunday 22:00 UTC,
+ * so a rate published before the weekend has not aged by Monday. `0` when `toMs` is not after `fromMs`
+ * or either is not a finite instant. The mirror of `finance.fn_fx_market_hours`, pinned to the same
+ * vectors (`supabase/probes/fx_market_age.sql`, `fx-market-age.test.ts`). Pure.
+ */
+export function fxMarketAgeMs(fromMs: number, toMs: number): number {
+	if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) return 0;
+	let closed = 0;
+	const fromWeek = Math.floor((fromMs - FIRST_MONDAY_MS) / WEEK_MS) * WEEK_MS + FIRST_MONDAY_MS;
+	for (let monday = fromWeek - WEEK_MS; monday <= toMs; monday += WEEK_MS) {
+		const opens = monday + CLOSE_OPENS_MS;
+		closed += Math.max(0, Math.min(toMs, opens + CLOSE_LASTS_MS) - Math.max(fromMs, opens));
+	}
+	return toMs - fromMs - closed;
+}
 
 /**
  * A rate exactly as `finance.fx_rates.rate` (`numeric(20, 10)`) stores it: a plain decimal of at most

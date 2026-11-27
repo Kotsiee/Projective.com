@@ -1,7 +1,8 @@
 -- =============================================================================================
 -- Probe: FX quotes (Decision #435) — finance.quote_fx_conversion refuses before writing anything while
 -- paying in another currency is off (PX503 fx_unavailable), with no margin (PX500), for a currency
--- outside settlement_currencies (PX422, Decision #423), on a stale rate (PX503 fx_rate_stale), for the
+-- outside settlement_currencies (PX422, Decision #423), on a stale rate (PX503 fx_rate_stale, aged in
+-- market hours since Decision #577), for the
 -- same currency (22023) and for someone else's basket (42501); it prices the principal and margin as
 -- fn_fx_quote_minor does, charges the higher of the two currencies' margins, and the quote row is
 -- frozen except for its use (PL403). The development header (Decision #436) switches it off from any
@@ -56,6 +57,8 @@ DECLARE
     v_q jsonb;
     v_r text;
     v_fail text[] := '{}';
+    v_at_23 timestamptz;
+    v_at_25 timestamptz;
 BEGIN
     -- #region Fixture (as postgres)
     SELECT u.id INTO v_buyer FROM auth.users u
@@ -135,6 +138,28 @@ BEGIN
     IF v_r NOT LIKE '42501:%' THEN v_fail := v_fail || ('signed out: ' || v_r); END IF;
     -- #endregion
 
+    -- #region 4b. A rate ages in market hours (Decision #577): the weekend closure does not count
+    -- The newest instant 23 and 25 market hours ago, found minute by minute, so the case holds on any day;
+    -- over a weekend the 23-hour rate is more than 24 wall-clock hours old and must still quote.
+    SELECT a INTO v_at_23 FROM pg_catalog.generate_series(pg_catalog.now() - interval '23 hours',
+        pg_catalog.now() - interval '80 hours', interval '-1 minute') AS a
+     WHERE finance.fn_fx_market_hours(a, pg_catalog.now()) >= 23 ORDER BY a DESC LIMIT 1;
+    SELECT a INTO v_at_25 FROM pg_catalog.generate_series(pg_catalog.now() - interval '25 hours',
+        pg_catalog.now() - interval '80 hours', interval '-1 minute') AS a
+     WHERE finance.fn_fx_market_hours(a, pg_catalog.now()) >= 25 ORDER BY a DESC LIMIT 1;
+    INSERT INTO finance.fx_rates (base, quote, rate, as_of, provider) VALUES
+        ('GBP', 'AUD', 1.9400000000, v_at_23, 'probe'),
+        ('GBP', 'SGD', 1.7000000000, v_at_25, 'probe');
+    v_r := pg_temp.try_as(v_buyer, pg_temp.quote_sql(v_buyer, v_basket, 'GBP', 'AUD', 9000));
+    IF v_r <> 'ok' THEN v_fail := v_fail || ('23 market hours old: ' || v_r); END IF;
+    v_r := pg_temp.try_as(v_buyer, pg_temp.quote_sql(v_buyer, v_basket, 'GBP', 'SGD', 9000));
+    IF v_r NOT LIKE 'PX503: fx_rate_stale%' THEN v_fail := v_fail || ('25 market hours old: ' || v_r); END IF;
+    IF v_at_23 < pg_catalog.now() - interval '24 hours' THEN
+        RAISE NOTICE 'fx_quote_guards: the weekend case ran (a rate % wall-clock hours old quoted)',
+            pg_catalog.round(EXTRACT(EPOCH FROM pg_catalog.now() - v_at_23) / 3600, 1);
+    END IF;
+    -- #endregion
+
     -- #region 5. A quote is frozen except for its use
     PERFORM pg_temp.act(v_buyer);
     v_q := finance.quote_fx_conversion('user', v_buyer, 'GBP', 'EUR', 9000, 'checkout', 'baskets', v_basket);
@@ -171,7 +196,7 @@ BEGIN
     IF pg_catalog.cardinality(v_fail) > 0 THEN
         RAISE EXCEPTION 'PROBE FAIL: %', pg_catalog.array_to_string(v_fail, ' | ');
     END IF;
-    RAISE NOTICE 'PASS quote_fx_conversion: off by default, priced and truncated, higher margin, every refusal, frozen row, the development switch';
+    RAISE NOTICE 'PASS quote_fx_conversion: off by default, priced and truncated, higher margin, every refusal, market-hours age, frozen row, the development switch';
 END $$;
 
 ROLLBACK;

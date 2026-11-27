@@ -2600,7 +2600,9 @@ basket, a card lock or a wallet funding its stage, ticket or revision. Refusals,
 written: `PX503 fx_unavailable` (switched off), `PX422 currency_not_settled` (either currency outside
 `settlement_currencies`, Decision #423), `PX500 fx_spread_not_configured` (no margin, or outside
 0–2000 bp), `PX503 fx_rate_unavailable` / `PX503 fx_rate_stale` (a rate older than
-`fx_rate_max_age_hours`), `22023` (same currency, nothing to convert, too small to convert), `42501`
+`fx_rate_max_age_hours` market hours: `finance.fn_fx_market_hours(p_from, p_to)` → numeric, STABLE,
+internal, `00001240`, Decision #577, counts the elapsed time less every weekly closure, Friday 22:00 to
+Sunday 22:00 UTC; probe `fx_market_age`, mirrored by `fxMarketAgeMs`), `22023` (same currency, nothing to convert, too small to convert), `42501`
 (not the caller's account), `PK403 not_funder`. The margin is the higher of the two currencies'
 `fx_spread_bp`. Writes one `finance.fx_quotes` row, usable for `fx_quote_ttl_minutes`; the service
 picks `p_from_currency` (the billing country's currency, or the listing's when the buyer declines the
@@ -2709,9 +2711,10 @@ purchases (#435): a partial or malformed feed would mis-price a charge.
   floor), `currency_missing`, `currency_unexpected`, `rate_invalid` (each naming its currencies), and
   any snake_case `p_failure` the service found first (`feed_not_configured`, `fetch_failed`,
   `http_error`, `body_invalid`, `base_invalid`, or its own check's reason), which wins over every check
-  here. The last rates stand, and age past `fx_rate_max_age_hours` into the stale mark.
-- **Job:** `finance-fx-daily` (`00005060`), an http job on `FINANCE_CRON_SECRET`, daily at 16:23 UTC,
-  registered only where the door exists.
+  here. The last rates stand, and age past `fx_rate_max_age_hours` market hours into the stale mark.
+- **Job:** `finance-fx-hourly` (`00005060`), an http job on `FINANCE_CRON_SECRET`, hourly at :23
+  (Decision #577; daily at 16:23 before), registered only where the door exists. A run that finds the
+  vendor's same `timestamp` records nothing (a replay).
 
 Probe: `fx_feed` (a full feed records 12 rows exactly as quoted; a replay records nothing; every refusal
 records nothing and leaves its error row; the grants). The provider is Open Exchange Rates (#573;

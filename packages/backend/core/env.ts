@@ -480,7 +480,7 @@ export interface ServerEnv {
 	/**
 	 * The FX feed vendor's key (the Open Exchange Rates App ID), from `FX_FEED_API_KEY`. Server-only:
 	 * sent only as the `Authorization` header of the feed's request, never in a URL or a log. The
-	 * `XXXX-XXXX` placeholder counts as absent, and then each `finance-fx-daily` run logs
+	 * `XXXX-XXXX` placeholder counts as absent, and then each `finance-fx-hourly` run logs
 	 * `feed_not_configured`.
 	 */
 	fxFeedApiKey: string | undefined;
