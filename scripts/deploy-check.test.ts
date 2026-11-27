@@ -151,6 +151,12 @@ Deno.test("rule required — a required key missing, empty or still the placehol
 	);
 });
 
+Deno.test("rule required — the FX feed's two keys are required in production only (#573 (c))", async () => {
+	await failsOn("production", { FX_FEED_URL: null }, "required", "FX_FEED_URL");
+	await failsOn("production", { FX_FEED_API_KEY: "XXXX-XXXX" }, "required", "FX_FEED_API_KEY");
+	assertFalse(broken("staging", variant("staging", { FX_FEED_URL: null })).includes("required"));
+});
+
 Deno.test("rule deno-env — DENO_ENV must be production on every hosted target", async () => {
 	await failsOn("staging", { DENO_ENV: "development" }, "deno-env", "DENO_ENV");
 	await failsOn("production", { DENO_ENV: null }, "deno-env", "DENO_ENV");

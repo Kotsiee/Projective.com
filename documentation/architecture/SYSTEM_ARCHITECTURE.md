@@ -4691,7 +4691,8 @@ FINANCE_CRON_SECRET=XXXX-XXXX
 # configuredFxFeed (services/finance/fx-feed.ts). FX_FEED_URL = https://openexchangerates.org/api/latest.json;
 # FX_FEED_API_KEY = the App ID, sent only as `Authorization: Token <id>`, never in a URL or a log. Unset
 # (or placeholder), or a URL that is not https, and each run records nothing and logs
-# `feed_not_configured`. The key is server-only.
+# `feed_not_configured`. Both are required in production (`deploy:check`, Decision #573 (c)). The key
+# is server-only.
 FX_FEED_URL=XXXX-XXXX
 FX_FEED_API_KEY=XXXX-XXXX
 # Bearer token (≥ 32 characters) the scheduler presents to POST /api/user/cron/erasures, which runs the
