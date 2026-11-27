@@ -190,7 +190,7 @@ BEGIN
 
     -- A: an honest movement through the primitive — must NOT be flagged.
     SELECT * INTO v_w FROM finance.wallets WHERE id = v_a;
-    PERFORM finance.fn_wallet_credit(v_w.owner_id, v_w.owner_type, v_w.currency, 500, 'probe_credit', NULL, NULL);
+    PERFORM finance.fn_wallet_credit(v_w.owner_id, v_w.owner_type, v_w.currency, 500, 'topup', NULL, NULL);
 
     -- B: the cached balance moved without a ledger row (the drift the job exists for).
     UPDATE finance.wallets SET balance_cents = balance_cents + 700 WHERE id = v_b;
@@ -198,7 +198,7 @@ BEGIN
     -- C: the cache and the ledger SUM agree, but the newest row stamps the wrong running balance.
     UPDATE finance.wallets SET balance_cents = balance_cents + 300 WHERE id = v_c RETURNING * INTO v_w;
     INSERT INTO finance.transactions (wallet_id, direction, amount_cents, currency, reason, balance_after_cents)
-    VALUES (v_c, 'credit', 300, v_w.currency, 'probe_misstamped', v_w.balance_cents + 1);
+    VALUES (v_c, 'credit', 300, v_w.currency, 'topup', v_w.balance_cents + 1);
 
     v_flagged := finance.fn_reconcile_wallets();
     IF v_flagged <> v_baseline + 2 THEN

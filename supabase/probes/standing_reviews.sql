@@ -141,7 +141,7 @@ DECLARE
     f uuid := pg_temp.person('f', true); g uuid := pg_temp.person('g', true);
     k uuid := pg_temp.person('k', true); m uuid := pg_temp.person('m', true);
     t uuid := gen_random_uuid();
-    v_rg uuid; v_stage uuid; v_project uuid := gen_random_uuid();
+    v_rg uuid; v_owner_role uuid; v_stage uuid; v_project uuid := gen_random_uuid();
     v text;
 BEGIN
     DELETE FROM reviews.entity_reviews r WHERE r.target_entity_type IN ('freelancer', 'team');
@@ -183,6 +183,10 @@ BEGIN
 
     -- 3. A team and its member stay apart.
     INSERT INTO org.teams (id, owner_user_id, name, slug) VALUES (t, m, 'RV3 probe team', 'rv3-probe-' || left(replace(t::text, '-', ''), 10));
+    -- The owner answers for the team through an active owner seat, as org.create_workspace writes it.
+    INSERT INTO org.team_roles (team_id, name, preset, base_preset) VALUES (t, 'Owner', 'owner', 'owner')
+    RETURNING id INTO v_owner_role;
+    INSERT INTO org.team_members (team_id, user_id, role_id, role, status) VALUES (t, m, v_owner_role, 'owner', 'active');
     PERFORM pg_temp.reviewed(c, m, 4, t);
     PERFORM pg_temp.reviewed(c, m, 2);
     PERFORM org.fn_refresh_standing_reviews('team', t);

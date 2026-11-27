@@ -56,7 +56,7 @@ UPDATE org.business_members m SET revoked_capabilities = ARRAY['contribute_funds
   FROM org.users_public u, org.business_profiles b
  WHERE u.user_id = m.user_id AND u.username = 'juno' AND b.id = m.business_id AND b.slug = 'heliafinance';
 INSERT INTO finance.transactions (wallet_id, direction, amount_cents, currency, reason, balance_after_cents)
-SELECT w.id, 'debit', 12345, w.currency, 'probe_purchase', w.balance_cents
+SELECT w.id, 'debit', 12345, w.currency, 'order_payment', w.balance_cents
   FROM finance.wallets w JOIN org.business_profiles b ON b.id = w.owner_id AND w.owner_type = 'business'
  WHERE b.slug = 'heliafinance' AND upper(w.currency) = 'USD';
 

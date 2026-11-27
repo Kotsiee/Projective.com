@@ -936,7 +936,8 @@ Who is enrolled in a cohort. One row per (cohort, user) — `cohort_memberships_
 **Decision #522.** A buyer's seat link: how a booking of several seats hands its spare ones out. One
 open link per membership (`uq_cohort_seat_invites_open`); `code` is `s-` + 24 base64url characters
 (unique) and lands on `/invite/:token`. `status` `open` · `revoked` (`revoked_at` with it). RLS on and no
-client policy: the code is a capability, written and read only through the doors in `00001155` §16.
+client policy: the code is a capability, written and read only through the doors in `00001155` §16, and
+no client role holds any privilege on the table (`00002520` revokes them all).
 
 ### `projects.session_events`
 

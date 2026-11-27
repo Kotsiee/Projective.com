@@ -79,6 +79,20 @@ BEGIN
     UPDATE marketplace.service_blueprints SET session_count = 3, session_minutes = 120, max_seats_per_cohort = 4
      WHERE id = v_bp.id;
     DELETE FROM projects.waitlists WHERE service_blueprint_id = v_bp.id;
+    -- The seed's time off and calls are dated from today, so on some days one lands on the probe's
+    -- sittings (a seeded blackout two weeks from this Monday did on 2026-11-27): clear them.
+    SET LOCAL session_replication_role = replica;
+    DELETE FROM scheduling.blackout_dates b
+     USING scheduling.schedules s
+     WHERE b.schedule_id = s.id
+       AND ((s.owner_type = 'team' AND s.owner_id = v_bp.owner_team_id)
+            OR (s.owner_type IN ('freelancer', 'user') AND s.owner_id = v_bp.host));
+    UPDATE scheduling.discovery_calls c SET status = 'cancelled'
+      FROM scheduling.schedules s
+     WHERE c.host_schedule_id = s.id AND c.status IN ('proposed', 'confirmed')
+       AND ((s.owner_type = 'team' AND s.owner_id = v_bp.owner_team_id)
+            OR (s.owner_type IN ('freelancer', 'user') AND s.owner_id = v_bp.host));
+    SET LOCAL session_replication_role = origin;
     UPDATE projects.cohorts c SET status = 'cancelled'
       FROM projects.projects p
      WHERE p.id = c.project_id AND p.source_blueprint_id = v_bp.id AND c.status IN ('enrolling', 'active');

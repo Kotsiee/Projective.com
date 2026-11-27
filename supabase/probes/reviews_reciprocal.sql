@@ -399,6 +399,8 @@ DECLARE
     v text;
     w jsonb;
 BEGIN
+    -- Both may earn (Decision #196), so the earning gate's PK403 never answers before the warning's.
+    UPDATE org.freelancer_profiles SET kyc_status = 'verified', payout_ready = true WHERE user_id IN (a, b);
     INSERT INTO projects.projects (id, owner_user_id, title, status, visibility, currency, budget_type)
     VALUES (v_open, x, 'RV2 probe: X''s brief', 'active', 'public', 'USD', 'fixed_price'),
            (v_clear, y, 'RV2 probe: Y''s brief', 'active', 'public', 'USD', 'fixed_price');

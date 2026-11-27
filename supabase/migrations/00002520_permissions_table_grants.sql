@@ -1048,6 +1048,11 @@ projects.cohorts,
 projects.cohort_memberships,
 projects.session_events FROM anon, authenticated;
 
+-- A seat link's code is a capability (Decision #522): it is written and read only through the 00001155
+-- doors (share_cohort_seats, get_my_cohort_seats, get_cohort_seat_invite, claim_cohort_seat), so the
+-- table has no client policy and no client role holds any privilege on it.
+REVOKE ALL ON TABLE projects.cohort_seat_invites FROM anon, authenticated;
+
 -- A waitlist place is written by projects.join_waitlist, the invite job and fn_confirm_seat only: the
 -- queue is first in, first out by `queued_at`, and a client able to write it could jump the queue or
 -- invite itself (Decision #455). Leaving a place that holds no seat stays a client DELETE.

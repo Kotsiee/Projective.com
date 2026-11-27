@@ -559,6 +559,9 @@ BEGIN
         WHERE t.current_assignee_id IS NULL
             AND t.description IS DISTINCT FROM '{}'::jsonb
             AND COALESCE(s.assignment_mode::text, 'open_pull') = 'open_pull'
+            -- the stage's roster claims its backlog (claim_ticket's seat gate), so the participant
+            -- must hold a live seat on the ticket's stage
+            AND projects.fn_holds_live_seat(t.current_stage_id, pp.profile_id)
         ORDER BY t.id, pp.profile_id
     LOOP
         PERFORM pg_catalog.set_config('request.jwt.claims',
