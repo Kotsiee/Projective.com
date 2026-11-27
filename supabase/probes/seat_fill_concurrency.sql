@@ -64,6 +64,9 @@ JOIN projects.projects p ON p.id = s.project_id
 WHERE p.status = 'active'
     AND s.archived_at IS NULL
     AND s.status NOT IN ('approved', 'paid', 'cancelled')
+    -- A warned client's hire is refused PT428 until it is acknowledged (reviews.fn_assert_client_trust_consent),
+    -- which would answer before the overlap the races test.
+    AND reviews.fn_project_trust_warning(p.id) IS NULL
 ORDER BY s.id
 LIMIT 4;
 
