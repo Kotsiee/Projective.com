@@ -2289,8 +2289,16 @@ touched. The outcome reports `recovered_cents` (all three parts), `recovered_pay
   is final for its own bank payout; a later one that re-pays it marks it paid. Moves nothing in the
   ledger, a cancellation included: the money is back in the connected account's Stripe balance and
   Stripe pays it out again (Decision #337, ruling M9); it is not `fail_payout`'s refused-transfer
-  path, which credits the wallet. Person owners are told (`payout.failed` for a failure and a
-  cancellation, `payout.paid`). An unknown account is `unmatched`.
+  path, which credits the wallet. Who is told (FBP SV8), `payout.failed` for a failure and a
+  cancellation and `payout.paid` for a landing: a person account's owner; a team, business or
+  enterprise account's owner (`owner_user_id`) and every member holding `withdraw` on one of its
+  wallets (`finance.fn_has_vault_capability`, narrowed to a held `withdraw` or `manage_members`
+  grant, so a stale row or an operator's session never widens it), each once; a replay tells nobody
+  again. A failure's `action_url` is the catalogue's for a person (`/settings/verification#payouts`),
+  the console's Verification page for a team or business (`/teams/<slug>/verification`,
+  `/businesses/<slug>/verification`) and the wallet for an enterprise (`/wallet?w=enterprise:<id>`,
+  it has no console); a landing's is the entity's wallet. An entity's copy names it, and every
+  payload carries `owner_type` and `owner_id`. An unknown account is `unmatched`.
 - `finance.fn_claim_stale_payouts(p_limit DEFAULT 25)` → jsonb (service role, Decision #202) — leases
   up to `p_limit` (≤ 200) `pending` payouts older than `payout_stale_minutes` and not claimed within it,
   oldest first, under `SKIP LOCKED` (`swept_at`, `sweep_attempts + 1`); returns each with its

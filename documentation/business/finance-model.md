@@ -417,13 +417,17 @@ Breakdown: System Fee (5%) → £50 to the Fee Collection Account; Team Vault (1
   before the current cycle ends, the system checks that the client's wallet can cover the next cycle
   — a check, never a pre-authorisation or reservation (Decision #210). If it can't, the stage is
   auto-paused and the freelancer is notified to stop work.
-- **Failed Withdrawal** (Decision #337, ruling M9; ⚖️ pending counsel): if a freelancer's bank
-  rejects a payout (Connect `payout.failed`), the money stays in their connected account's Stripe
-  balance, where it is legally theirs, and Stripe pays it out again once the bank details are fixed.
-  The owner is told, with a dashboard prompt to update their payout details. It never returns to the
-  platform wallet, which would leave Projective holding client money. A bank payout Stripe cancels
-  (Connect `payout.canceled`) is treated the same way: the money is back in the connected account's
-  balance, Stripe pays it out again, the owner is told, and nothing moves in the ledger. Money
+- **Failed Withdrawal** (Decision #337, ruling M9; ⚖️ pending counsel): if the bank of a payout
+  account rejects a payout (Connect `payout.failed`), the money stays in the connected account's
+  Stripe balance, where it is legally the account holder's, and Stripe pays it out again once the
+  bank details are fixed. Whoever can act on it is told, with a link to the payout details: a
+  person's own account tells its owner; a team's, business's or enterprise's tells the entity's owner
+  and every member who may withdraw from its vault, each once. The wallet's dashboard prompt to
+  update the payout details, kept until a later bank payout re-pays it, is **Not built yet**
+  (Decision #337, ruling M9; FBP SV8 step 3). It never returns to the platform wallet, which would
+  leave Projective holding client money. A bank payout Stripe cancels (Connect `payout.canceled`)
+  is treated the same way: the money is back in the connected account's balance, Stripe pays it out
+  again, the same people are told, and nothing moves in the ledger. Money
   returns to the wallet only when the transfer itself is refused, never made (`fail_payout`), or
   reversed by the platform (`transfer.reversed`). This is how it is built (Decision #202 (a)).
 
@@ -646,8 +650,8 @@ stored — only an opaque Stripe reference + safe display fragments (`brand`, `l
     payout. The Transfer always goes to the Connect account.
   - **Reversal** (`transfer.reversed`): the reversed part returns to the wallet (`payout_reversal`);
     a full reversal makes the payout `reversed`.
-  - **Bank outcome** (Connect `payout.paid` / `payout.failed`): recorded beside the payout, owner
-    told; nothing moves in the ledger (§8, Failed Withdrawal).
+  - **Bank outcome** (Connect `payout.paid` / `payout.failed`): recorded beside the payout, and
+    the people §8 names are told; nothing moves in the ledger (§8, Failed Withdrawal).
   - **Stuck payouts:** one still `pending` after `payout_stale_minutes` (**15**) is reconciled by a
     sweep every 10 minutes: completed from its Stripe transfer, re-sent under the same idempotency key
     within 23 hours, or returned to the wallet after that.

@@ -1,8 +1,8 @@
 -- =============================================================================================
 -- Probe: the withdrawal lifecycle after the Stripe Transfer (Decision #202) — the minimum
 -- withdrawal, a validated and recorded destination, `transfer.reversed` (finance.record_transfer_reversed),
--- connected-account `payout.paid` / `payout.failed` (finance.record_bank_payout) and the stale-pending
--- sweep's claim (finance.fn_claim_stale_payouts).
+-- connected-account `payout.paid` / `payout.failed` (finance.record_bank_payout), who a team account's
+-- bank failure tells (FBP SV8) and the stale-pending sweep's claim (finance.fn_claim_stale_payouts).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -195,6 +195,9 @@ SELECT pg_temp.ok((pg_temp.payout(pg_temp.s('p2'))).bank_status = 'failed'
     'the bank failure is recorded beside a still-paid payout (the money sits in the connected account)');
 SELECT pg_temp.ok(EXISTS (SELECT 1 FROM comms.notifications WHERE user_id = pg_temp.s('payee')::uuid
     AND type = 'payout.failed'), 'the owner is told the bank payout failed');
+SELECT pg_temp.ok((SELECT pg_catalog.bool_and(action_url = '/settings/verification#payouts') FROM comms.notifications
+        WHERE user_id = pg_temp.s('payee')::uuid AND type = 'payout.failed' AND entity_id = pg_temp.s('p2')::uuid),
+    'a person''s bank failure links to the payout details in Settings, not the wallet''s Upcoming list');
 SELECT pg_temp.ok(pg_temp.bal() = pg_temp.s('b0')::bigint - 4000, 'a bank failure moves nothing in the ledger');
 
 SET LOCAL ROLE service_role;
@@ -225,6 +228,114 @@ SELECT pg_temp.ok((SELECT pg_catalog.count(*) = 1 FROM comms.notifications WHERE
         AND type = 'payout.failed' AND entity_id = pg_temp.s('p5')::uuid
         AND (payload ->> 'amount_cents')::bigint = 2500),
     'the owner is told the withdrawal could not be sent, once, with its amount');
+-- #endregion
+
+-- #region 3c. A team account's bank failure tells its owner and every member who may withdraw, once (FBP SV8)
+-- A seeded team with two active members besides its owner: one is granted `withdraw_funds` (projected
+-- onto the vault by the membership trigger), the other has it revoked; a person who is not a member
+-- keeps a stale vault row that still names `withdraw`, which authorises nothing.
+DO $$
+DECLARE r record; v_withdrawer uuid; v_plain uuid; v_stranger uuid; v_payout text;
+BEGIN
+    SELECT t.id AS team, t.slug, t.owner_user_id AS owner, w.id AS wallet, pg_catalog.upper(w.currency) AS currency
+      INTO r
+      FROM org.teams t
+      JOIN finance.wallets w ON w.owner_type = 'team' AND w.owner_id = t.id
+     WHERE (SELECT pg_catalog.count(*) FROM org.team_members m
+             WHERE m.team_id = t.id AND m.status = 'active' AND m.user_id <> t.owner_user_id) >= 2
+       AND t.slug IS NOT NULL
+     ORDER BY t.id, w.id LIMIT 1;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'FAIL fixtures: no team with a wallet and two members besides its owner (run deno task db:reset)';
+    END IF;
+    SELECT m.user_id INTO STRICT v_withdrawer FROM org.team_members m
+     WHERE m.team_id = r.team AND m.status = 'active' AND m.user_id <> r.owner ORDER BY m.user_id LIMIT 1;
+    SELECT m.user_id INTO STRICT v_plain FROM org.team_members m
+     WHERE m.team_id = r.team AND m.status = 'active' AND m.user_id NOT IN (r.owner, v_withdrawer) ORDER BY m.user_id LIMIT 1;
+    SELECT up.user_id INTO STRICT v_stranger FROM org.users_public up
+     WHERE NOT EXISTS (SELECT 1 FROM org.team_members m WHERE m.team_id = r.team AND m.user_id = up.user_id)
+       AND up.user_id <> r.owner ORDER BY up.user_id LIMIT 1;
+
+    UPDATE org.team_members
+       SET granted_capabilities = pg_catalog.array_append(
+               pg_catalog.array_remove(granted_capabilities, 'withdraw_funds'::org.workspace_capability), 'withdraw_funds'),
+           revoked_capabilities = pg_catalog.array_remove(revoked_capabilities, 'withdraw_funds'::org.workspace_capability)
+     WHERE team_id = r.team AND user_id = v_withdrawer;
+    UPDATE org.team_members
+       SET granted_capabilities = pg_catalog.array_remove(granted_capabilities, 'withdraw_funds'::org.workspace_capability),
+           revoked_capabilities = pg_catalog.array_append(
+               pg_catalog.array_remove(revoked_capabilities, 'withdraw_funds'::org.workspace_capability), 'withdraw_funds')
+     WHERE team_id = r.team AND user_id = v_plain;
+    INSERT INTO finance.vault_permissions (wallet_id, member_user_id, capabilities, granted_by)
+    VALUES (r.wallet, v_stranger, ARRAY['view', 'withdraw']::finance.vault_capability[], r.owner)
+    ON CONFLICT (wallet_id, member_user_id) DO UPDATE SET capabilities = EXCLUDED.capabilities;
+
+    DELETE FROM finance.payout_accounts WHERE owner_type = 'team' AND owner_id = r.team;
+    INSERT INTO finance.payout_accounts (owner_type, owner_id, provider, account_id, status)
+    VALUES ('team', r.team, 'stripe', 'acct_probe_team_sv8', 'verified');
+    INSERT INTO finance.payouts (wallet_id, amount_cents, currency, status, provider, provider_ref, settled_at, destination_account)
+    VALUES (r.wallet, 5000, r.currency, 'paid', 'stripe', 'tr_probe_team_sv8', pg_catalog.now(), 'acct_probe_team_sv8')
+    RETURNING id::text INTO STRICT v_payout;
+
+    PERFORM pg_catalog.set_config('probe.team', r.team::text, true);
+    PERFORM pg_catalog.set_config('probe.team_slug', r.slug, true);
+    PERFORM pg_catalog.set_config('probe.team_wallet', r.wallet::text, true);
+    PERFORM pg_catalog.set_config('probe.team_owner', r.owner::text, true);
+    PERFORM pg_catalog.set_config('probe.team_withdrawer', v_withdrawer::text, true);
+    PERFORM pg_catalog.set_config('probe.team_plain', v_plain::text, true);
+    PERFORM pg_catalog.set_config('probe.team_stranger', v_stranger::text, true);
+    PERFORM pg_catalog.set_config('probe.team_payout', v_payout, true);
+END $$;
+
+CREATE FUNCTION pg_temp.told(p_user text, p_type text) RETURNS bigint LANGUAGE sql AS $$
+    SELECT pg_catalog.count(*) FROM comms.notifications
+     WHERE user_id = pg_temp.s(p_user)::uuid AND type = p_type AND entity_id = pg_temp.s('team_payout')::uuid;
+$$;
+
+SELECT pg_temp.ok(
+    finance.fn_has_vault_capability(pg_temp.s('team_wallet')::uuid, pg_temp.s('team_owner')::uuid, 'withdraw')
+    AND finance.fn_has_vault_capability(pg_temp.s('team_wallet')::uuid, pg_temp.s('team_withdrawer')::uuid, 'withdraw')
+    AND NOT finance.fn_has_vault_capability(pg_temp.s('team_wallet')::uuid, pg_temp.s('team_plain')::uuid, 'withdraw')
+    AND NOT finance.fn_has_vault_capability(pg_temp.s('team_wallet')::uuid, pg_temp.s('team_stranger')::uuid, 'withdraw'),
+    'fixture: the owner and the granted member may withdraw; the revoked member and the stale row may not');
+
+SET LOCAL ROLE service_role;
+SELECT pg_catalog.set_config('probe.out', finance.record_bank_payout('evt_probe_team_failed', 'payout.failed',
+    'acct_probe_team_sv8', 'po_probe_team_1', 'failed', 'account_closed', ARRAY['tr_probe_team_sv8'], ARRAY[]::text[], false) ->> 'outcome', true);
+SELECT pg_catalog.set_config('probe.out2', finance.record_bank_payout('evt_probe_team_failed', 'payout.failed',
+    'acct_probe_team_sv8', 'po_probe_team_1', 'failed', 'account_closed', ARRAY['tr_probe_team_sv8'], ARRAY[]::text[], false) ->> 'outcome', true);
+RESET ROLE;
+SELECT pg_temp.ok(pg_temp.s('out') = 'applied' AND pg_temp.s('out2') = 'replayed',
+    'a team account''s payout.failed is applied, then replayed by event id: ' || pg_temp.s('out') || ', ' || pg_temp.s('out2'));
+SELECT pg_temp.ok((pg_temp.payout(pg_temp.s('team_payout'))).bank_status = 'failed'
+    AND (pg_temp.payout(pg_temp.s('team_payout'))).status = 'paid',
+    'the team''s bank failure is recorded beside its still-paid payout');
+SELECT pg_temp.ok(pg_temp.told('team_owner', 'payout.failed') = 1, 'the team''s owner is told, once');
+SELECT pg_temp.ok(pg_temp.told('team_withdrawer', 'payout.failed') = 1, 'a member who may withdraw is told, once');
+SELECT pg_temp.ok(pg_temp.told('team_plain', 'payout.failed') = 0, 'a member who may not withdraw is not told');
+SELECT pg_temp.ok(pg_temp.told('team_stranger', 'payout.failed') = 0, 'a stale vault row for a non-member tells nobody');
+SELECT pg_temp.ok((SELECT pg_catalog.count(*) = 2 FROM comms.notifications
+        WHERE type = 'payout.failed' AND entity_id = pg_temp.s('team_payout')::uuid),
+    'the failure and its replay told two people in all, once each');
+SELECT pg_temp.ok((SELECT pg_catalog.bool_and(action_url = '/teams/' || pg_temp.s('team_slug') || '/verification'
+            AND payload ->> 'owner_type' = 'team' AND payload ->> 'owner_id' = pg_temp.s('team'))
+        FROM comms.notifications WHERE type = 'payout.failed' AND entity_id = pg_temp.s('team_payout')::uuid),
+    'each links to the team''s Verification page and names the team');
+
+SET LOCAL ROLE service_role;
+SELECT finance.record_bank_payout('evt_probe_team_repaid', 'payout.paid',
+    'acct_probe_team_sv8', 'po_probe_team_2', 'paid', NULL, ARRAY[]::text[], ARRAY['po_probe_team_1'], false);
+SELECT finance.record_bank_payout('evt_probe_team_repaid', 'payout.paid',
+    'acct_probe_team_sv8', 'po_probe_team_2', 'paid', NULL, ARRAY[]::text[], ARRAY['po_probe_team_1'], false);
+RESET ROLE;
+SELECT pg_temp.ok((pg_temp.payout(pg_temp.s('team_payout'))).bank_status = 'paid',
+    'a later bank payout that re-pays the team''s failed one marks it paid');
+SELECT pg_temp.ok(pg_temp.told('team_owner', 'payout.paid') = 1 AND pg_temp.told('team_withdrawer', 'payout.paid') = 1
+        AND pg_temp.told('team_plain', 'payout.paid') = 0 AND pg_temp.told('team_stranger', 'payout.paid') = 0,
+    'the re-payment tells the same two people, once each, replay included');
+SELECT pg_temp.ok((SELECT pg_catalog.bool_and(action_url = '/wallet?w=team:' || pg_temp.s('team'))
+        FROM comms.notifications WHERE type = 'payout.paid' AND entity_id = pg_temp.s('team_payout')::uuid),
+    'the landed payout links to the team''s wallet');
 -- #endregion
 
 -- #region 4. The stale-pending sweep's claim

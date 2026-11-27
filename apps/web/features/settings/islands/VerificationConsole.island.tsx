@@ -157,6 +157,7 @@ export default function VerificationConsole(props: VerificationConsoleProps): JS
 					/>
 
 					<Section
+						anchor="payouts"
 						title="Payouts"
 						subtitle="Where your earnings are paid"
 						copy={payout}
@@ -254,10 +255,12 @@ export default function VerificationConsole(props: VerificationConsoleProps): JS
 
 /**
  * One check: its name, its status as inline Meta text (the crest once it is earned), the
- * explanation, and at most one step, weighted by the matrix tier the page assigned it.
+ * explanation, and at most one step, weighted by the matrix tier the page assigned it. `anchor` is
+ * the fragment a link lands on (`#payouts`: the payout.failed notice and the wallet's).
  */
 function Section(
 	props: {
+		anchor?: string;
 		title: string;
 		subtitle?: string;
 		copy: StatusCopy;
@@ -272,7 +275,7 @@ function Section(
 	const Heading = props.level === 3 ? "h3" : "h2";
 	const label = props.copy.action;
 	return (
-		<div class="vrf__group">
+		<div class="vrf__group" id={props.anchor}>
 			<div class="vrf__line">
 				<Heading class="vrf__h">{props.title}</Heading>
 				<StatusMark

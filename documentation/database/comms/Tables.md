@@ -34,6 +34,11 @@ are seeded (money · work · messages · schedule · discovery · account · sys
 or an `rpc("fn_notify")` in a backend service, emits a key (or alias) the seed does not carry, and
 when `KNOWN_NOTIFICATION_TYPES` drifts from the seed.
 
+**Changed 2026-11-27 (FBP SV8):** `payout.failed` opens the payout details,
+`/settings/verification#payouts`, where it opened `/wallet/payouts`, which lands on the wallet's
+Upcoming list. `finance.record_bank_payout` passes its own link for a team's, business's or
+enterprise's account, and tells that entity's owner and every member who may withdraw.
+
 **Added 2026-11-19 (OPS5):** `ops.alert` (system · high · in_app only, mandatory, not digestible,
 audited; one-day group window; action URL `/admin/ledger`) — the alert sweep's third channel, sent by
 `ops.fn_deliver_alert_in_app` to every `ops.admin_users` row for each `in_app` alert delivery (a money

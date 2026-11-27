@@ -8,9 +8,9 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 14 open, 5 partly done, 33 done or superseded
-> (§0 ledger). Runnable now: SV8 (SQL lane, one at a time); SV5, UI1
-> and UI3 (app lane).
+> **Verified against code 2026-11-23 at `f2e25929`.** 13 open, 6 partly done, 33 done or superseded
+> (§0 ledger). Runnable now: MR3 (SQL lane, one at a time); SV5, UI1
+> and UI3 (app lane); SV8 step 3 once SV5 lands.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -87,7 +87,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | **SV5** (F20) · **UI1**                                                                                   |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | **SV8** (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · **SV7** · **UI5** (after SV5)                                                                     |
+| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · **SV7** · **UI5** and **SV8** step 3 (both after SV5)                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
 | Later   | **DB18** (after its 🧑) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
@@ -116,7 +116,7 @@ Why this order:
 
 ### 0.2 Prompts in this file that may not run in parallel
 
-- `00001240`: DB18, SV8, MR8b.
+- `00001240`: DB18, MR8b.
 - `00001210`: MR8b. `00001200`: MR8a.
 - `00000017`: DB18, MR3, MR5, MR8a.
 - `00001230` + `stripe-webhook.ts`: MR3, MR5, MR8b.
@@ -137,7 +137,7 @@ Why this order:
 
 | Hot file                             | Finance prompts that write it                            | Other writers (never at the same time)                             |
 | :----------------------------------- | :------------------------------------------------------- | :----------------------------------------------------------------- |
-| `00001240` (finance money)           | DB18, SV8, MR8b                                          | PM-WP4, LEGAL_COMPLIANCE LG4                                       |
+| `00001240` (finance money)           | DB18, MR8b                                               | PM-WP4, LEGAL_COMPLIANCE LG4                                       |
 | `00005060` (jobs)                    | MR5                                                      | PM-GH1; comms, PM, scheduling and security packages that add a job |
 | `00001150` (stage funding)           | MR8b                                                     | PM-GH1 and every P-track SQL step on it                            |
 | `00001155` (sessions)                | MR8b                                                     | every SCH work package                                             |
@@ -173,8 +173,8 @@ Why this order:
   the finance SQL lane (`begin_payout`, `record_payout_account`). DB9 (done) added the confirmed
   country to the identity track's sign-up wizard (`StepForm.tsx`, `wizardValidation.ts`): an identity
   prompt that edits those files keeps it.
-- **Comms:** SV8's fan-out uses `comms.fn_notify` as it stands; a catalogue row it adds goes in
-  `00005010`.
+- **Comms:** SV8's fan-out landed on `comms.fn_notify` as it stands; it added no catalogue row and
+  changed `payout.failed`'s link in `00005010`.
 
 ### 0.5 Open decisions
 
@@ -240,7 +240,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F8    | Critical · PROD         | ❌  | **MR5** (after MR3; DB9 done)                                            | ruled (#460)                    |
 | PRD-F9    | High · PROD             | 🟡  | No prompt: a hosted send on both channels (DB16 done, MR4 done; PRD-G6) | ruled (#507 (E)(3))             |
 | PRD-F10   | High · PROD             | ✅  | DB8 done (#538; N24)                                                    | —                               |
-| PRD-F11   | High · PROD             | ❌  | **SV8**                                                                 | ⚖️ M9 as built (no flag needed) |
+| PRD-F11   | High · PROD             | 🟡  | **SV8** step 3 (steps 1–2 done: who is told, the link)                  | ⚖️ M9 as built (no flag needed) |
 | PRD-F12   | High · PROD             | 🟡  | **MR3** (DB21 done, #542, #543; DB19 #511)                             | ruled (#464)                    |
 | PRD-F13   | Normal · PROD           | ✅  | DB13, DB20, DB13b and the quote-offer bonus done (#578, #579, #582)    | —                               |
 | PRD-F14   | High · UAT              | ❌  | SBP **S1 → S2 → S3 → S4**                                               | ruled (#252 (f); #472)          |
@@ -862,48 +862,42 @@ HOT: the checkout services; 00002510 if the read is added.
 
 ### SV8 — A failed bank payout reaches whoever can fix it (M9)
 
+> **Status 2026-11-27:** steps 1 and 2 landed: `finance.record_bank_payout` tells a team's,
+> business's or enterprise's owner and every member who may withdraw, once each (a replay tells
+> nobody), and `payout.failed` links to the payout details (`payout_lifecycle.sql` §3c). Step 3 is
+> open, now in the app lane: it waits for SV5, which holds `live-wallet.ts` and `wallet.ts`.
+
 ```text
 PROMPT SV8: A failed bank payout reaches whoever can fix it, and the wallet says so until it is
 fixed
 
-ROLE: Backend engineer, plus one small SQL edit.
+ROLE: Backend engineer.
 
 CONTEXT: FDD X20. Decision #337, ruling M9 (⚖️ pending counsel; the as-built behaviour of #202 (a)):
 the money stays in the connected account's Stripe balance, Stripe pays it again once the bank
-details are fixed, and the owner is told; finance-model.md §8 already describes it. What is left:
-record_bank_payout notifies only a PERSON owner, so a team's or business's failed bank payout tells
-nobody; nothing on the wallet keeps saying so while it is unresolved; and the notice links to
-/wallet/payouts, which lands on Upcoming, not on the payout details. This changes no money path, so
-it needs no flag; if counsel reverses M9, the return-to-wallet path is a new prompt.
+details are fixed, and whoever can act on it is told (steps 1 and 2, landed: a person's owner, or a
+team's, business's or enterprise's owner and every member who may withdraw; the notice links to the
+payout details). What is left: nothing on the wallet keeps saying so while it is unresolved. This
+changes no money path, so it needs no flag; if counsel reverses M9, the return-to-wallet path is a
+new prompt.
 
 FILES:
-  - supabase/migrations/00001240_functions_finance_money_movement.sql (record_bank_payout: on a
-    team, business or enterprise account, notify the owner and every member holding withdraw): HOT
-  - supabase/migrations/00005010_seed_notification_catalog.sql (payout.failed's action_url → the
-    payout details in Settings → Verification & payouts, or the business's payout page for an
-    entity)
   - packages/backend/services/finance/live-wallet.ts (payoutBankFailed: a payout whose bank_status
     is failed and that no later bank payout re-paid); packages/types/finance/wallet.ts
   - the wallet overview's notice slot: one InlineNotice (a required disclosure) with a tier-5 link
-    to the payout details. Copy states facts only: "Stripe couldn't pay your bank. Update your
-    payout details and Stripe will send it again."
-  - supabase/probes/payout_lifecycle.sql (extend)
+    to the payout details, the link record_bank_payout already sends: /settings/verification#payouts
+    for a person, /teams/<slug>/verification or /businesses/<slug>/verification for an entity. Copy
+    states facts only: "Stripe couldn't pay your bank. Update your payout details and Stripe will
+    send it again."
 
 STEPS:
-  1. The fan-out in record_bank_payout, idempotent on the event as today.
-  2. The action_url.
   3. The flag, the notice and its link; the notice goes when a later bank payout re-pays it.
 
-ACCEPTANCE: payout_lifecycle.sql: a team account's failed bank payout notifies the owner and each
-withdraw holder once; a replay notifies nobody again. A unit test for payoutBankFailed; a screenshot
-of the notice at 390 and 1440. Readiness: closes PRD-F11 (USER_FLOWS MW-16).
+ACCEPTANCE: A unit test for payoutBankFailed; a screenshot of the notice at 390 and 1440.
+Readiness: closes PRD-F11 (USER_FLOWS MW-16).
 
-SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
-local DB, on disjoint migration files, each reset announced first; finish with your own clean
-`deno task test:probes:fresh`.
-SAME CHANGE: migrations edited in place; Zod with the wallet flag; documentation/database/finance/*
-and database/comms docs for the catalog row; finance-model.md §8 only if its wording changes.
-HOT: 00001240 (so it runs in the SQL lane), live-wallet.ts.
+SAME CHANGE: Zod with the wallet flag; finance-model.md §8's Not built yet marker removed.
+HOT: live-wallet.ts (after SV5).
 ```
 
 ---

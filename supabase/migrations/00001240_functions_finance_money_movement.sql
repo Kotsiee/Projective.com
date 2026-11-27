@@ -1149,8 +1149,12 @@ $$;
 -- (Decision #337, ruling M9, as built in #202 (a)). It is not the refused-transfer path
 -- (finance.fail_payout), which credits the wallet. A failure or a cancellation is final for its own
 -- bank payout (a late `paid` for it changes nothing); a later bank payout that re-pays it marks it
--- paid. The account's person owner is told on a failure or a cancellation, and on a payout that
--- landed. Idempotent on the event id (Decision #202).
+-- paid. Whoever can act on it is told, on a failure or a cancellation and on a payout that landed: a
+-- person account's owner, or on a team, business or enterprise account the entity's owner and every
+-- member who may withdraw from its vault, each once (FBP SV8). A failure's link is the payout
+-- details: Settings → Verification & payouts for a person (the catalogue's template), the console's
+-- Verification page for a team or business, and an enterprise's wallet, as it has no console.
+-- Idempotent on the event id (Decision #202): a replay tells nobody again.
 CREATE OR REPLACE FUNCTION finance.record_bank_payout(
     p_event_id text,
     p_event_type text,
@@ -1172,6 +1176,13 @@ DECLARE
     v_account finance.payout_accounts;
     v_code text := NULLIF(pg_catalog.left(pg_catalog.btrim(COALESCE(p_failure_code, '')), 80), '');
     v_ids uuid[];
+    v_person boolean;
+    v_recipients uuid[];
+    v_user uuid;
+    v_name text;
+    v_slug text;
+    v_fix_url text;
+    v_wallet_url text;
 BEGIN
     IF p_status IS NULL OR p_status NOT IN ('paid', 'failed', 'canceled') THEN
         RAISE EXCEPTION 'status: expected paid, failed or canceled' USING ERRCODE = '22023';
@@ -1226,30 +1237,84 @@ BEGIN
     )
     SELECT pg_catalog.array_agg(hit.id) INTO v_ids FROM hit;
 
-    IF v_account.owner_type IN ('user', 'freelancer') THEN
+    -- Who is told. A person account: its owner, and the links are the catalogue's. A team, business or
+    -- enterprise account: the entity's owner and every member who may withdraw from one of its wallets
+    -- (the answer begin_payout asks, narrowed to a held grant so an operator's own session never
+    -- widens it), each once.
+    v_person := v_account.owner_type IN ('user', 'freelancer');
+    IF v_person THEN
+        v_recipients := ARRAY[v_account.owner_id];
+    ELSE
+        IF v_account.owner_type = 'team' THEN
+            SELECT t.name, t.slug, t.owner_user_id INTO v_name, v_slug, v_user
+              FROM org.teams t WHERE t.id = v_account.owner_id;
+            v_fix_url := '/teams/' || v_slug || '/verification';
+        ELSIF v_account.owner_type = 'business' THEN
+            SELECT b.name, b.slug, b.owner_user_id INTO v_name, v_slug, v_user
+              FROM org.business_profiles b WHERE b.id = v_account.owner_id;
+            v_fix_url := '/businesses/' || v_slug || '/verification';
+        ELSE
+            SELECT COALESCE(o.trading_name, o.legal_name), o.owner_user_id INTO v_name, v_user
+              FROM org.enterprises o WHERE o.id = v_account.owner_id;
+        END IF;
+        v_wallet_url := '/wallet?w=' || v_account.owner_type || ':' || v_account.owner_id::text;
+        v_fix_url := COALESCE(v_fix_url, v_wallet_url);
+        v_name := COALESCE(NULLIF(pg_catalog.btrim(v_name), ''), 'the ' || v_account.owner_type);
+        SELECT pg_catalog.array_agg(DISTINCT r.user_id) INTO v_recipients
+          FROM (
+            SELECT v_user AS user_id
+            UNION
+            SELECT vp.member_user_id
+              FROM finance.wallets w
+              JOIN finance.vault_permissions vp ON vp.wallet_id = w.id
+             WHERE w.owner_type = v_account.owner_type AND w.owner_id = v_account.owner_id
+               AND vp.capabilities && ARRAY['withdraw', 'manage_members']::finance.vault_capability[]
+               AND finance.fn_has_vault_capability(w.id, vp.member_user_id, 'withdraw'::finance.vault_capability)
+          ) r
+         WHERE r.user_id IS NOT NULL;
+    END IF;
+
+    FOREACH v_user IN ARRAY COALESCE(v_recipients, '{}'::uuid[]) LOOP
         IF p_status = 'failed' THEN
             PERFORM comms.fn_notify(
-                v_account.owner_id, 'payout.failed', 'Your bank couldn''t accept a payout',
-                'Stripe couldn''t pay your bank account. Update your payout details — the money waits in your payout account until then.',
+                v_user, 'payout.failed',
+                CASE WHEN v_person THEN 'Your bank couldn''t accept a payout'
+                     ELSE v_name || '''s bank couldn''t accept a payout' END,
+                CASE WHEN v_person
+                     THEN 'Stripe couldn''t pay your bank account. Update your payout details — the money waits in your payout account until then.'
+                     ELSE 'Stripe couldn''t pay ' || v_name || '''s bank account. The money waits in its payout account until its payout details are updated, then Stripe sends it again.' END,
                 'payouts', v_ids[1],
-                pg_catalog.jsonb_build_object('failure_code', v_code, 'payouts', COALESCE(pg_catalog.cardinality(v_ids), 0))
+                pg_catalog.jsonb_build_object('failure_code', v_code, 'payouts', COALESCE(pg_catalog.cardinality(v_ids), 0),
+                    'owner_type', v_account.owner_type, 'owner_id', v_account.owner_id),
+                p_action_url => v_fix_url
             );
         ELSIF p_status = 'canceled' THEN
             PERFORM comms.fn_notify(
-                v_account.owner_id, 'payout.failed', 'A payout to your bank was cancelled',
-                'Stripe cancelled a payout to your bank account before it was sent. The money is back in your payout account and is paid out again.',
+                v_user, 'payout.failed',
+                CASE WHEN v_person THEN 'A payout to your bank was cancelled'
+                     ELSE 'A payout to ' || v_name || '''s bank was cancelled' END,
+                CASE WHEN v_person
+                     THEN 'Stripe cancelled a payout to your bank account before it was sent. The money is back in your payout account and is paid out again.'
+                     ELSE 'Stripe cancelled a payout to ' || v_name || '''s bank account before it was sent. The money is back in its payout account and is paid out again.' END,
                 'payouts', v_ids[1],
-                pg_catalog.jsonb_build_object('bank_status', 'canceled', 'payouts', COALESCE(pg_catalog.cardinality(v_ids), 0))
+                pg_catalog.jsonb_build_object('bank_status', 'canceled', 'payouts', COALESCE(pg_catalog.cardinality(v_ids), 0),
+                    'owner_type', v_account.owner_type, 'owner_id', v_account.owner_id),
+                p_action_url => v_fix_url
             );
         ELSIF v_ids IS NOT NULL THEN
             PERFORM comms.fn_notify(
-                v_account.owner_id, 'payout.paid', 'Payout arrived at your bank',
-                'Your withdrawal has reached your bank account.',
+                v_user, 'payout.paid',
+                CASE WHEN v_person THEN 'Payout arrived at your bank'
+                     ELSE 'Payout arrived at ' || v_name || '''s bank' END,
+                CASE WHEN v_person THEN 'Your withdrawal has reached your bank account.'
+                     ELSE 'A withdrawal has reached ' || v_name || '''s bank account.' END,
                 'payouts', v_ids[1],
-                pg_catalog.jsonb_build_object('payouts', pg_catalog.cardinality(v_ids))
+                pg_catalog.jsonb_build_object('payouts', pg_catalog.cardinality(v_ids),
+                    'owner_type', v_account.owner_type, 'owner_id', v_account.owner_id),
+                p_action_url => v_wallet_url
             );
         END IF;
-    END IF;
+    END LOOP;
 
     IF v_ids IS NULL AND p_status = 'paid' THEN
         RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
