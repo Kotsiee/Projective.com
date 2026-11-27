@@ -8,8 +8,8 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 16 open, 5 partly done, 31 done or superseded
-> (§0 ledger). Runnable now: SV8, DB20 and DB13b (SQL lane, one at a time); SV5, UI1
+> **Verified against code 2026-11-23 at `f2e25929`.** 15 open, 5 partly done, 32 done or superseded
+> (§0 ledger). Runnable now: SV8 and DB13b (SQL lane, one at a time); SV5, UI1
 > and UI3 (app lane).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -56,6 +56,7 @@
 | DB16 | Per-currency conservation identity, checked nightly, read on `/admin/ledger`; the seed conserves (#483)   | `85e7d4e4`             | `f2e25929` |
 | DB17 | A daily FX feed: `record_fx_rates`, the `finance-fx-daily` job (#539); the Open Exchange Rates adapter (#573) | #539, #573             | `349afd3a` |
 | DB19 | Order lines written `refunded` / `cancelled`, the order rolls up, one promo redemption per account (#511) | `3041e5ef`             | `f2e25929` |
+| DB20 | A team whose plan lacks its stored template's entitlement is paid out as co_op with the rule's vault cut (the rule kept); a finder who is not an active member is paid 0, the cut joining the members' split; `fn_team_shareholders` asks the same people (#579) | DB20_COMMIT (#579)     | `d9d52fc9` |
 | DB21 | A buyer cancels a product while its sale clears, or reports a faulty one (earnings frozen, an operator rules); a forfeit given back | `6f11cc0a`, `4d0f928d` | `f2e25929` |
 | SV1  | Finance row schemas and `finance-tables.contract.test.ts`; its two CHECKs moved to DB8 step 3             | `4c9482a2`, `388d9952` | `f2e25929` |
 | SV2  | The wallet read: resolved scope (303), decidable approvals, per-currency reads, `pdfHref`                 | `d4c4a194`             | `f2e25929` |
@@ -85,7 +86,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | **SV5** (F20) · **UI1**                                                                                   |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | **SV8** (F11) → ✅ DB13 (#578) → **DB20** → **DB13b** (F13) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · **SV7** · **UI5** (after SV5)                                                                     |
+| 3       | **SV8** (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → **DB13b** (F13) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · **SV7** · **UI5** (after SV5)                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
 | Later   | **DB18** (after its 🧑) · **E3** (after SCH-WP6)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
@@ -115,7 +116,7 @@ Why this order:
 ### 0.2 Prompts in this file that may not run in parallel
 
 - `00001240`: DB18, SV8, MR8b.
-- `00001210`: DB13b, MR8b. `00001200`: DB20, MR8a.
+- `00001210`: DB13b, MR8b. `00001200`: MR8a.
 - `00000017`: DB18, MR3, MR5, MR8a. `00001120`, `00001175`: DB13b.
 - `00001230` + `stripe-webhook.ts`: MR3, MR5, MR8b.
 - `00002510`: DB18, MR3, MR5 (SV7 if it adds a read).
@@ -150,7 +151,7 @@ Why this order:
 - **SCH-WP6** (paid consultations) never runs beside DB13b, which also edits `place_wallet_order`'s
   One-Off line (DB13 is done, #578). **E3** waits for SCH-WP6.
 - **PM-WP4** (the Fair Exit floor, the ticket-level Fair Exit, removal refunds) no longer waits: DB6 landed (#532, B.3).
-  DB20 never runs beside it: both edit `00001200`'s release paths.
+  DB20 (done, #579) changed `fn_team_split_plan` in `00001200`, the plan its releases split by.
 - **PM-GH1** (the ghosting auto-approve, FDD D-9 (a)) is `PM_BUILD_PROMPTS.md`'s; it takes Wave 2's
   first SQL slot here; its auto-approve accepts the submission, so DB13's `finance.fn_escrow_bonus_met`
   judges the bonus with no change (#578 (b)). **PM-WP6 step 6**'s accepted due-date proposal also
@@ -239,7 +240,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F10   | High · PROD             | ✅  | DB8 done (#538; N24)                                                    | —                               |
 | PRD-F11   | High · PROD             | ❌  | **SV8**                                                                 | ⚖️ M9 as built (no flag needed) |
 | PRD-F12   | High · PROD             | 🟡  | **MR3** (DB21 done, #542, #543; DB19 #511)                             | ruled (#464)                    |
-| PRD-F13   | Normal · PROD           | 🟡  | **DB20** → **DB13b** (DB13 done, #578)                                 | ruled (#468)                    |
+| PRD-F13   | Normal · PROD           | 🟡  | **DB13b** (DB13 done, #578; DB20 done, #579)                           | ruled (#468)                    |
 | PRD-F14   | High · UAT              | ❌  | SBP **S1 → S2 → S3 → S4**                                               | ruled (#252 (f); #472)          |
 | PRD-F15   | Critical · PROD         | ❌  | No prompt: counsel (MR7 done wrote the brief, #473)                     | ⚖️ counsel + Stripe             |
 | PRD-F16   | High · PROD             | ❌  | **MR8a → MR8b**                                                         | ruled (#463)                    |
@@ -468,7 +469,7 @@ STEPS:
      DB13's; without it, the target date still holds no bonus; the order total equals the holds.
 
 ACCEPTANCE: deadline_bonus.sql and one_off_checkout.sql pass; finance_invariants.sql and
-conservation_identity.sql pass. Readiness: with DB20, closes PRD-F13.
+conservation_identity.sql pass. Readiness: closes PRD-F13 (DB20 done, #579).
 
 SQL SESSION: as every SQL-lane prompt; never beside SCH-WP6 (00001210) or a P-track step on 00001110.
 SAME CHANGE: migrations edited in place; Zod + documentation/database/*; the #468 (B) markers in
@@ -552,44 +553,6 @@ SAME CHANGE: migrations edited in place; Zod + documentation/database/finance/* 
 the doors; the M5 (c), (d) markers removed only for what runs (the switch stays off); the
 DESIGN_SYSTEM.md tier-1 list.
 HOT: 00001240, 00002510, live-wallet.ts, WalletDialogs.tsx (never beside UI3 or UI5).
-```
-
-### DB20 — Team splits below Pro and departed finders (M10 (a))
-
-```text
-PROMPT DB20: A team below Pro falls back to Co-op, and a departed finder is not paid
-
-ROLE: Postgres engineer.
-
-CONTEXT: FA A19 (FCA: a downgraded team keeps applying its Pro template, and a finder who has left
-is still paid); FA (f). Decision #337, ruling M10 (a): at its next release a team without the
-template's entitlement falls back to co_op, and a finder who is no longer an active member gets
-nothing: the finder's cut returns to the split. M10 (b) is built (org.fn_rebalance_departed_stake);
-M10 (c) is #252's (per-engagement contribution agreements, no nested_split_rules key).
-
-FILES: supabase/migrations/00001200_functions_finance_core.sql (fn_team_split_plan :106);
-00001220_functions_finance_billing_entitlements.sql (the split_template_<type> entitlement read it
-reuses); supabase/probes/team_split_properties.sql (extend);
-documentation/database/finance/Functions.md; finance-model.md §5 (remove M10 (a)'s marker).
-
-STEPS:
-  1. At release, read the active template. If the team's plan lacks split_template_<type>, plan
-     the release as co_op with the rule's vault cut. Nothing is written to split_rules: the stored
-     rule stays as history, and an upgrade restores it.
-  2. A finder's fee pays only an active member at release; otherwise the cut joins the members'
-     split. Dust still goes to the vault.
-
-ACCEPTANCE: team_split_properties.sql: a Team Free team with a stored finder template releases as
-co_op; a departed finder gets 0 and the split still sums to the release less the fee; an upgraded
-team pays its finder again. finance_invariants.sql and conservation_identity.sql pass. Readiness:
-closes PRD-F13 with DB13b (DB13 done, #578).
-
-SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
-local DB, on disjoint migration files, each reset announced first; finish with your own clean
-`deno task test:probes:fresh`.
-SAME CHANGE: migrations edited in place; documentation/database/finance/Functions.md; the
-finance-model.md §5 marker removed.
-HOT: 00001200 (never beside PM-WP4).
 ```
 
 ### MR3 — An operator can refund a card payment, and money still moves in one place (PRD-F12, card half)

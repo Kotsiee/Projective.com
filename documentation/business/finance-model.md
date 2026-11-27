@@ -268,10 +268,12 @@ Dictator stores a vault cut of 10000. Saving a template **retires** the active o
 template. Which templates a plan unlocks is data: one `split_template_<type>` entitlement flag per
 template. Team Free carries `split_template_co_op` only; Pro Team carries all three; a grant can
 unlock a single template. A team without the flag is refused **402**. The gate applies to the
-**write**. **A team below Pro Team** (Decision #337, ruling M10 (a)) falls back to Co-op at its next
-release, and a finder who has left the team is paid nothing: the finder's cut returns to the split.
-**Not built yet** — today a team that drops to Team Free keeps applying its stored template, its
-finder included, until it saves a new one.
+**write**, and again at **every release** (Decision #337, ruling M10 (a)): a team whose plan no
+longer unlocks its stored template (a Finder's fee or Benevolent Dictator team that dropped to Team
+Free) is paid out as Co-op with the template's own vault cut. The stored template is not changed, so
+it stays as history and applies again once the team upgrades. A finder who is no longer an active
+member is paid nothing: the finder's cut joins the members' split, the vault takes the cut it would
+have taken with the finder paid, and rounding dust still goes to the vault.
 
 ---
 

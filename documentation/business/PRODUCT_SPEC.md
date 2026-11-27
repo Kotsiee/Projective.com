@@ -339,7 +339,7 @@ Teams on Projective exist to eliminate the legal and financial friction of colla
   rounding dust always stays with the Team Vault. When a member leaves, their stake is redistributed
   over the members who remain by the team's split rule (Decision #337, ruling M10 (b)). A team that
   drops below the plan its template needs falls back to Co-op, and a departed finder's cut is
-  dropped rather than paid on (ruling M10 (a)) — **Not built yet**. The rules and figures are in
+  dropped rather than paid on: it joins the members' split (ruling M10 (a)). The rules and figures are in
   [`finance-model.md` §5](finance-model.md#5-team-payouts-per-stage-smart-splits) (Decisions
   #228 (F), #234).
 - **Unified Identity:** Teams can create "Services" (Sessions) and bid on "Projects" as a single

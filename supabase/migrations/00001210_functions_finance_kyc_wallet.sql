@@ -32,30 +32,48 @@ AS $$
     ), false);
 $$;
 
--- The people a team's release would pay a share to (finance.fn_team_split_plan): every active member
--- holding a contribution stake, plus the finder under a finders_fee rule. A benevolent_dictator team
--- pays only its vault, so it has none.
+-- The people a team's release would pay a share to (finance.fn_team_split_plan), by the same rules:
+-- the template applied is the one the team's plan unlocks (a stored template it no longer holds is
+-- co_op, Decision #337 ruling M10 (a)). Every active member holding a contribution stake, plus the
+-- finder under an applied finders_fee rule while the finder is still an active member. A team whose
+-- applied template is benevolent_dictator pays only its vault, so it has none. plpgsql, not sql:
+-- fn_has_entitlement is created later (00001220), and a sql body is checked when it is created.
 CREATE OR REPLACE FUNCTION finance.fn_team_shareholders(p_team uuid)
 RETURNS SETOF uuid
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+    v_type text;
+    v_finder uuid;
+    v_finder_bp integer;
+BEGIN
+    SELECT r.rule_type::text, r.finder_user_id, COALESCE(r.finder_bp, 0)
+      INTO v_type, v_finder, v_finder_bp
+      FROM finance.split_rules r WHERE r.team_id = p_team AND r.active;
+    v_type := COALESCE(v_type, 'co_op');
+    IF v_type <> 'co_op' AND NOT finance.fn_has_entitlement('team', p_team,
+            ('split_template_' || v_type)::finance.entitlement_key) THEN
+        v_type := 'co_op';
+    END IF;
+    IF v_type = 'benevolent_dictator' THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
     SELECT ca.member_user_id
       FROM finance.contribution_agreements ca
       JOIN org.team_members tm
         ON tm.team_id = ca.team_id AND tm.user_id = ca.member_user_id AND tm.status = 'active'
      WHERE ca.team_id = p_team AND ca.percent_bp > 0
-       AND NOT EXISTS (
-           SELECT 1 FROM finance.split_rules r
-            WHERE r.team_id = p_team AND r.active AND r.rule_type = 'benevolent_dictator'
-       )
     UNION
-    SELECT r.finder_user_id
-      FROM finance.split_rules r
-     WHERE r.team_id = p_team AND r.active AND r.rule_type = 'finders_fee'
-       AND r.finder_user_id IS NOT NULL AND COALESCE(r.finder_bp, 0) > 0;
+    SELECT tm.user_id
+      FROM org.team_members tm
+     WHERE v_type = 'finders_fee' AND v_finder_bp > 0
+       AND tm.team_id = p_team AND tm.user_id = v_finder AND tm.status = 'active';
+END;
 $$;
 
 -- The earning gate (Decision #196). A `freelancer` payee must hold both halves of

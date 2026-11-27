@@ -114,11 +114,20 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   `benevolent_dictator` → everything to the vault; `finders_fee` → the finder's fixed cut first, then
   co-op on the remainder; `co_op` → the vault's `vault_bp`, then each ACTIVE member's `percent_bp` of
   the rest, and whatever does not divide (or is unallocated) is dust to the vault. No active rule =
-  co-op with no vault cut. Returns `{payout_minor, rule_type, vault_bp, finder_user_id, finder_minor,
+  co-op with no vault cut. **The template applied is the one the team's plan unlocks at release**
+  (Decision #337, ruling M10 (a); FBP DB20): a stored `finders_fee` or `benevolent_dictator` rule
+  whose `split_template_<type>` entitlement the team does not hold (`fn_has_entitlement('team', …)`)
+  plans as `co_op` with the rule's own `vault_bp`, and `rule_type` reports `co_op`. Nothing is written
+  to `split_rules`: the stored rule stays, and an upgrade applies it again. **A finder who is not an
+  active member** is paid 0: the finder's cut joins the members' pool, the vault's cut is the one it
+  takes with the finder paid, and dust still goes to the vault. Returns `{payout_minor, rule_type, vault_bp, finder_user_id, finder_minor,
   vault_minor, members:[{member_user_id, percent_bp, amount_minor}], dust_minor, vault_total_minor}`.
   **Invariants** (property-tested by `supabase/probes/team_split_properties.sql` over 600 generated
   cases — 2–15 members, stakes totalling 10000 bp, payouts 1–10⁹ minor units, every template; TEAMS_AUDIT
-  B9): with `payout` the released gross less its platform fee, Σ member `amount_minor` + `finder_minor`
+  B9; the generated cases run on Pro Team, and four more cover ruling M10 (a): a Team Free team's
+  stored finder's fee plans as co-op, a departed finder is paid 0, an upgrade pays the finder again, a
+  Team Free Benevolent Dictator plans as co-op with its 10000 bp vault cut): with `payout` the
+  released gross less its platform fee, Σ member `amount_minor` + `finder_minor`
   + `vault_total_minor` = `payout` **exactly**; `pool = payout − finder_minor − vault_minor` and each
   member cut = ⌊pool × `percent_bp` / 10000⌋, listed by `percent_bp` desc then member id; `dust_minor`
   = pool − Σ member cuts ∈ [0, members with a stake) and is added to `vault_total_minor`
@@ -391,8 +400,11 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   who can act) and an always-empty DETAIL, so a buyer is never shown who on the seller's side has to
   verify. No client grant.
 - **`finance.fn_team_shareholders(team)`** → setof uuid (`00001210` §5) — the people
-  `fn_team_split_plan` would pay: active members with `percent_bp > 0` (none under
-  `benevolent_dictator`) plus the `finders_fee` finder. No client grant.
+  `fn_team_split_plan` would pay, by its rules: active members with `percent_bp > 0` (none under an
+  applied `benevolent_dictator`) plus the `finders_fee` finder while the finder is an active member.
+  The template applied is the one the team's entitlement unlocks (ruling M10 (a), FBP DB20), so a
+  Team Free team's stored finder is not asked to be payout-ready. `plpgsql` (it reads
+  `fn_has_entitlement`, created later in `00001220`). No client grant.
 - **`finance.fn_wallet_holds_earnings(wallet)`** → boolean (`00001210` §5) — has the wallet ever
   received earned money, by any route (FCA N14)? A `finance.pending_releases` row (Decision #191); an
   earned credit written at once, as a 0-day `pending_release_days` does (`fn_is_income_reason`); a

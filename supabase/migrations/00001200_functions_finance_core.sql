@@ -614,6 +614,12 @@ platform base, at p_as_of) or refuses it whole, leaving a finance.fx error row a
 --                         rest; whatever does not divide (and any stake left unallocated) is dust
 --                         that goes to the vault.
 -- No active rule is a co_op rule with no vault cut.
+-- The template applied is the one the team's plan unlocks at release (Decision #337, ruling M10 (a)):
+-- a stored finders_fee or benevolent_dictator rule whose `split_template_<type>` entitlement the team
+-- no longer holds plans as co_op with the rule's own vault cut. split_rules is never written here, so
+-- the stored rule stays as history and an upgrade applies it again. A finder who is no longer an
+-- active member is paid nothing: the finder's cut joins the members' pool, and the vault's cut is the
+-- one it would have taken with the finder paid.
 CREATE OR REPLACE FUNCTION finance.fn_team_split_plan(p_team_id uuid, p_payout bigint)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -623,6 +629,7 @@ SET search_path = ''
 AS $$
 DECLARE
     v_rule record;
+    v_type text;
     v_rest bigint;
     v_finder bigint := 0;
     v_vault bigint := 0;
@@ -640,18 +647,31 @@ BEGIN
       INTO v_rule
       FROM finance.split_rules r WHERE r.team_id = p_team_id AND r.active;
 
+    v_type := COALESCE(v_rule.rule_type, 'co_op');
+    IF v_type <> 'co_op' AND NOT finance.fn_has_entitlement('team', p_team_id,
+            ('split_template_' || v_type)::finance.entitlement_key) THEN
+        v_type := 'co_op';
+    END IF;
+
     v_rest := p_payout;
-    IF v_rule.rule_type = 'benevolent_dictator' THEN
-        RETURN jsonb_build_object('payout_minor', p_payout, 'rule_type', v_rule.rule_type, 'vault_bp', 10000,
+    IF v_type = 'benevolent_dictator' THEN
+        RETURN jsonb_build_object('payout_minor', p_payout, 'rule_type', v_type, 'vault_bp', 10000,
             'finder_user_id', NULL, 'finder_minor', 0, 'vault_minor', p_payout, 'members', '[]'::jsonb,
             'dust_minor', 0, 'vault_total_minor', p_payout);
     END IF;
-    IF v_rule.rule_type = 'finders_fee' AND v_rule.finder_user_id IS NOT NULL THEN
+    IF v_type = 'finders_fee' AND v_rule.finder_user_id IS NOT NULL THEN
         v_finder := (p_payout * v_rule.finder_bp) / 10000;
         v_rest := p_payout - v_finder;
     END IF;
     v_vault := (v_rest * COALESCE(v_rule.vault_bp, 0)) / 10000;
     v_pool := v_rest - v_vault;
+    IF v_finder > 0 AND NOT EXISTS (
+        SELECT 1 FROM org.team_members tm
+         WHERE tm.team_id = p_team_id AND tm.user_id = v_rule.finder_user_id AND tm.status = 'active'
+    ) THEN
+        v_pool := v_pool + v_finder;
+        v_finder := 0;
+    END IF;
 
     FOR m IN
         SELECT ca.member_user_id, ca.percent_bp
@@ -667,7 +687,7 @@ BEGIN
 
     RETURN jsonb_build_object(
         'payout_minor', p_payout,
-        'rule_type', COALESCE(v_rule.rule_type, 'co_op'),
+        'rule_type', v_type,
         'vault_bp', COALESCE(v_rule.vault_bp, 0),
         'finder_user_id', CASE WHEN v_finder > 0 THEN v_rule.finder_user_id END,
         'finder_minor', v_finder,

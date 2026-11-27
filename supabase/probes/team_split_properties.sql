@@ -12,6 +12,13 @@
 --   - the same inputs twice, and the same stakes written in the reverse order, give the same plan;
 --   - every 10th case, against a held team escrow: preview_team_split shows that plan, and the
 --     release credits each wallet exactly what the plan says (Σ credits = payout − fee).
+-- The generated cases run with the team on Pro Team, so every stored template applies. Then the
+-- release-time rules of Decision #337, ruling M10 (a) (FBP DB20):
+--   - Team Free with a stored finders_fee / benevolent_dictator rule plans as co_op with the rule's
+--     vault cut, pays no finder, and leaves the stored rule untouched;
+--   - on Pro Team, a finder who is no longer an active member is paid 0, the finder's cut joins the
+--     members' pool, and the plan still sums to the payout; the release credits the finder nothing;
+--   - an upgraded team (a Pro Team subscription again) pays its finder again.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -72,6 +79,58 @@ BEGIN
     END IF;
     SET LOCAL session_replication_role = origin;
 END $$;
+
+-- Put the team on a plan: its team subscriptions are replaced by one active subscription to the plan
+-- with this code, or by none (the default plan, Team Free) when p_code is NULL. Triggers off.
+CREATE FUNCTION pg_temp.set_plan(p_code text) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    v_team uuid := pg_temp.id('team');
+BEGIN
+    SET LOCAL session_replication_role = replica;
+    DELETE FROM finance.subscriptions WHERE subject_type = 'team' AND subject_id = v_team;
+    IF p_code IS NOT NULL THEN
+        INSERT INTO finance.subscriptions (profile_id, plan, subject_type, subject_id, plan_id, state,
+                                           current_period_start, current_period_end)
+        SELECT pg_temp.id('lead'), p.code, 'team', v_team, p.id, 'active', now() - interval '1 day',
+               now() + interval '30 days'
+          FROM finance.plans p WHERE p.code = p_code;
+    END IF;
+    SET LOCAL session_replication_role = origin;
+    IF finance.fn_active_plan('team', v_team) IS DISTINCT FROM
+        COALESCE((SELECT p.id FROM finance.plans p WHERE p.code = p_code),
+                 (SELECT p.id FROM finance.plans p WHERE p.audience = 'team' AND p.is_default)) THEN
+        RAISE EXCEPTION 'FAIL fixture: the team is not on plan %', COALESCE(p_code, 'default');
+    END IF;
+END $$;
+
+-- What a release of a held team escrow of p_gross credited, by owner, with its total: the escrow is
+-- written with triggers off, paid out by fn_split_team_payout, read, and rolled back.
+CREATE FUNCTION pg_temp.release_credits(p_gross bigint, p_net bigint) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+    v_escrow uuid;
+    v_out jsonb;
+BEGIN
+    BEGIN
+        SET LOCAL session_replication_role = replica;
+        INSERT INTO finance.escrows (project_stage_id, payer_user_id, payee_type, payee_id, amount_cents, currency, status)
+        VALUES (pg_temp.id('stage'), pg_temp.id('payer'), 'team', pg_temp.id('team'), p_gross, 'USD', 'held')
+        RETURNING id INTO v_escrow;
+        SET LOCAL session_replication_role = origin;
+        PERFORM finance.fn_split_team_payout(v_escrow, pg_temp.id('team'), p_net, 'USD');
+        SELECT jsonb_build_object('by_owner', COALESCE(jsonb_object_agg(s.owner_id, s.amount), '{}'::jsonb),
+                                  'total', COALESCE(sum(s.amount), 0))
+          INTO v_out
+          FROM (SELECT w.owner_id::text AS owner_id, sum(pr.amount_cents)::bigint AS amount
+                  FROM finance.pending_releases pr
+                  JOIN finance.wallets w ON w.id = pr.wallet_id
+                 WHERE pr.escrow_id = v_escrow
+                 GROUP BY w.owner_id) s;
+        RAISE EXCEPTION USING ERRCODE = 'PX000', MESSAGE = 'probe_rollback';
+    EXCEPTION
+        WHEN SQLSTATE 'PX000' THEN NULL;
+    END;
+    RETURN v_out;
+END $$;
 -- #endregion
 
 -- #region Fixture
@@ -113,6 +172,9 @@ BEGIN
 
     -- Release credits pass the pending window: keep it open so each credit is one pending_releases row.
     UPDATE security.platform_params SET value = to_jsonb(7) WHERE key = 'pending_release_days';
+
+    -- The generated cases exercise every template as stored, so the team holds Pro Team (M10 (a)).
+    PERFORM pg_temp.set_plan('team_pro');
 END $$;
 -- #endregion
 
@@ -349,6 +411,141 @@ BEGIN
 
     RAISE NOTICE 'team_split_properties: % cases (seed %, fee % bp) — %; % preview + release cross-checks',
         c_cases, c_seed, v_fee_bp, v_counts, v_checks;
+END $$;
+-- #endregion
+
+-- #region M10 (a): the plan the team's entitlement allows, and only active finders (FBP DB20)
+DO $$
+DECLARE
+    c_gross constant bigint := 1000003;
+    v_team uuid := pg_temp.id('team');
+    v_lead uuid := pg_temp.id('lead');
+    v_finder uuid := pg_temp.id('user_4');
+    v_users uuid[] := ARRAY[pg_temp.id('lead'), pg_temp.id('user_1'), pg_temp.id('user_2'), pg_temp.id('user_3'),
+                            pg_temp.id('user_4')];
+    v_bp integer[] := ARRAY[4000, 3000, 2000, 1000, 0];
+    v_fee bigint := (c_gross * finance.fn_escrow_fee_bp(NULL, pg_temp.id('payer'))) / 10000;
+    v_net bigint := c_gross - v_fee;
+    v_step text;
+    v_plan jsonb;
+    v_preview jsonb;
+    v_credits jsonb;
+    v_rule record;
+    v_want_finder bigint;
+    v_want_vault bigint;
+    v_pool bigint;
+    v_expected jsonb;
+    v_paid bigint;
+    v_sum bigint;
+BEGIN
+    IF v_finder IS NULL OR v_finder = ANY (v_users[1:4]) OR pg_temp.id('payer') = ANY (v_users) THEN
+        RAISE EXCEPTION 'FAIL fixture: the M10 roster needs five distinct users apart from the payer';
+    END IF;
+
+    FOREACH v_step IN ARRAY ARRAY['free_finder', 'pro_finder', 'pro_finder_left', 'free_dictator'] LOOP
+        -- #region Arrange
+        PERFORM pg_temp.write_case(v_users, v_bp,
+            CASE WHEN v_step = 'free_dictator' THEN 'benevolent_dictator' ELSE 'finders_fee' END,
+            CASE WHEN v_step = 'free_dictator' THEN 10000 ELSE 1000 END,
+            CASE WHEN v_step = 'free_dictator' THEN NULL ELSE v_finder END,
+            CASE WHEN v_step = 'free_dictator' THEN NULL ELSE 1500 END,
+            false);
+        PERFORM pg_temp.set_plan(CASE WHEN v_step LIKE 'pro_%' THEN 'team_pro' END);
+        IF v_step = 'pro_finder_left' THEN
+            SET LOCAL session_replication_role = replica;
+            UPDATE org.team_members SET status = 'left', left_at = now() WHERE team_id = v_team AND user_id = v_finder;
+            SET LOCAL session_replication_role = origin;
+        END IF;
+        -- #endregion
+
+        -- #region Expected
+        v_want_finder := CASE WHEN v_step = 'pro_finder' THEN (v_net * 1500) / 10000 ELSE 0 END;
+        v_want_vault := CASE
+            WHEN v_step = 'free_dictator' THEN v_net
+            WHEN v_step LIKE 'free_%' THEN (v_net * 1000) / 10000
+            -- a departed finder's cut joins the members' pool; the vault cut is the rule's, as if paid
+            ELSE ((v_net - (v_net * 1500) / 10000) * 1000) / 10000
+        END;
+        v_pool := v_net - v_want_finder - v_want_vault;
+        v_expected := (
+            SELECT jsonb_agg(jsonb_build_object('member_user_id', x.u, 'percent_bp', x.b,
+                                                'amount_minor', (v_pool * x.b) / 10000)
+                             ORDER BY x.b DESC, x.u)
+              FROM unnest(v_users, v_bp) AS x(u, b)
+             WHERE x.b > 0
+        );
+        v_paid := (SELECT sum((m->>'amount_minor')::bigint) FROM jsonb_array_elements(v_expected) m);
+        -- #endregion
+
+        -- #region Plan
+        v_plan := finance.fn_team_split_plan(v_team, v_net);
+        IF (v_plan->>'rule_type') IS DISTINCT FROM (CASE WHEN v_step LIKE 'pro_%' THEN 'finders_fee' ELSE 'co_op' END) THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('rule_type %s', v_plan->>'rule_type'));
+        END IF;
+        IF (v_plan->>'vault_bp')::integer <> (CASE WHEN v_step = 'free_dictator' THEN 10000 ELSE 1000 END) THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('vault_bp %s (expected the stored rule''s)', v_plan->>'vault_bp'));
+        END IF;
+        IF (v_plan->>'finder_minor')::bigint <> v_want_finder
+            OR (v_plan->>'finder_user_id')::uuid IS DISTINCT FROM (CASE WHEN v_want_finder > 0 THEN v_finder END) THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('finder %s paid %s (expected %s)',
+                v_plan->>'finder_user_id', v_plan->>'finder_minor', v_want_finder));
+        END IF;
+        IF (v_plan->>'vault_minor')::bigint <> v_want_vault THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('vault cut %s (expected %s)', v_plan->>'vault_minor', v_want_vault));
+        END IF;
+        IF v_plan->'members' IS DISTINCT FROM v_expected THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('members %s (expected %s)', v_plan->'members', v_expected));
+        END IF;
+        IF (v_plan->>'vault_total_minor')::bigint <> v_want_vault + (v_pool - v_paid) THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('vault total %s (expected %s + dust %s)',
+                v_plan->>'vault_total_minor', v_want_vault, v_pool - v_paid));
+        END IF;
+        v_sum := (SELECT sum((m->>'amount_minor')::bigint) FROM jsonb_array_elements(v_plan->'members') m)
+            + (v_plan->>'finder_minor')::bigint + (v_plan->>'vault_total_minor')::bigint;
+        IF v_sum <> v_net THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('the plan sums to %s, the release less its fee is %s', v_sum, v_net));
+        END IF;
+        -- #endregion
+
+        -- #region The stored rule stays as history
+        SELECT r.rule_type::text AS rule_type, r.vault_bp, r.finder_user_id, r.finder_bp,
+               (SELECT count(*) FROM finance.split_rules x WHERE x.team_id = v_team) AS n
+          INTO v_rule
+          FROM finance.split_rules r WHERE r.team_id = v_team AND r.active;
+        IF v_rule.n <> 1
+            OR v_rule.rule_type <> (CASE WHEN v_step = 'free_dictator' THEN 'benevolent_dictator' ELSE 'finders_fee' END)
+            OR v_rule.finder_user_id IS DISTINCT FROM (CASE WHEN v_step = 'free_dictator' THEN NULL ELSE v_finder END) THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('the stored rule changed: %s %s %s (%s rows)',
+                v_rule.rule_type, v_rule.finder_user_id, v_rule.finder_bp, v_rule.n));
+        END IF;
+        -- #endregion
+
+        -- #region Preview and release agree
+        PERFORM pg_temp.act(v_lead);
+        v_preview := finance.preview_team_split(v_team, c_gross);
+        IF v_preview->'plan' IS DISTINCT FROM
+            finance.fn_team_split_plan(v_team, c_gross - (v_preview->>'fee_minor')::bigint) THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('the preview shows another plan: %s', v_preview->'plan'));
+        END IF;
+        v_credits := pg_temp.release_credits(c_gross, v_net);
+        IF (v_credits->>'total')::bigint <> v_net
+            OR COALESCE((v_credits->'by_owner'->>v_finder::text)::bigint, 0) <> v_want_finder THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('the release credited %s (the finder is owed %s, Σ %s)',
+                v_credits, v_want_finder, v_net));
+        END IF;
+        -- #endregion
+
+        -- #region The payout-ready gate asks the people the release pays
+        IF ARRAY(SELECT s FROM finance.fn_team_shareholders(v_team) AS s ORDER BY s) IS DISTINCT FROM
+           ARRAY(SELECT x.u FROM unnest(v_users, v_bp) AS x(u, b)
+                  WHERE x.b > 0 OR (x.u = v_finder AND v_want_finder > 0) ORDER BY x.u) THEN
+            PERFORM pg_temp.fail('M10 ' || v_step, format('shareholders %s',
+                ARRAY(SELECT s FROM finance.fn_team_shareholders(v_team) AS s ORDER BY s)));
+        END IF;
+        -- #endregion
+    END LOOP;
+
+    RAISE NOTICE 'team_split_properties: M10 (a) — Team Free plans as co_op, a departed finder is paid 0, an upgrade pays the finder again (net %)', v_net;
 END $$;
 -- #endregion
 
