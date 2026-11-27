@@ -90,10 +90,12 @@ BEGIN
     RETURNING id INTO v_id;
     PERFORM set_config('probe.ticket_a', v_id::text, true);
 
+    -- No ticket is born finished (Decision #574 (d)): written To do, then completed by UPDATE.
     INSERT INTO projects.tickets (project_id, title, status, current_stage_id, text_description, description)
-    VALUES (current_setting('probe.project')::uuid, 'Probe: completed on A', 'completed',
+    VALUES (current_setting('probe.project')::uuid, 'Probe: completed on A', 'todo',
             current_setting('probe.stage_a')::uuid, 'Probe ticket', '{"html": "<p>Probe ticket</p>"}'::jsonb)
     RETURNING id INTO v_id;
+    UPDATE projects.tickets SET status = 'completed' WHERE id = v_id;
     PERFORM set_config('probe.ticket_done', v_id::text, true);
 END $$;
 

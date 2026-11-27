@@ -1094,7 +1094,13 @@ own code: `PF402` "A freelancer starts this ticket by claiming it." (`DETAIL` `{
 a migration, a seed and a definer door included): a ticket that has to be in work is inserted out of
 work and moved in by UPDATE, so the existing gates run (`supabase/seeds/07_finance.sql` moves the
 seed's in-work tickets that way, after their escrows). A personal project carries no money (Decision
-#192) and is passed, as the UPDATE gates pass it. Named to sort after `trg_ticket_immutability_guard`,
+#192) and is passed, as the UPDATE gates pass it. **Nor is a ticket born finished or suspended**
+(Decision #574, ruling (d)): `completed` is reached through the client's approval and `reported_hidden`
+through a workload report, so a row written straight into either is refused `42501` ("A ticket is
+completed by its client's approval and suspended by a workload report, never written that way.", the
+code `fn_assert_ticket_move` gives a move into a door-owned state), on the same terms: every role,
+personal projects passed; the seed writes its completed tickets To do and completes them by UPDATE
+after their escrows. `cancelled` is not gated. Named to sort after `trg_ticket_immutability_guard`,
 so a client statement that names an assignee is still refused there first (`42501`). `SECURITY
 DEFINER`, `search_path = ''`; `EXECUTE` moot (a trigger). Probe: `supabase/probes/ticket_insert_gate.sql`.
 

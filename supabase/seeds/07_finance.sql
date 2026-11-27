@@ -60,12 +60,15 @@ ON CONFLICT (id) DO NOTHING;
 
 UPDATE projects.tickets SET current_assignee_id = '6ce1906f-caab-4708-a19e-df3d8960666e', status = 'in_progress' WHERE id = '1d760dab-1897-4fce-a303-8ae991eebddc';
 UPDATE projects.tickets SET claimed_at = now() - interval '144 hours' WHERE id = '1d760dab-1897-4fce-a303-8ae991eebddc';
+UPDATE projects.tickets SET status = 'completed' WHERE id = 'c25e3602-bb8d-438d-a7f5-bf78680d33b3';
+UPDATE projects.tickets SET status = 'completed' WHERE id = 'c15e346f-b88d-4ed4-aaf5-c431690d3546';
 UPDATE projects.tickets SET current_assignee_id = 'c7173d3f-8b15-4876-afbf-499d17513a44', status = 'in_progress' WHERE id = 'c05e32dc-b98d-4067-a9f5-c29e6a0d36d9';
 UPDATE projects.tickets SET claimed_at = now() - interval '216 hours' WHERE id = 'c05e32dc-b98d-4067-a9f5-c29e6a0d36d9';
 UPDATE projects.tickets SET current_assignee_id = '5b4f5d46-9d9a-4973-a8fd-bfa0b88e72cd', status = 'in_review' WHERE id = 'bf5e3149-b68d-4bae-acf5-c7576b0d386c';
 UPDATE projects.tickets SET claimed_at = now() - interval '288 hours' WHERE id = 'bf5e3149-b68d-4bae-acf5-c7576b0d386c';
 UPDATE projects.tickets SET current_assignee_id = '9e4c0d6c-1b26-48ff-ae0f-1202ebcf5a3d', status = 'in_progress' WHERE id = '8911b6f0-9deb-42bb-a79c-6516d6f4cbb9';
 UPDATE projects.tickets SET claimed_at = now() - interval '264 hours' WHERE id = '8911b6f0-9deb-42bb-a79c-6516d6f4cbb9';
+UPDATE projects.tickets SET status = 'completed' WHERE id = '837b9e05-7625-47a6-af74-f3cf32089c80';
 UPDATE projects.tickets SET current_assignee_id = '6ce1906f-caab-4708-a19e-df3d8960666e', status = 'in_progress' WHERE id = '807b994c-7525-4613-a074-f5623508a139';
 UPDATE projects.tickets SET claimed_at = now() - interval '192 hours' WHERE id = '807b994c-7525-4613-a074-f5623508a139';
 UPDATE projects.tickets SET current_assignee_id = '45a4c6ae-d818-45fd-a62b-db44f1f69eab', status = 'in_progress' WHERE id = 'ecc69a9e-46e9-435d-ae63-70e0fc1d2117';

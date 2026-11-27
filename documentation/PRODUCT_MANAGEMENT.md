@@ -536,7 +536,9 @@ at the hold (`finance.fn_ticket_payee`). And **Funded, prepaid → In progress o
 `unclaimed`). **No ticket is born in work** (FCA N6, FBP DB14): `trg_ticket_insert_work_gate` refuses a
 ticket written straight into `claimed`, `in_progress` or `in_review` on a project that carries money,
 with the same `PF402` (`unclaimed`, or `not_held` when someone is named), for every role, so every way
-into work is one of the transitions above. A whole-stage funding holds at the figure the payer
+into work is one of the transitions above; nor one born `completed` or `reported_hidden` (`42501`,
+Decision #574 (d)): Released comes only through the approval, and a suspension only through a workload
+report. A whole-stage funding holds at the figure the payer
 confirmed: `fund_stage` refuses `PC409 price_changed` when a ticket was added or re-priced since the
 quote, and nothing leaves `Needs funding`. A prepaid escrow nobody claimed is refunded, never released — and nobody claiming it within
 its window refunds it too (Decision #428): the hold stamps `finance.escrows.expires_at`

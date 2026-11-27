@@ -122,7 +122,9 @@ function priceChangedRefusal(
 		detail = {};
 	}
 	const amount = Number(detail.amount_minor);
-	const figure = Number.isFinite(amount) ? ` — it's now ${formatMoney(amount, detail.currency ?? fallbackCurrency)}` : "";
+	const figure = Number.isFinite(amount)
+		? ` — it's now ${formatMoney(amount, detail.currency ?? fallbackCurrency)}`
+		: "";
 	return fail(409, {
 		message: `This stage's funding changed${figure}. Review it and try again.`,
 		details: { reason: "price_changed" },

@@ -482,7 +482,11 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance
 -- when nobody holds it (the claim is the way in), else `not_held`. No role is exempt: a seed or a
 -- definer door that needs a ticket in work inserts it out of work and moves it by UPDATE, so the
 -- existing gates run. A personal project carries no money (Decision #192) and is passed, as the
--- UPDATE gate passes it.
+-- UPDATE gate passes it. Nor is a ticket born finished or suspended (Decision #574, ruling (d)):
+-- `completed` is reached through its client's approval, which releases what is held, and
+-- `reported_hidden` through a workload report, so a row written straight into either records work
+-- no gate saw and is refused with fn_assert_ticket_move's code for a state only a door enters
+-- (42501). It too is inserted earlier in its life and moved there by UPDATE.
 CREATE OR REPLACE FUNCTION projects.fn_ticket_insert_work_gate()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -491,9 +495,16 @@ SET search_path = ''
 AS $$
 BEGIN
     IF NEW.status NOT IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
-                          'in_review'::public.ticket_status)
+                          'in_review'::public.ticket_status, 'completed'::public.ticket_status,
+                          'reported_hidden'::public.ticket_status)
         OR projects.fn_is_personal_project(NEW.project_id) THEN
         RETURN NEW;
+    END IF;
+    IF NEW.status IN ('completed'::public.ticket_status, 'reported_hidden'::public.ticket_status) THEN
+        RAISE EXCEPTION USING
+            ERRCODE = '42501',
+            MESSAGE = 'A ticket is completed by its client''s approval and suspended by a workload '
+                || 'report, never written that way.';
     END IF;
     IF NEW.current_assignee_id IS NULL THEN
         RAISE EXCEPTION USING

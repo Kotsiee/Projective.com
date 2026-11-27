@@ -8,6 +8,8 @@
 --   1 the platform (no JWT, as a seed or a definer door writes) inserts an assigned ticket in work: PF402
 --     `not_held`, for each of claimed, in_progress and in_review
 --   2 the platform inserts an unassigned ticket in work: PF402 `unclaimed`
+--   2b nor is a ticket born finished or suspended (Decision #574, ruling (d)): `completed` and
+--      `reported_hidden`, assigned or not, are refused 42501, as a move into a door-owned state is
 --   3 the project owner, as PostgREST runs a statement (role authenticated), inserts one in work: PF402
 --   4 a personal project carries no money (Decision #192), so the gate passes it, as the UPDATE gate does
 --   5 the normal path passes: created in the backlog, funded, claimed through the board, then started;
@@ -133,6 +135,14 @@ BEGIN
         PERFORM pg_temp.check(v_out = 'PF402:unclaimed',
             format('2 the platform inserts an unassigned ticket %s: refused PF402 unclaimed (got %s)', v_status, v_out));
     END LOOP;
+    FOREACH v_status IN ARRAY ARRAY['completed', 'reported_hidden'] LOOP
+        v_out := pg_temp.outcome(pg_temp.insert_sql(v_project, v_stage, v_status, v_fl));
+        PERFORM pg_temp.check(v_out = '42501:',
+            format('2b the platform inserts an assigned ticket %s: refused 42501 (got %s)', v_status, v_out));
+        v_out := pg_temp.outcome(pg_temp.insert_sql(v_project, v_stage, v_status, NULL));
+        PERFORM pg_temp.check(v_out = '42501:',
+            format('2b the platform inserts an unassigned ticket %s: refused 42501 (got %s)', v_status, v_out));
+    END LOOP;
     -- #endregion
 
     -- #region 3. The owner through PostgREST's role
@@ -143,6 +153,12 @@ BEGIN
     PERFORM set_config('role', 'postgres', true);
     PERFORM pg_temp.check(v_out = 'PF402:unclaimed',
         format('3 the owner (role authenticated) inserts a ticket in progress: refused PF402 (got %s)', v_out));
+    v_out := pg_temp.insert_sql(v_project, v_stage, 'completed', NULL);
+    PERFORM set_config('role', 'authenticated', true);
+    v_out := pg_temp.outcome(v_out);
+    PERFORM set_config('role', 'postgres', true);
+    PERFORM pg_temp.check(v_out = '42501:',
+        format('3 the owner (role authenticated) inserts a completed ticket: refused 42501 (got %s)', v_out));
     v_out := pg_temp.insert_sql(v_project, v_stage, 'backlog', NULL);
     PERFORM set_config('role', 'authenticated', true);
     v_out := pg_temp.outcome(v_out);
@@ -163,6 +179,11 @@ BEGIN
         'VALUES (%L, %L, %L, %L, %L, %L)', v_personal, v_pstage, 'Probe personal card', '{"t":"x"}',
         'A description.', 'in_progress'));
     PERFORM pg_temp.check(v_out = 'ok', format('4 a personal project''s ticket may be written in progress (got %s)', v_out));
+    v_out := pg_temp.outcome(format(
+        'INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description, status) '
+        'VALUES (%L, %L, %L, %L, %L, %L)', v_personal, v_pstage, 'Probe personal done card', '{"t":"x"}',
+        'A description.', 'completed'));
+    PERFORM pg_temp.check(v_out = 'ok', format('4 a personal project''s ticket may be written completed (got %s)', v_out));
     -- #endregion
 
     -- #region 5. The normal path: create in the backlog, fund, claim, start

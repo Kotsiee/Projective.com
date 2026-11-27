@@ -32,6 +32,14 @@ import { STAGE_DEADLINES, STAGE_STARTS } from "./schedules.ts";
  */
 export const WORK_STATUSES: ReadonlySet<string> = new Set(["claimed", "in_progress", "in_review"]);
 
+/**
+ * The statuses only a door enters, which no ticket is born in either (Decision #574, ruling (d)):
+ * `completed` is reached through the client's approval, `reported_hidden` through a workload report.
+ * A ticket the world has completed is inserted To do with its assignee (so the move holds nothing new)
+ * and completed by UPDATE after its escrow ({@link workMoveOf}); the world seeds no suspended ticket.
+ */
+export const DOOR_STATUSES: ReadonlySet<string> = new Set(["completed", "reported_hidden"]);
+
 /** Team assignees expand to their active members for participant/access rows. */
 function assigneeUsers(world: World, key: string): string[] {
 	const who = party(world, key);
@@ -395,6 +403,12 @@ export function emitProjects(world: World): string {
 			const createdDaysAgo = Math.min(p.createdDaysAgo, (t.claimedDaysAgo ?? 0) + 2 + i);
 			// In work in the world: written Ready with nobody on it, moved in by 07 (WORK_STATUSES).
 			const born = WORK_STATUSES.has(t.status);
+			const finished = DOOR_STATUSES.has(t.status);
+			if (t.status === "reported_hidden") {
+				throw new Error(
+					`world: ticket "${p.key}:${t.key}" is suspended; a workload report puts it there, not the seed`,
+				);
+			}
 			tickets.push([
 				id(r.id),
 				id(p.projectId),
@@ -406,7 +420,7 @@ export function emitProjects(world: World): string {
 				q(t.title),
 				jsonb({ text: t.brief }),
 				q(t.brief),
-				q(born ? "todo" : t.status),
+				q(born || finished ? "todo" : t.status),
 				q(t.priority),
 				jsonb([{ stage_id: stage.id, order: 0 }]),
 				jsonb(t.tasks.map((task, ti) => ({
@@ -638,12 +652,21 @@ export function emitProjects(world: World): string {
  * as a claim holds it (`finance.fn_hold_ticket_escrow`), so the hold and its ledger row are the door's
  * own and the seed still conserves. The claim stamps `claimed_at` with the reset's
  * clock, so it is set back to the world's afterwards; `updated_at` keeps the move's own instant
- * (`trg_ticket_touch_updated_at` stamps every update).
+ * (`trg_ticket_touch_updated_at` stamps every update). A completed ticket is completed the same way: its
+ * released escrow is already seeded, so the completion releases nothing more.
  */
 export function workMoveOf(world: World): string[] {
 	const out: string[] = [];
 	for (const p of world.projects.values()) {
 		for (const t of p.tickets) {
+			if (t.status === "completed") {
+				out.push(
+					`UPDATE projects.tickets SET status = 'completed' WHERE id = ${
+						id(p.ticketsByKey.get(t.key)!.id)
+					};`,
+				);
+				continue;
+			}
 			if (!WORK_STATUSES.has(t.status)) continue;
 			if (!t.assignee) {
 				throw new Error(`world: ticket "${p.key}:${t.key}" is ${t.status} with nobody on it`);
@@ -651,10 +674,14 @@ export function workMoveOf(world: World): string[] {
 			const ticket = id(p.ticketsByKey.get(t.key)!.id);
 			const assignee = persona(world, t.assignee);
 			out.push(
-				`UPDATE projects.tickets SET current_assignee_id = ${id(assignee.userId)}, status = ${q(t.status)} WHERE id = ${ticket};`,
+				`UPDATE projects.tickets SET current_assignee_id = ${id(assignee.userId)}, status = ${
+					q(t.status)
+				} WHERE id = ${ticket};`,
 			);
 			if (t.claimedDaysAgo !== undefined) {
-				out.push(`UPDATE projects.tickets SET claimed_at = ${ago(t.claimedDaysAgo)} WHERE id = ${ticket};`);
+				out.push(
+					`UPDATE projects.tickets SET claimed_at = ${ago(t.claimedDaysAgo)} WHERE id = ${ticket};`,
+				);
 			}
 		}
 	}

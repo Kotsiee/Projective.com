@@ -185,8 +185,10 @@ BEGIN
                                   status, workload_intensity)
     VALUES (current_setting('probe.project')::uuid, current_setting('probe.sibling')::uuid,
             current_setting('probe.stranger')::uuid, 'probe: suspended', '{"html":"<p>x</p>"}'::jsonb,
-            'reported_hidden', v_cap - 1)
+            'todo', v_cap - 1)
     RETURNING id INTO v_held;
+    -- No ticket is born suspended (Decision #574 (d)): written To do, then moved there by UPDATE.
+    UPDATE projects.tickets SET status = 'reported_hidden' WHERE id = v_held;
     INSERT INTO projects.tickets (project_id, current_stage_id, title, description, status, workload_intensity)
     VALUES (current_setting('probe.project')::uuid, current_setting('probe.stage')::uuid,
             'probe: open', '{"html":"<p>x</p>"}'::jsonb, 'todo', 2)
