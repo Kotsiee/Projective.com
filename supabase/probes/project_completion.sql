@@ -132,6 +132,32 @@ BEGIN
        AND EXISTS (SELECT 1 FROM projects.tickets t WHERE t.project_id = p.id AND t.status NOT IN ('completed', 'cancelled'))
      ORDER BY p.id
      LIMIT 1;
+    -- Every seeded ticket in work holds its escrow (FBP DB14), so an engagement holding nothing may have
+    -- no seat yet: one is given to a freelancer on its first open stage.
+    IF v_b IS NULL THEN
+        SELECT p.id, COALESCE(p.client_user_id, p.owner_user_id), ps.id
+          INTO v_b, v_b_client, v_stage
+          FROM projects.projects p
+          JOIN projects.project_stages ps ON ps.project_id = p.id AND ps.archived_at IS NULL
+                                         AND ps.status NOT IN ('paid', 'cancelled')
+         WHERE p.status = 'active' AND p.format <> 'session' AND p.id <> v_a AND COALESCE(p.is_personal, false) = false
+           AND NOT EXISTS (SELECT 1 FROM finance.escrows e JOIN projects.project_stages x ON x.id = e.project_stage_id
+                            WHERE x.project_id = p.id AND e.status IN ('held', 'reserved'))
+           AND EXISTS (SELECT 1 FROM projects.tickets t WHERE t.project_id = p.id AND t.status NOT IN ('completed', 'cancelled'))
+         ORDER BY p.id, ps.sort_order, ps.id
+         LIMIT 1;
+        SELECT fp.user_id INTO v_b_freelancer FROM org.freelancer_profiles fp
+         WHERE fp.user_id IS DISTINCT FROM v_b_client
+           AND NOT EXISTS (SELECT 1 FROM projects.projects o WHERE o.id = v_b AND o.owner_user_id = fp.user_id)
+         ORDER BY fp.user_id LIMIT 1;
+        IF v_b IS NOT NULL AND v_b_freelancer IS NOT NULL THEN
+            INSERT INTO projects.stage_assignments (project_stage_id, assignee_type, freelancer_profile_id, assigned_by,
+                                                    is_client_managed, status)
+            VALUES (v_stage, 'freelancer', v_b_freelancer, v_b_client, false, 'accepted');
+        ELSE
+            v_b := NULL;
+        END IF;
+    END IF;
     PERFORM pg_temp.ok(v_b IS NOT NULL, 'fixture B: an active engagement holding nothing, with unfunded open tickets and a seat');
     SELECT count(*) INTO v_b_open FROM projects.tickets WHERE project_id = v_b AND status NOT IN ('completed', 'cancelled');
 

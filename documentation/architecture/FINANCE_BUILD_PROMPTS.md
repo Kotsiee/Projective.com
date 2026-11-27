@@ -8,8 +8,8 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 16 open, 6 partly done, 29 done or superseded
-> (§0 ledger). Runnable now: DB14, SV8, DB13 and DB20 (SQL lane, one at a time); SV5, UI1
+> **Verified against code 2026-11-23 at `f2e25929`.** 16 open, 5 partly done, 30 done or superseded
+> (§0 ledger). Runnable now: SV8, DB13 and DB20 (SQL lane, one at a time); SV5, UI1
 > and UI3 (app lane).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -50,7 +50,8 @@
 | DB10 | On-account limit and approval threshold per currency (`finance.fn_param_minor`)                           | `f408e708`             | `f2e25929` |
 | DB11 | A product sale pays the seller's Standing-tapered commission; the Agency contract ruled B (#252)          | `9d15fcd0`             | `f2e25929` |
 | DB12 | A non-zero deadline bonus is refused (`ck_escrows_bonus_unfunded`)                                        | `4ff0ede2`             | `f2e25929` |
-| DB15 | Payout-ready before earning without a ticket: publish, booking (HINT `seller`), paid calls; N14           | DB15_COMMIT            | `DB15_PARENT` |
+| DB14 | No ticket is born in work (`trg_ticket_insert_work_gate`, PF402); `fund_stage` holds only the figure the payer confirmed (`p_expected_minor`, PC409 `price_changed`) (#574) | #574                   | `552b2473` |
+| DB15 | Payout-ready before earning without a ticket: publish, booking (HINT `seller`), paid calls; N14           | `9329d713`             | `86843081` |
 | DB16 | Per-currency conservation identity, checked nightly, read on `/admin/ledger`; the seed conserves (#483)   | `85e7d4e4`             | `f2e25929` |
 | DB17 | A daily FX feed: `record_fx_rates`, the `finance-fx-daily` job (#539); the Open Exchange Rates adapter (#573) | #539, #573             | `349afd3a` |
 | DB19 | Order lines written `refunded` / `cancelled`, the order rolls up, one promo redemption per account (#511) | `3041e5ef`             | `f2e25929` |
@@ -81,7 +82,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 
 | Wave    | SQL lane (serial)                                                                                                                  | App lane (parallel, file-disjoint)                                                                        |
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
-| 2 (UAT) | PM **PM-GH1** (F23) → **DB14** (F6)                                                                                                 | **SV5** (F20) · **UI1**                                                                                   |
+| 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | **SV5** (F20) · **UI1**                                                                                   |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
 | 3       | **SV8** (F11) → **DB13** → **DB20** (F13) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · **SV7** · **UI5** (after SV5)                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
@@ -116,12 +117,12 @@ Why this order:
 - `00001210`: DB13, MR8b. `00001200`: DB13, DB20, MR8a.
 - `00000017`: DB13, DB18, MR3, MR5, MR8a.
 - `00001230` + `stripe-webhook.ts`: MR3, MR5, MR8b.
-- `00002510`: DB14, DB18, MR3, MR5 (SV7 if it adds a read).
+- `00002510`: DB18, MR3, MR5 (SV7 if it adds a read).
 - `00005060`: MR5. `00005001`: DB13, DB18. `00001830`: DB18, MR3, MR8a. `00003004`: DB18, MR5,
-  MR8a. `00001150`: DB13, DB14, MR8b.
+  MR8a. `00001150`: DB13, MR8b.
 - `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR3, MR5 and MR8b each add a section,
   one at a time.
-- `wallet-actions.ts`: DB14, DB18. The checkout services (`CheckoutBackendService.ts`,
+- `wallet-actions.ts`: DB18. The checkout services (`CheckoutBackendService.ts`,
   `live-basket.ts`, `checkout-refusal.ts`, `commerce-*.ts`): SV5, SV7.
 - The wallet stylesheets: UI1 with every UI prompt. `WalletDialogs.tsx`, `WalletHome.island.tsx`:
   UI2, UI3, UI5, DB18.
@@ -135,10 +136,10 @@ Why this order:
 | :----------------------------------- | :------------------------------------------------------- | :----------------------------------------------------------------- |
 | `00001240` (finance money)           | DB18, SV8, MR8b                                          | PM-WP4, LEGAL_COMPLIANCE LG4                                       |
 | `00005060` (jobs)                    | MR5                                                      | PM-GH1; comms, PM, scheduling and security packages that add a job |
-| `00001150` (stage funding)           | DB13, DB14, MR8b                                         | PM-GH1 and every P-track SQL step on it                            |
+| `00001150` (stage funding)           | DB13, MR8b                                               | PM-GH1 and every P-track SQL step on it                            |
 | `00001155` (sessions)                | MR8b                                                     | every SCH work package                                             |
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
-| `00002510` (grants)                  | DB14, DB18, MR3, MR5 (SV7 if it adds a read)             | many                                                               |
+| `00002510` (grants)                  | DB18, MR3, MR5 (SV7 if it adds a read)                   | many                                                               |
 | `stripe-webhook.ts` + `00001230`     | MR3, MR5, MR8b                                           | SBP S4                                                             |
 | `live-wallet.ts` / `wallet-scope.ts` | SV5, SV8, DB18                                           | RED WP2                                                            |
 | `features/devtools` + `dev-seam.ts`  | UI3                                                      | SBP S4, S6; IDG F6                                                 |
@@ -151,7 +152,7 @@ Why this order:
   DB13 and DB20 never run beside it: all three edit `00001200`'s release paths.
 - **PM-GH1** (the ghosting auto-approve, FDD D-9 (a)) is `PM_BUILD_PROMPTS.md`'s; it takes Wave 2's
   first SQL slot here and judges a bonus as DB13 rules.
-- **DB14** runs while no P-track SQL step edits `00001110`, `00001150` or `00001850`. **DB13**
+- **DB13**
   changes the project setup copy (`apps/web/features/projects/components/setup/*`): tell the P
   track.
 - **SBP S4** never runs beside MR3 or MR5 (`stripe-webhook.ts`, `00001230`).
@@ -230,7 +231,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | :-------- | :---------------------- | :-: | :---------------------------------------------------------------------- | :------------------------------ |
 | PRD-F1–F4 | Critical/High · MVP–UAT | ✅  | —                                                                       | —                               |
 | PRD-F5    | Critical · UAT          | ✅  | DB6 done (#532; the freeze and the payee clawback)                      | —                               |
-| PRD-F6    | High · UAT              | 🟡  | **DB14** (the remainder; DB15 done)                                     | —                               |
+| PRD-F6    | High · UAT              | ✅  | DB14 done (#574); DB15 done (`9329d713`)                                 | —                               |
 | PRD-F7    | High · PROD             | 🟡  | No prompt: DB16, DB8 and DB9 done; a human enables the non-GBP settlement currencies | human Dashboard act (#423 (B))  |
 | PRD-F8    | Critical · PROD         | ❌  | **MR5** (after MR3; DB9 done)                                            | ruled (#460)                    |
 | PRD-F9    | High · PROD             | 🟡  | No prompt: a hosted send on both channels (DB16 done, MR4 done; PRD-G6) | ruled (#507 (E)(3))             |
@@ -450,7 +451,8 @@ FILES:
     fn_fair_exit_release :935 and the dispute split refund it): PM-WP4 edits these too, never in
     parallel
   - supabase/migrations/00001150_functions_projects_stage_funding_submissions.sql (fund_stage's
-    expected amount includes the bonus, after DB14) and the quotes that show the hold
+    expected amount includes the bonus: DB14 (#574) built `p_expected_minor`, checked against
+    fn_stage_funding_need, so the bonus joins it there) and the quotes that show the hold
     (packages/backend/services/finance/stage-funding.ts, the escrow quote route, the checkout lines)
   - apps/web/features/projects/components/setup/* (DB12's copy guard goes; tell the P track)
   - supabase/probes/deadline_bonus.sql (new)
@@ -481,60 +483,6 @@ SAME CHANGE: migrations edited in place; Zod + documentation/database/{finance,p
 markers in finance-model.md and PRODUCT_SPEC.md removed, worded per the ruling.
 HOT: 00001210 (SCH-WP6 never beside it); 00001200 and 00001150 (never beside PM-WP4 or a P-track
 SQL step on them).
-```
-
-### DB14 — No ticket enters work unfunded, and stage funding asserts its amount (N6, N8)
-
-> **Status 2026-11-23:** step 1's assignee half landed in `660c9658`, built differently
-> (`projects.fn_ticket_immutability_guard`, BEFORE INSERT OR UPDATE, refuses a client-role INSERT
-> that names an assignee, 42501); step 1's work-status half and step 2 below are open
-> (`trg_ticket_escrow_sync` still fires AFTER UPDATE only; `fund_stage` has no `p_expected_minor`).
-
-```text
-PROMPT DB14: No ticket enters work without a held escrow, and stage funding asserts its amount
-
-ROLE: Postgres engineer.
-
-CONTEXT: FCA N6 (fn_ticket_escrow_sync fires AFTER UPDATE only, so a project owner can INSERT a
-ticket already assigned and in work, skipping the escrow gate and fn_assign_ticket_core's
-payout-ready check) and N8 (funding a stage from the wallet compares the quote in TS, then calls
-fund_stage with no expected amount; the card path asserts it in the database). No ruling is needed.
-
-FILES:
-  - supabase/migrations/00001110_functions_projects_ticket_guards.sql (a BEFORE INSERT guard) and
-    00001850_triggers_projects_tickets.sql (bind it)
-  - supabase/migrations/00001150_functions_projects_stage_funding_submissions.sql
-    (fund_stage(p_project_id, p_stage_id, p_expected_minor bigint), required, no DEFAULT)
-  - supabase/migrations/00002510_permissions_function_grants.sql (:91, the new signature): HOT
-  - packages/backend/services/finance/{wallet-actions.ts (:383-407, fund_escrow passes the quote),
-    stage-funding.ts, PaymentBackendService.ts (the settlement call passes the payment amount)} and
-    every other fund_stage caller (grep)
-  - supabase/seeds/* if a seed inserts an assigned or in-work ticket
-  - supabase/probes/ticket_insert_gate.sql (new), stage_funding_prepaid.sql (extend)
-  - documentation/database/projects/Functions.md, documentation/database/finance/Functions.md
-
-STEPS:
-  1. N6, the work-status half: BEFORE INSERT ON projects.tickets. A ticket born in a work status is
-     refused (PF402, as the UPDATE gate refuses entry into work without a held escrow). MR1 (#474)
-     already refuses an unclaimed ticket entering work on UPDATE (PF402, DETAIL reason 'unclaimed',
-     00001110:424): reuse its code; do not add a second one. No role is exempt: a seed that needs
-     an in-work ticket inserts it unassigned and moves it by UPDATE, so the existing gates run.
-  2. N8: fund_stage refuses PC409 'price_changed' when p_expected_minor differs from what it would
-     hold. The wallet path passes the quote it showed; the card settlement passes the payment
-     amount.
-
-ACCEPTANCE: ticket_insert_gate.sql: an insert in work → PF402; the normal create-then-assign path
-passes. stage_funding_prepaid.sql: a re-price between the quote and the commit → PC409, and nothing
-is held. finance_invariants.sql and conservation_identity.sql pass. Readiness: closes PRD-F6 (DB15
-has landed).
-
-SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
-local DB, on disjoint migration files, each reset announced first; finish with your own clean
-`deno task test:probes:fresh`.
-SAME CHANGE: migrations edited in place; documentation/database/{projects,finance}/Functions.md with
-the trigger and the signature.
-HOT: 00002510; 00001110, 00001150 and 00001850 belong to the projects track too: never beside a
-P-track SQL step on them.
 ```
 
 ### DB18 — Conversion between one's own wallets at a disclosed margin (M5 (c), (d)) — 🧑 whether

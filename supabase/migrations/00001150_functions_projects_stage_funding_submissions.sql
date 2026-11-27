@@ -932,7 +932,14 @@ $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, projects, 
 -- #endregion
 
 -- #region US-005 — Fund a stage's escrow: every unfunded ticket, prepaid until claimed (Decision #197).
-CREATE OR REPLACE FUNCTION projects.fund_stage(p_project_id uuid, p_stage_id uuid)
+-- `p_expected_minor` is the figure the payer confirmed, in the project's currency (FCA N8): the wallet
+-- path passes the quote it showed, a card settlement the amount the payment was taken for (or, when it
+-- converted, what the conversion produced) and finance.fund_with_conversion its quote's `to_minor`. It
+-- is checked against what the locked tickets need, by the one definition the quote and the card intent
+-- read (fn_stage_funding_need), before anything is held: a ticket re-priced between the quote and the
+-- commit refuses the whole stage (PC409 `price_changed`, DETAIL the amount it needs now) and nothing
+-- moves. Required, with no default, so no caller funds a stage on a figure nobody saw.
+CREATE OR REPLACE FUNCTION projects.fund_stage(p_project_id uuid, p_stage_id uuid, p_expected_minor bigint)
 RETURNS jsonb AS $$
 DECLARE
     v_status stage_status;
@@ -1009,6 +1016,22 @@ BEGIN
             USING ERRCODE = 'PC409';
     END IF;
 
+    -- The figure the payer confirmed, against what the locked set needs (FCA N8). A stage with nothing
+    -- left to fund falls through to the refusal below, which says so.
+    IF p_expected_minor IS NULL THEN
+        RAISE EXCEPTION 'expectedAmountMinor: say how much you confirmed for this stage' USING ERRCODE = '22023';
+    END IF;
+    v_needed := (v_need ->> 'amount_cents')::bigint;
+    IF v_needed > 0 AND v_needed <> p_expected_minor THEN
+        RAISE EXCEPTION USING
+            ERRCODE = 'PC409',
+            MESSAGE = format('price_changed: the amount to fund this stage changed — it is now %s minor units of %s',
+                             v_needed, upper(COALESCE(v_currency, 'USD'))),
+            DETAIL = jsonb_build_object('reason', 'price_changed', 'amount_minor', v_needed,
+                                        'expected_minor', p_expected_minor,
+                                        'currency', upper(COALESCE(v_currency, 'USD')))::text;
+    END IF;
+
     -- A business stage passes the spend gate ONCE, for the whole stage and for the funder (BB3): KYB,
     -- the funder's envelope, the threshold against the stage's total. Its cover then lets each hold
     -- below through without counting again.
@@ -1022,7 +1045,6 @@ BEGIN
     -- Each hold refuses (PF402) on its own and the transaction makes the stage all or nothing; an
     -- individual's whole stage is checked first so the refusal names the stage, not one ticket.
     IF v_payer IS NULL THEN
-        v_needed := (v_need ->> 'amount_cents')::bigint;
         SELECT w.balance_cents INTO v_available
           FROM finance.wallets w
          WHERE w.owner_id = v_owner
@@ -1296,15 +1318,21 @@ $$;
 -- unaccepted version unwinds the funding whole. Only these take a client's call: the internal
 -- fund_stage / fund_ticket / fund_paid_revision stay the doors that checkout (finance.place_wallet_order,
 -- a bought service's instantiation), a card settlement and finance.fund_with_conversion call, so a payer
--- is asked where they act and never again mid-settlement.
-CREATE OR REPLACE FUNCTION projects.fund_stage(p_project_id uuid, p_stage_id uuid, p_legal jsonb)
+-- is asked where they act and never again mid-settlement. The client's fund_stage carries the figure the
+-- payer confirmed through to the internal one (FCA N8).
+CREATE OR REPLACE FUNCTION projects.fund_stage(
+    p_project_id uuid,
+    p_stage_id uuid,
+    p_expected_minor bigint,
+    p_legal jsonb
+)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-    v_result jsonb := projects.fund_stage(p_project_id, p_stage_id);
+    v_result jsonb := projects.fund_stage(p_project_id, p_stage_id, p_expected_minor);
 BEGIN
     PERFORM org.fn_require_legal_acceptance('escrow-terms', p_legal);
     RETURN v_result;

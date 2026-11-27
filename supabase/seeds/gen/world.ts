@@ -1911,6 +1911,8 @@ export const PROJECTS: ProjectSpec[] = [
 			intensity: 1.0,
 			assignee: "juno",
 			claimedDaysAgo: 7,
+			// No escrow row is seeded for an individual client: 07's move into work holds it from Noor's
+			// own wallet, as Juno's claim would (fn_hold_ticket_escrow; FCA N6).
 			payment: "unpaid",
 			tasks: [{ text: "Layout and typography", done: true }, {
 				text: "Case study pages",

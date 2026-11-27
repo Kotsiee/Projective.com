@@ -246,7 +246,7 @@ column for them.** Their canonical definitions are the enum + doc listed:
 | **Group cohort** (one run of a group-session listing — Decisions #171, #498) | Opened by the seller (`projects.open_cohort`: the listing's manager, one taking bookings per listing at a time) as `enrolling`, with its sittings, its seats, an optional minimum and an enrolment close at or before its first sitting (before it with a minimum). `enrolling → active` at the close, by its instant: every door refuses a seat from then on, and the waitlist job's sweep (`fn_close_cohort_enrolment`) writes the status, puts an invite it held back to `waiting` in its place, and tells the seller when it closed below its minimum. `enrolling` / `active → cancelled` only by the seller before the first sitting starts (`projects.cancel_cohort`): every seat `cancelled` and refunded in full, every sitting `cancelled_by_freelancer`, invites and the refunded buyers' converted places back to `waiting` at their original `queued_at` (the one way a `converted` place reopens), `cancelled_at` and `cancel_reason` (`under_filled` when the close passed below the minimum, else `provider`) set. `active → completed` has **no writer yet** (USER_FLOWS MK-58). A 1-1 booking's one-seat cohort is born `active` and ends `cancelled` with its seat (`cancel_cohort_membership`). Never deleted | `projects.cohort_status` · `projects.cohorts` · `00001155` §4d · `packages/types/projects/sessions.ts` `CohortStatusSchema` · `PRODUCT_SPEC.md` §The Entity View ("A seller opens each cohort") |
 | **Seat link** (a buyer's shared seats on a group session — Decision #522) | `open → revoked` (the buyer turns it off, or their own seat leaves `active`). One open link per membership. A claim moves one seat from the buyer's membership to a new one-seat membership sponsored by it (`sponsor_membership_id`), first come first served under a row lock, while the buyer holds 2+ seats and the cohort's first sitting has not started. A sponsored seat follows its sponsor's status (`cancelled` / `completed`); one cancelled on its own returns its seat to the sponsor. No bespoke status: memberships keep `active` · `cancelled` · `completed`; nothing is deleted. Definer-written only | `projects.cohort_seat_invites` · `projects.tg_cohort_sponsored_seats` · `packages/types/projects/sessions.ts` `SeatInviteState` · `PRODUCT_SPEC.md` §The Entity View ("A buyer can book seats for other people") |
 | **Cohort waitlist place** (a buyer queued on a group-session listing — Decisions #424, #455) | `waiting → invited` (the `cohort-waitlist-invites` job, every minute: one invite per seat nobody holds on the listing's enrolling cohort, first in, first out by `queued_at`; the invite is a one-seat hold for `waitlist_invite_hold_hours` (48) that blocks everyone else) `→ converted` (the seat is bought — `fn_confirm_seat`; a `waiting` place converts too when its buyer buys directly) or `→ expired` (the hold lapsed unused: the hold is released, the buyer is told, the next person is invited). `expired → waiting` only by the buyer joining again, which re-queues them at the back (a fresh `queued_at`). `converted` is terminal, but for one case: a refunded buyer of a cohort its seller cancelled goes back to `waiting` at their original `queued_at` (Decision #498). An `invited` place goes back to `waiting`, in its place, when its cohort closes or is cancelled under it. Until the job reaches a freed seat it is fenced from anyone outside the queue (`fn_cohort_seats_owed`). Definer-written only; a buyer may leave (`DELETE`) a place that holds no seat ⚠️ a hard delete against §5.4, inherited from #424 | `projects.waitlist_status` · `projects.waitlists` · `projects.fn_waitlist_dispatch` · `packages/types/projects/sessions.ts` `WaitlistStatusSchema` · `PRODUCT_SPEC.md` §The Entity View ("A waitlist is served in order") |
-| **Session escrow** (per sitting on a 1-1 — Decision #211) | `held → released` (`session_payout_hours` (24) after ITS sitting ended, no open dispute — negative consent; that wait is the sitting's **review window**, and the release then spends the 7 days of Fund state `pending` — two steps, named apart, Decision #343, ruling C2 (c), the name in the product **Not built yet**; a sitting with no presence data stays `held`, ruling C5 (a): its attendee is asked once, a yes is evidence the sweep releases on, a no is a claim, and `session_review_hold_days` (7) of silence opens an operator case, Decision #383, ruling R6; a link the host adds themselves reports nothing, so its sitting always takes this path, ruling R7, and so does a room the host lets people into when the host was in it and an attendee who pressed join in time was not, Decision #392) / `refunded` (provider no-show of any age; the provider cancelling a sitting not yet started; the client cancelling more than `session_cancel_notice_hours` before it). The client cancelling inside the notice **forfeits** it (`released`). A sitting that has started is never cancelled — it settles on its window or its dispute | `finance.escrows` (`session_event_id`) · `finance.auto_release_session_escrow` · `projects.cancel_cohort_membership` |
+| **Session escrow** (per sitting on a 1-1 — Decision #211) | `held → released` (`session_payout_hours` (24) after ITS sitting ended, no open dispute — negative consent; that wait is the sitting's **review window**, and the release then spends the 7 days of Fund state `pending` — two steps, named apart, Decision #343, ruling C2 (c), and the product names them so; a sitting with no presence data stays `held`, ruling C5 (a): its attendee is asked once, a yes is evidence the sweep releases on, a no is a claim, and `session_review_hold_days` (7) of silence opens an operator case, Decision #383, ruling R6; a link the host adds themselves reports nothing, so its sitting always takes this path, ruling R7, and so does a room the host lets people into when the host was in it and an attendee who pressed join in time was not, Decision #392) / `refunded` (provider no-show of any age; the provider cancelling a sitting not yet started; the client cancelling more than `session_cancel_notice_hours` before it, or inside it within `session_late_booking_grace_minutes` of a hold made inside it, or after a host-proposed move decided inside it that they did not back — Decision #343, ruling C2 (b), `projects.fn_cancel_terms`). The client cancelling inside the notice otherwise **forfeits** it (`released`). A sitting that has started is never cancelled — it settles on its window or its dispute | `finance.escrows` (`session_event_id`) · `finance.auto_release_session_escrow` · `projects.cancel_cohort_membership` |
 | **Set-session scheduling handshake** (the sittings of a block the buyer left to book later — Decisions #211, #411; a sitting given a time at booking is confirmed and opens none) | One **Event reschedule** round per provisional sitting (the row above), opened by the system at payment as round 0 `counterparty` / `collecting` with `resolves_at` = payment + `set_session_schedule_hours` (72), never later than `session_cancel_notice_hours` before the provisional start. Ends `resolved` (a time agreed — the sitting moves with it) / `lapsed` (deadline passed — `projects.fn_lapse_session_handshakes`; the pencilled-in weekly time stands) / `withdrawn` (the booking was cancelled). Either ending confirms the sitting's calendar entry; one reminder fires 24h before the earliest deadline | `scheduling.event_reschedules` · `projects.fn_book_session_slot` · job `session-scheduling-handshakes` |
 | **Integration connection** | `active ⇄ degraded` (three failed refreshes, channel renewals or calendar reads; a good refresh or read heals it); `active → expired`, written only by the `integrations-refresh-tokens` job on `invalid_grant` (`integrations.fn_record_refresh_failure`), which tells the owner to reconnect; `revoked` by the owner or by the provider's `app_deauthorized` (`integrations.fn_revoke_connection`). A fresh consent reopens an `expired` or `revoked` row. `error` has no writer | `integrations.connection_status` · `SYSTEM_ARCHITECTURE.md` §Conferencing 2.1 · providers spec §7.6 |
 | **Subscription**           | `trialing → active`; `active ⇄ past_due` / `paused`; `cancelled` / `expired` (terminal). **What keeps the plan** (Decision #252, ruling S6): `trialing`, `active`, and `past_due` for `subscription_grace_days` (7); `paused` falls back to the free plan. A downgrade takes effect at the end of the paid period (ruling S5). **Not built yet**: SQL `fn_active_plan` honours `past_due` with no grace, and `PlanBackendService` also honours `paused` | `finance.subscription_state` · `finance-model.md` §1.3, §16 |
@@ -359,17 +359,22 @@ column for them.** Their canonical definitions are the enum + doc listed:
 > in `EventReschedule.round`.
 >
 > **A paid group-session sitting is the exception (2026-10-30).** A seat is refunded or forfeited
-> against the cohort's first sitting. So a vote carried inside `session_cancel_notice_hours` would
-> leave each attendee who voted against it forfeiting their seat for a move the provider made.
-> Ruling D2 is now made (Decision #343, ruling C2 (b), the window rule below); until it is built, a
-> group sitting is never put to a round: `projects.schedule_sitting` mirrors it with no roster, and
-> `trg_sitting_round_guard` refuses one at the table. A 1-1 sitting is still agreed 1-on-1.
+> against the cohort's first sitting, so once a cohort has held it, an attendee who voted against a
+> carried move could not cancel without forfeiting. The window rule below protects every seat that
+> can still be cancelled; a STARTED cohort's dissenter is Decision #344 (f), still open (SCH-WP7 step
+> 6). Until it is ruled, a group sitting takes no round: its calendar mirror is seated with the
+> provider and every seat-holder (`projects.fn_sync_sitting_mirrors`, so each of them sees it on
+> their calendar), the reader marks it `rescheduleFixed` (the planner refuses `time_fixed`), and
+> `trg_sitting_round_guard` refuses one at the table. A 1-1 sitting is agreed 1-on-1.
 >
-> **Five named caps govern it, and they are policy, not implementation details** (pinned by unit
-> test in `coordination_test.ts`): `RESCHEDULE_LOCKOUT_HOURS = 12` — inside it nothing moves, because
-> the other party has arranged their day around the slot; `VOTE_RESOLUTION_LEAD_HOURS = 12` — a vote
-> closes that far before the EARLIEST slot on the ballot, so a ballot can never elect a time that has
-> itself become unmovable, **or at the event's own lockout if that comes first**, so a vote on slots
+> **The caps come in two classes of event, and they are policy, not implementation details**
+> (pinned by `coordination.test.ts` and, against SQL, `coordination.contract.test.ts`). The lockout
+> and the vote lead are per class (`lockoutHoursFor`, `voteLeadHoursFor`; the window rule below): a
+> **money-bearing** event uses the money window `session_cancel_notice_hours` (24) for both; every
+> other event uses `RESCHEDULE_LOCKOUT_HOURS = 12` — inside it nothing moves, because the other party
+> has arranged their day around the slot — and `VOTE_RESOLUTION_LEAD_HOURS = 12` — a vote closes that
+> far before the EARLIEST slot on the ballot, so a ballot can never elect a time that has itself
+> become unmovable, **or at the event's own lockout if that comes first**, so a vote on slots
 > after the meeting is always decided while the meeting can still be moved (a ballot-only deadline
 > let a round sit `voting` past the meeting and then move a session that had already happened);
 > `MIN_VOTE_PROPOSALS = 2` — one option is an announcement, not a vote;
@@ -407,13 +412,17 @@ column for them.** Their canonical definitions are the enum + doc listed:
 > (`slot_inside_lockout`) once it has drifted inside its own notice period while waiting, and a stale
 > attendee slot is never approved onto a live vote, where it would drag the deadline into the past.
 >
-> **The window rule** (Decision #343, ruling C2 (b); **Not built yet** — the 12-hour caps above
-> still apply to every event). A **money-bearing** event — a paid sitting or a paid call — locks at
-> the money window: its lockout and its vote lead both equal `session_cancel_notice_hours` (24), so
-> nothing can be moved once it can no longer be cancelled without forfeit. Every other event keeps
-> the 12-hour caps. A booking made inside the window gets a 60-minute grace. A sitting the provider
-> moves inside the window counts as a **provider cancellation** for every attendee who did not
-> support the move.
+> **The window rule** (Decision #343, ruling C2 (b)). A **money-bearing** event — a sitting
+> (`scheduling.events.source_session_event_id`) or a paid call; `isMoneyBearing` and
+> `scheduling.fn_event_is_money_bearing` — locks at the money window: its lockout and its vote lead
+> both equal `session_cancel_notice_hours` (24; `scheduling.fn_vote_deadline`, the planner and the
+> Event Modal), so nothing can be moved once it can no longer be cancelled without forfeit, and a
+> carried move is decided while every attendee can still cancel against either time. Every other
+> event keeps the 12-hour caps. A booking made inside the window gets a 60-minute grace
+> (`session_late_booking_grace_minutes`). A host-proposed move decided inside the window counts as a
+> **provider cancellation**, a full refund until the new start, for every attendee who neither voted
+> for it nor confirmed it (`projects.fn_cancel_terms`, from the round's `decided_at` and
+> `decided_by_user_id`).
 
 > **The two asset lifecycles, and why neither is a build state.** An **asset** is a file somebody
 > uploaded; a **share link** is a capability URL somebody minted. Neither is a unit of work: neither
@@ -524,7 +533,12 @@ charge. That holds on every kind of project, whatever seat the stage has (Decisi
 seller's bought service and a brief whose stage hired a team bind the team at a member's claim, never
 at the hold (`finance.fn_ticket_payee`). And **Funded, prepaid → In progress only through a claim**:
 `trg_ticket_escrow_sync` refuses a ticket nobody holds entering a work status (`PF402`, reason
-`unclaimed`). A prepaid escrow nobody claimed is refunded, never released — and nobody claiming it within
+`unclaimed`). **No ticket is born in work** (FCA N6, FBP DB14): `trg_ticket_insert_work_gate` refuses a
+ticket written straight into `claimed`, `in_progress` or `in_review` on a project that carries money,
+with the same `PF402` (`unclaimed`, or `not_held` when someone is named), for every role, so every way
+into work is one of the transitions above. A whole-stage funding holds at the figure the payer
+confirmed: `fund_stage` refuses `PC409 price_changed` when a ticket was added or re-priced since the
+quote, and nothing leaves `Needs funding`. A prepaid escrow nobody claimed is refunded, never released — and nobody claiming it within
 its window refunds it too (Decision #428): the hold stamps `finance.escrows.expires_at`
 (`finance.fn_prepaid_escrow_ttl_hours`: 120h a productised service, 168h a client project), the bind
 clears it, and `finance.fn_sweep_expired_prepaid_escrows` (every 15 minutes) returns an expired one to

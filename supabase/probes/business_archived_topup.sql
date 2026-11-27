@@ -596,7 +596,7 @@ BEGIN
                     -- One ticket (Decision #166): only its escrow is held; the stage's status is untouched.
                     v_escrows := ARRAY[(projects.fund_ticket(v_project, v_payment.ticket_id) ->> 'escrow_id')::uuid];
                 ELSE
-                    PERFORM projects.fund_stage(v_project, v_payment.project_stage_id);
+                    PERFORM projects.fund_stage(v_project, v_payment.project_stage_id, v_payment.amount_cents);
                     -- now() is the transaction's start instant, so equality picks out exactly the escrows
                     -- this settlement created — the ones a chargeback against this payment must freeze.
                     SELECT COALESCE(pg_catalog.array_agg(e.id ORDER BY e.id), '{}') INTO v_escrows

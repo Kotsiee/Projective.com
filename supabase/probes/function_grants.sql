@@ -226,11 +226,11 @@ BEGIN
             ('authenticated', 'projects.check_ticket_capacity(uuid,uuid)', false),
             ('anon',          'projects.move_ticket(uuid,public.ticket_status,uuid,integer,timestamp with time zone,boolean)', false),
             ('authenticated', 'projects.move_ticket(uuid,public.ticket_status,uuid,integer,timestamp with time zone,boolean)', true),
-            ('anon',          'projects.fund_stage(uuid,uuid)', false),
+            ('anon',          'projects.fund_stage(uuid,uuid,bigint)', false),
             -- The internal door; a client funds through the one that asks for the Escrow Terms (LG3).
-            ('authenticated', 'projects.fund_stage(uuid,uuid)', false),
-            ('anon',          'projects.fund_stage(uuid,uuid,jsonb)', false),
-            ('authenticated', 'projects.fund_stage(uuid,uuid,jsonb)', true),
+            ('authenticated', 'projects.fund_stage(uuid,uuid,bigint)', false),
+            ('anon',          'projects.fund_stage(uuid,uuid,bigint,jsonb)', false),
+            ('authenticated', 'projects.fund_stage(uuid,uuid,bigint,jsonb)', true),
             ('service_role',  'projects.claim_ticket(uuid,uuid,jsonb)', true),
             -- The doors whose grants once sat beside their functions in 00001100 / 00001130.
             ('authenticated', 'projects.create_project(jsonb)', true),

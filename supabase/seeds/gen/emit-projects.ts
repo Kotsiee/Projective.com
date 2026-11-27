@@ -24,6 +24,14 @@ import {
 import { party, persona, type ResolvedProject, type World } from "./resolve.ts";
 import { STAGE_DEADLINES, STAGE_STARTS } from "./schedules.ts";
 
+/**
+ * The ticket statuses that are work (Decisions #165, #466). No ticket is born in one
+ * (`projects.fn_ticket_insert_work_gate`, FCA N6): a ticket the world has in work is inserted Ready,
+ * with nobody on it, and `07_finance.sql` moves it in by UPDATE once its escrow is held
+ * ({@link workMoveOf}), so the gates every real path meets judge the seed too.
+ */
+export const WORK_STATUSES: ReadonlySet<string> = new Set(["claimed", "in_progress", "in_review"]);
+
 /** Team assignees expand to their active members for participant/access rows. */
 function assigneeUsers(world: World, key: string): string[] {
 	const who = party(world, key);
@@ -385,18 +393,20 @@ export function emitProjects(world: World): string {
 			const pinned = t.pinnedTo ? persona(world, t.pinnedTo) : null;
 			const owner = persona(world, t.owner ?? p.owner);
 			const createdDaysAgo = Math.min(p.createdDaysAgo, (t.claimedDaysAgo ?? 0) + 2 + i);
+			// In work in the world: written Ready with nobody on it, moved in by 07 (WORK_STATUSES).
+			const born = WORK_STATUSES.has(t.status);
 			tickets.push([
 				id(r.id),
 				id(p.projectId),
 				id(stage.id),
-				id(assignee?.userId),
+				born ? "NULL" : id(assignee?.userId),
 				id(pinned?.userId),
 				q(r.slug),
 				id(owner.userId),
 				q(t.title),
 				jsonb({ text: t.brief }),
 				q(t.brief),
-				q(t.status),
+				q(born ? "todo" : t.status),
 				q(t.priority),
 				jsonb([{ stage_id: stage.id, order: 0 }]),
 				jsonb(t.tasks.map((task, ti) => ({
@@ -415,7 +425,7 @@ export function emitProjects(world: World): string {
 				String(stageSpec.priceCents),
 				t.payment === "released" ? String(stageSpec.priceCents) : "0",
 				String(i),
-				t.claimedDaysAgo !== undefined ? ago(t.claimedDaysAgo) : "NULL",
+				!born && t.claimedDaysAgo !== undefined ? ago(t.claimedDaysAgo) : "NULL",
 				ago(createdDaysAgo),
 				ago(
 					t.releasedDaysAgo ??
@@ -617,6 +627,38 @@ export function emitProjects(world: World): string {
 	// A project's reviews are emitted with their anchors in 06_reviews.sql (emit-reviews.ts).
 
 	return out.join("\n");
+}
+
+/**
+ * `07_finance.sql`'s moves into work (FCA N6). Each ticket the world has in work, written Ready with
+ * nobody on it by {@link emitProjects}, is handed to its assignee and moved into its status by UPDATE
+ * once its escrow is held, so `projects.fn_ticket_escrow_sync`'s gates (a held escrow, somebody to do
+ * the work) judge it as they judge every real move. A ticket with no seeded escrow (an individual
+ * client's, which `finance.escrows` rows here cannot carry) is held at the move from its payer's wallet,
+ * as a claim holds it (`finance.fn_hold_ticket_escrow`), so the hold and its ledger row are the door's
+ * own and the seed still conserves. The claim stamps `claimed_at` with the reset's
+ * clock, so it is set back to the world's afterwards; `updated_at` keeps the move's own instant
+ * (`trg_ticket_touch_updated_at` stamps every update).
+ */
+export function workMoveOf(world: World): string[] {
+	const out: string[] = [];
+	for (const p of world.projects.values()) {
+		for (const t of p.tickets) {
+			if (!WORK_STATUSES.has(t.status)) continue;
+			if (!t.assignee) {
+				throw new Error(`world: ticket "${p.key}:${t.key}" is ${t.status} with nobody on it`);
+			}
+			const ticket = id(p.ticketsByKey.get(t.key)!.id);
+			const assignee = persona(world, t.assignee);
+			out.push(
+				`UPDATE projects.tickets SET current_assignee_id = ${id(assignee.userId)}, status = ${q(t.status)} WHERE id = ${ticket};`,
+			);
+			if (t.claimedDaysAgo !== undefined) {
+				out.push(`UPDATE projects.tickets SET claimed_at = ${ago(t.claimedDaysAgo)} WHERE id = ${ticket};`);
+			}
+		}
+	}
+	return out;
 }
 
 /** The most recent thing that happened on a project, in days ago. */

@@ -1075,11 +1075,28 @@ from any other status without a `held` escrow raises `PF402` "Needs funding — 
 with no assignee raises `PF402` "A freelancer starts this ticket by claiming it." (`DETAIL`
 `{state: 'awaiting_claim', reason: 'unclaimed'}`), so a funded ticket nobody holds (prepaid, no
 payee) can't be moved into work: only a claim or an assignment starts it, and that binds the payee.
-FBP DB14's INSERT gate reuses this code. On the trigger so `claim_ticket`, the routing RPCs,
+`fn_ticket_insert_work_gate` (below) is the INSERT twin of both gates, with the same code. On the trigger so `claim_ticket`, the routing RPCs,
 `move_ticket` and a direct row write all meet it; moves between work states (a revision's
 `in_review → in_progress`) are not an entry and are not gated. `SECURITY DEFINER`,
 `search_path = public, projects, finance, org, auth`. Money-moving: on the table path its authority
 is the _Manage tickets_ policy plus `trg_ticket_authority_guard`.
+
+### `projects.fn_ticket_insert_work_gate() → trigger`
+
+`trg_ticket_insert_work_gate` — `BEFORE INSERT` (FCA N6, FBP DB14). **No ticket is born in work:**
+the escrow sync judges entry into work on UPDATE, and an INSERT has no status to enter from, so a row
+written straight into `claimed` / `in_progress` / `in_review` would skip the work-start gate, the claim
+gate and `fn_assign_ticket_core`'s payout-ready check. No escrow can be held for a ticket that does not
+exist yet, so on a project that carries money such a row is always refused with the UPDATE gates'
+own code: `PF402` "A freelancer starts this ticket by claiming it." (`DETAIL` `{state:
+'awaiting_claim', reason: 'unclaimed'}`) when nobody holds it, else `PF402` "Needs funding — …"
+(`DETAIL` `{state: 'needs_funding', reason: 'not_held'}`). **No role is exempt** (the service role,
+a migration, a seed and a definer door included): a ticket that has to be in work is inserted out of
+work and moved in by UPDATE, so the existing gates run (`supabase/seeds/07_finance.sql` moves the
+seed's in-work tickets that way, after their escrows). A personal project carries no money (Decision
+#192) and is passed, as the UPDATE gates pass it. Named to sort after `trg_ticket_immutability_guard`,
+so a client statement that names an assignee is still refused there first (`42501`). `SECURITY
+DEFINER`, `search_path = ''`; `EXECUTE` moot (a trigger). Probe: `supabase/probes/ticket_insert_gate.sql`.
 
 ### `projects.fn_ticket_prepay_sync() → trigger`
 
@@ -1643,13 +1660,13 @@ function (`00001130`).
 (`PM403`) (`org.fn_assert_adult`, Decision #190).
 
 **The client's doors ask for the Escrow Terms (Decision #534, LG3).** A client calls
-`fund_stage(p_project_id, p_stage_id, p_legal jsonb)`, `fund_ticket(p_project_id, p_ticket_id,
+`fund_stage(p_project_id, p_stage_id, p_expected_minor bigint, p_legal jsonb)`, `fund_ticket(p_project_id, p_ticket_id,
 p_stage_ids, p_legal jsonb)` and `fund_paid_revision(p_revision_id, p_legal jsonb)` (`00001150`, region
 "LG3"; `SECURITY DEFINER`, `search_path = ''`; `EXECUTE` `authenticated`). Each funds through the
 internal door of the same name and then `PERFORM`s `org.fn_require_legal_acceptance('escrow-terms',
 p_legal)`, so the internal door's refusals come first and an unaccepted version (`PN409`
 `legal_acceptance_required`, DETAIL `{document, version}`) unwinds the funding whole. The internal
-`fund_stage(uuid, uuid)`, `fund_ticket(uuid, uuid, uuid[])` and `fund_paid_revision(uuid)` are no
+`fund_stage(uuid, uuid, bigint)`, `fund_ticket(uuid, uuid, uuid[])` and `fund_paid_revision(uuid)` are no
 client's (`REVOKE`d from `authenticated`): checkout (`finance.place_wallet_order`, a bought service's
 instantiation), `finance.settle_card_payment` and `finance.fund_with_conversion` call them, so a payer
 is asked where they act, never mid-checkout or mid-settlement.
@@ -1666,7 +1683,7 @@ client business — that the caller is the owner paying as an individual. It no 
 ([finance/Functions.md](../finance/Functions.md#stage-level-wrappers-in-projects-invoke-this-engine--migration-0305)).
 
 Signatures: `review_submission(p_submission_id uuid, p_decision text, p_feedback jsonb DEFAULT NULL) →
-jsonb` and `fund_stage(p_project_id uuid, p_stage_id uuid) → jsonb`. Both `SECURITY DEFINER`;
+jsonb` and `fund_stage(p_project_id uuid, p_stage_id uuid, p_expected_minor bigint) → jsonb`. Both `SECURITY DEFINER`;
 `EXECUTE`: `authenticated`, `service_role`. `review_submission` (`search_path = public, projects, org, auth`): unknown
 submission `P0002`, non-reviewer `42501`, not `pending_review` `55000`, decision other than `accept` /
 `request_revision` `23514`, a stage already `paid` / `cancelled` `55000` (the stage row is locked for
@@ -1680,7 +1697,15 @@ submission (`submission_id`) and calls `fn_notify_revision`. Past the allotment 
 before writing anything, `DETAIL` = `{code: 'paid_revision_required', price_minor, currency, used,
 allowed}`. Either verdict cancels a round still `awaiting_payment` on the submission. `fund_stage` (`search_path = public, projects, finance, comms, org,
 auth`): payer refusal `PK403 not_funder`; foreign stage `P0002`; stage not `open`, `assigned` or `in_progress`
-`55000` (Decision #197); any ticket with no price `PC409` before anything moves; an individual
+`55000` (Decision #197); any ticket with no price `PC409` before anything moves; **the figure the
+payer confirmed (FCA N8, FBP DB14):** `p_expected_minor` is required (no default; `NULL` refuses
+`22023 expectedAmountMinor:`) and is compared, once the tickets are locked, with what they need
+(`fn_stage_funding_need`'s `amount_cents`); a ticket added or re-priced since the quote refuses
+`PC409` `price_changed: …` (`DETAIL` `{reason: 'price_changed', amount_minor, expected_minor,
+currency}`) before the spend gate counts or anything is held (a stage with nothing left to fund
+falls through to the nothing-fundable refusal below). The wallet's Fund passes the quote it showed,
+`finance.settle_card_payment` the amount the payment was taken for (or its conversion's `to_minor`)
+and `finance.fund_with_conversion` its quote's `to_minor`; an individual
 owner's wallet short of the stage total `PF402`; a business payer passes
 `finance.fn_assert_business_spend` once for the stage total as the funder (ref `project_stages`,
 BB3) — `55000 business_not_active` (draft or archived), `PK403 kyb_required:`, `PA403 over_limit:` /
@@ -2601,6 +2626,7 @@ pricing, roles, rules and publish rungs), `ProjectWorkspace.personal` and `Board
 | `projects.answer_session_review(event, happened) → jsonb` | `authenticated` (the attendee with money held on it) | Decision #383, ruling R6. On a completed sitting reading `untracked`: a yes writes a `confirmed` attendance row, which the sweep releases on, so the door moves no money; a no is `claim_session_no_show`. A host's own word is not evidence. |
 | `projects.claim_session_no_show(event, reason) → jsonb` | `authenticated` (a seated attendee) | Once the sitting has started, opens a `finance.disputes` row on the escrow that pays for THIS sitting (its own per-sitting escrow, else the seat's whole-cohort escrow) naming `session_event_id`, tells the owner (`dispute.opened`) and runs `finance.fn_advance_dispute` — after the sitting has ended the attendance audit rules at once. Idempotent: a live claim on the escrow, or a settled one on the same sitting, is returned; `uq_disputes_escrow_live` makes racing claims one. Returns `{dispute_id, escrow_id, status}`. The lifecycle and its doors are `database/finance/Functions.md` § Platform disputes. |
 | `projects.get_session_workspace(project) → jsonb` (reschedule key) | `authenticated` | `reschedule` describes the next sitting's open round: `mode`, `status`, `opened_by_host`, `votes` cast and `voters`. `voters` counts what `eligibleVoterCount` counts: every live seat with an account except the host's, optional seats included (Decision #343, ruling C6 D5; pinned by `coordination.contract.test.ts`). |
+| `projects.get_session_workspace(project) → jsonb` (cancel, terms, sittings) | `authenticated` | `membership.cancel` is `fn_cancel_preview` for the caller's own seat (what its Cancel states before the press, audit S-22); `terms` adds `late_booking_grace_minutes` and `pending_release_days` beside the other session windows; `sittings` (each with its `cohort_id`) feeds the provider's Sessions list. Zod `SessionWorkspaceSchema` (`membership.cancel`, `terms`, `sittings`). |
 | `projects.get_session_workspace(project) → jsonb` (dispute keys) | `authenticated` | `membership.escrow.claim_open` reads `finance.fn_escrow_has_open_dispute`; `disputes` lists the claims the caller is party to (their own; every claim on the engagement for the host) — `id`, `status`, `session_event_id`, `respond_by`, `opened_at`, `resolved_at`, `mine`; `claimable_sitting_id` is the latest started sitting an attendee may report now (its escrow held, no claim on it) — exactly what the claim would accept. |
 
 ## Sessions — 1-1 settlement (`00001155`, Decision #211)
@@ -2619,7 +2645,9 @@ it holds **one escrow per sitting** (`finance.escrows.session_event_id`). Probe:
 | `projects.fn_session_engagement_for(blueprint, kind DEFAULT 'normal') → (o_project_id, o_stage_id)` | Internal | ONE engagement per listing and kind (`format = 'session'`, `session_kind` = `normal` for a 1-1, made on its first booking, or `group`, made by the first `open_cohort`; `unlisted`, `active`, one "Sessions" stage), under an advisory lock keyed to the listing that its caller then holds. `22023` for any other kind. |
 | `projects.fn_session_host_schedule(project) → uuid` | Internal | The team's schedule for a team-owned engagement, else the owner's (freelancer first); `NULL` when none is published. |
 | `projects.fn_settle_membership_state(membership, now)` | Internal (also called by the dispute settlement) | Ends an `active` seat once nothing is left held on it: `completed` if any of its escrows was released, else `cancelled`. |
-| `projects.cancel_cohort_membership(membership) → jsonb` | `authenticated` (attendee or host) | PRODUCT_SPEC §Session-Based C. A cohort seat's one escrow is judged against the cohort's first sitting; a 1-1 seat's escrows **per sitting** against each one's own start — host cancel refunds every sitting not yet started, the client's refunds those more than the notice away and forfeits the rest. A forfeit of an escrow with an open dispute is refused (`PD409 dispute_open`, `finance.fn_assert_no_open_dispute`, FINANCE_AUDIT L9): the ruling settles it. A started sitting is left to settle. Cancelled sittings become `cancelled_by_freelancer` / `cancelled_by_client`, leave the calendar, have their open round withdrawn; the one-seat cohort is cancelled. Returns `{outcome: refunded \| forfeited \| partial, amount_minor, refunded_minor, forfeited_minor, currency}`; `PS409` when every sitting has started. |
+| `projects.fn_cancel_terms(membership, sitting, held_at, by_host, now = now()) → text` | Internal (`cancel_cohort_membership`, `fn_cancel_preview`) | What cancelling ONE escrow of a seat now would do (Decision #343, ruling C2 (b)): `started` (a 1-1 sitting under way — not cancellable) · `provider` (the provider cancels) · `notice` (more than `session_cancel_notice_hours` before the start, or no sitting yet) · `grace` (held inside the notice and cancelled within `session_late_booking_grace_minutes` (60) of the hold, before the start) · `provider_moved` (a host-proposed move of the sitting — of any of the cohort's, for a seat before its first sitting — decided inside the money window, still standing, its new start ahead, that this attendee neither voted for nor confirmed: `event_reschedules.decided_at` / `decided_by_user_id`) · `forfeit`. `sitting` is the escrow's own sitting (1-1) or `NULL` (a group seat, judged against the cohort's first sitting). Probe `session_windows.sql`. |
+| `projects.fn_cancel_preview(membership, by_host, now = now()) → jsonb` | Internal (`get_session_workspace`) | `{terms, grace_ends_at}` for a whole active seat, from `fn_cancel_terms` over its held escrows: `refund` · `grace` · `provider_moved` · `forfeit` · `partial` · `nothing` (every sitting started). A seat with no escrow (a claimed link) is judged from its `joined_at`. Zod `SeatCancelPreviewSchema`. |
+| `projects.cancel_cohort_membership(membership) → jsonb` | `authenticated` (attendee or host) | PRODUCT_SPEC §Session-Based C. Each held escrow goes by `fn_cancel_terms`: a cohort seat's one escrow against the cohort's first sitting; a 1-1 seat's escrows **per sitting** against each one's own start — host cancel refunds every sitting not yet started, the client's refunds those more than the notice away, those inside it within the late-booking grace, and those a provider's move inside the money window left them, and forfeits the rest. A forfeit of an escrow with an open dispute is refused (`PD409 dispute_open`, `finance.fn_assert_no_open_dispute`, FINANCE_AUDIT L9): the ruling settles it. A started sitting is left to settle. Cancelled sittings become `cancelled_by_freelancer` / `cancelled_by_client`, leave the calendar, have their open round withdrawn; the one-seat cohort is cancelled. Returns `{outcome: refunded \| forfeited \| partial, amount_minor, refunded_minor, forfeited_minor, currency}`; `PS409` when every sitting has started. |
 | `finance.auto_release_session_escrow(now) → jsonb` | pg_cron (`auto-release-session-escrow`), `service_role` | Holds a sitting with no evidence instead of releasing it (ruling C5 (a)): it asks the attendee once when the review window ends (`session.review_requested`, `review_asked_at`), and after `session_review_hold_days` of silence opens a case with that attendee as nominal claimant. Completes ended sittings; refunds the escrow behind any tracked sitting with a provider no-show, at any age; releases each escrow with no open dispute (`finance.fn_escrow_has_open_dispute`) `session_payout_hours` after its sitting — a 1-1 sitting's own end, a cohort seat's last sitting. |
 | `projects.fn_lapse_session_handshakes(now) → jsonb` | pg_cron (`session-scheduling-handshakes`), `service_role` | Reminds a provider once (`session.scheduling_reminder`) 24h before their booking's earliest open deadline, then lapses each open `counterparty` round on a scheduled sitting past `resolves_at` through `scheduling.close_reschedule_round` — the pencilled-in time stands — and tells both people (`session.scheduling_lapsed`). Returns `{reminded, lapsed}`. |
 | `projects.trg_sitting_follows_calendar()` | AFTER UPDATE OF `starts_at`, `ends_at` on `scheduling.events` (`00001860`) | A sitting's calendar mirror that moved (a round carried) moves the `scheduled` sitting with it — the join window, presence rule and payout clock read the sitting. |
@@ -2633,26 +2661,32 @@ a way to be paid for one that never happened (S-01). These two definers are the 
 add or rename a sitting. Neither touches a sitting's status, rooms or money. Probe:
 `supabase/probes/group_sitting_doors.sql`.
 
-**A group sitting keeps its time.** Its calendar mirror carries **no roster**. The coordination planner
-refuses to negotiate an event with no roster, and `trg_sitting_round_guard` refuses any reschedule
-round on it at the table, for the service role too. The reason is the money window. A cohort seat is
-refunded or forfeited against the cohort's FIRST sitting (`cancel_cohort_membership`). A majority vote
-that moved a sitting inside `session_cancel_notice_hours` would leave each attendee who voted against
-it forfeiting their seat for a change the provider made (`SCHEDULING_COMPLETENESS_AUDIT.md` §12.2.2).
-That holds until ruling D2 sets the windows a vote must respect. A 1-1 sitting is still agreed
-1-on-1 (`counterparty`), since its one client is the only person a move affects.
+**A group sitting keeps its time.** Its calendar mirror is seated with the provider (`host`) and every
+seat-holder (`participant`, `accepted`), kept by `fn_sync_sitting_mirrors` through
+`trg_cohort_seat_mirrors`, so each of them sees it on their calendar. The reader marks it
+`rescheduleFixed` (the planner refuses `time_fixed`), and `trg_sitting_round_guard` refuses any
+reschedule round on it at the table, for the service role too. The reason is the money window. A
+cohort seat is refunded or forfeited against the cohort's FIRST sitting (`cancel_cohort_membership`).
+Ruling D2 now decides every money-bearing vote at least `session_cancel_notice_hours` before both
+times (`scheduling.fn_vote_deadline`), which protects a seat that can still be cancelled; but once a
+cohort has held its first sitting, a dissenter could not cancel without forfeiting, so the round
+stays refused until Decision #344 (f) is ruled (SCH-WP7 step 6). A 1-1 sitting is agreed 1-on-1
+(`counterparty`), since its one client is the only person a move affects.
 
 | Function | Door | What it does |
 | :-- | :-- | :-- |
-| `projects.schedule_sitting(cohort uuid, title text, starts_at timestamptz, ends_at timestamptz) → jsonb` | `authenticated` (the cohort's host, `fn_is_session_host`) | Adds a sitting to a **group** cohort (`session_kind = 'group'`), under the cohort's row lock and then the provider's schedule lock. Writes the sitting and its mirror on the provider's calendar (`fn_session_host_schedule`; `kind = 'session'`, `confirmed`, `project_id` = the engagement, `capacity` = `max_seats`, `attendee_count` = paid seats, **no roster**), so it blocks their free/busy, the discovery-call gate and the 1-1 booking gate. Refusals: `42501` signed out or not the host · `PM403` under 18 · `22023` an empty title or one over 200 characters, no span, a span over 24 hours, a start that has passed · `P0002` no cohort · `PU422` a 1-1 engagement's cohort (its sittings are the ones the client bought) · `PS409` the cohort or its engagement has ended, the time is not free (`scheduling.fn_slot_is_free`, through `fn_write_group_sitting`), the sitting would start before the cohort's `enrolment_closes_at` (Decision #498), or a seat is taken (`fn_cohort_seats_taken` > 0: paid, or held while its buyer pays) and the sitting would start before the cohort's first sitting, or, with no sitting yet, inside `session_cancel_notice_hours`. Returns `{sitting_id, slug, calendar_event_id, title, starts_at, ends_at}`. |
+| `projects.schedule_sitting(cohort uuid, title text, starts_at timestamptz, ends_at timestamptz) → jsonb` | `authenticated` (the cohort's host, `fn_is_session_host`) | Adds a sitting to a **group** cohort (`session_kind = 'group'`), under the cohort's row lock and then the provider's schedule lock. Writes the sitting and its mirror on the provider's calendar (`fn_session_host_schedule`; `kind = 'session'`, `confirmed`, `project_id` = the engagement, `capacity` = `max_seats`, `attendee_count` = paid seats, seated with the provider and the cohort's seat-holders), so it blocks their free/busy, the discovery-call gate and the 1-1 booking gate. Refusals: `42501` signed out or not the host · `PM403` under 18 · `22023` an empty title or one over 200 characters, no span, a span over 24 hours, a start that has passed · `P0002` no cohort · `PU422` a 1-1 engagement's cohort (its sittings are the ones the client bought) · `PS409` the cohort or its engagement has ended, the time is not free (`scheduling.fn_slot_is_free`, through `fn_write_group_sitting`), the sitting would start before the cohort's `enrolment_closes_at` (Decision #498), or a seat is taken (`fn_cohort_seats_taken` > 0: paid, or held while its buyer pays) and the sitting would start before the cohort's first sitting, or, with no sitting yet, inside `session_cancel_notice_hours`. Returns `{sitting_id, slug, calendar_event_id, title, starts_at, ends_at}`. |
 | `projects.retitle_sitting(sitting uuid, title text) → jsonb` | `authenticated` (the sitting's host) | Renames a sitting, 1-1 or group, and its calendar mirror. Nothing else changes. Refusals: `42501` · `22023` title · `P0002`. Returns the same shape. |
-| `projects.fn_sync_sitting_mirrors(cohort uuid)` | Internal (`schedule_sitting`, `fn_confirm_seat`, `cancel_cohort_membership` on a cohort seat) | Sets `attendee_count` on every mirror of the cohort's sittings to its paid seats (non-cancelled memberships), so the calendar's "3 / 10 attending" stays current. |
+| `projects.fn_sync_sitting_mirrors(cohort uuid)` | Internal (`trg_cohort_seat_mirrors`, `schedule_sitting`, `open_cohort`, `fn_confirm_seat`, `cancel_cohort_membership` on a cohort seat) | On a **group** cohort only: sets `attendee_count` on every mirror of its sittings to its paid seats (non-cancelled memberships), and keeps each mirror's `event_attendees` equal to the provider plus every seat-holder — a new seat is seated (or restored), an ended one archived, never deleted. A 1-1 mirror is seated by `fn_book_session_slot`. |
+| `projects.tg_cohort_seat_mirrors()` | AFTER INSERT OR UPDATE OF `status`, `seats`, `user_id` on `projects.cohort_memberships` (`00001820`, `trg_cohort_seat_mirrors`) | Calls `fn_sync_sitting_mirrors` for the seat's cohort, however the seat arrived or ended (a paid seat, a claimed link, a cancel, the sweep). |
 | `projects.trg_sitting_round_guard()` | BEFORE INSERT OR UPDATE OF `event_id`, `mode` on `scheduling.event_reschedules` (`00001860`) | Refuses (`55000`) a round on a sitting's mirror unless it is `counterparty` on a 1-1 engagement (`session_kind = 'normal'`). Any other event passes. |
 
 Zod: `ScheduleSittingInputSchema`, `RetitleSittingInputSchema` and `SittingWriteSchema`
 (`@projective/types/projects`, `sessions.ts`). `sessions.contract.test.ts` pins the 200-character
-and 24-hour limits to the SQL. No route or service calls either door yet. The provider-side
-cohort UI that would call them is still to be built.
+and 24-hour limits to the SQL. `SessionBackendService.scheduleSitting` / `retitleSitting` call them
+behind `POST /api/sessions/cohorts/[cohortId]/sittings` and `POST /api/sessions/sittings/[eventId]/title`;
+the provider's session sidebar lists their sittings with Rename and, on a group session, Add a session
+(`SessionSittings`).
 
 ## Sessions — seat links (`00001155` §16, Decision #522)
 

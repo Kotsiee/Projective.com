@@ -33,6 +33,14 @@ CREATE OR REPLACE TRIGGER trg_ticket_authority_guard
     FOR EACH ROW
     EXECUTE FUNCTION projects.fn_ticket_settlement_guard();
 
+-- No ticket is born in work (FCA N6): the INSERT twin of trg_ticket_escrow_sync's entry gate. Named to
+-- sort after trg_ticket_immutability_guard, so a client statement naming an assignee is still refused
+-- there first (42501).
+CREATE OR REPLACE TRIGGER trg_ticket_insert_work_gate
+    BEFORE INSERT ON projects.tickets
+    FOR EACH ROW
+    EXECUTE FUNCTION projects.fn_ticket_insert_work_gate();
+
 CREATE OR REPLACE TRIGGER trg_ticket_claim_before
     BEFORE UPDATE OF current_assignee_id, status ON projects.tickets
     FOR EACH ROW

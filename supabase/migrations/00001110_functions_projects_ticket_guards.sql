@@ -474,6 +474,40 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance, org, auth;
 
+-- No ticket is born in work (FCA N6). projects.fn_ticket_escrow_sync judges entry into work on
+-- UPDATE, and an INSERT has no OLD row to enter from, so a ticket written straight into claimed,
+-- in_progress or in_review would skip the escrow gate, the claim and fn_assign_ticket_core's
+-- payout-ready check. No escrow can be held for a row that does not exist yet, so on a project that
+-- carries money such a row is always refused, with the UPDATE gate's own code and DETAIL: `unclaimed`
+-- when nobody holds it (the claim is the way in), else `not_held`. No role is exempt: a seed or a
+-- definer door that needs a ticket in work inserts it out of work and moves it by UPDATE, so the
+-- existing gates run. A personal project carries no money (Decision #192) and is passed, as the
+-- UPDATE gate passes it.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_insert_work_gate()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF NEW.status NOT IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
+                          'in_review'::public.ticket_status)
+        OR projects.fn_is_personal_project(NEW.project_id) THEN
+        RETURN NEW;
+    END IF;
+    IF NEW.current_assignee_id IS NULL THEN
+        RAISE EXCEPTION USING
+            ERRCODE = 'PF402',
+            MESSAGE = 'A freelancer starts this ticket by claiming it.',
+            DETAIL = pg_catalog.jsonb_build_object('state', 'awaiting_claim', 'reason', 'unclaimed')::text;
+    END IF;
+    RAISE EXCEPTION USING
+        ERRCODE = 'PF402',
+        MESSAGE = 'Needs funding — work can''t start on this ticket until its escrow is held.',
+        DETAIL = pg_catalog.jsonb_build_object('state', 'needs_funding', 'reason', 'not_held')::text;
+END;
+$$;
+
 -- Prepaid later stages follow the ticket (Decision #430). Arriving in a stage holds what was prepaid
 -- there (finance.fn_activate_ticket_reservation), however the stage was reached: the Chain Reaction, a
 -- move, a funding placement. A stage taken off the ticket gives its prepayment back, and a ticket that

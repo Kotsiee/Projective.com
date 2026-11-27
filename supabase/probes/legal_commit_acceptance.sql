@@ -144,7 +144,7 @@ BEGIN
 
     -- #region 1. Funding asks for the Escrow Terms, records them once, then asks nothing
     PERFORM pg_temp.act(v_owner);
-    v_out := pg_temp.try(format('SELECT projects.fund_stage(%L, %L, NULL)', v_project, v_stage));
+    v_out := pg_temp.try(format('SELECT projects.fund_stage(%L, %L, %s, NULL)', v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint));
     IF NOT pg_temp.asks(v_out, 'escrow-terms', '9.0') OR pg_temp.rows(v_owner) <> ''
        OR EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id IN (v_t1, v_t2)) THEN
         RAISE EXCEPTION 'FAIL 1a: a first funding without the Escrow Terms must be refused and hold nothing, got % / %', v_out, pg_temp.rows(v_owner);
@@ -152,10 +152,10 @@ BEGIN
     RAISE NOTICE 'PASS 1a a first funding without the Escrow Terms is refused PN409 {escrow-terms, 9.0}, nothing held';
 
     FOREACH v_out IN ARRAY ARRAY[
-        pg_temp.try(format('SELECT projects.fund_stage(%L, %L, %L)', v_project, v_stage, '{"escrow-terms": "1.0"}')),
-        pg_temp.try(format('SELECT projects.fund_stage(%L, %L, %L)', v_project, v_stage, '{"escrow-terms": "9.9"}')),
-        pg_temp.try(format('SELECT projects.fund_stage(%L, %L, %L)', v_project, v_stage, '{"ip-transfer-deed": "9.0"}')),
-        pg_temp.try(format('SELECT projects.fund_stage(%L, %L, %L)', v_project, v_stage, '"9.0"'))
+        pg_temp.try(format('SELECT projects.fund_stage(%L, %L, %s, %L)', v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint, '{"escrow-terms": "1.0"}')),
+        pg_temp.try(format('SELECT projects.fund_stage(%L, %L, %s, %L)', v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint, '{"escrow-terms": "9.9"}')),
+        pg_temp.try(format('SELECT projects.fund_stage(%L, %L, %s, %L)', v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint, '{"ip-transfer-deed": "9.0"}')),
+        pg_temp.try(format('SELECT projects.fund_stage(%L, %L, %s, %L)', v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint, '"9.0"'))
     ] LOOP
         IF NOT pg_temp.asks(v_out, 'escrow-terms', '9.0') THEN
             RAISE EXCEPTION 'FAIL 1b: a stale, unpublished or wrong-document version must be refused, got %', v_out;
@@ -164,13 +164,13 @@ BEGIN
     IF pg_temp.rows(v_owner) <> '' THEN RAISE EXCEPTION 'FAIL 1b: a refused version recorded %', pg_temp.rows(v_owner); END IF;
     RAISE NOTICE 'PASS 1b a stale (1.0), unpublished (9.9), other-document or non-object stamp is refused, nothing recorded';
 
-    v_out := projects.fund_stage(v_project, v_stage, '{"escrow-terms": "9.0"}');
+    v_out := projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint, '{"escrow-terms": "9.0"}');
     IF (v_out ->> 'funded_count')::int <> 2 OR pg_temp.rows(v_owner) <> 'escrow-terms 9.0 accepted fund' THEN
         RAISE EXCEPTION 'FAIL 1c: funding with the version in effect must fund and record one row, got % / %', v_out, pg_temp.rows(v_owner);
     END IF;
     RAISE NOTICE 'PASS 1c funding carrying 9.0 funds the stage and records escrow-terms 9.0 accepted fund';
 
-    v_out := projects.fund_stage(v_project, v_s2, NULL);
+    v_out := projects.fund_stage(v_project, v_s2, (projects.fn_stage_funding_need(v_s2) ->> 'amount_cents')::bigint, NULL);
     IF (v_out ->> 'funded_count')::int <> 1 OR pg_temp.rows(v_owner) <> 'escrow-terms 9.0 accepted fund' THEN
         RAISE EXCEPTION 'FAIL 1d: a second funding at the same version must ask nothing and record nothing, got % / %', v_out, pg_temp.rows(v_owner);
     END IF;
@@ -256,13 +256,13 @@ BEGIN
     -- #region 5. Who may call what; the re-accept gate ignores the commit documents
     IF has_function_privilege('authenticated', 'org.fn_require_legal_acceptance(text, jsonb)', 'EXECUTE')
        OR has_function_privilege('anon', 'org.fn_require_legal_acceptance(text, jsonb)', 'EXECUTE')
-       OR has_function_privilege('authenticated', 'projects.fund_stage(uuid, uuid)', 'EXECUTE')
+       OR has_function_privilege('authenticated', 'projects.fund_stage(uuid, uuid, bigint)', 'EXECUTE')
        OR has_function_privilege('authenticated', 'projects.fund_ticket(uuid, uuid, uuid[])', 'EXECUTE')
        OR has_function_privilege('authenticated', 'projects.fund_paid_revision(uuid)', 'EXECUTE')
-       OR NOT has_function_privilege('authenticated', 'projects.fund_stage(uuid, uuid, jsonb)', 'EXECUTE')
+       OR NOT has_function_privilege('authenticated', 'projects.fund_stage(uuid, uuid, bigint, jsonb)', 'EXECUTE')
        OR NOT has_function_privilege('authenticated', 'projects.fund_ticket(uuid, uuid, uuid[], jsonb)', 'EXECUTE')
        OR NOT has_function_privilege('authenticated', 'projects.fund_paid_revision(uuid, jsonb)', 'EXECUTE')
-       OR has_function_privilege('anon', 'projects.fund_stage(uuid, uuid, jsonb)', 'EXECUTE') THEN
+       OR has_function_privilege('anon', 'projects.fund_stage(uuid, uuid, bigint, jsonb)', 'EXECUTE') THEN
         RAISE EXCEPTION 'FAIL 5: only the asking doors are a client''s to call';
     END IF;
     IF org.fn_needs_reacceptance(v_fl) OR org.fn_needs_reacceptance(v_owner) THEN

@@ -49,6 +49,7 @@ import {
 	uuidFor,
 } from "./sql.ts";
 import { entity, party, persona, type ResolvedPersona, walletIdFor, type World } from "./resolve.ts";
+import { workMoveOf } from "./emit-projects.ts";
 import {
 	BASKETS,
 	type BasketLineSpec,
@@ -827,6 +828,8 @@ export function emitFinance(world: World): string {
 			escrowRows,
 		),
 	);
+	// Each held escrow lets its ticket start: the moves into work run now, through the work gates.
+	out.push(...workMoveOf(world), "");
 	out.push(
 		insert(
 			"finance.payout_splits",

@@ -128,7 +128,7 @@ BEGIN
     v_stage := pg_temp.stage(v_project, 'Probe S1', 10000, 2);
     v_o0 := pg_temp.spent(v_wallet, v_owner); v_p0 := pg_temp.spent(v_wallet, v_pm);
     BEGIN
-        PERFORM projects.fund_stage(v_project, v_stage);
+        PERFORM projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint);
         IF pg_temp.spent(v_wallet, v_owner) - v_o0 = 20000 AND pg_temp.spent(v_wallet, v_pm) = v_p0 THEN
             RAISE NOTICE 'PASS %: funder +20000, project owner unchanged', v_case;
         ELSE
@@ -221,7 +221,7 @@ BEGIN
     v_case := '5b fund_stage at the platform threshold';
     v_stage := pg_temp.stage(v_project, 'Probe S5b', 20000, 2);
     BEGIN
-        PERFORM projects.fund_stage(v_project, v_stage);
+        PERFORM projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint);
         v_fail := v_fail || format('%s: passed (expected PA403 needs_approval)', v_case);
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_code = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
@@ -232,7 +232,7 @@ BEGIN
     v_case := '5c fund_stage under the platform threshold';
     v_stage := pg_temp.stage(v_project, 'Probe S5c', 10000, 2);
     BEGIN
-        PERFORM projects.fund_stage(v_project, v_stage);
+        PERFORM projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint);
         RAISE NOTICE 'PASS %: 20000 < 30000 funds', v_case;
     EXCEPTION WHEN OTHERS THEN v_fail := v_fail || format('%s: refused %s %s', v_case, SQLSTATE, SQLERRM);
     END;
@@ -258,7 +258,7 @@ BEGIN
      WHERE key = 'vault_approval_threshold_cents';
     v_stage := pg_temp.stage(v_project, 'Probe S5e', 20000, 2);
     BEGIN
-        PERFORM projects.fund_stage(v_project, v_stage);
+        PERFORM projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint);
         IF finance.fn_business_threshold(v_wallet) = 0 THEN
             RAISE NOTICE 'PASS %: 40000 funds under a 1-unit % threshold (threshold 0)', v_case, v_other;
         ELSE
@@ -272,7 +272,7 @@ BEGIN
      WHERE key = 'vault_approval_threshold_cents';
     v_stage := pg_temp.stage(v_project, 'Probe S5f', 20000, 2);
     BEGIN
-        PERFORM projects.fund_stage(v_project, v_stage);
+        PERFORM projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint);
         v_fail := v_fail || format('%s: passed (expected PA403 needs_approval)', v_case);
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_code = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
@@ -285,7 +285,7 @@ BEGIN
     UPDATE security.platform_params SET value = '30000'::jsonb WHERE key = 'vault_approval_threshold_cents';
     v_stage := pg_temp.stage(v_project, 'Probe S5g', 20000, 2);
     BEGIN
-        PERFORM projects.fund_stage(v_project, v_stage);
+        PERFORM projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint);
         v_fail := v_fail || format('%s: passed (expected PA403 needs_approval)', v_case);
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_code = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
@@ -316,8 +316,11 @@ BEGIN
     -- The paid revision is raised while verified, so only the gate stands between it and the hold.
     v_stage := pg_temp.stage(v_project, 'Probe S7 revision', 10000, 0);
     UPDATE projects.project_stages SET file_revisions_allowed = 0, extra_revision_price_cents = 5000 WHERE id = v_stage;
-    INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, status, title, description, text_description)
-    VALUES (v_project, v_stage, v_fl, 'in_review', 'Probe S7 R', '{"t":"x"}', 'A description.') RETURNING id INTO v_ticket;
+    -- No ticket is born in work (FBP DB14): funded, then moved into review by UPDATE through the gates.
+    INSERT INTO projects.tickets (project_id, current_stage_id, status, title, description, text_description)
+    VALUES (v_project, v_stage, 'todo', 'Probe S7 R', '{"t":"x"}', 'A description.') RETURNING id INTO v_ticket;
+    PERFORM projects.fund_ticket(v_project, v_ticket);
+    UPDATE projects.tickets SET current_assignee_id = v_fl, status = 'in_review' WHERE id = v_ticket;
     INSERT INTO projects.stage_submissions (project_stage_id, ticket_id, submitted_by, title, status, number)
     VALUES (v_stage, v_ticket, v_fl, 'Probe v1', 'pending_review', 9301) RETURNING id INTO v_sub;
     INSERT INTO projects.stage_revision_requests (project_stage_id, ticket_id, requested_by, request_type, reason, status, submission_id, price_cents)
@@ -328,7 +331,7 @@ BEGIN
     v_case := '7a fund_stage unverified';
     v_stage := pg_temp.stage(v_project, 'Probe S7a', 10000, 1);
     BEGIN
-        PERFORM projects.fund_stage(v_project, v_stage);
+        PERFORM projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint);
         v_fail := v_fail || format('%s: passed (expected PK403 kyb_required)', v_case);
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_code = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;

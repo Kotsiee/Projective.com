@@ -16,6 +16,10 @@
 -- bought at (10); the payer gets one prepaid stage back while it is only reserved (11); a ticket sent
 -- back to New gives its reservations back (12); a reservation on the stage a New ticket is funded in
 -- comes back (13). Before TK1, 9 and 11 found no reader and no door, and 12 and 13 kept the money.
+--
+-- 14 is FCA N8 (FBP DB14): fund_stage takes the figure the payer confirmed. A ticket re-priced between
+-- the quote and the commit refuses PC409 `price_changed` and holds nothing, on the wallet path and the
+-- card settlement alike (the payment stays in the wallet). Before DB14, fund_stage held the new price.
 -- =============================================================================================
 
 BEGIN;
@@ -58,6 +62,9 @@ DECLARE
     v_k4 uuid;
     v_wallet uuid;
     v_stranger uuid;
+    v_n8 uuid;
+    v_n8t uuid;
+    v_detail text;
     r record;
 BEGIN
     -- #region Fixture (as postgres)
@@ -104,7 +111,7 @@ BEGIN
 
     -- #region 1. An OPEN stage nobody is hired on funds every ticket, prepaid
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE owner_type = 'business' AND owner_id = v_biz AND currency = v_currency;
-    v_out := projects.fund_stage(v_project, v_stage);
+    v_out := projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint);
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE owner_type = 'business' AND owner_id = v_biz AND currency = v_currency;
     IF (v_out ->> 'funded_count')::int <> 2 OR (v_out ->> 'awaiting_claim_count')::int <> 2 THEN
         RAISE EXCEPTION 'FAIL 1: expected 2 funded, 2 awaiting a claim, got %', v_out;
@@ -123,7 +130,7 @@ BEGIN
 
     -- #region 2. Nothing left: both doors refuse a second funding
     BEGIN
-        PERFORM projects.fund_stage(v_project, v_stage); v_ok := true;
+        PERFORM projects.fund_stage(v_project, v_stage, (projects.fn_stage_funding_need(v_stage) ->> 'amount_cents')::bigint); v_ok := true;
     EXCEPTION WHEN OTHERS THEN v_ok := false; v_code := SQLSTATE;
     END;
     IF v_ok OR v_code <> 'PC409' THEN RAISE EXCEPTION 'FAIL 2: second fund_stage % %', v_ok, v_code; END IF;
@@ -178,7 +185,7 @@ BEGIN
     -- #region 5. Unpriced tickets: both doors refuse before anything moves, then agree once priced
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE owner_type = 'business' AND owner_id = v_biz AND currency = v_currency;
     BEGIN
-        PERFORM projects.fund_stage(v_project, v_s2); v_ok := true;
+        PERFORM projects.fund_stage(v_project, v_s2, (projects.fn_stage_funding_need(v_s2) ->> 'amount_cents')::bigint); v_ok := true;
     EXCEPTION WHEN OTHERS THEN v_ok := false; v_code := SQLSTATE; v_msg := SQLERRM;
     END;
     IF v_ok OR v_code <> 'PC409' OR v_msg NOT LIKE '%no price%' THEN RAISE EXCEPTION 'FAIL 5: fund_stage with an unpriced ticket % % %', v_ok, v_code, v_msg; END IF;
@@ -217,7 +224,7 @@ BEGIN
     -- #region 6. An in-progress stage funds a ticket added since; a finished stage refuses
     INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description, unit_price_cents)
     VALUES (v_project, v_s2, 'Probe late', '{"t":"x"}', 'A description.', 7000) RETURNING id INTO v_t3;
-    v_out := projects.fund_stage(v_project, v_s2);
+    v_out := projects.fund_stage(v_project, v_s2, (projects.fn_stage_funding_need(v_s2) ->> 'amount_cents')::bigint);
     IF (v_out ->> 'funded_count')::int <> 1 OR v_out ->> 'stage_status' <> 'in_progress' THEN
         RAISE EXCEPTION 'FAIL 6: in-progress stage %', v_out;
     END IF;
@@ -225,7 +232,7 @@ BEGIN
     INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description, unit_price_cents)
     VALUES (v_project, v_s2, 'Probe after', '{"t":"x"}', 'A description.', 7000);
     BEGIN
-        PERFORM projects.fund_stage(v_project, v_s2); v_ok := true;
+        PERFORM projects.fund_stage(v_project, v_s2, (projects.fn_stage_funding_need(v_s2) ->> 'amount_cents')::bigint); v_ok := true;
     EXCEPTION WHEN OTHERS THEN v_ok := false; v_code := SQLSTATE;
     END;
     IF v_ok OR v_code <> '55000' THEN RAISE EXCEPTION 'FAIL 6: a paid stage % %', v_ok, v_code; END IF;
@@ -261,7 +268,7 @@ BEGIN
 
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_fl, 'role', 'authenticated')::text, true);
     BEGIN
-        PERFORM projects.fund_stage(v_q, v_qstage); v_ok := true;
+        PERFORM projects.fund_stage(v_q, v_qstage, (projects.fn_stage_funding_need(v_qstage) ->> 'amount_cents')::bigint); v_ok := true;
     EXCEPTION WHEN OTHERS THEN v_ok := false; v_code := SQLSTATE;
     END;
     -- The funder predicate's typed refusal (BB2): only the owner funds a personal project.
@@ -272,7 +279,7 @@ BEGIN
     IF v_out ->> 'payer_scope' <> 'personal' OR (v_out ->> 'wallet_balance_cents')::bigint < 12000 THEN
         RAISE EXCEPTION 'FAIL 8: individual quote %', v_out;
     END IF;
-    v_out := projects.fund_stage(v_q, v_qstage);
+    v_out := projects.fund_stage(v_q, v_qstage, (projects.fn_stage_funding_need(v_qstage) ->> 'amount_cents')::bigint);
     IF (v_out ->> 'funded_count')::int <> 1 THEN RAISE EXCEPTION 'FAIL 8: individual fund_stage %', v_out; END IF;
     IF NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_qt AND status = 'held'
                     AND payer_user_id = v_qowner AND payer_business_id IS NULL AND payee_id IS NULL) THEN
@@ -450,6 +457,78 @@ BEGIN
         RAISE EXCEPTION 'FAIL 13: dropping A left B as K4''s funding stage, reserved; it gave back %', v_after - v_before;
     END IF;
     RAISE NOTICE 'PASS 13 A dropped from K4 in New: B, now its funding stage, gave its 60000 back; C still prepaid';
+    -- #endregion
+
+    -- #region 14. A re-price between the quote and the commit refuses and holds nothing (FCA N8, DB14)
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+    INSERT INTO projects.project_stages (project_id, name, sort_order, status, unit_price_cents)
+    VALUES (v_project, 'Probe N8 wallet', 996, 'open', 20000) RETURNING id INTO v_n8;
+    INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description)
+    VALUES (v_project, v_n8, 'Probe N8 W1', '{"t":"x"}', 'A description.') RETURNING id INTO v_n8t;
+    v_out := projects.get_stage_funding_quote(v_project, v_n8);
+    IF (v_out ->> 'amount_cents')::bigint <> 20000 THEN RAISE EXCEPTION 'FAIL 14: quote %', v_out; END IF;
+    -- The client re-prices the ticket after the payer was shown 20000.
+    UPDATE projects.tickets SET unit_price_cents = 35000 WHERE id = v_n8t;
+    SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
+    BEGIN
+        PERFORM projects.fund_stage(v_project, v_n8, (v_out ->> 'amount_cents')::bigint); v_ok := true;
+    EXCEPTION WHEN OTHERS THEN
+        v_ok := false;
+        GET STACKED DIAGNOSTICS v_code = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT, v_detail = PG_EXCEPTION_DETAIL;
+    END;
+    SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
+    IF v_ok OR v_code <> 'PC409' OR v_msg NOT LIKE 'price_changed%'
+       OR (v_detail::jsonb ->> 'amount_minor')::bigint <> 35000 OR (v_detail::jsonb ->> 'expected_minor')::bigint <> 20000 THEN
+        RAISE EXCEPTION 'FAIL 14a: a stale figure must refuse PC409 price_changed naming 35000, got % % % %', v_ok, v_code, v_msg, v_detail;
+    END IF;
+    IF v_after <> v_before OR EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_n8t) THEN
+        RAISE EXCEPTION 'FAIL 14a: a refused stage moved % or held an escrow', v_before - v_after;
+    END IF;
+    RAISE NOTICE 'PASS 14a wallet: quoted 20000, re-priced to 35000, fund_stage(20000) refused PC409 price_changed, nothing held';
+
+    BEGIN
+        PERFORM projects.fund_stage(v_project, v_n8, 20000, NULL); v_ok := true;
+    EXCEPTION WHEN OTHERS THEN v_ok := false; v_code := SQLSTATE; v_msg := SQLERRM;
+    END;
+    IF v_ok OR v_code <> 'PC409' OR v_msg NOT LIKE 'price_changed%' THEN
+        RAISE EXCEPTION 'FAIL 14b: the client''s door must refuse the stale figure too, got % % %', v_ok, v_code, v_msg;
+    END IF;
+    BEGIN
+        PERFORM projects.fund_stage(v_project, v_n8, NULL::bigint); v_ok := true;
+    EXCEPTION WHEN OTHERS THEN v_ok := false; v_code := SQLSTATE; v_msg := SQLERRM;
+    END;
+    IF v_ok OR v_code <> '22023' THEN RAISE EXCEPTION 'FAIL 14b: no figure must refuse 22023, got % %', v_ok, v_code; END IF;
+    RAISE NOTICE 'PASS 14b the client''s door (with the Escrow Terms) refuses the stale figure; no figure is refused 22023';
+
+    v_out := projects.fund_stage(v_project, v_n8, 35000);
+    SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
+    IF (v_out ->> 'funded_count')::int <> 1 OR v_before - v_after <> 35000 THEN
+        RAISE EXCEPTION 'FAIL 14c: the confirmed 35000 must fund the stage, got % (moved %)', v_out, v_before - v_after;
+    END IF;
+    RAISE NOTICE 'PASS 14c the figure confirmed again (35000) funds the stage';
+
+    -- The card: the intent is made at 20000, the ticket is re-priced, then the payment settles.
+    INSERT INTO projects.project_stages (project_id, name, sort_order, status, unit_price_cents)
+    VALUES (v_project, 'Probe N8 card', 997, 'open', 20000) RETURNING id INTO v_n8;
+    INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description)
+    VALUES (v_project, v_n8, 'Probe N8 C1', '{"t":"x"}', 'A description.') RETURNING id INTO v_n8t;
+    v_pay := finance.begin_card_payment('escrow_lock', NULL, v_project, v_n8, 20000, v_currency, 'probe-db14-key-a');
+    PERFORM finance.attach_card_payment((v_pay ->> 'id')::uuid, 'pi_probe_db14_a');
+    UPDATE projects.tickets SET unit_price_cents = 35000 WHERE id = v_n8t;
+    SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
+    PERFORM set_config('request.jwt.claims', '', true);
+    v_settle := finance.settle_card_payment('evt_probe_db14_a', 'pi_probe_db14_a', 20000, v_currency, false);
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+    SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
+    IF v_settle ->> 'lock_status' <> 'failed'
+       OR (SELECT lock_error FROM finance.inbound_payments WHERE id = (v_pay ->> 'id')::uuid) NOT LIKE 'price_changed%' THEN
+        RAISE EXCEPTION 'FAIL 14d: a card payment for a re-priced stage must fail its lock on price_changed, got % / %',
+            v_settle, (SELECT lock_error FROM finance.inbound_payments WHERE id = (v_pay ->> 'id')::uuid);
+    END IF;
+    IF v_after - v_before <> 20000 OR EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_n8t) THEN
+        RAISE EXCEPTION 'FAIL 14d: the payment must stay in the wallet (+%) with nothing held', v_after - v_before;
+    END IF;
+    RAISE NOTICE 'PASS 14d card: taken for 20000, re-priced to 35000 before settlement: the lock fails on price_changed, the 20000 stays in the wallet, nothing held';
     -- #endregion
 END $$;
 

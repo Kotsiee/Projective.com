@@ -273,7 +273,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: G
 
 | File                                                     | Writers here                                                 | Writers elsewhere (never at the same time)                        |
 | :------------------------------------------------------- | :----------------------------------------------------------- | :---------------------------------------------------------------- |
-| `00001150` (stage funding, submissions, cancel, approve) | PM GH1, WP4a, WP4b, P6's callers, WP9, D7b              | FBP DB13, DB14                                                    |
+| `00001150` (stage funding, submissions, cancel, approve) | PM GH1, WP4a, WP4b, P6's callers, WP9, D7b              | FBP DB13                                                          |
 | `00001130` (stages, members, `apply_write_batch`)        | PM D7a, WP4a, WP4b, S3, D7b                             | —                                                                 |
 | `00001110` / `00001120` (ticket guards and doors)        | PM D7a, WP4b, P6, WP5a, WP6, GH1, D7b                   | O·WP5b, O·WP6 (after WP6)                                         |
 | `00001140` (claims, capacity, workload)                  | PM WP5a, D7b                                                 | —                                                                 |

@@ -317,10 +317,14 @@ ROLLBACK TO client_park;
 -- #region 7. One person on both sides, the platform, and an unclaimed ticket are not gated
 SAVEPOINT ungated;
 SELECT set_config('request.jwt.claims', '', true);
-INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, status, title, text_description, unit_price_cents)
+-- No ticket is born in work (FBP DB14): written Ready, then handed to the owner and started by UPDATE,
+-- which holds its escrow through the work gates as a claim does.
+INSERT INTO projects.tickets (project_id, current_stage_id, status, title, text_description, unit_price_cents)
 VALUES (current_setting('probe.project')::uuid, current_setting('probe.stage')::uuid,
-        current_setting('probe.owner')::uuid, 'in_progress', 'probe own work', 'x', 1000)
+        'todo', 'probe own work', 'x', 1000)
 RETURNING set_config('probe.own_ticket', id::text, true) IS NOT NULL AS own_ticket;
+UPDATE projects.tickets SET current_assignee_id = current_setting('probe.owner')::uuid, status = 'in_progress'
+ WHERE id = current_setting('probe.own_ticket')::uuid;
 INSERT INTO projects.tickets (project_id, current_stage_id, title, text_description)
 VALUES (current_setting('probe.project')::uuid, current_setting('probe.stage')::uuid, 'probe unclaimed', 'x')
 RETURNING set_config('probe.open_ticket', id::text, true) IS NOT NULL AS open_ticket;

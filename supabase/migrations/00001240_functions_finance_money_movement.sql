@@ -2955,7 +2955,8 @@ BEGIN
         v_result := projects.fund_ticket(p_project_id, p_ticket_id);
         v_escrows := ARRAY[(v_result ->> 'escrow_id')::uuid];
     ELSE
-        v_result := projects.fund_stage(p_project_id, p_stage_id);
+        -- The quote's figure again, now that fund_stage has locked the tickets it holds (FCA N8).
+        v_result := projects.fund_stage(p_project_id, p_stage_id, q.to_minor);
         SELECT COALESCE(pg_catalog.array_agg(e.id ORDER BY e.id), '{}') INTO v_escrows
           FROM finance.escrows e
          WHERE e.project_stage_id = p_stage_id AND e.status = 'held'

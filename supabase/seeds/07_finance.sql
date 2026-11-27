@@ -58,6 +58,19 @@ VALUES
   ('2ee31f61-1978-44aa-a5c0-320b4510b254', '8ba74b8f-738b-4992-a828-b1ad46954a20', '807b994c-7525-4613-a074-f5623508a139', 'edb582e0-25d2-48a3-a0db-4a96f1d1a8d1', 'freelancer', '6ce1906f-caab-4708-a19e-df3d8960666e', 2200000, 0, 0, 'USD', 'held', now() - interval '192 hours')
 ON CONFLICT (id) DO NOTHING;
 
+UPDATE projects.tickets SET current_assignee_id = '6ce1906f-caab-4708-a19e-df3d8960666e', status = 'in_progress' WHERE id = '1d760dab-1897-4fce-a303-8ae991eebddc';
+UPDATE projects.tickets SET claimed_at = now() - interval '144 hours' WHERE id = '1d760dab-1897-4fce-a303-8ae991eebddc';
+UPDATE projects.tickets SET current_assignee_id = 'c7173d3f-8b15-4876-afbf-499d17513a44', status = 'in_progress' WHERE id = 'c05e32dc-b98d-4067-a9f5-c29e6a0d36d9';
+UPDATE projects.tickets SET claimed_at = now() - interval '216 hours' WHERE id = 'c05e32dc-b98d-4067-a9f5-c29e6a0d36d9';
+UPDATE projects.tickets SET current_assignee_id = '5b4f5d46-9d9a-4973-a8fd-bfa0b88e72cd', status = 'in_review' WHERE id = 'bf5e3149-b68d-4bae-acf5-c7576b0d386c';
+UPDATE projects.tickets SET claimed_at = now() - interval '288 hours' WHERE id = 'bf5e3149-b68d-4bae-acf5-c7576b0d386c';
+UPDATE projects.tickets SET current_assignee_id = '9e4c0d6c-1b26-48ff-ae0f-1202ebcf5a3d', status = 'in_progress' WHERE id = '8911b6f0-9deb-42bb-a79c-6516d6f4cbb9';
+UPDATE projects.tickets SET claimed_at = now() - interval '264 hours' WHERE id = '8911b6f0-9deb-42bb-a79c-6516d6f4cbb9';
+UPDATE projects.tickets SET current_assignee_id = '6ce1906f-caab-4708-a19e-df3d8960666e', status = 'in_progress' WHERE id = '807b994c-7525-4613-a074-f5623508a139';
+UPDATE projects.tickets SET claimed_at = now() - interval '192 hours' WHERE id = '807b994c-7525-4613-a074-f5623508a139';
+UPDATE projects.tickets SET current_assignee_id = '45a4c6ae-d818-45fd-a62b-db44f1f69eab', status = 'in_progress' WHERE id = 'ecc69a9e-46e9-435d-ae63-70e0fc1d2117';
+UPDATE projects.tickets SET claimed_at = now() - interval '168 hours' WHERE id = 'ecc69a9e-46e9-435d-ae63-70e0fc1d2117';
+
 INSERT INTO finance.payout_splits (id, escrow_id, member_user_id, amount_cents, currency, created_at)
 VALUES
   ('e294d8c5-622d-4b42-a84b-9a375cf5511c', '7ab53d6b-7835-40b0-abeb-02d52985e95a', 'c7173d3f-8b15-4876-afbf-499d17513a44', 513000, 'USD', now() - interval '480 hours'),

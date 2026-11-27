@@ -132,9 +132,10 @@ BEGIN
                         WHERE sa.freelancer_profile_id = fp.user_id
                           AND sa.status NOT IN ('released', 'cancelled', 'declined', 'completed'))
      ORDER BY fp.user_id LIMIT 1;
+    -- U is made unready below, so it need not start ready: the seed holds only two ready freelancers
+    -- outside every team, and the other works on the project S belongs to.
     SELECT fp.user_id INTO v_u FROM org.freelancer_profiles fp
-     WHERE finance.fn_freelancer_payout_ready(fp.user_id)
-       AND fp.user_id NOT IN (v_owner, v_r)
+     WHERE fp.user_id NOT IN (v_owner, v_r)
        AND NOT EXISTS (SELECT 1 FROM org.team_members m WHERE m.user_id = fp.user_id)
        AND NOT EXISTS (SELECT 1 FROM projects.project_participants pp
                         WHERE pp.project_id = v_project AND pp.profile_id = fp.user_id)
@@ -163,6 +164,13 @@ BEGIN
 
     SET LOCAL session_replication_role = replica;
     UPDATE org.freelancer_profiles SET kyc_status = 'pending', payout_ready = false WHERE user_id IN (v_u, v_x);
+    -- A pin names a live-seat holder on the ticket's stage (Decision #547), so R and U each hold one there;
+    -- the earning gate is then what decides the pin.
+    INSERT INTO projects.stage_assignments (project_stage_id, assignee_type, freelancer_profile_id, assigned_by,
+                                            is_client_managed, status)
+    SELECT t.current_stage_id, 'freelancer', f.uid, v_ticket_owner, false, 'accepted'
+      FROM projects.tickets t CROSS JOIN (VALUES (v_r), (v_u)) f(uid)
+     WHERE t.id = v_ticket;
 
     INSERT INTO projects.stage_open_seats (project_stage_id, description_of_need)
     VALUES (v_stage, 'Payout gate probe seat')

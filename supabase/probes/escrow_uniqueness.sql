@@ -126,16 +126,18 @@ SELECT pg_temp.ok((SELECT :before1 - balance_cents = 10000 FROM finance.wallets 
 
 -- #region 2. Two fund_stage calls race on the stage (tickets 1 and 2)
 SELECT balance_cents AS before2 FROM finance.wallets WHERE id = :'wallet' \gset
+-- The figure both callers confirmed: what the stage needs before either commits (FCA N8).
+SELECT (projects.fn_stage_funding_need(:'stage') ->> 'amount_cents') AS need2 \gset
 SELECT COALESCE(sum(amount_cents), 0) AS held_before2 FROM finance.escrows
  WHERE project_stage_id = :'stage' AND status = 'held' \gset
 BEGIN;
 SELECT pg_catalog.set_config('request.jwt.claims', pg_temp.claims(:'owner'), true),
        pg_catalog.set_config('request.jwt.claim.sub', :'owner', true);
-SELECT projects.fund_stage(:'project', :'stage') AS race2_a \gset
+SELECT projects.fund_stage(:'project', :'stage', :'need2') AS race2_a \gset
 \echo race 2 A returned: :race2_a
 SELECT pg_temp.b_begin(:'owner');
 SELECT extensions.dblink_send_query('probe_b',
-    pg_catalog.format('SELECT projects.fund_stage(%L, %L)::text', :'project', :'stage'));
+    pg_catalog.format('SELECT projects.fund_stage(%L, %L, %s)::text', :'project', :'stage', :'need2'));
 SELECT pg_catalog.pg_sleep(1);
 SELECT pg_temp.ok(pg_temp.b_waiting(), 'race 2: B is blocked behind A''s uncommitted funding');
 COMMIT;

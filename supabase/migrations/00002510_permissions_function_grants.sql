@@ -123,9 +123,10 @@ REVOKE ALL ON FUNCTION projects.fn_link_submission_files (uuid, uuid[]) FROM PUB
 REVOKE ALL ON FUNCTION projects.fn_enter_review (uuid) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION projects.review_submission (uuid, text, jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.assign_from_application (uuid) TO authenticated;
--- A client funds a stage through the door that asks for the Escrow Terms first (LG3, #534); the
--- two-argument fund_stage is the internal door checkout, card settlement and conversion call.
-GRANT EXECUTE ON FUNCTION projects.fund_stage (uuid, uuid, jsonb) TO authenticated;
+-- A client funds a stage through the door that asks for the Escrow Terms first (LG3, #534), carrying the
+-- figure they confirmed (FCA N8); the three-argument fund_stage (no Escrow Terms) is the internal door
+-- card settlement and conversion call.
+GRANT EXECUTE ON FUNCTION projects.fund_stage (uuid, uuid, bigint, jsonb) TO authenticated;
 -- The team apply gate is a step of apply_to_seat / apply_to_project, never a door of its own.
 REVOKE ALL ON FUNCTION projects.fn_assert_team_can_apply (uuid) FROM PUBLIC, anon, authenticated, service_role;
 

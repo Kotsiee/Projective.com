@@ -105,6 +105,30 @@ function refuse(status: number, message: string): Result {
 const FUNDING_QUOTE_REFRESHED =
 	"The exchange rate for this funding has been refreshed. Review the new figure, then fund.";
 
+/**
+ * `fund_stage` refused because the stage no longer costs what the payer confirmed (PC409
+ * `price_changed`, FCA N8): a ticket was added or re-priced between the quote and the commit. Its
+ * DETAIL names what the stage needs now, so the payer is told the new figure; nothing was held.
+ */
+function priceChangedRefusal(
+	error: { code?: string; message: string; details?: string | null },
+	fallbackCurrency: string,
+): Result | null {
+	if (error.code !== "PC409" || !error.message.startsWith("price_changed")) return null;
+	let detail: { amount_minor?: number | string; currency?: string } = {};
+	try {
+		detail = JSON.parse(error.details ?? "{}");
+	} catch {
+		detail = {};
+	}
+	const amount = Number(detail.amount_minor);
+	const figure = Number.isFinite(amount) ? ` — it's now ${formatMoney(amount, detail.currency ?? fallbackCurrency)}` : "";
+	return fail(409, {
+		message: `This stage's funding changed${figure}. Review it and try again.`,
+		details: { reason: "price_changed" },
+	}) as Result;
+}
+
 /** Whether a door refused the conversion quote itself: used, expired, or not this funding's. */
 function isQuoteRefusal(error: { code?: string; message: string }): boolean {
 	return (error.code === "PC409" && /^quote_(used|expired|invalid)/.test(error.message)) ||
@@ -434,7 +458,10 @@ export async function distribute(input: DistributeInput, query: WalletQuery, act
  * wallet for the projects they own with no client business (Decision #197). The database re-quotes the
  * stage (`projects.get_stage_funding_quote`) and it must still cost what the buyer was shown, so a
  * ticket added or re-priced between the page and the press refuses rather than committing a figure
- * nobody confirmed. Tickets nobody has claimed are held prepaid and bound to whoever claims them.
+ * nobody confirmed. `fund_stage` asserts the same figure again once it has locked the tickets
+ * (`p_expected_minor`, FCA N8), so a re-price that lands between this read and the commit refuses
+ * there too (PC409 `price_changed`) and nothing is held. Tickets nobody has claimed are held prepaid
+ * and bound to whoever claims them.
  * With `fxQuoteId` (Decision #436) the payer pays from their wallet in the quote's currency: the quote
  * converts it and the stage is held from the result (`finance.fund_with_conversion`).
  */
@@ -489,10 +516,13 @@ export async function fundEscrow(input: FundEscrowInput, query: WalletQuery, act
 		: await db.rpc("fund_stage", {
 			p_project_id: projectId,
 			p_stage_id: input.stageId,
+			p_expected_minor: input.amountMinor,
 			p_legal: input.legalAcceptance ?? null,
 		});
 	if (error) {
 		if (input.fxQuoteId && isQuoteRefusal(error)) return refuse(409, FUNDING_QUOTE_REFRESHED);
+		const repriced = priceChangedRefusal(error, quote.currency);
+		if (repriced) return repriced;
 		// Only a holder of vault `spend` on the paying business's wallet funds its escrow (BB2).
 		const authority = businessAuthorityRefusal(error);
 		if (authority) {

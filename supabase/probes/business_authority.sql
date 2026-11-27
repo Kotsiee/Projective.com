@@ -246,23 +246,27 @@ SELECT pg_temp.expect_allowed('member: create_project (personal)', pg_temp.id('n
 
 -- #region Funding escrow is the funder predicate (vault `spend`), not project access
 SELECT pg_temp.expect_allowed('finance role: fund_stage', pg_temp.id('theo'),
-    format('SELECT projects.fund_stage(%L, %L)', pg_temp.id('project'), pg_temp.id('stage_open')));
+    format('SELECT projects.fund_stage(%L, %L, %s)', pg_temp.id('project'), pg_temp.id('stage_open'),
+        (projects.fn_stage_funding_need(pg_temp.id('stage_open')) ->> 'amount_cents')::bigint));
 SELECT pg_temp.expect_allowed('finance role: fund_ticket', pg_temp.id('theo'),
     format('SELECT projects.fund_ticket(%L, %L)', pg_temp.id('project'), pg_temp.id('ticket_unfunded')));
 SELECT pg_temp.expect_allowed('finance role: begin_card_payment(escrow_lock)', pg_temp.id('theo'),
     format('SELECT finance.begin_card_payment(''escrow_lock'', NULL, %L, %L, 1, ''USD'', ''bb2-probe-card-1'')',
            pg_temp.id('project'), pg_temp.id('stage_open')));
 SELECT pg_temp.expect_allowed('admin: fund_stage', pg_temp.id('hannah'),
-    format('SELECT projects.fund_stage(%L, %L)', pg_temp.id('project'), pg_temp.id('stage_open')));
+    format('SELECT projects.fund_stage(%L, %L, %s)', pg_temp.id('project'), pg_temp.id('stage_open'),
+        (projects.fn_stage_funding_need(pg_temp.id('stage_open')) ->> 'amount_cents')::bigint));
 SELECT pg_temp.expect_refused('member: fund_stage', pg_temp.id('noor'),
-    format('SELECT projects.fund_stage(%L, %L)', pg_temp.id('project'), pg_temp.id('stage_open')), 'not_funder');
+    format('SELECT projects.fund_stage(%L, %L, %s)', pg_temp.id('project'), pg_temp.id('stage_open'),
+        (projects.fn_stage_funding_need(pg_temp.id('stage_open')) ->> 'amount_cents')::bigint), 'not_funder');
 SELECT pg_temp.expect_refused('member: fund_ticket', pg_temp.id('noor'),
     format('SELECT projects.fund_ticket(%L, %L)', pg_temp.id('project'), pg_temp.id('ticket_unfunded')), 'not_funder');
 SELECT pg_temp.expect_refused('member: begin_card_payment(escrow_lock)', pg_temp.id('noor'),
     format('SELECT finance.begin_card_payment(''escrow_lock'', NULL, %L, %L, 1, ''USD'', ''bb2-probe-card-2'')',
            pg_temp.id('project'), pg_temp.id('stage_open')), 'not_funder');
 SELECT pg_temp.expect_refused('assignee: fund_stage', pg_temp.id('maris'),
-    format('SELECT projects.fund_stage(%L, %L)', pg_temp.id('project'), pg_temp.id('stage_open')), 'not_funder');
+    format('SELECT projects.fund_stage(%L, %L, %s)', pg_temp.id('project'), pg_temp.id('stage_open'),
+        (projects.fn_stage_funding_need(pg_temp.id('stage_open')) ->> 'amount_cents')::bigint), 'not_funder');
 
 DO $$
 DECLARE

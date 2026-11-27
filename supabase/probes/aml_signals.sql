@@ -218,7 +218,7 @@ SELECT pg_temp.ok((SELECT provolatile = 's' FROM pg_proc WHERE oid = 'finance.re
 -- #region 2. Round-tripping
 -- A seeded personal project's priced ticket, with no escrow and no team seat, taken by its own owner.
 DO $$
-DECLARE r record;
+DECLARE r record; v_slot record;
 BEGIN
     SELECT t.id AS ticket, COALESCE(p.client_user_id, p.owner_user_id) AS spender, upper(p.currency) AS currency,
            projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps) AS price
@@ -233,8 +233,31 @@ BEGIN
        AND projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps) > 0
        AND NOT org.fn_is_minor(COALESCE(p.client_user_id, p.owner_user_id))
      ORDER BY t.id LIMIT 1;
+    -- A seeded ticket in work holds its escrow (FBP DB14), so when every personal project's priced
+    -- ticket is funded, a new one is written on such a project's priced stage.
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'FAIL fixtures: no seeded personal-project ticket to self-hire (run deno task db:reset)';
+        SELECT ps.id AS stage, p.id AS project, COALESCE(p.client_user_id, p.owner_user_id) AS spender INTO v_slot
+          FROM projects.project_stages ps
+          JOIN projects.projects p ON p.id = ps.project_id
+         WHERE p.client_business_id IS NULL AND p.status = 'active' AND ps.status NOT IN ('approved', 'paid', 'cancelled')
+           AND COALESCE(ps.unit_price_cents, 0) > 0 AND ps.archived_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM projects.stage_assignments sa
+                            WHERE sa.project_stage_id = ps.id AND sa.assignee_type = 'team' AND sa.status = 'accepted')
+           AND NOT org.fn_is_minor(COALESCE(p.client_user_id, p.owner_user_id))
+         ORDER BY ps.id LIMIT 1;
+        IF v_slot.stage IS NULL THEN
+            RAISE EXCEPTION 'FAIL fixtures: no seeded personal-project stage to self-hire on (run deno task db:reset)';
+        END IF;
+        -- Written with its spender on it and out of work, so no claim holds it before the probe does.
+        INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, description, text_description)
+        VALUES (v_slot.project, v_slot.stage, v_slot.spender, 'Probe self-hire', '{"t":"x"}', 'A description.');
+        SELECT t.id AS ticket, COALESCE(p.client_user_id, p.owner_user_id) AS spender, upper(p.currency) AS currency,
+               projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps) AS price
+          INTO r
+          FROM projects.tickets t
+          JOIN projects.projects p ON p.id = t.project_id
+          JOIN projects.project_stages ps ON ps.id = t.current_stage_id
+         WHERE t.current_stage_id = v_slot.stage AND t.title = 'Probe self-hire';
     END IF;
     PERFORM set_config('probe.self_ticket', r.ticket::text, true);
     PERFORM set_config('probe.self', r.spender::text, true);

@@ -244,7 +244,7 @@ BEGIN
     -- #endregion
 
     -- #region 8. fund_stage promotes its funded New tickets to Ready
-    v_out := projects.fund_stage(v_project, v_sc);
+    v_out := projects.fund_stage(v_project, v_sc, (projects.fn_stage_funding_need(v_sc) ->> 'amount_cents')::bigint);
     SELECT count(*) INTO v_n FROM projects.tickets WHERE id IN (v_t3, v_t4) AND status = 'todo';
     IF v_n <> 2 THEN RAISE EXCEPTION 'FAIL 8: % of 2 promoted', v_n; END IF;
     SELECT count(*) INTO v_n FROM finance.escrows WHERE ticket_id IN (v_t3, v_t4) AND status = 'held'

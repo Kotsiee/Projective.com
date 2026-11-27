@@ -990,7 +990,11 @@ BEGIN
                     -- One ticket (Decision #166): only its escrow is held; the stage's status is untouched.
                     v_escrows := ARRAY[(projects.fund_ticket(v_project, v_payment.ticket_id) ->> 'escrow_id')::uuid];
                 ELSE
-                    PERFORM projects.fund_stage(v_project, v_payment.project_stage_id);
+                    -- Held at the figure the payment was taken for (FCA N8): the stage's need when the
+                    -- intent was made, or what the bound quote converted it to. A stage re-priced since
+                    -- refuses (PC409 `price_changed`) and the money stays in the wallet.
+                    PERFORM projects.fund_stage(v_project, v_payment.project_stage_id,
+                        CASE WHEN v_conv.id IS NOT NULL THEN v_conv.to_minor ELSE v_payment.amount_cents END);
                     -- now() is the transaction's start instant, so equality picks out exactly the escrows
                     -- this settlement created — the ones a chargeback against this payment must freeze.
                     SELECT COALESCE(pg_catalog.array_agg(e.id ORDER BY e.id), '{}') INTO v_escrows

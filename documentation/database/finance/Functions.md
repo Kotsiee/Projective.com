@@ -1954,7 +1954,7 @@ and settled as usual — so a saved card charged at creation (`confirm: true`) w
 `attach_card_payment` was lost is still credited, and money that arrived for a canceled attempt is
 credited rather than dropped. Amount and currency are not part of the match: a mismatch is bound, then
 handed to reconciliation below. A payment already bound to a DIFFERENT intent is never re-bound (the
-call stays `unmatched`). Probe `card_payment_metadata_bind.sql`. For an `escrow_lock` it then runs `projects.fund_stage` **as the payer who authorised it**
+call stays `unmatched`). Probe `card_payment_metadata_bind.sql`. For an `escrow_lock` it then runs `projects.fund_stage` at the figure the payment was taken for (its `amount_cents`, or the bound quote's converted `to_minor`; FCA N8, FBP DB14: a stage re-priced since the intent refuses `PC409 price_changed` and fails the lock) **as the payer who authorised it**
 (`request.jwt.claim.sub` set to `created_by` for the call, restored after), inside a subtransaction:
 the lock re-checks that person's access and spend right NOW, and a refusal rolls back only the lock —
 the money stays in the wallet and `lock_error` says why. A short arrival fails the lock the same way.
@@ -2659,7 +2659,9 @@ honoured from any caller (it refuses only its sender); `on` loosens the gate, so
   p_revision_id DEFAULT NULL, p_legal jsonb DEFAULT NULL)` → jsonb** (user door, `authenticated`): the
   wallet route of `fund_stage` / `fund_ticket` / `fund_paid_revision` from the payer's own currency.
   The caller's `funding` quote must price exactly what the door holds (`fn_stage_funding_need`, the
-  ticket's stage price, the round's price; `PC409`); gate, execute, carry, fund, stamp in one
+  ticket's stage price, the round's price; `PC409`), and a stage is funded at the quote's `to_minor`
+  (`fund_stage`'s `p_expected_minor`), which fund_stage checks again once it has locked the tickets
+  (FBP DB14); gate, execute, carry, fund, stamp in one
   transaction, then ask for the Escrow Terms (`org.fn_require_legal_acceptance`, `PN409`
   `legal_acceptance_required` until accepted, Decision #534). Returns the door's answer plus
   `fx_conversion_id`, `charge_minor`, `charge_currency`.
