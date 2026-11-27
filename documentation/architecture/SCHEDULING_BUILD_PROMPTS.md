@@ -42,7 +42,7 @@ edits, never a new "fix" file.
 | SCH-WP4b | One `scheduling.rooms` row per room on the host's account; direct calendar sync; `/meet/[roomSlug]`                  | `ac19de8f`, `4c15a1b4` (#392)                 | `f2e25929` |
 | SCH-WP5  | `scheduling.presence_events`, `fn_room_presence` and one `scheduling.record_presence` door                           | `ac19de8f`, `4c15a1b4` (#392)                 | `f2e25929` |
 | SCH-WP8  | A sitting with no presence evidence is held for review; the attendance audit's thresholds (#383 R6)                  | `ac19de8f`, `4c15a1b4` (#392)                 | `f2e25929` |
-| SCH-WP7  | The money window, the 60-minute grace and the provider-move backstop (`fn_cancel_terms`, #575); the group vote and the dissent exit (#344 (f), Option A; #576); the sitting routes, the seat's Cancel | `267b449e`, __STEP6__ | `60deef50` |
+| SCH-WP7  | The money window, the 60-minute grace and the provider-move backstop (`fn_cancel_terms`, #575); the group vote and the dissent exit (#344 (f), Option A; #576); the sitting routes, the seat's Cancel | `267b449e`, `31836cf8` | `60deef50` |
 | SCH-WP9  | One majority denominator, a bounded ballot, courtesy no-shows in Standing (#419)                                     | `44382c08`                                    | `f2e25929` |
 | SCH-WP10 | Authoring hidden, `?view=&date=&zoom=&kind=`, windowed reads, Add to a calendar, Month (#413); step 6 by #411        | `44382c08` (built as the unmerged `8851d4dc`) | `f2e25929` |
 | SCH-WP11 | S-16's `call_settings` column grant and S-32's `restrictBooking`; the signed-in half in SCH-WP3                      | `942c8dde`, `ac19de8f`                        | — (Wave 0) |
