@@ -725,7 +725,7 @@ Every existing finance probe passes unchanged.
 PROMPT MR8b: Every remaining money door writes the journal, and the journal ties to DB16 and MR5
 
 ROLE: Ledger engineer. Runs alone in the SQL lane: it touches 00001150, 00001155, 00001210,
-00001230, 00001240 and 00001260.
+00001230, 00001240, 00001260 and 00001510.
 
 STEPS:
   1. Grep every door that changes money: card settlement, refunds, chargebacks and losses,
