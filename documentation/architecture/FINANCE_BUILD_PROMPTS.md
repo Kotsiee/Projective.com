@@ -791,7 +791,11 @@ STEPS:
      transfers and payouts (connected_in_transit), the fees, team splits and vault retention, Fair
      Exit, session forfeits, orders and product sales, #435's conversions, MR3's card refunds.
      Each writes its entry. A door you cannot place in the chart is a finding to report, never an
-     account to invent.
+     account to invent. SCH-WP6's paid consultations (a6fe17fe, #581) are among them:
+     place_wallet_order's discovery_call line (00001210); projects.fn_book_consultation's escrow
+     hold and projects.fn_unwind_consultation's full refund through fn_refund_seat_escrow
+     (00001155); scheduling.trg_paid_call_settles (00001510, fired from 00001860). A paid call's
+     release, cancellation and no-show refund go through the existing session doors.
   2. The ties:
      - v_trial_balance's cash and liability accounts reproduce v_conservation_identity's two sides
        per currency (DB16);
