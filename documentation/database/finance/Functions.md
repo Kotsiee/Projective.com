@@ -2567,7 +2567,7 @@ single-currency doors (`fn_hold_ticket_escrow`, `fund_stage`, `fund_ticket`, `fu
 `fn_confirm_seat`, `fn_book_session_slot`, the reservations) hold from that wallet unchanged.
 Automatic holds (a claim, the Chain Reaction, the auto-fund queue) never convert. Switched off by
 `security.platform_params.fx_checkout_enabled` (false) until counsel and a live rate feed (the feed's
-door and job are built, FBP DB17, below; its vendor is the owner's pick, #471).
+door, job and vendor adapter are built, FBP DB17, below; Open Exchange Rates, #573, until its key is set).
 
 ### Arithmetic (`00001200`)
 
@@ -2712,8 +2712,9 @@ purchases (#435): a partial or malformed feed would mis-price a charge.
   registered only where the door exists.
 
 Probe: `fx_feed` (a full feed records 12 rows exactly as quoted; a replay records nothing; every refusal
-records nothing and leaves its error row; the grants). The provider's adapter is the owner's vendor
-pick (#471); until it lands, `configuredFxFeed` answers `null` and each run logs `feed_not_configured`.
+records nothing and leaves its error row; the grants). The provider is Open Exchange Rates (#573;
+`openExchangeRatesFeed`, test `fx-feed.test.ts`); while `FX_FEED_URL` or `FX_FEED_API_KEY` is unset,
+`configuredFxFeed` answers `null` and each run logs `feed_not_configured`.
 
 ## AML monitoring signals and the Safety Hold (`00001240`, LEGAL LG7, Decision #529)
 

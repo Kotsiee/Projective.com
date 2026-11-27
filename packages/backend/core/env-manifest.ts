@@ -199,6 +199,11 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	app("STRIPE_PAYMENT_METHOD_DOMAINS", "config"),
 	app("STRIPE_APPLE_PAY_DOMAIN_ASSOCIATION", "config"),
 
+	// The daily FX feed (Decision #471; Open Exchange Rates, Decision #573): read by configuredFxFeed
+	// (services/finance/fx-feed.ts); unset, each finance-fx-daily run logs feed_not_configured.
+	app("FX_FEED_URL", "url"),
+	app("FX_FEED_API_KEY", "secret"),
+
 	// The scheduler's bearers
 	...CRON_BEARERS.map((name) => app(name, "secret", HOSTED)),
 
@@ -278,10 +283,6 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	planned("FILES_CRON_SECRET", "app", "secret", "T&S SN1"),
 	planned("AUTH_SSO_ENABLED", "app", "gate", "SSO1"),
 	planned("TWILIO_AUTH_TOKEN", "app", "secret", "COMMS NT5"),
-	// The daily FX feed's provider (Decision #471): live once the owner picks the vendor and its adapter
-	// lands in services/finance/fx-feed.ts (configuredFxFeed).
-	planned("FX_FEED_URL", "app", "url", "FINANCE DB17"),
-	planned("FX_FEED_API_KEY", "app", "secret", "FINANCE DB17"),
 ];
 // #endregion
 

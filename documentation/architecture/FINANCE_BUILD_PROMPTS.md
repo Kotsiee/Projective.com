@@ -8,9 +8,9 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 16 open, 7 partly done, 28 done or superseded
+> **Verified against code 2026-11-23 at `f2e25929`.** 16 open, 6 partly done, 29 done or superseded
 > (§0 ledger). Runnable now: DB14, SV8, DB13 and DB20 (SQL lane, one at a time); SV5, UI1
-> and UI3 (app lane). DB17's last step waits on the owner's vendor pick (#471).
+> and UI3 (app lane).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -52,6 +52,7 @@
 | DB12 | A non-zero deadline bonus is refused (`ck_escrows_bonus_unfunded`)                                        | `4ff0ede2`             | `f2e25929` |
 | DB15 | Payout-ready before earning without a ticket: publish, booking (HINT `seller`), paid calls; N14           | DB15_COMMIT            | `DB15_PARENT` |
 | DB16 | Per-currency conservation identity, checked nightly, read on `/admin/ledger`; the seed conserves (#483)   | `85e7d4e4`             | `f2e25929` |
+| DB17 | A daily FX feed: `record_fx_rates`, the `finance-fx-daily` job (#539); the Open Exchange Rates adapter (#573) | #539, #573             | `349afd3a` |
 | DB19 | Order lines written `refunded` / `cancelled`, the order rolls up, one promo redemption per account (#511) | `3041e5ef`             | `f2e25929` |
 | DB21 | A buyer cancels a product while its sale clears, or reports a faulty one (earnings frozen, an operator rules); a forfeit given back | `6f11cc0a`, `4d0f928d` | `f2e25929` |
 | SV1  | Finance row schemas and `finance-tables.contract.test.ts`; its two CHECKs moved to DB8 step 3             | `4c9482a2`, `388d9952` | `f2e25929` |
@@ -82,9 +83,9 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | PM **PM-GH1** (F23) → **DB14** (F6)                                                                                                 | **SV5** (F20) · **UI1**                                                                                   |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | **SV8** (F11) → **DB13** → **DB20** (F13) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · **SV7** · **UI5** (after SV5) · **DB17 step 1** (F21, after the owner's vendor pick)              |
+| 3       | **SV8** (F11) → **DB13** → **DB20** (F13) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · **SV7** · **UI5** (after SV5)                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
-| Later   | **DB18** (after its 🧑 and DB17 step 1) · **E3** (after SCH-WP6)                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
+| Later   | **DB18** (after its 🧑) · **E3** (after SCH-WP6)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
 **SBP S1 → S2 (to its stop) → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
@@ -104,7 +105,7 @@ Why this order:
   ruling gives back. MR3's card refunds meet it on `finance.pending_releases`: a row frozen by a ticket
   dispute is `on_hold` and no card dispute freezes it.
 - **Currency follows ruling M5:** the CHECKs and the exponent list (DB8, done: #538), settlement and
-  entity currency (DB9), fresh rates (DB17), then the own-wallet conversion, if it is wanted (DB18).
+  entity currency (DB9), fresh rates (DB17, done: #539, #573), then the own-wallet conversion, if it is wanted (DB18).
 - **External reconciliation (MR5) runs after MR3:** it reuses DB16's terms and DB9's (landed)
   settlement currencies, and it has to recognise MR3's refunds.
 - **The journal runs last and alone:** it touches every money definer.
@@ -176,10 +177,9 @@ Why this order:
 | Prompt | Question                                                                                                                                                                    | Recommendation                                     |
 | :----- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------- |
 | DB18   | Whether to offer a free-standing own-wallet Convert at all: #435 built conversion only inside a purchase the payer confirms, and ruling M5 (c) asked for the own-wallet one | None yet: counsel's answer to #435 (a) comes first |
-| DB17   | #539 (a): a once-a-day feed against the 24-hour window leaves conversion quotes refused (`fx_rate_stale`) from each day's fix + 24 h until the next run, for a whole day after one failed run, and from Saturday afternoon to Monday's run every weekend (no fix is published then). Keep it (A), run the feed hourly (B), or age a rate in market time, so the weekend closure (Fri 22:00 – Sun 22:00 UTC) does not count (C)? | B + C, before `fx_checkout_enabled` is switched on |
+| #539 (a) | A once-a-day feed against the 24-hour window leaves conversion quotes refused (`fx_rate_stale`) from each day's fix + 24 h until the next run, for a whole day after one failed run, and from Saturday afternoon to Monday's run every weekend (no fix is published then). Keep it (A), run the feed hourly (B), or age a rate in market time, so the weekend closure (Fri 22:00 – Sun 22:00 UTC) does not count (C)? | B + C, before `fx_checkout_enabled` is switched on |
 
-**Ruled, and written into their prompts as steps:** DB13 (#468), DB17 (#471;
-the vendor is still the owner's pick), DB18's margin (#435 (C)), MR3 (#464), MR5 (#460)
+**Ruled, and written into their prompts as steps:** DB13 (#468), DB18's margin (#435 (C)), MR3 (#464), MR5 (#460)
 and MR8a (#463).
 
 **⚖️ ruled, pending counsel** (build behind a flag that stays off; never switch it on). One brief
@@ -242,10 +242,10 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F15   | Critical · PROD         | ❌  | No prompt: counsel (MR7 done wrote the brief, #473)                     | ⚖️ counsel + Stripe             |
 | PRD-F16   | High · PROD             | ❌  | **MR8a → MR8b**                                                         | ruled (#463)                    |
 | PRD-F17   | Critical · PROD         | 🟡  | No prompt: a human's live run of MR6's preflight (MR6 done, #476)       | human Dashboard acts            |
-| PRD-F18   | ⏸                       |  ⏸  | not scored (rides DB17 step 1 + counsel #435 (a))                       | —                               |
+| PRD-F18   | ⏸                       |  ⏸  | not scored (rides counsel #435 (a); the feed is built, DB17)            | —                               |
 | PRD-F19   | ⏸                       |  ⏸  | not scored (#343)                                                       | —                               |
 | PRD-F20   | High · UAT              | ❌  | **SV5 → UI5**                                                           | —                               |
-| PRD-F21   | High · PROD             | 🟡  | **DB17 step 1** (the vendor's adapter) → **UI5** (DB17 steps 2–4 done, #539) | ruled (#471); 🧑 the vendor; 🧑 #539 (a) |
+| PRD-F21   | High · PROD             | 🟡  | **UI5** (DB17 done, #539, #573; left: the App ID, a human step)              | ruled (#471, #573); 🧑 the plan; 🧑 #539 (a) |
 | PRD-F22   | Critical · UAT          | ✅  | MR2 done (#479)                                                         | —                               |
 | PRD-F23   | Critical · UAT          | ❌  | PM **PM-GH1** (PM-WP1 done, `07d853f6`)                                 | —                               |
 | PRD-F24   | Critical · UAT          | ✅  | MR1 done (#474)                                                         | —                               |
@@ -537,49 +537,6 @@ HOT: 00002510; 00001110, 00001150 and 00001850 belong to the projects track too:
 P-track SQL step on them.
 ```
 
-### DB17 — A daily FX feed (M5 (f)) — step 1 waits on the owner's vendor pick
-
-> **Status 2026-11-23:** steps 2–4 landed (Decision #539), built against the provider interface and
-> its fixture adapter, as #471 asked until a key exists: `finance.record_fx_rates` and
-> `fn_fx_feed_currencies` (`00001200`, service role only), the `finance-fx-daily` job (`00005060`,
-> 16:23 UTC), `POST /api/finance/cron/fx`, `FxService.refreshRates` with `fx-feed.ts` (the
-> `FxFeedAdapter` interface, the exact `parseJsonExact` read, `fixtureFxFeed`, `checkFxFeed`), the
-> one 24-hour window (`FX_RATE_MAX_AGE_HOURS` = `fx_rate_max_age_hours`), the seed comment corrected,
-> probe `fx_feed.sql`. Step 1 is open: the vendor's adapter, after the owner picks the vendor and its
-> plan (#471). It edits no migration. 🧑 #539 (a) (the 24-hour window against a daily feed, §0.5)
-> is the owner's before `fx_checkout_enabled` is switched on.
-
-```text
-PROMPT DB17 (step 1): The vendor's adapter feeds the daily FX job
-
-ROLE: Backend engineer.
-
-CONTEXT: Decision #471 (A): one commercial reference-rate API quoting all 12 display currencies
-(GBP USD EUR CAD AUD JPY INR SGD CHF ZAR NGN AED) against GBP daily, licensed for display and
-pricing use, keyed FX_FEED_URL / FX_FEED_API_KEY. The rest of the feed is built (Decision
-#539): FxService.refreshRates checks a snapshot (checkFxFeed) and records it all or none through
-finance.record_fx_rates; until this step configuredFxFeed() answers null and each run logs
-feed_not_configured. Run it only once the owner has named the vendor and its plan.
-
-FILES:
-  - packages/backend/services/finance/fx-feed.ts (the vendor's FxFeedAdapter; configuredFxFeed reads
-    serverEnv's FX_FEED_URL / FX_FEED_API_KEY) + its test with a recorded response body
-  - packages/backend/core/env.ts and env-manifest.ts (FX_FEED_URL / FX_FEED_API_KEY planned → live),
-    SYSTEM_ARCHITECTURE.md's Environment Variable Contract and .env.example (placeholders only)
-  - finance-model.md §11 (the "until its adapter is added" sentence)
-
-STEPS:
-  1. The adapter: GBP-based quotes for the 12, parsed exactly (numeric strings, never floats:
-     parseJsonExact, or the vendor's string fields), mapped to FxFeedSnapshot with the vendor's own
-     observation instant as as_of and its slug as provider; a network failure, a non-2xx and an
-     unreadable body each throw FxFeedError with their code (fetch_failed, http_error, body_invalid),
-     and the key never reaches a log.
-
-ACCEPTANCE: the adapter's test reads a recorded body into the 12 exact rates; a refusal of each kind
-records nothing (FxService.refresh.test.ts's pattern). Readiness: PRD-F21 stays 🟡 until UI5 (USER_FLOWS
-MW-11, MK-28).
-```
-
 ### DB18 — Conversion between one's own wallets at a disclosed margin (M5 (c), (d)) — 🧑 whether
 
 > **Status 2026-11-23:** the engine landed in `1d8fc3e6` for purchases only (Decision #435: locked
@@ -606,7 +563,7 @@ now. Ruling M5 (d): mid-market plus a disclosed margin, paid by whoever converts
 platform_params dial (ruled: Decision #435 (C), fx_spread_bp, a per-currency map seeded
 {"default": 150} and switched off by fx_checkout_enabled until counsel answers #435 (a)). This
 prompt writes the transactions' fx_* columns, as #435's purchase conversions do. DB5 (earmarks) and
-DB9's settlement currencies are in place; it depends on DB17 step 1 (fresh rates).
+DB9's settlement currencies are in place; DB17's fresh rates are built (#539, #573).
 
 🧑 DECISION (before step 1): whether to offer a free-standing own-wallet Convert at all. #435 built
 conversion only inside a purchase the payer confirms. Put it to me only after counsel has answered

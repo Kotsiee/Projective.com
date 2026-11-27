@@ -471,6 +471,19 @@ export interface ServerEnv {
 	 * as `SUPABASE_AUTH_CAPTCHA_SECRET` through `supabase/config.toml`, never through this reader.
 	 */
 	turnstileSecretKey: string | undefined;
+	/**
+	 * The daily FX feed's endpoint, from `FX_FEED_URL` (Decision #471; Open Exchange Rates'
+	 * `https://openexchangerates.org/api/latest.json`, Decision #573). Read by `configuredFxFeed`
+	 * (`services/finance/fx-feed.ts`): unset, the placeholder or not `https`, and no feed runs.
+	 */
+	fxFeedUrl: string | undefined;
+	/**
+	 * The FX feed vendor's key (the Open Exchange Rates App ID), from `FX_FEED_API_KEY`. Server-only:
+	 * sent only as the `Authorization` header of the feed's request, never in a URL or a log. The
+	 * `XXXX-XXXX` placeholder counts as absent, and then each `finance-fx-daily` run logs
+	 * `feed_not_configured`.
+	 */
+	fxFeedApiKey: string | undefined;
 }
 
 /** Resolve the current server environment from the canonical Environment Variable Contract names. */
@@ -547,5 +560,7 @@ export function serverEnv(): ServerEnv {
 		vapidSubject: firstEnv("VAPID_SUBJECT"),
 		turnstileSiteKey: firstEnv("TURNSTILE_SITE_KEY"),
 		turnstileSecretKey: firstEnv("TURNSTILE_SECRET_KEY"),
+		fxFeedUrl: firstEnv("FX_FEED_URL"),
+		fxFeedApiKey: firstEnv("FX_FEED_API_KEY"),
 	};
 }

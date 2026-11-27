@@ -58,7 +58,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | MK-25 | ✅ · Normal · UAT  | COMMS NT3 (email)                       | The approval notice also emails (note clears)                                                                                          |
 | MK-26 | ✅ · Normal · UAT  | CK2 ✅ (#536)                           | A seller issues a code; a seller's code discounts only their lines; the route is throttled                                             |
 | MK-27 | ⏸                  | — (#435, counsel)                       | Excluded                                                                                                                               |
-| MK-28 | 🟡 · Normal · PROD | FBP DB17 step 1 (🧑 vendor) → UI5       | A live feed with a staleness mark                                                                                                      |
+| MK-28 | 🟡 · Normal · PROD | the FX App ID (human; #573) → UI5       | A live feed with a staleness mark                                                                                                      |
 | MK-29 | 🟡 · Crit · UAT    | CK1 ✅ + the live run (§0.4)            | The live run is recorded                                                                                                               |
 | MK-31 | 🟡 · Crit · UAT   | FBP MR3 (DB21 ✅, #543)                  | A buyer cancels an undownloaded line, disputes a defective one, an operator refunds a card; lines and orders read refunded / cancelled |
 

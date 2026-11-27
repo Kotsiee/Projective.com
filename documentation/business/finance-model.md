@@ -565,9 +565,10 @@ The abstract intent ("price and be paid in your own currency; see prices in your
   `org.user_preferences.preferred_display_currency` using the latest `finance.fx_rates` row; this
   **never** mutates stored amounts or affects settlement. Rates come from a **daily FX feed** (ruling
   M5 (f); Decision #471): the `finance-fx-daily` job records the 12 display currencies against GBP all
-  or none, and a refused or failed feed records nothing, so the last rates stand. Which provider, and
-  its plan, is still the owner's pick; until its adapter is added, every converted figure uses the seed
-  rate dated 2026-08-01. Every converted figure carries a **staleness mark** naming its rate's date
+  or none, and a refused or failed feed records nothing, so the last rates stand. The provider is Open
+  Exchange Rates (Decision #573; its paid plan is still the owner's to name); until its key is
+  configured (`FX_FEED_URL`, `FX_FEED_API_KEY`), every converted figure uses the seed rate dated
+  2026-08-01. Every converted figure carries a **staleness mark** naming its rate's date
   once that rate is older than `fx_rate_max_age_hours` (24), the age at which a conversion quote
   refuses it (ruling M5 (f)) — **Not built yet** (Decision #337, ruling M5 (f); FBP UI5).
 - **Paying in one's own currency** (rulings M5 (c), (d); Decision #435) — **built, switched off**
