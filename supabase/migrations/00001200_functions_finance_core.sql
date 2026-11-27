@@ -450,9 +450,10 @@ $$;
 -- price conversions inside purchases, so a partial or wrong feed would mis-price a charge, not only a
 -- display. A refused or failed feed leaves one `finance.fx` error row in ops.log_entries, which the
 -- `finance.%` alert rules send (00005065), and records nothing, so the last rates stand and age into
--- the stale mark (`fx_rate_max_age_hours`; FxService's STALE_AFTER_MS is the same 24 hours). A replay
--- records nothing new (uq_fx_rate_observation). FxService.refreshRates calls it from the
--- `finance-fx-daily` job (`POST /api/finance/cron/fx`).
+-- the stale mark (`fx_rate_max_age_hours` market hours, `finance.fn_fx_market_hours`; FxService's
+-- STALE_AFTER_MS is the same 24, through `fxMarketAgeMs`; Decision #577). A replay records nothing new
+-- (uq_fx_rate_observation). FxService.refreshRates calls it from the hourly `finance-fx-hourly` job
+-- (`POST /api/finance/cron/fx`).
 
 -- The currencies a feed must quote: every quote the seed floor holds against the platform base, which
 -- are the 12 display currencies (DISPLAY_CURRENCIES in @projective/types/finance;

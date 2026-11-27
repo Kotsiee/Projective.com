@@ -122,7 +122,7 @@ INSERT INTO security.platform_params (key, value, description) VALUES
     ('fx_quote_ttl_minutes', '30'::jsonb,
         'Minutes an FX quote stays usable for a new payment (finance.quote_fx_conversion). A card payment started on a quote is honoured after it expires.'),
     ('fx_rate_max_age_hours', '24'::jsonb,
-        'The oldest rate observation a quote may use, in hours: an older rate refuses the quote (fx_rate_stale) rather than converting on it.'),
+        'The oldest rate observation a quote may use, in market hours (finance.fn_fx_market_hours: the weekend closure, Friday 22:00 to Sunday 22:00 UTC, does not count; Decision #577): an older rate refuses the quote (fx_rate_stale) rather than converting on it.'),
     ('settlement_currencies', '["GBP", "USD", "EUR", "CAD", "AUD", "JPY", "SGD", "CHF", "ZAR"]'::jsonb,
         'The currencies money settles in on the GB platform (Decision #423 (B)); AED, INR and NGN are display-only. A conversion is quoted only between two of these.'),
     ('dev_overrides_honoured', 'false'::jsonb,
