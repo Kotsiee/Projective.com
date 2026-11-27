@@ -38,7 +38,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | CK5 | `comms.fn_enqueue_basket_nudges`: one Marketing email per idle basket; Marketing opt-in at the root | `630468cb` (#492)                         | `f2e25929` |
 | CK6 | `deno task stripe:domains`, a redirect return lands once, the Apple Pay path (off), the runbook     | `322c4dc9`, `0d58d084` (#504)             | `f2e25929` |
 | CK7 | `place_wallet_order` prices an accepted quote offer into its engagement; its expiry bounds payment  | `667196d5`, `67a5c305`, `e0231287` (#491) | `f2e25929` |
-| RV3 | Standing reads the client track alone and a review recomputes the provider it rates, at once; a perfect record reaches Elite; `finance.ratings` reserved | RV3_COMMIT (#583)                | `7043c03e` |
+| RV3 | Standing reads the client track alone and a review recomputes the provider it rates, at once; a perfect record reaches Elite; `finance.ratings` reserved | `eab89151` (#583)                | `7043c03e` |
 | SC1 | `CatalogueListingRowSchema` pins all 30 columns; `parseListingRow` is the one read boundary         | `5a95dbac`, `f2abf8e2` (#501)             | `f2e25929` |
 | SC2 | A bought Pipeline's stages keep the CREATE category; a tiered Pipeline and a session plan seeded    | `a0671fbe` (#503)                         | `f2e25929` |
 | SC3 | `projects.open_cohort` / `cancel_cohort`, the Cohorts block at `?cohort=`, one seeded cohort        | `322c4dc9`, `b87c276c` (#498)             | `f2e25929` |
