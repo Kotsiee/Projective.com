@@ -45,9 +45,9 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **76%** |           13 | 10 |  0 |  3 |           2 |
 | **UAT**          | **72%** |           71 | 45 |  8 | 18 |           4 |
-| **Production**   | **52%** |          158 | 63 | 31 | 64 |          14 |
+| **Production**   | **52%** |          159 | 63 | 32 | 64 |          14 |
 
-Three ⏸ rows (PRD-F18, PRD-F19, PRD-C30) are excluded.
+Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
 | Area                               | Rows | ✅ | 🟡 | ❌ | Score |
 | :--------------------------------- | ---: | -: | -: | -: | ----: |
@@ -56,7 +56,7 @@ Three ⏸ rows (PRD-F18, PRD-F19, PRD-C30) are excluded.
 | C. Security & access control       |   36 | 19 |  4 | 13 |   62% |
 | D. Trust, safety & moderation      |   14 |  3 |  1 | 10 |   25% |
 | E. Communications & delivery       |   18 |  7 |  7 |  4 |   55% |
-| F. Money, ledger & reconciliation  |   24 | 10 |  6 |  8 |   56% |
+| F. Money, ledger & reconciliation  |   25 | 10 |  7 |  8 |   56% |
 | G. Scheduled jobs & operations     |   10 |  5 |  2 |  3 |   63% |
 | H. Secrets & configuration         |    5 |  2 |  1 |  2 |   61% |
 | I. Data contract                   |    5 |  2 |  1 |  2 |   61% |
@@ -226,7 +226,7 @@ Work orders for every open row, with the run order:
 | PRD-F16 | System wallets and double-entry ruled and built                               | ❌     | High     | PROD | Single-entry ledger with materialised balances (`00001200:44, 148`); ruled #463 (the journal is built before PROD, written in the money doors); not built                                                                        | MR8a → MR8b     |
 | PRD-F17 | The production Stripe account: live keys, v1 + v2 + Connect webhook endpoints | 🟡     | Critical | PROD | MR6 (#476): read-only `deno task stripe:preflight` + SA §Stripe 1.4 runbook. Test mode, 2026-11-18: 6 fail (no destinations, not activated, automatic payouts, 8 currencies). Left: the live run                                 | MR6, 🧑 live run |
 | PRD-F18 | Buyers charged in their own currency (FX)                                     | ⏸      | High     | PROD | Built, switched off pending counsel and a live rate feed (#435). The feed's door, job and Open Exchange Rates adapter are built (#539, #573); its App ID is a human step                                                    | the App ID (human) + counsel |
-| PRD-F19 | Paid discovery calls and consultations                                        | ⏸      | Normal   | PROD | Ruled off (#343); `PAID_CALLS_LIVE = false` (`packages/types/scheduling/calls.ts:49`)                                                                                                                                            | #343             |
+| PRD-F19 | Paid discovery calls and consultations                                        | 🟡     | Normal   | PROD | Built (SCH-WP6, `a6fe17fe`, #581): paid at checkout, held on the host's Consultations engagement, refunded on decline or expiry, settled as a 1-1 sitting; not yet walked signed-in in a browser (local sign-in has no Turnstile keys) | #343             |
 | PRD-F20 | A multi-currency total never drops a currency                                 | ❌     | High     | UAT  | Totals across currencies silently skip a currency with no rate (FINANCE C13, P0; `wallet-scope.ts:324`)                                                                                                                          | SV5, UI5         |
 | PRD-F21 | A live FX rate feed with a staleness mark                                     | 🟡     | High     | PROD | The feed is built (#539, FBP DB17): `finance.record_fx_rates` records all 12 GBP-based rates exactly as quoted or none, and a refused or failed feed leaves a `finance.fx` error that alerts while the last rates stand; the `finance-fx-hourly` job (:23 every hour, #577) runs it through `POST /api/finance/cron/fx` (`FINANCE_CRON_SECRET`, 404 otherwise); FxService's stale window and the quote door's are one 24-hour value counted in market hours, so the weekend closure (Fri 22:00 – Sun 22:00 UTC) does not age a rate (#577: `fn_fx_market_hours` = `fxMarketAgeMs`, probes `fx_market_age`, `fx_quote_guards`). `fx_feed.sql`, `FxService.refresh.test.ts`, `fx-feed.contract.test.ts`. The vendor is Open Exchange Rates (#573): `openExchangeRatesFeed` asks for `base=GBP` and the 12, sends the App ID only in the `Authorization` header, takes `timestamp` as `as_of` and every rate exactly, and refuses a failed fetch, a non-2xx or an unreadable body with nothing recorded and no key in any log (`fx-feed.test.ts`). Left: the paid plan and its App ID in the environment (🧑 / human, #573 (a), (b)), so rates still come from the seed; the staleness mark (C6, UI5); the job's hosted dispatch (PRD-G6) | the App ID (human) → UI5 |
 | PRD-F22 | Cancelling or archiving a project settles its escrow first                    | ✅     | Critical | UAT  | #479 (MR2, ruling #467): every kind cancels through one settle-first door (`projects.cancel_project` → `fn_settle_project_escrow`; an open dispute refuses, PD409) and `set_project_status` refuses Cancelled or Archived while anything is held (PF409); `brief_cancel.sql` + `service_cancel.sql`; live at 1440 and 390 px | MR2 |
@@ -504,3 +504,4 @@ Work orders for every open row, with the run order:
 | 2026-11-27 | #577 (#539 (a) ruled B + C): no row flips; PRD-F21 narrowed (the FX feed runs hourly, and a rate ages in market hours, so a quote is no longer refused after one failed run or over a weekend); it stays 🟡 on the App ID (a human step), the staleness mark (UI5) and the hosted dispatch (PRD-G6) | 76% | 72% | 52% |
 | 2026-11-27 | DB13 (#572, #578): PRD-F13 ❌ → 🟡 (a deadline bonus is held with its escrow and paid only when the approved submission was sent by the due date, else refunded fee-free; the team-split half is DB20's, and a bought One-Off's checkout bonus is DB13b's) | 76% | 72% | 52% |
 | 2026-11-27 | DB20 (#579): no row flips; PRD-F13 narrowed to DB13b (a team below Pro Team is paid out as Co-op with the rule's vault cut, and a departed finder is paid 0, the cut joining the members' split) | 76% | 72% | 52% |
+| 2026-11-27 | SCH-WP6 (#581): PRD-F19 ⏸ → 🟡 (paid consultations are paid at checkout, held on the host's hidden Consultations engagement, refunded on decline, expiry or withdrawal, and settled as a 1-1 sitting; 🟡 until walked signed-in in a browser) | 76% | 72% | 52% |

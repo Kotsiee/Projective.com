@@ -35,16 +35,16 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **85%** |            61 | 44 |  16 |  1 |              13 |
 | **UAT**          | **76%** |           193 | 110 |  73 | 10 |              23 |
-| **Production**   | **68%** |           252 | 116 | 104 | 32 |              34 |
+| **Production**   | **68%** |           253 | 116 | 105 | 32 |              34 |
 
-Nine ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
+Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
 (delivery, safety, operations, compliance), which a flow inherits as 🟡 rather than ❌.
 
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
-| MK — Discovery, marketplace, checkout & sessions |    63 | 29 | 26 |  6 |  2 |   71% |
+| MK — Discovery, marketplace, checkout & sessions |    63 | 29 | 27 |  6 |  1 |   71% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 38 | 30 |  8 |  2 |   71% |
 | MW — Money, workspaces, legal & operator         |    64 | 21 | 26 | 14 |  3 |   61% |
 
@@ -237,7 +237,7 @@ PRODUCTION_READINESS.md.
 | MK-48 | Set availability and the call offer                        | Seller        | `/[handle]` in place                                | ✅     | High   | UAT  | — (#439)                                                                                                               |
 | MK-49 | Request a courtesy / discovery call                        | Buyer         | profile Consultation modal, `/view` Contact         | 🟡     | High   | UAT  | Rooms never run on a live Zoom or Microsoft account (#386, #392); the visitor composer fix (S-33) unverified on `main` |
 | MK-50 | Host answers a call: confirm, decline, propose, no-show    | Seller        | `/calendar` CallActionBar                           | 🟡     | High   | UAT  | Reminders in-app only (S-18)                                                                                           |
-| MK-51 | Paid consultation                                          | Buyer         | —                                                   | ⏸      | Normal | PROD | Ruled off (#343); `PAID_CALLS_LIVE = false`                                                                            |
+| MK-51 | Paid consultation                                          | Buyer         | profile Hire → `/checkout`                          | 🟡     | Normal | PROD | Paid at checkout (SCH-WP6, `a6fe17fe`, #581); the money path is probed; not yet walked signed-in in a browser          |
 | MK-52 | Attend a sitting: join, presence, lessons, "did it happen" | Buyer, Seller | session workspace, `/api/sessions/*`, `/meet/:room` | 🟡     | High   | UAT  | Unproven on live provider accounts; group sittings not on the seat-holder's calendar (SCH-WP7)                         |
 | MK-53 | Cancel a seat or session for a refund (24-hour rule)       | Buyer         | session sidebar, `/api/sessions/memberships/:id/cancel` | 🟡    | High   | UAT  | SCH-WP7 (S-22): the seat's Cancel states before the press what it would do — full refund, the 60-minute grace, the provider moved it, or the provider keeps the payment — from the server's `fn_cancel_preview`; probe `session_windows.sql` (§2, §3). 🟡: not walked in a browser (kong was down for SCH-WP7) |
 | MK-54 | Reschedule a sitting (1-on-1 handshake, group vote)        | Buyer, Seller | session workspace                                   | 🟡     | Normal | UAT  | 1-1 moves lock at the 24 h money window and a vote decides 24 h before both times (SCH-WP7, #575); a group sitting moves by its cohort's vote, and a started cohort's dissenter may leave refunded the sittings not yet held (#344 (f), #576). 🟡: not walked in a browser |
@@ -603,3 +603,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-27 | SCH-WP7 (#575): MK-53 ❌ → 🟡 (the seat's Cancel states its outcome before the press: full refund, the 60-minute grace, the provider moved it, or the provider keeps the payment; not walked in a browser); MK-40 and MK-54 narrowed (the provider adds and renames sittings from the app; money-bearing moves lock and resolve at the 24 h money window) | 85% | 76% | 68% |
 | 2026-11-27 | SCH-WP7 step 6 (#576; #344 (f) ruled Option A): no row flips; MK-54 narrowed (a group sitting moves by its cohort's vote, and a started cohort's dissenter may leave refunded the sittings not yet held); it stays 🟡 until walked in a browser | 85% | 76% | 68% |
 | 2026-11-27 | #577 (#539 (a) ruled B + C): no row flips; MW-11 and MK-28 narrowed (the FX feed runs hourly and a rate ages in market hours); still 🟡 until the App ID is set (a human step) and the staleness mark (UI5) | 85% | 76% | 68% |
+| 2026-11-27 | SCH-WP6 (#581): MK-51 ⏸ → 🟡 (a buyer books a paid consultation from a profile or a listing and pays at checkout; the fee is held until after the call and refunded in full if the host declines or never answers); 🟡 until walked signed-in in a browser | 85% | 76% | 68% |
