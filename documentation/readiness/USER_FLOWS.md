@@ -35,7 +35,7 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **85%** |            61 | 44 |  16 |  1 |              13 |
 | **UAT**          | **76%** |           193 | 110 |  73 | 10 |              23 |
-| **Production**   | **68%** |           253 | 116 | 105 | 32 |              34 |
+| **Production**   | **68%** |           253 | 116 | 106 | 31 |              34 |
 
 Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -46,7 +46,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 29 | 27 |  6 |  1 |   71% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 38 | 30 |  8 |  2 |   71% |
-| MW — Money, workspaces, legal & operator         |    64 | 21 | 26 | 14 |  3 |   61% |
+| MW — Money, workspaces, legal & operator         |    64 | 21 | 27 | 13 |  3 |   61% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
@@ -411,7 +411,7 @@ Notification preferences are ID-42.
 | MW-13 | Identity verification (Stripe Identity)                | Freelancer                              | `/settings/verification`, `/api/finance/identity/session` | ✅     | Critical | MVP  | —                                                                                                        |
 | MW-14 | The payout-ready earning gate ("no forever-escrow")    | Freelancer, Team admin                  | gig and seat doors                                        | 🟡     | Critical | UAT  | Doors gated (DB15, `9329d713`); seller refusals still read as the buyer's, no roster readiness (SV7)    |
 | MW-15 | Withdraw to a bank                                     | Freelancer, Team admin, Business member | wallet hero, job `/api/finance/cron/payouts`              | 🟡     | Critical | MVP  | No step-up (PRD-C17); nothing is priced in AED, INR or NGN (#423, FBP DB9 done), and a payout in each other currency needs that settlement currency enabled in the Stripe Dashboard (a human act); a short-balance Transfer is returned and alerts (DB9); the stale-payout sweep is an HTTP job     |
-| MW-16 | A failed or cancelled bank payout                      | Freelancer, Team admin, Business member | webhook `payout.failed`                                   | 🟡     | High     | UAT  | SV8 open: owners not told, no wallet notice; money left in Stripe pending counsel (M9)                   |
+| MW-16 | A failed or cancelled bank payout                      | Freelancer, Team admin, Business member | webhook `payout.failed`                                   | 🟡     | High     | UAT  | SV8 steps 1–2: a team's, business's or enterprise's owner and withdrawers are told, the notice links to the payout details; open: no wallet notice (SV8 step 3); money left in Stripe pending counsel (M9) |
 | MW-17 | Payout schedules (weekly, monthly, threshold)          | Freelancer, Team admin                  | wallet config, job `/api/finance/cron/payout-schedules`   | 🟡     | Normal   | UAT  | Built (DB4), awaiting re-verification; the HTTP job skips without the FINANCE cron secret                |
 | MW-18 | Instant payouts                                        | Freelancer                              | —                                                         | ⏸      | Normal   | PROD | Ruled (#337 P3 (d)); refused `instant_payout_planned`                                                    |
 | MW-19 | Chargebacks, money side                                | Client, Freelancer                      | webhook `charge.dispute.*`                                | 🟡     | Critical | PROD | Ledgered in any order (DB2); the payee's still-clearing money is frozen and recovered first (DB6, #532, `dispute_window.sql`); platform losses read on `/admin/ledger` (DB16). Left: one Stripe test-mode dispute through the signed webhook, won and lost |
@@ -438,7 +438,7 @@ Refunds are MK-31.
 | MW-28 | Allowances and entitlements enforced     | Any        | `get_proposal_allowance`      | 🟡     | High   | PROD | Proposal, footprint and storage enforcement switched off; only business gates enforced   |
 | MW-29 | Agency tier and annual prices            | Team admin | —                             | ⏸      | Normal | PROD | Stopped at the storage-figure question (#252 S2)                                         |
 | MW-30 | Standing-tapered marketplace commission  | Freelancer | checkout `place_wallet_order` | ✅     | High   | UAT  | — (DB11)                                                                                 |
-| MW-64 | Every Standing rung is reachable         | Freelancer | `org.fn_recompute_standing`   | ❌     | Normal | PROD | Elite unreachable: an unwritten peer track halves reviews, so max 90 < 92 (#489; RV3)    |
+| MW-64 | Every Standing rung is reachable         | Freelancer | `org.fn_recompute_standing`   | 🟡     | Normal | PROD | A perfect record reaches Elite and a review moves its subject at once (RV3, #583, `standing_reviews.sql`); the delivery inputs refresh only in the seed until PM-WP5b |
 
 Public pricing is ID-04.
 
@@ -604,3 +604,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-27 | SCH-WP7 step 6 (#576; #344 (f) ruled Option A): no row flips; MK-54 narrowed (a group sitting moves by its cohort's vote, and a started cohort's dissenter may leave refunded the sittings not yet held); it stays 🟡 until walked in a browser | 85% | 76% | 68% |
 | 2026-11-27 | #577 (#539 (a) ruled B + C): no row flips; MW-11 and MK-28 narrowed (the FX feed runs hourly and a rate ages in market hours); still 🟡 until the App ID is set (a human step) and the staleness mark (UI5) | 85% | 76% | 68% |
 | 2026-11-27 | SCH-WP6 (#581): MK-51 ⏸ → 🟡 (a buyer books a paid consultation from a profile or a listing and pays at checkout; the fee is held until after the call and refunded in full if the host declines or never answers); 🟡 until walked signed-in in a browser | 85% | 76% | 68% |
+| 2026-11-27 | RV3 (#583): MW-64 ❌ → 🟡 (a review moves the Standing of the provider it rates at once, and a perfect record reaches Elite; 🟡 until PM-WP5b refreshes the delivery inputs live) | 85% | 76% | 68% |

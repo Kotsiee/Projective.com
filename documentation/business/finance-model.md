@@ -1049,9 +1049,12 @@ Pro **doubles the listing column at every rung** — it multiplies what was earn
 replacing it, so a high-rung free user feels rewarded and Pro reads as an accelerant, not a gate.
 
 **Score inputs** (all client-valued; weights are tunable dials, exposed in
-`org.entity_standing.components`): stage completion 25 · on-time delivery 25 · dual-track review
-scores 20 · dispute-free rate 15 · $W_i$ reliability 10 · tenure 5, minus active
-`security.penalties` severity. **Never raw earnings and never raw proposal counts** — ranking by
+`org.entity_standing.components`): stage completion 25 · on-time delivery 25 · client reviews 20
+(`client_rating_avg / 5 × 20`: the Bayesian mean of the subject's revealed client reviews, §16.7's
+prior of 5 reviews at the provider-track mean, 0 until the first; the peer track is reserved and not
+scored, Decision #489) · dispute-free rate 15 (0 until the first escrow) · $W_i$ reliability 10 ·
+tenure 5, minus active `security.penalties` severity. A review change recomputes only the subject it
+rates (`org.fn_refresh_standing_reviews`); a perfect record scores 100, over Elite's 92. **Never raw earnings and never raw proposal counts** — ranking by
 spend or by volume is the pay-to-win trap this ladder exists to avoid.
 
 **Courtesy-call no-shows** (Decision #343, ruling C6 D7; the weight is Decision #419). A

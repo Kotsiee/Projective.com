@@ -6,7 +6,7 @@
 > MK-12 and MK-16. The owner's rulings are Decisions #485–#506 (one per prompt), #525 for SC10–SC13
 > and #393 for the asset-delivery phases.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 4 partly done, 13 done (§0 ledger).
+> **Verified against code 2026-11-23 at `f2e25929`.** 6 open, 4 partly done, 14 done (§0 ledger).
 > Runnable now: RV1, RV2, SC6, SC9 (phase 6), SC10, SC12, SC13.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -38,6 +38,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | CK5 | `comms.fn_enqueue_basket_nudges`: one Marketing email per idle basket; Marketing opt-in at the root | `630468cb` (#492)                         | `f2e25929` |
 | CK6 | `deno task stripe:domains`, a redirect return lands once, the Apple Pay path (off), the runbook     | `322c4dc9`, `0d58d084` (#504)             | `f2e25929` |
 | CK7 | `place_wallet_order` prices an accepted quote offer into its engagement; its expiry bounds payment  | `667196d5`, `67a5c305`, `e0231287` (#491) | `f2e25929` |
+| RV3 | Standing reads the client track alone and a review recomputes the provider it rates, at once; a perfect record reaches Elite; `finance.ratings` reserved | RV3_COMMIT (#583)                | `7043c03e` |
 | SC1 | `CatalogueListingRowSchema` pins all 30 columns; `parseListingRow` is the one read boundary         | `5a95dbac`, `f2abf8e2` (#501)             | `f2e25929` |
 | SC2 | A bought Pipeline's stages keep the CREATE category; a tiered Pipeline and a session plan seeded    | `a0671fbe` (#503)                         | `f2e25929` |
 | SC3 | `projects.open_cohort` / `cancel_cohort`, the Cohorts block at `?cohort=`, one seeded cohort        | `322c4dc9`, `b87c276c` (#498)             | `f2e25929` |
@@ -72,7 +73,7 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | :---- | :----------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
 | MK-32 | 🟡 · High · UAT    | **RV1** (partly: the product arm) | A delivered purchase is reviewed and the signed-in walk is recorded (§0.4); the row cites T&S R2 for the Report entry point |
 | MK-33 | ❌ · Normal · PROD | **RV2** (#486)                    | Providers review clients, double-blind as ruled; the Client Trust Score and its warning run                                 |
-| MW-64 | ❌ · Normal · PROD | **RV3** (#489)                    | Standing reads real reviews, and Elite can be reached (#58-63 (h))                                                          |
+| MW-64 | 🟡 · Normal · PROD | RV3 ✅ (#583); PM-WP5b            | ✅ once Standing's delivery inputs refresh live, not only in the seed (PM-WP5b)                                               |
 
 **Seller catalogue**
 
@@ -115,7 +116,7 @@ is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 
 1. **SC6** step 3 — runs now (`00001170`, `00002020`): SC4 landed (#535); steps 1–2 landed (#537).
 2. **RV1**'s product arm — runs now.
-3. **RV2 → RV3** — RV2 runs now (RV1's doors are in); RV3 ⏳ RV2.
+3. **RV2** — runs now (RV1's doors are in). RV3 landed (#583).
 4. **SC12** — stops at its 🧑 first (SC11 landed, #541).
 5. T&S **R2** (their track; R1 landed) → **SC8**; **SC9** once per #393 phase (phase 1 landed, #SC9P1; phase 6 runs now).
 
@@ -131,7 +132,7 @@ is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 | `00001155` (sessions, cohorts)                   | SC10                  | every SCH package                                                 |
 | `00005060` (jobs)                                | RV2                   | MR5; PM-GH1                                                       |
 | `00002500` / `00002510` / `00002520` (grants)    | every SQL prompt here | one writer at a time across all tracks                            |
-| `supabase/seeds/gen/*` (+ `db:seed:generate`)    | RV1, RV2, RV3         | —                                                                 |
+| `supabase/seeds/gen/*` (+ `db:seed:generate`)    | RV1, RV2              | —                                                                 |
 | `features/checkout/**`, `live-orders.ts`         | SC10                  | FBP UI5, UI6                                                      |
 | `USER_FLOWS.md`, `PRODUCTION_READINESS.md`       | every prompt          | every readiness track: edit your rows and the computed lines only |
 
@@ -465,53 +466,6 @@ weight is added; documentation/database/{reviews,search}/*; Zod; the decision ro
 ```
 
 §1.2 rows: **MK-33** ❌ → ✅.
-
-### RV3 — Standing reads real reviews
-
-> **Status 2026-11-23:** open; waits for RV2.
-
-Closes MW-64 (new, #489; ❌ → ✅). It keeps Standing honest now that RV1 writes reviews.
-
-```text
-PROMPT RV3: Standing's review component reads the reviews people actually wrote
-
-ROLE: Postgres engineer. Queue C, after RV2.
-
-CONTEXT (verified at b7280787): org.entity_standing's components.reviews is (client_rating_avg +
-peer_rating_avg) / 10 × 20 (00001030:74), but no SQL writes either average; only seeds do
-(seeds/11_standing.sql:107-127). Decisions #58-63 flag (h). The "peer" track has no target type or
-writer (Seed.md:118), while the reviews table's two tracks are client and provider.
-finance.ratings (00000017:365-374) is an unread legacy table.
-
-The peer track (ruled: Decision #489, 2026-11-18, B): drop it from the formula until it is
-specified and weight the client track alone, and a review recomputes its subject. The
-component is client_rating_avg / 5 × 20, the Bayesian mean of the subject's visible, revealed
-client reviews (k = 5 at the delivery track's corpus mean); peer_rating_avg stays, reserved,
-never written. A review write (RV1's submit, edit, withdraw, hide; RV2's reveal) calls
-org.fn_recompute_standing for the reviewed subject only (#58 (e) narrowed for reviews). At
-b7280787: the seed reads client_rating_avg from the cached rating_average, not a literal (only peer is,
-seeds/11_standing.sql:116); no standing probe exists yet; fn_recompute_standing (00001030:51)
-does not pin search_path = '', so RV3 pins it. #489 (a) ruled: the component is 0 until
-the subject's first client review, then the prior applies. #489 (b): dispute_free is also 0 until
-the first escrow (RV3 builds it with (a)). (c): a team's Standing reads only the team's reviews.
-RV3 waits for RV2, re-verified at HEAD.
-
-STEPS:
-  1. Red first: a new review does not move Standing.
-  2. Write both averages from visible, revealed reviews (with §16.7's prior) whenever one
-     changes, through the derived-column guard.
-  3. finance.ratings: mark it reserved in the docs (the Additive Rule: never dropped without my
-     OK).
-  4. Re-seed Standing from the seeded reviews instead of literals.
-
-ACCEPTANCE: a review moves Standing's review component by the hand-computed amount; the standing
-probes and finance_invariants.sql pass.
-
-SAME CHANGE: PRODUCT_SPEC.md §Standing; finance-model.md; documentation/database/org/*; Seed.md;
-the decision row closing #58-63 (h)'s ratings half.
-```
-
-§1.2 rows: **MW-64** ❌ → ✅ (new, #489). If Standing's display changes, update MK-06's note.
 
 ---
 

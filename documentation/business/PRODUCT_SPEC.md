@@ -3815,9 +3815,11 @@ paid plan reads as an accelerant rather than a gate.
 
 ##### What moves a rung
 
-Stage completion, on-time delivery, the dual-track review scores, a low dispute rate, $W_i$
-reliability (delivering at capacity without dropping tickets), and tenure — each offset by active
-penalties. **Never raw earnings and never raw proposal counts.** Ranking by spend or by volume is the
+Stage completion, on-time delivery, the reviews clients wrote (the client track alone, Decision #489:
+it moves the moment a review is revealed, edited, withdrawn or hidden, and counts nothing until the
+first one), a low dispute rate (counted from the first escrow), $W_i$ reliability (delivering at
+capacity without dropping tickets), and tenure — each offset by active penalties. A perfect record
+reaches the top rung. **Never raw earnings and never raw proposal counts.** Ranking by spend or by volume is the
 pay-to-win trap the ladder exists to avoid. A volume floor also applies at each rung, so a single
 flawless engagement cannot vault a newcomer to the top.
 

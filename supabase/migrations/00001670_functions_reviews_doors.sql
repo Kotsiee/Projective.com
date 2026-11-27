@@ -1184,7 +1184,8 @@ $$;
 
 /**
  * What a change to a revealed review recomputes beyond the rating trigger, for the subject it rates
- * only: a client party's Client Trust Score.
+ * only: a client party's Client Trust Score, or a provider's Standing (Decision #489: a review write
+ * recomputes the subject it rates, a freelancer or a team, and no one else).
  */
 CREATE OR REPLACE FUNCTION reviews.fn_after_review_change(p_target_type reviews.review_target_type, p_target_id uuid)
 RETURNS void
@@ -1195,6 +1196,8 @@ AS $$
 BEGIN
     IF p_target_type IN ('user', 'business') THEN
         PERFORM reviews.fn_recompute_client_trust(p_target_type, p_target_id);
+    ELSIF p_target_type IN ('freelancer', 'team') THEN
+        PERFORM org.fn_refresh_standing_reviews(p_target_type::text::org.standing_subject, p_target_id);
     END IF;
 END;
 $$;

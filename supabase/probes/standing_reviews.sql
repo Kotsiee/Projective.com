@@ -247,6 +247,7 @@ DECLARE
     c uuid := pg_temp.person('c3', false);
     v_project uuid := gen_random_uuid();
     v_stage uuid;
+    v_level smallint;
 BEGIN
     INSERT INTO projects.projects (id, owner_user_id, title, status, visibility, currency, budget_type)
     VALUES (v_project, c, 'RV3 probe: elite', 'active', 'unlisted', 'USD', 'fixed_price');
@@ -257,7 +258,9 @@ BEGIN
     INSERT INTO org.entity_standing (subject_type, subject_id, stages_completed, completion_rate, on_time_rate,
                                      client_rating_avg, dispute_rate, workload_reliability, tenure_days)
     VALUES ('freelancer', e, (SELECT max(l.min_completed_stages) FROM org.standing_levels l), 1, 1, 5, 0, 1, 400);
-    PERFORM pg_temp.check(org.fn_recompute_standing('freelancer', e) = 5
+    -- Recompute first: a score read in the same expression would see the row from before the update.
+    v_level := org.fn_recompute_standing('freelancer', e);
+    PERFORM pg_temp.check(v_level = 5
                           AND (SELECT s.score FROM org.entity_standing s WHERE s.subject_type = 'freelancer' AND s.subject_id = e) = 100,
         '5a a perfect record scores 100 and reaches Elite (L5)');
 END $$;

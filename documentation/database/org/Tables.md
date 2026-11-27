@@ -849,7 +849,7 @@ Client Trust Score.
 | `score`                                 | numeric(5,2) | 0–100 composite.                                                    |
 | `stages_completed`                      | integer      | Volume, for the floor above.                                        |
 | `completion_rate` / `on_time_rate`      | numeric(5,4) | 0–1 rates.                                                          |
-| `client_rating_avg` / `peer_rating_avg` | numeric(3,2) | The **dual-track** reviews (§Reciprocal Reviews).                   |
+| `client_rating_avg` / `peer_rating_avg` | numeric(3,2) | `client_rating_avg`: the Bayesian mean of the subject's revealed client reviews, written by `org.fn_refresh_standing_reviews` on every review change (Decision #489); 0 until the first. `peer_rating_avg`: reserved, never written or read. |
 | `dispute_rate`                          | numeric(5,4) | 0–1.                                                                |
 | `workload_reliability`                  | numeric(5,4) | Delivering at capacity without dropping tickets — the $W_i$ signal. |
 | `tenure_days`                           | integer      | —                                                                   |

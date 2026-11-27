@@ -116,8 +116,8 @@ each freelancer (by user id) and team (by team id):
 | `stages_completed`     | Completed `projects.stage_assignments` — the ladder's volume floor counts these                         |
 | `completion_rate`      | Delivered tickets ÷ (delivered + held tickets a workload report was filed on)                          |
 | `on_time_rate`         | Delivered tickets whose ACCEPTED submission arrived by the due date ÷ delivered (the client's later approval is not the freelancer's delay; no due date cannot be late) |
-| `client_rating_avg`    | The platform's cached `rating_average` (maintained from `reviews.entity_reviews`)                      |
-| `peer_rating_avg`      | 0 — the platform records no peer reviews yet, so a one-track record is honestly halved by the formula |
+| `client_rating_avg`    | Written last, by the platform's own writer `org.fn_refresh_standing_reviews` (Decision #489): the Bayesian mean of the seeded revealed client reviews, 0 until the first |
+| `peer_rating_avg`      | Reserved and never written; Standing reads the client track alone (#489)                               |
 | `dispute_rate`         | Disputed ÷ all escrows the subject was the payee of                                                    |
 | `workload_reliability` | Held tickets with no workload report ÷ held tickets                                                    |
 | `tenure_days`          | Days since the account (or team) was created                                                            |

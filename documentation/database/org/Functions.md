@@ -464,11 +464,26 @@ read helpers are granted to `authenticated`.
   | :------------- | -----: | :---------------------------------------------- |
   | `completion`   |     25 | `completion_rate`                               |
   | `on_time`      |     25 | `on_time_rate`                                  |
-  | `reviews`      |     20 | mean of `client_rating_avg` / `peer_rating_avg` |
-  | `dispute_free` |     15 | `1 - dispute_rate`                              |
+  | `reviews`      |     20 | `client_rating_avg / 5` (the client track alone, Decision #489) |
+  | `dispute_free` |     15 | `1 - dispute_rate`; 0 until the subject's first escrow (#489 (b)) |
   | `workload`     |     10 | `workload_reliability` ($W_i$)                  |
   | `tenure`       |      5 | `min(tenure_days / 365, 1)`                     |
   | `penalty`      |      — | minus active `security.penalties` severity      |
+
+  `peer_rating_avg` is reserved and never read or written (#489): a perfect record scores 100 and
+  reaches Elite (92). `SECURITY DEFINER` pinned to `search_path = ''`, every name qualified; no client
+  role executes it.
+
+- **`org.fn_refresh_standing_reviews(subject_type, subject_id) → smallint`** (Decision #489) — writes
+  `client_rating_avg`, the Bayesian mean of the subject's visible, revealed reviews as a `freelancer`
+  (or as a `team`: a team's and its members' reviews stay apart, #489 (c)) with finance-model §16.7's
+  cold-start prior of 5 reviews at the provider-track corpus mean, and 0 until the first one (#489
+  (a)); then runs `fn_recompute_standing` and returns the rung. A review write calls it for the
+  reviewed subject only, through `reviews.fn_after_review_change` (`00001670`): a one-way submit, the
+  reveal of a blind pair (`fn_reveal`, the second submit or the `reviews-reveal` job), and an edit,
+  withdrawal or hide of a revealed review. No money door calls it (#58 (e), narrowed for reviews).
+  The seed's first sweep (`11_standing.sql`) runs it for every subject. `SECURITY DEFINER`,
+  `search_path = ''`; no client role executes it. Probe: `supabase/probes/standing_reviews.sql`.
 
 - **`org.fn_award_achievement(subject_type, subject_id, code, source_ref) → boolean`** — idempotent.
   Returns `true` only on the **first** grant, so the caller can fire a celebration exactly once.
