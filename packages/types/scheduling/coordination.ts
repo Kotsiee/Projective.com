@@ -41,25 +41,24 @@ import { MoneyViewSchema } from "../finance/wallet.ts";
 const HOUR_MS = 3_600_000;
 
 /**
- * How close to an event rescheduling stops being allowed. Inside this window the other party has
- * almost certainly arranged their day around the slot, so moving it stops being a negotiation and
- * becomes a cancellation.
+ * How close to an event rescheduling stops being allowed, for an event with NO money behind it (a
+ * project sync, a milestone, a courtesy call). Inside this window the other party has almost certainly
+ * arranged their day around the slot, so moving it stops being a negotiation and becomes a
+ * cancellation.
  *
- * ⚠️ **Unreconciled with the 24-hour cancellation window, and deliberately left that way.**
- * `PRODUCT_SPEC.md` §Cancellation & Escrow Protection refunds an attendee who cancels more than 24
- * hours out and forfeits their escrow inside it. Between T-24h and T-12h this figure still permits a
- * MOVE, so rescheduling is a documented route around the forfeit rule. Which number governs — and
- * whether moving a session inside the escrow window should carry the same financial consequence as
- * cancelling it — is a money decision, so it is flagged in root CLAUDE.md §8 for a human rather than
- * settled here by picking whichever value happened to be easier to implement.
+ * A money-bearing event (a sitting, or a paid call: {@link isMoneyBearing}) locks out at the money
+ * window instead, `session_cancel_notice_hours` (Decision #343, ruling C2 (b), Option C), so a move is
+ * always decided while every attendee can still cancel against either time for a full refund.
+ * {@link lockoutHoursFor} chooses between the two, and every rule below takes its answer.
  */
 export const RESCHEDULE_LOCKOUT_HOURS = 12;
 /** {@link RESCHEDULE_LOCKOUT_HOURS} in milliseconds. */
 export const RESCHEDULE_LOCKOUT_MS = RESCHEDULE_LOCKOUT_HOURS * HOUR_MS;
 
 /**
- * How far ahead of the earliest slot on the ballot a vote resolves, so the winner is announced with
- * enough notice to be actionable.
+ * How far ahead of the earliest slot on the ballot a vote resolves, for an event with no money behind
+ * it, so the winner is announced with enough notice to be actionable. A money-bearing event resolves
+ * `session_cancel_notice_hours` ahead ({@link voteLeadHoursFor}).
  *
  * Deliberately a SEPARATE constant from {@link RESCHEDULE_LOCKOUT_HOURS} even though both are 12
  * today: one governs whether a time may be touched, the other when a decision is taken. Collapsing
@@ -68,6 +67,70 @@ export const RESCHEDULE_LOCKOUT_MS = RESCHEDULE_LOCKOUT_HOURS * HOUR_MS;
 export const VOTE_RESOLUTION_LEAD_HOURS = 12;
 /** {@link VOTE_RESOLUTION_LEAD_HOURS} in milliseconds. */
 export const VOTE_RESOLUTION_LEAD_MS = VOTE_RESOLUTION_LEAD_HOURS * HOUR_MS;
+
+/**
+ * The two windows one event's reschedule is judged by: how close to its start nothing moves, and how
+ * far ahead of the earliest option a vote is decided. Server-stamped on an event
+ * (`CalendarEvent.rescheduleWindows`) from {@link windowsFor}, so the planner, the Event Modal and the
+ * SQL deadline (`scheduling.fn_vote_deadline`) all judge one event by the same two figures.
+ */
+export const RescheduleWindowsSchema = z.object({
+	lockoutHours: z.number().int().min(0).max(720),
+	voteLeadHours: z.number().int().min(0).max(720),
+});
+export type RescheduleWindows = z.infer<typeof RescheduleWindowsSchema>;
+
+/** The windows of an event with no money behind it — the default every rule assumes. */
+export const DEFAULT_RESCHEDULE_WINDOWS: RescheduleWindows = Object.freeze({
+	lockoutHours: RESCHEDULE_LOCKOUT_HOURS,
+	voteLeadHours: VOTE_RESOLUTION_LEAD_HOURS,
+});
+
+/**
+ * What decides whether an event has money behind it: the sitting it mirrors
+ * (`scheduling.events.source_session_event_id`), or the paid discovery call it is.
+ */
+export interface MoneySignal {
+	/** The sitting this event mirrors, when it is one. */
+	sourceSessionEventId?: string | null;
+	/** The discovery call's type, when it is one. */
+	callType?: "courtesy" | "paid" | null;
+}
+
+/**
+ * Has this event money behind it? A session sitting (1-1 or group) always has; a discovery call has
+ * only when it is paid. A sync, a milestone or a courtesy call has none. The SQL twin is
+ * `scheduling.fn_event_is_money_bearing` (`00001510`), pinned by `coordination.contract.test.ts`.
+ */
+export function isMoneyBearing(event: MoneySignal): boolean {
+	return !!event.sourceSessionEventId || event.callType === "paid";
+}
+
+/**
+ * The reschedule lockout for this event, in hours: the money window `noticeHours`
+ * (`session_cancel_notice_hours`) for a money-bearing one, {@link RESCHEDULE_LOCKOUT_HOURS} otherwise.
+ * SQL twin: `scheduling.fn_reschedule_lockout_hours`.
+ */
+export function lockoutHoursFor(event: MoneySignal, noticeHours: number): number {
+	return isMoneyBearing(event) ? noticeHours : RESCHEDULE_LOCKOUT_HOURS;
+}
+
+/**
+ * How far ahead of the earliest option a vote on this event is decided, in hours: `noticeHours` for
+ * a money-bearing event, {@link VOTE_RESOLUTION_LEAD_HOURS} otherwise. SQL twin:
+ * `scheduling.fn_vote_lead_hours`.
+ */
+export function voteLeadHoursFor(event: MoneySignal, noticeHours: number): number {
+	return isMoneyBearing(event) ? noticeHours : VOTE_RESOLUTION_LEAD_HOURS;
+}
+
+/** Both windows for this event ({@link lockoutHoursFor}, {@link voteLeadHoursFor}). */
+export function windowsFor(event: MoneySignal, noticeHours: number): RescheduleWindows {
+	return {
+		lockoutHours: lockoutHoursFor(event, noticeHours),
+		voteLeadHours: voteLeadHoursFor(event, noticeHours),
+	};
+}
 
 /**
  * The minimum number of slots that must be on the ballot before a vote may open. One option is not
@@ -430,6 +493,7 @@ export const RescheduleRefusalReason = z.enum([
 	"proposer_quota",
 	"duration_changed",
 	"slot_too_long",
+	"time_fixed",
 ]);
 export type RescheduleRefusalReason = z.infer<typeof RescheduleRefusalReason>;
 
@@ -457,7 +521,30 @@ export const RESCHEDULE_REFUSAL_COPY: Record<RescheduleRefusalReason, string> = 
 		"A new time keeps the meeting's length. It moves the meeting, it doesn't make it longer or shorter.",
 	slot_too_long:
 		`This runs longer than ${RESCHEDULE_SLOT_MAX_HOURS} hours, so it can't be moved by offering a new time.`,
+	time_fixed: "A group session keeps the time it was given. It can't be put to a vote yet.",
 };
+
+/**
+ * The copy for a refusal on an event judged by `windows`. The three lockout refusals name the
+ * event's own lockout (24 hours on a sitting, 12 on a sync); every other refusal reads as
+ * {@link RESCHEDULE_REFUSAL_COPY} does.
+ */
+export function rescheduleRefusalCopy(
+	reason: RescheduleRefusalReason,
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
+): string {
+	const h = windows.lockoutHours;
+	switch (reason) {
+		case "inside_lockout":
+			return `Too late to move this — it starts in under ${h} hours.`;
+		case "proposal_inside_lockout":
+			return `Offer a time at least ${h} hours away — anything sooner could not be taken up.`;
+		case "slot_inside_lockout":
+			return `That time is now less than ${h} hours away, so it can no longer be agreed.`;
+		default:
+			return RESCHEDULE_REFUSAL_COPY[reason];
+	}
+}
 // #endregion
 
 // #region History
@@ -517,19 +604,27 @@ export type EventHistoryEntry = z.infer<typeof EventHistoryEntrySchema>;
  * The instant rescheduling closes for an event starting at `eventStartMs`. Exposed so a surface can
  * render a countdown against the same figure the refusal is computed from.
  */
-export function rescheduleLockoutAt(eventStartMs: number): number {
-	return eventStartMs - RESCHEDULE_LOCKOUT_MS;
+export function rescheduleLockoutAt(
+	eventStartMs: number,
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
+): number {
+	return eventStartMs - windows.lockoutHours * HOUR_MS;
 }
 
 /**
- * May this event still be moved? False once it starts in less than {@link RESCHEDULE_LOCKOUT_HOURS}
- * hours — and therefore also false for an event that has already started or finished, which falls
- * out of the same comparison rather than needing a second rule.
+ * May this event still be moved? False once it starts in less than its lockout (`windows`, by default
+ * {@link RESCHEDULE_LOCKOUT_HOURS}; a money-bearing event's is the money window, {@link windowsFor}) —
+ * and therefore also false for an event that has already started or finished, which falls out of the
+ * same comparison rather than needing a second rule.
  *
  * The boundary is inclusive: at exactly the lockout the notice period is still satisfied.
  */
-export function canReschedule(nowMs: number, eventStartMs: number): boolean {
-	return eventStartMs - nowMs >= RESCHEDULE_LOCKOUT_MS;
+export function canReschedule(
+	nowMs: number,
+	eventStartMs: number,
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
+): boolean {
+	return eventStartMs - nowMs >= windows.lockoutHours * HOUR_MS;
 }
 
 /**
@@ -581,7 +676,8 @@ export function canOpenVote(proposals: readonly RescheduleProposal[]): boolean {
 /**
  * When the vote closes: the EARLIER of two instants.
  *
- * - {@link VOTE_RESOLUTION_LEAD_HOURS} before the earliest slot on the ballot — once the first
+ * - The vote lead (`windows.voteLeadHours`: {@link VOTE_RESOLUTION_LEAD_HOURS}, or the money window on
+ *   a money-bearing event, {@link windowsFor}) before the earliest slot on the ballot — once the first
  *   option's notice period is gone that option can no longer be chosen, and a ballot that can still
  *   elect an unusable time is not a ballot.
  * - The event's OWN lockout ({@link rescheduleLockoutAt}). Every slot on a ballot may lie after the
@@ -594,7 +690,9 @@ export function canOpenVote(proposals: readonly RescheduleProposal[]): boolean {
  *   rules allowed at the instant it was decided.
  *
  * Every ballot slot therefore starts at least the lead after the deadline, which is why a vote that
- * carries never elects a slot inside its own notice period.
+ * carries never elects a slot inside its own notice period. On a money-bearing event both windows are
+ * the money window, so the decision lands at least that long before the old start AND the new one:
+ * every attendee can still cancel against either time for a full refund (ruling C2 (b)).
  *
  * `null` when nothing is on the ballot. The result may already be in the past, which is a real and
  * renderable state (see {@link voteIsOpen}), not an error. The same formula is maintained in SQL by
@@ -603,12 +701,16 @@ export function canOpenVote(proposals: readonly RescheduleProposal[]): boolean {
 export function voteResolvesAt(
 	proposals: readonly RescheduleProposal[],
 	eventStartMs: number,
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
 ): number | null {
 	const ballot = ballotProposals(proposals);
 	if (ballot.length === 0) return null;
 	let earliest = ballot[0].start;
 	for (const p of ballot) if (p.start < earliest) earliest = p.start;
-	return Math.min(earliest - VOTE_RESOLUTION_LEAD_MS, rescheduleLockoutAt(eventStartMs));
+	return Math.min(
+		earliest - windows.voteLeadHours * HOUR_MS,
+		rescheduleLockoutAt(eventStartMs, windows),
+	);
 }
 
 /**
@@ -619,8 +721,9 @@ export function voteIsOpen(
 	nowMs: number,
 	proposals: readonly RescheduleProposal[],
 	eventStartMs: number,
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
 ): boolean {
-	const at = voteResolvesAt(proposals, eventStartMs);
+	const at = voteResolvesAt(proposals, eventStartMs, windows);
 	return at !== null && nowMs < at;
 }
 
@@ -647,11 +750,12 @@ export function counterpartyAcceptRefusal(
 	status: RescheduleStatus,
 	proposal: RescheduleProposal,
 	viewerIsHost: boolean,
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
 ): RescheduleRefusalReason | null {
 	const offeredByHost = proposal.proposedByRole === "host";
 	if (offeredByHost === viewerIsHost) return "not_permitted";
 	if (offeredByHost && status !== "awaiting_counterparty") return "not_offered";
-	if (!canReschedule(nowMs, proposal.start)) return "slot_inside_lockout";
+	if (!canReschedule(nowMs, proposal.start, windows)) return "slot_inside_lockout";
 	return null;
 }
 
@@ -665,8 +769,9 @@ export function counterpartyAcceptRefusal(
 export function approvalRefusal(
 	nowMs: number,
 	proposal: RescheduleProposal,
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
 ): RescheduleRefusalReason | null {
-	return canReschedule(nowMs, proposal.start) ? null : "slot_inside_lockout";
+	return canReschedule(nowMs, proposal.start, windows) ? null : "slot_inside_lockout";
 }
 
 /**
@@ -678,8 +783,11 @@ export function approvalRefusal(
 export function canOpenCounterparty(
 	nowMs: number,
 	proposals: readonly RescheduleProposal[],
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
 ): boolean {
-	return proposals.some((p) => p.proposedByRole === "host" && canReschedule(nowMs, p.start));
+	return proposals.some((p) =>
+		p.proposedByRole === "host" && canReschedule(nowMs, p.start, windows)
+	);
 }
 // #endregion
 
@@ -843,8 +951,9 @@ export function voteIsSettleable(
 	proposals: readonly RescheduleProposal[],
 	eligibleVoters: number,
 	eventStartMs: number,
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
 ): boolean {
-	if (!voteIsOpen(nowMs, proposals, eventStartMs)) return true;
+	if (!voteIsOpen(nowMs, proposals, eventStartMs, windows)) return true;
 	return eligibleVoters > 0 && votesCast(proposals) >= eligibleVoters;
 }
 
@@ -864,16 +973,18 @@ export function voteIsSettleable(
  * closes without is `lapsed` and the original time stands.
  *
  * `eventStartMs` is the event's CURRENT start — the time being moved — because the deadline is capped
- * at that event's own lockout ({@link voteResolvesAt}).
+ * at that event's own lockout ({@link voteResolvesAt}). `windows` are the event's own
+ * (`CalendarEvent.rescheduleWindows`): a money-bearing round settles at its money-window deadline.
  */
 export function settleVote(
 	nowMs: number,
 	reschedule: EventReschedule,
 	eligibleVoters: number,
 	eventStartMs: number,
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
 ): EventReschedule {
 	if (reschedule.mode !== "vote" || reschedule.status !== "voting") return reschedule;
-	if (!voteIsSettleable(nowMs, reschedule.proposals, eligibleVoters, eventStartMs)) {
+	if (!voteIsSettleable(nowMs, reschedule.proposals, eligibleVoters, eventStartMs, windows)) {
 		return reschedule;
 	}
 

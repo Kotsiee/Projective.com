@@ -3703,6 +3703,27 @@ forfeit. The order history's tier-5 **Cancel** on a digital product whose sale i
 (`CheckoutOrdersScreen`, `line.cancel`) opens the same `CommitReview` (Purchase · Goes back to;
 **Cancel purchase**), and the page re-reads on success.
 
+**`SessionSeatCancel` (`features/projects/components/`, SCH-WP7; audit S-22; Decision #343, ruling C2
+(b)).** The attendee's own Cancel, mounted in `ProjectSidebar` beside the session's other sections
+with the same props. Under a hairline label ("Your seat" on a group session, "Your booking" on a 1-1)
+it states the outcome BEFORE the press as body text a step heavier than its reason (`--fw-medium`;
+"Full refund", "Full refund: inside your hour's grace", "Full refund: the provider moved it", "Part
+refund", "The provider keeps the payment"), then the reason as `--text-secondary` meta, then a tier-5
+**Cancel my seat** / **Cancel my booking** text button that opens `CommitReview` (If you cancel now ·
+Why; its tier-1 commit beside **Keep it**). The outcome is the server's (`membership.cancel`), worded
+by `seatCancelCopy` (`core/seat-cancel-view.ts`); the island never derives it. After a cancel the page
+reloads, so the join control and the calendar follow the seat. Renders nothing for a host, a
+prospect, an ended seat, or a booking whose every session has started. Dev axis:
+`sessionCancelWindow`.
+
+**`SessionSittings` (`features/projects/components/`, SCH-WP7).** The provider's sessions, mounted
+beside `SessionSeatCancel`. One unboxed row per upcoming sitting (its title, its UTC time and "session
+n of m" as meta, a tier-5 **Rename** that edits the title in place with **Save** · **Keep it**), a
+meta line naming the payout's two steps ("a 24-hour review window, then 7 days pending"), and on a
+group session a tier-5 **Add a session** that opens an inline form (cohort when there is more than
+one, title, day, start in UTC, length) whose **Add session** is the region's one filled button; the
+door's refusal shows beside it as meta text. Renders nothing for anyone but the host.
+
 **`ReportProblemDialog` (`features/checkout/components/`, FBP DB21).** The order history's tier-5
 **Report a problem** on a downloaded product whose sale still clears (`line.problem.canReport`) opens
 it: one `Dialog` (props `open: Signal<boolean>`, `title`, `onSend`) with the purchase's title, a
@@ -4474,7 +4495,10 @@ sentence (`aria-live="polite"`, `tabular-nums`) and at most one decision's contr
 filled + Add to basket `neutral` outlined; Review / Start work brand filled; Retry from wallet
 `accent`), press feedback being `Button`'s own `scale()`. `compact` is the board card's mark: the tag
 alone with the sentence in a `Tooltip`, an icon-only check when funded, nothing for the states the
-card's column already states. Copy, actions and the dev preview live in `core/funding-ui.ts`
+card's column already states. With `kind: "session"` a seat's `in_review` tag reads **Review
+window** and its sentences name the 24-hour review window and the days of pending that follow
+(Decision #343, ruling C2 (c); `sessionTerms.payoutHours` / `pendingReleaseDays`). Copy, actions and
+the dev preview live in `core/funding-ui.ts`
 (`fundingSentence`, `fundingAction`, `fundingRollup`, `previewFunding`); the Dev Context Switcher's
 `fundingState` axis forces a state. It has ONE home per surface: the ticket modal's footer, moved into
 the Finances tab while that tab is open, status-only in `StageInspector` (prop `funding?`). The same

@@ -156,11 +156,20 @@ Deno.test("a session seat speaks its own lifecycle: reserved → confirmed → r
 		});
 	assertEquals(seat(f()), "Seat reserved, pay to confirm.");
 	assertEquals(seat(f({ state: "funded", nextAction: "none" })), "Confirmed, join link opens 10 min before.");
+	// The 24 hours after a session are its review window, then the pending days (Decision #343, C2 (c)).
 	assertEquals(
 		seat(f({ state: "in_review", nextAction: "none" })),
-		"Session ended. $450 releases 24h after the session unless you report a no-show.",
+		"Session ended. $450 is in its 24-hour review window: report a no-show before it closes.",
 	);
-	assertEquals(seat(f({ state: "released", nextAction: "none" })), "Released 24h after the session.");
+	assertEquals(seat(f({ state: "released", nextAction: "none" })), "Released to the provider after its 24-hour review window.");
+	assertEquals(
+		seat(f({ state: "in_review", nextAction: "none" }), "provider"),
+		"Session ended. $450 is in its 24-hour review window, then 7 days pending.",
+	);
+	assertEquals(
+		seat(f({ state: "released", nextAction: "none" }), "provider"),
+		"Released after its 24-hour review window. Now 7 days pending before it's available.",
+	);
 	assertEquals(seat(f({ state: "funded", nextAction: "none" }), "provider"), "Confirmed. $450 held until 24h after the session.");
 	assertEquals(seat(f(), "provider"), "Seat reserved. Waiting for the attendee to pay.");
 	// The terms are the platform's figures, not hard-coded copy.

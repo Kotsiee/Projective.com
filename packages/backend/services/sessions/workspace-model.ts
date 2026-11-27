@@ -6,12 +6,12 @@ import {
 	type FundingStatus,
 } from "@projective/types/finance";
 import {
-	cancelOutcomeAt,
 	CohortCadenceSchema,
 	type CohortOffer,
 	type CohortView,
 	type CurriculumModule,
 	DEFAULT_SESSION_TERMS,
+	type SeatCancelTerms,
 	seatCount,
 	type SessionJoin,
 	type SessionSitting,
@@ -70,7 +70,9 @@ export interface RawWorkspace {
 			| "join_lead_minutes"
 			| "presence_minutes"
 			| "cancel_notice_hours"
-			| "payout_hours",
+			| "late_booking_grace_minutes"
+			| "payout_hours"
+			| "pending_release_days",
 			number
 		>
 	>;
@@ -92,6 +94,8 @@ export interface RawWorkspace {
 		seats: number;
 		escrow: RawEscrow | null;
 		first_start: string | null;
+		/** `projects.fn_cancel_preview`: what cancelling the seat now would do. */
+		cancel: { terms: SeatCancelTerms; grace_ends_at: string | null } | null;
 	} | null;
 	hold: { id: string; seats: number; expires_at: string } | null;
 	host_escrows: {
@@ -176,7 +180,10 @@ function termsOf(raw: RawWorkspace["terms"] | undefined): SessionTerms {
 		joinLeadMinutes: t.join_lead_minutes ?? DEFAULT_SESSION_TERMS.joinLeadMinutes,
 		presenceMinutes: t.presence_minutes ?? DEFAULT_SESSION_TERMS.presenceMinutes,
 		cancelNoticeHours: t.cancel_notice_hours ?? DEFAULT_SESSION_TERMS.cancelNoticeHours,
+		lateBookingGraceMinutes: t.late_booking_grace_minutes ??
+			DEFAULT_SESSION_TERMS.lateBookingGraceMinutes,
 		payoutHours: t.payout_hours ?? DEFAULT_SESSION_TERMS.payoutHours,
+		pendingReleaseDays: t.pending_release_days ?? DEFAULT_SESSION_TERMS.pendingReleaseDays,
 	};
 }
 
@@ -329,6 +336,7 @@ export function toSessionWorkspace(raw: RawWorkspace, now: number): SessionWorks
 			if (!startsAt || !endsAt) return;
 			sittings.push({
 				id: s.id,
+				...(s.cohort_id ? { cohortId: s.cohort_id } : {}),
 				title: s.title.slice(0, 200),
 				startsAt,
 				endsAt,
@@ -389,6 +397,7 @@ export function toSessionWorkspace(raw: RawWorkspace, now: number): SessionWorks
 		terms,
 		cohorts,
 		next,
+		sittings: sittings.slice(0, 200),
 		join,
 		curriculum: curriculumOf(raw.curriculum),
 		membership: m
@@ -397,8 +406,9 @@ export function toSessionWorkspace(raw: RawWorkspace, now: number): SessionWorks
 				cohortId: m.cohort_id,
 				status: m.status,
 				seats: m.seats,
-				cancelOutcome: m.status === "active"
-					? cancelOutcomeAt(isoOf(m.first_start), now, terms.cancelNoticeHours)
+				// The database's own answer (`fn_cancel_preview`, the rule the cancel door applies).
+				cancel: m.status === "active" && m.cancel
+					? { terms: m.cancel.terms, graceEndsAt: isoOf(m.cancel.grace_ends_at) }
 					: null,
 				claimOpen: !!m.escrow?.claim_open,
 			}

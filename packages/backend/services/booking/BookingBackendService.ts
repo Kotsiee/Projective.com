@@ -28,7 +28,6 @@ import {
 	type ConferencingProvider,
 	dateInZone,
 	PAID_CALLS_LIVE,
-	RESCHEDULE_REFUSAL_COPY,
 	type PublicCallOffer,
 	type SlotGrid,
 	type SlotQuery,
@@ -1107,7 +1106,8 @@ const CALL_MOVE_REFUSAL: Record<string, string> = {
 	not_open: "That call has already moved on. Refresh to see where it stands.",
 	not_your_move: "That is for the other person to answer.",
 	slot_passed: "That time has already passed.",
-	inside_lockout: RESCHEDULE_REFUSAL_COPY.inside_lockout,
+	// The lockout is the call's class (12 hours courtesy, the money window paid), so the sentence names none.
+	inside_lockout: "That's too close to the call to move it, or the new time is too soon.",
 	too_early: "A no-show can be reported shortly after the start, not before.",
 	attendance_contradicts: "The room shows they joined, so this can't be reported as a no-show.",
 };

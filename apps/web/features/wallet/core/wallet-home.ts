@@ -302,7 +302,9 @@ export function upcomingItems(src: UpcomingSources): UpcomingItem[] {
 			id: item.id,
 			kind: release ? "release" : "escrow",
 			title: item.label,
-			meta: release ? "7-day safety window" : "In escrow · released when the work is approved",
+			// The 7 days after a release are "Pending" (Decision #343, ruling C2 (c)); a session's 24 hours
+			// before it are its review window, which an escrow row reads as held.
+			meta: release ? "Pending · the 7-day safety window" : "In escrow · released when the work is approved",
 			when: item.clearingLabel,
 			amount: item.amount,
 			progress: release ? item.clearingFraction : null,

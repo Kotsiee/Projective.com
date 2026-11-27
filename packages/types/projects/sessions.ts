@@ -31,8 +31,18 @@ export const SessionTermsSchema = z.object({
 	presenceMinutes: z.number().int().min(1).max(240),
 	/** `session_cancel_notice_hours` — inside this, an attendee's cancel forfeits the seat. */
 	cancelNoticeHours: z.number().int().min(0).max(720),
-	/** `session_payout_hours` — negative-consent window after the last sitting. */
+	/**
+	 * `session_late_booking_grace_minutes` — a seat booked inside the notice may still be cancelled for
+	 * a full refund this long after its hold (Decision #343, ruling C2 (b)).
+	 */
+	lateBookingGraceMinutes: z.number().int().min(0).max(1440),
+	/**
+	 * `session_payout_hours` — the review window after a sitting, before its payout moves on to the
+	 * 7 days of pending (Decision #343, ruling C2 (c)).
+	 */
 	payoutHours: z.number().int().min(0).max(720),
+	/** `pending_release_days` — the pending days after the review window, before the payout is Available. */
+	pendingReleaseDays: z.number().int().min(0).max(90),
 });
 export type SessionTerms = z.infer<typeof SessionTermsSchema>;
 
@@ -42,7 +52,9 @@ export const DEFAULT_SESSION_TERMS: SessionTerms = {
 	joinLeadMinutes: 10,
 	presenceMinutes: 15,
 	cancelNoticeHours: 24,
+	lateBookingGraceMinutes: 60,
 	payoutHours: 24,
+	pendingReleaseDays: 7,
 };
 // #endregion
 
@@ -392,6 +404,8 @@ export type SessionJoin = z.infer<typeof SessionJoinSchema>;
 /** One sitting in the workspace. */
 export const SessionSittingSchema = z.object({
 	id: uuid,
+	/** The cohort it belongs to (a group session's sub-group). */
+	cohortId: uuid.optional(),
 	title: z.string().min(1).max(200),
 	startsAt: iso,
 	endsAt: iso,
@@ -416,14 +430,38 @@ export const CohortViewSchema = z.object({
 });
 export type CohortView = z.infer<typeof CohortViewSchema>;
 
+/**
+ * What cancelling a seat now would do, as `projects.fn_cancel_preview` answers it from the rule the
+ * cancel door applies (`fn_cancel_terms`; PRODUCT_SPEC's late-cancel rule and Decision #343, ruling
+ * C2 (b)). Server-computed: no surface derives it.
+ *
+ *   refund          a full refund: more than the notice away (or no sitting yet);
+ *   grace           a full refund: booked inside the notice, and still within the grace of its hold;
+ *   provider_moved  a full refund: the provider moved it inside the money window and this attendee
+ *                   did not back the move;
+ *   forfeit         the provider keeps the payment;
+ *   partial         a 1-1 block across the notice line: some sittings refund, the rest go to the provider;
+ *   nothing         every sitting has started, so there is nothing left to cancel.
+ */
+export const SeatCancelTerms = z.enum(["refund", "grace", "provider_moved", "forfeit", "partial", "nothing"]);
+export type SeatCancelTerms = z.infer<typeof SeatCancelTerms>;
+
+/** {@link SeatCancelTerms}, and when a grace runs out. */
+export const SeatCancelPreviewSchema = z.object({
+	terms: SeatCancelTerms,
+	/** When the grace ends (`terms: grace`); `null` otherwise. */
+	graceEndsAt: iso.nullable(),
+});
+export type SeatCancelPreview = z.infer<typeof SeatCancelPreviewSchema>;
+
 /** The viewer's own seat, and what cancelling it now would do (PRODUCT_SPEC's late-cancel rule). */
 export const SessionMembershipSchema = z.object({
 	id: uuid,
 	cohortId: uuid,
 	status: z.enum(["active", "cancelled", "completed"]),
 	seats: z.number().int().min(1).max(500),
-	/** `refunded` while the first sitting is more than the notice away, else `forfeited`. */
-	cancelOutcome: z.enum(["refunded", "forfeited"]).nullable(),
+	/** What cancelling it now would do; `null` unless the seat is active. */
+	cancel: SeatCancelPreviewSchema.nullable(),
 	/** A no-show claim is open against the seat's escrow (auto-release waits for it). */
 	claimOpen: z.boolean(),
 });
@@ -455,6 +493,11 @@ export const SessionWorkspaceSchema = z.object({
 	cohorts: z.array(CohortViewSchema).max(50),
 	/** The viewer's next (or current) sitting. */
 	next: SessionSittingSchema.nullable(),
+	/**
+	 * Every sitting the viewer can see, earliest first: the host's across every cohort, an attendee's on
+	 * their own. The provider renames them here and adds a group cohort's next one (`schedule_sitting`).
+	 */
+	sittings: z.array(SessionSittingSchema).max(200),
 	join: SessionJoinSchema.nullable(),
 	curriculum: z.array(CurriculumModuleSchema).max(100),
 	membership: SessionMembershipSchema.nullable(),
@@ -865,19 +908,5 @@ export function sittingPhase(
 	if (now >= Date.parse(s.endsAt)) return "ended";
 	if (now >= Date.parse(s.startsAt)) return "live";
 	return "upcoming";
-}
-
-/**
- * What cancelling a seat now would do: a full refund while the cohort's first sitting is more than
- * the notice away, a full forfeit inside it or once the cohort has begun (PRODUCT_SPEC §Session-Based
- * C). Mirrors `projects.cancel_cohort_membership`, which is the authority.
- */
-export function cancelOutcomeAt(
-	firstStartsAt: string | null,
-	now: number,
-	noticeHours: number,
-): "refunded" | "forfeited" {
-	if (!firstStartsAt) return "refunded";
-	return Date.parse(firstStartsAt) - now > noticeHours * 3_600_000 ? "refunded" : "forfeited";
 }
 // #endregion

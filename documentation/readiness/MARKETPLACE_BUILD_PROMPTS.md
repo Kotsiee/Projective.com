@@ -80,7 +80,7 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | :---- | :----------------- | :------------------------------------------------ | :------------------------------------------------------------------------------------------------ |
 | MK-36 | ✅ · High · MVP    | **SC13** (#525); T&S P2a refuses PII in copy      | The note names file answers and numeric follow-ups                                                |
 | MK-37 | 🟡 · High · UAT    | CK1 ✅ + the live run (§0.4)                      | ✅ once the publish → copy → download run is walked live                                          |
-| MK-40 | 🟡 · High · UAT    | SCH-WP7 step 5 (SC3 ✅, #498)                     | ✅ once WP7 step 5 schedules later sittings from the app and the seller's walk is recorded (§0.4) |
+| MK-40 | 🟡 · High · UAT    | SCH-WP7 step 5 ✅ (#575); SC3 ✅ (#498)            | ✅ once the seller's walk is recorded (§0.4)                                                      |
 | MK-41 | 🟡 · Crit · PROD   | T&S SN2 → SN3 (SC4 ✅, #535)                      | ✅ once SN3 screens before publish                                                                |
 | MK-42 | ✅ · Normal · UAT  | **MKZ** (🧑 close #219 (d))                       | The note cites SA's sanctioned loosening                                                          |
 | MK-45 | ✅ · High · UAT    | **SC6** step 3 (ruled #500)                       | The ruled team-editing scope is built (note clears)                                               |
@@ -89,7 +89,7 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 
 SC10 and SC12 each add a new MK row in the change that lands them (#525); SC11 added MK-63 (#541). Section scores live
 in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4), the MK-31
-chain (MR3), RV1's product arm, SC6 step 3, SCH-WP7 step 5, CK6's device runs and SBP S4.
+chain (MR3), RV1's product arm, SC6 step 3, CK6's device runs and SBP S4.
 
 ### 0.2 Run order
 

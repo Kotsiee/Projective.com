@@ -1039,40 +1039,106 @@ bands).';
 --     a 1-1, so it blocks their free/busy, the discovery-call gate and the 1-1 booking gate;
 --   * retitle_sitting  — renames a sitting, and its calendar mirror with it.
 --
--- Neither MOVES a sitting, and nothing else may move a group one. Its mirror carries no roster, so the
--- coordination planner refuses to negotiate it ("an event with no roster is not something people
--- negotiate"), and trg_sitting_round_guard refuses any reschedule round on it at the table, whichever
--- role writes. The reason is money: a seat's cancellation is judged against the cohort's first
--- sitting, so a majority vote that moves a sitting inside the cancellation notice leaves every attendee
--- who voted against it forfeiting their seat for a change the provider initiated
--- (SCHEDULING_DECISIONS_AND_GAPS §2.2). Until ruling D2 sets the windows a vote must respect, a group
--- sitting keeps the time it was given. A 1-1 sitting is still agreed 1-on-1 (`counterparty`): the one
--- attendee who must accept the move is the only person it affects.
+-- Neither MOVES a sitting, and nothing else may move a group one yet. Its mirror carries the cohort's
+-- roster (the provider and every seat-holder, kept by fn_sync_sitting_mirrors), so each seat-holder
+-- sees the sitting on their calendar, but trg_sitting_round_guard refuses any reschedule round on it at
+-- the table, whichever role writes, and the reader marks it `rescheduleFixed` so the planner refuses
+-- one too. Money-bearing events now lock and resolve at the money window (Decision #343, ruling C2 (b):
+-- scheduling.fn_vote_deadline), so a vote's decision lands while every attendee can still cancel
+-- against either time. What is still open is a STARTED cohort's dissenter, whose seat is judged against
+-- a first sitting already behind them (#344 (f), 🧑): until that is ruled, a group sitting keeps the
+-- time it was given. A 1-1 sitting is agreed 1-on-1 (`counterparty`): the one attendee who must accept
+-- the move is the only person it affects.
 
--- The paid seats on a cohort, as the calendar shows them on every one of its sitting mirrors
--- (`attendee_count` beside `capacity`). Called wherever a group seat starts or ends, so the "3 / 10
--- attending" on the provider's calendar is never a figure from the day the sitting was scheduled.
+-- A GROUP cohort's sitting mirrors, kept in step with its seats: `attendee_count` is the paid seats
+-- (beside `capacity`), and the roster is the provider (`host`) plus every seat-holder (`participant`,
+-- `accepted`: they paid to be there), so each of them sees the sitting on their own calendar and its
+-- connected copies. A seat that ends archives its row (never deleted, root CLAUDE.md §5); one that
+-- returns is restored. Called by trg_cohort_seat_mirrors (00001820) whenever a seat starts, changes or
+-- ends, and by the doors that write a sitting. A 1-1 cohort's mirror is seated by fn_book_session_slot.
 CREATE OR REPLACE FUNCTION projects.fn_sync_sitting_mirrors(p_cohort_id uuid)
 RETURNS void
-LANGUAGE sql
+LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-    WITH x AS (
-        SELECT COALESCE(sum(cm.seats), 0)::integer AS seats
-          FROM projects.cohort_memberships cm
-         WHERE cm.cohort_id = p_cohort_id AND cm.status <> 'cancelled'
-    )
+DECLARE
+    v_kind text;
+    v_host uuid;
+    v_seats integer;
+BEGIN
+    SELECT p.session_kind, p.owner_user_id INTO v_kind, v_host
+      FROM projects.cohorts c
+      JOIN projects.projects p ON p.id = c.project_id
+     WHERE c.id = p_cohort_id;
+    IF v_kind IS DISTINCT FROM 'group' THEN
+        RETURN;
+    END IF;
+
+    SELECT COALESCE(sum(cm.seats), 0)::integer INTO v_seats
+      FROM projects.cohort_memberships cm
+     WHERE cm.cohort_id = p_cohort_id AND cm.status <> 'cancelled';
+
     UPDATE scheduling.events ev
-       SET attendee_count = x.seats, updated_at = pg_catalog.now()
-      FROM x, projects.session_events se
+       SET attendee_count = v_seats, updated_at = pg_catalog.now()
+      FROM projects.session_events se
      WHERE se.cohort_id = p_cohort_id
        AND ev.source_session_event_id = se.id
-       AND ev.attendee_count IS DISTINCT FROM x.seats;
+       AND ev.attendee_count IS DISTINCT FROM v_seats;
+
+    -- Seat (or restore) the provider and every seat-holder on every mirror.
+    INSERT INTO scheduling.event_attendees (event_id, user_id, role, response, responded_at)
+    SELECT ev.id, w.user_id, w.role, 'accepted'::scheduling.rsvp_response, pg_catalog.now()
+      FROM projects.session_events se
+      JOIN scheduling.events ev ON ev.source_session_event_id = se.id
+     CROSS JOIN LATERAL (
+         SELECT v_host AS user_id, 'host'::scheduling.attendee_role AS role
+         UNION
+         SELECT cm.user_id, 'participant'::scheduling.attendee_role
+           FROM projects.cohort_memberships cm
+          WHERE cm.cohort_id = p_cohort_id AND cm.status <> 'cancelled' AND cm.user_id <> v_host
+     ) w
+     WHERE se.cohort_id = p_cohort_id AND w.user_id IS NOT NULL
+    ON CONFLICT (event_id, user_id) DO UPDATE
+       SET archived_at = NULL, role = EXCLUDED.role, response = EXCLUDED.response,
+           responded_at = COALESCE(scheduling.event_attendees.responded_at, EXCLUDED.responded_at),
+           updated_at = pg_catalog.now()
+     WHERE scheduling.event_attendees.archived_at IS NOT NULL
+        OR scheduling.event_attendees.role IS DISTINCT FROM EXCLUDED.role;
+
+    -- Take off anyone whose seat has ended.
+    UPDATE scheduling.event_attendees ea
+       SET archived_at = pg_catalog.now(), updated_at = pg_catalog.now()
+      FROM projects.session_events se
+      JOIN scheduling.events ev ON ev.source_session_event_id = se.id
+     WHERE se.cohort_id = p_cohort_id
+       AND ea.event_id = ev.id
+       AND ea.archived_at IS NULL
+       AND ea.user_id IS DISTINCT FROM v_host
+       AND NOT EXISTS (
+           SELECT 1 FROM projects.cohort_memberships cm
+            WHERE cm.cohort_id = p_cohort_id AND cm.status <> 'cancelled' AND cm.user_id = ea.user_id
+       );
+END;
 $$;
 
--- Internal: write one sitting of a GROUP cohort and its roster-less calendar mirror — the one path both
+-- AFTER INSERT OR UPDATE OF status, seats, user_id on cohort_memberships (00001820): a seat that starts,
+-- changes or ends re-seats its cohort's sitting mirrors, however it arrived (a paid seat, a claimed seat
+-- link, a cancel, the sweep).
+CREATE OR REPLACE FUNCTION projects.tg_cohort_seat_mirrors()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    PERFORM projects.fn_sync_sitting_mirrors(NEW.cohort_id);
+    RETURN NULL;
+END;
+$$;
+
+-- Internal: write one sitting of a GROUP cohort and its calendar mirror — the one path both
 -- schedule_sitting and open_cohort schedule through. The caller has authorised the provider and holds
 -- the cohort's row lock. The time is re-tested against the provider's calendar under a lock on it
 -- (scheduling.fn_slot_is_free: events, discovery calls, blackouts, buffers), so a sitting can never be
@@ -1113,8 +1179,8 @@ BEGIN
     VALUES (v_cohort.id, p_title, p_starts_at, p_ends_at)
     RETURNING * INTO v_sitting;
 
-    -- No roster: the sitting is the provider's to keep, not a meeting its seat-holders vote to move
-    -- (above). Anchored to the engagement as well as the schedule, so no client policy reaches it.
+    -- Seated by the caller's fn_sync_sitting_mirrors (above); it keeps its time (trg_sitting_round_guard).
+    -- Anchored to the engagement as well as the schedule, so no client policy reaches it.
     INSERT INTO scheduling.events (
         schedule_id, project_id, kind, status, title, starts_at, ends_at, capacity,
         source_session_event_id, created_by
@@ -1222,8 +1288,9 @@ $$;
 
 COMMENT ON FUNCTION projects.schedule_sitting(uuid, text, timestamptz, timestamptz) IS
 'The provider''s door for adding a sitting to a group cohort they host: writes the sitting and its
-roster-less calendar mirror (fn_write_group_sitting, so it blocks free/busy and both booking gates, and
-no vote can move it). Refusals: 42501 · PM403 · 22023 title / span / time passed · P0002 · PU422 a 1-1
+calendar mirror, seated with the cohort (fn_write_group_sitting + fn_sync_sitting_mirrors, so it blocks
+free/busy and both booking gates, each seat-holder sees it, and no vote moves it while #344 (f) is
+open). Refusals: 42501 · PM403 · 22023 title / span / time passed · P0002 · PU422 a 1-1
 cohort · PS409 ended, not free on the calendar, before the cohort''s enrolment close, or earlier than
 the first sitting (or inside the cancellation notice) once a seat is taken.';
 
@@ -1918,6 +1985,168 @@ $$;
 -- dispute. Every cancelled sitting leaves the provider's calendar, its open scheduling handshake is
 -- withdrawn (so it is never reminded or lapsed); the one-seat cohort ends with the seat. A booking whose
 -- every sitting has started has nothing left to cancel (PS409).
+--
+-- Two exits from the forfeit (Decision #343, ruling C2 (b)), both decided per escrow by fn_cancel_terms:
+--   * the grace — a sitting (1-1) or a seat (group, against its first sitting) booked inside the
+--     notice may be cancelled for a full refund within `session_late_booking_grace_minutes` (60) of its
+--     hold, while it has not started;
+--   * the provider's move — a host-proposed move decided inside the money window refunds, as a
+--     provider cancellation (#171 (D)), every attendee who did not back it, until the new start. Under
+--     the money-window deadline (scheduling.fn_vote_deadline) this is the backstop if the windows are
+--     ever set apart. A started group cohort's dissenter is #344 (f), not this rule.
+
+-- What cancelling one escrow of a seat now would do, and why: the single rule cancel_cohort_membership
+-- applies and get_session_workspace previews. `p_session_event_id` is the escrow's sitting (a 1-1
+-- sitting's own escrow) or NULL (a group seat's one escrow, judged against the cohort's first sitting);
+-- `p_held_at` is when the money was held (the grace runs from it). One of:
+--   started        a 1-1 sitting already under way or over — not cancellable here;
+--   provider       the provider cancels — full refund;
+--   notice         more than the notice before the start (or no sitting yet) — full refund;
+--   grace          booked inside the notice, cancelled within the grace of its hold — full refund;
+--   provider_moved a host-proposed move this attendee did not back, decided inside the money window,
+--                  whose new start is still ahead — full refund;
+--   forfeit        anything else — the provider keeps the payment.
+CREATE OR REPLACE FUNCTION projects.fn_cancel_terms(
+    p_membership_id uuid,
+    p_session_event_id uuid,
+    p_held_at timestamptz,
+    p_by_host boolean,
+    p_now timestamptz DEFAULT pg_catalog.now()
+)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_m projects.cohort_memberships;
+    v_notice interval := pg_catalog.make_interval(hours => projects.fn_session_param('session_cancel_notice_hours', 24));
+    v_grace interval := pg_catalog.make_interval(mins => projects.fn_session_param('session_late_booking_grace_minutes', 60));
+    v_start timestamptz;
+BEGIN
+    SELECT * INTO v_m FROM projects.cohort_memberships WHERE id = p_membership_id;
+    IF p_session_event_id IS NOT NULL THEN
+        SELECT se.start_time INTO v_start FROM projects.session_events se WHERE se.id = p_session_event_id;
+        IF v_start <= p_now THEN
+            RETURN 'started';
+        END IF;
+    ELSE
+        SELECT min(se.start_time) INTO v_start
+          FROM projects.session_events se
+         WHERE se.cohort_id = v_m.cohort_id AND se.status IN ('scheduled', 'completed');
+    END IF;
+
+    IF p_by_host THEN
+        RETURN 'provider';
+    END IF;
+    IF v_start IS NULL OR v_start - p_now > v_notice THEN
+        RETURN 'notice';
+    END IF;
+    -- Inside the notice from here (or, for a seat, past its first sitting: no exit below applies).
+    IF v_start > p_now AND p_held_at IS NOT NULL
+       AND v_start - p_held_at <= v_notice
+       AND p_now - p_held_at <= v_grace THEN
+        RETURN 'grace';
+    END IF;
+    IF v_start > p_now AND EXISTS (
+        SELECT 1
+          FROM projects.session_events se
+          JOIN scheduling.events ev ON ev.source_session_event_id = se.id
+          JOIN scheduling.event_reschedules r ON r.event_id = ev.id AND r.status = 'resolved'
+          JOIN scheduling.reschedule_proposals p ON p.id = r.resolved_proposal_id AND p.reschedule_id = r.id
+         WHERE (se.id = p_session_event_id OR (p_session_event_id IS NULL AND se.cohort_id = v_m.cohort_id))
+           AND se.status = 'scheduled'
+           AND p.proposed_by_role = 'host'
+           -- The move still stands, its new start is ahead, and it was decided inside the money window.
+           AND se.start_time = p.starts_at
+           AND p.starts_at > p_now
+           AND r.decided_at > p.starts_at - v_notice
+           -- They did not back it: they neither confirmed it nor voted for it.
+           AND r.decided_by_user_id IS DISTINCT FROM v_m.user_id
+           AND NOT EXISTS (
+               SELECT 1
+                 FROM scheduling.proposal_votes pv
+                 JOIN scheduling.event_attendees ea ON ea.id = pv.attendee_id
+                WHERE pv.reschedule_id = r.id AND pv.proposal_id = p.id AND ea.user_id = v_m.user_id
+           )
+    ) THEN
+        RETURN 'provider_moved';
+    END IF;
+    RETURN 'forfeit';
+END;
+$$;
+
+COMMENT ON FUNCTION projects.fn_cancel_terms(uuid, uuid, timestamptz, boolean, timestamptz) IS
+'What cancelling one escrow of a seat now would do: started · provider · notice · grace · provider_moved
+(each a full refund but started) · forfeit. The one rule cancel_cohort_membership applies and
+get_session_workspace previews (Decision #343, ruling C2 (b)). Internal.';
+
+-- What cancelling a whole seat now would do, for its holder (`p_by_host` false) or its provider: the
+-- summary of fn_cancel_terms over every held escrow not yet started. `terms` is `refund` (every escrow
+-- refunds on the notice or because the provider cancels), `grace`, `provider_moved` (at least one
+-- refunds on that exit, and none forfeits), `forfeit` (every one), `partial` (a 1-1 block across the
+-- notice line) or `nothing` (every sitting has started); `grace_ends_at` is when the first grace runs
+-- out. A seat with no escrow (a claimed seat link) is judged as its one escrow would be, from its join.
+CREATE OR REPLACE FUNCTION projects.fn_cancel_preview(
+    p_membership_id uuid,
+    p_by_host boolean,
+    p_now timestamptz DEFAULT pg_catalog.now()
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_m projects.cohort_memberships;
+    v_grace interval := pg_catalog.make_interval(mins => projects.fn_session_param('session_late_booking_grace_minutes', 60));
+    v_terms text[];
+    v_grace_ends timestamptz;
+    v_escrows integer;
+BEGIN
+    SELECT * INTO v_m FROM projects.cohort_memberships WHERE id = p_membership_id;
+    IF NOT FOUND OR v_m.status <> 'active' THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT count(*), pg_catalog.array_agg(x.terms) FILTER (WHERE x.terms <> 'started'),
+           min(x.held_at + v_grace) FILTER (WHERE x.terms = 'grace')
+      INTO v_escrows, v_terms, v_grace_ends
+      FROM (
+          SELECT projects.fn_cancel_terms(v_m.id, e.session_event_id, e.created_at, p_by_host, p_now) AS terms,
+                 e.created_at AS held_at
+            FROM finance.escrows e
+           WHERE e.cohort_membership_id = v_m.id AND e.status = 'held'
+      ) x;
+
+    IF v_escrows = 0 THEN
+        v_terms := ARRAY[projects.fn_cancel_terms(v_m.id, NULL, v_m.joined_at, p_by_host, p_now)];
+        IF v_terms[1] = 'grace' THEN
+            v_grace_ends := v_m.joined_at + v_grace;
+        END IF;
+    END IF;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'terms', CASE
+            WHEN v_terms IS NULL OR pg_catalog.cardinality(v_terms) = 0 THEN 'nothing'
+            WHEN 'forfeit' = ALL (v_terms) THEN 'forfeit'
+            WHEN 'forfeit' = ANY (v_terms) THEN 'partial'
+            WHEN 'provider_moved' = ANY (v_terms) THEN 'provider_moved'
+            WHEN 'grace' = ANY (v_terms) THEN 'grace'
+            ELSE 'refund'
+        END,
+        'grace_ends_at', v_grace_ends
+    );
+END;
+$$;
+
+COMMENT ON FUNCTION projects.fn_cancel_preview(uuid, boolean, timestamptz) IS
+'What cancelling a whole seat now would do: {terms: refund | grace | provider_moved | forfeit | partial |
+nothing, grace_ends_at}, summarised from fn_cancel_terms over its held escrows. Internal to
+get_session_workspace.';
+
 CREATE OR REPLACE FUNCTION projects.cancel_cohort_membership(p_membership_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1931,10 +2160,9 @@ DECLARE
     v_cohort projects.cohorts;
     v_project projects.projects;
     v_by_host boolean;
-    v_first timestamptz;
     v_outcome text;
     v_seat_outcome text;
-    v_notice interval := pg_catalog.make_interval(hours => projects.fn_session_param('session_cancel_notice_hours', 24));
+    v_terms text;
     v_refund boolean;
     v_moved bigint := 0;
     v_refunded bigint := 0;
@@ -1962,20 +2190,15 @@ BEGIN
         RAISE EXCEPTION 'This seat is not active' USING ERRCODE = 'PS409';
     END IF;
 
-    SELECT min(se.start_time) INTO v_first
-      FROM projects.session_events se
-     WHERE se.cohort_id = v_cohort.id AND se.status IN ('scheduled', 'completed');
-
-    -- A cohort seat's one escrow is judged against the cohort's first sitting.
+    -- A cohort seat's one escrow is judged against the cohort's first sitting (fn_cancel_terms); a seat
+    -- with no escrow of its own (a claimed seat link) by the same rule, from when it was joined.
     v_seat_outcome := CASE
-        WHEN v_by_host THEN 'refunded'
-        WHEN v_first IS NULL THEN 'refunded'
-        WHEN v_first - pg_catalog.now() > v_notice THEN 'refunded'
-        ELSE 'forfeited'
+        WHEN projects.fn_cancel_terms(v_m.id, NULL, v_m.joined_at, v_by_host) = 'forfeit' THEN 'forfeited'
+        ELSE 'refunded'
     END;
 
     FOR e IN
-        SELECT es.id, es.currency, es.session_event_id, se.start_time
+        SELECT es.id, es.currency, es.session_event_id, es.created_at, se.start_time
           FROM finance.escrows es
           LEFT JOIN projects.session_events se ON se.id = es.session_event_id
          WHERE es.cohort_membership_id = v_m.id AND es.status = 'held'
@@ -1983,12 +2206,14 @@ BEGIN
            FOR UPDATE OF es
     LOOP
         v_currency := e.currency;
+        v_terms := projects.fn_cancel_terms(v_m.id, e.session_event_id, e.created_at, v_by_host);
         IF e.session_event_id IS NOT NULL THEN
             v_per_sitting := true;
-            CONTINUE WHEN e.start_time <= pg_catalog.now();
-            v_refund := v_by_host OR e.start_time - pg_catalog.now() > v_notice;
-        ELSE
-            v_refund := v_seat_outcome = 'refunded';
+            CONTINUE WHEN v_terms = 'started';
+        END IF;
+        v_refund := v_terms <> 'forfeit';
+        IF e.session_event_id IS NULL THEN
+            v_seat_outcome := CASE WHEN v_refund THEN 'refunded' ELSE 'forfeited' END;
         END IF;
 
         IF v_refund THEN
@@ -2618,6 +2843,8 @@ BEGIN
             'join_lead_minutes', projects.fn_session_param('session_join_lead_minutes', 10),
             'presence_minutes', projects.fn_session_param('session_presence_minutes', 15),
             'cancel_notice_hours', projects.fn_session_param('session_cancel_notice_hours', 24),
+            'late_booking_grace_minutes', projects.fn_session_param('session_late_booking_grace_minutes', 60),
+            'pending_release_days', projects.fn_session_param('pending_release_days', 7),
             'payout_hours', projects.fn_session_param('session_payout_hours', 24)
         ),
         'cohorts', COALESCE((
@@ -2645,7 +2872,9 @@ BEGIN
             'id', v_member.id, 'cohort_id', v_member.cohort_id, 'status', v_member.status,
             'seats', v_member.seats, 'escrow', v_member.escrow,
             'first_start', (SELECT min(se.start_time) FROM projects.session_events se
-                             WHERE se.cohort_id = v_member.cohort_id AND se.status IN ('scheduled', 'completed'))
+                             WHERE se.cohort_id = v_member.cohort_id AND se.status IN ('scheduled', 'completed')),
+            -- What cancelling the seat now would do, by the rule the cancel door applies (fn_cancel_terms).
+            'cancel', projects.fn_cancel_preview(v_member.id, v_host)
         ) END,
         -- The no-show claims the caller is party to (Decision #212): an attendee's own, every claim on the
         -- engagement for the host. The status panel reads the case itself through finance.get_dispute.

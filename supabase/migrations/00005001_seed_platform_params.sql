@@ -27,6 +27,8 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'The presence window: provider and attendee must join within this many minutes of the start for a sitting to count as successful (PRODUCT_SPEC §Session-Based B).'),
     ('session_cancel_notice_hours', '24'::jsonb,
         'An attendee who cancels a seat less than this many hours before the cohort''s first sitting forfeits it to the provider; earlier is a full refund (PRODUCT_SPEC §Session-Based C). A 1-1 sitting with its own escrow is judged against its own start (Decision #211).'),
+    ('session_late_booking_grace_minutes', '60'::jsonb,
+        'A sitting (1-1) or a seat (group, judged against its first sitting) booked less than session_cancel_notice_hours before it starts may still be cancelled for a full refund within this many minutes of its hold, while it has not started (projects.fn_escrow_cancel_terms; Decision #343, ruling C2 (b)).'),
     ('set_session_schedule_hours', '72'::jsonb,
         'Hours after a set-session block is paid for that the provider has to agree each remaining sitting''s time with the client before the provisional weekly time stands (projects.fn_book_session_slot, Decision #211). Capped at session_cancel_notice_hours before the provisional start.'),
     ('dispute_response_hours', '48'::jsonb,

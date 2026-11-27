@@ -308,6 +308,9 @@ BEGIN
                                  payee_type, payee_id, amount_cents, currency, status)
     VALUES (v_stage, v_member, v_event, v_a, 'freelancer', v_host, 10000, 'GBP', 'held')
     RETURNING id INTO v_escrow;
+    -- Paid for days ago: a seat held this instant, two hours out, would take the late-booking grace
+    -- (Decision #343, ruling C2 (b)) and refund rather than forfeit.
+    UPDATE finance.escrows SET created_at = now() - interval '3 days' WHERE id = v_escrow;
     PERFORM pg_catalog.set_config('probe.attendee', v_a::text, true);
     PERFORM pg_catalog.set_config('probe.seat', v_member::text, true);
     PERFORM pg_catalog.set_config('probe.seat_escrow', v_escrow::text, true);

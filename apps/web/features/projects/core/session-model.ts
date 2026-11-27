@@ -6,7 +6,7 @@ import {
 	subscribeDevSeam,
 } from "@web/utils/dev-seam.ts";
 import type { CohortOffer, SessionWorkspace } from "@projective/types/projects";
-import { seatCount } from "@projective/types/projects";
+import { DEFAULT_SESSION_TERMS, seatCount } from "@projective/types/projects";
 import type { ProjectDetail, ProjectFormat, ProjectParty } from "../types/projects-types.ts";
 
 /**
@@ -177,9 +177,10 @@ export function emptyWorkspace(detail: ProjectDetail, kind: "normal" | "group"):
 		slug: detail.slug,
 		kind,
 		role: detail.viewerIsClient ? "attendee" : "host",
-		terms: { seatHoldMinutes: 15, joinLeadMinutes: 10, presenceMinutes: 15, cancelNoticeHours: 24, payoutHours: 24 },
+		terms: DEFAULT_SESSION_TERMS,
 		cohorts: [],
 		next: null,
+		sittings: [],
 		join: null,
 		curriculum: [],
 		membership: null,

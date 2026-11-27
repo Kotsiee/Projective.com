@@ -29,15 +29,20 @@ import {
 	joinTouchingBands,
 	MEETING_PROVIDER_LABEL,
 	normalizeReminders,
-	RESCHEDULE_LOCKOUT_MS,
+	lockoutHoursFor,
 	RESCHEDULE_PROPOSALS_MAX,
 	rescheduleModeFor,
+	type RescheduleWindows,
 	resolveCalendarPrefs,
 	settleVote,
 	takesReminders,
 	voteResolvesAt,
 	votesOfVoters,
+	windowsFor,
 } from "@projective/types/scheduling";
+
+/** One hour in ms: the windows are stated in hours. */
+const HOUR_MS = 3_600_000;
 import type { AssetItem } from "@projective/types/files";
 import { countsAsOnboarded } from "@projective/types/projects";
 import { serverEnv } from "../../core/env.ts";
@@ -330,13 +335,31 @@ async function callRoomSlugs(
 const CALL_ROW_COLUMNS =
 	"id, host_user_id, requester_user_id, call_type, status, proposed_start, proposed_end, proposed_by, confirmed_start, confirmed_end, agenda, provider_slug, event_id, fee_amount_minor, fee_currency, proposed_at, responded_at, confirmed_at";
 
-/** `session_presence_minutes`, read as the viewer: the window a no-show opens after. */
-async function presenceMs(actor: ReadActor & { accessToken: string }): Promise<number> {
+/** The two session windows a read judges events by, from `security.platform_params`. */
+interface SessionParams {
+	/** `session_presence_minutes`: the window a no-show opens after, in ms. */
+	presenceMs: number;
+	/**
+	 * `session_cancel_notice_hours`: the money window, which is a money-bearing event's lockout and vote
+	 * lead (`windowsFor`, Decision #343, ruling C2 (b)).
+	 */
+	noticeHours: number;
+}
+
+/** {@link SessionParams}, read as the viewer. A missing or malformed value reads the seeded default. */
+async function sessionParams(actor: ReadActor & { accessToken: string }): Promise<SessionParams> {
 	const { data, error } = await db(actor, "security").from("platform_params")
-		.select("value").eq("key", "session_presence_minutes").maybeSingle();
+		.select("key, value").in("key", ["session_presence_minutes", "session_cancel_notice_hours"]);
 	if (error) throw new Error(`security.platform_params read failed: ${error.message}`);
-	const minutes = Number(data?.value);
-	return (Number.isFinite(minutes) && minutes > 0 ? minutes : 15) * 60_000;
+	const value = (key: string, fallback: number) => {
+		const rows = (data ?? []) as { key: string; value: unknown }[];
+		const n = Number(rows.find((row) => row.key === key)?.value);
+		return Number.isInteger(n) && n > 0 ? n : fallback;
+	};
+	return {
+		presenceMs: value("session_presence_minutes", 15) * 60_000,
+		noticeHours: value("session_cancel_notice_hours", 24),
+	};
 }
 
 /** The providers a meeting room can be recorded as — `MeetingProvider`'s members. */
@@ -841,6 +864,10 @@ interface AssemblyContext {
 	tz: string;
 	parties: Map<string, PartyRow>;
 	coord: Coordination;
+	/** `session_cancel_notice_hours`: a money-bearing event's lockout and vote lead. */
+	noticeHours: number;
+	/** `projects.session_kind` of each engagement a sitting mirror on this page belongs to. */
+	sessionKinds: Map<string, string>;
 }
 
 function partyFor(ctx: AssemblyContext, userId: string | null): SchedulingParty {
@@ -885,6 +912,7 @@ function toReschedule(
 	roster: readonly EventAttendee[],
 	ctx: AssemblyContext,
 	eventStartMs: number,
+	windows: RescheduleWindows,
 ): EventReschedule {
 	const seats = new Map(roster.map((a) => [a.id, a]));
 	const votes = ctx.coord.votes.get(round.id) ?? [];
@@ -928,7 +956,7 @@ function toReschedule(
 		// round keeps its stamp — the event has since moved, so re-deriving against the NEW start would
 		// rewrite the instant the decision was taken.
 		resolvesAt: round.mode === "vote" && round.status === "voting"
-			? voteResolvesAt(ballot, eventStartMs)
+			? voteResolvesAt(ballot, eventStartMs, windows)
 			: ms(round.resolves_at),
 		resolvedProposalId: round.resolved_proposal_id,
 		round: round.round,
@@ -1010,6 +1038,17 @@ function toCalendarEvent(row: EventRow, ctx: AssemblyContext): CalendarEvent {
 	// because which provider a connection is lives behind the definer-only connection store.
 	if (!row.source_connection_id) event.sources = ["projective"];
 
+	// The windows a move of it is judged by (Decision #343, ruling C2 (b)): a sitting locks at the money
+	// window, anything else at 12 hours.
+	const windows = windowsFor({ sourceSessionEventId: row.source_session_event_id }, ctx.noticeHours);
+	event.rescheduleWindows = windows;
+	// A group session's sitting keeps its time (`projects.trg_sitting_round_guard`, #344 (f)). A sitting
+	// whose engagement this reader cannot see is treated the same: no move is offered that the table
+	// would refuse.
+	if (row.source_session_event_id && ctx.sessionKinds.get(row.project_id ?? "") !== "normal") {
+		event.rescheduleFixed = true;
+	}
+
 	const meeting = toMeeting(row);
 	if (meeting) event.meeting = meeting;
 	if (roster) {
@@ -1018,7 +1057,7 @@ function toCalendarEvent(row: EventRow, ctx: AssemblyContext): CalendarEvent {
 		// settlement, keeping the host's and the reader's own seats.
 		event.roster = roster;
 		event.reschedule = round
-			? toReschedule(round, roster, ctx, event.start)
+			? toReschedule(round, roster, ctx, event.start, windows)
 			: emptyReschedule(rescheduleModeFor(electorateSize(roster)));
 	}
 	const history = ctx.coord.history.get(row.id);
@@ -1054,7 +1093,13 @@ async function settleDecidedVotes(
 		const round = rounds.get(event.id);
 		if (!reschedule || !round || reschedule.status !== "voting" || !event.roster) continue;
 
-		const settled = settleVote(now, reschedule, eligibleVoterCount(event.roster), event.start);
+		const settled = settleVote(
+			now,
+			reschedule,
+			eligibleVoterCount(event.roster),
+			event.start,
+			event.rescheduleWindows,
+		);
 		if (settled.status === reschedule.status) continue;
 
 		const winner = settled.proposals.find((p) => p.id === settled.resolvedProposalId) ?? null;
@@ -1151,6 +1196,30 @@ export async function readEntries(
 }
 
 /** Assemble event rows into settled projections — the one path every calendar event takes. */
+/**
+ * The `session_kind` of each engagement a sitting mirror among `rows` belongs to, read as the viewer.
+ * Only a sitting needs it: a 1-1 sitting is agreed between its two parties, a group one keeps its time.
+ */
+async function loadSessionKinds(
+	actor: ReadActor & { accessToken: string },
+	rows: readonly EventRow[],
+): Promise<Map<string, string>> {
+	const ids = [
+		...new Set(
+			rows.filter((r) => r.source_session_event_id && r.project_id).map((r) => r.project_id as string),
+		),
+	];
+	const kinds = new Map<string, string>();
+	if (ids.length === 0) return kinds;
+	const found = await readIn<{ id: string; session_kind: string | null }>(
+		ids,
+		(chunk) => db(actor, "projects").from("projects").select("id, session_kind").in("id", chunk).order("id"),
+		"projects.projects",
+	);
+	for (const p of found) if (p.session_kind) kinds.set(p.id, p.session_kind);
+	return kinds;
+}
+
 async function assemble(
 	actor: ReadActor & { accessToken: string },
 	rows: readonly EventRow[],
@@ -1166,12 +1235,21 @@ async function assemble(
 		unrecorded: Set<string>;
 	}
 > {
-	const [coord, withRooms] = await Promise.all([
+	const [coord, withRooms, params, sessionKinds] = await Promise.all([
 		loadCoordination(actor, rows.map((r) => r.id), now),
 		mergeRooms(actor, rows),
+		sessionParams(actor),
+		loadSessionKinds(actor, rows),
 	]);
 	const parties = await fetchParties(actor, [...coordinationUserIds(coord, withRooms), ...extraUserIds]);
-	const ctx: AssemblyContext = { actorId: actor.userId, tz, parties, coord };
+	const ctx: AssemblyContext = {
+		actorId: actor.userId,
+		tz,
+		parties,
+		coord,
+		noticeHours: params.noticeHours,
+		sessionKinds,
+	};
 	const events = withRooms.map((row) => toCalendarEvent(row, ctx));
 	const { raced, unrecorded } = await settleDecidedVotes(events, coord.rounds, now, tz);
 	return { events, rounds: coord.rounds, parties, raced, unrecorded };
@@ -1651,10 +1729,10 @@ export async function readPersonalCalendar(
 		});
 	}
 
-	const callPresenceMs = callRows.length > 0 ? await presenceMs(actor) : 0;
+	const callParams = callRows.length > 0 ? await sessionParams(actor) : null;
 	const callRooms = await callRoomSlugs(actor, callRows.map((c) => c.id));
 	for (const call of callRows) {
-		events.push(callEvent(call, actor.userId, parties, now, callPresenceMs, callRooms.get(call.id)));
+		events.push(callEvent(call, actor.userId, parties, now, callParams!, callRooms.get(call.id)));
 	}
 
 	events.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
@@ -1713,7 +1791,7 @@ function callEvent(
 	actorId: string,
 	parties: Map<string, PartyRow>,
 	now: number,
-	noShowAfterMs: number,
+	params: SessionParams,
 	roomSlug: string | undefined,
 ): CalendarEvent {
 	const start = ms(call.confirmed_start) ?? ms(call.proposed_start) ?? 0;
@@ -1763,10 +1841,12 @@ function callEvent(
 			start,
 			end,
 			now,
-			lockoutMs: RESCHEDULE_LOCKOUT_MS,
-			presenceMs: noShowAfterMs,
+			// A paid call locks at the money window, a courtesy call at 12 hours (`lockoutHoursFor`).
+			lockoutMs: lockoutHoursFor({ callType: call.call_type }, params.noticeHours) * HOUR_MS,
+			presenceMs: params.presenceMs,
 		}),
 		callType: call.call_type,
+		rescheduleWindows: windowsFor({ callType: call.call_type }, params.noticeHours),
 		organiser: partyOf(parties.get(call.host_user_id)),
 		viewerIsHost: iAmHost,
 		roster,
@@ -1815,7 +1895,7 @@ export async function readCallEvent(
 	const call = data as unknown as CallRow;
 	const parties = await fetchParties(actor, [call.host_user_id, call.requester_user_id]);
 	const rooms = await callRoomSlugs(actor, [call.id]);
-	return callEvent(call, actor.userId, parties, now, await presenceMs(actor), rooms.get(call.id));
+	return callEvent(call, actor.userId, parties, now, await sessionParams(actor), rooms.get(call.id));
 }
 // #endregion
 

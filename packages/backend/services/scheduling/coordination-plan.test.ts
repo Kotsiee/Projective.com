@@ -12,6 +12,7 @@ import {
 	RESCHEDULE_ATTENDEE_PROPOSALS_MAX,
 	RESCHEDULE_PROPOSALS_MAX,
 	voteResolvesAt,
+	windowsFor,
 } from "@projective/types/scheduling";
 import {
 	emptyReschedule,
@@ -798,5 +799,49 @@ Deno.test("reschedule — a vote on later slots closes at the meeting's own lock
 	assertEquals(plan.next.status, "voting");
 	// The ballot alone would say NOW + 84h — two and a half days after the meeting has happened.
 	assertEquals(plan.next.resolvesAt, NOW + 12 * HOUR);
+});
+// #endregion
+
+// #region Windows by class of event (Decision #343, ruling C2 (b))
+Deno.test("reschedule — a sitting refuses a slot inside its 24-hour money window that a sync accepts", () => {
+	const pair = [seat("h", "host", true), seat("a1", "participant")];
+	const sync = event({ roster: pair, asHost: true });
+	const sitting: CalendarEvent = {
+		...event({ roster: pair, asHost: true }),
+		kind: "session",
+		rescheduleWindows: windowsFor({ sourceSessionEventId: "sitting" }, 24),
+	};
+	const at23 = input("propose", { start: NOW + 23 * HOUR, end: NOW + 24 * HOUR });
+
+	const refusal = refused(planReschedule(sitting, at23, NOW, MEMBER));
+	assertEquals(refusal.reason, "proposal_inside_lockout");
+	// The copy names the event's own lockout, not the 12-hour default.
+	assertEquals(
+		refusal.message,
+		"Offer a time at least 24 hours away — anything sooner could not be taken up.",
+	);
+	assert(planReschedule(sync, at23, NOW, MEMBER).ok, "a sync keeps its 12-hour lockout");
+});
+
+Deno.test("reschedule — a sitting inside its money window cannot be moved at all; a sync can", () => {
+	const pair = [seat("h", "host", true), seat("a1", "participant")];
+	const later = input("propose", { start: NOW + 96 * HOUR, end: NOW + 97 * HOUR });
+	const sitting: CalendarEvent = {
+		...event({ roster: pair, asHost: true, startsInHours: 20 }),
+		rescheduleWindows: windowsFor({ sourceSessionEventId: "sitting" }, 24),
+	};
+	assertEquals(refused(planReschedule(sitting, later, NOW, MEMBER)).reason, "inside_lockout");
+	assert(
+		planReschedule(event({ roster: pair, asHost: true, startsInHours: 20 }), later, NOW, MEMBER).ok,
+	);
+});
+
+Deno.test("reschedule — a group session's sitting keeps its time", () => {
+	const fixed: CalendarEvent = {
+		...event({ roster: groupRoster("h"), asHost: true }),
+		rescheduleFixed: true,
+	};
+	const propose = input("propose", { start: NOW + 96 * HOUR, end: NOW + 97 * HOUR });
+	assertEquals(refused(planReschedule(fixed, propose, NOW, MEMBER)).reason, "time_fixed");
 });
 // #endregion

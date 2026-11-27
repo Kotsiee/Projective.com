@@ -17,6 +17,8 @@ import {
 	type EventAttendee,
 	type EventReschedule,
 	EventRescheduleSchema,
+	isMoneyBearing,
+	lockoutHoursFor,
 	RESCHEDULE_ATTENDEE_PROPOSALS_MAX,
 	RESCHEDULE_LOCKOUT_HOURS,
 	RESCHEDULE_PROPOSALS_MAX,
@@ -26,7 +28,9 @@ import {
 	settleVote,
 	VOTE_RESOLUTION_LEAD_HOURS,
 	voteQuorum,
+	voteResolvesAt,
 	votesOfVoters,
+	windowsFor,
 } from "./coordination.ts";
 import { GUEST_ADDRESS_MAILS_DAILY_MAX, GUEST_INVITES_DAILY_MAX } from "./guests.ts";
 import { EVENT_ROSTER_MAX } from "./invitations.ts";
@@ -139,26 +143,92 @@ Deno.test("the schema parses a full round and refuses one slot more", () => {
 	assert(!EventRescheduleSchema.safeParse(round(RESCHEDULE_PROPOSALS_MAX + 1)).success);
 });
 
-Deno.test("a discovery call's move door uses the TypeScript lockout", () => {
-	const body = functionBody(read(FN_SQL), "scheduling.propose_call_time");
-	const lockout = [...body.matchAll(/v_lockout interval := interval '(\d+) hours'/g)].map((m) =>
-		Number(m[1])
+Deno.test("a discovery call's move door locks out by the call's class, as lockoutHoursFor does", () => {
+	const body = flat(functionBody(read(FN_SQL), "scheduling.propose_call_time"));
+	assertStringIncludes(
+		body,
+		"scheduling.fn_reschedule_lockout_hours(c.call_type = 'paid'::scheduling.call_type)",
 	);
-	assertEquals(lockout, [RESCHEDULE_LOCKOUT_HOURS]);
+	assert(!/interval '\d+ hours'/.test(body), "no lockout literal of its own");
+	// A paid call is money-bearing; a courtesy call is not.
+	assertEquals(lockoutHoursFor({ callType: "paid" }, 24), 24);
+	assertEquals(lockoutHoursFor({ callType: "courtesy" }, 24), RESCHEDULE_LOCKOUT_HOURS);
+});
+
+Deno.test("the SQL money predicate is isMoneyBearing: a sitting's mirror, or a paid call", () => {
+	const body = flat(functionBody(read(FN_SQL), "scheduling.fn_event_is_money_bearing"));
+	assertStringIncludes(body, "e.source_session_event_id IS NOT NULL");
+	assertStringIncludes(body, "c.event_id = e.id AND c.call_type = 'paid'::scheduling.call_type");
+	assert(isMoneyBearing({ sourceSessionEventId: "s" }));
+	assert(isMoneyBearing({ callType: "paid" }));
+	assert(!isMoneyBearing({ callType: "courtesy" }));
+	assert(!isMoneyBearing({}));
+});
+
+Deno.test("the SQL windows are lockoutHoursFor / voteLeadHoursFor: the money window, else the 12-hour defaults", () => {
+	const sql = read(FN_SQL);
+	const notice = seededParam("session_cancel_notice_hours");
+	for (
+		const [name, fallback] of [
+			["scheduling.fn_reschedule_lockout_hours", RESCHEDULE_LOCKOUT_HOURS],
+			["scheduling.fn_vote_lead_hours", VOTE_RESOLUTION_LEAD_HOURS],
+		] as const
+	) {
+		const body = flat(functionBody(sql, name));
+		const m = body.match(
+			/CASE WHEN p_money_bearing THEN projects\.fn_session_param\('session_cancel_notice_hours', (\d+)\) ELSE (\d+) END/,
+		);
+		assert(m, `${name} no longer reads the money window`);
+		// The fallback figure is the seeded one, and the non-money figure is the TypeScript constant.
+		assertEquals(Number(m[1]), notice, `${name}'s fallback`);
+		assertEquals(Number(m[2]), fallback, `${name}'s non-money figure`);
+	}
+	// The TypeScript rule with the parameter passed in gives the same two answers.
+	assertEquals(windowsFor({ sourceSessionEventId: "s" }, notice), {
+		lockoutHours: notice,
+		voteLeadHours: notice,
+	});
+	assertEquals(windowsFor({}, notice), {
+		lockoutHours: RESCHEDULE_LOCKOUT_HOURS,
+		voteLeadHours: VOTE_RESOLUTION_LEAD_HOURS,
+	});
 });
 
 Deno.test("the SQL vote deadline is the TypeScript one: lead before the earliest slot, capped at the lockout", () => {
-	const body = functionBody(read(FN_SQL), "scheduling.fn_vote_deadline");
-	const lead = [...body.matchAll(/earliest - interval '(\d+) hours'/g)].map((m) => Number(m[1]));
-	const lockout = [...body.matchAll(/starts_at - interval '(\d+) hours'/g)].map((m) =>
-		Number(m[1])
+	const body = flat(functionBody(read(FN_SQL), "scheduling.fn_vote_deadline"));
+	// Both terms by the event's class, from the one predicate.
+	assertStringIncludes(body, "scheduling.fn_event_is_money_bearing(e.id) AS money");
+	assertStringIncludes(
+		body,
+		"LEAST( b.earliest - pg_catalog.make_interval(hours => scheduling.fn_vote_lead_hours(m.money)), e.starts_at - pg_catalog.make_interval(hours => scheduling.fn_reschedule_lockout_hours(m.money)) )",
 	);
-	assertEquals(lead, [VOTE_RESOLUTION_LEAD_HOURS]);
-	assertEquals(lockout, [RESCHEDULE_LOCKOUT_HOURS]);
-	// LEAST, not the lead alone: without the cap a vote on later slots outlives the meeting it moves.
-	assertStringIncludes(body, "LEAST(b.earliest - interval");
+	assert(!/interval '\d+ hours'/.test(body), "no window literal of its own");
 	// Only the BALLOT sets it — `isProposalOnBallot`.
 	assertStringIncludes(body, "(p.proposed_by_role = 'host' OR p.approved)");
+
+	// With the money window, a carried vote is decided at least that long before BOTH times.
+	const notice = seededParam("session_cancel_notice_hours");
+	const windows = windowsFor({ sourceSessionEventId: "s" }, notice);
+	const H = 3_600_000;
+	const start = 100 * H;
+	const slot = (s: number): RescheduleProposal => ({
+		id: `p${s}`,
+		start: s * H,
+		end: s * H + H,
+		proposedBy: { name: "Host", avatar: null, handle: null },
+		proposedByRole: "host",
+		proposedAt: 0,
+		approved: true,
+		note: null,
+		votes: [],
+	});
+	for (const ballot of [[slot(60), slot(130)], [slot(140), slot(150)]]) {
+		const at = voteResolvesAt(ballot, start, windows)!;
+		assert(start - at >= notice * H, "before the old start");
+		for (const p of ballot) assert(p.start - at >= notice * H, "before every new start");
+	}
+	// A sync keeps 12 hours.
+	assertEquals(voteResolvesAt([slot(140), slot(150)], start), start - RESCHEDULE_LOCKOUT_HOURS * H);
 });
 
 Deno.test("the seed stamps a vote deadline by the same rule and the same constants", () => {

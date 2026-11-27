@@ -2,7 +2,8 @@
 -- Probe: the group-sitting doors and their calendar mirror (SCHEDULING_COMPLETENESS_AUDIT D0, S-05).
 --
 --   1. projects.schedule_sitting — only the cohort's host, only a GROUP cohort, a real span in the
---      future, a free time on the provider's calendar; it writes the sitting AND a roster-less mirror
+--      future, a free time on the provider's calendar; it writes the sitting AND a mirror seated with
+--      the provider and the cohort's seat-holders (fn_sync_sitting_mirrors)
 --      on the provider's schedule, anchored to the engagement, so the mirror occupies free/busy and
 --      the slot predicate every booking gate asks (fn_slot_is_free).
 --   2. No client writes the mirror (it is anchored to the engagement), and no reschedule round —
@@ -177,7 +178,7 @@ RESET ROLE;
 SELECT set_config('request.jwt.claims', '', true);
 -- #endregion
 
--- #region 2. The mirror: on the calendar, in free/busy, rosterless (as postgres, then anon)
+-- #region 2. The mirror: on the calendar, in free/busy, seated with its cohort (as postgres, then anon)
 DO $$
 DECLARE
     t1 timestamptz := current_setting('probe.t1')::timestamptz;
@@ -194,9 +195,12 @@ BEGIN
     END IF;
     RAISE NOTICE 'PASS the sitting is mirrored onto the provider''s schedule and engagement';
 
-    SELECT count(*) INTO n FROM scheduling.event_attendees WHERE event_id = ev.id;
-    IF n <> 0 THEN RAISE EXCEPTION 'FAIL the group mirror carries a roster of % (a vote''s electorate)', n; END IF;
-    RAISE NOTICE 'PASS the group mirror carries no roster';
+    -- The provider alone until a seat is taken: each seat-holder joins it (session_windows.sql §4).
+    SELECT count(*) INTO n FROM scheduling.event_attendees
+     WHERE event_id = ev.id AND archived_at IS NULL
+       AND NOT (role = 'host' AND user_id = current_setting('probe.host')::uuid);
+    IF n <> 0 THEN RAISE EXCEPTION 'FAIL the unsold group mirror seats % besides its provider', n; END IF;
+    RAISE NOTICE 'PASS the unsold group mirror seats its provider alone';
 
     IF scheduling.fn_slot_is_free(ev.schedule_id, t1 + interval '15 minutes', t1 + interval '45 minutes') THEN
         RAISE EXCEPTION 'FAIL the booking gates still read the sitting''s time as free';
@@ -323,6 +327,14 @@ BEGIN
      WHERE se.cohort_id = current_setting('probe.cohort')::uuid AND ev.attendee_count IS DISTINCT FROM 2;
     IF n <> 0 THEN RAISE EXCEPTION 'FAIL % mirror(s) do not show the 2 paid seats', n; END IF;
     RAISE NOTICE 'PASS every mirror of the cohort shows its paid seats';
+    SELECT count(*) INTO n
+      FROM scheduling.events ev JOIN projects.session_events se ON se.id = ev.source_session_event_id
+     WHERE se.cohort_id = current_setting('probe.cohort')::uuid
+       AND NOT EXISTS (SELECT 1 FROM scheduling.event_attendees ea
+                        WHERE ea.event_id = ev.id AND ea.archived_at IS NULL
+                          AND ea.user_id = current_setting('probe.buyer')::uuid AND ea.role = 'participant');
+    IF n <> 0 THEN RAISE EXCEPTION 'FAIL % mirror(s) do not seat the seat-holder', n; END IF;
+    RAISE NOTICE 'PASS every mirror of the cohort seats its seat-holder';
 END $$;
 
 SET LOCAL ROLE authenticated;

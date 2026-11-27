@@ -369,6 +369,11 @@ BEGIN
     UPDATE projects.session_events SET start_time = now() + interval '12 hours',
            end_time = now() + interval '12 hours 45 minutes'
      WHERE id = v_s4;
+    -- The clock moved, so the block was paid for days ago, not this instant: otherwise the sitting now
+    -- 12 hours out reads as booked inside the notice and takes the late-booking grace (Decision #343,
+    -- ruling C2 (b); session_windows.sql §2).
+    UPDATE finance.escrows SET created_at = now() - interval '3 days'
+     WHERE cohort_membership_id = current_setting('probe.m2')::uuid;
 END $$;
 
 SET LOCAL ROLE authenticated;

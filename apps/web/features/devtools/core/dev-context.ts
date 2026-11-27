@@ -75,6 +75,7 @@ import {
 	type DevGroupSchedule,
 	type DevDiscoveryViewer,
 	type DevDisputeState,
+	type DevSessionCancelWindow,
 	type DevTicketDispute,
 	type DevChatEdits,
 	type DevEmailConfirmation,
@@ -173,6 +174,7 @@ export type {
 	DevGroupSchedule,
 	DevDiscoveryViewer,
 	DevDisputeState,
+	DevSessionCancelWindow,
 	DevEmailConfirmation,
 	DevEmbeddings,
 	DevFundingState,
@@ -489,6 +491,12 @@ export interface DevOverrides {
 	 * operator to reach, so the session sidebar's dispute section previews them here.
 	 */
 	disputeState: DevDisputeState;
+	/**
+	 * What the session sidebar's seat Cancel states before the press (Decision #343, ruling C2 (b)):
+	 * `auto` · `refundable` · `grace` · `forfeit` · `provider_moved`. Each takes a booking at the right
+	 * hour or a provider's late move to reach.
+	 */
+	sessionCancelWindow: DevSessionCancelWindow;
 	/** The ticket view's dispute entry (PROJECTS EX2): `auto` · `none` · `raisable`. */
 	ticketDispute: DevTicketDispute;
 	/** A chat's edit rules (PROJECTS CH1): `auto` · `open` · `archived` · `dispute`. */
@@ -746,6 +754,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	conferencingConnection: "auto",
 	calendarConnection: "auto",
 	disputeState: "auto",
+	sessionCancelWindow: "auto",
 	ticketDispute: "auto",
 	chatEdits: "auto",
 	notifications: "auto",
@@ -1303,6 +1312,15 @@ export const DEV_CHAT_EDITS: ReadonlyArray<DevOption<DevChatEdits>> = [
 	{ value: "dispute", label: "Dispute" },
 ];
 
+/** Seat-cancel window options (Decision #343, ruling C2 (b)). */
+export const DEV_SESSION_CANCEL_WINDOWS: ReadonlyArray<DevOption<DevSessionCancelWindow>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "refundable", label: "Refundable" },
+	{ value: "grace", label: "Grace" },
+	{ value: "forfeit", label: "Forfeit" },
+	{ value: "provider_moved", label: "Provider moved" },
+];
+
 /** No-show dispute options (Decision #212). */
 export const DEV_DISPUTE_STATES: ReadonlyArray<DevOption<DevDisputeState>> = [
 	{ value: "auto", label: "Auto" },
@@ -1586,6 +1604,9 @@ function reflect(next: DevOverrides): void {
 		} else delete root.dataset.devCalendarConnection;
 		if (next.disputeState !== "auto") root.dataset.devDisputeState = next.disputeState;
 		else delete root.dataset.devDisputeState;
+		if (next.sessionCancelWindow !== "auto") {
+			root.dataset.devSessionCancelWindow = next.sessionCancelWindow;
+		} else delete root.dataset.devSessionCancelWindow;
 		if (next.ticketDispute !== "auto") root.dataset.devTicketDispute = next.ticketDispute;
 		else delete root.dataset.devTicketDispute;
 		if (next.chatEdits !== "auto") root.dataset.devChatEdits = next.chatEdits;
@@ -1711,6 +1732,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devConferencingConnection;
 		delete root.dataset.devCalendarConnection;
 		delete root.dataset.devDisputeState;
+		delete root.dataset.devSessionCancelWindow;
 		delete root.dataset.devTicketDispute;
 		delete root.dataset.devChatEdits;
 		delete root.dataset.devNotifications;

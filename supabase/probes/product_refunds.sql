@@ -284,6 +284,9 @@ BEGIN
                                  payee_type, payee_id, amount_cents, currency, status)
     VALUES (v_stage, v_member, v_event, v_a, 'freelancer', v_host, 10000, 'GBP', 'held')
     RETURNING id INTO v_escrow;
+    -- Paid for days ago: a seat held this instant, two hours out, would take the late-booking grace
+    -- (Decision #343, ruling C2 (b)) and refund rather than forfeit.
+    UPDATE finance.escrows SET created_at = now() - interval '3 days' WHERE id = v_escrow;
     PERFORM finance.fn_ensure_wallet(finance.fn_person_wallet_type(v_host), v_host, 'GBP');
     PERFORM finance.fn_ensure_wallet(finance.fn_person_wallet_type(v_a), v_a, 'GBP');
     PERFORM pg_temp.act(v_a);

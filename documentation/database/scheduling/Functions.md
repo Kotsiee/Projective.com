@@ -431,7 +431,7 @@ reminders.
 | :-------------------------------------- | :---------------------------------------------------------------------- | :-------------------------------------- | :--------------------------------------------------------------------- |
 | `confirm_discovery_call(call)`          | The counterparty of the last proposal                                   | `proposed → confirmed`                  | `not_open` · `not_your_move` · `slot_passed`                           |
 | `decline_discovery_call(call, reason?)` | The host, at any time                                                   | `proposed → declined`                   | `not_open` · `not_your_move`                                           |
-| `propose_call_time(call, start, end)`   | Either party                                                            | `proposed` or `confirmed` → `proposed`  | `not_open` · `inside_lockout` · `duration_mismatch` · any gate refusal |
+| `propose_call_time(call, start, end)`   | Either party, outside the call's lockout at both ends (12 h courtesy, the money window paid: `fn_reschedule_lockout_hours`) | `proposed` or `confirmed` → `proposed`  | `not_open` · `inside_lockout` · `duration_mismatch` · any gate refusal |
 | `cancel_discovery_call(call, reason?)`  | Either party; a requester may also withdraw                             | `confirmed` or `proposed` → `cancelled` | `not_open` · `slot_passed`                                             |
 | `mark_call_no_show(call, party)`        | Either party, naming the other; a verified courtesy mark costs Standing | `confirmed → no_show`                   | `not_open` · `not_your_move` · `too_early` · `attendance_contradicts`  |
 
@@ -923,9 +923,11 @@ and is then refused by the write guard (below) rather than landing on a question
 On `NULL` the writer re-reads the round and treats the SAME ending (status and winner) as success:
 a reader who settled a decided vote a moment before the last voter's own close recorded exactly the
 outcome that voter caused. On success it marks the winner `approved` (a 1-on-1 may close on an
-ATTENDEE's slot the host accepted directly — that acceptance is the approval), moves
-`events.starts_at` / `ends_at` (for `resolved`), and appends one `event_history` line (`rescheduled`
-for `resolved`, `vote` for `lapsed`, `target_id` = the proposal), returning its id.
+ATTENDEE's slot the host accepted directly — that acceptance is the approval), stamps the round's
+`decided_at` (now) and `decided_by_user_id` (`p_actor`), moves `events.starts_at` / `ends_at` (for
+`resolved`), and appends one `event_history` line (`rescheduled` for `resolved`, `vote` for
+`lapsed`, `target_id` = the proposal), returning its id. The decision's instant and decider are what
+a seat's provider-move backstop reads (`projects.fn_cancel_terms`, Decision #343, ruling C2 (b)).
 
 **The rules are not here.** Whether a vote has carried, whether a counterparty may confirm, whether
 the deadline has arrived are the pure predicates in `@projective/types/scheduling` (`settleVote`,
@@ -933,13 +935,26 @@ the deadline has arrived are the pure predicates in `@projective/types/schedulin
 function owns only what a rule cannot: that the round is still open when it is closed, that the
 winner belongs to it, and that the round, the event and the log line land together.
 
+**The service role is trusted to apply the lockout and the majority (audit S-12).** Nothing in the
+table re-tests that the move is outside the event's lockout (`lockoutHoursFor`) or that the winner
+holds a majority (`majorityProposal`): those are TypeScript rules the service role applies before
+it calls this door, and the door is the service role's alone. What the table does hold: the vote
+deadline is SQL (`fn_vote_deadline`, at the money window on a money-bearing event), so the sweep
+(`fn_settle_votes`) never settles a round early, and a host-proposed move that somehow carries inside
+the money window is a provider cancellation for every attendee who did not back it
+(`projects.fn_cancel_terms`), whoever closed it. A caller that bypassed the planner could still move
+an event inside its lockout; that is the trust this note records, accepted as the audit recommends.
+
 **A session sitting's mirror is negotiated 1-on-1 or not at all.** `trg_sitting_round_guard`
 (`BEFORE INSERT OR UPDATE OF event_id, mode` on `event_reschedules`, function
 `projects.trg_sitting_round_guard` in `00001155` §4c) refuses (`55000`) any round on an event whose
 `source_session_event_id` names a sitting, unless the round is `counterparty` and the sitting's
 engagement is a 1-1 (`session_kind = 'normal'`). So no round, and no vote, can move a group sitting,
 whichever role writes — see [`database/projects/Functions.md`](../projects/Functions.md) § Sessions —
-group sittings for why (a seat's refund is judged against the cohort's first sitting).
+group sittings for why (a seat's refund is judged against the cohort's first sitting, and a started
+cohort's dissenter is Decision #344 (f), open). Its mirror is seated with the provider and every
+seat-holder, so it is on their calendars; the reader marks it `rescheduleFixed` and the planner
+refuses `time_fixed` before the table has to.
 
 `SECURITY INVOKER`; `EXECUTE` to `service_role` only (`00002510`) — there is no client write path
 into coordination. The service calls it on the read path when `settleVote` finds a decided vote (the
@@ -985,13 +1000,29 @@ trigger function is never called directly.
 A closed round is not capped by this: the next `propose` opens round `n + 1` with an empty ballot.
 Probe: `supabase/probes/coordination_rules.sql` §2.
 
+### `scheduling.fn_event_is_money_bearing(event) → boolean` · `fn_reschedule_lockout_hours(money_bearing) → integer` · `fn_vote_lead_hours(money_bearing) → integer`
+
+The money predicate and the two windows by class of event (Decision #343, ruling C2 (b), Option C).
+An event is **money-bearing** when it mirrors a session sitting (`source_session_event_id IS NOT
+NULL`) or is a paid discovery call's entry (`discovery_calls.event_id`, `call_type = 'paid'`). Its
+lockout and its vote lead are both the money window, `session_cancel_notice_hours` (24, read through
+`projects.fn_session_param`); every other event's are 12 and 12. The SQL twins of `isMoneyBearing`,
+`lockoutHoursFor` and `voteLeadHoursFor`: `coordination.contract.test.ts` pins the predicate's two
+arms, the two 12s to `RESCHEDULE_LOCKOUT_HOURS` / `VOTE_RESOLUTION_LEAD_HOURS`, the parameter's name
+and its fallback to the seeded value. `SECURITY INVOKER`, `STABLE`; reached only from the definers
+below (`fn_vote_deadline`, `propose_call_time`), so no grant (deny-by-default).
+
 ### `scheduling.fn_vote_deadline(round, also?) → timestamptz`
 
-The vote deadline for a round: `LEAST(earliest ballot slot − VOTE_RESOLUTION_LEAD_HOURS, event start
-− RESCHEDULE_LOCKOUT_HOURS)`, or `NULL` on an empty ballot — the SQL twin of `voteResolvesAt`, with
-both literals pinned by `coordination.contract.test.ts`. Only the **ballot** counts (a host's slot,
-or an attendee's the host approved). `p_also` adds one slot the calling trigger is about to write,
-which is not in the table yet (an insert) or not yet approved in it (an approval).
+The vote deadline for a round: `LEAST(earliest ballot slot − vote lead, event start − lockout)`, both
+by the event's class (`fn_vote_lead_hours`, `fn_reschedule_lockout_hours`, from
+`fn_event_is_money_bearing`), or `NULL` on an empty ballot — the SQL twin of `voteResolvesAt` with
+the event's `windowsFor`, pinned by `coordination.contract.test.ts`. On a sitting or a paid call the
+decision therefore lands at least 24 hours before the old start AND every option, so every attendee
+can still cancel against either time for a full refund; a sync keeps 12 hours (probe
+`session_windows.sql` §1, `settle_votes.sql` §7). Only the **ballot** counts (a host's slot, or an
+attendee's the host approved). `p_also` adds one slot the calling trigger is about to write, which
+is not in the table yet (an insert) or not yet approved in it (an approval).
 
 **The lockout term is the fix for a vote outliving its meeting.** Every slot on a ballot may lie
 after the event being moved — moving Tuesday's crit to next week is the ordinary case — and a
@@ -1001,7 +1032,8 @@ ballot deadline then settled it and moved a session that had already happened. C
 event's lockout, a vote is always decided while the event is still movable, and every ballot slot
 starts at least the lead after the deadline, so the winner was always a time the event could move
 to at the instant it was decided. `SECURITY INVOKER`, `STABLE`; `EXECUTE` revoked from `public` ·
-`anon` · `authenticated` — it is called only from the two definer triggers below.
+`anon` · `authenticated` — it is called only from the two definer triggers below and from the vote
+sweep.
 
 ### `scheduling.fn_guard_reschedule_write()` → trigger (`trg_guard_reschedule_proposal_write`, `trg_guard_reschedule_vote_write`)
 

@@ -88,18 +88,28 @@ export interface FundingLine {
 	 */
 	kind?: "ticket" | "session";
 	/** A seat's terms, for the session sentences — the platform's own figures. */
-	sessionTerms?: { joinLeadMinutes: number; payoutHours: number };
+	sessionTerms?: SessionFundingTerms;
+}
+
+/** The session terms a seat's sentences read (`SessionTerms`); pending days default to the seeded 7. */
+export interface SessionFundingTerms {
+	joinLeadMinutes: number;
+	payoutHours: number;
+	pendingReleaseDays?: number;
 }
 
 /**
  * A seat's sentence through its lifecycle (Decision #171): "Seat reserved, pay to confirm" →
- * "Confirmed, join link opens 10 min before" → "Released 24h after the session".
+ * "Confirmed, join link opens 10 min before" → the 24-hour **review window** after the session, then
+ * the days of **pending** before the provider's money is Available (Decision #343, ruling C2 (c)).
  */
-function sessionSentence(f: FundingFacts, side: FundingSide, terms: { joinLeadMinutes: number; payoutHours: number }): string {
+function sessionSentence(f: FundingFacts, side: FundingSide, terms: SessionFundingTerms): string {
 	const amt = f.amountLabel ?? "the full amount";
 	const Amt = amt.charAt(0).toUpperCase() + amt.slice(1);
 	const lead = `${terms.joinLeadMinutes} min`;
 	const after = `${terms.payoutHours}h after the session`;
+	const review = `its ${terms.payoutHours}-hour review window`;
+	const pending = `${terms.pendingReleaseDays ?? 7} days pending`;
 	if (side === "provider") {
 		switch (f.state) {
 			case "draft":
@@ -112,9 +122,9 @@ function sessionSentence(f: FundingFacts, side: FundingSide, terms: { joinLeadMi
 			case "in_progress":
 				return `Under way. ${Amt} held until ${after}.`;
 			case "in_review":
-				return `Session ended. ${Amt} releases ${after}.`;
+				return `Session ended. ${Amt} is in ${review}, then ${pending}.`;
 			case "released":
-				return `Released ${after}.`;
+				return `Released after ${review}. Now ${pending} before it's available.`;
 			case "failed":
 				return "The attendee's payment didn't go through.";
 			default:
@@ -132,9 +142,9 @@ function sessionSentence(f: FundingFacts, side: FundingSide, terms: { joinLeadMi
 		case "in_progress":
 			return `Confirmed. ${Amt} held until ${after}.`;
 		case "in_review":
-			return `Session ended. ${Amt} releases ${after} unless you report a no-show.`;
+			return `Session ended. ${Amt} is in ${review}: report a no-show before it closes.`;
 		case "released":
-			return `Released ${after}.`;
+			return `Released to the provider after ${review}.`;
 		case "failed":
 			return `Payment didn't go through${
 				f.reason ? `: ${f.reason.replace(/\.$/, "")}` : ""
@@ -149,7 +159,7 @@ export function fundingSentence(
 	{ funding: f, side, freelancer, dateLabel, kind, sessionTerms }: FundingLine,
 ): string {
 	if (kind === "session") {
-		return sessionSentence(f, side, sessionTerms ?? { joinLeadMinutes: 10, payoutHours: 24 });
+		return sessionSentence(f, side, sessionTerms ?? { joinLeadMinutes: 10, payoutHours: 24, pendingReleaseDays: 7 });
 	}
 	const amt = f.amountLabel ?? "the full amount";
 	const Amt = amt.charAt(0).toUpperCase() + amt.slice(1);

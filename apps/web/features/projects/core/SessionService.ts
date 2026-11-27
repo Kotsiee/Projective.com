@@ -1,5 +1,5 @@
 import { getProjects, postProjects } from "./api.ts";
-import type { SessionWorkspace } from "@projective/types/projects";
+import type { SessionWorkspace, SittingWrite } from "@projective/types/projects";
 import type { DisputeStatus } from "@projective/types/finance";
 import type { ProjectsResult } from "../types/results.ts";
 
@@ -36,6 +36,19 @@ export const SessionService = {
 		}>
 	> {
 		return postProjects(`/api/sessions/memberships/${encodeURIComponent(membershipId)}/cancel`, {});
+	},
+
+	/** The provider adds a sitting to one of their group cohorts (`projects.schedule_sitting`). */
+	scheduleSitting(
+		cohortId: string,
+		sitting: { title: string; startsAt: string; endsAt: string },
+	): Promise<ProjectsResult<SittingWrite>> {
+		return postProjects(`/api/sessions/cohorts/${encodeURIComponent(cohortId)}/sittings`, sitting);
+	},
+
+	/** The provider renames one of their sittings and its calendar entry (`projects.retitle_sitting`). */
+	retitleSitting(sittingId: string, title: string): Promise<ProjectsResult<SittingWrite>> {
+		return postProjects(`/api/sessions/sittings/${encodeURIComponent(sittingId)}/title`, { title });
 	},
 
 	/** Say whether a sitting with no attendance record happened (Decision #383, ruling R6). */

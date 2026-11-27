@@ -10,6 +10,9 @@ import { NormalSessionPanel } from "../components/NormalSessionPanel.tsx";
 import { GroupSessionPanel } from "../components/GroupSessionPanel.tsx";
 import { SessionDisputes } from "../components/SessionDisputes.tsx";
 import { SessionForfeits } from "../components/SessionForfeits.tsx";
+import { SessionSeatCancel } from "../components/SessionSeatCancel.tsx";
+import { previewSeatCancel } from "../core/seat-cancel-view.ts";
+import { SessionSittings } from "../components/SessionSittings.tsx";
 import { SittingRoomLink } from "../components/SittingRoomLink.tsx";
 import { previewDisputes } from "../core/dispute-view.ts";
 import { ProjectNavSection } from "../components/ProjectNavSection.tsx";
@@ -53,6 +56,7 @@ import {
 	groupSessionView,
 	liveSessionKind,
 	normalSessionView,
+
 	previewWorkspace,
 	readDevSeam,
 	type SessionKind,
@@ -663,6 +667,16 @@ export default function ProjectSidebar(props: ProjectSidebarProps): JSX.Element 
 							<>
 								<SittingRoomLink
 									workspace={disputeWorkspace}
+									onNotice={(message, severity) =>
+										notify(severity === "error" ? "danger" : "success", message)}
+								/>
+								<SessionSittings
+									workspace={disputeWorkspace}
+									onNotice={(message, severity) =>
+										notify(severity === "error" ? "danger" : "success", message)}
+								/>
+								<SessionSeatCancel
+									workspace={previewSeatCancel(disputeWorkspace, seam.value?.sessionCancelWindow, now)}
 									onNotice={(message, severity) =>
 										notify(severity === "error" ? "danger" : "success", message)}
 								/>

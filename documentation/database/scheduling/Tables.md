@@ -291,6 +291,7 @@ withdrawn round becoming a dead end.
 | `opened_by_user_id` · `opened_at` | uuid · timestamptz | `ck_reschedule_opened`: only `none` has no opening instant.                                        |
 | `resolves_at`                     | timestamptz        | The vote deadline, capped at the event's own lockout; maintained by trigger. `NULL` once `withdrawn`. |
 | `resolved_proposal_id`            | uuid               | `ck_reschedule_resolved_names_winner`: set **iff** `resolved`. FK below.                           |
+| `decided_at` · `decided_by_user_id` | timestamptz · uuid | Stamped by `close_reschedule_round` on every ending; the decider is `NULL` when nobody decided by hand (a deadline, a last ballot). `ck_reschedule_decided`: only an ending has one. The provider-move backstop reads both (`projects.fn_cancel_terms`, Decision #343, ruling C2 (b)). |
 
 **The winner's FK is composite, in `00000031_tables_fk_scheduling.sql`.** `reschedule_proposals`
 references this table back, so the pair is circular and the constraint lives in the trailing FK file

@@ -13,12 +13,16 @@ import {
 	DEFAULT_WAITLIST_INVITE_HOLD_HOURS,
 	type PresenceEvent,
 	type PresenceOutcome,
+	type RetitleSittingInput,
+	type ScheduleSittingInput,
 	type SeatHold,
 	type SeatInviteView,
 	SeatInviteViewSchema,
 	type SeatLinkResult,
 	seatCount,
 	type SessionWorkspace,
+	type SittingWrite,
+	SittingWriteSchema,
 	type ViewerSeat,
 	ViewerSeatSchema,
 	type ViewerWaitlistPlace,
@@ -62,6 +66,35 @@ export interface SeatCancellation {
 	forfeitedMinor: number;
 	currency: string | null;
 }
+
+// #region Sitting doors
+/** What `schedule_sitting` and `retitle_sitting` answer. */
+interface RawSittingWrite {
+	sitting_id: string;
+	slug: string;
+	calendar_event_id: string | null;
+	title: string;
+	starts_at: string;
+	ends_at: string;
+}
+
+/** A sitting door's answer onto {@link SittingWrite}, its instants normalised to ISO. */
+function sittingWriteOf(raw: RawSittingWrite | null): unknown {
+	if (!raw) return null;
+	const iso = (v: string) => {
+		const ms = Date.parse(v);
+		return Number.isFinite(ms) ? new Date(ms).toISOString() : v;
+	};
+	return {
+		sittingId: raw.sitting_id,
+		slug: raw.slug,
+		calendarEventId: raw.calendar_event_id,
+		title: raw.title,
+		startsAt: iso(raw.starts_at),
+		endsAt: iso(raw.ends_at),
+	};
+}
+// #endregion
 
 // #region Refusals
 /** A definer's refusal (SQLSTATE + message) onto a ServiceResult. */
@@ -508,6 +541,51 @@ export class SessionBackendService {
 			forfeitedMinor: Number(row.forfeited_minor) || 0,
 			currency: row.currency,
 		});
+	}
+
+	/**
+	 * The provider adds a sitting to one of their GROUP cohorts (`projects.schedule_sitting`, D0): the
+	 * sitting and its calendar mirror, seated with the cohort, so each seat-holder sees it on their own
+	 * calendar. The door refuses a non-host, a 1-1 cohort, an ended cohort, a time that is not free on
+	 * the provider's calendar, one before the cohort's enrolment closes, and (once a seat is taken) one
+	 * before the first sitting or a first sitting inside the cancellation notice.
+	 */
+	static async scheduleSitting(
+		input: ScheduleSittingInput,
+		actor: ReadActor,
+	): Promise<ServiceResult<SittingWrite>> {
+		if (!isProjectsBackendLive()) return fail(503, { message: "Adding a session needs the live database." });
+		if (!actor.accessToken) return signedOut();
+		const { data, error } = await getUserClient(actor.accessToken).schema("projects").rpc(
+			"schedule_sitting",
+			{
+				p_cohort_id: input.cohortId,
+				p_title: input.title,
+				p_starts_at: input.startsAt,
+				p_ends_at: input.endsAt,
+			},
+		);
+		if (error) return refusal(error);
+		const parsed = SittingWriteSchema.safeParse(sittingWriteOf(data as RawSittingWrite));
+		if (!parsed.success) return fail(502, { message: "The session was added, but could not be read back." });
+		return ok(parsed.data, { message: "Session added." });
+	}
+
+	/** The provider renames one of their sittings, 1-1 or group, and its calendar mirror (`retitle_sitting`). */
+	static async retitleSitting(
+		input: RetitleSittingInput,
+		actor: ReadActor,
+	): Promise<ServiceResult<SittingWrite>> {
+		if (!isProjectsBackendLive()) return fail(503, { message: "Renaming a session needs the live database." });
+		if (!actor.accessToken) return signedOut();
+		const { data, error } = await getUserClient(actor.accessToken).schema("projects").rpc(
+			"retitle_sitting",
+			{ p_sitting_id: input.sittingId, p_title: input.title },
+		);
+		if (error) return refusal(error);
+		const parsed = SittingWriteSchema.safeParse(sittingWriteOf(data as RawSittingWrite));
+		if (!parsed.success) return fail(502, { message: "The session was renamed, but could not be read back." });
+		return ok(parsed.data, { message: "Session renamed." });
 	}
 
 	/**

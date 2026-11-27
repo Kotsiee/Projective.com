@@ -8,6 +8,7 @@ import {
 	EventPricingSchema,
 	EventRescheduleSchema,
 	RescheduleAction,
+	RescheduleWindowsSchema,
 	RsvpResponse,
 	SchedulingPartySchema,
 } from "./coordination.ts";
@@ -209,6 +210,19 @@ export const CalendarEventSchema = z.object({
 	pricing: EventPricingSchema.optional(),
 	/** The open (or most recent) attempt to move it. */
 	reschedule: EventRescheduleSchema.optional(),
+	/**
+	 * The two windows this event's reschedule is judged by, server-stamped from `windowsFor`: the money
+	 * window on a sitting or a paid call, 12 hours on anything else (Decision #343, ruling C2 (b)). The
+	 * planner and the Event Modal pass it to every rule in `./coordination.ts`. Absent reads as the
+	 * 12-hour default. Party-only (not in privacy.ts `PUBLIC_EVENT_FIELDS`).
+	 */
+	rescheduleWindows: RescheduleWindowsSchema.optional(),
+	/**
+	 * This event keeps its time: a group session's sitting, which no round may move until #344 (f) is
+	 * ruled (`projects.trg_sitting_round_guard`). The planner refuses every move on it (`time_fixed`)
+	 * and no surface offers one.
+	 */
+	rescheduleFixed: z.literal(true).optional(),
 	/** The append-only audit log: edits, proposals, votes, responses, attachments. */
 	history: z.array(EventHistoryEntrySchema).max(100).optional(),
 	/**

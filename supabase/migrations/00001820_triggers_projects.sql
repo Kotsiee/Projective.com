@@ -89,6 +89,10 @@ CREATE TRIGGER trg_personal_project_closed BEFORE INSERT ON projects.project_inv
 CREATE TRIGGER trg_cohort_sponsored_seats
     AFTER UPDATE OF status ON projects.cohort_memberships
     FOR EACH ROW EXECUTE FUNCTION projects.tg_cohort_sponsored_seats();
+-- A group cohort's sitting mirrors are seated with its seat-holders (projects.fn_sync_sitting_mirrors).
+CREATE TRIGGER trg_cohort_seat_mirrors
+    AFTER INSERT OR UPDATE OF status, seats, user_id ON projects.cohort_memberships
+    FOR EACH ROW EXECUTE FUNCTION projects.tg_cohort_seat_mirrors();
 
 CREATE TRIGGER trg_personal_project_closed BEFORE INSERT ON projects.cohorts
     FOR EACH ROW EXECUTE FUNCTION projects.trg_personal_project_closed();

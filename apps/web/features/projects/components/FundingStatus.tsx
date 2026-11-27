@@ -23,6 +23,7 @@ import {
 	paidAhead,
 	prepaidSentence,
 	previewFunding,
+	type SessionFundingTerms,
 } from "../core/funding-ui.ts";
 
 /**
@@ -87,8 +88,8 @@ export interface FundingStatusProps {
 	 * seat's lifecycle (Decision #171). A seat is joined, never started, so its host passes no `onStart`.
 	 */
 	kind?: "ticket" | "session";
-	/** A seat's terms (join lead, payout window) for the session sentences. */
-	sessionTerms?: { joinLeadMinutes: number; payoutHours: number };
+	/** A seat's terms (join lead, review window, pending days) for the session sentences. */
+	sessionTerms?: SessionFundingTerms;
 	class?: string;
 }
 
@@ -140,13 +141,16 @@ function useFundingPreview(): {
 	return { forced, autoFund };
 }
 
-/** The tag's word and tone for a (previewed) state. */
-function tagOf(f: FundingFacts): { label: string; tone: string; tag: FundingState } {
+/**
+ * The tag's word and tone for a (previewed) state. A session's `in_review` is its **review window**
+ * (Decision #343, ruling C2 (c)), the 24 hours after it before the payout moves on to pending.
+ */
+function tagOf(f: FundingFacts, kind?: "ticket" | "session"): { label: string; tone: string; tag: FundingState } {
 	const tag = fundingTagState(f);
 	const ahead = paidAhead(f);
 	return {
 		tag,
-		label: ahead ? "Paid" : FUNDING_STATE_LABEL[tag],
+		label: ahead ? "Paid" : kind === "session" && tag === "in_review" ? "Review window" : FUNDING_STATE_LABEL[tag],
 		tone: ahead ? "success" : FUNDING_TONE[tag],
 	};
 }
@@ -177,7 +181,7 @@ export function FundingStatus(props: FundingStatusProps): JSX.Element | null {
 	const f = !autoFund.value || autoFund.value === "auto"
 		? previewed
 		: { ...previewed, autoFunded: autoFund.value === "from_wallet" };
-	const { tag, label, tone } = tagOf(f);
+	const { tag, label, tone } = tagOf(f, props.kind);
 	const ahead = paidAhead(f);
 	const base = fundingSentence({
 		funding: f,

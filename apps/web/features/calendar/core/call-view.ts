@@ -3,7 +3,7 @@ import {
 	type CallMove,
 	type CallSide,
 	type CallStatus,
-	RESCHEDULE_LOCKOUT_HOURS,
+	DEFAULT_RESCHEDULE_WINDOWS,
 } from "@projective/types/scheduling";
 import type { DevDiscoveryCall } from "@web/utils/dev-seam.ts";
 
@@ -35,7 +35,11 @@ const DEV_CALLS: Record<Exclude<DevDiscoveryCall, "auto">, Omit<CallView, "note"
 	expired: { status: "expired", side: "requester", moves: [] },
 };
 
-function noteFor(view: Omit<CallView, "note">, passed: boolean): string | null {
+function noteFor(
+	view: Omit<CallView, "note">,
+	passed: boolean,
+	lockoutHours: number,
+): string | null {
 	const { status, moves } = view;
 	if (status === "proposed") {
 		if (moves.includes("confirm")) return "Confirm this time, or offer another.";
@@ -44,10 +48,10 @@ function noteFor(view: Omit<CallView, "note">, passed: boolean): string | null {
 	if (status === "confirmed") {
 		if (moves.includes("no_show")) return "If they have not joined, you can report a no-show.";
 		if (moves.includes("propose")) {
-			return `A new time needs at least ${RESCHEDULE_LOCKOUT_HOURS} hours' notice.`;
+			return `A new time needs at least ${lockoutHours} hours' notice.`;
 		}
 		if (moves.includes("cancel")) {
-			return `Too close to move: under ${RESCHEDULE_LOCKOUT_HOURS} hours away.`;
+			return `Too close to move: under ${lockoutHours} hours away.`;
 		}
 		return null;
 	}
@@ -65,5 +69,7 @@ export function callViewOf(
 	const view: Omit<CallView, "note"> = dev === "auto"
 		? { status: event.callStatus, side: event.callSide, moves: event.callMoves ?? [] }
 		: DEV_CALLS[dev];
-	return { ...view, note: noteFor(view, nowMs >= event.start) };
+	// The call's own lockout (`lockoutHoursFor`): 12 hours on a courtesy call, the money window on a paid one.
+	const lockoutHours = (event.rescheduleWindows ?? DEFAULT_RESCHEDULE_WINDOWS).lockoutHours;
+	return { ...view, note: noteFor(view, nowMs >= event.start, lockoutHours) };
 }

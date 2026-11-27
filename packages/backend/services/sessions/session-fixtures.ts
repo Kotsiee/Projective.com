@@ -101,6 +101,12 @@ export function fixtureWorkspace(
 					claim_open: false,
 				},
 				first_start: sittings[0].starts_at,
+				// What `projects.fn_cancel_preview` would answer for a seat held long ago: a refund more than
+				// the 24-hour notice before the first sitting, a forfeit inside it.
+				cancel: {
+					terms: Date.parse(sittings[0].starts_at) - now > 24 * HOUR ? "refund" : "forfeit",
+					grace_ends_at: null,
+				},
 			}
 			: null,
 		hold: null,

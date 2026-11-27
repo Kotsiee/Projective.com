@@ -7,7 +7,7 @@
 > on **Decision #343**.
 >
 > **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 2 partly done, 11 done (§0 ledger).
-> Runnable now: SCH-WP7 (it stops at step 6).
+> Runnable now: SCH-WP6. SCH-WP7 keeps only step 6, which waits on its 🧑 (#344 (f)).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -35,7 +35,7 @@ edits, never a new "fix" file.
 
 | ID       | What landed                                                                                                          | Commit                                        | Text at    |
 | :------- | :------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------- | :--------- |
-| SCH-WP1  | SQL half: the two sitting doors, the roster-less group mirror, `trg_sitting_round_guard`; app half is SCH-WP7 step 5 | `942c8dde`                                    | — (Wave 0) |
+| SCH-WP1  | SQL half: the two sitting doors, the group mirror, `trg_sitting_round_guard`; the app half landed in SCH-WP7 step 5  | `942c8dde`                                    | — (Wave 0) |
 | SCH-WP2  | Paid discovery calls refused; `fn_expire_discovery_calls` expires unanswered requests                                | `6882e0be`                                    | `f2e25929` |
 | SCH-WP3  | The five discovery-call doors, `get_own_call_settings`, call notices and reminders (#383 Option A)                   | `ac19de8f`                                    | `f2e25929` |
 | SCH-WP4a | `token-vault.ts` on `ENCRYPTION_KEY`; the OAuth, refresh and webhook runtime as Fresh routes + pg_cron               | `ac19de8f`                                    | `f2e25929` |
@@ -89,7 +89,7 @@ Shared files that are not on the §B.0 list:
 
 | Step                     | Waits on                                                                                                                                                       | Why                                                                                   |
 | :----------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
-| SCH-WP6                  | SCH-WP7. Better after F's M8 prompt (refunded order lines) and F's payout gate (M4). F·DB7 and F·SV4 are done.                                                 | A paid call is a checkout line, and a declined call's refund is an order-line refund. |
+| SCH-WP6                  | SCH-WP7's windows (met: steps 1–5 and 8–11 landed; step 6 is group-only and not needed). Better after F's M8 prompt (refunded order lines) and F's payout gate (M4). F·DB7 and F·SV4 are done. | A paid call is a checkout line, and a declined call's refund is an order-line refund. |
 | Other tracks on this one | I·IW-M13 waits on every SCH SQL step (SCH-WP7, SCH-WP6). P·WP8 builds on the calendar URL rules SCH-WP10 wrote into `ROUTING.md` (Decision #413), not its own. | Part B §B.3                                                                           |
 
 ### 0.3 Open decisions (🧑)
@@ -231,52 +231,36 @@ commit as the work:
 
 ### SCH-WP7 — Windows: the money window, the grace and the provider's move
 
-> **Status 2026-11-23:** step 7 landed in OPS2 (`dd1ee9a2`, Decision #513:
-> `scheduling.fn_settle_votes` reads `fn_vote_deadline`, so step 2's window flows into it; extend
-> `settle_votes.sql` with one money-bearing round); steps 1–6 and 8–11 below are open, and step 6
-> waits on its 🧑 (#344 (f), unruled). Nothing defines `fn_event_is_money_bearing`,
-> `session_late_booking_grace_minutes` or `sessionCancelWindow`, and `cancelSeat` has no caller.
-> MK-40 is 🟡 until step 5 lands.
+> **Status 2026-11-27:** Partly done. Steps 1–5 and 8–11 landed in SCH-WP7's own commit; step 7
+> landed in OPS2 (`dd1ee9a2`, Decision #513). Built: the
+> money predicate and the two windows in TS and SQL (`isMoneyBearing` · `lockoutHoursFor` ·
+> `voteLeadHoursFor` = `scheduling.fn_event_is_money_bearing` · `fn_reschedule_lockout_hours` ·
+> `fn_vote_lead_hours`, read by `fn_vote_deadline`, `propose_call_time`, the planner, the reader and
+> the Event Modal); the 60-minute grace and the provider-move backstop (`projects.fn_cancel_terms`,
+> from `event_reschedules.decided_at` / `decided_by_user_id`); the group mirror seated with its
+> seat-holders (`fn_sync_sitting_mirrors`, `trg_cohort_seat_mirrors`); the sitting routes and the
+> provider's Sessions list; the seat's Cancel (S-22); the review-window copy; the
+> `sessionCancelWindow` axis; S-12's Functions.md §9 note. Probe `session_windows.sql`. **Open: step
+> 6 only**, which waits on its 🧑 (#344 (f), unruled). Until then a group sitting keeps its time:
+> `trg_sitting_round_guard` is unchanged and the reader marks the mirror `rescheduleFixed`.
 
 ```text
-PROMPT SCH-WP7: Money-bearing events lock at the money window, a late booking gets a grace, and a
-provider's move inside the window is a provider cancellation
+PROMPT SCH-WP7 (step 6): A started group cohort's dissenters, and the group-sitting vote
 
-ROLE: Postgres + TypeScript engineer (the coordination engine). Audit S-12, S-22; audit §12.2;
-Decisions #71 (a), #72 (b), #211 (c).
+ROLE: Postgres + TypeScript engineer (the coordination engine). Audit §12.2; Decision #344 (f).
 
 CONTEXT:
-  - Rulings (Decision #343, ruling C2):
-    (b) Option C. A money-bearing event (a paid sitting, or a paid call once SCH-WP6 lands) locks
-        out rescheduling at the money window: lockout = vote lead = session_cancel_notice_hours (24,
-        00005001:20). Every other event keeps 12 h. A booking made inside the window gets a
-        60-minute grace (session_late_booking_grace_minutes). A sitting the provider moves inside
-        the window counts as a provider cancellation for anyone who did not support the move.
-    (c) The 24 h step is named the review window, followed by 7 days of pending.
-    (a) The 100 % late forfeit stands, as built.
-  - A provider cancellation refunds a seat in full (Decision #171 (D); cancel_cohort_membership,
-    00001155:1084-1089).
-  - RESCHEDULE_LOCKOUT_HOURS = 12 and VOTE_RESOLUTION_LEAD_HOURS = 12 are TS literals
-    (coordination.ts:56, :68). Their SQL twins are fn_vote_deadline (00001510:470-494) and
-    SCH-WP3's call lockout. The lockout is TS-only, and the service role is trusted to apply it
-    (S-12). Vote settlement (S-13) runs without a reader since OPS2: scheduling.fn_settle_votes
-    under the scheduling-settle-votes job. Do NOT edit 00005060.
-  - SCH-WP1 froze group sittings. schedule_sitting mirrors a group sitting with NO roster, and
-    trg_sitting_round_guard (00001155) refuses every round on it, because a vote carried inside
-    the notice would make dissenters forfeit. Nothing in the app calls schedule_sitting or
-    retitle_sitting, and a seat-holder cannot see the sitting on /calendar. This prompt lifts the
-    freeze: the mirror gets a voting roster, and the backstop below protects dissenters.
-  - MARKETPLACE SC3 (Decision #498): projects.open_cohort writes a group cohort WITH every one of
-    the listing's sittings, each through projects.fn_write_group_sitting (the one sitting writer,
-    which schedule_sitting now calls too), and projects.cancel_cohort cancels a cohort before its
-    first sitting. schedule_sitting refuses a sitting that starts before the cohort's
-    enrolment_closes_at (PS409).
-  - No UI calls SessionService.cancelSeat (S-22).
+  - Everything else in SCH-WP7 has landed. Money-bearing events lock and resolve at the money window
+    (scheduling.fn_vote_deadline, 24 h before both times); a group sitting's mirror is seated with
+    the provider and every seat-holder (projects.fn_sync_sitting_mirrors); projects.fn_cancel_terms
+    holds the grace and the provider-move backstop, which for a group seat applies only before the
+    cohort's first sitting; live-calendar.ts marks a group mirror `rescheduleFixed`, so the planner
+    refuses `time_fixed`; trg_sitting_round_guard (00001155 §4c) refuses every round on it.
 
-🧑 DECISION — STOP before lifting the group-sitting freeze (step 6). This is a new contradiction:
-PRODUCT_SPEC's Reschedule row (:134) says a move is decided before the window "so every attendee can
-still cancel against either time". But a group seat is "one transaction for the whole cohort, timed
-from its first sitting" (:149, the code at 00001155:1084-1089). Once a cohort has held its first
+🧑 DECISION — STOP before lifting the group-sitting freeze. This is a new contradiction:
+PRODUCT_SPEC's Reschedule row says a move is decided before the window "so every attendee can still
+cancel against either time". But a group seat is "one transaction for the whole cohort, timed from
+its first sitting" (cancel_cohort_membership, 00001155 §5). Once a cohort has held its first
 sitting, a dissenter can no longer cancel without forfeiting, so a move decided outside the window
 binds them with no exit. Put this to me:
   Option A (recommended): a dissent exit. A seat-holder who did not vote for a carried
@@ -286,95 +270,27 @@ binds them with no exit. Put this to me:
   dissenters carry the vote's outcome.
   Option C: every carried host-proposed move on a started cohort counts as a provider cancellation,
   which is a full seat refund under #171 (D).
-  Every step except step 6 can go ahead while you wait for the answer.
-
-FILES:
-  - packages/types/scheduling/coordination.ts (isMoneyBearing(event), lockoutHoursFor(event,
-    noticeHours), voteLeadHoursFor(…); the constants become the non-money defaults), with
-    coordination.test.ts and coordination.contract.test.ts
-  - supabase/migrations/00001510_functions_scheduling.sql (scheduling.fn_event_is_money_bearing;
-    fn_vote_deadline reads it and the parameter; SCH-WP3's call lockout uses it)
-  - supabase/migrations/00001155_functions_projects_sessions.sql (cancel_cohort_membership: the
-    grace and the backstop; fn_sync_sitting_mirrors keeps a roster of active seat-holders on a
-    group mirror; trg_sitting_round_guard admits a vote on a group mirror, after the 🧑)
-  - supabase/migrations/00005001_seed_platform_params.sql (session_late_booking_grace_minutes = 60)
-  - packages/backend/services/scheduling/{coordination-plan.ts, live-coordination-writes.ts,
-    live-calendar.ts} (the planner reads the window)
-  - packages/backend/services/sessions/SessionBackendService.ts and the session routes
-    (scheduleSitting and retitleSitting over the two doors); the session workspace UI (the
-    provider's Add a sitting and Rename; the seat's Cancel, S-22)
-  - the copy that names the review window: the session sidebar and the wallet's pending row
-  - apps/web/features/devtools/*, apps/web/utils/dev-seam.ts (the sessionCancelWindow axis)
-  - supabase/probes/session_windows.sql (new); group_sitting_doors.sql (its freeze assertions
-    change); settle_votes.sql (one money-bearing round)
-  - documentation/database/scheduling/Functions.md §9 (S-12's trust note), database/projects/*;
-    business/PRODUCT_SPEC.md (:120-141); business/finance-model.md §4 (:185-192);
-    PRODUCT_MANAGEMENT.md §3.5 (:229, :232, the caps paragraph from :328, the window rule from :358)
 
 STEPS:
-  1. Reproduce: a vote on a 1-1 paid sitting can carry at T−13 h; a seat booked at T−6 h and
-     cancelled two minutes later forfeits 100 %.
-  2. One money predicate, in SQL and TS, pinned together: the event mirrors a sitting
-     (source_session_event_id IS NOT NULL) or is a paid call. lockoutHoursFor and voteLeadHoursFor
-     return session_cancel_notice_hours for a money-bearing event and 12 otherwise. The planner and
-     fn_vote_deadline use them, and the contract test pins the SQL twin to the TS rule with the
-     parameter passed in.
-  3. The grace: a sitting (1-1) or a seat (group, judged against its first sitting) booked inside
-     the notice may be cancelled for a full refund within session_late_booking_grace_minutes of its
-     hold, while it has not started.
-  4. The backstop: when a host-proposed round resolves with its decision inside the window, every
-     attendee who did not vote for the winner may cancel as if the provider had cancelled, until the
-     new start. On a 1-1 that refunds the sitting's own escrow. On a group seat it is a full refund
-     (#171 (D)), reachable only once step 6 lifts the freeze.
-  5. The group sitting reaches the product (SCH-WP1's app half). SessionBackendService and the
-     session routes expose schedule_sitting and retitle_sitting, and the provider's workspace gains
-     Add a sitting (beyond the ones open_cohort wrote) and Rename. fn_sync_sitting_mirrors keeps the
-     mirror's event_attendees equal to the active seat-holders (participant) plus the host, so
-     seat-holders see the sitting on /calendar.
-  6. After the 🧑: trg_sitting_round_guard admits a voting round on a group mirror, and a started
-     cohort's dissenter gets the exit the ruling chose.
-  8. S-22: the seat's Cancel in the session workspace, beside SC3's whole-cohort cancel, states the
-     outcome before the press: "full refund", "full refund: inside your hour's grace" or "the
-     provider keeps the payment". The service computes it; the island never does.
-  9. The review window (ruling C2 (c)): wherever a session payout is shown, the product names the
-     24 h step "Review window" and the next 7 days "Pending".
-  10. Dev Context Switcher: sessionCancelWindow (auto · refundable · grace · forfeit ·
-      provider-moved).
-  11. S-12: Functions.md §9 records that the lockout and the majority are TS rules the service role
-      is trusted to apply.
+  6. After the 🧑: trg_sitting_round_guard admits a voting round on a group mirror, live-calendar.ts
+     stops marking it `rescheduleFixed`, and a started cohort's dissenter gets the exit the ruling
+     chose (in projects.fn_cancel_terms and fn_cancel_preview, so the seat's Cancel states it before
+     the press).
 
-SAME CHANGE:
-  - Migrations edited in place (root §1).
-  - Zod (coordination.ts, the session read) with documentation/database/*.
-  - PRODUCT_SPEC :136-141: remove the markers on the Reschedule and Booked-inside rows and on the
-    review-window name.
-  - finance-model §4 :185-192.
-  - PRODUCT_MANAGEMENT §3.5 (lifecycle changes): a group sitting now takes rounds (:229); the review
-    window's name (:232); the four named caps become two per class of event; the window rule's
-    marker (:358).
-  - ROUTING.md: rows for the sitting routes.
-  - The sessionCancelWindow Dev Context Switcher axis.
-
-VERIFY (SQL):
-  - Run `deno task test:probes` while iterating (add a probe's name to run just that one).
-  - One local database: at most 2 SQL sessions at once, on disjoint migration files. Announce every
-    `deno task db:reset` to the other sessions before you run it.
-  - Finish with your own clean `deno task test:probes:fresh`, with no other reset during it.
+SAME CHANGE: PRODUCT_SPEC's Reschedule paragraph and PRODUCT_MANAGEMENT §3.5's group-sitting
+exception (both cite #344 (f) as open); documentation/database/{projects,scheduling}/Functions.md;
+group_sitting_doors.sql's freeze assertion; the sessionCancelWindow axis gains the exit if it is a
+new outcome.
 
 ACCEPTANCE:
-  - session_windows.sql (ROLLBACK): a money-bearing vote's deadline is at least 24 h before both
-    times, and a sync keeps 12 h; a seat booked at T−6 h refunds in full at +30 min and forfeits at
-    +61 min; the backstop refunds a dissenter and not a supporter; after the 🧑, a group vote
-    carries and moves the sitting, with its seat-holders on the roster.
-  - coordination.test.ts and coordination.contract.test.ts pass with the new pins. The planner
-    refuses slot_inside_lockout at 23 h for a sitting and allows it for a sync.
-  - settle_votes.sql: a money-bearing round settles at its 24 h deadline.
-  - Screenshots of the seat's Cancel in each window state, at 1440 and 390.
+  - session_windows.sql §4: a group vote carries and moves the sitting, with its seat-holders on the
+    roster; a started cohort's dissenter takes the ruled exit and a supporter does not.
 ```
 
 ### SCH-WP6 — Paid consultations on the host's hidden Consultations engagement
 
-> **Status 2026-11-23:** Open; waits on SCH-WP7. `place_wallet_order` takes `p_expected_minor`.
+> **Status 2026-11-27:** Open; its wait on SCH-WP7 is met (the money windows, the grace and the
+> backstop landed; WP7 step 6 is group-only). `place_wallet_order` takes `p_expected_minor`.
 > Unverified: whether `place_wallet_order` (not only `fn_book_session_slot`, `00001155`) now carries
 > #411's `p_later_starts`.
 

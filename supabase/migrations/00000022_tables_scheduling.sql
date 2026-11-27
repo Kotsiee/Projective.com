@@ -367,9 +367,21 @@ CREATE TABLE scheduling.event_reschedules (
     -- 00000031_tables_fk_scheduling.sql (root CLAUDE.md §1) — a COMPOSITE key there, so the winner is
     -- provably a proposal on this round and not merely a proposal somewhere.
     resolved_proposal_id uuid,
+    -- When the round was decided, and by whom: stamped by scheduling.close_reschedule_round, the one door
+    -- every `resolved` and `lapsed` ending comes through. Both NULL while the round is open; the decider
+    -- is NULL too on an ending nobody made by hand (a vote settled at its deadline or by its last ballot). A
+    -- seat's provider-move backstop reads both (projects.fn_escrow_cancel_terms; Decision #343, ruling
+    -- C2 (b)): a host-proposed move decided inside the money window refunds anyone who did not back it.
+    decided_at timestamptz,
+    decided_by_user_id uuid REFERENCES org.users_public (user_id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_reschedule_round UNIQUE (event_id, round),
+    -- Only an ending has a decision instant.
+    CONSTRAINT ck_reschedule_decided CHECK (
+        decided_at IS NULL
+        OR status IN ('resolved', 'lapsed')
+    ),
     CONSTRAINT ck_reschedule_mode CHECK (mode IN ('counterparty', 'vote')),
     CONSTRAINT ck_reschedule_status CHECK (
         status IN (

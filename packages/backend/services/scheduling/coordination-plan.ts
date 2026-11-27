@@ -6,6 +6,7 @@ import type {
 	RescheduleMode,
 	RescheduleProposal,
 	RescheduleRefusalReason,
+	RescheduleWindows,
 	RsvpInput,
 	SchedulingParty,
 	SchedulingViewer,
@@ -16,6 +17,7 @@ import {
 	canOpenVote,
 	canReschedule,
 	counterpartyAcceptRefusal,
+	DEFAULT_RESCHEDULE_WINDOWS,
 	electorateSize,
 	eligibleVoterCount,
 	eventLiveStatus,
@@ -25,6 +27,7 @@ import {
 	majorityProposal,
 	proposerHasRoom,
 	rescheduleModeFor,
+	rescheduleRefusalCopy,
 	roundHasRoom,
 	settleVote,
 	slotRefusal,
@@ -109,6 +112,18 @@ function refuse(status: number, reason: RescheduleRefusalReason): PlanRefusal {
 }
 
 /**
+ * A lockout refusal, worded with the event's own lockout ({@link rescheduleRefusalCopy}): 24 hours on a
+ * sitting, 12 on a sync. The other refusals read the same on every event, so they carry no message.
+ */
+function refuseLocked(
+	status: number,
+	reason: RescheduleRefusalReason,
+	windows: RescheduleWindows,
+): PlanRefusal {
+	return { ok: false, status, reason, message: rescheduleRefusalCopy(reason, windows) };
+}
+
+/**
  * The negotiation an event starts from before anybody has asked to move it.
  *
  * The MODE is a property of the event's head count ({@link rescheduleModeFor}), never a choice the
@@ -169,8 +184,14 @@ export function planReschedule(
 	if (eventLiveStatus(now, event.start, event.end).state === "passed") {
 		return refuse(409, "event_passed");
 	}
+	// A group session's sitting keeps its time (`projects.trg_sitting_round_guard`, #344 (f)).
+	if (event.rescheduleFixed) return refuse(409, "time_fixed");
+	// The event's own windows: the money window on a sitting or a paid call, 12 hours otherwise.
+	const windows = event.rescheduleWindows ?? DEFAULT_RESCHEDULE_WINDOWS;
 	// Rule 1 — nothing moves inside the lockout, whoever is asking.
-	if (!canReschedule(now, event.start)) return refuse(409, "inside_lockout");
+	if (!canReschedule(now, event.start, windows)) {
+		return refuseLocked(409, "inside_lockout", windows);
+	}
 
 	// Only a party to the event may touch its negotiation, and being a party is the server's own
 	// seating rather than anything the caller asserted.
@@ -190,9 +211,10 @@ export function planReschedule(
 		event.reschedule ?? emptyReschedule(rescheduleModeFor(electorateSize(roster))),
 		voters,
 		event.start,
+		windows,
 	);
 	const deadline = (proposals: readonly RescheduleProposal[]) =>
-		voteResolvesAt(proposals, event.start);
+		voteResolvesAt(proposals, event.start, windows);
 	const closed = isRescheduleClosed(before.status);
 	if (closed && input.action !== "propose") return refuse(409, "vote_closed");
 
@@ -214,7 +236,9 @@ export function planReschedule(
 			}
 			// Rule 1 applies to the slot being OFFERED as well as the event being moved: a slot three hours
 			// away would open a ballot whose own deadline had already passed.
-			if (!canReschedule(now, input.start)) return refuse(422, "proposal_inside_lockout");
+			if (!canReschedule(now, input.start, windows)) {
+				return refuseLocked(422, "proposal_inside_lockout", windows);
+			}
 			// Rule 4 — a replacement keeps the event's length, and no slot runs past the ceiling.
 			const slot = slotRefusal(event.start, event.end, input.start, input.end);
 			if (slot) return refuse(422, slot);
@@ -284,8 +308,8 @@ export function planReschedule(
 			if (!isHost) return refuse(403, "not_permitted");
 			const target = before.proposals.find((p) => p.id === input.proposalId);
 			if (!target) return refuse(404, "unknown_proposal");
-			const stale = approvalRefusal(now, target);
-			if (stale) return refuse(409, stale);
+			const stale = approvalRefusal(now, target, windows);
+			if (stale) return refuseLocked(409, stale, windows);
 			const proposals = before.proposals.map((p) =>
 				p.id === target.id ? { ...p, approved: true } : p
 			);
@@ -310,7 +334,7 @@ export function planReschedule(
 			if (
 				before.mode === "vote"
 					? !canOpenVote(before.proposals)
-					: !canOpenCounterparty(now, before.proposals)
+					: !canOpenCounterparty(now, before.proposals, windows)
 			) {
 				return refuse(422, "not_enough_proposals");
 			}
@@ -321,7 +345,7 @@ export function planReschedule(
 					message: "This negotiation is already open.",
 				};
 			}
-			if (before.mode === "vote" && !voteIsOpen(now, before.proposals, event.start)) {
+			if (before.mode === "vote" && !voteIsOpen(now, before.proposals, event.start, windows)) {
 				return refuse(409, "vote_closed");
 			}
 			const next: EventReschedule = before.mode === "vote"
@@ -350,7 +374,9 @@ export function planReschedule(
 			const target = before.proposals.find((p) => p.id === input.proposalId);
 			if (!target) return refuse(404, "unknown_proposal");
 			if (!isProposalOnBallot(target)) return refuse(409, "proposal_not_approved");
-			if (!voteIsOpen(now, before.proposals, event.start)) return refuse(409, "vote_closed");
+			if (!voteIsOpen(now, before.proposals, event.start, windows)) {
+				return refuse(409, "vote_closed");
+			}
 			if (before.proposals.some((p) => p.votes.some((v) => v.attendeeId === me.id))) {
 				return refuse(409, "duplicate_vote");
 			}
@@ -364,7 +390,7 @@ export function planReschedule(
 				ok: true,
 				before,
 				actor,
-				next: settleVote(now, { ...before, proposals }, voters, event.start),
+				next: settleVote(now, { ...before, proposals }, voters, event.start, windows),
 				step: { kind: "vote", proposalId: target.id, attendeeId: me.id },
 			};
 		}
@@ -375,7 +401,8 @@ export function planReschedule(
 				// it has been put to the attendee, and either slot only while it can still be taken.
 				const target = before.proposals.find((p) => p.id === input.proposalId);
 				if (!target) return refuse(404, "unknown_proposal");
-				const refused = counterpartyAcceptRefusal(now, before.status, target, isHost);
+				const refused = counterpartyAcceptRefusal(now, before.status, target, isHost, windows);
+				if (refused === "slot_inside_lockout") return refuseLocked(409, refused, windows);
 				if (refused) return refuse(refused === "not_permitted" ? 403 : 409, refused);
 				return {
 					ok: true,

@@ -258,6 +258,15 @@ export type DevTicketDispute = "auto" | "none" | "raisable";
  */
 export type DevChatEdits = "auto" | "open" | "archived" | "dispute";
 
+/**
+ * The simulated seat-cancel window (Decision #343, ruling C2 (b)): what cancelling the viewer's seat
+ * would do, as the session sidebar's Cancel states it before the press. `refundable` is outside the
+ * notice, `grace` inside the late-booking grace, `forfeit` inside the notice, `provider_moved` a move
+ * the provider made inside the money window. Each takes a booking at the right hour or a provider's
+ * late move to reach. Client-side only: the cancel door still decides what happens to the money.
+ */
+export type DevSessionCancelWindow = "auto" | "refundable" | "grace" | "forfeit" | "provider_moved";
+
 export type DevDisputeState =
 	| "auto"
 	| "none"
@@ -758,6 +767,8 @@ export interface DevSeamState {
 	calendarConnection?: DevCalendarConnection;
 	/** The simulated no-show dispute. Optional like `walletAurora`; absent reads as `auto`. */
 	disputeState?: DevDisputeState;
+	/** The simulated seat-cancel window. Optional like `walletAurora`; absent reads as `auto`. */
+	sessionCancelWindow?: DevSessionCancelWindow;
 	/** The simulated ticket dispute entry (PROJECTS EX2). Optional; absent reads as `auto`. */
 	ticketDispute?: DevTicketDispute;
 	/** The simulated chat edit rules (PROJECTS CH1). Optional; absent reads as `auto`. */
@@ -989,6 +1000,13 @@ const SESSION_STATES: readonly DevSessionState[] = [
 const WAITLIST_PLACES: readonly DevWaitlistPlace[] = ["auto", "waiting", "invited", "expired"];
 const TICKET_DISPUTES: readonly DevTicketDispute[] = ["auto", "none", "raisable"];
 const CHAT_EDITS: readonly DevChatEdits[] = ["auto", "open", "archived", "dispute"];
+const SESSION_CANCEL_WINDOWS: readonly DevSessionCancelWindow[] = [
+	"auto",
+	"refundable",
+	"grace",
+	"forfeit",
+	"provider_moved",
+];
 const DISPUTE_STATES: readonly DevDisputeState[] = [
 	"auto",
 	"none",
@@ -1167,6 +1185,7 @@ export function readDevSeam(): DevSeamState | null {
 		conferencingConnection: coerce(ds.devConferencingConnection, CONFERENCING_CONNECTIONS, "auto"),
 		calendarConnection: coerce(ds.devCalendarConnection, CALENDAR_CONNECTIONS, "auto"),
 		disputeState: coerce(ds.devDisputeState, DISPUTE_STATES, "auto"),
+		sessionCancelWindow: coerce(ds.devSessionCancelWindow, SESSION_CANCEL_WINDOWS, "auto"),
 		ticketDispute: coerce(ds.devTicketDispute, TICKET_DISPUTES, "auto"),
 		chatEdits: coerce(ds.devChatEdits, CHAT_EDITS, "auto"),
 		notifications: coerce(ds.devNotifications, NOTIFICATION_SIMS, "auto"),

@@ -85,9 +85,12 @@ function workspace(role: SessionWorkspace["role"]): SessionWorkspace {
 			joinLeadMinutes: 10,
 			presenceMinutes: 15,
 			cancelNoticeHours: 24,
+			lateBookingGraceMinutes: 60,
 			payoutHours: 24,
+			pendingReleaseDays: 7,
 		},
 		cohorts: [],
+		sittings: [],
 		next: {
 			id: SITTING,
 			title: "Kick-off",

@@ -510,4 +510,49 @@ BEGIN
 END $$;
 -- #endregion
 
+-- #region 7. A money-bearing round settles at its 24-hour deadline (Decision #343, ruling C2 (b))
+-- A group sitting takes no round yet (#344 (f)) and a 1-1 is never a vote, so the money-bearing vote
+-- is a paid call's entry. The call row is written by the owner with nobody signed in, which the request
+-- gate lets through (fn_enforce_call_request): the door refuses a paid call until its checkout lands
+-- (SCH-WP2), and only the call's type matters here.
+RESET "TimeZone";
+DO $$
+DECLARE
+    v_host uuid := pg_catalog.current_setting('probe.host')::uuid;
+    v_people uuid[] := pg_catalog.current_setting('probe.people')::uuid[];
+    v_start timestamptz := pg_catalog.date_trunc('hour', pg_catalog.now()) + interval '40 days';
+    v_round uuid;
+    v_event uuid;
+    v_deadline timestamptz;
+BEGIN
+    INSERT INTO pg_temp.probe_fixture (n, name, seats, expect)
+    VALUES (90, 'money_bearing', 'host participant:A participant:A participant:-', 'resolved:A');
+    PERFORM pg_temp.build(90, 'host participant:A participant:A participant:-', v_host,
+        pg_catalog.current_setting('probe.schedule')::uuid, v_people, v_start - interval '90 hours');
+    SELECT event_id, round_id INTO v_event, v_round FROM pg_temp.probe_fixture WHERE n = 90;
+
+    INSERT INTO scheduling.discovery_calls (host_schedule_id, host_user_id, requester_user_id, call_type, status,
+                                            proposed_start, proposed_end, event_id, fee_amount_minor, fee_currency)
+    VALUES (pg_catalog.current_setting('probe.schedule')::uuid, v_host, v_people[1], 'paid', 'proposed',
+            v_start, v_start + interval '1 hour', v_event, 5000, 'USD');
+    PERFORM pg_temp.check(scheduling.fn_event_is_money_bearing(v_event), 'a paid call''s entry is money-bearing');
+
+    v_deadline := scheduling.fn_vote_deadline(v_round);
+    -- Its earliest option is two days after it, so its own 24-hour lockout decides.
+    PERFORM pg_temp.check(
+        v_deadline = (SELECT starts_at FROM pg_temp.probe_fixture WHERE n = 90) - interval '24 hours',
+        pg_catalog.format('a money-bearing vote''s deadline is its start less 24 h (%s)', v_deadline));
+    -- Re-stamp the stored deadline, as the round write did before the call existed.
+    UPDATE scheduling.event_reschedules SET resolves_at = v_deadline WHERE id = v_round;
+
+    PERFORM scheduling.fn_settle_votes(v_deadline - interval '1 second');
+    PERFORM pg_temp.check(
+        (SELECT status FROM scheduling.event_reschedules WHERE id = v_round) = 'voting',
+        'a second before its 24-hour deadline the money-bearing vote is still open');
+    PERFORM scheduling.fn_settle_votes(v_deadline);
+    PERFORM pg_temp.check(pg_temp.outcome(v_round) = 'resolved:A',
+        'at its 24-hour deadline the money-bearing vote settles, and carries');
+END $$;
+-- #endregion
+
 ROLLBACK;

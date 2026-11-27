@@ -192,8 +192,16 @@ both the freelancer’s time and the client’s capital.
 | **Session Complete**         | T + 0                        | **Review Window:** 24-hour countdown begins.                                                                                                                                                                                                                                                         |
 | **Payout Release**           | T + 24h                      | **Automatic Release:** Payment sent to Freelancer wallet (Negative Consent) as **Pending**; it becomes Available after the 7-day clearing window (§Escrow, Wallets & Finance 5).                                                                                                                     |
 
-The Reschedule and Booked-inside-the-window rows are **Not built yet** (Decision #343, ruling C2
-(b)); events with no money behind them keep a 12-hour reschedule lockout. A late cancellation
+The Reschedule and Booked-inside-the-window rows hold for every money-bearing event, a sitting or a
+paid call (Decision #343, ruling C2 (b)): nothing moves inside the cancellation-notice window, and a
+vote is decided at least that long before both the old time and every option, so a dissenter can
+still cancel against either. The grace runs from when the money was held: a group seat is judged
+against its cohort's first sitting, a 1-1 sitting against its own start. A seat's Cancel says which
+of these applies before it is pressed. Events with no money behind them (a sync, a milestone, a
+courtesy call) keep a 12-hour reschedule lockout and vote lead. A group session's sittings keep the
+time they were given for now: once a cohort has held its first sitting its seats can no longer be
+cancelled without forfeiting, so a carried move would bind its dissenters (Decision #344 (f), open,
+SCH-WP7 step 6). A late cancellation
 forfeits 100% (Decision #343, ruling C2 (a)); a provider may refund a forfeit voluntarily, in full
 (Decision #337, ruling M8; FBP DB21). The first 24 hours are the **review window**, distinct from
 the 7-day **Pending** clearing that follows (Decision #343, ruling C2 (c)); the windows' values are

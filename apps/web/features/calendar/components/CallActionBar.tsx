@@ -8,8 +8,8 @@ import {
 	type CalendarEvent,
 	type CallActionInput,
 	type CallSide,
-	RESCHEDULE_LOCKOUT_MS,
-	RESCHEDULE_REFUSAL_COPY,
+	DEFAULT_RESCHEDULE_WINDOWS,
+	rescheduleRefusalCopy,
 } from "@projective/types/scheduling";
 import type { CallView } from "../core/call-view.ts";
 import { slotOptions } from "./tabs/EventRescheduleTab.tsx";
@@ -164,7 +164,9 @@ export function CallProposePanel(props: CallProposePanelProps): JSX.Element {
 	}
 
 	const start = pickedStart();
-	const tooSoon = start !== null && start <= nowMs + RESCHEDULE_LOCKOUT_MS;
+	// The call's own lockout: 12 hours on a courtesy call, the money window on a paid one.
+	const windows = event.rescheduleWindows ?? DEFAULT_RESCHEDULE_WINDOWS;
+	const tooSoon = start !== null && start <= nowMs + windows.lockoutHours * 3_600_000;
 
 	return (
 		<section class="evm-callmove" aria-label="Propose a new time">
@@ -203,7 +205,9 @@ export function CallProposePanel(props: CallProposePanelProps): JSX.Element {
 					</p>
 				)
 				: null}
-			{tooSoon ? <p class="evm-note">{RESCHEDULE_REFUSAL_COPY.proposal_inside_lockout}</p> : null}
+			{tooSoon
+				? <p class="evm-note">{rescheduleRefusalCopy("proposal_inside_lockout", windows)}</p>
+				: null}
 
 			<div class="evm-actions">
 				<Button

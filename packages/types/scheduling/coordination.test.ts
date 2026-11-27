@@ -6,15 +6,18 @@ import {
 	canOpenVote,
 	canReschedule,
 	counterpartyAcceptRefusal,
+	DEFAULT_RESCHEDULE_WINDOWS,
 	eligibleVoterCount,
 	type EventAttendee,
 	EventAttendeeSchema,
 	eventLiveStatus,
 	type EventReschedule,
 	isEligibleVoter,
+	isMoneyBearing,
 	isProposalOnBallot,
 	isRescheduleClosed,
 	leadingProposal,
+	lockoutHoursFor,
 	majorityProposal,
 	MIN_VOTE_PROPOSALS,
 	pendingProposalsOf,
@@ -24,10 +27,12 @@ import {
 	RESCHEDULE_LOCKOUT_HOURS,
 	RESCHEDULE_LOCKOUT_MS,
 	RESCHEDULE_PROPOSALS_MAX,
+	RESCHEDULE_REFUSAL_COPY,
 	RESCHEDULE_SLOT_MAX_HOURS,
 	RESCHEDULE_SLOT_MAX_MS,
 	rescheduleLockoutAt,
 	type RescheduleProposal,
+	rescheduleRefusalCopy,
 	roundHasRoom,
 	type RsvpResponse,
 	rsvpTally,
@@ -40,12 +45,14 @@ import {
 	VOTE_RESOLUTION_LEAD_MS,
 	voteIsOpen,
 	voteIsSettleable,
+	voteLeadHoursFor,
 	voteOf,
 	voteQuorum,
 	voteResolvesAt,
 	votesCast,
 	votesOfVoters,
 	voteTally,
+	windowsFor,
 } from "./coordination.ts";
 
 /**
@@ -941,5 +948,70 @@ Deno.test("canOpenCounterparty — needs a slot the HOST offered that can still 
 	assertFalse(canOpenCounterparty(NOW, [host(3), host(-5)]));
 	assert(canOpenCounterparty(NOW, [host(3), host(96)]));
 	assert(canOpenCounterparty(NOW, [theirs, host(RESCHEDULE_LOCKOUT_HOURS)]));
+});
+// #endregion
+
+// #region Windows by class of event (Decision #343, ruling C2 (b))
+Deno.test("isMoneyBearing — a sitting or a paid call; nothing else", () => {
+	assert(isMoneyBearing({ sourceSessionEventId: "s" }));
+	assert(isMoneyBearing({ callType: "paid" }));
+	assertFalse(isMoneyBearing({ callType: "courtesy" }));
+	assertFalse(isMoneyBearing({ sourceSessionEventId: null }));
+	assertFalse(isMoneyBearing({}));
+});
+
+Deno.test("lockoutHoursFor / voteLeadHoursFor — the money window for money, 12 hours otherwise", () => {
+	assertStrictEquals(lockoutHoursFor({ sourceSessionEventId: "s" }, 24), 24);
+	assertStrictEquals(voteLeadHoursFor({ sourceSessionEventId: "s" }, 24), 24);
+	assertStrictEquals(lockoutHoursFor({}, 24), RESCHEDULE_LOCKOUT_HOURS);
+	assertStrictEquals(voteLeadHoursFor({}, 24), VOTE_RESOLUTION_LEAD_HOURS);
+	// The parameter moves a money-bearing event's windows with it, and nothing else's.
+	assertEquals(windowsFor({ callType: "paid" }, 36), { lockoutHours: 36, voteLeadHours: 36 });
+	assertEquals(windowsFor({ callType: "courtesy" }, 36), DEFAULT_RESCHEDULE_WINDOWS);
+});
+
+Deno.test("canReschedule — a money-bearing event locks at its own window, inclusive", () => {
+	const money = windowsFor({ sourceSessionEventId: "s" }, 24);
+	assert(canReschedule(NOW, NOW + 24 * HOUR, money));
+	assertFalse(canReschedule(NOW, NOW + 24 * HOUR - MINUTE, money));
+	// The same instant is still movable as a sync.
+	assert(canReschedule(NOW, NOW + 24 * HOUR - MINUTE));
+	assertStrictEquals(rescheduleLockoutAt(NOW + 48 * HOUR, money), NOW + 24 * HOUR);
+});
+
+Deno.test("voteResolvesAt — a money-bearing vote is decided a full window before both times", () => {
+	const money = windowsFor({ sourceSessionEventId: "s" }, 24);
+	const meeting = NOW + 60 * HOUR;
+	// The earliest option is after the meeting: the meeting's own lockout decides.
+	const later = [
+		proposal({ id: "p1", start: NOW + 100 * HOUR }),
+		proposal({ id: "p2", start: NOW + 120 * HOUR }),
+	];
+	assertStrictEquals(voteResolvesAt(later, meeting, money), meeting - 24 * HOUR);
+	// The earliest option is before the meeting: the option's lead decides.
+	const sooner = [
+		proposal({ id: "p1", start: NOW + 50 * HOUR }),
+		proposal({ id: "p2", start: NOW + 120 * HOUR }),
+	];
+	assertStrictEquals(voteResolvesAt(sooner, meeting, money), NOW + 26 * HOUR);
+	// A sync with the same ballot keeps 12 hours.
+	assertStrictEquals(voteResolvesAt(sooner, meeting), NOW + 38 * HOUR);
+	// So a money-bearing round settles at its 24-hour deadline, not the 12-hour one.
+	const live: EventReschedule = {
+		...voting(later),
+		resolvesAt: voteResolvesAt(later, meeting, money),
+	};
+	assertStrictEquals(settleVote(meeting - 24 * HOUR - 1, live, 4, meeting, money).status, "voting");
+	assertStrictEquals(settleVote(meeting - 24 * HOUR, live, 4, meeting, money).status, "lapsed");
+});
+
+Deno.test("rescheduleRefusalCopy — the lockout refusals name the event's own lockout", () => {
+	const money = windowsFor({ sourceSessionEventId: "s" }, 24);
+	assertEquals(
+		rescheduleRefusalCopy("inside_lockout", money),
+		"Too late to move this — it starts in under 24 hours.",
+	);
+	assertEquals(rescheduleRefusalCopy("inside_lockout"), RESCHEDULE_REFUSAL_COPY.inside_lockout);
+	assertEquals(rescheduleRefusalCopy("vote_closed", money), RESCHEDULE_REFUSAL_COPY.vote_closed);
 });
 // #endregion

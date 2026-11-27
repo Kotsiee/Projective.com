@@ -4,11 +4,7 @@ import { Button, DatePicker, type DateValue, InputText, Select } from "@projecti
 import { Icon } from "@projective/ui/icons";
 import { calendarTime } from "@projective/ui/calendar";
 import type { CalendarEvent, RescheduleProposal } from "@projective/types/scheduling";
-import {
-	isProposalOnBallot,
-	RESCHEDULE_LOCKOUT_HOURS,
-	VOTE_RESOLUTION_LEAD_HOURS,
-} from "@projective/types/scheduling";
+import { isProposalOnBallot } from "@projective/types/scheduling";
 import {
 	durationLabel,
 	isSeatRefusal,
@@ -128,7 +124,7 @@ export function EventRescheduleTab(props: EventRescheduleTabProps): JSX.Element 
 	 * re-asked against the candidate rather than only against the event. Without it this control was
 	 * enabled for a time the server would refuse `proposal_inside_lockout`.
 	 */
-	const draftGate = proposalGate(view.propose, nowMs, draft);
+	const draftGate = proposalGate(view.propose, nowMs, draft, view.windows);
 	const canSubmitDraft = draftGate.allowed && draft !== null && !busy;
 
 	/*
@@ -158,7 +154,7 @@ export function EventRescheduleTab(props: EventRescheduleTabProps): JSX.Element 
 							A time carries with {view.quorum} of {view.voters}{" "}
 							{view.voters === 1 ? "vote" : "votes"}{" "}
 							— a majority of everyone invited, not of everyone who answered. Voting closes{" "}
-							{VOTE_RESOLUTION_LEAD_HOURS} hours before the earliest option.
+							{view.windows.voteLeadHours} hours before the earliest option.
 						</p>
 					)
 					: (
@@ -317,7 +313,7 @@ export function EventRescheduleTab(props: EventRescheduleTabProps): JSX.Element 
 
 				<p class="evm-note">
 					<Icon name="lock" size="2xs" />
-					Nothing can be moved inside the last {RESCHEDULE_LOCKOUT_HOURS} hours —{" "}
+					Nothing can be moved inside the last {view.windows.lockoutHours} hours —{" "}
 					{calendarTime.fmtFullDate(view.lockoutAt, tz)} ·{" "}
 					{calendarTime.fmtTime(view.lockoutAt, tz, hour12)}.
 				</p>

@@ -11,6 +11,7 @@ import type {
 	RescheduleProposal,
 	RescheduleRefusalReason,
 	RescheduleStatus,
+	RescheduleWindows,
 } from "@projective/types/scheduling";
 import {
 	approvalRefusal,
@@ -19,6 +20,7 @@ import {
 	canOpenVote,
 	canReschedule,
 	counterpartyAcceptRefusal,
+	DEFAULT_RESCHEDULE_WINDOWS,
 	electorateSize,
 	eligibleVoterCount,
 	entryClassOf,
@@ -27,9 +29,9 @@ import {
 	leadingProposal,
 	majorityProposal,
 	proposerHasRoom,
-	RESCHEDULE_REFUSAL_COPY,
 	rescheduleLockoutAt,
 	rescheduleModeFor,
+	rescheduleRefusalCopy,
 	roundHasRoom,
 	settleVote,
 	slotRefusal,
@@ -51,7 +53,7 @@ export { entryEditable, timesMovable } from "./calendar-authoring.ts";
  * 12-hour lockout, the two-slot minimum, the host-approval gate, the majority threshold, the vote
  * deadline. That is deliberate: the fat `ScheduleBackendService` applies the very same functions, so
  * a refusal this surface predicts and a refusal the server issues cannot disagree, and the refusal
- * COPY comes from {@link RESCHEDULE_REFUSAL_COPY} rather than being written twice.
+ * COPY comes from `rescheduleRefusalCopy` rather than being written twice.
  *
  * The guards are evaluated in the SERVER's order, refusal for refusal, including the closed-round
  * check that `ScheduleBackendService.reschedule` applies before any per-action seat test. Two rules
@@ -422,7 +424,7 @@ export interface RescheduleGate {
 	 * a state refusal is a disabled control with the reason beside it, a seat refusal is absence.
 	 */
 	code: RescheduleRefusalReason | null;
-	/** The refusal, taken verbatim from {@link RESCHEDULE_REFUSAL_COPY}; `null` while allowed. */
+	/** The refusal, in `rescheduleRefusalCopy`'s words for this event; `null` while allowed. */
 	reason: string | null;
 }
 
@@ -455,6 +457,11 @@ export interface RescheduleView {
 	resolvesAt: number | null;
 	/** Epoch ms after which nothing can be moved at all. */
 	lockoutAt: number;
+	/**
+	 * The event's own windows (`CalendarEvent.rescheduleWindows`): 24 hours on a sitting or a paid call,
+	 * 12 on anything else. The copy that names a window reads these, never the 12-hour constants.
+	 */
+	windows: RescheduleWindows;
 	/** Currently ahead on the ballot; `null` when nothing has been voted for. */
 	leaderId: string | null;
 	/** Has actually carried; `null` until one does. */
@@ -479,8 +486,11 @@ export interface RescheduleView {
 }
 
 const OK: RescheduleGate = { allowed: true, code: null, reason: null };
-function no(code: RescheduleRefusalReason): RescheduleGate {
-	return { allowed: false, code, reason: RESCHEDULE_REFUSAL_COPY[code] };
+function no(
+	code: RescheduleRefusalReason,
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
+): RescheduleGate {
+	return { allowed: false, code, reason: rescheduleRefusalCopy(code, windows) };
 }
 
 /**
@@ -497,11 +507,12 @@ export function rescheduleView(
 ): RescheduleView {
 	const roster = event.roster ?? [];
 	const voters = eligibleVoterCount(roster);
+	const windows = event.rescheduleWindows ?? DEFAULT_RESCHEDULE_WINDOWS;
 	// Settled first, exactly as the server's planner does before it judges anything: a modal left open
 	// past a vote's deadline must not keep treating a question that has finished being asked as live —
 	// it would refuse a new slot as `ballot_full` that the server would accept as the next round.
 	const negotiation = event.reschedule
-		? settleVote(nowMs, event.reschedule, voters, event.start)
+		? settleVote(nowMs, event.reschedule, voters, event.start, windows)
 		: undefined;
 	const mode: RescheduleMode = negotiation?.mode ?? rescheduleModeFor(electorateSize(roster));
 	const proposals = negotiation?.proposals ?? [];
@@ -516,8 +527,10 @@ export function rescheduleView(
 	/** The refusal that applies to EVERY action, or `null` when none does. */
 	const blanket: RescheduleGate | null = live.state === "passed"
 		? no("event_passed")
-		: !canReschedule(nowMs, event.start)
-		? no("inside_lockout")
+		: event.rescheduleFixed
+		? no("time_fixed")
+		: !canReschedule(nowMs, event.start, windows)
+		? no("inside_lockout", windows)
 		: !isEventPartyView(event)
 		? no("not_permitted")
 		: null;
@@ -536,7 +549,8 @@ export function rescheduleView(
 		voters,
 		quorum: voteQuorum(voters),
 		resolvesAt: negotiation?.resolvesAt ?? null,
-		lockoutAt: rescheduleLockoutAt(event.start),
+		lockoutAt: rescheduleLockoutAt(event.start, windows),
+		windows,
 		leaderId: leadingProposal(proposals)?.id ?? null,
 		winnerId: winner?.id ?? null,
 		resolvedId: negotiation?.resolvedProposalId ?? null,
@@ -566,10 +580,14 @@ export function rescheduleView(
 			if (!isHost) return no("not_permitted");
 			// A 1-on-1 needs one slot the HOST offered that can still be taken: an attendee's own slot is
 			// accepted by the host directly, never put back to them.
-			if (mode === "vote" ? !canOpenVote(proposals) : !canOpenCounterparty(nowMs, proposals)) {
+			if (
+				mode === "vote" ? !canOpenVote(proposals) : !canOpenCounterparty(nowMs, proposals, windows)
+			) {
 				return no("not_enough_proposals");
 			}
-			if (mode === "vote" && !voteIsOpen(nowMs, proposals, event.start)) return no("vote_closed");
+			if (mode === "vote" && !voteIsOpen(nowMs, proposals, event.start, windows)) {
+				return no("vote_closed");
+			}
 			return OK;
 		}),
 
@@ -577,7 +595,7 @@ export function rescheduleView(
 			if (closed) return no("vote_closed");
 			if (mode !== "vote" || status !== "voting") return no("vote_closed");
 			if (isHost || !me) return no("not_permitted");
-			if (!voteIsOpen(nowMs, proposals, event.start)) return no("vote_closed");
+			if (!voteIsOpen(nowMs, proposals, event.start, windows)) return no("vote_closed");
 			if (proposals.some((p) => p.votes.some((v) => v.attendeeId === me.id))) {
 				return no("duplicate_vote");
 			}
@@ -594,8 +612,8 @@ export function rescheduleView(
 			gate(() => {
 				if (closed) return no("vote_closed");
 				if (mode === "counterparty") {
-					const refused = counterpartyAcceptRefusal(nowMs, status, p, isHost);
-					return refused ? no(refused) : OK;
+					const refused = counterpartyAcceptRefusal(nowMs, status, p, isHost, windows);
+					return refused ? no(refused, windows) : OK;
 				}
 				if (!isHost) return no("not_permitted");
 				if (status !== "voting") return no("vote_closed");
@@ -610,8 +628,8 @@ export function rescheduleView(
 			gate(() => {
 				if (closed) return no("vote_closed");
 				if (!isHost) return no("not_permitted");
-				const stale = approvalRefusal(nowMs, p);
-				return stale ? no(stale) : OK;
+				const stale = approvalRefusal(nowMs, p, windows);
+				return stale ? no(stale, windows) : OK;
 			}),
 	};
 }
@@ -634,9 +652,10 @@ export function proposalGate(
 	base: RescheduleGate,
 	nowMs: number,
 	startMs: number | null,
+	windows: RescheduleWindows = DEFAULT_RESCHEDULE_WINDOWS,
 ): RescheduleGate {
 	if (!base.allowed || startMs === null) return base;
-	return canReschedule(nowMs, startMs) ? OK : no("proposal_inside_lockout");
+	return canReschedule(nowMs, startMs, windows) ? OK : no("proposal_inside_lockout", windows);
 }
 // #endregion
 

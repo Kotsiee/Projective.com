@@ -204,16 +204,23 @@ through a ticket-level Fair Exit door. Today either act pays the freelancer 100%
 - **Freelancer cancels:** client is issued a 100% refund for all remaining sessions.
 - **Completed sessions:** paid in full to the freelancer once logged with presence, after a **24 h
   review window** (`session_payout_hours`, in which a no-show can be claimed) and then the standard
-  7-day **pending** window (§7) — two steps, named apart (Decision #343, ruling C2 (c); the "review
-  window" name in the product is **Not built yet**). A sitting with **no presence data** is held for
+  7-day **pending** window (§7) — two steps, named apart (Decision #343, ruling C2 (c)): a session's
+  funding line and tag, the provider's Sessions list and the wallet's pending row say "review window"
+  and "Pending". A sitting with **no presence data** is held for
   review, never released on negative consent (ruling C5 (a)): the attendee is asked once when the
   review window ends, and silence for `session_review_hold_days` (7) opens an operator case (Decision
   #383, ruling R6).
-- **Reschedule lockout** (Decision #343, ruling C2 (b)) — **Not built yet**. A money-bearing event
-  (a paid sitting or a paid call) locks at the money window: lockout = vote lead =
-  `session_cancel_notice_hours`. Every other event keeps the 12 h lockout. A booking made inside the
-  window gets a 60-minute grace. A sitting the provider moves inside the window counts as a provider
-  cancellation for every attendee who did not support the move.
+- **Reschedule lockout** (Decision #343, ruling C2 (b)). A money-bearing event (a sitting, or a
+  paid call) locks at the money window: lockout = vote lead = `session_cancel_notice_hours` (24 h;
+  `scheduling.fn_reschedule_lockout_hours` / `fn_vote_lead_hours`, pinned to `lockoutHoursFor` /
+  `voteLeadHoursFor`). Every other event keeps 12 h and 12 h.
+- **Late-booking grace** (`session_late_booking_grace_minutes`, **60 min**): a sitting (1-1) or a
+  seat (group, judged against its first sitting) booked inside the notice is refunded in full if it
+  is cancelled within 60 minutes of its hold, while it has not started (`projects.fn_cancel_terms`).
+- **The provider's move** (the backstop): a host-proposed move decided inside the money window is a
+  provider cancellation, a full refund until the new start, for every attendee who neither voted for
+  it nor confirmed it. Under the money-window deadline it is unreachable unless the windows are ever
+  set apart. A group seat's case after its cohort's first sitting is Decision #344 (f), open.
 - **Paid discovery calls** (Decision #343, ruling C1). Paid calls are off until they have a money
   path: a paid request is refused (`paid_unavailable`) and the paid card hidden. Then each host gets
   one hidden _Consultations_ engagement on the session rail (Decision #211): the fee is held at
