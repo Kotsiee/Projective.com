@@ -196,7 +196,7 @@ No agent types, pastes or echoes a secret, and no agent changes a hosted setting
 ### 0.4 Notes for the coordinator
 
 - No prompt here depends on Wave 1's other open items: whether `project_stages.create_category` is
-  stored as a label (#338 P4; ranking never reads it), Agency and Enterprise storage (#252 S2), the
+  stored as a label (#338 P4; ranking never reads it), the
   FX margin (#337 M5), the Agency contract-rate fee (#252 against #187), or any ⚖️ item.
 - RED D-27 (encode `(created_at, id)` in the message cursor) is listed under this track by the
   optimisation file, but MS3 declines it: the code keeps a message-id cursor on purpose, because a

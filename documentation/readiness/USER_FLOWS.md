@@ -436,7 +436,7 @@ Refunds are MK-31.
 | MW-26 | See my plan (Settings → Billing)         | Any        | `/settings/billing`           | 🟡     | Normal | UAT  | Read-only; `formatMoney`; no upgrade link (SBP S5)                                       |
 | MW-27 | Buy, upgrade, downgrade or cancel a plan | Any        | —                             | ❌     | High   | UAT  | No Stripe Billing, plan checkout or `customer.subscription.*` handling (SBP S4; PRD-F14) |
 | MW-28 | Allowances and entitlements enforced     | Any        | `get_proposal_allowance`      | 🟡     | High   | PROD | Proposal, footprint and storage enforcement switched off; only business gates enforced   |
-| MW-29 | Agency tier and annual prices            | Team admin | —                             | ⏸      | Normal | PROD | Stopped at the storage-figure question (#252 S2)                                         |
+| MW-29 | Agency tier and annual prices            | Team admin | —                             | ⏸      | Normal | PROD | Storage ruled 2026-11-27 (#252 S2); waits for SBP S1, then S2 builds it                  |
 | MW-30 | Standing-tapered marketplace commission  | Freelancer | checkout `place_wallet_order` | ✅     | High   | UAT  | — (DB11)                                                                                 |
 | MW-64 | Every Standing rung is reachable         | Freelancer | `org.fn_recompute_standing`   | 🟡     | Normal | PROD | A perfect record reaches Elite and a review moves its subject at once (RV3, #583, `standing_reviews.sql`); the delivery inputs refresh only in the seed until PM-WP5b |
 

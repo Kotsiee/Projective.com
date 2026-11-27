@@ -128,7 +128,7 @@ no decision row logs yet. (#1, the CREATE category label, was ruled by #416 and 
 | 9  | **New.** The Chain Reaction lands a ticket on a stage where its assignee is over capacity or holds no live seat                                                                                                                                                                                                       | D7a step 6     | The ticket enters that stage unassigned and claimable; the assignee and the client are told  |
 | 10 | **New.** Does a due-date proposal move one stage's date or the whole ticket's?                                                                                                                                                                                                                                        | WP6 step 6     | One stage; the ticket's date stays derived (#414)                                            |
 
-The other items still open touch no prompt here: Agency and Enterprise storage (#252 S2), the FX
+The other items still open touch no prompt here: the FX
 conversion margin (#337 M5), the fee an Agency's contract rate applies to (#252), and every ⚖️ item.
 
 ### 0.6 Roadmap — no build prompt

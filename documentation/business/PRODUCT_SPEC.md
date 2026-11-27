@@ -4705,8 +4705,8 @@ platform stores for an asset counts: the original and the smaller image sizes it
 | Free (individual, team, business, enterprise) | 25 GB                                                                           |
 | Individual Pro                                | 150 GB                                                                          |
 | Team Pro · Business Pro                       | 500 GB                                                                          |
-| Agency                                        | Not yet set (pending Decision #252, ruling S2)                                  |
-| Enterprise                                    | Unlimited, under review with Agency's figure (pending Decision #252, ruling S2) |
+| Agency                                        | 2 000 GB (Decision #252, ruling S2; not seeded yet)                             |
+| Enterprise                                    | 2 000 GB, as Agency (Decision #252, ruling S2; not seeded yet)                  |
 
 Consistent with every other footprint cap, the quota **meters and warns before it refuses**:
 enforcement is gated by a platform parameter that ships off, so exceeding a quota is visible long

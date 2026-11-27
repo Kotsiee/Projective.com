@@ -113,8 +113,8 @@ table or column change — provided the levers reuse existing keys:
 
 **Ruled:** S4 = #252 (h), (j) ⭐ — reuse `team_seats`, `weekly_proposals` and
 `audit_log_retention_days`; add only `custom_treasury_export`, a tool flag (402). S3 = (c): the pool
-is 300 a week plus `proposal_buffer_per_10h` 18. M10 (c) = (d): no `nested_split_rules` key. 🧑
-Agency and Enterprise storage is still open (S2). **Status:** Open → SBP S2.
+is 300 a week plus `proposal_buffer_per_10h` 18. M10 (c) = (d): no `nested_split_rules` key. The
+storage stop is ruled (S2, 2026-11-27): Agency and Enterprise get 2 000 GiB each. **Status:** Open → SBP S2.
 
 ---
 
@@ -335,7 +335,7 @@ stays in the finding rows above.
 
 | ID(s)                                                                                       | Priority | Prompt                | Status                                                                                       |
 | :------------------------------------------------------------------------------------------ | :------- | :-------------------- | :------------------------------------------------------------------------------------------- |
-| #252 (a)–(m)                                                                                | P0       | SBP S0                | Fixed (S0, Wave 1.1, `94d22e84`); 🧑 Agency and Enterprise storage still open (stops SBP S2) |
+| #252 (a)–(m)                                                                                | P0       | SBP S0                | Fixed (S0, Wave 1.1, `94d22e84`); Agency and Enterprise storage ruled 2026-11-27 (2 000 GiB) |
 | L14, L15, L16                                                                               | P0       | SBP S1                | Open → S1 (L14, L15); L16 Fixed (S0, `94d22e84`)                                             |
 | D11                                                                                         | P0       | SBP S5                | Open → S5                                                                                    |
 | L13, §4.2, §4.3 (public plan read, `/api/finance/plans`, `PricingBackendService`)           | P1       | SBP S1 (the read), S3 | Open → S1, S3                                                                                |
@@ -361,7 +361,7 @@ Part C is the ruling table. This index adds status only.
 | Flag          | Topic                                                                           | Ruled (FQ Part C)     | Status                                                        |
 | :------------ | :------------------------------------------------------------------------------ | :-------------------- | :------------------------------------------------------------ |
 | (a)           | Tier name                                                                       | S1                    | Open → SBP S2                                                 |
-| (b)           | Prices and the annual model                                                     | S2                    | Open → SBP S2; 🧑 Agency and Enterprise storage               |
+| (b)           | Prices and the annual model                                                     | S2                    | Open → SBP S2; storage ruled (2 000 GiB each)                 |
 | (c)           | Agency proposal pool                                                            | S3                    | Open → SBP S2                                                 |
 | (d)           | Hierarchical treasury                                                           | M10 (c)               | Open → SBP X1                                                 |
 | (e)           | Slots                                                                           | S1                    | Open → SBP S6                                                 |

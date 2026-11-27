@@ -38,14 +38,14 @@
 
 | Phase                           | Prompts      | Why this order                                                                                                                                                                               |
 | :------------------------------ | :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1 — Database & seeds**        | S1 → S2      | S1 fixes state drift, adds the public catalogue read and switches the business plan gates off for UAT (#472). S2 adds annual prices and the agency tier, and stops on its 🧑 storage figure. |
+| **1 — Database & seeds**        | S1 → S2      | S1 fixes state drift, adds the public catalogue read and switches the business plan gates off for UAT (#472). S2 adds annual prices and the agency tier; its storage stop is ruled (#252 S2). |
 | **2 — Services & routes**       | S3 → S4      | The read service and `/api/finance/plans` first; the checkout (S4) needs S3's contract.                                                                                                      |
 | **3 — UI**                      | S5 → S6 → S7 | Fix the existing plan UI and the link helper; then the `/pricing` page; then the entry points.                                                                                               |
 | **4 — Verification**            | S8           | Playwright across viewports, currencies and contrast modes.                                                                                                                                  |
 | **Roadmap (not buildable yet)** | X1, X2       | Hierarchical treasury and agency importers: ruled, each still to be specified.                                                                                                               |
 | **Last**                        | Z1           | Docs sweep.                                                                                                                                                                                  |
 
-- **S1 → S2 (to its stop) → S3 → S4 close PRD-F14** (High · UAT; USER_FLOWS MW-27, MW-20, MW-25,
+- **S1 → S2 → S3 → S4 close PRD-F14** (High · UAT; USER_FLOWS MW-27, MW-20, MW-25,
   MK-07, MK-24). They run as the second SQL session beside `FINANCE_BUILD_PROMPTS.md` §0.1's finance
   SQL lane, in its Waves 2–3: before each starts, check that its FILES are disjoint from the
   SQL-lane prompt running then. S4 never runs beside FBP MR3 or MR5 (`00001230` +
@@ -223,7 +223,7 @@ ACCEPTANCE:
 
 ### S2 — Annual prices, the agency tier and the treasury-export flag
 
-> **Status 2026-11-23:** open; it stops on the 🧑 Agency and Enterprise storage figure. Unverified:
+> **Status 2026-11-27:** open; it waits for S1 (§0.1). Its storage stop is ruled (#252 S2). Unverified:
 > how "15 seats included, then £6 a seat" (and Pro Team's 10 + £3.50) is expressed beside
 > `team_seats` and `per_seat_cents`; the seeded plans still carry the earlier dials.
 
@@ -241,8 +241,8 @@ a manager); Team Free has 3 seats and a 50/wk shared proposal pool. An extra sea
 costs 12 × its monthly price, prorated, never discounted. Agency: 300 proposals a week plus
 proposal_buffer_per_10h 18, finite and never seat-scaled; unlimited public projects; 730-day audit
 retention. Re-seed the existing plans to these dials too (the "Not built yet" marker in §16.1).
-🧑 DECISION still open (#252 ruling S2): Agency and Enterprise storage. Stop before seeding their
-storage_megabytes and ask; the rest runs.
+RULED (#252 ruling S2, 2026-11-27): Agency and Enterprise storage is 2 000 GiB each, finite: seed
+storage_megabytes 2048000 on both (Enterprise's seeded is_unlimited row becomes that figure).
 
 SPEC (per the rulings above):
   (1) Annual prices — a child price table, so one plan keeps one code and one entitlement set:
@@ -281,14 +281,14 @@ SPEC (per the rulings above):
         team_public_projects    limit  is_unlimited = true
         weekly_proposals        limit  300 — FINITE, never is_unlimited, never scaled by seats (§2.2)
         proposal_buffer_per_10h limit  18
-        storage_megabytes       limit  🧑 (above): not seeded until ruled
+        storage_megabytes       limit  2048000 (2 000 GiB, ruled above) — finite, never is_unlimited
         audit_log_retention_days limit 730
         split_template_co_op / _finders_fee / _benevolent_dictator  flag true
         promoted_placement      flag true
         advanced_analytics      flag true
         custom_treasury_export  flag true
       NEVER seed discovery_boost on this plan (it would make ranking purchasable, Decision #178 (a)).
-      The seeded enterprise plan takes the same price and seats (ruled S2).
+      The seeded enterprise plan takes the same price, seats and storage (ruled S2).
   (3) One new entitlement key: supabase/migrations/00000004_enums_domains.sql — add
       'custom_treasury_export' to finance.entitlement_key IN PLACE (the CREATE TYPE list), and to
       EntitlementKey in packages/types/finance/entitlements.ts. Do NOT add agency_seats (team_seats

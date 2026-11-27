@@ -77,8 +77,8 @@ still only gets 3 concurrent public projects until _it_ is upgraded.
 | **Pro**          | Individuals             | **£12.99/mo** · £99/yr | Proposals 50 → 150/wk, buffer 3 → 5 per 10h, live public projects 3 → 15, listings ×2, teams owned 3 → 6, businesses owned 1 → 3, storage 25 → 150 GiB, promoted placement, full analytics. |
 | **Pro Team**     | Micro-agencies          | **£29/mo** · £280/yr | 10 seats included (Team Free: 3), then **£3.50 per seat a month**; team public projects 2 → 15; a dedicated 150/wk proposal pool (Team Free: a 50/wk shared pool); advanced vault splits; promoted placement; storage 25 → 500 GiB. |
 | **Business Pro** | SMB buyers              | **£39/mo** · £380/yr | 10 managers included (Business Free: 2), then **£4.00 per manager a month**; public projects 3 → 25; full pooled wallet + spending caps; monthly intervaled invoicing; 5 departments; storage 25 → 500 GiB. |
-| **Agency** (`team_agency`) | Agencies (a team plan) | **£89/mo** base · annual by contract | 15 seats included, then **£6.00 per seat a month**; unlimited public projects; a 300/wk proposal pool with an 18-per-10h buffer, finite and never seat-scaled; custom treasury export; 730-day audit-log retention; API access (**Planned**); a dedicated account manager. |
-| **Enterprise** (`enterprise`) | Enterprise/procurement  | **£89/mo** base · annual by contract | 15 seats included, then **£6.00 per seat a month**; unlimited nested businesses, departments and public projects; full departmental isolation; SSO, SAML first (**Planned** — hidden until built, Decision #336, ruling S7); API access (**Planned**); 730-day audit-log retention; consolidated invoicing; a dedicated account manager. |
+| **Agency** (`team_agency`) | Agencies (a team plan) | **£89/mo** base · annual by contract | 15 seats included, then **£6.00 per seat a month**; unlimited public projects; a 300/wk proposal pool with an 18-per-10h buffer, finite and never seat-scaled; storage 2 000 GiB; custom treasury export; 730-day audit-log retention; API access (**Planned**); a dedicated account manager. |
+| **Enterprise** (`enterprise`) | Enterprise/procurement  | **£89/mo** base · annual by contract | 15 seats included, then **£6.00 per seat a month**; unlimited nested businesses, departments and public projects; full departmental isolation; SSO, SAML first (**Planned** — hidden until built, Decision #336, ruling S7); API access (**Planned**); storage 2 000 GiB; 730-day audit-log retention; consolidated invoicing; a dedicated account manager. |
 
 **Prices and billing** (Decision #252, rulings S1, S2, S5, S6; the five paid rows above are the
 owner's price list of 2026-10-30). Every figure is GBP. A plan's prices are stored one row per plan
@@ -992,6 +992,7 @@ with 15 seats included, then **£6.00 per seat a month**; annual by custom contr
 | Seats                      | 15 included, then £6.00/seat/mo                      | 15 included, then £6.00/seat/mo                    |
 | Concurrent public projects | Unlimited                                            | Unlimited                                          |
 | Proposal pool              | 300/wk + 18 per 10h — finite, never seat-scaled (S3) | — (a buyer)                                        |
+| Stored assets              | 2 000 GiB (2 048 000 MiB)                            | 2 000 GiB (2 048 000 MiB)                          |
 | Departments                | — (a team has none)                                  | Unlimited, with nested businesses                  |
 | SSO                        | —                                                    | SAML first — **Planned**, hidden (#336, ruling S7) |
 | Audit-log retention        | 730 days                                             | 730 days                                           |
@@ -1002,7 +1003,7 @@ with 15 seats included, then **£6.00 per seat a month**; annual by custom contr
 
 Enterprise keeps consolidated cross-department invoicing. **Not built yet**: the Agency plan row and
 its entitlements, and Enterprise's base and seat prices (the seed carries a custom-priced
-`enterprise` row with unlimited seats).
+`enterprise` row with unlimited seats and unlimited storage).
 
 **Uncapped joining is deliberate.** Owning entities is metered; _joining_ them is not. Joining is
 the viral motion of the platform, and capping it would suppress exactly the behaviour that grows
@@ -1144,9 +1145,9 @@ resource** one tenant occupies, which is the only category of thing this platfor
 | `team_pro`          |     512 000 | 500 GiB | Shared production assets: video, source files, delivery archives.         |
 | `business_free`     |      25 600 | 25 GiB  | The business pool gets its own 25 GiB, metered against the business.      |
 | `business_pro`      |     512 000 | 500 GiB | Matches Pro Team — a buyer accumulates briefs and deliverables comparably. |
-| `team_agency`       |     not set | —       | No figure ruled yet (Decision #252, ruling S2); `SUBSCRIPTIONS_BUILD_PROMPTS.md` S2 recommends 2 000 GiB. |
+| `team_agency`       |   2 048 000 | 2 000 GiB | 4× Pro Team: an agency's shared production archive (Decision #252, ruling S2, 2026-11-27). Not seeded yet (SBP S2). |
 | `enterprise_free` |      25 600 | 25 GiB  | Draft tier: enough to configure and evaluate.                             |
-| `enterprise`      |  **`NULL`** | ∞       | `is_unlimited = true`. The enterprise tier is never asked to budget bytes. |
+| `enterprise`      |   2 048 000 | 2 000 GiB | Agency's figure: two plans with one price keep one footprint (Decision #252, ruling S2, 2026-11-27). The seed still says `is_unlimited = true` until SBP S2. |
 
 #### Five rules that make those numbers mean something
 

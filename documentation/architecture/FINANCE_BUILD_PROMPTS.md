@@ -198,7 +198,7 @@ holds all three: `FOUNDER_QUESTIONNAIRE.md` Part D (#473, MR7).
   stays off (PRD-F18), and DB18 waits.
 
 **Open, and not this track's:** whether `project_stages.create_category` stays a label (#338 P4,
-PM); Agency and Enterprise storage (#252 S2, SBP S2); and #472's UAT switch-off of the business plan
+PM); and #472's UAT switch-off of the business plan
 gates (SBP S1, back on in S4).
 
 ### 0.6 Covered elsewhere, or Planned
