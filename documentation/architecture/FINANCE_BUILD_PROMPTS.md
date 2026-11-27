@@ -56,7 +56,7 @@
 | DB16 | Per-currency conservation identity, checked nightly, read on `/admin/ledger`; the seed conserves (#483)   | `85e7d4e4`             | `f2e25929` |
 | DB17 | A daily FX feed: `record_fx_rates`, the `finance-fx-daily` job (#539); the Open Exchange Rates adapter (#573) | #539, #573             | `349afd3a` |
 | DB19 | Order lines written `refunded` / `cancelled`, the order rolls up, one promo redemption per account (#511) | `3041e5ef`             | `f2e25929` |
-| DB20 | A team whose plan lacks its stored template's entitlement is paid out as co_op with the rule's vault cut (the rule kept); a finder who is not an active member is paid 0, the cut joining the members' split; `fn_team_shareholders` asks the same people (#579) | DB20_COMMIT (#579)     | `d9d52fc9` |
+| DB20 | A team whose plan lacks its stored template's entitlement is paid out as co_op with the rule's vault cut (the rule kept); a finder who is not an active member is paid 0, the cut joining the members' split; `fn_team_shareholders` asks the same people (#579) | `ad5557e4` (#579)      | `d9d52fc9` |
 | DB21 | A buyer cancels a product while its sale clears, or reports a faulty one (earnings frozen, an operator rules); a forfeit given back | `6f11cc0a`, `4d0f928d` | `f2e25929` |
 | SV1  | Finance row schemas and `finance-tables.contract.test.ts`; its two CHECKs moved to DB8 step 3             | `4c9482a2`, `388d9952` | `f2e25929` |
 | SV2  | The wallet read: resolved scope (303), decidable approvals, per-currency reads, `pdfHref`                 | `d4c4a194`             | `f2e25929` |
