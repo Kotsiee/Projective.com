@@ -69,7 +69,7 @@ the rows its session updates (§1's readiness duty).
 | WP4a step 6 (the contest)                   | PROJECTS EX2 ✅ (#548, #549)             | EX2 built the ticket escrow on the dispute subject (`subject_kind` `ticket_escrow`) and widened the dispute doors; the contest reuses them and adds none of its own.                                                                                                                                                                                                   |
 | WP4b                                        | PROJECTS ST2 ✅ (#553)                    | ST2 wired setup's Remove to `delete_stage`, which deletes a pristine stage and refuses a touched one first; WP4b turns that refusal into the archive.                                                                                                                                                                                                          |
 | O·WP5b, O·WP6                               | WP6                                      | WP6 owns the move matrix end to end (RED L-03): the SQL rule, its TS mirror in `board.ts` with the parity test, and the board's `canMove` flag. O·WP5b (`fn_is_work_status`, `00001110` / `00001140`) and O·WP6 (claimable, the funding rollup, walletCovers) share its files and reuse its rule.                                  |
-| M·search (the load and reliability weights) | WP5b                                     | finance-model §16.7's "Load and reliability" row needs the efficiency terms                                                                                                                                                                                                                                                        |
+| M·search (the load and reliability weights) | WP5b                                     | finance-model §16.7's "Load and reliability" row needs the efficiency terms; ranking reads them as one 0–1 composite at this track's Standing weights and baseline (#587)                                                                                                                                                          |
 | T·P2 hardening triggers                     | WP4b                                     | they touch ticket text (B.3)                                                                                                                                                                                                                                                                                                       |
 | I·IW-M13                                    | every SQL prompt here                    | it touches the project readers (B.3)                                                                                                                                                                                                                                                                                               |
 | F·N4 (the deadline bonus, ruling M7)        | WP6                                      | the bonus keys on a ticket's due date, which after WP6 changes only by agreement. WP4a refunds a held bonus fee-free once N4 has merged.                                                                                                                                                                                           |
@@ -1036,7 +1036,11 @@ supabase/seeds/11_standing.sql does), and its weights are literals (00001030:69-
 calls them dials. So the efficiency terms need their data AND a recompute. "Deadline adherence" is
 the on-time input that already exists (on_time_rate, 25 points): make it real rather than adding a
 twin (rollup, not restatement). It follows PM-WP5a and PM-GH1 (it reads submitted_at).
-Cross-track: M·search's "Load and reliability" weights (finance-model §16.7 :881) wait for it.
+Cross-track: M·search's "Load and reliability" weights (finance-model §16.7) wait for it. They
+are ruled (COMMS SR4, Decision #587): workload 1.50, reliability_efficiency 1.75. Ranking reads
+the efficiency terms as one 0..1 composite per subject, at the weights (b) sets and with this
+prompt's baseline, so expose it (or the weighted terms) on org.entity_standing where SR4 can read
+it.
 
 🧑 DECISION — two inputs only the owner can set (PM §0.5 #6). STOP before steps 4 and 5; build
 1-3, 6 and 7 now.
@@ -1047,7 +1051,9 @@ Cross-track: M·search's "Load and reliability" weights (finance-model §16.7 :8
   (b) The weights, the minimum history and the baseline. Recommended: every weight a
       security.platform_params dial, defaulting to today's literals (25/25/20/15/10/5); the two new
       terms at weight 0 until the owner sets them, so no score moves; a minimum of 5 delivered
-      tickets; below it a term reads the platform median (0.5 when there is none).
+      tickets; below it a term reads the platform median (0.5 when there is none). These weights
+      also set search's efficiency term: at 0, ranking reads on-time delivery alone (Decision
+      #587 (a)).
 
 FILES:
   - supabase/migrations/00000011_tables_org.sql (entity_standing: load_resilience,

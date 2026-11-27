@@ -84,7 +84,7 @@ PRD-E13 and E17 closed with PROJECTS CH3 (#560).
 | **2 — Live**                | MS3 (partly: step 2) | The long-poll addresses a chat by MS2's `cht-` refs, and step 3 bumps the version keys from MS2's one door (ruling N2).                                                             |
 | **3 — Notifications**       | NT5 → CD2            | CAS §2.5's order ends with SMS (ruling N3). CD2 then proves every outbound channel on a hosted project.                                                                             |
 | **3b — Chat on the engine** | MS4 → MS5            | MS4 emits `message.*` into the fixed engine, with `cht-` links. MS5 makes every chat control persist, mute first (ruling N3 (d)).                                                   |
-| **4 — Search**              | SR3; SR4             | SR3 stops for its weight; its version-key wait is met (RED WP10a). SR4 waits for the projects track's efficiency measure and stops for its coefficients (Decision #338, ruling P4). |
+| **4 — Search**              | SR3; SR4             | SR3 stops for its weight; its version-key wait is met (RED WP10a). SR4 waits for the projects track's efficiency measure; its coefficients are now ruled (Decisions #338 P4, #587). |
 | **Last**                    | Z1                   | Docs sweep, the end-to-end encryption roadmap marker and the CAS status column.                                                                                                     |
 
 **The SQL lane.** Every open prompt except CD2 and Z1 edits `supabase/migrations`, so each counts
@@ -107,7 +107,7 @@ track.
 | 1    | **MS4** (`00001300`, `00001840`, `00005010`) | **MS3** (`00002600`)                         | —                      | now                                                                                           | E3 ✅ · E9 🟡           |
 | 2    | **NT5** (`00005010`)                         | **MS5** (`00000016`, `00001300`, `00002510`) | —                      | NT5: MS4 merged · MS5: MS3 and MS4 merged                                                     | E8 🟡 · E9 ✅           |
 | 3    | **SR3** (🧑 3)                               | —                                            | **CD2** (no migration) | SR3: any free slot, never beside MS5 or SR4 · CD2: NT5 merged and §0.3's hosted prerequisites | E4–E8, E10, E11, E14 ✅ |
-| 4    | **SR4** (🧑 4)                               | —                                            | —                      | PM-WP5b merged                                                                                | —                       |
+| 4    | **SR4** (#587)                               | —                                            | —                      | PM-WP5b merged                                                                                | —                       |
 | Last | —                                            | —                                            | **Z1** (docs)          | every prompt above merged                                                                     | —                       |
 
 NT5 may take MS4's slot in wave 1 instead (never beside it: `00005010`). MS4 goes first because
@@ -167,7 +167,7 @@ These cannot run in parallel because they edit the same files:
 | #    | Question                                                                                                                          | Stops                         | Recommendation                                                          |
 | :--- | :-------------------------------------------------------------------------------------------------------------------------------- | :---------------------------- | :---------------------------------------------------------------------- |
 | 🧑 3 | The context-aware ranking weight. A ranking rule changes who earns, so it is a business rule                                      | SR3, before any order changes | 0.25 on signed-in recommended orders, from 5 interest events in 90 days |
-| 🧑 4 | The $W_i$ and Reliability Index coefficients (Decision #338, ruling P4)                                                           | SR4                           | Workload 1.50 (unchanged), efficiency 1.75, a newcomer at the median    |
+| 🧑 4 | The $W_i$ and Reliability Index coefficients (Decision #338, ruling P4)                                                           | SR4                           | Ruled A (#587): workload 1.50, efficiency 1.75, PM-WP5b's own measure   |
 | 🧑 5 | Owner gate, not a build stop: Voyage's written no-training terms before `EMBEDDINGS_ENABLED` (Decision #339 (d); #340, ruling T5) | Nothing in code               | Never switch it on in a committed file                                  |
 
 **Hosted (CD2's 🧑 PREREQUISITES).** A hosted staging Supabase project and a deployed app at a
@@ -900,10 +900,12 @@ ACCEPTANCE:
   - A semantic page 1 and a heuristic page 2 return disjoint, contiguous slices of one order.
 ```
 
-### SR4 — 🧑 DECISION · Load and reliability weigh heavily in ranking
+### SR4 — Load and reliability weigh heavily in ranking
 
-> **Status 2026-11-23:** open; ⏳ PM-WP5b (`PM_BUILD_PROMPTS.md`), which has not landed, so no
-> efficiency measure exists to read. Stops at 🧑 4 before seeding values.
+> **Status 2026-11-27:** open; 🧑 4 ruled (Decision #587: A, `workload` 1.50 and
+> `reliability_efficiency` 1.75, read from PM-WP5b's own efficiency composite and baseline). ⏳
+> PM-WP5b (`PM_BUILD_PROMPTS.md`), which has not landed, so no efficiency measure exists to read;
+> never beside SR3 (`00005050`). Nothing is built yet.
 
 ```text
 PROMPT SR4: Load and reliability weigh heavily in ranking
@@ -919,36 +921,43 @@ CONTEXT:
     requested deadline against delivery, the slowdown across concurrent projects) extends $R_i$,
     and sits at a baseline until enough data exists.
   - Today workload enters through Availability with coefficient 1.50 (finance-model.md §16.7), and
-    §16.3's score already counts "$W_i$ reliability 10". PRODUCT_SPEC.md:2793-2795 and
-    finance-model.md:758-762 and :881 mark the efficiency half **Not built yet**.
+    §16.3's score already counts "$W_i$ reliability 10". PRODUCT_SPEC.md §Reputation & Discovery
+    ("Load and efficiency weigh heavily") and finance-model.md §16.3 ("Delivery efficiency") and
+    §16.7 ("Load and reliability") mark the efficiency half **Not built yet**.
   - This prompt does not depend on whether project_stages.create_category is stored as a label
-    (still open, #338 P4): ranking never reads it.
+    (#338 P4; #416, #417): ranking never reads it.
 
-🧑 DECISION — STOP before seeding values. Put this to me:
-  Option A (recommended): keep workload at 1.50 and add reliability_efficiency at 1.75, equal to
-  the largest positive coefficient (review_sentiment), so that "large" means as strong as reviews.
-  A freelancer at the baseline scores the median, never zero, so a newcomer is not punished for
-  having no history.
-  Option B: workload 2.00 and efficiency 2.00 (both above reviews).
-  Option C: name your numbers.
-  Read the efficiency measure from wherever PM-WP5b has merged it (org.entity_standing.components
-  or a column of its own); do not invent a shape.
+RULED (Decision #587; 🧑 4 → A, 2026-11-27):
+  - The coefficients: workload stays 1.50; a new reliability_efficiency row (scope talent) is
+    1.75, equal to review_sentiment, the largest positive coefficient the quality score reads. A
+    full-strength penalty (2.50) still outweighs the widest efficiency gap at Elite (1.75 × 1.20 =
+    2.10).
+  - The measure: one 0..1 number per subject, the Reliability Index's efficiency terms
+    (on_time_rate, estimate accuracy, load resilience) combined with the weights PM-WP5b gives
+    them in Standing. Below PM-WP5b's minimum history it reads PM-WP5b's own baseline (the
+    platform median, 0.5 when there is none), so a newcomer scores mid-field, never zero. Ranking
+    keeps no twin definition.
+  - Read it from wherever PM-WP5b has merged it (org.entity_standing columns or components); do
+    not invent a shape. While PM-WP5b leaves the two new terms at weight 0, the term reads on-time
+    delivery alone (#587 flag (a)).
 
-FILES (after the ruling):
-  - supabase/migrations/00005050_seed_reference_data.sql (the search.search_weights row, and
-    workload's value if it changes)
+FILES:
+  - supabase/migrations/00005050_seed_reference_data.sql (the search.search_weights row)
   - packages/backend/services/explore/{ranking.ts, live-catalog.ts (the read of the measure)} +
     ranking.test.ts
-  - documentation: finance-model.md §16.7 (the coefficients; remove "the coefficients are not set
-    yet") and §16.3 if PM-WP5b left a marker; PRODUCT_SPEC.md:2793-2795 (remove the marker)
+  - documentation: finance-model.md §16.7 (remove "Not built yet" from "Load and reliability"
+    and add reliability_efficiency to the seeded coefficients) and §16.3 if PM-WP5b left a
+    marker; PRODUCT_SPEC.md §Reputation & Discovery 2 (remove the marker)
 
 STEPS:
-  1. ranking.ts reads reliability_efficiency from search.search_weights (the key list at :35) and
-     adds the measure to the quality score as a normalised term (0..1, with the baseline at 0.5).
-     The penalty rule is unchanged: it is never scaled by Standing.
+  1. ranking.ts reads reliability_efficiency from search.search_weights (RANKING_WEIGHT_KEYS) and
+     adds the measure to the quality score as a normalised 0..1 term inside the Standing-scaled
+     positive sum, at PM-WP5b's baseline for a subject without enough history. The penalty rule
+     is unchanged: it is never scaled by Standing.
   2. The catalogue read carries the measure for each freelancer and team (for a team, the mean of
      its active members, the way team workload already works: search.fn_team_live_workload).
-  3. Seed the ruled coefficients. An admin can still tune them live (search.fn_set_weight).
+  3. Seed reliability_efficiency at 1.75 (workload stays 1.50). An admin can still tune both live
+     (search.fn_set_weight).
 
 SAME CHANGE: finance-model §16.7 and the PRODUCT_SPEC marker; the seed edited in place.
 
