@@ -41,7 +41,7 @@ text is in `documentation/readiness/COMMS_DELIVERY_BUILD_PROMPTS.md`.
 | :-- | :----------------------------------------------------------------------------------------------- | :-------------------------------------------------------- | :--------- |
 | MS1 | `cht-` thread `ref`, the thread summary, `comms.inbox_tails`, project-stamped DMs                | `44382c08` (branch commit `bbcf3506` is not in this repo) | `f2e25929` |
 | MS2 | One send door `sendMessage(actor, ref)`; `cht-` the only routed form; the project's DM group     | `4958c708` (#508; readiness `c33aef1f`)                   | `f2e25929` |
-| MS4 | `message.new` / `message.mention` from `comms.tg_notify_message`; a muted thread is quiet; each notice links its conversation (#590) | MS4_COMMIT | `df5c518b` |
+| MS4 | `message.new` / `message.mention` from `comms.tg_notify_message`; a muted thread is quiet; each notice links its conversation (#590) | `a2e952db` | `df5c518b` |
 | NT1 | The engine obeys quiet hours, escalation, digests and collapse; `notify_engine.sql`              | `2f9a9bb6`                                                | `f2e25929` |
 | NT2 | Fresh dispatch route on a Vault bearer, claimed deliveries, retry sweep (#344 (a))               | `ee275e93` (digest mail left as PRD-E15)                  | `f2e25929` |
 | NT3 | Resend email transport, signed bounce webhook; a hard bounce blocks the address                  | `153f20d9` (transport `527b4cd6`)                         | `f2e25929` |
