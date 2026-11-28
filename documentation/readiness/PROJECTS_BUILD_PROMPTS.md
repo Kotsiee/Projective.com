@@ -106,12 +106,12 @@ PJ-74 are ⏸ (§0.4).
 | :---- | :---------------- | :------------------------ | :----------------------------------------------------------------------------------------------------------- |
 | PJ-22 | ✅ · Crit · MVP   | PM-P6                     | One price rule: every hold is at its stage's own price, #598 (note clears)                                   |
 | PJ-23 | ✅ · Crit · MVP   | TK1 ✅ #556, TK2 ✅ #557   | A payee sees which stages are prepaid; the funding line, basket and Buy now are driven by wallet and by card |
-| PJ-26 | 🟡 · Crit · MVP   | PM-WP6 (🧑 PM #8)         | Only the move matrix's roles move a ticket; `canMove` is a server flag                                       |
+| PJ-26 | 🟡 · Crit · MVP   | PM-WP6 (#596; ⏳ WP5a)    | Only the move matrix's roles move a ticket; `canMove` is a server flag                                       |
 | PJ-27 | 🟡 · Crit · MVP   | PM-WP9                    | Drafts are private, in RLS and in realtime; inserts go through doors; draft + files are atomic               |
 | PJ-29 | 🟡 · Crit · MVP   | PM-D7a (🧑 PM #9) → PM-P6 | The next stage is validated, and the assignee's capacity and seat are checked there                          |
 | PJ-30 | 🟡 · Crit · MVP   | PM-S3 (⏳ D7a)            | A stage's status shows submitted, approved and revisions                                                     |
 | PJ-31 | ❌ · Crit · UAT   | PM-GH1 (the money lane)   | A silent client's delivery auto-approves on its timer                                                        |
-| PJ-32 | ❌ · Normal · UAT | PM-WP6 step 6 (🧑 PM #10) | A stage's date moves only by an accepted proposal                                                            |
+| PJ-32 | ❌ · Normal · UAT | PM-WP6 step 6 (#596)      | A stage's date moves only by an accepted proposal                                                            |
 | PJ-33 | ❌ · High · UAT   | PM-WP5a (ruled, #597)     | A freelancer files a report and the resolver job acts on it                                                  |
 | PJ-34 | 🟡 · High · UAT   | PM-WP4b                   | A touched ticket archives and settles; the SQL door enforces what the product's gate says                    |
 | PJ-35 | 🟡 · Normal · UAT | PM-WP8 step 3             | `TicketMenu` copies `?tkv=tkt-…`                                                                             |

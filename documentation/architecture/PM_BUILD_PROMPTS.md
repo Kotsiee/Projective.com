@@ -113,17 +113,15 @@ Inside this track:
 
 ### 0.5 Open decisions (🧑)
 
-The prompts stop at these. #2 is #344 (d); #4 (#344 (e)) is ruled by #598; #8 is a new contradiction
-no decision row logs yet. (#1, the CREATE category label, was ruled by #416 and #417; #3, how a
+The prompts stop at these. #2 is #344 (d); #4 (#344 (e)) is ruled by #598; #8 and #10 were ruled by
+#596 (PM-WP6, 2026-11-28). (#1, the CREATE category label, was ruled by #416 and #417; #3, how a
 Fair Exit contest holds money, by #594: a 48-hour contest window, on a project cancel too.)
 
-| #  | Question                                                                                                                                                                                                                                                                                                              | Stops          | Recommendation                                                                               |
-| :- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------- | :------------------------------------------------------------------------------------------- |
-| 2  | **New contradiction.** `flows/Projects.md` §4 and `StageSetupSchema` (`setup.ts:275`) make `startsWithId = null` mean "the stage above". DL §2's C6 CHECK refuses a `dependent_on_stage` row with no id, and an implicit predecessor can close a loop the explicit-id guard cannot see.                               | D7a step 3     | Resolve "the stage above" to an id at write                                                  |
-| 7  | A negative delay, and a predecessor that never completes                                                                                                                                                                                                                                                              | D7b steps 4–5  | Open before the predecessor's deadline; a manual open door                                   |
-| 8  | **New contradiction.** PRODUCT_SPEC.md:2880 (ruling P5 (b)) lets the owner or "an admin with explicit permission" move a claimed ticket on the client side. PRODUCT_MANAGEMENT §3.6 rules (8) and (10) and `fn_assert_ticket_move` let any review authority do it, which is any active member of the paying business. | WP6 step 5     | Narrow it to the owner and `manage_projects` holders                                         |
-| 9  | **New.** The Chain Reaction lands a ticket on a stage where its assignee is over capacity or holds no live seat                                                                                                                                                                                                       | D7a step 6     | The ticket enters that stage unassigned and claimable; the assignee and the client are told  |
-| 10 | **New.** Does a due-date proposal move one stage's date or the whole ticket's?                                                                                                                                                                                                                                        | WP6 step 6     | One stage; the ticket's date stays derived (#414)                                            |
+| #  | Question                                                                                                                                                                                                                                                                                | Stops         | Recommendation                                                                              |
+| :- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------ | :------------------------------------------------------------------------------------------ |
+| 2  | **New contradiction.** `flows/Projects.md` §4 and `StageSetupSchema` (`setup.ts:275`) make `startsWithId = null` mean "the stage above". DL §2's C6 CHECK refuses a `dependent_on_stage` row with no id, and an implicit predecessor can close a loop the explicit-id guard cannot see. | D7a step 3    | Resolve "the stage above" to an id at write                                                 |
+| 7  | A negative delay, and a predecessor that never completes                                                                                                                                                                                                                                | D7b steps 4–5 | Open before the predecessor's deadline; a manual open door                                  |
+| 9  | **New.** The Chain Reaction lands a ticket on a stage where its assignee is over capacity or holds no live seat                                                                                                                                                                         | D7a step 6    | The ticket enters that stage unassigned and claimable; the assignee and the client are told |
 
 #5 and #6, the workload-report penalties and the delivery-efficiency inputs, were ruled by #597
 (PM-WP5a, PM-WP5b, 2026-11-28): 2 / 1 / 3 lapsing after 90 days, an optional estimate at claim,
@@ -1308,9 +1306,10 @@ READINESS: PJ-10 → ✅ (a waiting stage opens).
 
 ### PM-WP6 — Board authority and the due-date agreement
 
-> **Status 2026-11-23:** step 2's second clause landed in MR1 (`47f493c6`, #474: a PF402 gate,
-> `00001110:414-425`, refuses an unclaimed ticket entering claimed, in_progress or in_review). Steps
-> 1, 2's first clause and 3–8 below are open; step 6 is rewritten for #414's per-stage dates.
+> **Status 2026-11-28:** step 2's second clause landed in MR1 (`47f493c6`, #474: a PF402 gate,
+> `00001110:414-425`, refuses an unclaimed ticket entering claimed, in_progress or in_review). Both
+> 🧑 stops are ruled (#596: Option A; a proposal moves one stage's date). Steps 1, 2's first clause
+> and 3–8 below are open, and the prompt waits for PM-WP5a, which holds `00001110` (§0.2).
 
 ```text
 PROMPT PM-WP6: Only people who may move a ticket can drag it; a claimed ticket's due date changes
@@ -1335,21 +1334,19 @@ replacing canDrag. O·WP5b (fn_is_work_status in 00001110 / 00001140) and O·WP6
 funding rollup, walletCovers on the same board files) run after it merges and reuse it. It follows
 PM-WP5a (00001110).
 
-🧑 DECISION — who on the client side may move a claimed ticket (STOP before step 5; a new
-contradiction, PM_BUILD_PROMPTS §0.5 #8). PRODUCT_SPEC.md:2880 (ruling P5 (b)) says "the
-project's owner or an admin with explicit permission". PRODUCT_MANAGEMENT.md §3.6 rules (8) and
-(10), and fn_assert_ticket_move, say review authority: the owner or ANY active member of the
-paying business (can_review_project). Put to me:
-  Option A (recommended): narrow the database to the spec. On a claimed ticket the client side is
-  the owner, or a member of the paying business holding manage_projects (the delivery capability
-  in org.workspace_capability), and rule (8) says so. Unclaimed moves stay with review authority
-  plus granted ticket managers (ruling P5 (a)).
-  Option B: keep review authority, and amend PRODUCT_SPEC's sentence to "the client (review
-  authority)".
-Build steps 1-4 and 7-8 on today's set; step 5 follows the ruling.
+RULED (Decision #596 (a), PM §0.5 #8: Option A) — who on the client side moves a claimed ticket.
+PRODUCT_SPEC §Who Moves a Claimed Ticket (ruling P5 (b): "the project's owner or an admin with
+explicit permission") wins over PRODUCT_MANAGEMENT.md §3.6 rule (8) and fn_assert_ticket_move,
+which admit any review authority (can_review_project: ANY active member of the paying business).
+On a claimed ticket the client side is projects.fn_business_actor_can(p_project,
+'manage_projects'): the owner, or a member of the paying business holding manage_projects (the
+admin and lead presets, or a grant, less a revocation). Step 5 builds it, and rule (8) says so.
+Unclaimed moves stay with review authority plus granted ticket managers (ruling P5 (a)).
 
-🧑 DECISION — what a due-date proposal moves (STOP before step 6; PM §0.5 #10). Recommended: one
-stage's date; the ticket's date stays derived (#414).
+RULED (Decision #596 (b), PM §0.5 #10) — a due-date proposal moves one stage's date, and the
+ticket's date stays derived (#414). A ticket dated only as a whole (no stage dates) gets a
+proposal that names no stage and moves that date. On the client's side a proposal is made and
+answered by the same set as a claimed move (#596 (c)). Step 6 builds it.
 
 FILES:
   - supabase/migrations/00001110_functions_projects_ticket_guards.sql (fn_assert_ticket_move :117;
@@ -1357,7 +1354,7 @@ FILES:
   - supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql (propose_ticket_due_date
     and answer_ticket_due_date new)
   - supabase/migrations/00000015_tables_projects.sql (tickets.due_date_proposed,
-    due_date_proposed_by, due_date_proposed_at, and the stage the proposal names, per §0.5 #10)
+    due_date_proposed_by, due_date_proposed_at, and the stage the proposal names, per #596 (b))
   - supabase/migrations/00002510_permissions_function_grants.sql;
     00005010_seed_notification_catalog.sql (ticket.due_date_proposed, ticket.due_date_answered)
   - packages/types/projects/{board.ts (ticketMoveAllowed and its parity test; BoardCard.canMove,
@@ -1388,21 +1385,28 @@ STEPS:
   4. The flag: BoardCard.canMove and moveTargets (the columns the card may enter), computed in
      live-board.ts from the pure rule and the viewer's server-known authority. canDrag reads them,
      and the stub move uses the same rule (stub parity).
-  5. (After the ruling.) Option A narrows the client side of a claimed ticket's move in the SQL,
-     the pure rule and the flag together.
-  6. (After §0.5 #10; the recommended reading shown.) The due date (ruling P5 (c)). A claimed
+  5. (Ruled A, #596 (a).) Narrow the client side of a claimed ticket's move to
+     fn_business_actor_can(p_project, 'manage_projects') in the SQL, the pure rule (its viewer
+     gains the flag that predicate answers) and the canMove flag together, and amend
+     PRODUCT_MANAGEMENT §3.6 rule (8).
+  6. (Ruled, #596 (b): one stage's date.) The due date (ruling P5 (c)). A claimed
      ticket's stage dates are already frozen with required_stages; a ticket with no stage dates
      gets due_date added to the claimed terms fn_ticket_immutability_guard freezes, for both sides.
      propose_ticket_due_date(p_ticket, p_stage, p_due_date, p_note) targets a (ticket, stage) pair
-     and is for the assignee or review authority on a claimed, in_progress or in_review ticket,
+     and is for the assignee or the client side below on a claimed, in_progress or in_review ticket,
      with one live proposal per ticket. answer_ticket_due_date(p_ticket, p_accept) is for the
      OTHER side only; accepting writes required_stages[i].due_at through a definer, the only path
-     the freeze guard admits, and the ticket's date stays derived. Either outcome writes a
+     the freeze guard admits, and the ticket's date stays derived. On a ticket with no stage dates
+     p_stage is null and accepting writes due_date itself. Either outcome writes a
      ticket_history row (due_date_agreed or
      due_date_declined) and a notice; a proposal lapses when the ticket leaves those states.
      fn_enforce_ticket_due_date's deadline-bonus rule still applies, and an unclaimed ticket's date
-     stays the client's to edit. Tell F·N4 in the commit: the deadline bonus (ruling M7) keys on
-     the agreed date.
+     stays the client's to edit. Accepting also re-stamps the held bonus (#572 (c); #578 flag (b)):
+     PERFORM finance.fn_stamp_bonus_deadline(e.id) for each held escrow of the ticket on that
+     stage (every one, on a ticket with no stage dates). The door exists and is internal, so no
+     finance file changes. The client side of propose and answer is the same set as a claimed
+     move, fn_business_actor_can(p_project, 'manage_projects'), not review authority (#596 (c)):
+     a plain member reads a proposal but neither makes nor answers one.
   7. Service, route and island: proposeDueDate and answerDueDate (ServiceResult); POST
      /api/projects/ticket/due-date {action: 'propose' | 'answer'}; the ticket's Details tab shows
      the agreed date and a pending proposal as MetaLine text ("Proposed 12 Nov by <name>"), with
@@ -1412,7 +1416,8 @@ STEPS:
      reflect() set AND delete.
 
 SAME CHANGE: the proposal columns → rows.ts + Tables.md; Functions.md. PRODUCT_SPEC.md's P5 (a),
-P5 (b) (:2880, as ruled) and P5 (c) (:2915) lose their **Not built yet**.
+P5 (b) (§Who Moves a Claimed Ticket, as ruled by #596 (a)) and P5 (c) (§Editing & Reordering
+Restrictions) lose their **Not built yet**.
 PRODUCT_MANAGEMENT.md §3.6 rules (10) and (11) (:541-546) lose theirs, and §3.5 gains a Due-date
 change row (proposed → agreed | declined | lapsed). DESIGN_SYSTEM.md §C.1 only if a packages/ui
 component changes.

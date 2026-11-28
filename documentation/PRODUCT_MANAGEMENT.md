@@ -665,11 +665,14 @@ make it, and until they do the pin binds nothing (no escrow, no claim window, no
 a reservation, not a status: the ticket stays Ready, and the pin clears on a decline, when the
 ticket leaves its stage or when the stage leaves Manual. (10) **An unclaimed ticket is moved only by
 review authority and granted ticket managers** (#294), the set that may write it; a claimed one only
-by its payee or, on the client's side, by the project's owner or an admin holding explicit
-permission (a narrowing of rule (8)'s "the client"), and the board drags nothing else (Decision
-#338, rulings P5 (a), (b)) — **Not built yet**: today any participant moves an unclaimed ticket, any
-review authority moves a claimed one, and every card is draggable. (11) **After a claim, a ticket's
-due date changes only by agreement**: one side proposes, the other accepts (ruling P5 (c)) — **Not
+by its payee or, on the client's side, by the project's owner or a member of the paying business
+holding `manage_projects` (`projects.fn_business_actor_can`; a narrowing of rule (8)'s "the
+client", Decision #596 (a)), and the board drags nothing else (Decision #338, rulings P5 (a), (b))
+— **Not built yet**: today any participant moves an unclaimed ticket, any review authority moves a
+claimed one, and every card is draggable. (11) **After a claim, a ticket's
+due date changes only by agreement**: one side proposes, the other accepts (ruling P5 (c)); a
+proposal moves one stage's `due_at`, or the date of a ticket dated only as a whole, and is made and
+answered on the client's side by rule (10)'s claimed-ticket set (Decision #596 (b), (c)) — **Not
 built yet**: today either party may still edit a ticket's own date, while a ticket dated stage by
 stage (`required_stages[].due_at`, whose latest date IS its due date — Decision #414) is frozen with
 its other terms by the claim (Decision #291), so its dates do not move at all. (12) **Removing the payee, or deleting the
