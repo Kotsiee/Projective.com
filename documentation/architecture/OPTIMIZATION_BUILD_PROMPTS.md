@@ -57,8 +57,8 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | Prompt                 | Waits for                                                                     | Status on 2026-11-23                                                                  |
 | :--------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
 | WP2, WP11              | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588); its flag (a) asks WP11 for a newest-rate-per-quote view.    |
-| WP4                    | F·UI2, F·UI3, F·UI5                                                           | Open: F·UI2 is partly done (D16 only); F·UI3 and F·UI5 not started.                   |
-| WP7                    | F·UI5, S·S5 (and F·UI2/UI3, which edit `WalletDialogs.tsx`)                   | Open. S5 fixes `PlanBlock.tsx`; WP7 leaves it.                                        |
+| WP4                    | F·UI2, F·UI3, F·UI5                                                           | Open: F·UI2 done (#584); F·UI3 and F·UI5 not started.                                 |
+| WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open. S5 fixes `PlanBlock.tsx`; WP7 leaves it.                                        |
 | WP13                   | COMMS MS3 (the ETag long-poll)                                                | Open: MS3 is partly done (its step 2 was WP10a's version keys); the long-poll is not. |
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Open: PM-WP6 not started. It also owns L-03 (§0.3).                                   |
 | WP10b (FxService step) | F·SV5, which edits `FxService.ts` (FBP DB17's feed landed there, #539) | Met: F·SV5 merged (#588; FxService reads one row per quote, cached only when whole).  |
@@ -883,7 +883,7 @@ literal remains outside the landing.
 
 ### WP4 — Keyboard-complete money paths
 
-> **Status 2026-11-23:** Open; waits on F·UI2, UI3, UI5. Three surfaces were fixed outside it and
+> **Status 2026-11-28:** Open; waits on F·UI3, UI5. Three surfaces were fixed outside it and
 > left the lists below: U-09's shared scope picker (`ScopeSelect`, `21309eeb`), `lane-parts.tsx`'s
 > menus on `ActionMenu` (`728b1250`), and `EventPopoverActions.tsx`, rewritten by SCH-WP10
 > (`44382c08`) with no hand-built menu. `ContactPopover.island.tsx` was rewritten in `862a4b14`
@@ -906,7 +906,7 @@ radiogroup has an <li> between group and radio (U-14). Segmented controls lack a
 aria-activedescendant, and one renders duplicate ids (U-10, U-11). SelectButton's status ring never
 clears on focus (U-26). Audit SC-1, SC-2; quick-win and structural work needing no ruling.
 
-WAITS: F·UI2, F·UI3 and F·UI5 merged (WalletHero, WalletTools, the dialogs and checkout). Not
+WAITS: F·UI3 and F·UI5 merged (WalletHero, WalletTools, the dialogs and checkout). Not
 while PM-WP8/WP9 are open on TicketView.tsx or StageInspector.tsx (git log on each file before you
 start it).
 
@@ -973,7 +973,7 @@ N10, #337; Part C row E2 settles it, so this prompt owns it). formatTicketMoney 
 formatMoney and Intl.NumberFormat; strings only in aria and sentences (Decision #341, ruling E2;
 ADC Q16 A + C).
 
-WAITS: F·UI5 and S·S5 merged (S5 fixes PlanBlock.tsx: leave it); F·UI2/UI3 merged
+WAITS: F·UI5 and S·S5 merged (S5 fixes PlanBlock.tsx: leave it); F·UI3 merged
 (WalletDialogs.tsx). Not beside WP4 or WP6, nor while P·WP6/WP8/WP9 are open on the ticket
 components or ProjectBoard.island.tsx.
 

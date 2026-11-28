@@ -1,7 +1,10 @@
 import type { JSX } from "preact";
 import { InlineNotice } from "@projective/ui/feedback";
 import { MoneyView } from "@projective/ui/display/money";
+import { Button } from "@projective/ui/fields";
 import type { BillRow, InvoicesView, StatementRow } from "../types/wallet-types.ts";
+import type { DocumentDownload } from "../hooks/useDocumentDownload.ts";
+import { DocumentNotice } from "./DocumentNotice.tsx";
 
 /** Props for {@link InvoicesPanel}. */
 export interface InvoicesPanelProps {
@@ -12,6 +15,29 @@ export interface InvoicesPanelProps {
 	loading: boolean;
 	error: string | null;
 	onRetry: () => void;
+	/** The page's document downloads: each issued statement's and each bill's PDF. */
+	documents: DocumentDownload;
+}
+
+/**
+ * A row's PDF: a tier-5 text action (§B.8.1) that downloads the document the server linked, or says
+ * why it could not, beneath the lists. Drawn only for a row with a document (`pdfHref`).
+ */
+function PdfAction(
+	{ href, name, documents }: { href: string; name: string; documents: DocumentDownload },
+): JSX.Element {
+	const busy = documents.busy.value;
+	return (
+		<Button
+			variant="text"
+			size="sm"
+			label="PDF"
+			aria-label={`Download the PDF for ${name}`}
+			loading={busy === href}
+			disabled={busy !== null && busy !== href}
+			onClick={() => void documents.run(href)}
+		/>
+	);
 }
 
 const STATEMENT_STATUS: Readonly<Record<StatementRow["status"], string>> = {
@@ -45,7 +71,9 @@ function StatementFacts({ row }: { row: StatementRow }): JSX.Element {
 	);
 }
 
-function BillItem({ bill }: { bill: BillRow }): JSX.Element {
+function BillItem(
+	{ bill, documents }: { bill: BillRow; documents: DocumentDownload },
+): JSX.Element {
 	return (
 		<li class="wlt-statement" data-overdue={bill.overdue ? "true" : undefined}>
 			<span class="wlt-statement__text">
@@ -53,6 +81,7 @@ function BillItem({ bill }: { bill: BillRow }): JSX.Element {
 				<span class="wlt-statement__meta">{bill.dueLabel}</span>
 			</span>
 			<MoneyView value={bill.amount} size="body" hideOrigin class="wlt-statement__amount" />
+			{bill.pdfHref && <PdfAction href={bill.pdfHref} name={bill.label} documents={documents} />}
 		</li>
 	);
 }
@@ -83,7 +112,9 @@ export function InvoicesPanel(props: InvoicesPanelProps): JSX.Element {
 						{v.bills.length > 0
 							? (
 								<ul class="wlt-statements__list">
-									{v.bills.map((bill) => <BillItem key={bill.id} bill={bill} />)}
+									{v.bills.map((bill) => (
+										<BillItem key={bill.id} bill={bill} documents={props.documents} />
+									))}
 								</ul>
 							)
 							: <p class="wlt-empty">Nothing is due.</p>}
@@ -110,12 +141,20 @@ export function InvoicesPanel(props: InvoicesPanelProps): JSX.Element {
 												</span>
 											</span>
 											<span class="wlt-statement__status">{STATEMENT_STATUS[row.status]}</span>
+											{row.pdfHref && (
+												<PdfAction
+													href={row.pdfHref}
+													name={`the ${row.periodLabel} statement`}
+													documents={props.documents}
+												/>
+											)}
 										</li>
 									))}
 								</ul>
 							)
 							: <p class="wlt-empty">No earlier statements yet.</p>}
 					</section>
+					<DocumentNotice download={props.documents} />
 				</>
 			)}
 			{props.error && (

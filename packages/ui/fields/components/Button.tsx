@@ -21,6 +21,10 @@ export type {
  * modifiers, icon (+ position) and icon-only forms, a corner badge, and a loading state that shows a
  * spinner and sets `aria-busy`. Fully keyboard-operable via the native `<button>`; disabled/loading
  * remove it from activation. `triggerRef` hands the native `<button>` to an overlay it opens.
+ *
+ * With `href` it renders the same control as an `<a href>` (the href mode): a navigation that is its
+ * region's one commit keeps its tier without hand-dressing an anchor in the Button's classes. A
+ * disabled or loading link drops its `href` and is announced `aria-disabled`.
  */
 export function Button(props: ButtonProps): JSX.Element {
 	const {
@@ -41,6 +45,7 @@ export function Button(props: ButtonProps): JSX.Element {
 		type = "button",
 		class: className,
 		triggerRef,
+		href,
 		children,
 		...rest
 	} = props;
@@ -51,33 +56,55 @@ export function Button(props: ButtonProps): JSX.Element {
 		: icon
 		? <span class="ui-button__icon">{icon}</span>
 		: null;
+	const classes = cx(
+		"ui-button",
+		`ui-button--${severity}`,
+		`ui-button--${variant}`,
+		`ui-button--size-${size}`,
+		structural && "ui-button--structural",
+		raised && "ui-button--raised",
+		rounded && "ui-button--rounded",
+		iconOnly && "ui-button--icon-only",
+		fluid && "ui-button--fluid",
+		loading && "ui-button--loading",
+		className as string,
+	);
+	const inner = (
+		<>
+			{(iconOnly || iconPos === "left") && showIcon}
+			{!iconOnly && content !== undefined && <span class="ui-button__label">{content}</span>}
+			{!iconOnly && iconPos === "right" && showIcon}
+			{badge !== undefined && <span class="ui-button__badge">{badge}</span>}
+		</>
+	);
+
+	if (href !== undefined) {
+		const inert = disabled || loading;
+		return (
+			<a
+				href={inert ? undefined : href}
+				class={classes}
+				aria-disabled={inert || undefined}
+				aria-busy={loading || undefined}
+				data-icon-pos={iconPos}
+				{...(rest as JSX.HTMLAttributes<HTMLAnchorElement>)}
+			>
+				{inner}
+			</a>
+		);
+	}
 
 	return (
 		<button
 			type={type as "button"}
 			ref={triggerRef as RefObject<HTMLButtonElement> | undefined}
-			class={cx(
-				"ui-button",
-				`ui-button--${severity}`,
-				`ui-button--${variant}`,
-				`ui-button--size-${size}`,
-				structural && "ui-button--structural",
-				raised && "ui-button--raised",
-				rounded && "ui-button--rounded",
-				iconOnly && "ui-button--icon-only",
-				fluid && "ui-button--fluid",
-				loading && "ui-button--loading",
-				className as string,
-			)}
+			class={classes}
 			disabled={disabled || loading}
 			aria-busy={loading || undefined}
 			data-icon-pos={iconPos}
 			{...rest}
 		>
-			{(iconOnly || iconPos === "left") && showIcon}
-			{!iconOnly && content !== undefined && <span class="ui-button__label">{content}</span>}
-			{!iconOnly && iconPos === "right" && showIcon}
-			{badge !== undefined && <span class="ui-button__badge">{badge}</span>}
+			{inner}
 		</button>
 	);
 }

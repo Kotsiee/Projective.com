@@ -8,7 +8,7 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 5 partly done, 35 done or superseded
+> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 4 partly done, 36 done or superseded
 > (§0 ledger). Runnable now: MR5 (SQL lane, one at a time); UI1
 > and UI3 (app lane); SV8 step 3.
 >
@@ -65,6 +65,7 @@
 | SV4  | Checkout refuses before Stripe is touched; its tests; the `checkoutPayment` dev axis                      | `f691a0bb`             | `f2e25929` |
 | SV5  | Every converted figure states its rate's age; each wallet total is a `MoneyAggregate` (`estimated`, `asOf`, `stale`, `excluded`), never dropping a currency; one exponent list pinned TS = UI = SQL; every origin's rate at 4 s.f. in the viewer's locale; `toStripeAmount`; N33 | #588 | `6a4e8be1` |
 | SV6  | "Wallet covers" counts only the wallet that pays                                                          | `d2d7a07e`             | `f2e25929` |
+| UI2  | The wallet acts on the server's `decidable`; statement, bill and receipt PDFs fetched, a refusal said in words; Show more tier 4; `Button` href mode; a linked dialog opens on its title and returns focus; D-13's lane Top up superseded by #438 | #584                   | `8f104305` |
 | SV7  | A seller who can't be paid reads as the seller's: `seller_unavailable` at checkout, a 403 at seat reservation, "Verify to publish" at publish; a team's roster shows each member's and pending invitee's payout readiness (#337 M4) | `72a61137`             | `a7be9b45` |
 | MR0  | The finance work orders refreshed, §F Track cells set, the money decision pack ruled (#466–#472)          | `19697b94`             | `f2e25929` |
 | MR1  | An unclaimed escrow binds no payee on any project kind, so it is refunded, never paid (#474)              | `47f493c6`             | `f2e25929` |
@@ -90,9 +91,9 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · **UI1**                                                                      |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
+| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → **MR5** (F8)                           | ✅ UI2 (#584) → **UI6** · **UI4** (both after UI1) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
-| Later   | **DB18** (after its 🧑) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
+| Later   | **DB18** (after its 🧑) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
 **SBP ✅ S1 → S2 → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
@@ -129,10 +130,10 @@ Why this order:
   at a time (MR3's Unledgered payments landed, #589).
 - `wallet-actions.ts`: DB18.
 - The wallet stylesheets: UI1 with every UI prompt. `WalletDialogs.tsx`, `WalletHome.island.tsx`:
-  UI2, UI3, UI5, DB18.
+  UI3, UI5, DB18.
 - `apps/web/features/checkout/**`: UI5, UI6. Check `git status` for the Decision #243 peers
   before any UI prompt.
-- `packages/ui` and `DESIGN_SYSTEM.md`: UI1, UI2, UI4, UI5, UI6, DB18. Pull before each edit.
+- `packages/ui` and `DESIGN_SYSTEM.md`: UI1, UI4, UI5, UI6, DB18. Pull before each edit.
 
 ### 0.3 Hot files shared with other tracks (§B.0)
 
@@ -164,7 +165,7 @@ Why this order:
 - **SBP S4** never runs beside MR5 (`stripe-webhook.ts`, `00001230`).
 - **RED WP2 / WP11** (the wallet read path, SQL aggregates) no longer wait: SV5 landed (#588; its
   flag (a) asks WP11 for a `DISTINCT ON` view of the newest rate per quote). **RED WP4** (keyboard on
-  money paths) waits for UI2, UI3 and UI5. **RED WP7** (the money sweep and its lint ban) waits for
+  money paths) waits for UI3 and UI5. **RED WP7** (the money sweep and its lint ban) waits for
   UI5 (and SBP S5).
 - **Marketplace:** CK4 (checkout tax, #490) has landed, off (#544); SC7 (#493) has landed (#545):
   its royalty leg is a `product_royalty` pending credit, recovered with the seller's by DB21's paths.
@@ -779,61 +780,6 @@ SAME CHANGE: DESIGN_SYSTEM.md's Wallet exception paragraph with D1, D2 and the v
 HOT: the wallet stylesheets (UI1 runs before the other UI prompts), DESIGN_SYSTEM.md.
 ```
 
-### UI2 — WalletHome and dialogs: honest gates, PDFs, money-verb tiers, focus
-
-> **Status 2026-11-23:** step 3's D16 landed with #331 (CSV is an icon ghost); steps 1–2, the rest
-> of step 3 and steps 4–6 below are open (`WalletHome.island.tsx:523` still computes `canDecide`; no
-> statement or bill has a PDF action).
-
-```text
-PROMPT UI2: The island acts on what the server decided, and amber marks the money verbs
-
-ROLE: Frontend engineer (Preact signals).
-
-CONTEXT: FA V6, R10, R11, D17, D19, D24 and M2 (FCA §5: D16 was fixed by #331; D18 is ruled in
-DESIGN_SYSTEM: Save card and Approve stay tier 3, as configuration and authorisation commits); FCA
-N15 and N32. Decision #337, ruling E3 D-13 (A): the wallet lane's Top up becomes tier 1 (accent);
-the hero pills stay glass (the #122 licence); amber marks every act that starts or commits a money
-flow, which rules #157 flag (j) the broad way. SV2 has landed (d4c4a194); run it after UI1 (the
-sheets).
-
-FILES:
-  - apps/web/features/wallet/islands/{WalletHome.island.tsx (:306-409 effects, :523 canDecide),
-    WalletLane.island.tsx (:261-284)}
-  - apps/web/features/wallet/components/{WalletDialogs.tsx (:453, the hand-dressed back link),
-    InvoicesPanel.tsx, LedgerRow.tsx, LedgerFilters.tsx, UpcomingList.tsx}
-  - packages/ui: fields/components/Button.tsx (an href mode) and
-    navigation/components/LaneChrome.tsx (LaneCreateButton gains an accent mode), each with its
-    DESIGN_SYSTEM.md §C.1 row
-  - documentation/design-system/DESIGN_SYSTEM.md §B.8 (the tier-1 test: flag (j) ruled; "Where tier
-    1 renders today" adds the wallet lane's Top up) and F.3 (rewritten as shipped by #331 and ruled
-    by D-13)
-  - tests: apps/web/features/wallet/core/wallet-home.test.ts, wallet-intent.test.ts
-
-STEPS:
-  1. V6: Review renders if and only if approval.decidable; the client capability maths at :523 goes.
-  2. R10: a tier-5 "PDF" row action for each statement or bill with a pdfHref. Receipts and PDFs
-     download through fetch → saveBlob (as the CSV export does); a refusal shows the InlineNotice
-     copy, never raw JSON.
-  3. Tiers: D17 Show N more → tier 4 neutral outlined.
-     Save card and Approve stay tier 3 (DESIGN_SYSTEM "Commits that stay tier 3"). D19 Back to
-     checkout → the Button href mode.
-  4. D-13: the lane's Top up → tier 1 (LaneCreateButton's accent mode); Withdraw stays tier 4; the
-     hero pills stay glass. N32: a locked Top up's accessible name carries its lock reason, as
-     Withdraw's does.
-  5. M2: a dialog opened from ?do= or a Stripe return focuses its heading (Dialog initialFocus), and
-     focus returns to the control that opened it on close.
-  6. D24: the effects that mirror a signal become computed() / effect().
-
-ACCEPTANCE: unit tests for the decidable render; screenshots of /wallet/invoices with PDF actions
-and of the lane footer (one amber control); a forced 403 PDF shows the notice; one filled control
-per decision region.
-
-SAME CHANGE: DESIGN_SYSTEM.md §C.1 rows for the Button and LaneCreateButton changes; §B.8 and F.3.
-HOT: WalletDialogs.tsx / WalletHome.island.tsx, packages/ui, DESIGN_SYSTEM.md. RED WP4 waits for
-this prompt.
-```
-
 ### UI3 — Recurring rules, pots and locked automation in the wallet (M6)
 
 > **Inputs from DB5 (2026-11-12):** `POST /api/wallet/action` takes `save_pot`
@@ -884,7 +830,7 @@ ACCEPTANCE: each axis value renders the matching lock or none; screenshots of th
 (bottom sheet) and 1440; one filled button per dialog footer.
 
 SAME CHANGE: the Dev Context Switcher axes in full; the finance-model.md §13 pots marker removed.
-HOT: WalletDialogs.tsx (never beside UI2, UI5 or DB18), features/devtools + dev-seam.ts (SBP S4, S6;
+HOT: WalletDialogs.tsx (never beside UI5 or DB18), features/devtools + dev-seam.ts (SBP S4, S6;
 IDG F6). RED WP4 waits for this prompt.
 ```
 
@@ -985,7 +931,7 @@ query), N9 (Buy Now's Pay is tier 3 and missing from checkout-commit-tier.test.t
 stepper's Details link loops), N26 (the payment step's backward 302 drops display and the sim* dev
 axes) and N29 (Pay names the display estimate); FA D27 (PromoField's Apply) and D29 (translucent
 fills). Decision #337, ruling E3 D-13: amber marks every act that starts or commits a money flow.
-SV4 has landed (f691a0bb); run it after UI2. Check git status first (the Decision #243 peers).
+SV4 and UI2 have landed (f691a0bb; #584). Check git status first (the Decision #243 peers).
 
 FILES: apps/web/features/checkout/styles/{checkout-confirmation.css (:236, :612),
 checkout-body.css (:509), basket-body.css (:378, :765-767, :811, :968-975, :2151-2153),
@@ -1027,7 +973,7 @@ E2E_CHROMIUM or the Playwright cache, waitUntil "commit", hydration retries). Do
 
 CONTEXT: verifies the finance track against the rulings it built: Decision #337, rulings M1, M3,
 M5 (f), M6, M7, M8 and E3 D-13, and the readiness series end to end. Runs after the SQL lane
-(through DB21 and MR3) and UI2, UI3 and UI5. `deno task test:e2e` no longer names the deleted
+(through DB21 and MR3) and UI3 and UI5. `deno task test:e2e` no longer names the deleted
 landing-hero.spec.ts (PRD-K3, PROJECTS TK2, #557); `test:e2e:funding` and its
 apps/web/tests/e2e/ticket-funding.spec.ts are the live-path pattern to copy (sign-in with a
 business context switch, psql fixtures, the Stripe webhook forwarder).

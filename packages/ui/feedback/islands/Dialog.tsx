@@ -75,6 +75,20 @@ export interface DialogProps {
 	 */
 	initialFocusRef?: RefObject<HTMLElement>;
 	/**
+	 * Where focus lands on open (default `"first"`: `initialFocusRef`, else the first tabbable).
+	 * `"title"` focuses the dialog's title itself (made programmatically focusable, `tabindex="-1"`),
+	 * so a dialog that opened with no opener — from a link or a redirect back — is announced by its
+	 * name and the reader starts at its top rather than on a control. Overrides `initialFocusRef`.
+	 */
+	initialFocus?: "first" | "title";
+	/**
+	 * Where focus goes on close instead of the element focused before the dialog opened, when the ref
+	 * holds a connected element at that moment ({@link useFocusTrap}'s `returnFocusRef`). A dialog
+	 * that opened with no opener points it at the control that opens it, so focus never falls to
+	 * `<body>`.
+	 */
+	returnFocusRef?: RefObject<HTMLElement | null>;
+	/**
 	 * The id of the element that NAMES the dialog, for a `headerTemplate` that carries controls. By
 	 * default a templated dialog is named by its whole header region, which folds every action button's
 	 * label into the name ("Settings Expand to full page Close"); pointing at the template's own title
@@ -120,6 +134,8 @@ export function Dialog(props: DialogProps): JSX.Element | null {
 		width,
 		height,
 		initialFocusRef,
+		initialFocus = "first",
+		returnFocusRef,
 		labelledBy,
 		onVisibleChange,
 		class: className,
@@ -131,6 +147,8 @@ export function Dialog(props: DialogProps): JSX.Element | null {
 	const { mounted, state } = usePresence(isOpen);
 
 	const panelRef = useRef<HTMLDivElement>(null);
+	const titleRef = useRef<HTMLElement>(null);
+	const titleFirst = initialFocus === "title";
 	const rootId = useId(undefined, "dialog");
 	const titleId = `${rootId}-title`;
 	const bodyId = `${rootId}-body`;
@@ -148,7 +166,9 @@ export function Dialog(props: DialogProps): JSX.Element | null {
 	useFocusTrap({
 		active: mounted && modal,
 		containerRef: panelRef,
-		initialFocusRef,
+		initialFocusRef: titleFirst ? titleRef : initialFocusRef,
+		initialFocusSelf: titleFirst,
+		returnFocusRef,
 		inertBackground: modal,
 	});
 	useDismiss({
@@ -257,6 +277,8 @@ export function Dialog(props: DialogProps): JSX.Element | null {
 							// leave the dialog with no accessible name at all.
 							<div
 								id={titleId}
+								ref={titleRef as RefObject<HTMLDivElement>}
+								tabIndex={titleFirst ? -1 : undefined}
 								class="ui-dialog__header"
 								onPointerDown={onHeaderPointerDown}
 								onPointerMove={onHeaderPointerMove}
@@ -272,7 +294,16 @@ export function Dialog(props: DialogProps): JSX.Element | null {
 								onPointerMove={onHeaderPointerMove}
 								onPointerUp={endDrag}
 							>
-								{header !== undefined && <h2 id={titleId} class="ui-dialog__title">{header}</h2>}
+								{header !== undefined && (
+									<h2
+										id={titleId}
+										ref={titleRef as RefObject<HTMLHeadingElement>}
+										tabIndex={titleFirst ? -1 : undefined}
+										class="ui-dialog__title"
+									>
+										{header}
+									</h2>
+								)}
 								<div class="ui-dialog__actions">
 									{maximizable && (
 										<button

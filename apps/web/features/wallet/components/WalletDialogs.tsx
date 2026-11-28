@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX, VNode } from "preact";
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import { Alert, CommitReviewBody, Dialog } from "@projective/ui/feedback";
 import "@ui/feedback/styles/commit-review.css";
 import {
@@ -22,9 +22,9 @@ import {
 	newAttemptKey,
 	openWalletDialog,
 	walletAddedCardId,
-	walletCardReturnNotice,
 	walletDialog,
 } from "../core/wallet-state.ts";
+import { returnFocusSelectors } from "../core/wallet-intent.ts";
 import { methodName, MOVEMENTS, type ResolvedAction } from "../core/wallet-home.ts";
 import { type WalletRefusalContext, walletRefusalSentence } from "../core/wallet-refusal.ts";
 import {
@@ -126,6 +126,17 @@ function useClosing(id: number) {
 	};
 }
 
+/** The first rendered control matching one of `selectors`, best first; `null` when none is drawn. */
+function openerOf(selectors: readonly string[]): HTMLElement | null {
+	if (typeof document === "undefined") return null;
+	for (const selector of selectors) {
+		for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+			if (el.getClientRects().length > 0) return el;
+		}
+	}
+	return null;
+}
+
 function Frame(
 	props: {
 		id: number;
@@ -138,6 +149,20 @@ function Frame(
 		children: ComponentChildren;
 	},
 ): JSX.Element {
+	// A dialog a `?do=` link or a bank's redirect opened has no opener (Audit M2): it opens on its
+	// title, and on close hands focus to the control that opens it, read at that moment.
+	const linked = useMemo(() => {
+		const open = walletDialog.peek();
+		return open?.id === props.id && open.from === "link" ? open : null;
+	}, [props.id]);
+	const returnFocus = useMemo(() => {
+		const selectors = linked ? returnFocusSelectors(linked) : [];
+		return {
+			get current(): HTMLElement | null {
+				return openerOf(selectors);
+			},
+		};
+	}, [linked]);
 	return (
 		<Dialog
 			visible={props.closing.shown}
@@ -147,6 +172,8 @@ function Frame(
 			width="var(--overlay-w-sm)"
 			role={props.role}
 			initialFocusRef={props.focusRef}
+			initialFocus={linked ? "title" : "first"}
+			returnFocusRef={linked ? returnFocus : undefined}
 			class="wlt-dlg"
 			onVisibleChange={props.closing.onVisibleChange}
 		>
@@ -483,16 +510,9 @@ function MoveDialog(
 		)
 		: step.value === "done"
 		? (props.returnTo
-			// A navigation, so an anchor dressed as the step's one filled control — never a button that
-			// assigns `location`.
-			? (
-				<a
-					class="ui-button ui-button--primary ui-button--filled ui-button--size-md wlt-dlg__back"
-					href={props.returnTo.href}
-				>
-					<span class="ui-button__label">{props.returnTo.label}</span>
-				</a>
-			)
+			// A navigation, so the step's one filled control in its href mode — a real link, never a
+			// button that assigns `location`.
+			? <Button variant="filled" href={props.returnTo.href} label={props.returnTo.label} />
 			: <Button variant="filled" label="Done" onClick={closing.close} />)
 		: step.value === "card" || step.value === "settling"
 		? (
@@ -1042,6 +1062,8 @@ function AddCardDialog(
 		id: number;
 		position: Position;
 		onChanged: (overview: WalletOverview | null) => void;
+		/** Why the bank's redirect did not save the card, said once as the dialog reopens. */
+		notice?: string;
 	},
 ): JSX.Element {
 	const { overview } = props;
@@ -1049,12 +1071,8 @@ function AddCardDialog(
 	const phase = useSignal<"entry" | "saving" | "done">("entry");
 	/** The SetupIntent Stripe confirmed — kept so a failed record retries the record, never the card. */
 	const confirmed = useSignal<string | null>(null);
-	const failure = useSignal<string | null>(walletCardReturnNotice.peek());
+	const failure = useSignal<string | null>(props.notice ?? null);
 	const outcome = useSignal<string | null>(null);
-
-	useEffect(() => {
-		walletCardReturnNotice.value = null;
-	}, []);
 
 	const card = useStripeCardSetup({
 		enabled: phase.value !== "done",
@@ -1160,9 +1178,13 @@ async function settleStripeReturn(back: StripeReturn, props: WalletDialogsProps)
 		props.onChanged(null);
 		return;
 	}
-	walletCardReturnNotice.value = saved?.message ??
-		"Your bank didn't confirm the card, so it wasn't saved. Try again or use another card.";
-	openWalletDialog({ kind: "action", action: "add_method" });
+	openWalletDialog({
+		kind: "action",
+		action: "add_method",
+		from: "link",
+		notice: saved?.message ??
+			"Your bank didn't confirm the card, so it wasn't saved. Try again or use another card.",
+	});
 }
 // #endregion
 
@@ -1406,7 +1428,7 @@ export function WalletDialogs(props: WalletDialogsProps): JSX.Element | null {
 		case "line":
 			return <LineDialog key={open.id} id={open.id} line={open.line} position={position} />;
 		case "approval": {
-			const approval = props.approvals.find((a) => a.id === open.approvalId);
+			const approval = props.approvals.find((a) => a.id === open.approvalId && a.decidable);
 			return approval
 				? (
 					<ApprovalDialog
@@ -1440,7 +1462,15 @@ export function WalletDialogs(props: WalletDialogsProps): JSX.Element | null {
 				);
 			}
 			if (open.action === "add_method") {
-				return <AddCardDialog key={open.id} {...props} id={open.id} position={position} />;
+				return (
+					<AddCardDialog
+						key={open.id}
+						{...props}
+						id={open.id}
+						position={position}
+						notice={open.notice}
+					/>
+				);
 			}
 			return MOVEMENTS.has(open.action)
 				? (

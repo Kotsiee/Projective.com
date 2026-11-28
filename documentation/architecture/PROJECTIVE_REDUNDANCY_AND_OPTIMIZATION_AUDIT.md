@@ -1039,8 +1039,9 @@ a later decision.
 withdraw / transfer / distribute / fund_escrow) · Config (recurring / payout / smoother / floor) ·
 AddCard · Line · Approval — and each goes through `Frame` → `Dialog` with a Signal `visible`.
 Popovers close before a dialog opens, so a second dialog replaces the first and no scrims stack (FA
-M1 ✅). `useFocusTrap` restores the opener, but a dialog opened from `?do=` or a Stripe return has
-no opener and focus falls to `body` (FA M2 ⚠️, open → FBP UI2 step 5). On a phone `useIsMobile()`
+M1 ✅). `useFocusTrap` restores the opener; a dialog opened from `?do=` or a Stripe return has no
+opener, so it opens on its title and hands focus to the control that opens it (FA M2 ✅, FBP UI2,
+#584). On a phone `useIsMobile()`
 gives `position: "bottom"` (FA M3 ✅). The open dialog is not mirrored in the URL, and Back leaves
 the page, as the Back rule says (FA M4, optional). Nothing in the wallet enlarges (FA M5); ruled E3
 FA (h): an optional Expand opens one Dialog, with no `/inspect` → FBP UI4.

@@ -71,20 +71,33 @@ export const walletLedgerTools = signal<WalletLedgerTools | null>(null);
  * Secure page — so the methods list marks it and the Recurring deposit picker opens on it.
  */
 export const walletAddedCardId = signal<string | null>(null);
+// #endregion
 
 /**
- * Why a card the bank sent back from a redirect (3-D Secure) was not saved: the Add payment method
- * dialog, reopened for another try, shows it once and clears it.
+ * How a dialog came to be open. `control`: a control the reader pressed, which the dialog returns
+ * focus to. `link`: nothing on the page — a `?do=` link into an action, or a bank's redirect back —
+ * so the dialog focuses its own title on open and, on close, the control that opens it.
  */
-export const walletCardReturnNotice = signal<string | null>(null);
-// #endregion
+export type WalletDialogOrigin = "control" | "link";
 
 /** A dialog the command centre can open. */
 export type WalletDialog =
-	| { kind: "action"; action: WalletAction; stageId?: string }
-	| { kind: "lock"; code: WalletLockCode }
-	| { kind: "line"; line: LedgerLine }
-	| { kind: "approval"; approvalId: string };
+	& (
+		| {
+			kind: "action";
+			action: WalletAction;
+			stageId?: string;
+			/**
+			 * Said once, at the top of the dialog: why a card the bank sent back from a redirect (3-D
+			 * Secure) was not saved, when the Add payment method dialog reopens for another try.
+			 */
+			notice?: string;
+		}
+		| { kind: "lock"; code: WalletLockCode }
+		| { kind: "line"; line: LedgerLine }
+		| { kind: "approval"; approvalId: string }
+	)
+	& { from?: WalletDialogOrigin };
 
 /** An open dialog; `id` changes on every opening so its internal state starts fresh. */
 export type OpenWalletDialog = WalletDialog & { id: number };

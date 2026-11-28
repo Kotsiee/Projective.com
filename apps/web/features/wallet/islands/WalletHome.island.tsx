@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { effect, useSignal } from "@preact/signals";
+import { effect, useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/wallet.css";
 import { displayCurrency as storeCurrency } from "@projective/ui/display/money";
@@ -39,7 +39,13 @@ import {
 	walletSchedulesLive,
 } from "../core/wallet-state.ts";
 import { tintHero } from "../core/hero-tint.ts";
-import { backLabelFor, WALLET_INTENT_PARAM, walletIntentOf } from "../core/wallet-intent.ts";
+import {
+	backLabelFor,
+	intentDialog,
+	WALLET_INTENT_PARAM,
+	walletIntentOf,
+} from "../core/wallet-intent.ts";
+import { saveBlob, useDocumentDownload } from "../hooks/useDocumentDownload.ts";
 import type {
 	ActivityView,
 	FundingView,
@@ -66,6 +72,7 @@ import { RangeRuler } from "../components/WalletTools.tsx";
 import { VerificationGate } from "../components/VerificationGate.tsx";
 import { WalletPageNav } from "../components/WalletPageNav.tsx";
 import { WalletRails } from "../components/WalletRails.tsx";
+import { DocumentNotice } from "../components/DocumentNotice.tsx";
 
 /** Props for {@link WalletHome}. */
 export interface WalletHomeProps {
@@ -96,19 +103,6 @@ function reducedMotion(): boolean {
 	if (typeof document === "undefined") return true;
 	if (document.documentElement.dataset.motion === "reduced") return true;
 	return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-}
-
-/** Hands a downloaded file to the browser's save flow, then lets go of it. */
-function saveBlob(blob: Blob, filename: string): void {
-	const url = URL.createObjectURL(blob);
-	const a = document.createElement("a");
-	a.href = url;
-	a.download = filename;
-	a.rel = "noopener";
-	document.body.appendChild(a);
-	a.click();
-	a.remove();
-	setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 /** The schedules the lane's rail lists, from the page's own funding and payout reads. */
@@ -176,6 +170,8 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 
 	const invoices = useSignal<Part<InvoicesView> | null>(partOf(data.invoices));
 	const invoicesBusy = useSignal(false);
+	/** Statement, bill and receipt PDFs: fetched, saved, or refused in words (Audit R10, R11). */
+	const documents = useDocumentDownload();
 
 	const mounted = useSignal(false);
 	/** Where a movement opened by a link (`?back=`) returns when it is done; `null` without one. */
@@ -355,13 +351,13 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	}, []);
 
 	// The lane follows what the page shows, so its rails and gate agree after a money movement.
-	useEffect(() => {
+	useSignalEffect(() => {
 		walletOverviewLive.value = overview.value;
-	}, [overview.value]);
+	});
 
-	useEffect(() => {
+	useSignalEffect(() => {
 		walletSchedulesLive.value = schedulesOf(funding.value, payouts.value);
-	}, [funding.value, payouts.value]);
+	});
 
 	// The pinned ruler takes the ground it floats over: hero glass on the aurora, the sheet's glass
 	// once the sheet has slid up beneath it.
@@ -393,18 +389,18 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	}, []);
 
 	// The footer band drives the Transactions and Analytics pages' window and download.
-	const canExport = view === "analytics"
-		? flows.value[period.value] != null
-		: lines.value.length > 0;
-	useEffect(() => {
+	const canExport = useComputed(() =>
+		view === "analytics" ? flows.value[period.value] != null : lines.value.length > 0
+	);
+	useSignalEffect(() => {
 		if (view !== "transactions" && view !== "analytics") return;
 		walletLedgerTools.value = {
 			period: period.value,
-			canExport,
+			canExport: canExport.value,
 			choose: choosePeriod,
 			exportCsv: exportLedger,
 		};
-	}, [period.value, canExport]);
+	});
 
 	// A team's or a business's hero takes its colour from the vault's picture.
 	useEffect(() => {
@@ -431,12 +427,8 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 		if (!url.searchParams.has(WALLET_INTENT_PARAM)) return;
 		url.searchParams.delete(WALLET_INTENT_PARAM);
 		history.replaceState(history.state, "", url);
-		const o = overview.peek();
-		const drawn = intent.action !== null && (
-			o.quickActions.includes(intent.action) ||
-			o.unavailable.some((u) => u.action === intent.action)
-		);
-		if (intent.action && drawn) openWalletDialog({ kind: "action", action: intent.action });
+		const dialog = intentDialog(intent.action, overview.peek());
+		if (dialog) openWalletDialog(dialog);
 	}, []);
 
 	useEffect(() => {
@@ -520,14 +512,11 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	const o = overview.value;
 	const actions = resolveHeroActions(o);
 	const resolve = (action: WalletAction) => resolveAction(action, o.unavailable, o.verification);
-	const canDecide = o.capabilities.includes("manage_billing") ||
-		o.capabilities.includes("distribute");
 	const upcoming = upcomingItems({
 		overview: o,
 		rules: funding.value?.data?.rules ?? null,
 		schedule: payouts.value?.data?.schedule ?? null,
 		approvals: approvals.value?.data ?? null,
-		canDecide,
 	});
 	const sideErrors = [funding.value?.error, payouts.value?.error, approvals.value?.error]
 		.filter((m): m is string => !!m);
@@ -618,6 +607,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 							mounted={mounted.value}
 							onOpen={openLine}
 							onRetry={() => void reloadLedger()}
+							documents={documents}
 						/>
 						{methods.value && (
 							<MethodsList
@@ -636,6 +626,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 					<div class="wlt-sheet__page wlt-sheet__page--ledger">
 						<section class="wlt-section wlt-ledger" id="transactions" aria-label="Transactions">
 							<LedgerFilters filters={filters.value} onChange={applyFilters} />
+							<DocumentNotice download={documents} />
 							<LedgerFeed
 								lines={lines.value}
 								hasMore={hasMore.value}
@@ -646,6 +637,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 								filtered={ledgerFiltered(filters.value)}
 								mounted={mounted.value}
 								onOpen={openLine}
+								documents={documents}
 								onMore={() => void loadMore()}
 								onRetry={() => {
 									ledgerError.value = null;
@@ -681,6 +673,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 							loading={invoicesBusy.value}
 							error={invoices.value?.error ?? null}
 							onRetry={() => void loadInvoices()}
+							documents={documents}
 						/>
 					</div>
 				)}

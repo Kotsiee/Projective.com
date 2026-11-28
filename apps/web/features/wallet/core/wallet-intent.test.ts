@@ -1,5 +1,13 @@
 import { assertEquals } from "@std/assert";
-import { backLabelFor, safeBack, walletIntentHref, walletIntentOf } from "./wallet-intent.ts";
+import type { WalletAction } from "@projective/types/finance";
+import {
+	backLabelFor,
+	intentDialog,
+	returnFocusSelectors,
+	safeBack,
+	walletIntentHref,
+	walletIntentOf,
+} from "./wallet-intent.ts";
 
 /**
  * A wallet intent link opens one action on one wallet and returns to the checkout that sent it
@@ -120,4 +128,32 @@ Deno.test("the Overview's Add money round-trips the business wallet, top_up and 
 	assertEquals(walletIntentOf(url.searchParams), { action: "top_up", back });
 	assertEquals(backLabelFor(back), "Back to overview");
 	assertEquals(backLabelFor("/businesses/heliafinance/billing"), "Back to billing");
+});
+
+Deno.test("a link opens only an action the wallet draws, marked as opened with no opener (Audit M2)", () => {
+	const wallet = {
+		quickActions: ["top_up", "transfer"] as WalletAction[],
+		unavailable: [{ action: "withdraw" as WalletAction, reason: "Verify your identity first." }],
+	};
+	assertEquals(intentDialog("top_up", wallet), { kind: "action", action: "top_up", from: "link" });
+	assertEquals(
+		intentDialog("withdraw", wallet),
+		{ kind: "action", action: "withdraw", from: "link" },
+		"a locked action still opens, to say why",
+	);
+	assertEquals(intentDialog("add_method", wallet), null, "an action not drawn here never opens");
+	assertEquals(intentDialog(null, wallet), null);
+});
+
+Deno.test("a dialog with no opener hands focus to the control that opens it, then to More", () => {
+	assertEquals(returnFocusSelectors({ kind: "action", action: "top_up", from: "link" }), [
+		'[data-wallet-action="top_up"]',
+		"[data-wallet-more]",
+	]);
+	assertEquals(
+		returnFocusSelectors({ kind: "action", action: "top_up" }),
+		[],
+		"a control opened it, so focus goes back there by itself",
+	);
+	assertEquals(returnFocusSelectors({ kind: "approval", approvalId: "ap1", from: "link" }), []);
 });

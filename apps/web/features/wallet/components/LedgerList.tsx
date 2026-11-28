@@ -8,6 +8,8 @@ import { styleVars } from "@ui/core/style.ts";
 import { OFFLINE_NOTICE_TEXT } from "@web/utils/offline.ts";
 import type { LedgerLine } from "../types/wallet-types.ts";
 import { ledgerFeed, type LedgerFeedItem } from "../core/wallet-home.ts";
+import type { DocumentDownload } from "../hooks/useDocumentDownload.ts";
+import { DocumentNotice } from "./DocumentNotice.tsx";
 import { LedgerRow } from "./LedgerRow.tsx";
 
 // #region Preview (the overview's section)
@@ -23,6 +25,8 @@ export interface LedgerPreviewProps {
 	mounted: boolean;
 	onOpen: (line: LedgerLine) => void;
 	onRetry: () => void;
+	/** The page's document downloads: each line's invoice PDF, and why one did not download. */
+	documents: DocumentDownload;
 }
 
 /** The overview's newest lines, grouped as the full ledger groups them, with a link to the rest. */
@@ -42,7 +46,13 @@ export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 			{items.length > 0 && (
 				<ol class="wlt-feed wlt-feed--static" aria-label="Recent transactions">
 					{items.map((item) => (
-						<FeedEntry key={item.key} item={item} mounted={props.mounted} onOpen={props.onOpen} />
+						<FeedEntry
+							key={item.key}
+							item={item}
+							mounted={props.mounted}
+							onOpen={props.onOpen}
+							documents={props.documents}
+						/>
 					))}
 				</ol>
 			)}
@@ -51,6 +61,7 @@ export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 					No transactions yet. Money in and out of this wallet will appear here.
 				</p>
 			)}
+			<DocumentNotice download={props.documents} />
 			{props.error && (
 				<InlineNotice
 					text={props.error}
@@ -67,10 +78,11 @@ export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 // #endregion
 
 function FeedEntry(
-	{ item, mounted, onOpen }: {
+	{ item, mounted, onOpen, documents }: {
 		item: LedgerFeedItem;
 		mounted: boolean;
 		onOpen: (line: LedgerLine) => void;
+		documents: DocumentDownload;
 	},
 ): JSX.Element {
 	return item.type === "group"
@@ -81,7 +93,13 @@ function FeedEntry(
 		)
 		: (
 			<li class="wlt-feed__line">
-				<LedgerRow line={item.line} mounted={mounted} onOpen={onOpen} />
+				<LedgerRow
+					line={item.line}
+					mounted={mounted}
+					onOpen={onOpen}
+					onReceipt={(href) => void documents.run(href)}
+					receiptBusy={documents.busy.value}
+				/>
 			</li>
 		);
 }
@@ -102,6 +120,11 @@ export interface LedgerFeedProps {
 	filtered: boolean;
 	mounted: boolean;
 	onOpen: (line: LedgerLine) => void;
+	/**
+	 * Each line's invoice PDF. Why one did not download is said by the page above the feed, so the
+	 * windowed list never changes shape for it.
+	 */
+	documents: DocumentDownload;
 	/** Fetch the next keyset page; the caller guards against double fetches and a stalled tail. */
 	onMore: () => void;
 	onRetry: () => void;
@@ -197,7 +220,13 @@ export function LedgerFeed(props: LedgerFeedProps): JSX.Element {
 						>
 							{entry.type === "group" && <h3 class="wlt-feed__heading">{entry.label}</h3>}
 							{entry.type === "line" && (
-								<LedgerRow line={entry.line} mounted={props.mounted} onOpen={props.onOpen} />
+								<LedgerRow
+									line={entry.line}
+									mounted={props.mounted}
+									onOpen={props.onOpen}
+									onReceipt={(href) => void props.documents.run(href)}
+									receiptBusy={props.documents.busy.value}
+								/>
 							)}
 							{entry.type === "placeholder" && (
 								<span class="wlt-lrow wlt-lrow--placeholder" aria-hidden="true" />

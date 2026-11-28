@@ -51,10 +51,33 @@ export interface WalletContext {
 	currency?: string | null;
 }
 
-/** A finished CSV export, or the reason there is none. */
+/** A finished download (the CSV export, a statement or invoice PDF), or the reason there is none. */
 export type WalletExport =
 	| { ok: true; blob: Blob; filename: string }
 	| { ok: false; message: string };
+
+/** The paths a wallet document is served from: the finance PDF doors, same-origin. */
+const DOCUMENT_PATH = /^\/api\/finance\/(?:statements|invoices)\/[0-9a-f-]{36}\/pdf$/i;
+
+/**
+ * Reads a download's answer: only the expected file type is a file; any other answer is the API's
+ * JSON refusal (`{ code, message }`), whose message is returned so the refusal is shown in its own
+ * words, never saved to disk.
+ */
+async function fileOf(
+	res: Response,
+	type: string,
+	fallbackName: string,
+	failure: string,
+): Promise<WalletExport> {
+	if (res.ok && (res.headers.get("content-type") ?? "").startsWith(type)) {
+		const disposition = res.headers.get("content-disposition") ?? "";
+		const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
+		return { ok: true, blob: await res.blob(), filename };
+	}
+	const body = await res.json().catch(() => null) as { message?: string } | null;
+	return { ok: false, message: body?.message || failure };
+}
 
 function qs(ctx: WalletContext, extra?: Record<string, string>): string {
 	const base = buildWalletQuery(ctx);
@@ -98,16 +121,39 @@ export const WalletService = {
 			const res = await apiFetch(`/api/wallet/export${qs(ctx, query)}`, {
 				headers: { accept: "text/csv, application/json" },
 			});
-			const type = res.headers.get("content-type") ?? "";
-			if (res.ok && type.startsWith("text/csv")) {
-				const disposition = res.headers.get("content-disposition") ?? "";
-				const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "projective-wallet.csv";
-				return { ok: true, blob: await res.blob(), filename };
-			}
-			const body = await res.json().catch(() => null) as { message?: string } | null;
-			return { ok: false, message: body?.message ?? "The ledger couldn't be exported just now." };
+			return await fileOf(
+				res,
+				"text/csv",
+				"projective-wallet.csv",
+				"The ledger couldn't be exported just now.",
+			);
 		} catch {
 			return { ok: false, message: "Network error — the export didn't download. Try again." };
+		}
+	},
+
+	/**
+	 * A statement, bill or receipt PDF the server linked (`pdfHref`, `receiptHref`), fetched rather
+	 * than followed (Audit R10, R11): only a PDF answer is a file. A refusal — a 403, a 404, a document
+	 * not ready — comes back as its sentence for an `InlineNotice`, where a followed link would open
+	 * the raw JSON. Only the finance PDF doors are fetched.
+	 */
+	async document(href: string): Promise<WalletExport> {
+		if (!DOCUMENT_PATH.test(href)) {
+			return { ok: false, message: "That document isn't available to download." };
+		}
+		try {
+			const res = await apiFetch(href, {
+				headers: { accept: "application/pdf, application/json" },
+			});
+			return await fileOf(
+				res,
+				"application/pdf",
+				"projective-document.pdf",
+				"That document couldn't be downloaded just now.",
+			);
+		} catch {
+			return { ok: false, message: "Network error — the PDF didn't download. Try again." };
 		}
 	},
 

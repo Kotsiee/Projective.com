@@ -48,6 +48,14 @@ export interface ButtonBaseProps
 	 * seam.
 	 */
 	triggerRef?: RefObject<HTMLElement>;
+	/**
+	 * The href mode: a navigation dressed as this Button renders an `<a href>` carrying the same classes,
+	 * so a step whose one commit leaves the page (a finished movement's "Back to checkout") is a real
+	 * link — middle-click, the status bar, no `location` assignment — in the tier its region needs.
+	 * `disabled` / `loading` drop the `href` and set `aria-disabled`; `type` and `triggerRef` do not
+	 * apply.
+	 */
+	href?: string;
 	children?: ComponentChildren;
 }
 

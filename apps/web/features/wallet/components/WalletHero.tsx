@@ -11,11 +11,13 @@ import type {
 	WalletSwitcher,
 } from "../types/wallet-types.ts";
 import {
+	actionName,
 	ALLOCATION_ORDER,
 	fundStateHint,
 	type HeroActions,
 	type ResolvedAction,
 } from "../core/wallet-home.ts";
+import { WALLET_ACTION_ATTR, WALLET_MORE_ATTR } from "../core/wallet-intent.ts";
 import {
 	type FlowPeriod,
 	fundStateLabel,
@@ -137,7 +139,8 @@ function ActionPill(
 			type="button"
 			class="wlt-pill"
 			data-locked={item.locked ? "true" : undefined}
-			aria-label={item.locked ? `${item.label}, unavailable` : undefined}
+			{...{ [WALLET_ACTION_ATTR]: item.action }}
+			aria-label={actionName(item) ?? undefined}
 			onClick={() => onAction(item)}
 		>
 			<span class="wlt-pill__icon" aria-hidden="true">
@@ -164,6 +167,7 @@ function MorePill(
 					type="button"
 					ref={api.ref as RefObject<HTMLButtonElement>}
 					class="wlt-pill"
+					{...{ [WALLET_MORE_ATTR]: "" }}
 					aria-haspopup="menu"
 					aria-expanded={api.expanded}
 					aria-controls={api.panelId}
@@ -184,6 +188,7 @@ function MorePill(
 						role="menuitem"
 						class="ui-menu-item wlt-menu__item"
 						data-locked={item.locked ? "true" : undefined}
+						aria-label={actionName(item) ?? undefined}
 						onClick={() => {
 							open.value = false;
 							onAction(item);

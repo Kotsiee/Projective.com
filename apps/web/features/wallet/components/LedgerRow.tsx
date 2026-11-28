@@ -16,6 +16,13 @@ export interface LedgerRowProps {
 	/** Whether the island has hydrated; a local clock time is only drawn once the browser's zone is known. */
 	mounted: boolean;
 	onOpen: (line: LedgerLine) => void;
+	/**
+	 * Downloads the line's invoice PDF (`receiptHref`) as a request, so a refusal is said in words
+	 * beside the list rather than opened as raw JSON (Audit R11).
+	 */
+	onReceipt: (href: string) => void;
+	/** The invoice PDF being fetched (its `href`), or `null`. */
+	receiptBusy: string | null;
 }
 
 const PARTY_NOUN: Readonly<Record<LedgerPartyKind, string>> = {
@@ -62,7 +69,9 @@ function Meta({ parts }: { parts: (JSX.Element | string | null | false)[] }): JS
  * The row opens its detail dialog through ONE button stretched across it; the links inside it sit
  * above that stretch, so nothing interactive is nested inside anything interactive.
  */
-export function LedgerRow({ line, mounted, onOpen }: LedgerRowProps): JSX.Element {
+export function LedgerRow(
+	{ line, mounted, onOpen, onReceipt, receiptBusy }: LedgerRowProps,
+): JSX.Element {
 	const credit = line.direction === "credit";
 	const kind = line.counterpartyKind;
 	const handle = line.counterpartyHandle;
@@ -137,13 +146,16 @@ export function LedgerRow({ line, mounted, onOpen }: LedgerRowProps): JSX.Elemen
 						)}
 						{line.receiptHref && (
 							<Tooltip content="Invoice PDF">
-								<a
+								<button
+									type="button"
 									class="wlt-iconbtn wlt-lrow__receipt"
-									href={line.receiptHref}
 									aria-label={`Invoice PDF for ${line.title}`}
+									aria-busy={receiptBusy === line.receiptHref || undefined}
+									disabled={receiptBusy !== null}
+									onClick={() => onReceipt(line.receiptHref!)}
 								>
 									<Icon name="document" size="xs" />
-								</a>
+								</button>
 							</Tooltip>
 						)}
 					</span>

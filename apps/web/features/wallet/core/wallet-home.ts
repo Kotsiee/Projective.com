@@ -31,6 +31,16 @@ export interface ResolvedAction {
 	fixLabel: string | null;
 }
 
+/**
+ * An action control's accessible name. A locked one carries its lock and the reason in the name
+ * itself (Audit N32), so a reader who never opens the tooltip — the virtual cursor does not — still
+ * hears why; an available one is named by its label, so `null` leaves the visible label to name it.
+ */
+export function actionName(item: ResolvedAction): string | null {
+	if (!item.locked) return null;
+	return item.reason ? `${item.label}, unavailable — ${item.reason}` : `${item.label}, unavailable`;
+}
+
 /** The hero's action row and its overflow menu. */
 export interface HeroActions {
 	pills: ResolvedAction[];
@@ -190,8 +200,8 @@ export interface UpcomingSources {
 	overview: WalletOverview;
 	rules?: readonly DepositRuleView[] | null;
 	schedule?: PayoutScheduleView | null;
+	/** Pending requests; each one's `decidable` is the server's answer to "may this viewer decide it". */
 	approvals?: readonly SpendApprovalView[] | null;
-	canDecide?: boolean;
 }
 
 const MODE_LABEL: Readonly<Record<PayoutScheduleView["mode"], string>> = {
@@ -259,7 +269,7 @@ export function upcomingItems(src: UpcomingSources): UpcomingItem[] {
 			amount: ap.amount,
 			progress: null,
 			href: null,
-			action: src.canDecide ? { kind: "approval", approvalId: ap.id, label: "Review" } : null,
+			action: ap.decidable ? { kind: "approval", approvalId: ap.id, label: "Review" } : null,
 			attention: false,
 		});
 	}

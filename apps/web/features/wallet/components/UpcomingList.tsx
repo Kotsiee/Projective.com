@@ -94,7 +94,8 @@ export function UpcomingList(props: UpcomingListProps): JSX.Element {
 				: props.errors.length === 0 && <p class="wlt-empty">Nothing scheduled or on its way.</p>}
 			{(hidden > 0 || expanded.value) && items.length > VISIBLE && (
 				<Button
-					variant="text"
+					variant="outlined"
+					severity="neutral"
 					size="sm"
 					class="wlt-section__more"
 					label={expanded.value ? "Show fewer" : `Show ${hidden} more`}

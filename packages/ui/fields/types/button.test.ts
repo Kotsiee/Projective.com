@@ -32,3 +32,18 @@ Deno.test("structural is a filled-only tone on the semantic ramps (§B.8.1 tier 
 	assertEquals(legal.length, 6);
 	assertEquals(illegal.length, 5);
 });
+
+Deno.test("the href mode takes every tone, and an anchor is not a submit control", () => {
+	const legal: ButtonProps[] = [
+		{ href: "/checkout/pay" },
+		{ href: "/checkout/pay", severity: "accent", rounded: true },
+		{ href: "/billing", severity: "neutral", variant: "outlined" },
+		{ href: "/projects", structural: true },
+	];
+	const illegal: ButtonProps[] = [
+		// @ts-expect-error an href is a path, never a handler.
+		{ href: () => undefined },
+	];
+	assertEquals(legal.length, 4);
+	assertEquals(illegal.length, 1);
+});

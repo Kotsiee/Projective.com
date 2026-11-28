@@ -5205,7 +5205,7 @@ Hex values define the base visual target.
 - **Conversion Accent — monochrome (#191C1D fill, white ink):** Terminal financial / conversion
   commits only — a commit inside a financial or conversion flow, or the act that starts one: every
   checkout commit (Pay / Place Order), a listing's Buy now / Book / Reserve and its dialogs'
-  Continue to checkout, Fund Escrow (DESIGN_SYSTEM §B.8.1 tier 1; scope open as Decision #157 (j)).
+  Continue to checkout, Fund Escrow (DESIGN_SYSTEM §B.8.1 tier 1; its scope ruled, #337 E3 D-13).
   It is the page's own ink inverted — never a hue, so a commit can never be mistaken for a warning
   or a delete (Decision #424, replacing Accent Amber). The profile's Hire is teal by owner direction
   (Decision #183).

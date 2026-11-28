@@ -280,7 +280,6 @@ Deno.test("upcoming leads with what needs the viewer and attaches only offered a
 			dateLabel: "Today",
 			decidable: false,
 		}],
-		canDecide: false,
 	});
 	assertEquals(items.map((i) => i.kind), ["verify", "approval", "release", "payout"]);
 	assertEquals(items[0].action, null, "no verification action exists to offer");
@@ -288,6 +287,40 @@ Deno.test("upcoming leads with what needs the viewer and attaches only offered a
 	assertEquals(items[2].progress, 0.5);
 	assertEquals(items[2].href, null, "a link back into the wallet is dropped");
 	assertEquals(items[3].action?.kind, "action");
+});
+
+Deno.test("Review renders if and only if the server says this viewer can decide the request (Audit V6)", () => {
+	const request = (id: string, decidable: boolean, status: "pending" | "approved" = "pending") => ({
+		id,
+		requesterName: "Hannah Cole",
+		requesterHandle: "hannahcole",
+		amount: money(4_000),
+		reason: "Fonts",
+		status,
+		at: "2026-09-29T10:00:00.000Z",
+		dateLabel: "Today",
+		decidable,
+	});
+	// A billing manager whose own request this is, and a pure approver with no billing capability: the
+	// client's capability set says nothing either way, so only `decidable` may draw the control.
+	const items = upcomingItems({
+		overview: overview({ capabilities: ["view", "manage_billing", "distribute"] }),
+		approvals: [request("own", false), request("theirs", true), request("done", true, "approved")],
+	});
+	const approvals = items.filter((i) => i.kind === "approval");
+	assertEquals(approvals.map((i) => i.id), ["approval-own", "approval-theirs"]);
+	assertEquals(approvals[0].action, null, "a request the door would refuse offers no Review");
+	assertEquals(approvals[1].action, { kind: "approval", approvalId: "theirs", label: "Review" });
+
+	const approver = upcomingItems({
+		overview: overview({ capabilities: ["view"] }),
+		approvals: [request("theirs", true)],
+	});
+	assertEquals(
+		approver[0].action?.kind,
+		"approval",
+		"an approver with no billing capability decides",
+	);
 });
 
 Deno.test("a payout schedule row is omitted while payouts are manual", () => {
