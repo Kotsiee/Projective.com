@@ -114,12 +114,12 @@ Inside this track:
 ### 0.5 Open decisions (🧑)
 
 The prompts stop at these. #2 and #4 are Decision #344 flags (d) and (e); #8 is a new contradiction
-no decision row logs yet. (#1, the CREATE category label, was ruled by #416 and #417.)
+no decision row logs yet. (#1, the CREATE category label, was ruled by #416 and #417; #3, how a
+Fair Exit contest holds money, by #594: a 48-hour contest window, on a project cancel too.)
 
 | #  | Question                                                                                                                                                                                                                                                                                                              | Stops          | Recommendation                                                                               |
 | :- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------- | :------------------------------------------------------------------------------------------- |
 | 2  | **New contradiction.** `flows/Projects.md` §4 and `StageSetupSchema` (`setup.ts:275`) make `startsWithId = null` mean "the stage above". DL §2's C6 CHECK refuses a `dependent_on_stage` row with no id, and an implicit predecessor can close a loop the explicit-id guard cannot see.                               | D7a step 3     | Resolve "the stage above" to an id at write                                                  |
-| 3  | How a Fair Exit contest holds money: the dispute engine acts only on held escrow (PRODUCT_MANAGEMENT §3.8), and a Fair Exit settles at once                                                                                                                                                                           | WP4a step 6    | Hold each escrow for a 48-hour contest window                                                |
 | 4  | **New contradiction.** PRODUCT_SPEC.md:1863-1866 (ruling P6) says a ticket's own price never overrides the stages it passes through. PRODUCT_SPEC.md:2747-2749 and the ticket composer hold a ticket "at its own price (else its stage's)".                                                                           | P6 step 2      | A ticket price applies only to a single-stage ticket                                         |
 | 5  | The workload-report penalty sizes: both are seeded 0, and no source sizes them                                                                                                                                                                                                                                        | WP5a step 3c   | 2 / 1 / 3 on the 0–10 scale                                                                  |
 | 6  | Where a freelancer's estimate is captured; the efficiency weights, minimum history and baseline (finance-model §16.3: "weights are dials, not set yet")                                                                                                                                                               | WP5b steps 4–5 | An optional estimate at claim; new weights at 0 until set; 5 deliveries; the platform median |
@@ -406,20 +406,18 @@ uses. F·DB3 has landed (44382c08: fn_fair_exit_release refuses an open dispute 
 finance.fn_assert_no_open_dispute), and F·DB6 has (#532), and so has PROJECTS EX2 (#548, #549), which
 step 6 waited for. It runs in the money lane (PM_BUILD_PROMPTS §0.2).
 
-🧑 DECISION — how a contest holds money (STOP before step 6; PM §0.5 #3). The dispute engine acts
-only on held escrow (PRODUCT_MANAGEMENT §3.8: one row contests ONE held escrow; PRODUCT_SPEC
-§Dispute Resolution 2: an auditor releases, refunds or splits). A Fair Exit settles at once, which
-leaves nothing to contest. Put to me:
-  Option A (recommended): ending a stage or a ticket stops the work at once (its tickets close
-  cancelled, as built), but each escrow stays held for a contest window, fair_exit_contest_hours
-  (48, the dispute cooling-off). Inside it the payee may contest, which opens a finance.disputes
-  row per escrow for the operator desk (/admin/disputes). An uncontested escrow settles at the
-  chosen tier when the window closes. The client's refund arrives 48 hours later.
-  Option B: settle at once. A contest re-opens the case, and the difference an auditor awards is
-  recovered from the client's wallet, which can fail like an unrecovered chargeback.
-  Option C: a contest is a Standing signal only; no money moves after the exit.
-Until it is ruled, ship every step except 6, with the payee's Contest control opening LockedDialog
-(reason 'contest_not_running').
+RULED (Decision #594, 2026-11-28): how a contest holds money (was PM §0.5 #3). The dispute engine
+acts only on held escrow (PRODUCT_MANAGEMENT §3.8: one row contests ONE held escrow; PRODUCT_SPEC
+§Dispute Resolution 2: an auditor releases, refunds or splits), and a Fair Exit settles at once,
+which leaves nothing to contest. The owner chose Option A, over settling at once and recovering an
+auditor's award from the client's wallet (B) and a Standing signal only (C). Ending a stage or a
+ticket stops the work at once (its tickets close cancelled, as built), but each held escrow stays
+held for a contest window, fair_exit_contest_hours (48, the dispute cooling-off). Inside it the
+payee may contest, which opens a finance.disputes row per escrow for the operator desk
+(/admin/disputes). An uncontested escrow settles at the window's tier when the window closes, so
+the client's refund arrives 48 hours later. A project cancel opens the same windows on its claimed
+work (#594 ruling 2). The run order is ruled too (#594 ruling 3): this prompt runs in its
+money-lane slot, after PM-GH1, and once PM-D7a has landed 00000015, 00001130 and 00001850.
 
 FILES:
   - supabase/migrations/00000015_tables_projects.sql (project_stages.started_at timestamptz, set
@@ -436,9 +434,10 @@ FILES:
     authenticated)
   - supabase/migrations/00005010_seed_notification_catalog.sql (ticket.fair_exit, shaped like the
     stage door's 'stage_cancelled' row)
-  - step 6 only, per the ruling: 00005001_seed_platform_params.sql,
+  - step 6 (Decision #594): 00005001_seed_platform_params.sql (fair_exit_contest_hours 48),
     00005060_seed_scheduled_jobs.sql, 00001260_functions_finance_disputes.sql,
-    00000017_tables_finance.sql
+    00000017_tables_finance.sql, 00000015 (projects.fair_exit_windows), 00002011 (its RLS),
+    00004003 (its indexes), 00001120 (claim_ticket's refusal) and 00001100 (set_project_status)
   - packages/types/finance/settlement.ts (CancelProjectSchema.tiers :233) and
     apps/web/features/projects/components/CancelProjectDialog.tsx: the project cancel's tiers
   - packages/types/projects/settlement.ts (FairExitTier :139 → 0 | 25 | 50 | 75 | 100; the previews'
@@ -494,9 +493,10 @@ STEPS:
      fn_assert_business_actor(project, 'hire'), as the stage door does. It tells the payee, the
      owner and the acting reviewer (ruling P1) with ticket.fair_exit. A multi-stage ticket ended
      here is cancelled, so its later stages never run (ruling P1).
-  6. (After the ruling.) Under Option A: one projects.fair_exit_windows row per held escrow (tier,
-     floor_tier, basis, ends_at, status open | contested | settled), and the doors open windows
-     instead of settling. projects.contest_fair_exit(p_window_id, p_statement), by the payee or an
+  6. The contest window (Decision #594, Option A): one projects.fair_exit_windows row per held
+     escrow (tier, floor_tier, basis, ends_at, status open | contested | settled), and the doors
+     open windows instead of settling. projects.contest_fair_exit(p_window_id, p_statement), by
+     the payee or an
      active member of the payee team inside the window, opens a finance.disputes row through
      PROJECTS EX2's doors, as one more subject_kind. finance.disputes.subject_kind exists (FBP
      DB21, #543), and EX2 (#548) widened fn_settle_dispute (finance.fn_settle_ticket_dispute) and
@@ -508,17 +508,25 @@ STEPS:
      (fn_ticket_escrow_sync) moves money when a ticket with a held escrow closes as cancelled; if
      one does, stop and report. A removal re-pools its ticket while the old escrow is still held in
      its window, so claim_ticket refuses a ticket with an open window (55000), and PM-WP4b's
-     removal-branch guard treats an escrow an open window owns as settled.
+     removal-branch guard treats an escrow an open window owns as settled: clearing the assignee
+     fires fn_ticket_escrow_sync's removal branch, which pays a held, bound escrow 100 %, so
+     nothing calls the 'repool' close until that guard exists (#594 (a)). The project cancel opens
+     windows the same way (#594 ruling 2): fn_settle_project_escrow opens one per held escrow of
+     claimed work instead of settling it (unclaimed escrow and reservations still come back whole
+     at once), and cancel_project, set_project_status and fn_project_cancel_blocked treat an escrow
+     an open window owns as settled. The doors' notices name each window's tier and ends_at (#594
+     (d)).
   7. If F·N4 (the deadline-bonus hold, ruling M7) has merged, a Fair Exit refunds any held bonus
      fee-free. Otherwise skip this step.
   8. Dev Context Switcher: fairExitFloor (auto · 0 · 50 · 100, each with a basis) forces the floor
-     the previews return under the dev seam; after the ruling, fairExitWindow (auto · none · open ·
-     contested · settled). DevOverrides + DEV_DEFAULTS, DevOption list, DevContextPanel control,
+     the previews return under the dev seam; fairExitWindow (auto · none · open · contested ·
+     settled) for step 6. DevOverrides + DEV_DEFAULTS, DevOption list, DevContextPanel control,
      reflect() set AND delete.
 
 SAME CHANGE: started_at → rows.ts + database/projects/Tables.md; every new function →
 Functions.md; the settlement.ts Zod. PRODUCT_MANAGEMENT.md §3.5's Stage settlement row (:253) loses
-its **Not built yet**; §3.6 follows; §3.8 gains the second dispute door after the ruling.
+its **Not built yet**; §3.6 follows; §3.8 gains the second dispute door; §3.5's Project row says
+`cancelled` means settled or held only in a contest window (#594 ruling 2).
 finance-model.md §3 loses its marker (:131-138) and its "Implementation (current)" block.
 PRODUCT_SPEC.md loses its marker (:3142). DESIGN_SYSTEM.md §C.1 only if a packages/ui component
 changes.

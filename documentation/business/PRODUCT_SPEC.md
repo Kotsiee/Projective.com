@@ -3397,6 +3397,11 @@ derives, never at their own discretion alone (Decision #338, ruling P1):
   (`finance-model.md` §3). The client may raise it, never lower it, and the payee may contest it
   through the Evidence Vault (§Dispute Resolution 1). Once stage deadlines are reliable, the derived
   tier becomes the payout itself and the client only confirms it.
+- **The money waits 48 hours for a contest** (Decision #594). The work stops at once, but each escrow
+  stays held for 48 hours after the exit. Inside that window the payee may contest, which opens a
+  dispute on that escrow; otherwise it settles at the tier when the window closes, which is when the
+  client's refund arrives. Cancelling the whole project opens the same windows, so a contest cannot
+  be avoided by ending everything at once.
 - **A stage with no deadline** has no elapsed share to measure, so its submissions decide: one on
   file earns the 50% tier, an accepted one the 100% tier.
 - **Who is told:** the project's owner and the acting reviewer.
@@ -3406,8 +3411,8 @@ derives, never at their own discretion alone (Decision #338, ruling P1):
   way, which is what removing a freelancer or deleting a ticket mid-work uses (§Resource Allocation
   & Ticketing 5).
 
-**Not built yet:** today the client chooses a 25, 50 or 75% split, and there is no ticket-level Fair
-Exit.
+**Not built yet:** today the client chooses a 25, 50 or 75% split, the exit settles at once with no
+contest window, and there is no ticket-level Fair Exit.
 
 ---
 

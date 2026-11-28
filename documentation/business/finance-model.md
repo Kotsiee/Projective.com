@@ -158,7 +158,12 @@ the tier above from elapsed time, and it is a **floor**: the cancelling client m
 and the payee may contest it through the Evidence Vault. Once stage deadlines are reliable (A), the
 server derives the tier and the client only confirms it. A stage with **no deadline** has no
 duration, so its floor comes from the submissions: one on file → 50%, an accepted one → 100%, none →
-0%. **Not built yet** — today the client picks any tier (below).
+0%. The money waits for a contest (Decision #594): each escrow stays held for
+`fair_exit_contest_hours` (48) after the exit, and the payee may contest inside that window. An
+uncontested escrow settles at the window's tier when the window closes, which is when the client's
+refund arrives; a contested one settles through the dispute. A project cancel opens the same windows
+on its claimed work. **Not built yet** — today the client picks any tier, and the exit settles at
+once (below).
 
 > **Implementation (current):** the split is exposed as a **client-selected settlement tier** rather
 > than auto-derived from elapsed duration.

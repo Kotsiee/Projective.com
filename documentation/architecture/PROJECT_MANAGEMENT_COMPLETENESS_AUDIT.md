@@ -763,8 +763,8 @@ hardened and enabled by PM-WP1 (`07d853f6`, #516); the report sweep runs since O
 **Ruled:** P1 = B now, A once deadlines are reliable ⭐; the no-deadline fallback ⭐; the owner and
 the acting reviewer are notified, as built ✎ (closes #198 (e), = D16-c); a multi-stage ticket on the
 ended stage is cancelled, accepted ✎ (closes #198 (b)). Decision #338, flag (b); FDD's variant and
-(C) were not taken. **Status:** Open → PM-WP4a (waits F·DB3, F·DB6; 🧑 how a contest holds money,
-PMBP §0.5 #3).
+(C) were not taken. **Status:** Open → PM-WP4a (F·DB3 and F·DB6 have landed; how a contest holds
+money is ruled by Decision #594: a 48-hour contest window, on a project cancel too).
 
 #### D3 — Removal and deletion pay the freelancer 100 %
 
@@ -1024,7 +1024,7 @@ S11, ruling P6 · (l) = D11 · (m) = §3.2 controls, §2.2 Copy link · (n) = D8
 | :-------------------------------------------------------------------------------------- | :----------------------------------------------- | :---------------------------------------------------------------------------------------- |
 | Deadline bonus (FQ M7)                                                                  | D16-a                                            | `FINANCE_AUDIT.md` N4 (and FDD D-11, merged there)                                        |
 | Fair Exit and release money path (open-dispute refusal, pending window, dispute freeze) | X14, D2, §12.3                                   | `FINANCE_AUDIT.md` §2.2 Fair Exit row, FA L9; FBP DB3, DB6                                |
-| A Fair Exit contest through the dispute engine (🧑 PMBP §0.5 #3)                        | D2                                               | `FINANCE_AUDIT.md` (FDD D-6, ruling M3)                                                   |
+| A Fair Exit contest through the dispute engine (ruled #594: a 48-hour window)           | D2                                               | `FINANCE_AUDIT.md` (FDD D-6, ruling M3)                                                   |
 | Client mirrors vs server capability flags (FQ P5 (e))                                   | X11, D12, S3                                     | `PROJECTIVE_REDUNDANCY_AND_OPTIMIZATION_AUDIT.md` (ADC Q14, RED L-03, SC-4)               |
 | The move matrix's reuse by O·WP5b and O·WP6                                             | X11, D12                                         | `OPTIMIZATION_BUILD_PROMPTS.md`; RED L-03                                                 |
 | Payout-ready gate on claim and assignment (FQ M4)                                       | X3, X12 (`fn_assign_ticket_core`'s payout check) | `FINANCE_AUDIT.md` K-rows, D-7                                                            |
