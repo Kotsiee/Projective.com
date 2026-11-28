@@ -131,6 +131,14 @@ mutation flows through a `SECURITY DEFINER` function.
 | `finance.subscription_events`       | `fn_owner_visible(subject_type, subject_id)`.                                      | Definer / service only.                                             |
 | `finance.entitlement_grants`        | `fn_owner_visible(subject_type, subject_id)`.                                      | Service-role only (a grant is an admin act).                        |
 | `finance.standing_commission_tiers` | `USING (true)` — the earned taper is a public promise.                             | Service-role only.                                                  |
+
+**A guest reads the catalogue through one door, not a table grant** (SBP S1, audit L13). Both
+plan reads above are `TO authenticated`, and `00002520` grants `SELECT` on `finance.plans` and
+`finance.plan_entitlements` to `authenticated` only, so `anon` reads neither table. A guest
+`/pricing` calls `finance.get_public_plan_catalogue()` instead: a `SECURITY DEFINER` read of the
+public plans and their entitlements, with no id and nothing about a subscription, grant or
+subject, granted `EXECUTE` to `anon` and `authenticated` and revoked from `PUBLIC` (`00002510`;
+`Functions.md` § Plan resolution; probe `plan_held_states.sql` §3).
 | `finance.negotiated_rates`          | `fn_owner_visible(subject_type, subject_id)`.                                      | Service-role only; every row is admin-approved and time-boxed.      |
 | `finance.allowance_periods`         | `fn_owner_visible(subject_type, subject_id)`.                                      | Definer only — via `fn_current_allowance` / `fn_consume_allowance`. |
 | `finance.allowance_ledger`          | `fn_owner_visible(subject_type, subject_id)`.                                      | Definer only (append-only).                                         |
@@ -243,7 +251,8 @@ path…) do the checking and run them as their owner. `rpc/fn_wallet_credit` wou
 wallet with any amount. So (`00002510`):
 
 - **`EXECUTE` is revoked from `PUBLIC` and `anon` on every finance function**, and from future ones
-  (`ALTER DEFAULT PRIVILEGES`). The service role keeps them all.
+  (`ALTER DEFAULT PRIVILEGES`). The service role keeps them all. The one `anon` door is
+  `finance.get_public_plan_catalogue()`, the public price list (above).
 - **The primitives are stated per function as well** — `fn_wallet_credit`, `fn_wallet_debit`, the
   three escrow hold/release/refund functions, `fn_fair_exit_release`, `fn_split_team_payout` (now the
   5-arg signature), `fn_generate_consolidated_invoice`, `fn_check_spending_limit` (and, until it was

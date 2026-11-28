@@ -64,6 +64,12 @@ $$;
 
 -- The subject's live plan, falling back to its audience's default free plan. Every subject therefore
 -- ALWAYS resolves to a plan — there is no unentitled state.
+--
+-- Which states keep the plan (Decision #252 (m), ruling S6): `trialing` and `active` until
+-- `current_period_end`, and `past_due` for `security.platform_params.subscription_grace_days` (7)
+-- after it, so a failed renewal keeps the plan while the card is retried. `paused`, `cancelled` and
+-- `expired` fall back. A missing grace row grants no grace. The TS twin is `HELD_PLAN_STATES` and
+-- `holdsPlan` in @projective/types/finance (plans.ts), which PlanBackendService reads.
 CREATE OR REPLACE FUNCTION finance.fn_active_plan(p_subject_type text, p_subject_id uuid)
 RETURNS uuid
 LANGUAGE sql
@@ -78,7 +84,16 @@ AS $$
            AND s.subject_id = p_subject_id
            AND s.plan_id IS NOT NULL
            AND s.state IN ('trialing', 'active', 'past_due')
-           AND (s.current_period_end IS NULL OR s.current_period_end > now())
+           AND (s.current_period_end IS NULL
+                OR s.current_period_end
+                   + CASE WHEN s.state = 'past_due'
+                          THEN make_interval(days => GREATEST(COALESCE(
+                              (SELECT (pp.value #>> '{}')::integer FROM security.platform_params pp
+                                WHERE pp.key = 'subscription_grace_days'),
+                              0), 0))
+                          ELSE interval '0'
+                     END
+                   > now())
          ORDER BY s.created_at DESC
          LIMIT 1),
         (SELECT p.id FROM finance.plans p
@@ -728,14 +743,16 @@ END;
 $$;
 -- #endregion
 
--- #region 7. Business plan gates — enforced behind one switch that ships ON (Decision #230 (e))
+-- #region 7. Business plan gates — behind one switch (Decision #230 (e)), seeded OFF for UAT (#472)
 -- Business Pro's paid acts — monthly invoicing (`intervaled_invoicing`), per-member ceilings and an
 -- approval threshold (`pooled_wallet_full`) and managers past the free plan's (`business_managers`) —
 -- are refused without the entitlement, `PK402` with MESSAGE `entitlement: <key>: <reason>` and the key
 -- again in HINT. One `security.platform_params` switch, `business_plan_gates_enforced`, decides
--- whether they refuse at all. It is SEEDED TRUE and set per environment — deliberately the reverse of
--- the fail-open family (`proposal_allowance_enforced`, `footprint_caps_enforced`,
--- `storage_quota_enforced`, all seeded false) — and a missing row reads as on.
+-- whether they refuse at all, set per environment. It is SEEDED FALSE for UAT (Decision #472):
+-- nothing can be bought until SBP S4, which switches it back on in the change that makes a plan
+-- buyable. It is not one of the fail-open family (`proposal_allowance_enforced`,
+-- `footprint_caps_enforced`, `storage_quota_enforced`): a missing row reads as on. The split
+-- templates are not behind it and are always enforced (`finance.save_split_rule`).
 --
 -- The Dev Context Switcher's `businessPlanGates` axis reaches these functions as the request header
 -- `x-pj-dev-plan-gates` (PostgREST's `request.headers`), which the app sends only in development. It
@@ -865,5 +882,53 @@ BEGIN
             ELSE 'this is part of Business Pro — upgrade the business to use it'
         END;
 END;
+$$;
+-- #endregion
+
+-- #region 8. The public plan catalogue — a guest's one read of the price list (SBP S1, audit L13)
+-- Every public plan, audience then sort_order, each with its entitlements: what `/pricing` draws
+-- (`PublicPlanCatalogueSchema`, @projective/types/finance). It is a catalogue and nothing more — no
+-- plan id, and nothing about a subscription, a grant or a subject. A definer, so `anon` reads it with
+-- no table grant on finance.plans or finance.plan_entitlements, whose RLS reads stay `TO
+-- authenticated`; EXECUTE goes to anon and authenticated in 00002510. Prices are GBP minor units,
+-- never converted here.
+CREATE OR REPLACE FUNCTION finance.get_public_plan_catalogue()
+RETURNS pg_catalog.jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE(
+        pg_catalog.jsonb_agg(
+            pg_catalog.jsonb_build_object(
+                'code', p.code,
+                'label', p.label,
+                'audience', p.audience,
+                'tier', p.tier,
+                'price_cents', p.price_cents,
+                'currency', p.currency,
+                'billing_interval', p.billing_interval,
+                'is_custom_priced', p.is_custom_priced,
+                'per_seat_cents', p.per_seat_cents,
+                'pricing_note', p.pricing_note,
+                'entitlements', COALESCE(
+                    (SELECT pg_catalog.jsonb_agg(
+                                pg_catalog.jsonb_build_object(
+                                    'entitlement_key', e.entitlement_key,
+                                    'kind', e.kind,
+                                    'limit_value', e.limit_value,
+                                    'is_unlimited', e.is_unlimited,
+                                    'flag_value', e.flag_value,
+                                    'scaling', e.scaling,
+                                    'multiplier_bp', e.multiplier_bp)
+                                ORDER BY e.entitlement_key)
+                       FROM finance.plan_entitlements e
+                      WHERE e.plan_id = p.id),
+                    '[]'::pg_catalog.jsonb))
+            ORDER BY p.audience, p.sort_order, p.code),
+        '[]'::pg_catalog.jsonb)
+      FROM finance.plans p
+     WHERE p.is_public;
 $$;
 -- #endregion

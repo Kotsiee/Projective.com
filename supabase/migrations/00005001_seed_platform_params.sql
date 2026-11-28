@@ -353,15 +353,16 @@ ON CONFLICT (key) DO NOTHING;
 
 -- finance: the business plan gates (00001220 finance.fn_assert_business_entitlement, Decision #230 (e)).
 --
--- ⚠️ SEEDED TRUE — deliberately the REVERSE of the fail-open family above (`proposal_allowance_enforced`,
--- `footprint_caps_enforced`, `storage_quota_enforced`). The product owner ruled the Business Pro gates
--- enforced now, "for development testing and future proofing", behind one switch set per
--- environment. While true, monthly invoicing (`intervaled_invoicing`), a spending ceiling or an
--- approval threshold (`pooled_wallet_full`) and managers past the plan's (`business_managers`) are
--- refused PK402 without Business Pro; set false, nothing is refused. A missing row reads as true.
+-- ⚠️ SEEDED FALSE FOR UAT (Decision #472). Nothing can be bought until SBP S4 (plan checkout), and a
+-- Pro-gated control nobody can unlock breaks root CLAUDE.md §3.11, so the gates are off. SBP S4
+-- switches this back to true in the same change that makes a plan buyable. While true, monthly
+-- invoicing (`intervaled_invoicing`), a spending ceiling or an approval threshold
+-- (`pooled_wallet_full`) and managers past the plan's (`business_managers`) are refused PK402 without
+-- Business Pro; while false, nothing is refused. A missing row reads as true. The split templates
+-- are not behind this switch: `finance.save_split_rule` always enforces them.
 INSERT INTO security.platform_params (key, value, description) VALUES
-    ('business_plan_gates_enforced', 'true'::jsonb,
-        'When true (the default), a business without Business Pro is refused PK402 for monthly invoicing (intervaled_invoicing), spending ceilings or an approval threshold (pooled_wallet_full) and managers past its plan (business_managers). Set false per environment to refuse nothing. Seeded on, the reverse of the fail-open *_enforced family (Decision #230 (e)).')
+    ('business_plan_gates_enforced', 'false'::jsonb,
+        'When true, a business without Business Pro is refused PK402 for monthly invoicing (intervaled_invoicing), spending ceilings or an approval threshold (pooled_wallet_full) and managers past its plan (business_managers); a missing row reads as true (Decision #230 (e)). Seeded false for UAT because no plan can be bought yet (Decision #472); SBP S4 switches it back to true in the change that makes a plan buyable.')
 ON CONFLICT (key) DO NOTHING;
 
 

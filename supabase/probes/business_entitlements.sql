@@ -2,9 +2,9 @@
 -- Probe: the business plan gates — the Business Pro entitlements that were seeded but never read
 -- (BUSINESSES_AUDIT BF33–BF36, Decision #230 (b), (e), (f)).
 --
--- One switch, `security.platform_params.business_plan_gates_enforced`, SEEDED TRUE (the reverse of
--- the fail-open `*_enforced` family). While on, a business without the entitlement is refused
--- `PK402` with MESSAGE `entitlement: <key>: …` and the key in HINT:
+-- One switch, `security.platform_params.business_plan_gates_enforced`, seeded FALSE for UAT
+-- (Decision #472; SBP S4 switches it back on) and turned on by §0 for this run. While on, a business
+-- without the entitlement is refused `PK402` with MESSAGE `entitlement: <key>: …` and the key in HINT:
 --   * `business_managers` (limit) — inviting to a manager's role (admin-ranked, or holding
 --     `manage_projects`), accepting such an invitation, a role change or `manage_projects` grant that
 --     makes a member a manager, and a role edit that adds managers. Pending invitations count.
@@ -164,7 +164,7 @@ CREATE FUNCTION pg_temp.invite_sql(p_key text, p_role text) RETURNS text LANGUAG
 $$;
 -- #endregion
 
--- #region 0. Seeded state — the switch is on; businesses_owned is 1 free / 3 pro (Decision #230 (f))
+-- #region 0. Seeded state — the switch is off for UAT (#472); businesses_owned is 1 free / 3 pro (Decision #230 (f))
 DO $$
 DECLARE
     v_on boolean;
@@ -172,11 +172,15 @@ DECLARE
     v_pro integer;
 BEGIN
     SELECT (value #>> '{}')::boolean INTO v_on FROM security.platform_params WHERE key = 'business_plan_gates_enforced';
-    IF v_on IS DISTINCT FROM true THEN
-        RAISE EXCEPTION 'FAIL 0a business_plan_gates_enforced is % (seeded true expected)', v_on;
+    IF v_on IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'FAIL 0a business_plan_gates_enforced is % (seeded false expected, Decision #472)', v_on;
     END IF;
+    IF finance.fn_business_plan_gates_enforced() THEN
+        RAISE EXCEPTION 'FAIL 0a the gates read as on';
+    END IF;
+    PERFORM pg_temp.gates(true);
     IF NOT finance.fn_business_plan_gates_enforced() THEN
-        RAISE EXCEPTION 'FAIL 0a the gates read as off';
+        RAISE EXCEPTION 'FAIL 0a the gates read as off once switched on';
     END IF;
     SELECT e.limit_value INTO v_free FROM finance.plan_entitlements e JOIN finance.plans p ON p.id = e.plan_id
      WHERE p.audience = 'individual' AND p.is_default AND e.entitlement_key = 'businesses_owned';
@@ -191,7 +195,7 @@ BEGIN
          WHERE p.code = 'business_pro' AND e.entitlement_key = 'business_managers') IS DISTINCT FROM 15 THEN
         RAISE EXCEPTION 'FAIL 0c business_managers is not 2 free / 15 pro';
     END IF;
-    RAISE NOTICE 'PASS 0 seeded: gates on; businesses_owned 1 / 3; business_managers 2 / 15';
+    RAISE NOTICE 'PASS 0 seeded: gates off (switched on for this run); businesses_owned 1 / 3; business_managers 2 / 15';
 END $$;
 -- #endregion
 

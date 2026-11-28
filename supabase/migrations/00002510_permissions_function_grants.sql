@@ -890,6 +890,15 @@ FROM public, anon;
 GRANT
 EXECUTE ON FUNCTION finance.record_proposal_denial (text, uuid, text) TO authenticated;
 
+-- The public plan catalogue (SBP S1, audit L13): a guest's /pricing has to read the price list, and
+-- the finance.plans / plan_entitlements reads stay `TO authenticated` with no table grant to anon.
+-- The definer returns public plans and their entitlements only, nothing about a subject, so it is
+-- the one finance door `anon` holds.
+REVOKE ALL ON FUNCTION finance.get_public_plan_catalogue () FROM PUBLIC;
+
+GRANT
+EXECUTE ON FUNCTION finance.get_public_plan_catalogue () TO anon, authenticated;
+
 GRANT
 EXECUTE ON FUNCTION finance.fn_footprint_usage (
     text,

@@ -92,7 +92,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | Later   | **DB18** (after its 🧑) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
-**SBP S1 → S2 (to its stop) → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
+**SBP ✅ S1 → S2 → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
 another track: before each starts, check that its FILES are disjoint from the SQL-lane prompt
 running then. S4 never runs beside MR3 or MR5 (`00001230` + `stripe-webhook.ts`).
 
@@ -198,8 +198,8 @@ holds all three: `FOUNDER_QUESTIONNAIRE.md` Part D (#473, MR7).
   stays off (PRD-F18), and DB18 waits.
 
 **Open, and not this track's:** whether `project_stages.create_category` stays a label (#338 P4,
-PM); and #472's UAT switch-off of the business plan
-gates (SBP S1, back on in S4).
+PM); and #472's business plan gates, off for UAT since SBP
+S1 (S1_COMMIT) and back on in S4.
 
 ### 0.6 Covered elsewhere, or Planned
 
@@ -243,7 +243,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F11   | High · PROD             | 🟡  | **SV8** step 3 (steps 1–2 done: who is told, the link)                  | ⚖️ M9 as built (no flag needed) |
 | PRD-F12   | High · PROD             | 🟡  | **MR3** (DB21 done, #542, #543; DB19 #511)                             | ruled (#464)                    |
 | PRD-F13   | Normal · PROD           | ✅  | DB13, DB20, DB13b and the quote-offer bonus done (#578, #579, #582)    | —                               |
-| PRD-F14   | High · UAT              | ❌  | SBP **S1 → S2 → S3 → S4**                                               | ruled (#252 (f); #472)          |
+| PRD-F14   | High · UAT              | ❌  | SBP S1 done (S1_COMMIT) · **S2 → S3 → S4**                              | ruled (#252 (f); #472)          |
 | PRD-F15   | Critical · PROD         | ❌  | No prompt: counsel (MR7 done wrote the brief, #473)                     | ⚖️ counsel + Stripe             |
 | PRD-F16   | High · PROD             | ❌  | **MR8a → MR8b**                                                         | ruled (#463)                    |
 | PRD-F17   | Critical · PROD         | 🟡  | No prompt: a human's live run of MR6's preflight (MR6 done, #476)       | human Dashboard acts            |

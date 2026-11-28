@@ -677,10 +677,23 @@ result.
 - **`finance.fn_audience_for(subject_type) → finance.plan_audience`** — `IMMUTABLE`.
   `user`/`freelancer` → `individual`; `team` → `team`; `business` → `business`; `enterprise`
   → `enterprise`.
-- **`finance.fn_active_plan(subject_type, subject_id) → uuid`** — the subject's live plan
-  (`state IN ('trialing','active','past_due')` and not past `current_period_end`), falling back to
-  its audience's default free plan. **Every subject always resolves to a plan** — there is no
-  unentitled state.
+- **`finance.fn_active_plan(subject_type, subject_id) → uuid`** — the subject's live plan, falling
+  back to its audience's default free plan. **Every subject always resolves to a plan** — there is
+  no unentitled state. Which states keep the plan (Decision #252 (m), ruling S6): `trialing` and
+  `active` until `current_period_end`, and `past_due` for `subscription_grace_days` (7) after it;
+  `paused`, `cancelled` and `expired` fall back. A missing grace row grants no grace. Its TS twin
+  is `HELD_PLAN_STATES` + `holdsPlan` (`@projective/types/finance`, pinned by
+  `plans.contract.test.ts`), which `PlanBackendService` applies; probe `plan_held_states.sql`.
+- **`finance.get_public_plan_catalogue() → jsonb`** — the public price list (SBP S1, audit L13).
+  `SECURITY DEFINER`, `STABLE`, `search_path = ''`; EXECUTE to **`anon`** and `authenticated`,
+  revoked from `PUBLIC` — the one finance function a guest may call, so a guest `/pricing` has a
+  read without an `anon` grant on either table. A JSON array of every `is_public` plan, ordered by
+  `audience` then `sort_order`, each `code`, `label`, `audience`, `tier`, `price_cents`, `currency`,
+  `billing_interval`, `is_custom_priced`, `per_seat_cents`, `pricing_note` and `entitlements[]`
+  (`entitlement_key`, `kind`, `limit_value`, `is_unlimited`, `flag_value`, `scaling`,
+  `multiplier_bp`). No plan id and nothing about a subscription, grant or subject. Prices are GBP
+  minor units, never converted. Parsed by `PublicPlanCatalogueRowSchema` and mapped by
+  `parsePublicPlanCatalogue` (`@projective/types/finance`, `plan-catalogue.ts`).
 - **`finance.fn_subject_standing_level(subject_type, subject_id) → smallint`** — defers to
   `org.fn_standing_level` for earning subjects; buyer subjects (`business`/`enterprise`) resolve
   to rung `1`, because they carry the Client Trust Score rather than Standing. A person metered as
@@ -859,20 +872,21 @@ the sole authority over how much work a freelancer may hold.
 | `storage_quota_enforced`            | `false` | Meter-only until flipped. Gates `files.fn_check_storage_quota` (seeded in `00005001`); flipping it starts **refusing uploads**. |
 | `proposal_buffer_window_hours`      | `10`    | The "3 per 10 hours" drip window.                                                                                               |
 | `proposal_buffer_hold_multiple`     | `4`     | Buffer hold cap as a multiple of the drip — how many may be banked.                                                           |
-| `subscription_grace_days`           | `7`     | Days a `past_due` subscription keeps its paid entitlements.                                                                     |
+| `subscription_grace_days`           | `7`     | Days after `current_period_end` a `past_due` subscription keeps its plan (`fn_active_plan`; a missing row is 0).                |
 | `standing_recompute_interval_hours` | `24`    | Standing sweep cadence (migration `20260724111000`).                                                                            |
 | `standing_demotion_grace_days`      | `30`    | Reserved anti-flapping guard on demotions.                                                                                      |
 | `finance_simulation_enabled`        | `false` | **Fails closed.** Gates `finance.simulate_wallet_transaction` — see below.                                                      |
-| `business_plan_gates_enforced`      | `true`  | **Seeded ON** (Decision #230 (e)). Gates the Business Pro refusals of `fn_assert_business_entitlement` — see below.             |
+| `business_plan_gates_enforced`      | `false` | **Seeded OFF for UAT** (Decision #472; SBP S4 turns it on). Gates `fn_assert_business_entitlement`'s refusals — see below.      |
 
 ## 💼 Business plan gates (`00001220` §7, Decision #230 (b), (e))
 
 Business Pro's paid acts are refused **without the entitlement** — `PK402`, MESSAGE
 `entitlement: <key>: <reason>`, the key again in HINT — behind **one** switch,
-`security.platform_params.business_plan_gates_enforced`. It is **seeded `true`** and set per
-environment: deliberately the **reverse** of the fail-open family above, by the owner's ruling
-("enforce now for development testing and future proofing"). A missing row reads as on; set it
-`false` and nothing is refused.
+`security.platform_params.business_plan_gates_enforced`, set per environment (Decision #230 (e)).
+It is **seeded `false` for UAT** (Decision #472): no plan can be bought until SBP S4, which switches
+it back to `true` in the change that makes a plan buyable. A missing row reads as on; while it is
+`false` nothing is refused. The split templates are not behind it (`finance.save_split_rule`
+always enforces them).
 
 | Entitlement            | Kind  | Free / Pro | Refused at                                                                                                                                                                                                                                                                                         |
 | :--------------------- | :---- | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

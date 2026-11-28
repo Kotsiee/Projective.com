@@ -55,7 +55,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | :---- | :----------------- | :-------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
 | MK-20 | 🟡 · Crit · PROD   | **CK4** (built #544, off; ⚖️)           | ✅ only once the tax switch is on in the target environment after counsel; CK4 has narrowed the note                                   |
 | MK-23 | 🟡 · High · UAT    | CK6 ✅ + you, on a hosted domain (§0.4) | Your device runs are recorded (Apple Pay on iOS Safari, Google Pay on Android Chrome, the PayPal return)                               |
-| MK-24 | 🟡 · Normal · UAT  | SBP S1 → S4                             | A business buys Business Pro, sets monthly invoicing and places an on-account order                                                    |
+| MK-24 | 🟡 · Normal · UAT  | SBP S4 (S1 done)                        | A business buys Business Pro, sets monthly invoicing and places an on-account order                                                    |
 | MK-25 | ✅ · Normal · UAT  | COMMS NT3 (email)                       | The approval notice also emails (note clears)                                                                                          |
 | MK-26 | ✅ · Normal · UAT  | CK2 ✅ (#536)                           | A seller issues a code; a seller's code discounts only their lines; the route is throttled                                             |
 | MK-27 | ⏸                  | — (#435, counsel)                       | Excluded                                                                                                                               |

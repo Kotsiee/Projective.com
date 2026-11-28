@@ -32,6 +32,8 @@ GRANT EXECUTE ON FUNCTION pg_temp.act(text), pg_temp.check(boolean, text),
     pg_temp.roster_setup(text, text) TO authenticated;
 
 -- #region Helia — funded by the seed's opening top-up, on Business Free with the gates on
+-- The switch is seeded off for UAT (Decision #472), so it is turned on for this transaction only.
+UPDATE security.platform_params SET value = to_jsonb(true) WHERE key = 'business_plan_gates_enforced';
 SELECT pg_temp.act('priyaraman');
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.check(

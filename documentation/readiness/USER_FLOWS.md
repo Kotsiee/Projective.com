@@ -422,12 +422,12 @@ Refunds are MK-31.
 
 | ID    | Flow                                                 | Persona         | Entry                                                      | Status | Crit   | Gate | What's missing                                                                                             |
 | :---- | :--------------------------------------------------- | :-------------- | :--------------------------------------------------------- | :----- | :----- | :--- | :--------------------------------------------------------------------------------------------------------- |
-| MW-20 | Consolidated monthly invoice; pay on account         | Business member | Billing module, job `finance-billing-cycle`                | 🟡     | High   | UAT  | No tax (A9); `invoice.issued` in-app only; intervaled invoicing needs Business Pro, which cannot be bought |
+| MW-20 | Consolidated monthly invoice; pay on account         | Business member | Billing module, job `finance-billing-cycle`                | 🟡     | High   | UAT  | No tax (A9); `invoice.issued` in-app only; intervaled invoicing is Business Pro's, open to every business for UAT (#472, SBP S1) until a plan can be bought (SBP S4) |
 | MW-21 | Pay an invoice from the wallet                       | Business member | `/businesses/:h/billing`, `/api/finance/invoices/[id]/pay` | ✅     | High   | UAT  | — (KYB-gated, #247 (h))                                                                                    |
 | MW-22 | Auto-funding queue (Off, Add to basket, From wallet) | Business member | Billing module                                             | 🟡     | High   | UAT  | Notices in-app only; the amount assert and the born-in-work gate landed (DB14, #574)                         |
 | MW-23 | Low-balance warning and floor top-up                 | Business member | Billing module                                             | 🟡     | Normal | UAT  | `wallet.low_balance` in-app only; the floor top-up rides the deposits HTTP job (PRD-G6)                    |
-| MW-24 | Spend approvals (request, decide, withdraw, expire)  | Business member | checkout, `/api/workspace/spend-{decide,withdraw}`         | 🟡     | High   | UAT  | Nothing asks for approval away from checkout (#239 (c)); Review shown to the wrong members (V6)            |
-| MW-25 | Business spend policy (caps, threshold, approvers)   | Business member | `/businesses/:h/spend`                                     | 🟡     | High   | UAT  | Caps and threshold need Business Pro, enforced with no way to buy it (PRD-F14)                             |
+| MW-24 | Spend approvals (request, decide, withdraw, expire)  | Business member | checkout, `/api/workspace/spend-{decide,withdraw}`         | 🟡     | High   | UAT  | Nothing asks for approval away from checkout (#239 (c)); Review now follows the server's `decidable` (V6, #584) |
+| MW-25 | Business spend policy (caps, threshold, approvers)   | Business member | `/businesses/:h/spend`                                     | 🟡     | High   | UAT  | Caps and threshold are Business Pro's, open to every business for UAT (#472, SBP S1) until a plan can be bought (SBP S4; PRD-F14) |
 
 ### Plans & commission
 
@@ -436,7 +436,7 @@ Refunds are MK-31.
 | MW-26 | See my plan (Settings → Billing)         | Any        | `/settings/billing`           | 🟡     | Normal | UAT  | Read-only; `formatMoney`; no upgrade link (SBP S5)                                       |
 | MW-27 | Buy, upgrade, downgrade or cancel a plan | Any        | —                             | ❌     | High   | UAT  | No Stripe Billing, plan checkout or `customer.subscription.*` handling (SBP S4; PRD-F14) |
 | MW-28 | Allowances and entitlements enforced     | Any        | `get_proposal_allowance`      | 🟡     | High   | PROD | Proposal, footprint and storage enforcement switched off; only business gates enforced   |
-| MW-29 | Agency tier and annual prices            | Team admin | —                             | ⏸      | Normal | PROD | Storage ruled 2026-11-27 (#252 S2); waits for SBP S1, then S2 builds it                  |
+| MW-29 | Agency tier and annual prices            | Team admin | —                             | ⏸      | Normal | PROD | Storage ruled 2026-11-27 (#252 S2); SBP S1 landed, S2 builds it                          |
 | MW-30 | Standing-tapered marketplace commission  | Freelancer | checkout `place_wallet_order` | ✅     | High   | UAT  | — (DB11)                                                                                 |
 | MW-64 | Every Standing rung is reachable         | Freelancer | `org.fn_recompute_standing`   | 🟡     | Normal | PROD | A perfect record reaches Elite and a review moves its subject at once (RV3, #583, `standing_reviews.sql`); the delivery inputs refresh only in the seed until PM-WP5b |
 

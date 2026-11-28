@@ -25,6 +25,7 @@ export * from "./ledger-health.ts";
 export * from "./business-billing.ts";
 export * from "./plans.ts";
 export * from "./entitlements.ts";
+export * from "./plan-catalogue.ts";
 export * from "./allowance.ts";
 export * from "./wallet.ts";
 export * from "./card-art.ts";

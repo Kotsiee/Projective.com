@@ -1,8 +1,11 @@
 import {
 	BillingInterval,
 	type CurrentPlan,
+	HELD_PLAN_STATES,
+	holdsPlan,
 	type PlanOffer,
 	PlanTier,
+	subscriptionGraceDaysFrom,
 	SubscriptionState,
 } from "@projective/types/finance";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
@@ -14,9 +17,15 @@ import { canReadLive, type ReadActor } from "../read-actor.ts";
  * plan held (or the individual audience's free default when no subscription row exists), its state
  * and renewal date, and the audience's public plans for the comparison.
  *
- * Read-only by design: there is no plan checkout yet, so nothing here changes a subscription. Both
- * reads run on the caller's token under `finance.plans` "Read public plans" and
- * `finance.subscriptions` "View own subscriptions".
+ * Read-only by design: there is no plan checkout yet, so nothing here changes a subscription. The
+ * reads run on the caller's token under `finance.plans` "Read public plans",
+ * `finance.subscriptions` "View own subscriptions" and `security.platform_params` "Read platform
+ * params".
+ *
+ * Which subscription is held is `finance.fn_active_plan`'s rule, applied here by its TS twin
+ * (`HELD_PLAN_STATES` + `holdsPlan`, Decision #252 (m)): trialing and active inside their period,
+ * past_due for `subscription_grace_days` after it; paused and later states fall back to the free
+ * default.
  */
 
 // #region Rows
@@ -43,9 +52,6 @@ interface SubscriptionRow {
 const PLAN_COLUMNS =
 	"id, code, label, tier, price_cents, currency, billing_interval, is_custom_priced, is_default, pricing_note";
 
-/** A subscription in one of these states is the plan the person holds right now. */
-const HELD_STATES = ["trialing", "active", "past_due", "paused"] as const;
-
 /** One plan row → the comparison's shape, or `null` when a column is outside the SSOT. */
 export function toPlanOffer(row: PlanRow): PlanOffer | null {
 	const tier = PlanTier.safeParse(row.tier);
@@ -70,8 +76,9 @@ export class PlanBackendService {
 		if (!actor.userId) return fail(401, { message: "Sign in to see your plan." });
 		if (!isFinanceBackendLive() || !canReadLive(actor)) return ok({ plan: null });
 		try {
-			const db = getUserClient(actor.accessToken).schema("finance");
-			const [plans, subs] = await Promise.all([
+			const client = getUserClient(actor.accessToken);
+			const db = client.schema("finance");
+			const [plans, subs, grace] = await Promise.all([
 				db.from("plans")
 					.select(PLAN_COLUMNS)
 					.eq("audience", "individual")
@@ -81,15 +88,30 @@ export class PlanBackendService {
 					.select("plan_id, state, current_period_end, cancel_at_period_end")
 					.in("subject_type", ["user", "freelancer"])
 					.eq("subject_id", actor.userId)
-					.in("state", [...HELD_STATES])
+					.in("state", [...HELD_PLAN_STATES])
 					.order("started_at", { ascending: false })
 					.limit(1),
+				client.schema("security")
+					.from("platform_params")
+					.select("value")
+					.eq("key", "subscription_grace_days")
+					.maybeSingle(),
 			]);
 			if (plans.error) throw new Error(plans.error.message);
 			if (subs.error) throw new Error(subs.error.message);
+			if (grace.error) throw new Error(grace.error.message);
 
 			const rows = (plans.data ?? []) as PlanRow[];
-			const held = ((subs.data ?? []) as SubscriptionRow[])[0] ?? null;
+			const graceDays = subscriptionGraceDaysFrom((grace.data as { value: unknown } | null)?.value);
+			const latest = ((subs.data ?? []) as SubscriptionRow[])[0] ?? null;
+			const held = latest &&
+					holdsPlan(
+						{ state: latest.state, currentPeriodEnd: latest.current_period_end },
+						new Date(),
+						graceDays,
+					)
+				? latest
+				: null;
 			const heldRow = held ? rows.find((row) => row.id === held.plan_id) : undefined;
 			const currentRow = heldRow ?? rows.find((row) => row.is_default) ?? rows[0];
 			const current = currentRow ? toPlanOffer(currentRow) : null;

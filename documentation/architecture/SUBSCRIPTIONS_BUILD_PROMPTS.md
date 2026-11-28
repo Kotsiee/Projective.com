@@ -8,8 +8,8 @@
 > OWNER RULINGS (2026-10-30; the table is [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md)
 > Part C), with #472 for UAT.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 9 open, 2 partly done, 1 done (§0 ledger).
-> Runnable now: S1, X1 and X2.
+> **Verified against code 2026-11-23 at `f2e25929`.** 8 open, 2 partly done, 2 done (§0 ledger).
+> Runnable now: S2, S3, X1 and X2.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -33,25 +33,27 @@
 | ID | What landed                                                                                       | Commit     | Text at    |
 | :- | :------------------------------------------------------------------------------------------------ | :--------- | :--------- |
 | S0 | #252's OWNER RULINGS recorded on the row; finance-model.md §16.1 numbers; PRODUCT_SPEC §7 wording | `94d22e84` | `f2e25929` |
+| S1 | One held-state rule in SQL and TS (past_due keeps the plan for the grace, paused falls back); a guest-readable `finance.get_public_plan_catalogue()`; the business plan gates seeded off for UAT (#472) | S1_COMMIT  | `06525205` |
 
 ### 0.1 Run order
 
 | Phase                           | Prompts      | Why this order                                                                                                                                                                               |
 | :------------------------------ | :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1 — Database & seeds**        | S1 → S2      | S1 fixes state drift, adds the public catalogue read and switches the business plan gates off for UAT (#472). S2 adds annual prices and the agency tier; its storage stop is ruled (#252 S2). |
+| **1 — Database & seeds**        | ✅ S1 → S2   | S1 (done) made one held-state rule, added the public catalogue read and switched the business plan gates off for UAT (#472). S2 adds annual prices and the agency tier; its storage stop is ruled (#252 S2). |
 | **2 — Services & routes**       | S3 → S4      | The read service and `/api/finance/plans` first; the checkout (S4) needs S3's contract.                                                                                                      |
 | **3 — UI**                      | S5 → S6 → S7 | Fix the existing plan UI and the link helper; then the `/pricing` page; then the entry points.                                                                                               |
 | **4 — Verification**            | S8           | Playwright across viewports, currencies and contrast modes.                                                                                                                                  |
 | **Roadmap (not buildable yet)** | X1, X2       | Hierarchical treasury and agency importers: ruled, each still to be specified.                                                                                                               |
 | **Last**                        | Z1           | Docs sweep.                                                                                                                                                                                  |
 
-- **S1 → S2 → S3 → S4 close PRD-F14** (High · UAT; USER_FLOWS MW-27, MW-20, MW-25,
+- **✅ S1 → S2 → S3 → S4 close PRD-F14** (High · UAT; USER_FLOWS MW-27, MW-20, MW-25,
   MK-07, MK-24). They run as the second SQL session beside `FINANCE_BUILD_PROMPTS.md` §0.1's finance
   SQL lane, in its Waves 2–3: before each starts, check that its FILES are disjoint from the
-  SQL-lane prompt running then. S4 never runs beside FBP MR3 or MR5 (`00001230` +
+  SQL-lane prompt running then. S4 never runs beside FBP MR5 (`00001230` +
   `stripe-webhook.ts`).
-- Prompts that may **not** run in parallel because they edit the same files: S1/S2 (`00001220`,
-  `00005030`, `entitlements.ts`) · S5/S6 (`features/pricing/`, `PlanBlock.tsx`). S7 needs S6.
+- Prompts that may **not** run in parallel because they edit the same files: S2/S3
+  (`plan-catalogue.ts`: S2 adds `prices[]` to S1's catalogue, S3 reads it) · S5/S6
+  (`features/pricing/`, `PlanBlock.tsx`). S7 needs S6.
 
 ## 1. Standard header — paste above EVERY prompt
 
@@ -173,57 +175,11 @@ commit as the work:
 
 ## 3. Phase 1 — Database & seeds
 
-### S1 — Held-state drift, the grace window and a guest-readable catalogue
-
-```text
-PROMPT S1: Subscription state honours one rule, and guests can read the public plan catalogue
-
-ROLE: Database + types engineer. Evidence: SUBSCRIPTIONS_AUDIT L13, L14, L15, L16. Ruling: #252 (m).
-
-Which subscription states keep a plan's entitlements (ruled: Decision #252 (m), [1]): trialing ·
-active, and past_due for subscription_grace_days (7, already seeded) after current_period_end;
-paused and later states fall back to the default plan.
-
-Also in this change (ruled: Decision #472, A): nothing can be bought until S4, so the business plan
-gates go off for UAT. Root CLAUDE.md §3.11 forbids Pro-gated controls nobody can unlock.
-
-FILES:
-  - supabase/migrations/00005001_seed_platform_params.sql: business_plan_gates_enforced → 'false',
-    its description saying why (#472) and that S4 switches it back on
-  - supabase/migrations/00001220_functions_finance_billing_entitlements.sql
-      * finance.fn_active_plan: read security.platform_params.subscription_grace_days and apply the
-        ruled state set.
-      * NEW finance.get_public_plan_catalogue() RETURNS jsonb, SECURITY DEFINER,
-        SET search_path = '', STABLE: every plan WHERE is_public, ordered by audience then
-        sort_order, each with code, label, audience, tier, price_cents, currency,
-        billing_interval, is_custom_priced, per_seat_cents, pricing_note and its entitlements
-        (entitlement_key, kind, limit_value, is_unlimited, flag_value, scaling, multiplier_bp).
-        Schema-qualify every type (a search_path='' definer breaks unqualified types). No
-        subscription, grant or subject data — it is a catalogue.
-  - supabase/migrations/00002510_permissions_function_grants.sql: REVOKE ALL FROM PUBLIC; GRANT
-    EXECUTE TO anon, authenticated. Do NOT grant SELECT on finance.plans to anon.
-  - packages/backend/services/finance/PlanBackendService.ts: HELD_STATES matches the ruled set and
-    cites fn_active_plan as its twin.
-  - packages/types/finance/plans.ts: PublicPlanCatalogueSchema (+ PublicPlanSchema with an
-    entitlements array of PlanEntitlementSchema.pick(...)), exported from mod.ts.
-  - supabase/probes/plan_held_states.sql (new): a past_due subscription inside / outside the grace
-    window, a paused one, an expired one → fn_active_plan answers per the ruling; anon can execute
-    get_public_plan_catalogue and cannot SELECT finance.plans.
-  - documentation/database/finance/Functions.md (both functions), Policies.md (the anon door),
-    PRODUCT_MANAGEMENT.md (which states keep entitlements), finance-model.md §16.1 (the gates'
-    switch is off for UAT).
-
-ACCEPTANCE:
-  - The probe passes after `deno task db:reset`.
-  - A Business Free entity is not refused PK402 for monthly invoicing while the switch is off.
-  - A TS unit test pins HELD_STATES to the SQL set (one list exported from plans.ts, read by both
-    the service and the test).
-  - `set role anon; select finance.get_public_plan_catalogue();` returns the 8 public plans.
-```
-
 ### S2 — Annual prices, the agency tier and the treasury-export flag
 
-> **Status 2026-11-27:** open; it waits for S1 (§0.1). Its storage stop is ruled (#252 S2). Unverified:
+> **Status 2026-11-27:** open and runnable: S1 landed (S1_COMMIT); its catalogue read
+> (`finance.get_public_plan_catalogue`, `PublicPlanRowSchema` in `plan-catalogue.ts`) is where
+> `prices[]` goes. Its storage stop is ruled (#252 S2). Unverified:
 > how "15 seats included, then £6 a seat" (and Pro Team's 10 + £3.50) is expressed beside
 > `team_seats` and `per_seat_cents`; the seeded plans still carry the earlier dials.
 
@@ -327,8 +283,10 @@ ACCEPTANCE:
 ```text
 PROMPT S3: One read for the plan catalogue, shaped for display
 
-ROLE: Backend engineer. Evidence: SUBSCRIPTIONS_AUDIT L13, §4.2, §4.3. Needs S1 (and S2 for
-annual prices; without S2 every plan has one monthly price).
+ROLE: Backend engineer. Evidence: SUBSCRIPTIONS_AUDIT L13, §4.2, §4.3. Needs S1 (done, S1_COMMIT:
+the RPC finance.get_public_plan_catalogue(), parsed and mapped by parsePublicPlanCatalogue in
+@projective/types/finance; HELD_PLAN_STATES + holdsPlan for the held plan) and S2 for annual
+prices; without S2 every plan has one monthly price.
 
 FILES:
   - packages/backend/services/finance/PricingBackendService.ts (new):
@@ -374,7 +332,7 @@ S1 switched the business plan gates off for UAT; this change switches business_p
 back to 'true' in 00005001 and shows a gated control unlocking by purchase.
 
 HANDLED_STRIPE_EVENTS gains the subscription events; FINANCE_BUILD_PROMPTS MR6's preflight reads
-that list, so it needs no edit. Never run beside FBP MR3 or MR5 (00001230 +
+that list, so it needs no edit. Never run beside FBP MR5 (00001230 +
 stripe-webhook.ts); its old wait, FBP DB2, has landed (dd3986e5).
 
 SPEC:

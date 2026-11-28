@@ -100,6 +100,7 @@ INSERT INTO probe_anon_allow VALUES
     ('files.fn_resolve_share(text)',                          'a share slug is the credential; a guest holding one is the case'),
     ('files.fn_storage_object_withheld(text,text)',           'the workspace storage policy''s withheld-object check'),
     ('files.get_public_media(uuid[])',                        'public profile media, already public'),
+    ('finance.get_public_plan_catalogue()',                   'the public price list for a guest /pricing: public plans and their entitlements, no subject (SBP S1)'),
     ('ops.submit_contact_request(text,text,boolean,jsonb,uuid[])', '/contact intake: a guest may write to the platform'),
     ('org.fn_age_years(date,text)',                           'org.profiles_index masks a minor''s location with it; pure'),
     ('org.fn_today_in(text)',                                 'org.profiles_index helper; pure'),

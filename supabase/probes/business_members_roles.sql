@@ -222,6 +222,10 @@ BEGIN
     RAISE NOTICE 'fixture: helia % (priya %, hannah %), atlas % (daniel %, miguel %), team %',
         v_helia, v_priya, v_hannah, v_atlas, v_daniel, v_miguel, v_team;
 END $$;
+
+-- The switch is seeded off for UAT (Decision #472); the ceilings below are the gates', so it is
+-- turned on for this transaction only (§3 turns it off and back on itself).
+SELECT pg_temp.gates(true);
 -- #endregion
 
 -- #region 0. Seeded headroom — every member reads it; a team reads none

@@ -2353,7 +2353,9 @@ Anyone, signed in or not, can compare every plan at **`/pricing`** before they c
   plan is platform revenue and never comes out of a wallet. On a team the owner or a co-owner buys;
   on a business, a member holding the billing right. A downgrade takes effect at the end of the
   period already paid for (Decision #252, ruling S5). Until that checkout exists, no plan offers a
-  purchase button.
+  purchase button, and the Business Pro features (spending caps, an approval threshold, monthly
+  invoicing, managers past the free plan's) are open to every Business, so no control asks for a
+  plan nobody can buy (Decision #472).
 - **Which subscriptions keep a plan.** A trialing or active subscription, and a past-due one for 7
   grace days; a paused subscription falls back to the free plan (Decision #252, ruling S6).
 - **Your plan.** A signed-in visitor sees which plan the account or entity they are acting as holds.

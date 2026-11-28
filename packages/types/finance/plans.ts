@@ -43,6 +43,19 @@ export const SubscriptionState = z.enum([
 ]);
 export type SubscriptionState = z.infer<typeof SubscriptionState>;
 
+/**
+ * The subscription states that keep a plan's entitlements (Decision #252 (m), ruling S6). The SQL
+ * twin is `finance.fn_active_plan` (`00001220`); `plans.contract.test.ts` pins the two lists
+ * together. `paused`, `cancelled` and `expired` fall back to the audience's free default. A state in
+ * this list keeps the plan only inside its window: see {@link holdsPlan}.
+ */
+export const HELD_PLAN_STATES = [
+	"trialing",
+	"active",
+	"past_due",
+] as const satisfies readonly SubscriptionState[];
+export type HeldPlanState = (typeof HELD_PLAN_STATES)[number];
+
 /** The seeded plan codes. A new plan is a migration + a change here in the same commit. */
 export const PlanCode = z.enum([
 	"individual_free",
@@ -135,6 +148,43 @@ export const SubscriptionSchema = z.object({
 	status: z.string(),
 });
 export type Subscription = z.infer<typeof SubscriptionSchema>;
+
+/**
+ * `security.platform_params.subscription_grace_days` as {@link holdsPlan} reads it: whole days. A
+ * missing or negative value is 0, as in `finance.fn_active_plan`; a malformed one is 0 here too.
+ */
+export function subscriptionGraceDaysFrom(value: unknown): number {
+	const days = typeof value === "number"
+		? value
+		: typeof value === "string"
+		? Number(value)
+		: Number.NaN;
+	return Number.isInteger(days) && days > 0 ? days : 0;
+}
+
+/** The subscription facts {@link holdsPlan} reads. */
+export interface HeldPlanFacts {
+	state: string;
+	/** ISO timestamp; `null` = no period end recorded. */
+	currentPeriodEnd: string | null;
+}
+
+/**
+ * Does a subscription keep its plan at `now`? The rule `finance.fn_active_plan` applies: `trialing`
+ * and `active` until `currentPeriodEnd`, and `past_due` for `graceDays` after it
+ * (`security.platform_params.subscription_grace_days`, seeded 7; a missing row is 0). A subscription
+ * with no period end keeps its plan while its state is held; every other state falls back.
+ */
+export function holdsPlan(subscription: HeldPlanFacts, now: Date, graceDays: number): boolean {
+	if (!(HELD_PLAN_STATES as readonly string[]).includes(subscription.state)) return false;
+	if (subscription.currentPeriodEnd === null) return true;
+	const periodEnd = Date.parse(subscription.currentPeriodEnd);
+	if (Number.isNaN(periodEnd)) return false;
+	const grace = subscription.state === "past_due" && Number.isFinite(graceDays)
+		? Math.max(graceDays, 0)
+		: 0;
+	return periodEnd + grace * 86_400_000 > now.getTime();
+}
 
 /** A row of `finance.subscription_events` — the billing audit trail. */
 export const SubscriptionEventSchema = z.object({

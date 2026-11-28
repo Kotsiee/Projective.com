@@ -92,9 +92,10 @@ card, as recurring platform revenue — never a wallet debit. A personal plan is
 an entity plan by the entity's owner or a co-owner, or on a business by a member holding
 `manage_billing`. A downgrade takes effect at the end of the paid period. A plan is kept while its
 subscription is `trialing` or `active`, and while `past_due` for `subscription_grace_days` (**7**);
-`paused` falls back to the free plan. **Not built yet**: `finance.plan_prices`, the Agency plan row,
-plan checkout and the grace rule — the seed still carries one monthly `price_cents` per plan
-(Business Pro and Enterprise `NULL`), and nothing reads `subscription_grace_days`.
+`paused` falls back to the free plan; the grace counts from the end of the paid period
+(`finance.fn_active_plan`, SBP S1). **Not built yet**: `finance.plan_prices`, the Agency plan row
+and plan checkout — the seed still carries one monthly `price_cents` per plan (Business Pro and
+Enterprise `NULL`).
 
 An Enterprise is **free to draft** — creating and configuring one costs nothing; going active and
 adding seats requires the subscription, the same draft-first pattern used everywhere else.
@@ -967,11 +968,14 @@ superset of a client. There is no separate buyer plan to reconcile.
 They are enforced from day one, with no switch: `finance.save_split_rule` refuses a team whose plan
 lacks the template's `split_template_<type>` flag (§5).
 
-**Business Pro gates are enforced** (Decision #230 (e)): monthly intervaled invoicing
+**Business Pro gates** (Decision #230 (e)): monthly intervaled invoicing
 (`intervaled_invoicing`) and the full pooled wallet (`pooled_wallet_full`: per-member caps, an
-approval threshold) refuse a Business without Business Pro. Unlike the fail-open family in §16.2,
-the switch over them — `security.platform_params.business_plan_gates_enforced` — is seeded **on**,
-and each environment sets its own; off, nothing is refused. The manager cap (`business_managers`)
+approval threshold) refuse a Business without Business Pro while the switch over them —
+`security.platform_params.business_plan_gates_enforced` — is on; off, nothing is refused. Each
+environment sets its own, and a missing row reads as on. **The switch is seeded off for UAT**
+(Decision #472): no plan can be bought until SBP S4, which turns it back on in the change that makes
+a plan buyable. It is not one of the fail-open family in §16.2, and the split templates above stay
+enforced. The manager cap (`business_managers`)
 counts admins plus every member whose role or own grant may manage projects, and the pending
 invitations that offer such a role (Decision #230 (b)); a downgrade removes nobody, it refuses the
 next manager. Business Free allows 2; Business Pro includes 10 and bills each further manager at

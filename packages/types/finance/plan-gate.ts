@@ -4,9 +4,9 @@ import { z } from "zod";
  * The plan gates (Decision #230 (e)): a paid act the subject's plan does not include is refused by
  * the database with SQLSTATE `PK402`, MESSAGE `entitlement: <key>: <reason>` and the key again in
  * HINT. The business gates (`finance.fn_assert_business_entitlement`) sit behind one platform switch,
- * `business_plan_gates_enforced`, seeded ON and set per environment. The database is the authority;
- * these are the shapes the API and the islands share for its refusal, and the Dev Context Switcher's
- * override of it.
+ * `business_plan_gates_enforced`, set per environment and seeded off for UAT (Decision #472). The
+ * database is the authority; these are the shapes the API and the islands share for its refusal, and
+ * the Dev Context Switcher's override of it.
  */
 
 // #region Refusal
