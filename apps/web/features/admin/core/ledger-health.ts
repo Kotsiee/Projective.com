@@ -4,12 +4,16 @@ import type {
 	AmlSignalKind,
 	AmlSignalsRead,
 	AmlSignalView,
+	CardRefundQuote,
+	CardRefundStatus,
 	ConservationCurrency,
 	EscrowAge,
 	EscrowAgeKind,
 	LedgerConservation,
 	LedgerDrift,
 	LedgerSectionId,
+	UnledgeredPayment,
+	UnledgeredPaymentsRead,
 } from "@projective/types/finance";
 
 /**
@@ -28,6 +32,7 @@ export type LedgerSectionResult =
 	| { id: "escrow_age"; ok: true; data: EscrowAge }
 	| { id: "alerts"; ok: true; data: AlertsRead }
 	| { id: "aml_signals"; ok: true; data: AmlSignalsRead }
+	| { id: "unledgered_payments"; ok: true; data: UnledgeredPaymentsRead }
 	| { id: LedgerSectionId; ok: false; message: string };
 
 /** Each section's heading and the one sentence that says what it is for. */
@@ -56,6 +61,11 @@ export const LEDGER_SECTION_COPY: Record<LedgerSectionId, { title: string; lede:
 		title: "AML signals",
 		lede:
 			"Patterns the money doors recorded for the AML-ready posture: one person on both sides of an escrow, card money withdrawn soon after it came in, and withdrawals the Safety Hold refused. A signal is a fact to read, not a finding about anyone; the person never sees it, and there is nothing to act on here.",
+	},
+	unledgered_payments: {
+		title: "Unledgered payments",
+		lede:
+			"Card payments that settled without the ledger credit they should be: no credit at all, a credit that does not match, a settlement in another amount or currency, or one for a business archived before it landed. Each one goes back to the card from here. A top-up support agrees to return is found by its payment id.",
 	},
 };
 // #endregion
@@ -245,6 +255,80 @@ export function amlSubject(
 	signal: Pick<AmlSignalView, "subjectUsername" | "subjectUserId">,
 ): string {
 	return signal.subjectUsername ? `@${signal.subjectUsername}` : shortId(signal.subjectUserId);
+}
+// #endregion
+
+// #region Unledgered payments and card refunds (MR3, Decision #464)
+/** Why a payment is on `finance.v_ops_unledgered_payments`, in a reader's words. */
+export const UNLEDGERED_PROBLEM_LABEL: Record<string, string> = {
+	no_ledger_row: "Settled with no ledger credit",
+	ledger_row_mismatch: "Its ledger credit does not match",
+	settlement_mismatch: "Settled in another amount or currency",
+	business_archived: "Its business was archived before it settled",
+};
+
+/** A problem code as text; an unknown one is shown as it is. */
+export function unledgeredProblem(code: string | null): string {
+	return code
+		? UNLEDGERED_PROBLEM_LABEL[code] ?? code.replaceAll("_", " ")
+		: "Not awaiting reconciliation";
+}
+
+/** A card refund's lifecycle status, as one toned Tag. */
+export function refundStatus(
+	status: CardRefundStatus,
+): { label: string; tone: "success" | "warning" | "danger" | "info" } {
+	switch (status) {
+		case "requested":
+			return { label: "Asked", tone: "info" };
+		case "succeeded":
+			return { label: "Refunded", tone: "success" };
+		case "failed":
+			return { label: "Failed", tone: "danger" };
+		case "canceled":
+			return { label: "Canceled", tone: "warning" };
+	}
+}
+
+/** Who a refund's wallet belongs to, as the operator recognises it. */
+export function walletLabel(wallet: { label: string | null; ownerType: string }): string {
+	if (wallet.label) {
+		return wallet.ownerType === "user" || wallet.ownerType === "freelancer"
+			? `@${wallet.label}`
+			: wallet.label;
+	}
+	return `a ${wallet.ownerType} wallet`;
+}
+
+/**
+ * Why the refund dialog cannot commit, or `null` when it can: the door refuses each of these, so the
+ * press is not offered (§3.11). The figure the door enforces is the quote's `refundableMinor`.
+ */
+export function refundProblem(
+	quote: Pick<CardRefundQuote, "refundCase" | "chargebackOpen" | "refundableMinor" | "signInFresh">,
+	amountMinor: number | null,
+	reason: string,
+): string | null {
+	if (!quote.refundCase) {
+		return "Only a payment awaiting reconciliation, or a top-up its wallet still holds, is refunded to the card here.";
+	}
+	if (quote.chargebackOpen) return "A chargeback is open on this payment; its outcome settles it.";
+	if (quote.refundableMinor <= 0) return "Nothing is left to refund on this payment.";
+	if (amountMinor === null || amountMinor <= 0) return "Enter the amount to refund.";
+	if (amountMinor > quote.refundableMinor) return "That is more than is left to refund.";
+	if (!reason.trim()) return "Say why this payment is going back to the card.";
+	if (reason.trim().length > 500) return "Keep the reason under 500 characters.";
+	if (!quote.signInFresh) {
+		return "Sign in again first: a refund needs a sign-in from the last 10 minutes.";
+	}
+	return null;
+}
+
+/** Whether a row of the section can open the refund dialog with something to refund. */
+export function canRefund(
+	row: Pick<UnledgeredPayment, "refundCase" | "chargebackOpen" | "refundableMinor">,
+): boolean {
+	return row.refundCase !== null && !row.chargebackOpen && row.refundableMinor > 0;
 }
 // #endregion
 

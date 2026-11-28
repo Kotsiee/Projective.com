@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { useSignal } from "@preact/signals";
 import "../styles/ledger-health.css";
 import type {
 	AmlSignalsRead,
@@ -10,12 +11,16 @@ import type {
 	EscrowAgeRow,
 	LedgerConservation,
 	LedgerDrift,
+	UnledgeredPayment,
+	UnledgeredPaymentsRead,
 	WalletDrift,
 } from "@projective/types/finance";
 import type { AlertDeliveryView, AlertsRead } from "@projective/types/ops";
 import { type DataColumn, DataTable, MetaLine } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
 import { Message } from "@projective/ui/feedback";
+import { Button, InputText } from "@projective/ui/fields";
+import { CardRefundDialog } from "../components/CardRefundDialog.tsx";
 import {
 	alertChannelLabel,
 	alertGroup,
@@ -23,6 +28,7 @@ import {
 	AML_KIND_LABEL,
 	amlFactsText,
 	amlSubject,
+	canRefund,
 	conservationGroups,
 	conservationStatus,
 	daysText,
@@ -31,6 +37,8 @@ import {
 	LEDGER_SECTION_COPY,
 	type LedgerSectionResult,
 	shortId,
+	unledgeredProblem,
+	walletLabel,
 } from "../core/ledger-health.ts";
 
 /** Props for {@link LedgerHealth}. */
@@ -331,6 +339,164 @@ const AML_COLUMNS: readonly DataColumn<AmlSignalView>[] = [
 ];
 // #endregion
 
+// #region Unledgered payments (MR3, Decision #464)
+/** The section's columns; the last one opens the refund dialog for its row. */
+function unledgeredColumns(
+	openRefund: (paymentId: string) => void,
+): DataColumn<UnledgeredPayment>[] {
+	return [
+		{
+			id: "problem",
+			header: "Payment",
+			type: "text",
+			fill: true,
+			minWidth: 220,
+			value: (r) => unledgeredProblem(r.problem),
+			secondary: (r) =>
+				`${shortId(r.paymentId)} · ${r.purpose === "wallet_topup" ? "top-up" : "escrow lock"} · ${
+					walletLabel(r.wallet)
+				}`,
+		},
+		money("received", "Received", (r) => ({ minor: r.receivedMinor, currency: r.currency })),
+		money(
+			"refunded",
+			"Refunded or asked",
+			(r) => ({ minor: r.refundedMinor + r.requestedMinor, currency: r.currency }),
+			false,
+			2,
+		),
+		money(
+			"refundable",
+			"Left to refund",
+			(r) => ({ minor: r.refundableMinor, currency: r.currency }),
+			false,
+			1,
+		),
+		{
+			id: "action",
+			header: "",
+			type: "custom",
+			width: 160,
+			align: "end",
+			render: (r) =>
+				canRefund(r)
+					? (
+						<Button
+							label="Refund to card"
+							severity="neutral"
+							variant="outlined"
+							size="sm"
+							onClick={() => openRefund(r.paymentId)}
+						/>
+					)
+					: (
+						<span class="ledger-section__empty">
+							{r.chargebackOpen ? "Chargeback open" : "Nothing left"}
+						</span>
+					),
+		},
+	];
+}
+
+/**
+ * Unledgered payments: every settled card payment without the ledger credit it should be, each
+ * refundable to card from here, and a lookup for a top-up support agrees to return. One refund dialog
+ * at a time, replaced in place.
+ */
+function UnledgeredPaymentsSection({ data }: { data: UnledgeredPaymentsRead }): JSX.Element {
+	const open = useSignal(false);
+	const target = useSignal<string | null>(null);
+	const lookup = useSignal("");
+	const notice = useSignal<string | null>(null);
+	const openRefund = (payment: string) => {
+		notice.value = null;
+		target.value = payment;
+		open.value = true;
+	};
+	const ref = lookup.value.trim();
+	const lookable = /^pi_[A-Za-z0-9_]{1,250}$/.test(ref) ||
+		/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref);
+	return (
+		<>
+			<MetaLine
+				items={[
+					{
+						text: plural(data.payments.length, "payment", "payments") + " awaiting reconciliation",
+						tabular: true,
+					},
+					{
+						text: `${
+							plural(data.payments.filter(canRefund).length, "payment", "payments")
+						} refundable to card`,
+						tabular: true,
+					},
+				]}
+			/>
+			{notice.value
+				? (
+					<Message
+						severity="success"
+						variant="subtle"
+						size="sm"
+						closable
+						onClose={() => (notice.value = null)}
+					>
+						{notice.value}
+					</Message>
+				)
+				: null}
+			{data.payments.length === 0
+				? <p class="ledger-section__empty">Every settled card payment has its ledger credit.</p>
+				: (
+					<DataTable
+						rows={data.payments}
+						rowKey={(r) => r.paymentId}
+						columns={unledgeredColumns(openRefund)}
+						aria-label="Card payments that settled without their ledger credit"
+						virtualize={false}
+						columnChooser={false}
+						reorderable={false}
+					/>
+				)}
+			<form
+				class="ledger-lookup"
+				onSubmit={(e) => {
+					e.preventDefault();
+					if (lookable) openRefund(ref);
+				}}
+			>
+				<label class="ledger-lookup__label" for="ledger-lookup">Return a top-up</label>
+				<div class="ledger-lookup__row">
+					<InputText
+						id="ledger-lookup"
+						value={lookup}
+						placeholder="Payment id or pi_…"
+						size="sm"
+						autoComplete="off"
+					/>
+					<Button
+						type="submit"
+						label="Find payment"
+						severity="neutral"
+						variant="outlined"
+						size="sm"
+						disabled={!lookable}
+					/>
+				</div>
+			</form>
+			<CardRefundDialog
+				open={open}
+				payment={target.value}
+				onRefunded={(message) => {
+					open.value = false;
+					notice.value = message;
+				}}
+			/>
+		</>
+	);
+}
+// #endregion
+
 // #region Sections
 function ConservationSection({ data }: { data: LedgerConservation }): JSX.Element {
 	const bad = data.currencies.filter((c) => c.imbalanceMinor !== 0).length;
@@ -582,6 +748,8 @@ function SectionBody({ section }: { section: LedgerSectionResult }): JSX.Element
 			return <AlertsSection data={section.data} />;
 		case "aml_signals":
 			return <AmlSignalsSection data={section.data} />;
+		case "unledgered_payments":
+			return <UnledgeredPaymentsSection data={section.data} />;
 	}
 }
 // #endregion
@@ -591,11 +759,12 @@ function SectionBody({ section }: { section: LedgerSectionResult }): JSX.Element
  * #337, ruling M2 (A)): Conservation (the identity per currency and its last 30 nightly checks),
  * Wallet drift (what disagrees with its ledger now), Escrow age (MR7, Decision #473), Alerts (MR4,
  * Decision #461: what was raised, and whether it was sent) and AML signals (LG7, Decision #529: what
- * the money doors recorded, with no action to take). A list of
+ * the money doors recorded, with no action to take) and Unledgered payments (MR3, Decision #464: each
+ * refundable to card, the one money act on the page). A list of
  * sections, each filled by one `LedgerHealthService` read in the controller; a section whose read
  * failed says so in place and the rest still render. Every figure is exact in its own currency
- * (`MoneyView exact`) and `tabular-nums`; kinds and terms are inline meta text, statuses one Tag. It
- * renders no control: nothing here acts on money.
+ * (`MoneyView exact`) and `tabular-nums`; kinds and terms are inline meta text, statuses one Tag. Its
+ * only money control is the Unledgered payments section's refund dialog.
  */
 export default function LedgerHealth(props: LedgerHealthProps): JSX.Element {
 	const asOf = props.sections.map((s) => (s.ok ? s.data.asOf : null)).find((at) => at !== null);
@@ -604,8 +773,9 @@ export default function LedgerHealth(props: LedgerHealthProps): JSX.Element {
 			<header class="ledger__head">
 				<h1 class="ledger__title">Ledger</h1>
 				<p class="ledger__lede">
-					Whether the books add up. Read-only: every figure is read straight from the ledger in its
-					own currency, never converted, and nothing on this page moves money.
+					Whether the books add up. Every figure is read straight from the ledger in its own
+					currency, never converted; the one thing this page can do is send a payment back to its
+					card.
 				</p>
 				{asOf
 					? (

@@ -196,6 +196,7 @@ export function inboundPaymentOf(row: Row): InboundPayment {
 		fxQuoteId: row.fx_quote_id ?? null,
 		refundedCents: num(row.refunded_cents) ?? 0,
 		refundUnrecoveredCents: num(row.refund_unrecovered_cents) ?? 0,
+		refundedUnledgeredCents: num(row.refunded_unledgered_cents) ?? 0,
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
 		succeededAt: row.succeeded_at ?? null,
@@ -1116,6 +1117,42 @@ export async function recordChargeRefunded(args: {
 			p_refund_ref: args.refund,
 			p_livemode: args.livemode,
 		}),
+		),
+		{ providerRef: args.paymentIntent },
+	);
+}
+
+/**
+ * `refund.created` · `refund.updated` · `refund.failed` → `finance.record_refund_event` (FBP MR3): which
+ * refund a refunded total was, bound to the row an operator started, or recorded as one made at
+ * Stripe; a refund that fails or is canceled gives back what it took. Idempotent on the event id.
+ */
+export async function recordRefundEvent(args: {
+	eventId: string;
+	eventType: string;
+	refund: string;
+	paymentIntent: string;
+	amount: number;
+	currency: string;
+	status: string;
+	failureReason: string | null;
+	cardRefundId: string | null;
+	livemode: boolean;
+}): Promise<EventOutcome> {
+	return touchPaymentProject(
+		outcomeOf(
+			await serviceRpc("record_refund_event", {
+				p_event_id: args.eventId,
+				p_event_type: args.eventType,
+				p_refund_ref: args.refund,
+				p_payment_intent: args.paymentIntent,
+				p_amount: args.amount,
+				p_currency: args.currency,
+				p_status: args.status,
+				p_failure_reason: args.failureReason,
+				p_card_refund_id: args.cardRefundId,
+				p_livemode: args.livemode,
+			}),
 		),
 		{ providerRef: args.paymentIntent },
 	);

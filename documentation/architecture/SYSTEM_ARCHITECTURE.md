@@ -3876,7 +3876,11 @@ It is a satellite of this section: where they differ, this section wins, and its
   ledger, the verification caches and `finance.chargebacks`. **Any delivery order** (FINANCE_AUDIT
   H4): whichever event of a dispute arrives first records its case, so a `.created` that lands after
   `.closed` freezes nothing, and a refund is debited by its cumulative total, so a replay or an older
-  total moves nothing (`supabase/probes/stripe_event_order.sql`). Not handled, because they move no
+  total moves nothing (`supabase/probes/stripe_event_order.sql`). A refund's own lifecycle
+  (`refund.created`, `refund.updated`, `refund.failed`, FBP MR3) names which refund a refunded total
+  was, binds it to the row an operator started (`metadata.projective_card_refund_id`) or records one
+  made at Stripe, and gives back a refund that failed (`supabase/probes/card_refund.sql`); the
+  deprecated `charge.refund.updated` is not subscribed. Not handled, because they move no
   money: `transfer.updated`, `identity.verification_session.processing` and
   `v2.core.account[requirements].updated`. **No reconciliation against the Stripe balance is built**
   (FDD X14, L6): `finance.fn_reconcile_wallets`, `finance.v_wallet_reconciliation` and the
@@ -3941,7 +3945,8 @@ It is a satellite of this section: where they differ, this section wins, and its
 | Top a wallet up by card | the wallet's `top_up` action (`POST /api/wallet/action`) — the only door; the standalone `/api/finance/topup/intent` was retired with no caller | `WalletBackendService.topUp` → `createTopUpIntent` | the same three |
 | Payout account (Connect) onboarding | `POST /api/finance/connect/onboarding` · `GET …/refresh` (Stripe's `refresh_url`) · `GET …/return` (`return_url`) · `GET …/status` | `startConnectOnboarding` · `refreshConnectOnboarding` · `connectStatus` | `payout_account_for` · `record_payout_account` · `sync_payout_account` (service role) |
 | Identity (Level-2 KYC) | `POST /api/finance/identity/session` | `createIdentitySession` | `begin_identity_verification` · `attach_identity_session` · `abandon_identity_verification` |
-| The webhook | `POST /api/finance/webhooks/stripe` | `handleStripeWebhook` | `settle_card_payment` · `record_card_payment_failure` · `apply_identity_event` · `record_transfer_created` · `record_transfer_reversed` · `record_bank_payout` · `record_dispute_opened` · `record_dispute_updated` · `record_dispute_closed` · `record_charge_refunded` (service role) |
+| The webhook | `POST /api/finance/webhooks/stripe` | `handleStripeWebhook` | `settle_card_payment` · `record_card_payment_failure` · `apply_identity_event` · `record_transfer_created` · `record_transfer_reversed` · `record_bank_payout` · `record_dispute_opened` · `record_dispute_updated` · `record_dispute_closed` · `record_charge_refunded` · `record_refund_event` (service role) |
+| An operator's card refund (FBP MR3; Decision #464 (A)): a payment on `finance.v_ops_unledgered_payments` or a top-up its wallet still holds, from `/admin/ledger`, after a sign-in in the last 10 minutes; recorded first, then `refunds.create` under the row's key (`cardRefundIdempotencyKey`), the `re_…` bound once; the money moves only in `charge.refunded`, and `refund.failed` gives it back | `GET` · `POST /api/finance/payments/[id]/refund` (404 for anyone but an operator) | `CardRefundService.quote` · `.refund` (behind the money switch) | `quote_card_refund` · `begin_card_refund` · `record_card_refund_attempt` (operator doors, `security.is_admin()`); `read_unledgered_payments` for the ledger section |
 
 - **Order of every user-initiated call:** gate (signed in → 401; then the money switch,
   `FINANCE_BACKEND_LIVE` → else 503 "Payments are switched off on this server." from

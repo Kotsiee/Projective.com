@@ -305,6 +305,7 @@ export const LEDGER_KIND_REASONS: Readonly<Record<LedgerKind, readonly string[]>
 		"chargeback",
 		"order_refund",
 		"forfeit_refund",
+		"card_refund_reversal",
 	],
 	other: [],
 };

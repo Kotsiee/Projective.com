@@ -304,6 +304,10 @@ GRANT SELECT ON TABLE finance.chargebacks TO authenticated;
 
 GRANT ALL ON TABLE finance.chargebacks TO service_role;
 
+-- Card refunds (FBP MR3): definers write and read them; no client role holds the table.
+REVOKE ALL ON TABLE finance.card_refunds FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE finance.card_refunds TO service_role;
+
 GRANT ALL ON TABLE finance.idempotency_keys TO service_role;
 
 -- finance.v_wallet_reconciliation grant → 00003005_permissions_view_grants.sql (view, Category 3).

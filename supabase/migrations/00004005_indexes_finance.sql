@@ -127,6 +127,8 @@ CREATE INDEX IF NOT EXISTS idx_pending_releases_hold_dispute ON finance.pending_
     WHERE hold_dispute_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_statements_owner ON finance.statements (owner_type, owner_id, period_start DESC);
 CREATE INDEX IF NOT EXISTS idx_chargebacks_wallet ON finance.chargebacks (wallet_id, status);
+CREATE INDEX IF NOT EXISTS idx_chargebacks_payment_intent ON finance.chargebacks (payment_intent, status) WHERE payment_intent IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_card_refunds_payment ON finance.card_refunds (payment_id, requested_at);
 CREATE INDEX IF NOT EXISTS idx_idempotency_keys_expiry ON finance.idempotency_keys (expires_at);
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_plans_default_per_audience

@@ -40,7 +40,12 @@ import {
 	PotMovementSchema,
 	WalletPotSchema,
 } from "./methods.ts";
-import { InboundPaymentSchema, PayoutAccountSchema, PayoutSchema } from "./payments.ts";
+import {
+	CardRefundSchema,
+	InboundPaymentSchema,
+	PayoutAccountSchema,
+	PayoutSchema,
+} from "./payments.ts";
 import {
 	NegotiatedRateSchema,
 	PlanSchema,
@@ -99,6 +104,7 @@ const ROWS: Readonly<Record<string, RowContract>> = {
 	"finance.payouts": { schema: PayoutSchema },
 	"finance.statements": { schema: StatementSchema },
 	"finance.chargebacks": { schema: ChargebackSchema },
+	"finance.card_refunds": { schema: CardRefundSchema },
 	"finance.idempotency_keys": { schema: IdempotencyKeySchema },
 	"finance.plan_entitlements": { schema: PlanEntitlementSchema },
 	"finance.subscription_events": { schema: SubscriptionEventSchema },

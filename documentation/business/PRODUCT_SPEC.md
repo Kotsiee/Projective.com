@@ -3539,8 +3539,12 @@ The commerce rules every order follows (Decision #337, ruling M8):
   The code box is rate-limited, so codes cannot be guessed in bulk. **Built** (MARKETPLACE CK2,
   Decision #536).
 
-The download refusal above waits for counsel, and an operator's refund to a card is **Not built
-yet** (FBP MR3).
+The download refusal above waits for counsel. **A refund to the card** is started only by a platform
+operator, from `/admin/ledger` (Decision #464 (A)): for a payment that settled without its ledger
+credit, or a top-up support agrees to return while its wallet still holds it, after a sign-in in the
+last 10 minutes. Who asked and why are recorded before Stripe is asked, and the wallet changes only
+when Stripe confirms the refund. A payer withdraws to their bank instead; there is no self-serve
+refund to card. **Built** (FBP MR3).
 
 #### 7. Asset Protection (Decision #393)
 

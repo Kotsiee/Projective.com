@@ -59,7 +59,9 @@ server-side), `finance.ratings` (nothing reads it), `finance.idempotency_keys` (
 `card_owner_for` / `record_processor_customer` / `claim_due_deposit_rules`, Decision #126),
 `finance.aml_signals` (the AML monitoring signals, Decision #529: never visible to the subject, no
 grant to the service role either; written by `begin_payout` and the escrow trigger, read only through
-the operator door `read_aml_signals`), and the
+the operator door `read_aml_signals`), `finance.card_refunds` (every card refund, FBP MR3: written by
+`begin_card_refund`, `record_card_refund_attempt`, `record_refund_event` and the `charge.refunded`
+door, read by an operator only through `quote_card_refund` / `read_unledgered_payments`), and the
 `finance.v_wallet_reconciliation` view (service role only), as is the
 `finance.v_ops_unledgered_payments` ops view (Decision #200).
 

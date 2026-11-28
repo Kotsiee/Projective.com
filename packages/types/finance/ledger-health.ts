@@ -21,6 +21,7 @@ export const LedgerSectionId = z.enum([
 	"escrow_age",
 	"alerts",
 	"aml_signals",
+	"unledgered_payments",
 ]);
 export type LedgerSectionId = z.infer<typeof LedgerSectionId>;
 // #endregion

@@ -124,6 +124,8 @@ Deno.test("no processor door is executable by a client role", () => {
 		// record a refund that never happened.
 		"record_dispute_updated",
 		"record_charge_refunded",
+		// FBP MR3: a client who could call this could mark its own refund failed and be paid it back.
+		"record_refund_event",
 		// Decision #126 (00001240): a client who could call these could announce its own chargeback won,
 		// its own payout sent or failed back, a card saved against somebody else, or a scheduled charge run.
 		"record_dispute_closed",

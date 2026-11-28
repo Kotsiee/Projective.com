@@ -1656,7 +1656,10 @@ other commits in tier 2 — is open as Decision #157 flag (j); the docs follow t
   personal Connect account money is transferred to, and only while it is the page's one next step
   (`nextVerificationStep`); otherwise, and as **Update payout details** on a verified account, it
   is tier 4. This widens the tier-1 test above by owner ruling (Decision #225): the identity check
-  and a business's KYB on the same page stay tier 3.
+  and a business's KYB on the same page stay tier 3;
+- `/admin/ledger`'s `CardRefundDialog` **Refund to card** (FBP MR3, Decision #464) — the operator's
+  commit of money going back to a card. The table row's **Refund to card** and the lookup's **Find
+  payment** only open the dialog, so they are tier 4.
 
 **Commits that stay tier 3 — the "never borrowed" sentence, worked.** Wallet configuration commits
 (the payout schedule, recurring-deposit setup, spend request, income smoother, Save card), the
@@ -3832,6 +3835,29 @@ renders sample cases (`previewQueue` / `previewCase`, never fetched; a ruling st
 database's refusal). Model: `core/dispute-desk.ts` (tabs, counts, names, deadlines, the form's
 validity mirroring `DisputeResolveInputSchema`, the preview). Styles: `styles/dispute-desk.css`
 (`ddesk*`, `ddesk-row*`, `ddesk-dlg*`).
+
+**`CardRefundDialog` + the Unledgered payments section (`features/admin/`, FBP MR3, Decision #464).**
+The one money act on `/admin/ledger` (`LedgerHealth` island). The section is a `MetaLine` (how many
+payments await reconciliation · how many are refundable to card), a `DataTable` (the problem in words
+with the payment's short id · purpose · wallet as its secondary line; Received, Refunded or asked and
+Left to refund as `MoneyView exact`; a tier-4 neutral outlined `sm` **Refund to card**, or meta text
+"Chargeback open" / "Nothing left" in its place), and a lookup form (`InputText` for a payment id or
+`pi_…`, a tier-4 **Find payment**, disabled until the reference is well-formed) for a top-up support
+agrees to return. One dialog at a time, replaced in place: `CardRefundDialog` (`components/`,
+`Dialog` 34rem, a bottom sheet below `--bp-md`; props `open: Signal<boolean>`, `payment`,
+`onRefunded`) reads `GET /api/finance/payments/:id/refund`: a meta line (payment · problem · case ·
+settled), a `dl` of three figures (Stripe received · refunded or asked · left to refund), the
+payment's refunds as rows (a lifecycle `Tag` · `MoneyView` · who, when, why as meta), then the form:
+`MoneyInput` defaulting to the whole of what is left (capped at it), a required `Textarea` reason
+(500), the wallet effect as a sentence with inline `MoneyView`s ("Takes £X back from @owner; £Y would
+be a platform loss", or that nothing is taken when the ledger never credited it), and ONE tier-1
+accent rounded **Refund to card**, disabled with its first problem as meta text (`refundProblem`,
+which mirrors the door, the stale sign-in included). A refusal stays beside the form; success closes
+the dialog and the section states the server's notice. The island does no money math beyond the
+effect preview (`cardRefundEffect`, `@projective/types/finance`, unit-tested). No dev axis: the
+section renders only for an operator, and nothing in it is simulated. Model: `core/ledger-health.ts`
+(`unledgeredProblem`, `refundStatus`, `walletLabel`, `refundProblem`, `canRefund`); client:
+`core/CardRefundClient.ts`. Styles: `styles/ledger-health.css` (`ledger-lookup*`, `crf-dlg*`).
 
 **The document page and the SEO head (`features/marketing/components/`, PUBLIC_ROUTES P0, Decision #273).**
 `DocumentPage` is a whole editorial document in one component — reading progress, `DocumentHeader`,

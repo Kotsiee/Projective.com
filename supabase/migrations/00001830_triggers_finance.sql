@@ -235,6 +235,18 @@ CREATE TRIGGER trg_escrows_activate_funded_service
     EXECUTE FUNCTION projects.fn_activate_funded_service ();
 -- #endregion
 
+-- #region Card refunds — a request and its outcome, never rewritten (00001230, FBP MR3)
+CREATE TRIGGER trg_card_refunds_guard
+    BEFORE UPDATE OR DELETE ON finance.card_refunds
+    FOR EACH ROW
+    EXECUTE FUNCTION finance.fn_card_refunds_guard ();
+
+CREATE TRIGGER trg_card_refunds_no_truncate
+    BEFORE TRUNCATE ON finance.card_refunds
+    FOR EACH STATEMENT
+    EXECUTE FUNCTION finance.fn_card_refunds_guard ();
+-- #endregion
+
 -- #region Deadline bonuses (00001200, FBP DB13; Decision #337, ruling M7 (A))
 -- An escrow leaving `held` (released or refunded, by any door) with its deadline bonus still held gives
 -- the bonus back to its payer, fee-free; a met release has already marked it paid.

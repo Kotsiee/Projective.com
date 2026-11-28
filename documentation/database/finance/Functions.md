@@ -2184,10 +2184,16 @@ to `.closed`. Idempotent on the event id and by value. Probe: `supabase/probes/s
 
 #### `finance.record_charge_refunded(p_event_id, p_payment_intent, p_amount_refunded, p_currency, p_refund_ref, p_livemode)` → jsonb
 
-`charge.refunded` — a refund of a card charge Projective settled, however it was made (the
-Dashboard, the API). `p_amount_refunded` is the charge's CUMULATIVE `amount_refunded`; the door
-accounts only for `LEAST(p_amount_refunded, amount_received_cents) − refunded_cents`, so a replay, a
-duplicate or an older, lower total moves nothing. That delta is debited from the wallet the payment
+`charge.refunded` — a refund of a card charge Projective settled, however it was made (an operator's
+`begin_card_refund`, the Dashboard, the API). `p_amount_refunded` is the charge's CUMULATIVE
+`amount_refunded`; the door accounts only for `LEAST(p_amount_refunded, amount_received_cents − the
+amount of refunds that failed and were given back) − refunded_cents`, so a replay, a duplicate or an
+older, lower total moves nothing. The newly refunded part is then attributed to the refunds it
+belongs to (`finance.fn_attribute_card_refunds`: the one `p_refund_ref` names, then the oldest open
+one), which links a refund Projective asked for to its `finance.card_refunds` row (FBP MR3). A payment
+whose settlement was held for reconciliation records its refunded total on
+`refunded_unledgered_cents` instead, with nothing debited and no loss, and refunded whole it leaves
+`v_ops_unledgered_payments`. That delta is debited from the wallet the payment
 credited (reason `refund`, ref `inbound_payments`); what the wallet can no longer cover is added to
 `refund_unrecovered_cents` and written to `ops.log_entries` (`scope = 'finance.record_charge_refunded'`),
 never a negative balance. A refund of a payment that has not settled yet releases its claim and
@@ -2196,9 +2202,20 @@ Stripe redelivers it after the settlement; a payment whose settlement was acknow
 reconciliation (`settlement_mismatch` / `business_archived`) was never credited, so nothing is
 debited, the claim is kept and ops is told. A charge Projective did not create, or a currency that
 differs from the payment's, is `unmatched` (the latter with an ops row). `p_refund_ref` is the newest
-`re_…` when the event listed it; it is carried in the outcome and the ops row only. Escrow a refunded
-payment funded is not touched: the uncovered part is the platform's loss until a human acts on the
-ops row.
+`re_…` when the event listed it; it picks the refund attributed first. Escrow a refunded payment
+funded is not touched: the uncovered part is the platform's loss until a human acts on the ops row.
+Probes: `stripe_event_order.sql`, `card_refund.sql`.
+
+#### Card refunds (FBP MR3; Decision #464) — `00001230` region 8
+
+| Function | Kind | What it does |
+| :-- | :-- | :-- |
+| `finance.quote_card_refund(p_payment text)` → jsonb | operator read, STABLE (`authenticated`) | Where one payment's card refund stands, by its id or its `pi_…`: what Stripe received (a reconciliation case's reported figures), what is refunded and asked, `refundable_minor`, the ruled case (`unledgered` / `topup_return`, else NULL), `chargeback_open`, the wallet and its balance, `sign_in_fresh` (10 minutes, #450) and the payment's refunds. 42501 for anyone but `security.is_admin()`; NULL for an unknown payment. |
+| `finance.read_unledgered_payments(p_limit integer DEFAULT 200)` → jsonb | operator read, STABLE (`authenticated`) | `/admin/ledger`'s section: every payment on `v_ops_unledgered_payments` with the same facts, newest first. 42501 otherwise. |
+| `finance.begin_card_refund(p_payment_id, p_amount_minor, p_reason, p_idempotency_key, p_livemode)` → jsonb | operator door, definer (`authenticated`) | Records the request BEFORE Stripe is asked. Refuses, in order: not an operator (42501); a malformed key (22023); the same key with another payment or amount (PC409; the same request replays the row, `replayed: true`); an unknown payment (P0002); no card charge, or the other Stripe mode (PC409); neither ruled case, or an open chargeback (PC409); no reason, or over 500 (22023 `reason:`); an amount ≤ 0 or above `refundable_minor` (22023 `amountMinor:`, DETAIL the refundable figure); and last a sign-in older than 10 minutes (P0001 `reauth_required`, `org.fn_session_signed_in_at()`). Writes one `security.audit_logs` row (`finance.card_refund_requested`). Moves no money. |
+| `finance.record_card_refund_attempt(p_card_refund_id, p_provider_ref, p_failure)` → jsonb | operator door, definer (`authenticated`) | What `refunds.create` answered: binds the `re_…` once (another id for a bound row: PC409), or, when Stripe refused outright and created nothing, closes the row `failed` with the reason. The status is otherwise the webhook's. |
+| `finance.record_refund_event(p_event_id, p_event_type, p_refund_ref, p_payment_intent, p_amount, p_currency, p_status, p_failure_reason, p_card_refund_id, p_livemode)` → jsonb | processor door (`service_role`) | `refund.created` / `.updated` / `.failed`: finds the refund by its id, else by the row its metadata names (binding it), else records it (`origin = 'stripe'`); moves its status forward (`fn_move_card_refund`); a newly failed or canceled one gives back what it took (`fn_reverse_card_refund`); attributes any refunded total that arrived before it. Claims `stripe:<evt_id>` in the same transaction; a replay changes nothing. |
+| `finance.fn_card_refund_facts(uuid)`, `fn_card_refund_json(finance.card_refunds)`, `fn_attribute_card_refunds(uuid, uuid)`, `fn_move_card_refund(uuid, text, text)`, `fn_reverse_card_refund(uuid, text)`, `fn_card_refunds_guard()` | internal (no grant) | The shared facts and row shape; the attribution of a refunded total to its refunds (the wallet's share first; nothing on a payment never credited); the forward-only status move; the once-only give-back (`card_refund_reversal` credit to the wallet, the loss lifted, the payment's refunded total lowered, an ops `error` row asking a human to return the money another way); the table guard. |
 
 | SQLSTATE | Meaning (Stripe doors)                                                          |
 | :------- | :------------------------------------------------------------------------------ |

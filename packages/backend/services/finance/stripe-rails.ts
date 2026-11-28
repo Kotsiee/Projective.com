@@ -113,6 +113,54 @@ export async function createPaymentIntent(
 	return { id: intent.id, clientSecret: intent.client_secret, status: intent.status };
 }
 
+// #region Refunds (money back to the card, FBP MR3)
+type RefundCreateParams = Parameters<Stripe["refunds"]["create"]>[0];
+
+/** One card refund an operator asked for, as `finance.begin_card_refund` recorded it. */
+export interface CardRefundRequest {
+	/** The `finance.card_refunds` row: the idempotency key and the metadata are derived from it. */
+	cardRefundId: string;
+	paymentId: string;
+	/** The PaymentIntent the payment was charged on (`pi_…`). */
+	paymentIntent: string;
+	/** In the minor units of the currency the processor received, which it refunds in. */
+	amountMinor: number;
+}
+
+/** The `Idempotency-Key` a card refund is created under: the row's own id, so a retry asks once. */
+export function cardRefundIdempotencyKey(cardRefundId: string): string {
+	return stripeIdempotencyKey("card_refund", cardRefundId);
+}
+
+/**
+ * The Refund for one card refund: on the payment's PaymentIntent, for the amount the door recorded. No
+ * `reason`: Stripe's three values do not describe an operator's case, which is recorded on the row,
+ * never sent (it may name a person). The metadata carries only Projective ids:
+ * `projective_card_refund_id` is what `refund.*` binds back to the row (docs.stripe.com/api/refunds/create).
+ */
+export function refundParams(refund: CardRefundRequest): RefundCreateParams {
+	return {
+		payment_intent: refund.paymentIntent,
+		amount: refund.amountMinor,
+		metadata: {
+			projective_card_refund_id: refund.cardRefundId,
+			projective_payment_id: refund.paymentId,
+		},
+	};
+}
+
+/** Create the Refund for a recorded card refund. Idempotent on the row's id. */
+export async function createRefund(
+	stripe: Stripe,
+	refund: CardRefundRequest,
+): Promise<{ id: string; status: string | null }> {
+	const created = await stripe.refunds.create(refundParams(refund), {
+		idempotencyKey: cardRefundIdempotencyKey(refund.cardRefundId),
+	});
+	return { id: created.id, status: created.status ?? null };
+}
+// #endregion
+
 /** The Customer a saved PaymentMethod is attached to — `null` when it is attached to none. */
 export async function customerOfPaymentMethod(stripe: Stripe, paymentMethodId: string): Promise<string | null> {
 	const method = await stripe.paymentMethods.retrieve(paymentMethodId);

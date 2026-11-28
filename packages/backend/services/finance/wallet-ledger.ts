@@ -120,6 +120,8 @@ export function reasonMeta(reason: string, direction: "credit" | "debit"): Reaso
 			return { category: "refund", label: "Purchase refunded", refKind: null };
 		case "forfeit_refund":
 			return { category: "refund", label: "Session forfeit given back", refKind: null };
+		case "card_refund_reversal":
+			return { category: "refund", label: "Card refund failed: money returned", refKind: null };
 		case "team_finder_fee":
 			return { category: "earning", label: "Finder's fee", refKind: "stage" };
 		case "instant_payout_fee":

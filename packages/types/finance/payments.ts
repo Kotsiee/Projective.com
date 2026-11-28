@@ -167,11 +167,185 @@ export const InboundPaymentSchema = z.object({
 	refundedCents: minorUnitsNonNeg,
 	/** The part of {@link refundedCents} the wallet could not cover when refunded: the platform's loss. */
 	refundUnrecoveredCents: minorUnitsNonNeg,
+	/**
+	 * How much of a payment the ledger NEVER credited (a settlement held for reconciliation, #200) the
+	 * processor has refunded, with nothing debited and no loss (FBP MR3).
+	 */
+	refundedUnledgeredCents: minorUnitsNonNeg.optional(),
 	createdAt: timestamp,
 	updatedAt: timestamp,
 	succeededAt: timestamp.nullable(),
 });
 export type InboundPayment = z.infer<typeof InboundPaymentSchema>;
+
+// #region Card refunds (FBP MR3; Decision #464)
+/** Who started a card refund: an operator in /admin, or someone at Stripe (learnt from its event). */
+export const CardRefundOrigin = z.enum(["operator", "stripe"]);
+export type CardRefundOrigin = z.infer<typeof CardRefundOrigin>;
+
+/**
+ * The two cases an operator may refund to card (Decision #464 (A)): (i) a payment awaiting
+ * reconciliation on `finance.v_ops_unledgered_payments`, (ii) a top-up its wallet still holds.
+ */
+export const CardRefundCase = z.enum(["unledgered", "topup_return"]);
+export type CardRefundCase = z.infer<typeof CardRefundCase>;
+
+/**
+ * A card refund's lifecycle (`PRODUCT_MANAGEMENT.md` §3.5): `requested` → `succeeded` | `failed` |
+ * `canceled`; a `succeeded` refund can still fail (the bank returned it); `failed` and `canceled`
+ * are final.
+ */
+export const CardRefundStatus = z.enum(["requested", "succeeded", "failed", "canceled"]);
+export type CardRefundStatus = z.infer<typeof CardRefundStatus>;
+
+/** A row of `finance.card_refunds`: one refund of a Projective card payment, whoever made it. */
+export const CardRefundSchema = z.object({
+	id: uuid,
+	paymentId: uuid,
+	origin: CardRefundOrigin,
+	refundCase: CardRefundCase.nullable(),
+	amountMinor: minorUnitsPositive,
+	/** The currency the processor received the payment in, which it refunds in. */
+	currency,
+	reason: z.string().min(1).max(500).nullable(),
+	requestedBy: uuid.nullable(),
+	idempotencyKey: z.string().max(200).nullable(),
+	/** The processor's refund (`re_…`), bound once. */
+	providerRef: z.string().regex(/^re_[A-Za-z0-9_]{1,250}$/).nullable(),
+	status: CardRefundStatus,
+	failureReason: z.string().max(400).nullable(),
+	/** This refund's part of the payment's refunded total, and of that the wallet's and the platform's. */
+	appliedMinor: minorUnitsNonNeg,
+	debitedMinor: minorUnitsNonNeg,
+	unrecoveredMinor: minorUnitsNonNeg,
+	/** When a failed or canceled refund's applied part was given back. */
+	reversedAt: timestamp.nullable(),
+	requestedAt: timestamp,
+	boundAt: timestamp.nullable(),
+	settledAt: timestamp.nullable(),
+	createdAt: timestamp,
+	updatedAt: timestamp,
+});
+export type CardRefund = z.infer<typeof CardRefundSchema>;
+
+/** One refund as the operator reads it beside its payment. */
+export const CardRefundViewSchema = CardRefundSchema.pick({
+	id: true,
+	paymentId: true,
+	origin: true,
+	refundCase: true,
+	amountMinor: true,
+	currency: true,
+	reason: true,
+	requestedBy: true,
+	providerRef: true,
+	status: true,
+	failureReason: true,
+	appliedMinor: true,
+	debitedMinor: true,
+	unrecoveredMinor: true,
+	reversedAt: true,
+	requestedAt: true,
+	settledAt: true,
+}).extend({
+	requestedByUsername: z.string().nullable(),
+	/** `true` when the operator's same attempt key returned the row it had already made. */
+	replayed: z.boolean().optional(),
+});
+export type CardRefundView = z.infer<typeof CardRefundViewSchema>;
+
+/** The wallet a card refund takes back from. */
+export const CardRefundWalletSchema = z.object({
+	id: uuid,
+	ownerType: z.string().max(40),
+	/** The owner's handle or name, for the operator to recognise; `null` when it has none. */
+	label: z.string().nullable(),
+	currency,
+	balanceMinor: z.number().int(),
+});
+export type CardRefundWallet = z.infer<typeof CardRefundWalletSchema>;
+
+/**
+ * Where one payment's card refund stands (`finance.quote_card_refund`): what the processor received,
+ * what is refunded and asked already, what is still refundable, and which ruled case it is. The door
+ * enforces exactly these figures.
+ */
+export const CardRefundQuoteSchema = z.object({
+	paymentId: uuid,
+	providerRef: z.string().max(255).nullable(),
+	purpose: InboundPaymentPurpose,
+	status: InboundPaymentStatus,
+	livemode: z.boolean().nullable(),
+	succeededAt: timestamp.nullable(),
+	/** `null`: neither ruled case, so the payment is not refunded to card here. */
+	refundCase: CardRefundCase.nullable(),
+	/** The payment's `finance.v_ops_unledgered_payments` problem, when it has one. */
+	problem: z.string().max(60).nullable(),
+	/** Whether the ledger credited the payment: only then does a refund take money back. */
+	ledgered: z.boolean(),
+	receivedMinor: minorUnitsNonNeg,
+	currency,
+	refundedMinor: minorUnitsNonNeg,
+	requestedMinor: minorUnitsNonNeg,
+	refundableMinor: minorUnitsNonNeg,
+	chargebackOpen: z.boolean(),
+	/** Whether this session's sign-in is recent enough to commit a refund (10 minutes, #450). */
+	signInFresh: z.boolean(),
+	wallet: CardRefundWalletSchema,
+	refunds: z.array(CardRefundViewSchema),
+});
+export type CardRefundQuote = z.infer<typeof CardRefundQuoteSchema>;
+
+/** One row of `/admin/ledger`'s Unledgered payments section. */
+export const UnledgeredPaymentSchema = CardRefundQuoteSchema.omit({ signInFresh: true, refunds: true }).extend({
+	/** What the payment was started as, in its own currency. */
+	amountMinor: minorUnitsPositive,
+	paymentCurrency: currency,
+	/** The settling event a reconciliation case was acknowledged on. */
+	stripeEventId: z.string().max(255).nullable(),
+});
+export type UnledgeredPayment = z.infer<typeof UnledgeredPaymentSchema>;
+
+/** `finance.read_unledgered_payments()`'s answer. */
+export const UnledgeredPaymentsReadSchema = z.object({
+	asOf: timestamp,
+	payments: z.array(UnledgeredPaymentSchema),
+});
+export type UnledgeredPaymentsRead = z.infer<typeof UnledgeredPaymentsReadSchema>;
+
+/**
+ * An operator's card refund request (`POST /api/finance/payments/:id/refund`). The amount is in the
+ * minor units of the currency the processor received; the reason is recorded with who asked.
+ */
+export const CardRefundInputSchema = z.object({
+	amountMinor: minorUnitsPositive,
+	reason: z.string().trim().min(1, "Say why this payment is going back to the card.").max(500),
+	idempotencyKey: z.string().regex(/^[A-Za-z0-9_:.-]{8,120}$/, "Send the attempt's key."),
+});
+export type CardRefundInput = z.infer<typeof CardRefundInputSchema>;
+
+/** What a refund of `amountMinor` does to the wallet now: what it takes back, and what the platform carries. */
+export interface CardRefundEffect {
+	takesMinor: number;
+	lossMinor: number;
+}
+
+/**
+ * The wallet effect of refunding `amountMinor` (the dialog's "Takes £X back from <wallet>; £Y would be a
+ * platform loss"), as `finance.record_charge_refunded` will apply it at today's balance: a credited
+ * payment takes back what its wallet holds and the rest is the platform's loss; a payment the ledger
+ * never credited takes nothing and loses nothing.
+ */
+export function cardRefundEffect(
+	quote: Pick<CardRefundQuote, "ledgered" | "wallet">,
+	amountMinor: number,
+): CardRefundEffect {
+	const amount = Math.max(0, Math.trunc(amountMinor));
+	if (!quote.ledgered) return { takesMinor: 0, lossMinor: 0 };
+	const takes = Math.min(Math.max(0, quote.wallet.balanceMinor), amount);
+	return { takesMinor: takes, lossMinor: amount - takes };
+}
+// #endregion
 
 /**
  * Fund a stage's escrow by card — the One-Off "upfront" lock and the Pipeline "Buy Now" lock
@@ -845,6 +1019,14 @@ export const HANDLED_STRIPE_EVENTS = [
 	"charge.dispute.funds_withdrawn",
 	"charge.dispute.funds_reinstated",
 	"payout.canceled",
+	// FBP MR3: a refund's own lifecycle (docs.stripe.com/refunds#refund-events). `charge.refunded`
+	// carries the running total and moves the ledger; these say which refund it was, link it to the
+	// row an operator started (`metadata.projective_card_refund_id`), and record a refund that fails
+	// or is canceled, which gives back what it took. `charge.refund.updated` is deprecated in favour
+	// of `refund.updated` and is not subscribed.
+	"refund.created",
+	"refund.updated",
+	"refund.failed",
 ] as const;
 export type HandledStripeEvent = (typeof HANDLED_STRIPE_EVENTS)[number];
 

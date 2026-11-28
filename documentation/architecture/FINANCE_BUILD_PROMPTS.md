@@ -9,7 +9,7 @@
 > and #460–#472.
 >
 > **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 6 partly done, 34 done or superseded
-> (§0 ledger). Runnable now: MR3 (SQL lane, one at a time); SV5, UI1
+> (§0 ledger). Runnable now: MR5 (SQL lane, one at a time); SV5, UI1
 > and UI3 (app lane); SV8 step 3 once SV5 lands.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -68,6 +68,7 @@
 | MR0  | The finance work orders refreshed, §F Track cells set, the money decision pack ruled (#466–#472)          | `19697b94`             | `f2e25929` |
 | MR1  | An unclaimed escrow binds no payee on any project kind, so it is refunded, never paid (#474)              | `47f493c6`             | `f2e25929` |
 | MR2  | A brief settles its escrow before it cancels; nothing archives while money is held (#479)                 | `18f0ed13`             | `f2e25929` |
+| MR3  | An operator refunds a card payment from `/admin/ledger`, recorded first (`finance.card_refunds`); the money moves only in `charge.refunded`, and `refund.failed` gives it back (#589) | #589                   | #589^      |
 | MR4  | Money alerts by webhook and email digest, with a dead-man check (#507); OPS5 extended the pipeline        | `322c4dc9`, `c93f6a18` | `f2e25929` |
 | MR6  | A read-only `deno task stripe:preflight` and the SA §Stripe 1.4 go-live runbook (#476)                    | `cb01469d`, `e9e36f8d` | `f2e25929` |
 | MR7  | One counsel brief (`FOUNDER_QUESTIONNAIRE.md` Part D, #473) and the Escrow age reader                     | `14f36cb0`             | `f2e25929` |
@@ -88,14 +89,14 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | **SV5** (F20) · **UI1**                                                                                   |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3 (both after SV5)                                                                     |
+| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3 (both after SV5)                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
 | Later   | **DB18** (after its 🧑) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
 **SBP ✅ S1 → S2 → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
 another track: before each starts, check that its FILES are disjoint from the SQL-lane prompt
-running then. S4 never runs beside MR3 or MR5 (`00001230` + `stripe-webhook.ts`).
+running then. S4 never runs beside MR5 (`00001230` + `stripe-webhook.ts`).
 
 Why this order:
 
@@ -103,29 +104,28 @@ Why this order:
   (SBP) beside them. DB16 has landed, so every later money prompt proves in its own change that it
   conserved money.
 - **Disputes are one chain:** DB6 ✅ (the freeze, ruling M3, #532) → DB21 ✅ (product disputes reuse it,
-  #543) → MR3 (card refunds reuse DB21's refund writer, DB19's line states and `/admin/ledger`).
+  #543) → MR3 ✅ (#589: operator card refunds on `/admin/ledger`, settled by DB2's `charge.refunded`).
   PROJECTS EX2 ✅ (#548, #549) took its money-lane turn on DB21's one subject design: `subject_kind`
   `ticket_escrow`, `hold_dispute_id` for a ticket release's clearing rows, `fn_settle_dispute`'s
   routing, and a `fees_escrows` netting row in the conservation identity for the fee a pending-window
-  ruling gives back. MR3's card refunds meet it on `finance.pending_releases`: a row frozen by a ticket
-  dispute is `on_hold` and no card dispute freezes it.
+  ruling gives back.
 - **Currency follows ruling M5:** the CHECKs and the exponent list (DB8, done: #538), settlement and
   entity currency (DB9), fresh rates (DB17, done: #539, #573), then the own-wallet conversion, if it is wanted (DB18).
-- **External reconciliation (MR5) runs after MR3:** it reuses DB16's terms and DB9's (landed)
-  settlement currencies, and it has to recognise MR3's refunds.
+- **External reconciliation (MR5) runs after MR3 (✅ #589):** it reuses DB16's terms and DB9's
+  (landed) settlement currencies, and it has to recognise MR3's refunds (`finance.card_refunds`).
 - **The journal runs last and alone:** it touches every money definer.
 
 ### 0.2 Prompts in this file that may not run in parallel
 
 - `00001240`: DB18, MR8b.
 - `00001210`: MR8b. `00001200`: MR8a.
-- `00000017`: DB18, MR3, MR5, MR8a.
-- `00001230` + `stripe-webhook.ts`: MR3, MR5, MR8b.
-- `00002510`: DB18, MR3, MR5.
-- `00005060`: MR5. `00005001`: DB18. `00001830`: DB18, MR3, MR8a. `00003004`: DB18, MR5,
+- `00000017`: DB18, MR5, MR8a.
+- `00001230` + `stripe-webhook.ts`: MR5, MR8b.
+- `00002510`: DB18, MR5.
+- `00005060`: MR5. `00005001`: DB18. `00001830`: DB18, MR8a. `00003004`: DB18, MR5,
   MR8a. `00001150`: MR8b. `00001510`: MR8b.
-- `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR3, MR5 and MR8b each add a section,
-  one at a time.
+- `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR5 and MR8b each add a section, one
+  at a time (MR3's Unledgered payments landed, #589).
 - `wallet-actions.ts`: DB18. The checkout services (`CheckoutBackendService.ts`,
   `live-basket.ts`, `checkout-refusal.ts`, `commerce-*.ts`): SV5.
 - The wallet stylesheets: UI1 with every UI prompt. `WalletDialogs.tsx`, `WalletHome.island.tsx`:
@@ -144,8 +144,8 @@ Why this order:
 | `00001155` (sessions)                | MR8b                                                     | every SCH work package                                             |
 | `00001510` (scheduling)              | MR8b                                                     | every SCH work package                                             |
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
-| `00002510` (grants)                  | DB18, MR3, MR5                                           | many                                                               |
-| `stripe-webhook.ts` + `00001230`     | MR3, MR5, MR8b                                           | SBP S4                                                             |
+| `00002510` (grants)                  | DB18, MR5                                                | many                                                               |
+| `stripe-webhook.ts` + `00001230`     | MR5, MR8b                                                | SBP S4                                                             |
 | `live-wallet.ts` / `wallet-scope.ts` | SV5, SV8, DB18                                           | RED WP2                                                            |
 | `features/devtools` + `dev-seam.ts`  | UI3                                                      | SBP S4, S6; IDG F6                                                 |
 
@@ -161,7 +161,7 @@ Why this order:
   writes the escrow's `bonus_deadline_at` (#572 (c)).
 - **DB13** (done) changed the project setup copy (`apps/web/features/projects/components/setup/*`):
   the deadline bonus toggle now shows on One-Offs and Pipelines (#578).
-- **SBP S4** never runs beside MR3 or MR5 (`stripe-webhook.ts`, `00001230`).
+- **SBP S4** never runs beside MR5 (`stripe-webhook.ts`, `00001230`).
 - **RED WP2 / WP11** (the wallet read path, SQL aggregates) wait for SV5. **RED WP4** (keyboard on
   money paths) waits for UI2, UI3 and UI5. **RED WP7** (the money sweep and its lint ban) waits for
   UI5 (and SBP S5).
@@ -185,8 +185,8 @@ Why this order:
 | :----- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------- |
 | DB18   | Whether to offer a free-standing own-wallet Convert at all: #435 built conversion only inside a purchase the payer confirms, and ruling M5 (c) asked for the own-wallet one | None yet: counsel's answer to #435 (a) comes first |
 
-**Ruled, and written into their prompts as steps:** DB18's margin (#435 (C)), MR3 (#464), MR5 (#460)
-and MR8a (#463).
+**Ruled, and written into their prompts as steps:** DB18's margin (#435 (C)), MR5 (#460) and MR8a
+(#463); MR3's (#464) is built (#589).
 
 **⚖️ ruled, pending counsel** (build behind a flag that stays off; never switch it on). One brief
 holds all three: `FOUNDER_QUESTIONNAIRE.md` Part D (#473, MR7).
@@ -238,11 +238,11 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F5    | Critical · UAT          | ✅  | DB6 done (#532; the freeze and the payee clawback)                      | —                               |
 | PRD-F6    | High · UAT              | ✅  | DB14 done (#574); DB15 done (`9329d713`)                                 | —                               |
 | PRD-F7    | High · PROD             | 🟡  | No prompt: DB16, DB8 and DB9 done; a human enables the non-GBP settlement currencies | human Dashboard act (#423 (B))  |
-| PRD-F8    | Critical · PROD         | ❌  | **MR5** (after MR3; DB9 done)                                            | ruled (#460)                    |
+| PRD-F8    | Critical · PROD         | ❌  | **MR5** (MR3 done, #589; DB9 done)                                       | ruled (#460)                    |
 | PRD-F9    | High · PROD             | 🟡  | No prompt: a hosted send on both channels (DB16 done, MR4 done; PRD-G6) | ruled (#507 (E)(3))             |
 | PRD-F10   | High · PROD             | ✅  | DB8 done (#538; N24)                                                    | —                               |
 | PRD-F11   | High · PROD             | 🟡  | **SV8** step 3 (steps 1–2 done: who is told, the link)                  | ⚖️ M9 as built (no flag needed) |
-| PRD-F12   | High · PROD             | 🟡  | **MR3** (DB21 done, #542, #543; DB19 #511)                             | ruled (#464)                    |
+| PRD-F12   | High · PROD             | ✅  | MR3 done (#589; DB21 #542, #543; DB19 #511)                            | —                               |
 | PRD-F13   | Normal · PROD           | ✅  | DB13, DB20, DB13b and the quote-offer bonus done (#578, #579, #582)    | —                               |
 | PRD-F14   | High · UAT              | ❌  | SBP S1 done (`6e76132c`) · **S2 → S3 → S4**                              | ruled (#252 (f); #472)          |
 | PRD-F15   | Critical · PROD         | ❌  | No prompt: counsel (MR7 done wrote the brief, #473)                     | ⚖️ counsel + Stripe             |
@@ -498,81 +498,6 @@ DESIGN_SYSTEM.md tier-1 list.
 HOT: 00001240, 00002510, live-wallet.ts, WalletDialogs.tsx (never beside UI3 or UI5).
 ```
 
-### MR3 — An operator can refund a card payment, and money still moves in one place (PRD-F12, card half)
-
-```text
-PROMPT MR3: Card refunds start inside Projective, are recorded with who and why, and settle
-through the existing webhook
-
-ROLE: Payments engineer.
-
-CONTEXT: finance-model.md §15: a card refund is made at Stripe (Dashboard or API) and arrives as
-charge.refunded. finance.record_charge_refunded (00001230:1975) debits the wallet the payment
-credited, by the newly refunded amount; whatever that wallet cannot cover is a platform loss, sent
-to ops. Nothing calls refunds.create (stripe-rails.ts), so today a human refunds in the Stripe
-Dashboard and Projective records neither who did it nor why.
-finance.v_ops_unledgered_payments (00003004:246) lists settled payments with no ledger credit, and
-the settlement_mismatch / business_archived payments awaiting a human (SA §Stripe, #200). #457 (b)
-adds captured payments whose engagement was refused. Each of these needs a card refund, and none
-has a door. DB16 (/admin/ledger, 85e7d4e4), DB19 (3041e5ef) and DB21 (#542, #543) have landed.
-
-Who may start a card refund (ruled: Decision #464, A): operators only, from /admin, for (i) a
-payment on v_ops_unledgered_payments and (ii) a top-up that support agrees to return while the
-wallet still holds it. Payers withdraw to their bank as today. The gate is security.is_admin() plus
-a sign-in within the last 10 minutes (the token's amr, org.fn_session_signed_in_at() as #450 uses),
-until MFA step-up (PRD-C17) replaces it. Read #464's FLAGS (a)-(d) before you build. The
-refund-destination question for counsel is FOUNDER_QUESTIONNAIRE.md Part E2.13 (LEGAL_COMPLIANCE
-LG2, #528); MR7's Part D does not hold it.
-
-FILES:
-  - 00000017: finance.card_refunds (payment, amount_minor, currency, reason, requested_by,
-    provider_ref re_…, status requested|succeeded|failed|canceled, timestamps); RLS on, no client
-    policy
-  - 00001230: finance.begin_card_refund(p_payment, p_amount_minor, p_reason, p_idempotency_key)
-    (an operator definer); record_charge_refunded (see step 4); the refund.* processor door;
-    00001830 (append-only, status moves through doors only); 00002510
-  - packages/types/finance/payments.ts (HANDLED_STRIPE_EVENTS: add the refund lifecycle events the
-    pinned API version emits, verified with the stripe:stripe-docs skill); a Zod row schema
-  - packages/backend/services/finance/{stripe-rails.ts (refundParams, with an idempotency key
-    derived from the row), PaymentBackendService.ts or a new CardRefundService.ts, stripe-webhook.ts}
-  - apps/web/routes/api/finance/payments/[id]/refund.ts (thin; operator only, 404 otherwise)
-  - /admin/ledger: an "Unledgered payments" section with a "Refund to card" dialog
-  - supabase/probes/card_refund.sql (new); scripts/stripe-smoke.ts (a refund leg on stripe-mock)
-  - finance-model.md §15, SYSTEM_ARCHITECTURE.md §Stripe (table 1.1 and the webhook list),
-    documentation/database/finance/*, ROUTING.md, DESIGN_SYSTEM.md "Where tier 1 renders today"
-
-STEPS:
-  1. The ruling (above): nothing to ask.
-  2. The door records the request first, and refuses:
-     - an amount above what is refundable (captured − refunded − already requested);
-     - a payment with an open chargeback;
-     - a payment from the other mode.
-  3. The service calls refunds.create with the row's idempotency key, then binds re_… write-once.
-  4. The money moves ONLY in the webhook. record_charge_refunded learns two facts:
-     (a) a refund of a payment that was never credited (settled_unapplied without a transaction,
-         settlement_mismatch, business_archived) debits nothing, records no platform loss and
-         resolves the ops item;
-     (b) a refund Projective asked for links to its card_refunds row, and refund.failed marks it
-         failed.
-     A converted payment (#435) refunds the charged amount and debits the payer's pinned share.
-  5. The dialog shows the default (the full refundable amount), a required reason, and the wallet
-     effect before the commit: "Takes £X back from <wallet>; £Y would be a platform loss". It has
-     one tier-1 accent commit and one Dialog with a Signal visible.
-
-ACCEPTANCE: card_refund.sql (ROLLBACK) proves:
-  - refunding a settlement_mismatch payment records the row, and its simulated charge.refunded
-    debits nothing and resolves the item;
-  - a partial refund of a credited top-up debits the wallet by that part;
-  - a request above the refundable amount, and a payment with an open chargeback, are both refused;
-  - a replayed event changes nothing.
-Unit tests cover the idempotency key and the route's 404. The smoke has a refund leg. Screenshots
-of the dialog at 1440 and 390. conservation_identity.sql passes.
-
-SAME CHANGE: Zod + database docs; PRD-F12 🟡 → ✅ (DB21 has landed, #542, #543).
-USER_FLOWS MK-31's operator half; both scoreboards; one Score history line.
-HOT: 00001230 + stripe-webhook.ts (never beside SBP S4), 00000017, 00002510.
-```
-
 ### MR5 — The Stripe balance matches the ledger (PRD-F8)
 
 ```text
@@ -596,12 +521,12 @@ Facts the design must respect:
     automatic bank payout (bankPayoutContents assumes automatic payouts). A failed bank payout
     stays there (M9).
   - stripe-mock is stateless, so it can prove the calls but never the identity.
-DB16's terms have landed (85e7d4e4). DB9 (the settlement currencies) has landed; it needs MR3 (card
-refunds).
+DB16's terms have landed (85e7d4e4). DB9 (the settlement currencies) has landed, and so has MR3 (card
+refunds, #589: `finance.card_refunds` is the register of every refund to recognise).
 
 Taking L6 out of Planned (ruled: Decision #460, A): build it now, read-only and independent of the
 journal (MR8). It needs only the Stripe API and DB16's terms, and it is the one check that catches
-a lost webhook. The owner also ruled that MR5 waits for DB9 and MR3: re-verify each at HEAD before
+a lost webhook. The owner also ruled that MR5 waits for DB9 and MR3 (both landed): re-verify each at HEAD before
 you build, and stop if one has not landed.
 
 FILES:

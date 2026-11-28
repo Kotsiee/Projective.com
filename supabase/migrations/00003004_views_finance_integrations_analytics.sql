@@ -280,7 +280,8 @@ SELECT c.*,
 -- acknowledged for a human to reconcile rather than credit — `problem` is the claim's reconciliation
 -- marker. Read from the completed event claim, so the row stays listed while the payment is unsettled —
 -- `requires_payment`, `processing`, or `failed` (not final: a success after a declined attempt is held
--- with the row still reading `failed`) — until a human settles or closes it.
+-- with the row still reading `failed`) — until a human settles or closes it, or until the whole of what
+-- arrived is refunded to the card (finance.card_refunds, FBP MR3), which resolves it.
 CREATE OR REPLACE VIEW finance.v_ops_unledgered_payments AS
 SELECT
     p.id AS payment_id,
@@ -310,6 +311,8 @@ WHERE p.status IN ('succeeded', 'settled_unapplied')
      OR t.ref_table IS DISTINCT FROM 'inbound_payments'
      OR t.ref_id IS DISTINCT FROM p.id
   )
+  AND NOT (p.refunded_cents + p.refunded_unledgered_cents > 0
+           AND p.refunded_cents + p.refunded_unledgered_cents >= COALESCE(p.amount_received_cents, 0))
 UNION ALL
 SELECT
     p.id AS payment_id,
@@ -333,7 +336,9 @@ JOIN finance.inbound_payments p ON p.id::text = k.response ->> 'payment_id'
 WHERE k.scope = 'stripe.webhook'
   AND k.status = 'succeeded'
   AND k.response ->> 'reconciliation' IN ('settlement_mismatch', 'business_archived')
-  AND p.status IN ('requires_payment', 'processing', 'failed');
+  AND p.status IN ('requires_payment', 'processing', 'failed')
+  AND NOT (p.refunded_unledgered_cents > 0
+           AND p.refunded_unledgered_cents >= COALESCE((k.response ->> 'amount_received_cents')::bigint, 0));
 
 -- The ONLY connection shape a client sees: a definer view (runs as owner, reads the un-policied
 -- base table) filtered to the caller. It cannot project a token — the token vault

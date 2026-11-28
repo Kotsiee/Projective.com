@@ -1300,12 +1300,18 @@ is the platform operator's read-only view of whether the books add up (Decision 
 under the same reserved `admin` segment; a bare `/admin` stays a 404. It is a list of sections, each
 one `LedgerHealthService` read: **Conservation** and **Wallet drift** (`finance.get_ledger_health()`)
 **Escrow age** (`finance.read_escrow_age()`, MR7, Decision #473) and **Alerts**
-(`ops.read_alert_deliveries()`, MR4, Decision #461). **Every read is the gate:** each
+(`ops.read_alert_deliveries()`, MR4, Decision #461), **AML signals** (`finance.read_aml_signals()`,
+LG7) and **Unledgered payments** (`finance.read_unledgered_payments()`, MR3, Decision #464). **Every
+read is the gate:** each
 door refuses anyone but `security.is_admin()` (`ops.admin_users`), and the controller turns that
 refusal, no session or no live database into a **404**, exactly as the dispute desk does. It renders
 only once a read has answered (which proves the caller an operator); a section whose read failed
-otherwise then says so in place, and with no answer at all the page is a 502. It has no query state and no
-control; it reaches no `/api/*` route and moves no money. MR3, MR5 and MR8b add their sections here.
+otherwise then says so in place, and with no answer at all the page is a 502. It has no query state.
+Its one control is the Unledgered payments section's **Refund to card** (and a lookup by payment id or
+`pi_…` for a top-up support agrees to return), which opens `CardRefundDialog`: it reads
+`GET /api/finance/payments/[id]/refund` and commits `POST` to it (an operator door; 404 for anyone
+else, a caller with no session included). The dialog is never a URL: a refund is a commit, not a
+place (Decision #88). MR5 and MR8b add their sections here.
 
 | Path | Method / body | Delegates to |
 | :-- | :-- | :-- |

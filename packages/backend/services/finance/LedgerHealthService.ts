@@ -9,6 +9,7 @@ import type {
 	LedgerConservation,
 	LedgerDrift,
 	LedgerHealth,
+	UnledgeredPaymentsRead,
 	WalletDrift,
 } from "@projective/types/finance";
 import type { AlertsRead } from "@projective/types/ops";
@@ -16,13 +17,15 @@ import type { ReadActor } from "../read-actor.ts";
 import { readEscrowAge } from "./escrow-age.ts";
 import { readAmlSignals } from "./aml-signals.ts";
 import { readAlerts } from "../ops/OpsAlertService.ts";
+import { CardRefundService } from "./CardRefundService.ts";
 
 /**
  * LedgerHealthService — the reads behind `/admin/ledger`, one per section (FBP DB16; Decision #337,
  * ruling M2 (A)). Conservation and Wallet drift come from the operator door `finance.get_ledger_health()`
  * (00001200), Escrow age from `finance.read_escrow_age()` (MR7, Decision #473), Alerts from
  * `ops.read_alert_deliveries()` (MR4, Decision #461), AML signals from `finance.read_aml_signals()`
- * (LG7, Decision #529). Each door is the gate: it
+ * (LG7, Decision #529), Unledgered payments from `finance.read_unledgered_payments()` (MR3, Decision
+ * #464). Each door is the gate: it
  * refuses anyone but a platform operator (`security.is_admin()`) with 42501, which maps to 403 and the
  * page answers with a 404, as `/admin/disputes` does (Decision #212). Nothing here decides or moves
  * money; the database computes every figure. MR3, MR5 and MR8b each add one read for their section.
@@ -249,6 +252,10 @@ export const LedgerHealthService = {
 	/** AML signals: what the money doors recorded for the AML-ready posture (LG7, Decision #529). */
 	amlSignals(actor: ReadActor): Promise<ServiceResult<AmlSignalsRead>> {
 		return readAmlSignals(actor);
+	},
+	/** Unledgered payments: settled money with no ledger credit, each refundable to card (MR3, #464). */
+	unledgeredPayments(actor: ReadActor): Promise<ServiceResult<UnledgeredPaymentsRead>> {
+		return CardRefundService.unledgered(actor);
 	},
 };
 // #endregion

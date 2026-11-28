@@ -10,6 +10,7 @@ import {
 	recordBankPayout,
 	recordCardPaymentFailure,
 	recordChargeRefunded,
+	recordRefundEvent,
 	recordDisputeClosed,
 	recordDisputeOpened,
 	recordDisputeUpdated,
@@ -121,6 +122,19 @@ export type StripePlan =
 		currency: string;
 		/** The newest refund (`re_…`) when Stripe included the list; `null` otherwise. */
 		refund: string | null;
+	}
+	| {
+		kind: "refund_event";
+		eventType: Extract<HandledStripeEvent, `refund.${string}`>;
+		refund: string;
+		paymentIntent: string;
+		amount: number;
+		currency: string;
+		/** Stripe's refund status: `pending` · `requires_action` · `succeeded` · `failed` · `canceled`. */
+		status: string;
+		failureReason: string | null;
+		/** `metadata.projective_card_refund_id` — the row an operator started (FBP MR3); `null` otherwise. */
+		cardRefundId: string | null;
 	}
 	| { kind: "account_updated"; account: string }
 	| { kind: "card_saved"; card: ConfirmedCard }
@@ -338,6 +352,30 @@ export function planStripeEvent(event: Stripe.Event): StripePlan {
 				refund: text(charge.refunds?.data?.[0]?.id, 255),
 			};
 		}
+		case "refund.created":
+		case "refund.updated":
+		case "refund.failed": {
+			const refund = event.data.object;
+			const paymentIntent = idOf(refund.payment_intent);
+			if (!refund.id || !paymentIntent) {
+				return { kind: "ignore", reason: "the refund names no PaymentIntent" };
+			}
+			if (!Number.isInteger(refund.amount) || !refund.currency || !refund.status) {
+				return { kind: "ignore", reason: "the refund is missing its amount, currency or status" };
+			}
+			const cardRefundId = text(refund.metadata?.projective_card_refund_id, 64);
+			return {
+				kind: "refund_event",
+				eventType: event.type,
+				refund: refund.id,
+				paymentIntent,
+				amount: refund.amount,
+				currency: refund.currency.toUpperCase(),
+				status: refund.status,
+				failureReason: text(refund.failure_reason, 120),
+				cardRefundId: cardRefundId && UUID_RE.test(cardRefundId) ? cardRefundId : null,
+			};
+		}
 		case "account.updated": {
 			// Only the id is taken from the event: the account's state is re-read from Stripe before
 			// anything is applied, so an out-of-order or replayed delivery can never regress a status.
@@ -523,6 +561,19 @@ export function applyStripePlan(
 				refund: plan.refund,
 				livemode,
 			}).then(requireClaimKept);
+		case "refund_event":
+			return recordRefundEvent({
+				eventId,
+				eventType: plan.eventType,
+				refund: plan.refund,
+				paymentIntent: plan.paymentIntent,
+				amount: plan.amount,
+				currency: plan.currency,
+				status: plan.status,
+				failureReason: plan.failureReason,
+				cardRefundId: plan.cardRefundId,
+				livemode,
+			});
 		case "account_updated":
 			return syncConnectAccount(plan.account);
 		case "card_saved":

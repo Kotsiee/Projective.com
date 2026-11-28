@@ -4,7 +4,8 @@
  * replays and a top-up), the payout path (release → fn_freelancer_payout_ready gate → Connect
  * account → Transfer → transfer.created) and its lifecycle after the transfer (Decision #202: the
  * minimum, a named destination, transfer.reversed, a connected account's payout.failed / payout.paid
- * and the stale-payout sweep's claim and Stripe lookups), then reconciliation.
+ * and the stale-payout sweep's claim and Stripe lookups), an operator's card refund (FBP MR3: the
+ * Refund under the row's key, and the refund.* event read into its plan), then reconciliation.
  *
  * Needs the local Supabase stack (`deno task db:reset` seed) and stripe-mock:
  *   docker run -d -p 12111:12111 stripe/stripe-mock
@@ -19,13 +20,16 @@ import { load } from "@std/dotenv";
 import type { InboundPayment } from "@projective/types/finance";
 import {
 	bankPayoutContents,
+	cardRefundIdempotencyKey,
 	createPaymentIntent,
+	createRefund,
 	createTransfer,
 	findPayoutTransfer,
 	payoutTransferGroup,
 	transferParams,
 } from "@server/services/finance/stripe-rails.ts";
 import { PaymentBackendService } from "@server/services/finance/PaymentBackendService.ts";
+import { planStripeEvent } from "@server/services/finance/stripe-webhook.ts";
 
 await load({ envPath: ".env.local", export: true });
 await load({ export: true });
@@ -127,6 +131,53 @@ check(
 	Array.isArray(contents?.transfers) && Array.isArray(contents?.priorPayouts),
 	"bank payout: balance transactions on the connected account resolve to transfers",
 	contents,
+);
+
+// FBP MR3: an operator's card refund. The Refund is created on the payment's PaymentIntent under the
+// card_refunds row's own key (stripe-mock validates the shape against Stripe's spec), and the refund's
+// lifecycle event is read into the plan that binds it back to that row. The ledger half is the
+// card_refund.sql probe's: the money moves only when charge.refunded arrives.
+const cardRefundId = crypto.randomUUID();
+const refund = await createRefund(stripe, {
+	cardRefundId,
+	paymentId: payment.id,
+	paymentIntent: intent.id,
+	amountMinor: 1200,
+}).catch((e) => e);
+check(
+	/^re_/.test(refund?.id ?? ""),
+	"stripe-mock: a card Refund is created on the PaymentIntent",
+	refund,
+);
+check(
+	cardRefundIdempotencyKey(cardRefundId) === `projective:card_refund:${cardRefundId}`,
+	"refund: created under the card_refunds row's own idempotency key",
+);
+const refundPlan = planStripeEvent({
+	id: "evt_smoke_refund",
+	object: "event",
+	type: "refund.failed",
+	livemode: false,
+	created: Math.floor(Date.now() / 1000),
+	api_version: "2026-08-26.dahlia",
+	data: {
+		object: {
+			id: refund?.id ?? "re_smoke",
+			object: "refund",
+			amount: 1200,
+			currency: "usd",
+			payment_intent: intent.id,
+			status: "failed",
+			failure_reason: "lost_or_stolen_card",
+			metadata: { projective_card_refund_id: cardRefundId },
+		},
+	},
+} as unknown as Stripe.Event);
+check(
+	refundPlan.kind === "refund_event" && refundPlan.cardRefundId === cardRefundId &&
+		refundPlan.status === "failed" && refundPlan.currency === "USD",
+	"webhook: refund.failed is read into a refund plan bound to its card_refunds row",
+	refundPlan,
 );
 // #endregion
 

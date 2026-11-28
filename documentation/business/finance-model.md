@@ -502,8 +502,8 @@ the Stripe Dashboard (Stripe Tax is not active on the test account either).
   its tax back with its price (`finance.fn_refund_product_line`, the cancel and the dispute win, FBP
   DB21) and is reversed at Stripe (`create_reversal`, partial, per line). The checkout makes the
   transaction inline; the `finance-tax-records` job (`POST /api/finance/cron/tax`, every 10 min) makes
-  whatever it missed. A card refund made at Stripe (MR3, not built) refunds a top-up, not an order, so
-  it has no tax to reverse.
+  whatever it missed. A card refund (an operator's from `/admin/ledger`, or one made at Stripe, MR3)
+  refunds a top-up, not an order, so it has no tax to reverse.
 - **Invoices.** `finance.fn_generate_consolidated_invoice` sums the period's stored order tax
   (`tax_cents`), one `tax` line per order, which the PDF prints.
 - **One calculation.** `calculateTax` (`checkout-tax.ts`) is the platform's one Stripe Tax call;
@@ -858,6 +858,25 @@ Governs shared wallets (Business / Team / Enterprise).
     the payer spent it, or an escrow now holds it — is recorded on the payment as unrecovered, the
     platform's loss, and sent to ops; the balance never goes negative and no escrow is unwound
     automatically.
+  - **An operator's card refund** (FBP MR3; Decision #464 (A)): only a platform operator starts one,
+    from `/admin/ledger`, after a sign-in in the last 10 minutes, for (i) a payment on
+    `finance.v_ops_unledgered_payments` or (ii) a top-up support agrees to return while its wallet
+    still holds it (never more than the balance now). `finance.begin_card_refund` records who, why and
+    how much (`finance.card_refunds`) BEFORE Stripe is asked, and refuses an amount above what is
+    refundable (what Stripe received, less what is refunded, less what is already asked), a payment
+    with an open chargeback and one from the other Stripe mode. Stripe's `refunds.create` runs under
+    the row's own idempotency key and the `re_…` is bound once. **The money still moves only in the
+    webhook**: `charge.refunded` takes the newly refunded part back as above and attributes it to the
+    refund it belongs to (`applied_minor`: what the wallet gave back, what the platform carried). A
+    payment the ledger never credited (a settlement held for reconciliation) is refunded with nothing
+    debited and no loss, and once all that arrived is refunded it leaves the ops list. A refund that
+    fails or is canceled (`refund.failed`) gives exactly what it took back, once: the wallet is
+    credited `card_refund_reversal` and the platform's loss lifted, and ops is told to return the money
+    another way. A converted payment (#435) was charged and credited in the payer's own currency, so it
+    is refunded in it and the debit is the payer's pinned share, from the wallet it was paid into. A
+    refund made in the Stripe Dashboard is recorded from its `refund.*` event (`origin = 'stripe'`,
+    no operator). Payers withdraw to their bank; there is no self-serve refund to card (ruling B was
+    rejected: Stripe keeps the processing fee, so each would be a platform loss).
   - **A digital product** (Decision #337, ruling M8) is not refunded after its first download,
     except for non-delivery or a defective file, through a dispute; recovery comes from the seller's
     pending row first (§7). **While the sale clears** the buyer may cancel the line instead (FBP DB21,

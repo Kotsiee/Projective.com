@@ -17,7 +17,12 @@
 --   * PROCESSOR doors (EXECUTE → service_role only) apply what Stripe REPORTS, reached only from the
 --     signature-verified webhook or from a status read the fat service made itself —
 --     settle_card_payment, record_card_payment_failure, apply_identity_event, sync_payout_account,
---     record_transfer_created, record_dispute_opened, record_dispute_updated, record_charge_refunded.
+--     record_transfer_created, record_dispute_opened, record_dispute_updated, record_charge_refunded,
+--     record_refund_event.
+--
+--   * OPERATOR doors (EXECUTE → authenticated, `security.is_admin()` inside) start what only a platform
+--     operator may: a card refund (begin_card_refund / record_card_refund_attempt, FBP MR3, Decision
+--     #464), read through quote_card_refund and read_unledgered_payments.
 --
 -- Every processor door is IDEMPOTENT ON THE STRIPE EVENT ID. It claims `stripe:<evt_id>` in
 -- finance.idempotency_keys in the SAME transaction as its effects, so a redelivered event (Stripe
@@ -1800,10 +1805,11 @@ BEGIN
      WHERE provider = 'stripe' AND provider_ref = p_provider_ref
        FOR UPDATE;
 
-    INSERT INTO finance.chargebacks (wallet_id, transaction_id, escrow_id, provider_ref, amount_cents, currency, status, reason)
+    INSERT INTO finance.chargebacks (wallet_id, transaction_id, payment_intent, escrow_id, provider_ref, amount_cents, currency, status, reason)
     VALUES (
         v_payment.wallet_id,
         v_payment.transaction_id,
+        CASE WHEN p_provider_ref ~ '^pi_[A-Za-z0-9_]{1,250}$' THEN p_provider_ref END,
         CASE WHEN pg_catalog.cardinality(v_payment.locked_escrow_ids) = 1 THEN v_payment.locked_escrow_ids[1] END,
         p_dispute_ref,
         p_amount,
@@ -2028,17 +2034,25 @@ BEGIN
 END;
 $$;
 
--- `charge.refunded` (processor door, FA H3): a card charge Projective settled was refunded, however
--- the refund was made (the Stripe Dashboard, the API). The event carries the charge's CUMULATIVE
--- `amount_refunded`, so the door accounts only for what is newly refunded — that total, capped at what
--- the payment credited, minus its `refunded_cents` — and a replay, a duplicate or an older, lower
--- total moves nothing. The newly refunded part is debited from the wallet the payment credited (reason
--- `refund`); what that wallet can no longer cover (the payer spent it, or an escrow holds it) is added
--- to the payment's `refund_unrecovered_cents` and written to ops.log_entries, never forced into a
--- negative balance. A refund of a payment that has not settled yet releases its claim (`retry`): the
--- webhook answers 5xx and Stripe redelivers it once the settlement has landed. The exception is a
--- settlement acknowledged into reconciliation (`settlement_mismatch` / `business_archived`), whose
--- money never reached the ledger: nothing is debited and ops is told. Never raises on an event's facts.
+-- `charge.refunded` (processor door, FA H3; FBP MR3): a card charge Projective settled was refunded,
+-- however the refund was made (an operator's finance.begin_card_refund, the Stripe Dashboard, the API).
+-- The event carries the charge's CUMULATIVE `amount_refunded`, so the door accounts only for what is
+-- newly refunded — that total, capped at what the payment brought in less any refund that has failed
+-- since (a stale total must not take it twice), minus what is recorded already — and a replay, a
+-- duplicate or an older, lower total moves nothing. The newly refunded part is debited from the wallet
+-- the payment credited (reason `refund`); what that wallet can no longer cover (the payer spent it, or
+-- an escrow holds it) is added to the payment's `refund_unrecovered_cents` and written to ops, never
+-- forced into a negative balance. A converted payment (#435) is charged, credited and so refunded in
+-- the payer's own currency: the debit is the payer's pinned share, from the wallet it was paid into.
+-- The newly refunded part is then attributed to the refunds it belongs to (finance.card_refunds: the
+-- one the event names first, then the oldest open one), so a refund Projective asked for links to its
+-- row and a failed one can be given back exactly (finance.record_refund_event).
+-- A payment the ledger never credited (a settlement acknowledged into reconciliation:
+-- `settlement_mismatch` / `business_archived`, #200) is refunded with NOTHING debited and no loss: the
+-- refunded part is recorded on `refunded_unledgered_cents` and its refunds, and once the whole of what
+-- arrived is refunded the payment leaves finance.v_ops_unledgered_payments (the ops item is resolved).
+-- A refund of a payment that has not settled yet releases its claim (`retry`): the webhook answers 5xx
+-- and Stripe redelivers it once the settlement has landed. Never raises on an event's facts.
 CREATE OR REPLACE FUNCTION finance.record_charge_refunded(
     p_event_id text,
     p_payment_intent text,
@@ -2058,6 +2072,9 @@ DECLARE
     v_wallet finance.wallets;
     v_currency text := pg_catalog.upper(pg_catalog.btrim(COALESCE(p_currency, '')));
     v_refund text := NULLIF(pg_catalog.left(pg_catalog.btrim(COALESCE(p_refund_ref, '')), 255), '');
+    v_prefer uuid;
+    v_facts jsonb;
+    v_failed bigint;
     v_total bigint;
     v_delta bigint;
     v_debit bigint := 0;
@@ -2081,26 +2098,49 @@ BEGIN
             'outcome', 'unmatched', 'detail', 'a refund of a charge Projective did not create',
             'payment_intent', p_payment_intent));
     END IF;
+    SELECT r.id INTO v_prefer FROM finance.card_refunds r WHERE r.provider_ref = v_refund AND r.payment_id = v_payment.id;
+    -- What the processor received, and in what (a reconciliation case's own reported figures).
+    v_facts := finance.fn_card_refund_facts(v_payment.id);
+    -- Refunds that failed since are no longer in Stripe's running total; an older event's must not count them.
+    SELECT COALESCE(pg_catalog.sum(r.amount_minor), 0) INTO v_failed
+      FROM finance.card_refunds r
+     WHERE r.payment_id = v_payment.id AND r.status IN ('failed', 'canceled') AND r.reversed_at IS NOT NULL;
 
     IF v_payment.transaction_id IS NULL THEN
-        IF EXISTS (
-            SELECT 1 FROM finance.idempotency_keys k
-             WHERE k.scope = 'stripe.webhook' AND k.status = 'succeeded'
-               AND k.response ->> 'payment_id' = v_payment.id::text
-               AND k.response ->> 'reconciliation' IN ('settlement_mismatch', 'business_archived')
-        ) THEN
+        IF v_facts ->> 'problem' IN ('settlement_mismatch', 'business_archived')
+           OR EXISTS (
+                SELECT 1 FROM finance.idempotency_keys k
+                 WHERE k.scope = 'stripe.webhook' AND k.status = 'succeeded'
+                   AND k.response ->> 'payment_id' = v_payment.id::text
+                   AND k.response ->> 'reconciliation' IN ('settlement_mismatch', 'business_archived')) THEN
+            IF pg_catalog.upper(v_facts ->> 'currency') = v_currency THEN
+                v_total := LEAST(p_amount_refunded, GREATEST((v_facts ->> 'received_minor')::bigint - v_failed, 0));
+                v_delta := GREATEST(v_total - v_payment.refunded_unledgered_cents, 0);
+                IF v_delta > 0 THEN
+                    UPDATE finance.inbound_payments
+                       SET refunded_unledgered_cents = v_total, updated_at = pg_catalog.now()
+                     WHERE id = v_payment.id;
+                    PERFORM finance.fn_attribute_card_refunds(v_payment.id, v_prefer);
+                END IF;
+            ELSE
+                v_delta := 0;
+            END IF;
             INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
             VALUES (
-                'stripe:' || p_event_id, 'error',
+                'stripe:' || p_event_id,
+                CASE WHEN v_prefer IS NOT NULL THEN 'info' ELSE 'error' END,
                 pg_catalog.format('Payment %s, held for reconciliation and never credited, was refunded at Stripe; nothing was debited', v_payment.id),
                 pg_catalog.now(), 'server', 'finance.record_charge_refunded',
                 pg_catalog.jsonb_build_object('payment_id', v_payment.id, 'refund', v_refund,
-                    'amount_refunded_cents', p_amount_refunded, 'currency', v_currency)
+                    'amount_refunded_cents', p_amount_refunded, 'currency', v_currency,
+                    'refunded_unledgered_minor', COALESCE(v_total, v_payment.refunded_unledgered_cents))
             );
             RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
                 'outcome', 'unmatched',
                 'detail', 'the refunded payment was held for reconciliation and never credited; nothing was debited',
-                'payment_id', v_payment.id, 'refund', v_refund));
+                'payment_id', v_payment.id, 'refund', v_refund, 'card_refund_id', v_prefer,
+                'refunded_unledgered_minor', COALESCE(v_total, v_payment.refunded_unledgered_cents),
+                'recorded_minor', v_delta, 'debited_cents', 0, 'unrecovered_cents', 0));
         END IF;
         PERFORM finance.fn_release_stripe_event(p_event_id);
         RETURN pg_catalog.jsonb_build_object(
@@ -2122,13 +2162,13 @@ BEGIN
             'payment_id', v_payment.id));
     END IF;
 
-    v_total := LEAST(p_amount_refunded, COALESCE(v_payment.amount_received_cents, 0));
+    v_total := LEAST(p_amount_refunded, GREATEST(COALESCE(v_payment.amount_received_cents, 0) - v_failed, 0));
     v_delta := v_total - v_payment.refunded_cents;
     IF v_delta <= 0 THEN
         RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
             'outcome', 'applied', 'detail', 'nothing more was refunded',
-            'payment_id', v_payment.id, 'refund', v_refund, 'refunded_cents', v_payment.refunded_cents,
-            'debited_cents', 0, 'unrecovered_cents', 0));
+            'payment_id', v_payment.id, 'refund', v_refund, 'card_refund_id', v_prefer,
+            'refunded_cents', v_payment.refunded_cents, 'debited_cents', 0, 'unrecovered_cents', 0));
     END IF;
 
     SELECT * INTO v_wallet FROM finance.wallets WHERE id = v_payment.wallet_id FOR UPDATE;
@@ -2146,6 +2186,7 @@ BEGIN
            refund_unrecovered_cents = refund_unrecovered_cents + v_short,
            updated_at = pg_catalog.now()
      WHERE id = v_payment.id;
+    PERFORM finance.fn_attribute_card_refunds(v_payment.id, v_prefer);
 
     IF v_short > 0 THEN
         INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
@@ -2159,8 +2200,623 @@ BEGIN
     END IF;
 
     RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
-        'outcome', 'applied', 'payment_id', v_payment.id, 'refund', v_refund,
+        'outcome', 'applied', 'payment_id', v_payment.id, 'refund', v_refund, 'card_refund_id', v_prefer,
         'refunded_cents', v_total, 'debited_cents', v_debit, 'unrecovered_cents', v_short));
+END;
+$$;
+-- #endregion
+
+-- #region 8. Card refunds (FBP MR3; Decision #464)
+-- finance.card_refunds is a record of requests and their outcomes, never rewritten (00001830): no row
+-- is deleted or truncated; who asked, why, for which payment and how much never change; the refund's
+-- id is bound once; the status moves forward only (a failed or canceled refund is final); the applied
+-- figures only grow; and a refund is given back once.
+CREATE OR REPLACE FUNCTION finance.fn_card_refunds_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+        RAISE EXCEPTION 'card_refunds: a card refund is never deleted' USING ERRCODE = '55000';
+    END IF;
+    IF NEW.id IS DISTINCT FROM OLD.id OR NEW.payment_id IS DISTINCT FROM OLD.payment_id
+       OR NEW.origin IS DISTINCT FROM OLD.origin OR NEW.refund_case IS DISTINCT FROM OLD.refund_case
+       OR NEW.amount_minor IS DISTINCT FROM OLD.amount_minor OR NEW.currency IS DISTINCT FROM OLD.currency
+       OR NEW.reason IS DISTINCT FROM OLD.reason OR NEW.requested_by IS DISTINCT FROM OLD.requested_by
+       OR NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key
+       OR NEW.requested_at IS DISTINCT FROM OLD.requested_at OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'card_refunds: who asked, why, for which payment and how much never change' USING ERRCODE = '55000';
+    END IF;
+    IF OLD.provider_ref IS NOT NULL AND NEW.provider_ref IS DISTINCT FROM OLD.provider_ref THEN
+        RAISE EXCEPTION 'card_refunds: a refund''s processor id is bound once' USING ERRCODE = '55000';
+    END IF;
+    IF OLD.status IN ('failed', 'canceled') AND NEW.status IS DISTINCT FROM OLD.status
+       OR OLD.status = 'succeeded' AND NEW.status = 'requested' THEN
+        RAISE EXCEPTION 'card_refunds: a refund''s status moves forward only' USING ERRCODE = '55000';
+    END IF;
+    IF NEW.applied_minor < OLD.applied_minor OR NEW.debited_minor < OLD.debited_minor
+       OR NEW.unrecovered_minor < OLD.unrecovered_minor THEN
+        RAISE EXCEPTION 'card_refunds: what a refund took is never rewritten' USING ERRCODE = '55000';
+    END IF;
+    IF OLD.reversed_at IS NOT NULL AND NEW.reversed_at IS DISTINCT FROM OLD.reversed_at THEN
+        RAISE EXCEPTION 'card_refunds: a refund is given back once' USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+-- Who may start a card refund (Decision #464 (A)): a platform operator only (`security.is_admin()`),
+-- from /admin, for (i) a payment on finance.v_ops_unledgered_payments and (ii) a top-up support agrees
+-- to return while its wallet still holds it, after a sign-in within the last 10 minutes (the token's
+-- `amr`, org.fn_session_signed_in_at(), the window #450 uses) until MFA step-up replaces it. The door
+-- records the request BEFORE the processor is asked; the fat service then calls refunds.create under
+-- an idempotency key derived from the row and binds the refund's id write-once. Money moves ONLY in
+-- the signed webhook: `charge.refunded` (finance.record_charge_refunded) and, for a refund that
+-- fails, `refund.failed` (finance.record_refund_event).
+
+-- What a payment's card refund stands at: what the processor received (for a settlement held for
+-- reconciliation, the amount and currency it reported), what is refunded already, what is asked and
+-- not yet refunded, and so what is still refundable; which ruled case it is, if any; whether a
+-- chargeback is open; and the wallet a refund would take back from. Internal: the operator read and
+-- the door share it, so the dialog shows exactly the figure the door enforces.
+CREATE OR REPLACE FUNCTION finance.fn_card_refund_facts(p_payment_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_p finance.inbound_payments;
+    v_w finance.wallets;
+    v_claim jsonb;
+    v_problem text;
+    v_received bigint := 0;
+    v_currency text;
+    v_ledgered boolean;
+    v_pending bigint;
+    v_refundable bigint;
+    v_case text;
+BEGIN
+    SELECT * INTO v_p FROM finance.inbound_payments WHERE id = p_payment_id;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    SELECT * INTO v_w FROM finance.wallets WHERE id = v_p.wallet_id;
+    v_ledgered := v_p.transaction_id IS NOT NULL;
+    v_currency := v_p.currency;
+    IF v_ledgered THEN
+        v_received := COALESCE(v_p.amount_received_cents, 0);
+    ELSE
+        SELECT k.response INTO v_claim
+          FROM finance.idempotency_keys k
+         WHERE k.scope = 'stripe.webhook' AND k.status = 'succeeded'
+           AND k.response ->> 'payment_id' = v_p.id::text
+           AND k.response ->> 'reconciliation' IN ('settlement_mismatch', 'business_archived')
+         ORDER BY k.created_at DESC
+         LIMIT 1;
+        IF v_claim IS NOT NULL THEN
+            v_received := GREATEST(COALESCE((v_claim ->> 'amount_received_cents')::bigint, 0), 0);
+            v_currency := COALESCE(NULLIF(pg_catalog.upper(v_claim ->> 'currency_received'), ''), v_p.currency);
+        END IF;
+    END IF;
+
+    SELECT COALESCE(pg_catalog.sum(r.amount_minor - r.applied_minor), 0) INTO v_pending
+      FROM finance.card_refunds r
+     WHERE r.payment_id = v_p.id AND r.status IN ('requested', 'succeeded');
+    v_refundable := GREATEST(v_received - v_p.refunded_cents - v_p.refunded_unledgered_cents - v_pending, 0);
+
+    SELECT u.problem INTO v_problem
+      FROM finance.v_ops_unledgered_payments u
+     WHERE u.payment_id = v_p.id
+     LIMIT 1;
+    IF v_problem IS NOT NULL THEN
+        v_case := 'unledgered';
+    ELSIF v_p.purpose = 'wallet_topup' AND v_p.status = 'succeeded' AND v_ledgered AND v_p.checkout IS NULL THEN
+        -- A top-up is returned only while its wallet still holds it: never more than the balance now.
+        v_case := 'topup_return';
+        v_refundable := LEAST(v_refundable, GREATEST(COALESCE(v_w.balance_cents, 0), 0));
+    END IF;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'payment_id', v_p.id,
+        'provider_ref', v_p.provider_ref,
+        'purpose', v_p.purpose,
+        'status', v_p.status,
+        'livemode', v_p.livemode,
+        'created_by', v_p.created_by,
+        'succeeded_at', v_p.succeeded_at,
+        'refund_case', v_case,
+        'problem', v_problem,
+        'ledgered', v_ledgered,
+        'received_minor', v_received,
+        'currency', v_currency,
+        'refunded_minor', v_p.refunded_cents + v_p.refunded_unledgered_cents,
+        'requested_minor', v_pending,
+        'refundable_minor', v_refundable,
+        'chargeback_open', EXISTS (
+            SELECT 1 FROM finance.chargebacks c
+             WHERE c.payment_intent = v_p.provider_ref AND c.status IN ('opened', 'under_review')),
+        'wallet', pg_catalog.jsonb_build_object(
+            'id', v_w.id, 'owner_type', v_w.owner_type, 'owner_id', v_w.owner_id,
+            'currency', v_w.currency, 'balance_minor', v_w.balance_cents,
+            'label', CASE v_w.owner_type
+                WHEN 'business' THEN (SELECT b.name FROM org.business_profiles b WHERE b.id = v_w.owner_id)
+                WHEN 'team' THEN (SELECT t.name FROM org.teams t WHERE t.id = v_w.owner_id)
+                WHEN 'user' THEN (SELECT pr.username FROM org.users_public pr WHERE pr.user_id = v_w.owner_id)
+                WHEN 'freelancer' THEN (SELECT pr.username FROM org.users_public pr WHERE pr.user_id = v_w.owner_id)
+            END)
+    );
+END;
+$$;
+
+-- One card refund as the operator surfaces read it.
+CREATE OR REPLACE FUNCTION finance.fn_card_refund_json(p_row finance.card_refunds)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT pg_catalog.jsonb_build_object(
+        'id', p_row.id, 'payment_id', p_row.payment_id, 'origin', p_row.origin,
+        'refund_case', p_row.refund_case, 'amount_minor', p_row.amount_minor, 'currency', p_row.currency,
+        'reason', p_row.reason, 'requested_by', p_row.requested_by,
+        'requested_by_username', (SELECT pr.username FROM org.users_public pr WHERE pr.user_id = p_row.requested_by),
+        'provider_ref', p_row.provider_ref, 'status', p_row.status, 'failure_reason', p_row.failure_reason,
+        'applied_minor', p_row.applied_minor, 'debited_minor', p_row.debited_minor,
+        'unrecovered_minor', p_row.unrecovered_minor, 'reversed_at', p_row.reversed_at,
+        'requested_at', p_row.requested_at, 'bound_at', p_row.bound_at, 'settled_at', p_row.settled_at
+    );
+$$;
+
+-- Attribute a payment's refunded total (`refunded_cents` + `refunded_unledgered_cents`, Stripe's
+-- running total) to the refunds it belongs to: the part not yet on any refund goes to the open ones,
+-- `p_prefer` first (the refund the event named), then oldest first. For a payment the ledger credited
+-- each part splits into what the wallet gave back and what the platform carried, the wallet's share
+-- first; for one it never credited, nothing was debited and nothing lost. Internal: called by the
+-- webhook doors with the payment already locked.
+CREATE OR REPLACE FUNCTION finance.fn_attribute_card_refunds(p_payment_id uuid, p_prefer uuid)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_p finance.inbound_payments;
+    v_applied bigint;
+    v_unrecovered bigint;
+    v_unattributed bigint;
+    v_short bigint;
+    v_take bigint;
+    v_deb bigint;
+    v_un bigint;
+    r record;
+BEGIN
+    SELECT * INTO v_p FROM finance.inbound_payments WHERE id = p_payment_id;
+    SELECT COALESCE(pg_catalog.sum(c.applied_minor), 0), COALESCE(pg_catalog.sum(c.unrecovered_minor), 0)
+      INTO v_applied, v_unrecovered
+      FROM finance.card_refunds c
+     WHERE c.payment_id = p_payment_id AND c.reversed_at IS NULL;
+    v_unattributed := v_p.refunded_cents + v_p.refunded_unledgered_cents - v_applied;
+    v_short := GREATEST(v_p.refund_unrecovered_cents - v_unrecovered, 0);
+    FOR r IN
+        SELECT c.id, c.amount_minor - c.applied_minor AS room
+          FROM finance.card_refunds c
+         WHERE c.payment_id = p_payment_id AND c.status IN ('requested', 'succeeded')
+           AND c.applied_minor < c.amount_minor
+         ORDER BY (c.id IS NOT DISTINCT FROM p_prefer) DESC, c.requested_at, c.id
+           FOR UPDATE
+    LOOP
+        EXIT WHEN v_unattributed <= 0;
+        v_take := LEAST(r.room, v_unattributed);
+        IF v_p.transaction_id IS NOT NULL THEN
+            v_deb := LEAST(v_take, GREATEST(v_unattributed - v_short, 0));
+            v_un := v_take - v_deb;
+        ELSE
+            v_deb := 0;
+            v_un := 0;
+        END IF;
+        UPDATE finance.card_refunds
+           SET applied_minor = applied_minor + v_take,
+               debited_minor = debited_minor + v_deb,
+               unrecovered_minor = unrecovered_minor + v_un,
+               updated_at = pg_catalog.now()
+         WHERE id = r.id;
+        v_unattributed := v_unattributed - v_take;
+        v_short := v_short - v_un;
+    END LOOP;
+END;
+$$;
+
+-- Give back what a failed or canceled refund took: the wallet's share is credited to the wallet it was
+-- debited from (`card_refund_reversal`), the platform's share stops being a loss, and the payment's
+-- refunded total drops by the refund's part, so a later `charge.refunded` reads it afresh. Once only
+-- (`reversed_at`). Ops is told: the money did not reach the card, so someone has to return it another
+-- way (docs.stripe.com/refunds, "Handle failed refunds"). Internal: called with the payment locked.
+CREATE OR REPLACE FUNCTION finance.fn_reverse_card_refund(p_refund_id uuid, p_event_id text)
+RETURNS bigint
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_r finance.card_refunds;
+    v_p finance.inbound_payments;
+    v_w finance.wallets;
+BEGIN
+    SELECT * INTO v_r FROM finance.card_refunds WHERE id = p_refund_id FOR UPDATE;
+    IF v_r.reversed_at IS NOT NULL OR v_r.applied_minor = 0 OR v_r.status NOT IN ('failed', 'canceled') THEN
+        RETURN 0;
+    END IF;
+    SELECT * INTO v_p FROM finance.inbound_payments WHERE id = v_r.payment_id FOR UPDATE;
+    IF v_r.debited_minor > 0 THEN
+        SELECT * INTO v_w FROM finance.wallets WHERE id = v_p.wallet_id FOR UPDATE;
+        PERFORM finance.fn_wallet_credit(
+            v_w.owner_id, v_w.owner_type, v_w.currency, v_r.debited_minor,
+            'card_refund_reversal', 'card_refunds', v_r.id
+        );
+    END IF;
+    IF v_p.transaction_id IS NOT NULL THEN
+        UPDATE finance.inbound_payments
+           SET refunded_cents = refunded_cents - v_r.applied_minor,
+               refund_unrecovered_cents = refund_unrecovered_cents - v_r.unrecovered_minor,
+               updated_at = pg_catalog.now()
+         WHERE id = v_p.id;
+    ELSE
+        UPDATE finance.inbound_payments
+           SET refunded_unledgered_cents = refunded_unledgered_cents - v_r.applied_minor,
+               updated_at = pg_catalog.now()
+         WHERE id = v_p.id;
+    END IF;
+    UPDATE finance.card_refunds SET reversed_at = pg_catalog.now(), updated_at = pg_catalog.now() WHERE id = v_r.id;
+    INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
+    VALUES (
+        'stripe:' || p_event_id, 'error',
+        pg_catalog.format('Card refund %s of payment %s %s (%s); %s %s went back to its wallet — return the money another way',
+            v_r.provider_ref, v_p.id, v_r.status, COALESCE(v_r.failure_reason, 'no reason given'),
+            v_r.debited_minor, v_r.currency),
+        pg_catalog.now(), 'server', 'finance.record_refund_event',
+        pg_catalog.jsonb_build_object('payment_id', v_p.id, 'card_refund_id', v_r.id, 'refund', v_r.provider_ref,
+            'status', v_r.status, 'applied_minor', v_r.applied_minor, 'debited_minor', v_r.debited_minor,
+            'unrecovered_minor', v_r.unrecovered_minor)
+    );
+    RETURN v_r.applied_minor;
+END;
+$$;
+
+-- Move a refund to the status the processor reports, forward only: `requested` may become anything;
+-- `succeeded` may still fail or be canceled (the bank returned it); `failed` and `canceled` are final.
+-- Stripe's `pending` and `requires_action` read `requested`. TRUE when the status changed. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_move_card_refund(p_refund_id uuid, p_stripe_status text, p_failure text)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_r finance.card_refunds;
+    v_to text := CASE p_stripe_status
+        WHEN 'succeeded' THEN 'succeeded'
+        WHEN 'failed' THEN 'failed'
+        WHEN 'canceled' THEN 'canceled'
+        WHEN 'pending' THEN 'requested'
+        WHEN 'requires_action' THEN 'requested'
+    END;
+BEGIN
+    SELECT * INTO v_r FROM finance.card_refunds WHERE id = p_refund_id FOR UPDATE;
+    IF v_to IS NULL OR v_to = v_r.status OR v_to = 'requested'
+       OR v_r.status IN ('failed', 'canceled') THEN
+        RETURN false;
+    END IF;
+    UPDATE finance.card_refunds
+       SET status = v_to,
+           failure_reason = CASE WHEN v_to IN ('failed', 'canceled')
+                                 THEN NULLIF(pg_catalog.left(pg_catalog.btrim(COALESCE(p_failure, '')), 400), '') END,
+           settled_at = pg_catalog.now(),
+           updated_at = pg_catalog.now()
+     WHERE id = p_refund_id;
+    RETURN true;
+END;
+$$;
+
+-- The operator's read of one payment's card refund: the facts the door enforces, the payment's refunds
+-- so far, and its ledger effect is the island's to word. 42501 for anyone but a platform operator;
+-- `p_payment` is the payment's id or its PaymentIntent (`pi_…`), so a top-up can be found by the id
+-- support was given. NULL when there is no such payment.
+CREATE OR REPLACE FUNCTION finance.quote_card_refund(p_payment text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_id uuid;
+    v_ref text := pg_catalog.btrim(COALESCE(p_payment, ''));
+    v_facts jsonb;
+BEGIN
+    IF auth.uid() IS NULL OR NOT security.is_admin() THEN
+        RAISE EXCEPTION 'auth: only a platform operator can refund a card payment' USING ERRCODE = '42501';
+    END IF;
+    IF v_ref ~ '^pi_[A-Za-z0-9_]{1,250}$' THEN
+        SELECT p.id INTO v_id FROM finance.inbound_payments p WHERE p.provider = 'stripe' AND p.provider_ref = v_ref;
+    ELSIF v_ref ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        v_id := v_ref::uuid;
+    END IF;
+    v_facts := finance.fn_card_refund_facts(v_id);
+    IF v_facts IS NULL THEN
+        RETURN NULL;
+    END IF;
+    RETURN v_facts || pg_catalog.jsonb_build_object(
+        'sign_in_fresh', COALESCE(org.fn_session_signed_in_at() >= pg_catalog.now() - interval '10 minutes', false),
+        'refunds', COALESCE((
+            SELECT pg_catalog.jsonb_agg(finance.fn_card_refund_json(r) ORDER BY r.requested_at DESC, r.id)
+              FROM finance.card_refunds r WHERE r.payment_id = v_id), '[]'::jsonb)
+    );
+END;
+$$;
+
+-- The operator read behind /admin/ledger's Unledgered payments section: every row of
+-- finance.v_ops_unledgered_payments with its refund facts, newest first. 42501 for anyone else.
+CREATE OR REPLACE FUNCTION finance.read_unledgered_payments(p_limit integer DEFAULT 200)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF auth.uid() IS NULL OR NOT security.is_admin() THEN
+        RAISE EXCEPTION 'auth: only a platform operator can read unledgered payments' USING ERRCODE = '42501';
+    END IF;
+    RETURN pg_catalog.jsonb_build_object(
+        'as_of', pg_catalog.now(),
+        'payments', COALESCE((
+            SELECT pg_catalog.jsonb_agg(x.facts ORDER BY x.succeeded_at DESC NULLS LAST, x.payment_id)
+              FROM (
+                SELECT u.payment_id, u.succeeded_at,
+                       finance.fn_card_refund_facts(u.payment_id)
+                       || pg_catalog.jsonb_build_object('problem', u.problem, 'stripe_event_id', u.stripe_event_id,
+                              'amount_minor', u.amount_cents, 'payment_currency', u.currency) AS facts
+                  FROM (SELECT DISTINCT ON (v.payment_id) v.payment_id, v.problem, v.stripe_event_id,
+                               v.succeeded_at, v.amount_cents, v.currency
+                          FROM finance.v_ops_unledgered_payments v
+                         ORDER BY v.payment_id, v.problem) u
+                 ORDER BY u.succeeded_at DESC NULLS LAST, u.payment_id
+                 LIMIT GREATEST(LEAST(COALESCE(p_limit, 200), 500), 1)
+              ) x), '[]'::jsonb)
+    );
+END;
+$$;
+
+-- Ask for a card refund (operator door). Records the request FIRST, and refuses — in this order — a
+-- caller who is not a platform operator (42501), an unknown payment (P0002), a payment from the other
+-- Stripe mode, one that is neither awaiting reconciliation nor a top-up its wallet still holds, one
+-- with an open chargeback (its outcome settles it), a missing reason, an amount above what is
+-- refundable (received − refunded − already asked; DETAIL the refundable figure), and, last, a
+-- session whose sign-in is older than 10 minutes (`reauth_required`, Decision #450's window). The same
+-- `p_idempotency_key` replays the row it made (`replayed`), and with a different request refuses.
+-- Nothing is sent to the processor here and no money moves.
+CREATE OR REPLACE FUNCTION finance.begin_card_refund(
+    p_payment_id uuid,
+    p_amount_minor bigint,
+    p_reason text,
+    p_idempotency_key text,
+    p_livemode boolean
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_key text := pg_catalog.btrim(COALESCE(p_idempotency_key, ''));
+    v_reason text := pg_catalog.btrim(COALESCE(p_reason, ''));
+    v_existing finance.card_refunds;
+    v_p finance.inbound_payments;
+    v_facts jsonb;
+    v_row finance.card_refunds;
+BEGIN
+    IF v_uid IS NULL OR NOT security.is_admin() THEN
+        RAISE EXCEPTION 'auth: only a platform operator can refund a card payment' USING ERRCODE = '42501';
+    END IF;
+    IF v_key !~ '^[A-Za-z0-9_:.-]{8,200}$' THEN
+        RAISE EXCEPTION 'idempotencyKey: send the attempt''s key' USING ERRCODE = '22023';
+    END IF;
+    SELECT * INTO v_existing FROM finance.card_refunds WHERE idempotency_key = v_key;
+    IF FOUND THEN
+        IF v_existing.payment_id IS DISTINCT FROM p_payment_id OR v_existing.amount_minor IS DISTINCT FROM p_amount_minor THEN
+            RAISE EXCEPTION 'idempotencyKey: that key already asked for a different refund' USING ERRCODE = 'PC409';
+        END IF;
+        RETURN finance.fn_card_refund_json(v_existing) || pg_catalog.jsonb_build_object('replayed', true);
+    END IF;
+
+    SELECT * INTO v_p FROM finance.inbound_payments WHERE id = p_payment_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'payment: that payment was not found' USING ERRCODE = 'P0002';
+    END IF;
+    IF v_p.provider <> 'stripe' OR v_p.provider_ref IS NULL THEN
+        RAISE EXCEPTION 'payment: this payment has no card charge to refund' USING ERRCODE = 'PC409';
+    END IF;
+    IF v_p.livemode IS NOT NULL AND p_livemode IS NOT NULL AND v_p.livemode <> p_livemode THEN
+        RAISE EXCEPTION 'payment: this payment was taken in the other Stripe mode' USING ERRCODE = 'PC409';
+    END IF;
+    v_facts := finance.fn_card_refund_facts(v_p.id);
+    IF v_facts ->> 'refund_case' IS NULL THEN
+        RAISE EXCEPTION 'payment: only a payment awaiting reconciliation, or a top-up its wallet still holds, is refunded to the card'
+            USING ERRCODE = 'PC409';
+    END IF;
+    IF (v_facts ->> 'chargeback_open')::boolean THEN
+        RAISE EXCEPTION 'payment: a chargeback is open on this payment; its outcome settles it' USING ERRCODE = 'PC409';
+    END IF;
+    IF v_reason = '' THEN
+        RAISE EXCEPTION 'reason: say why this payment is going back to the card' USING ERRCODE = '22023';
+    END IF;
+    IF pg_catalog.char_length(v_reason) > 500 THEN
+        RAISE EXCEPTION 'reason: keep the reason under 500 characters' USING ERRCODE = '22023';
+    END IF;
+    IF p_amount_minor IS NULL OR p_amount_minor <= 0 THEN
+        RAISE EXCEPTION 'amountMinor: refund more than nothing' USING ERRCODE = '22023';
+    END IF;
+    IF p_amount_minor > (v_facts ->> 'refundable_minor')::bigint THEN
+        RAISE EXCEPTION 'amountMinor: that is more than is left to refund' USING ERRCODE = '22023',
+            DETAIL = v_facts ->> 'refundable_minor';
+    END IF;
+    -- Asked last, so nobody is sent to sign in again only to be refused for another reason (#450).
+    IF COALESCE(org.fn_session_signed_in_at() < pg_catalog.now() - interval '10 minutes', true) THEN
+        RAISE EXCEPTION 'reauth_required' USING ERRCODE = 'P0001';
+    END IF;
+
+    INSERT INTO finance.card_refunds (payment_id, origin, refund_case, amount_minor, currency, reason,
+                                      requested_by, idempotency_key)
+    VALUES (v_p.id, 'operator', v_facts ->> 'refund_case', p_amount_minor, v_facts ->> 'currency', v_reason,
+            v_uid, v_key)
+    RETURNING * INTO v_row;
+    INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
+    VALUES (v_uid, 'finance.card_refund_requested', 'finance.card_refunds', v_row.id,
+            pg_catalog.jsonb_build_object('payment_id', v_p.id, 'amount_minor', p_amount_minor,
+                'currency', v_row.currency, 'refund_case', v_row.refund_case));
+    RETURN finance.fn_card_refund_json(v_row);
+END;
+$$;
+
+-- What the processor answered the fat service's refunds.create (operator door): the refund's id,
+-- bound once (a different id for a bound row refuses), or — when the processor refused the request
+-- outright and created nothing — the refusal, which closes the row `failed`. The refund's STATUS is
+-- the webhook's to record (finance.record_refund_event): nothing here moves money.
+CREATE OR REPLACE FUNCTION finance.record_card_refund_attempt(
+    p_card_refund_id uuid,
+    p_provider_ref text,
+    p_failure text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_r finance.card_refunds;
+    v_ref text := NULLIF(pg_catalog.btrim(COALESCE(p_provider_ref, '')), '');
+BEGIN
+    IF auth.uid() IS NULL OR NOT security.is_admin() THEN
+        RAISE EXCEPTION 'auth: only a platform operator can refund a card payment' USING ERRCODE = '42501';
+    END IF;
+    SELECT * INTO v_r FROM finance.card_refunds WHERE id = p_card_refund_id FOR UPDATE;
+    IF NOT FOUND OR v_r.origin <> 'operator' THEN
+        RAISE EXCEPTION 'refund: that refund was not found' USING ERRCODE = 'P0002';
+    END IF;
+    IF v_ref IS NOT NULL THEN
+        IF v_ref !~ '^re_[A-Za-z0-9_]{1,250}$' THEN
+            RAISE EXCEPTION 'refund: expected a Stripe refund id' USING ERRCODE = '22023';
+        END IF;
+        IF v_r.provider_ref IS NULL THEN
+            UPDATE finance.card_refunds
+               SET provider_ref = v_ref, bound_at = pg_catalog.now(), updated_at = pg_catalog.now()
+             WHERE id = v_r.id
+            RETURNING * INTO v_r;
+        ELSIF v_r.provider_ref <> v_ref THEN
+            RAISE EXCEPTION 'refund: this refund is already bound to another Stripe refund' USING ERRCODE = 'PC409';
+        END IF;
+    ELSIF v_r.provider_ref IS NULL AND v_r.status = 'requested' THEN
+        UPDATE finance.card_refunds
+           SET status = 'failed',
+               failure_reason = COALESCE(NULLIF(pg_catalog.left(pg_catalog.btrim(COALESCE(p_failure, '')), 400), ''),
+                                         'refused by the processor'),
+               settled_at = pg_catalog.now(), updated_at = pg_catalog.now()
+         WHERE id = v_r.id
+        RETURNING * INTO v_r;
+    END IF;
+    RETURN finance.fn_card_refund_json(v_r);
+END;
+$$;
+
+-- `refund.created`, `refund.updated` and `refund.failed` (processor door): what the processor says one
+-- refund is. The refund is found by its id, else by the Projective row its metadata names (binding it
+-- there, which covers an event that beats the fat service's bind), else it was made at Stripe and is
+-- recorded now (`origin = 'stripe'`). Its status moves forward only (finance.fn_move_card_refund); a
+-- refund that fails or is canceled gives back what `charge.refunded` took for it
+-- (finance.fn_reverse_card_refund). A refund recorded now takes its part of a refunded total that
+-- arrived before it (finance.fn_attribute_card_refunds). Idempotent on the event id.
+CREATE OR REPLACE FUNCTION finance.record_refund_event(
+    p_event_id text,
+    p_event_type text,
+    p_refund_ref text,
+    p_payment_intent text,
+    p_amount bigint,
+    p_currency text,
+    p_status text,
+    p_failure_reason text,
+    p_card_refund_id uuid,
+    p_livemode boolean
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_currency text := pg_catalog.upper(pg_catalog.btrim(COALESCE(p_currency, '')));
+    v_p finance.inbound_payments;
+    v_r finance.card_refunds;
+    v_moved boolean := false;
+    v_reversed bigint := 0;
+BEGIN
+    IF NOT finance.fn_claim_stripe_event(p_event_id, COALESCE(p_event_type, 'refund.updated')) THEN
+        RETURN finance.fn_stripe_event_replay(p_event_id);
+    END IF;
+    IF p_refund_ref IS NULL OR p_refund_ref !~ '^re_[A-Za-z0-9_]{1,250}$'
+       OR p_payment_intent IS NULL OR p_payment_intent !~ '^pi_[A-Za-z0-9_]{1,250}$'
+       OR p_amount IS NULL OR p_amount <= 0 OR v_currency !~ '^[A-Z]{3}$' THEN
+        RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
+            'outcome', 'ignored', 'detail', 'the refund event is missing its id, PaymentIntent, amount or currency'));
+    END IF;
+
+    SELECT * INTO v_p
+      FROM finance.inbound_payments
+     WHERE provider = 'stripe' AND provider_ref = p_payment_intent
+       FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
+            'outcome', 'unmatched', 'detail', 'a refund of a charge Projective did not create',
+            'payment_intent', p_payment_intent, 'refund', p_refund_ref));
+    END IF;
+
+    SELECT * INTO v_r FROM finance.card_refunds WHERE provider_ref = p_refund_ref FOR UPDATE;
+    IF NOT FOUND AND p_card_refund_id IS NOT NULL THEN
+        UPDATE finance.card_refunds
+           SET provider_ref = p_refund_ref, bound_at = pg_catalog.now(), updated_at = pg_catalog.now()
+         WHERE id = p_card_refund_id AND payment_id = v_p.id AND provider_ref IS NULL
+        RETURNING * INTO v_r;
+    END IF;
+    IF v_r.id IS NULL THEN
+        INSERT INTO finance.card_refunds (payment_id, origin, amount_minor, currency, provider_ref, bound_at)
+        VALUES (v_p.id, 'stripe', p_amount, v_currency, p_refund_ref, pg_catalog.now())
+        RETURNING * INTO v_r;
+    ELSIF v_r.payment_id <> v_p.id THEN
+        RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
+            'outcome', 'unmatched', 'detail', 'the refund is recorded against another payment',
+            'card_refund_id', v_r.id, 'refund', p_refund_ref));
+    END IF;
+
+    v_moved := finance.fn_move_card_refund(v_r.id, p_status, p_failure_reason);
+    IF v_moved THEN
+        v_reversed := finance.fn_reverse_card_refund(v_r.id, p_event_id);
+    END IF;
+    PERFORM finance.fn_attribute_card_refunds(v_p.id, v_r.id);
+    SELECT * INTO v_r FROM finance.card_refunds WHERE id = v_r.id;
+
+    RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
+        'outcome', 'applied', 'payment_id', v_p.id, 'card_refund_id', v_r.id, 'refund', p_refund_ref,
+        'origin', v_r.origin, 'status', v_r.status, 'moved', v_moved, 'reversed_minor', v_reversed));
 END;
 $$;
 -- #endregion

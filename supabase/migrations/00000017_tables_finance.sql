@@ -62,7 +62,7 @@ CREATE TABLE finance.transactions (
         'fair_exit_release_vault_retention', 'team_split', 'team_finder_fee', 'product_sale', 'product_royalty',
         -- money in, and the payer's own money back
         'topup', 'transfer_in', 'escrow_refund', 'fair_exit_refund', 'order_refund', 'payout_reversal',
-        'on_account_credit', 'deadline_bonus_refund',
+        'on_account_credit', 'deadline_bonus_refund', 'card_refund_reversal',
         -- the developer simulator (finance.simulate_wallet_transaction), never a real movement
         'simulated_escrow_lock', 'simulated_escrow_release', 'simulated_platform_fee',
         'simulated_split_payout', 'simulated_top_up', 'simulated_refund'
@@ -811,6 +811,9 @@ CREATE TABLE finance.chargebacks (
     -- reported it opened, or an escrow left `disputed` because its ticket was funded again meanwhile
     -- (finance.record_dispute_closed). NULL for an ordinary case.
     resolution_note text,
+    -- The PaymentIntent of the disputed charge (`pi_…`, finance.fn_open_chargeback), so a refund of that
+    -- payment can see an open case (finance.begin_card_refund, FBP MR3). A processor id, as provider_ref is.
+    payment_intent text CHECK (payment_intent IS NULL OR payment_intent ~ '^pi_[A-Za-z0-9_]{1,250}$'),
     -- Resolution and the three closed states are the same fact stated twice.
     CONSTRAINT chargebacks_resolved_matches_status CHECK (
         (status IN ('won', 'lost', 'refunded')) = (resolved_at IS NOT NULL)
@@ -1730,6 +1733,11 @@ CREATE TABLE finance.inbound_payments (
     -- spent it): the platform's loss, recorded rather than forced into a negative balance, the way
     -- finance.chargebacks.unrecovered_cents records a lost dispute's.
     refund_unrecovered_cents bigint NOT NULL DEFAULT 0,
+    -- How much of a payment the ledger NEVER credited (a settlement held for reconciliation, #200) the
+    -- processor has refunded: Stripe's running total, recorded by finance.record_charge_refunded with
+    -- nothing debited and no loss (FBP MR3). Outside the conservation identity, as the money it
+    -- returns never entered it; refunded whole, the payment leaves finance.v_ops_unledgered_payments.
+    refunded_unledgered_cents bigint NOT NULL DEFAULT 0 CHECK (refunded_unledgered_cents >= 0),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     succeeded_at timestamptz,
@@ -1796,6 +1804,92 @@ platform account). Settled only by the signed payment_intent.succeeded webhook, 
 wallet (reason topup), for an escrow_lock holds the stage escrow from it, and for a top-up carrying a
 checkout places that order as the payer. The twin of finance.payouts. Money moves only through the
 finance.* definer functions; no client role writes here.';
+-- #endregion
+
+-- #region Card refunds — every refund of a Projective card payment (FBP MR3; Decision #464)
+-- The register of money going back to the card a payment was charged on. An operator's refund is
+-- recorded HERE FIRST (finance.begin_card_refund: who, why, how much), then the processor is asked
+-- (refunds.create, under an idempotency key derived from this row), then the refund's id is bound
+-- write-once. A refund made at Stripe instead (the Dashboard) is recorded when its `refund.*` event
+-- arrives (`origin = 'stripe'`), so every refund has a row whoever made it.
+--
+-- No money moves on this table. The ledger moves ONLY in the signed webhook: `charge.refunded` takes
+-- the newly refunded part back from the wallet the payment credited (finance.record_charge_refunded)
+-- and attributes it to the refunds it belongs to (`applied_minor`, split into `debited_minor` from the
+-- wallet and `unrecovered_minor` the platform carried); a refund that later fails or is canceled gives
+-- exactly that back (`reversed_at`, finance.record_refund_event). A payment the ledger never credited
+-- (a settlement held for reconciliation, #200) is refunded with nothing debited: its applied part is
+-- recorded and nothing else. RLS on, no client policy: an operator reads it through
+-- finance.read_unledgered_payments / finance.quote_card_refund.
+CREATE TABLE finance.card_refunds (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    -- RESTRICT: a payment that was refunded keeps the record of the refund.
+    payment_id uuid NOT NULL REFERENCES finance.inbound_payments (id) ON DELETE RESTRICT,
+    -- `operator`: begun in /admin through finance.begin_card_refund. `stripe`: made at Stripe and
+    -- learnt from its event; Projective knows neither who made it nor why.
+    origin text NOT NULL CHECK (origin IN ('operator', 'stripe')),
+    -- Which ruled case an operator's refund is (Decision #464 (A)): (i) a payment on
+    -- finance.v_ops_unledgered_payments, (ii) a top-up returned while its wallet still holds it.
+    refund_case text CHECK (refund_case IN ('unledgered', 'topup_return')),
+    amount_minor bigint NOT NULL CHECK (amount_minor > 0),
+    -- The currency the processor received the payment in, which is the one it refunds in.
+    currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    reason text CHECK (reason IS NULL OR char_length(reason) BETWEEN 1 AND 500),
+    requested_by uuid REFERENCES auth.users (id) ON DELETE RESTRICT,
+    -- The operator's attempt key: the same key replays this row instead of asking twice.
+    idempotency_key text UNIQUE,
+    -- The processor's refund (`re_…`), bound once.
+    provider_ref text UNIQUE CHECK (provider_ref IS NULL OR provider_ref ~ '^re_[A-Za-z0-9_]{1,250}$'),
+    -- The processor's refund status in Projective's four words: `requested` (asked, or Stripe's
+    -- `pending` / `requires_action`), `succeeded`, `failed`, `canceled`. A succeeded refund can still
+    -- fail (the bank returned it); a failed or canceled one is final.
+    status text NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'succeeded', 'failed', 'canceled')),
+    failure_reason text CHECK (failure_reason IS NULL OR char_length(failure_reason) <= 400),
+    -- How much of the payment's refunded total (Stripe's cumulative `amount_refunded`) is this refund's,
+    -- and of that, what the wallet gave back and what the platform carried; for a payment the ledger never
+    -- credited, neither (the whole applied part is money that never entered the books). 0 until
+    -- charge.refunded.
+    applied_minor bigint NOT NULL DEFAULT 0,
+    debited_minor bigint NOT NULL DEFAULT 0,
+    unrecovered_minor bigint NOT NULL DEFAULT 0,
+    -- When a failed or canceled refund's applied part was given back (wallet re-credited
+    -- `card_refund_reversal`, the platform's loss lifted). NULL while nothing was applied, or not yet.
+    reversed_at timestamptz,
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    bound_at timestamptz,
+    settled_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    -- An operator's refund says who and why, under a key; a refund learnt from Stripe names its re_.
+    CONSTRAINT card_refunds_origin_facts CHECK (
+        CASE origin
+            WHEN 'operator' THEN requested_by IS NOT NULL AND reason IS NOT NULL
+                AND idempotency_key IS NOT NULL AND refund_case IS NOT NULL
+            ELSE provider_ref IS NOT NULL AND requested_by IS NULL AND idempotency_key IS NULL
+                AND refund_case IS NULL
+        END
+    ),
+    CONSTRAINT card_refunds_applied_split CHECK (
+        debited_minor >= 0 AND unrecovered_minor >= 0
+        AND debited_minor + unrecovered_minor <= applied_minor
+        AND applied_minor <= amount_minor
+    ),
+    CONSTRAINT card_refunds_bound_at CHECK ((provider_ref IS NULL) = (bound_at IS NULL)),
+    CONSTRAINT card_refunds_settled_at CHECK ((status = 'requested') = (settled_at IS NULL)),
+    CONSTRAINT card_refunds_failure_only_when_failed CHECK (
+        failure_reason IS NULL OR status IN ('failed', 'canceled')
+    ),
+    -- Only a refund that failed or was canceled is ever given back.
+    CONSTRAINT card_refunds_reversed_only_when_failed CHECK (
+        reversed_at IS NULL OR status IN ('failed', 'canceled')
+    )
+);
+
+COMMENT ON TABLE finance.card_refunds IS
+'Every refund of a Projective card payment (FBP MR3, Decision #464): an operator''s, recorded with who
+and why before the processor is asked, or one made at Stripe, recorded from its refund.* event. The
+ledger moves only in the signed webhook (charge.refunded; a failed refund is given back by
+finance.record_refund_event). Written only through finance.* definers; RLS on, no client policy.';
 -- #endregion
 
 -- #region Processor customers — the Stripe Customer a saved card is attached to

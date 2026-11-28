@@ -61,7 +61,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | MK-27 | ⏸                  | — (#435, counsel)                       | Excluded                                                                                                                               |
 | MK-28 | 🟡 · Normal · PROD | the FX App ID (human; #573) → UI5       | A live feed with a staleness mark                                                                                                      |
 | MK-29 | 🟡 · Crit · UAT    | CK1 ✅ + the live run (§0.4)            | The live run is recorded                                                                                                               |
-| MK-31 | 🟡 · Crit · UAT   | FBP MR3 (DB21 ✅, #543)                  | A buyer cancels an undownloaded line, disputes a defective one, an operator refunds a card; lines and orders read refunded / cancelled |
+| MK-31 | ✅ · Crit · UAT   | FBP MR3 ✅ (#589; DB21 ✅, #543)          | A buyer cancels an undownloaded line, disputes a defective one, an operator refunds a card; lines and orders read refunded / cancelled |
 
 Two rows of the **Listing view** section are left to live runs of prompts that landed here (§0.4):
 **MK-16** (a quote offer is paid at its price; CK7, #491) and **MK-12** (reserve a cohort seat; SC3,
@@ -89,8 +89,8 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | MK-47 | ❌ · High · PROD   | T&S R2 → **SC8** (R1 landed); **SC9** × every #393 phase | 🟡 once SC8 and ASSET phase 2 land (phase 1 landed, #SC9P1); ✅ once every ASSET and ANTI_PIRACY phase lands |
 
 SC10 and SC12 each add a new MK row in the change that lands them (#525); SC11 added MK-63 (#541). Section scores live
-in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4), the MK-31
-chain (MR3), RV1's product arm, SC6 step 3, CK6's device runs and SBP S4.
+in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4), RV1's product
+arm, SC6 step 3, CK6's device runs and SBP S4.
 
 ### 0.2 Run order
 
@@ -105,7 +105,7 @@ finance SQL lane (FINANCE §0); FINANCE's order wins on a conflict.
 
 1. CK2 — landed (#536).
 2. **SC10**'s money half — no wait (CK2 has landed, #536).
-3. FBP **MR3** — DB21 has landed whole (#542, #543).
+3. FBP MR3 — landed (#589).
 4. **CK4** — built, not switched on (#544); ⚖️ counsel before the switch. LEGAL LG8 is next: it calls
    `calculateTax` (`checkout-tax.ts`) for a fee line.
 5. **SC7** — landed (#545), grants off: ⚖️ counsel's licence wording, then the owner switches
@@ -127,7 +127,7 @@ is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 | File                                             | Writers here          | Writers elsewhere (never at the same time)                        |
 | :----------------------------------------------- | :-------------------- | :---------------------------------------------------------------- |
 | `00001210` (`place_wallet_order`, promo, orders) | SC10                  | FBP DB10, DB11, DB13, DB13b (done); SCH-WP6                       |
-| `00000017` (finance tables)                      | —                     | FBP MR3, MR5                                                      |
+| `00000017` (finance tables)                      | —                     | FBP MR5                                                           |
 | `00001170` (catalogue doors, `save_listing`)     | SC6, SC10, SC12       | —                                                                 |
 | `00001155` (sessions, cohorts)                   | SC10                  | every SCH package                                                 |
 | `00005060` (jobs)                                | RV2                   | MR5; PM-GH1                                                       |

@@ -226,7 +226,7 @@ lane's coordinator before taking one.
 2. FBP **DB6** ✅ (#532): WP4a, WP4b and EX2 no longer wait for it.
 3. **EX2** ✅ (#548, #549): the ticket escrow on DB21's dispute subject; PM-WP4a step 6 reuses it.
 4. **PM-WP4a** (PJ-39, PJ-46's half), then **PM-WP4b** (PJ-09, PJ-21, PJ-34). They run right after
-   EX2, never beside DB21 or MR3, which touch `00001200`.
+   EX2, never beside DB21, which touches `00001200`.
 5. **EX3** ✅ (#558): PJ-43 → ✅.
 
 **Queue S — the second SQL slot.** It holds projects, comms and files SQL in priority order, one at
@@ -278,7 +278,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: G
 | `00001110` / `00001120` (ticket guards and doors)        | PM D7a, WP4b, P6, WP5a, WP6, GH1, D7b                   | O·WP5b, O·WP6 (after WP6)                                         |
 | `00001140` (claims, capacity, workload)                  | PM WP5a, D7b                                                 | —                                                                 |
 | `00002011` (projects policies)                           | PM WP4b, WP5a, WP9                                           | —                                                                 |
-| `00000017` + `00001260` (disputes)                       | PM-WP4a step 6                                               | FBP DB21; MR3                                                     |
+| `00000017` + `00001260` (disputes)                       | PM-WP4a step 6                                               | FBP DB21                                                          |
 | `00000016`, `00002012`, `00001300`, `00001840` (comms)   | —                                                            | COMMS MS3, MS5 (MS4 ✅, #590); T&S P1d, P2a–c, P2d                 |
 | `00001310` (notification engine)                         | — (NO2 ✅, #565)                                            | T&S                                                               |
 | `00001160` (files)                                       | — (FL4 ✅, #570; FL1 ✅, #564; FL3 ✅, #563)               | T&S SN2; T&S LK1 (services only)                                  |

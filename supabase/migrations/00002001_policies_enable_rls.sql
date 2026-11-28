@@ -425,6 +425,9 @@ ALTER TABLE finance.statements ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE finance.chargebacks ENABLE ROW LEVEL SECURITY;
 
+-- Card refunds (FBP MR3): no client policy; an operator reads them through finance.quote_card_refund.
+ALTER TABLE finance.card_refunds ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE finance.idempotency_keys ENABLE ROW LEVEL SECURITY;
 
 

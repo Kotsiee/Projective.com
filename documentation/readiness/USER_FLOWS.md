@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **85%** |            61 | 44 |  16 |  1 |              13 |
-| **UAT**          | **76%** |           193 | 111 |  73 |  9 |              23 |
-| **Production**   | **69%** |           253 | 117 | 106 | 30 |              34 |
+| **UAT**          | **77%** |           193 | 112 |  72 |  9 |              22 |
+| **Production**   | **69%** |           253 | 118 | 105 | 30 |              33 |
 
 Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -44,14 +44,14 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
-| MK — Discovery, marketplace, checkout & sessions |    63 | 29 | 27 |  6 |  1 |   71% |
+| MK — Discovery, marketplace, checkout & sessions |    63 | 30 | 26 |  6 |  1 |   72% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 39 | 30 |  7 |  2 |   72% |
 | MW — Money, workspaces, legal & operator         |    64 | 21 | 27 | 13 |  3 |   61% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
 - **MVP:** ID-31 ❌ · PJ-17, 26, 27, 29, 30, 47, 49, 57 · MW-01, 15, 33, 38
-- **UAT:** ID-16, 20 · MK-29, MK-31 · PJ-21, 31 ❌, 39, 60 · MW-14, 59
+- **UAT:** ID-16, 20 · MK-29 · PJ-21, 31 ❌, 39, 60 · MW-14, 59
 - **PROD:** ID-11, 15, 24 ❌, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌, 62
 
 ## What breaks the most flows
@@ -198,7 +198,7 @@ PRODUCTION_READINESS.md.
 | MK-28 | Browse prices in a display currency                      | Any             | header switcher                                            | 🟡     | Normal   | PROD | Seeded rates only: the hourly feed and its Open Exchange Rates adapter are built (#539, #573, #577) but its App ID is not set (a human step), and no staleness mark yet (UI5) (PRD-F21) |
 | MK-29 | Receive and download a purchased product                 | Buyer           | `/checkout/confirmation` · `/files?source=purchases`       | 🟡     | Critical | UAT  | Built (CK1, #488): each product line writes its entitlement in the purchase's own transaction (`place_on_account_order` too) on a version frozen at publish into the policy-less `originals` bucket; `/api/downloads/[entitlement]/[fileId]` streams after an RLS gate and 404s a refunded, revoked or foreign purchase; the A8 box gates Pay; probes `product_delivery`, `product_delivery_race` green. Left: the live run in the app (wallet and a test-mode card, both files of a two-file bundle, a second buyer's 404, screenshots), not walked because the shared local stack was saturated and rebuilt mid-build; the per-entitlement daily ceiling (ASSET §6 gate 7) is not built |
 | MK-30 | Order confirmation, receipt, `.ics`, every past order     | Buyer           | `/checkout/confirmation`, `/checkout/orders`, `/api/checkout/{order,calendar}` | ✅     | High     | UAT  | CK3 (`f3ba4c3b`, #517): `/checkout/orders` lists every past order of the acting account, keyset-paged, each line linked home, and a block's receipt lists every sitting (closes #453 (c)); unit-tested (`order-history.test.ts`, 7 pass), the 25-order walk in the app not recorded. The receipt's `?order=` is a raw uuid (PRD-J6) |
-| MK-31 | Refund or cancel an order, line by line                  | Buyer, Operator | —                                                          | 🟡     | Critical | UAT  | A line and its order are written `refunded` or `cancelled` as their escrows are refunded (DB19, #511), and a buyer cancels a digital product while its sale clears, the page saying what comes back (DB21, #542, `product_refunds.sql`). After a download the buyer reports a faulty or missing file instead, and an operator rules on it (DB21, #543). Left: an operator's card refund (MR3, PRD-F12) |
+| MK-31 | Refund or cancel an order, line by line                  | Buyer, Operator | —                                                          | ✅     | Critical | UAT  | A line and its order are written `refunded` or `cancelled` as their escrows are refunded (DB19, #511), and a buyer cancels a digital product while its sale clears, the page saying what comes back (DB21, #542, `product_refunds.sql`). After a download the buyer reports a faulty or missing file instead, and an operator rules on it (DB21, #543). An operator refunds a card payment from `/admin/ledger`'s Unledgered payments, or returns a top-up found by its payment id, shown the wallet effect before the commit (MR3, #589, `card_refund.sql`) |
 
 ### Reviews
 
@@ -607,3 +607,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-27 | RV3 (#583): MW-64 ❌ → 🟡 (a review moves the Standing of the provider it rates at once, and a perfect record reaches Elite; 🟡 until PM-WP5b refreshes the delivery inputs live) | 85% | 76% | 68% |
 | 2026-11-28 | COMMS MS4 (#590): PJ-62 ❌ → ✅ (a message tells its readers in the inbox, one entry per conversation, a mention instead for a person it names, and nothing for anyone who muted it; a mute made on `/messages` holds from MS5 step 1, PJ-52) | 85% | 76% | 69% |
 | 2026-11-28 | SV7 (#337 ruling M4; FCA N12): no row flips; MW-14 narrowed (a seller who can't be paid reads as the seller's: `seller_unavailable` at checkout, a 403 at seat reservation, "Verify to publish" at publish; it stays 🟡 until a seller-side checkout refusal is walked in a browser); MW-36 narrowed (a team's roster shows each member's and pending invitee's payout readiness, walked signed-in; it stays 🟡 on ERA3) | 85% | 76% | 69% |
+| 2026-11-28 | FBP MR3 (#589): MK-31 🟡 → ✅ (an operator refunds a card payment, or returns a top-up, from `/admin/ledger`, the wallet effect shown before the commit; with DB19 and DB21 every refund of the flow is built) | 85% | 77% | 69% |

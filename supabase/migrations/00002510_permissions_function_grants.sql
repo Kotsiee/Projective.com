@@ -1220,6 +1220,24 @@ REVOKE ALL ON FUNCTION finance.record_dispute_updated (text, text, text, text, b
 GRANT EXECUTE ON FUNCTION finance.record_dispute_updated (text, text, text, text, bigint, text, text, text, boolean) TO service_role;
 REVOKE ALL ON FUNCTION finance.record_charge_refunded (text, text, bigint, text, text, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION finance.record_charge_refunded (text, text, bigint, text, text, boolean) TO service_role;
+-- FBP MR3: a refund's lifecycle (refund.created / .updated / .failed).
+REVOKE ALL ON FUNCTION finance.record_refund_event (text, text, text, text, bigint, text, text, text, uuid, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.record_refund_event (text, text, text, text, bigint, text, text, text, uuid, boolean) TO service_role;
+-- OPERATOR doors (FBP MR3, Decision #464): each refuses anyone but security.is_admin() itself.
+REVOKE ALL ON FUNCTION finance.begin_card_refund (uuid, bigint, text, text, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.begin_card_refund (uuid, bigint, text, text, boolean) TO authenticated;
+REVOKE ALL ON FUNCTION finance.record_card_refund_attempt (uuid, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.record_card_refund_attempt (uuid, text, text) TO authenticated;
+REVOKE ALL ON FUNCTION finance.quote_card_refund (text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.quote_card_refund (text) TO authenticated;
+REVOKE ALL ON FUNCTION finance.read_unledgered_payments (integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.read_unledgered_payments (integer) TO authenticated;
+REVOKE ALL ON FUNCTION finance.fn_card_refund_facts (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_card_refund_json (finance.card_refunds) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_attribute_card_refunds (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_reverse_card_refund (uuid, text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_move_card_refund (uuid, text, text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_card_refunds_guard () FROM PUBLIC, anon, authenticated, service_role;
 
 -- Internal helpers: called only from inside the doors above, never over the API.
 REVOKE ALL ON FUNCTION finance.fn_open_chargeback (text, text, bigint, text, text, boolean) FROM PUBLIC, anon, authenticated, service_role;

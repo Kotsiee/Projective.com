@@ -150,6 +150,11 @@ export const ChargebackSchema = z.object({
 	 * an escrow left `disputed` because its ticket was funded again meanwhile. `null` normally.
 	 */
 	resolutionNote: z.string().max(4000).nullable(),
+	/**
+	 * The PaymentIntent of the disputed charge (`pi_…`), so a card refund of that payment sees an open
+	 * case (FBP MR3). `null` for a charge Projective did not create.
+	 */
+	paymentIntent: z.string().regex(/^pi_[A-Za-z0-9_]{1,250}$/).nullable(),
 });
 export type Chargeback = z.infer<typeof ChargebackSchema>;
 // #endregion
