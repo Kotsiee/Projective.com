@@ -33,7 +33,7 @@
 | ID | What landed                                                                                       | Commit     | Text at    |
 | :- | :------------------------------------------------------------------------------------------------ | :--------- | :--------- |
 | S0 | #252's OWNER RULINGS recorded on the row; finance-model.md §16.1 numbers; PRODUCT_SPEC §7 wording | `94d22e84` | `f2e25929` |
-| S1 | One held-state rule in SQL and TS (past_due keeps the plan for the grace, paused falls back); a guest-readable `finance.get_public_plan_catalogue()`; the business plan gates seeded off for UAT (#472) | S1_COMMIT  | `06525205` |
+| S1 | One held-state rule in SQL and TS (past_due keeps the plan for the grace, paused falls back); a guest-readable `finance.get_public_plan_catalogue()`; the business plan gates seeded off for UAT (#472) | `6e76132c`  | `06525205` |
 
 ### 0.1 Run order
 
@@ -177,7 +177,7 @@ commit as the work:
 
 ### S2 — Annual prices, the agency tier and the treasury-export flag
 
-> **Status 2026-11-27:** open and runnable: S1 landed (S1_COMMIT); its catalogue read
+> **Status 2026-11-27:** open and runnable: S1 landed (`6e76132c`); its catalogue read
 > (`finance.get_public_plan_catalogue`, `PublicPlanRowSchema` in `plan-catalogue.ts`) is where
 > `prices[]` goes. Its storage stop is ruled (#252 S2). Unverified:
 > how "15 seats included, then £6 a seat" (and Pro Team's 10 + £3.50) is expressed beside
@@ -283,7 +283,7 @@ ACCEPTANCE:
 ```text
 PROMPT S3: One read for the plan catalogue, shaped for display
 
-ROLE: Backend engineer. Evidence: SUBSCRIPTIONS_AUDIT L13, §4.2, §4.3. Needs S1 (done, S1_COMMIT:
+ROLE: Backend engineer. Evidence: SUBSCRIPTIONS_AUDIT L13, §4.2, §4.3. Needs S1 (done, `6e76132c`:
 the RPC finance.get_public_plan_catalogue(), parsed and mapped by parsePublicPlanCatalogue in
 @projective/types/finance; HELD_PLAN_STATES + holdsPlan for the held plan) and S2 for annual
 prices; without S2 every plan has one monthly price.
