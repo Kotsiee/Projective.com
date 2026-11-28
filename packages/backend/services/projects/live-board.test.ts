@@ -563,6 +563,31 @@ Deno.test("fetchBoardPage: a lapsed claim's history row reads as the claimant's,
 	});
 });
 
+Deno.test("fetchBoardPage: the ghosting auto-approve's history row reads as the client letting it approve", async () => {
+	const routes = boardRoutes({
+		"projects.ticket_history": [{
+			id: "aa1",
+			ticket_id: T1,
+			actor_id: OWNER_ID,
+			action_type: "auto_approved",
+			previous_stage_id: S1,
+			new_stage_id: S1,
+			previous_status: null,
+			new_status: null,
+			changes: { submission_id: "sub-1", after_days: 14, released_count: 1 },
+			created_at: "2026-10-15T00:26:00.000Z",
+		}],
+	});
+	await withPostgrest(routes, async () => {
+		const page = await fetchBoardPage(OWNER, { projectId: SLUG });
+		const card = page?.cards.find((c) => c.id === T1);
+		assert(card);
+		assertEquals(card.history.map((h) => [h.kind, h.summary]), [
+			["submission", "let the submission approve automatically after 14 days without a review"],
+		]);
+	});
+});
+
 Deno.test("fetchBoardPage card mapping: stages, funding, freeze, checklist, history and contributors", async () => {
 	await withPostgrest(boardRoutes(), async () => {
 		const page = await fetchBoardPage(OWNER, { projectId: SLUG });

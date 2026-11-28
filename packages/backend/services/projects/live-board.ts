@@ -947,6 +947,7 @@ function toHistoryKind(raw: string | null | undefined): TicketHistoryKind {
 			return "attachment";
 		case "submission":
 		case "submitted":
+		case "auto_approved":
 			return "submission";
 		case "intensity":
 		case "workload_intensity":
@@ -1065,6 +1066,17 @@ function fundingSummary(action: string | null, stageName: string | null): string
 }
 
 /**
+ * The ghosting auto-approve's row (Decision #599), written by `projects.fn_accept_submission` with the
+ * client person standing in as its actor: they let the submission approve itself by not reviewing it.
+ */
+function autoApprovedSummary(changes: unknown): string {
+	const days = Number((changes as { after_days?: unknown } | null)?.after_days);
+	return Number.isFinite(days) && days > 0
+		? clamp(`let the submission approve automatically after ${days} days without a review`, 200)
+		: "let the submission approve automatically";
+}
+
+/**
  * A one-line summary in the fixtures' voice — the verb phrase only, because the surface renders it
  * as `{actor} {summary}` and a summary that repeated the name would read "Ivy Chen Ivy Chen moved…".
  *
@@ -1094,7 +1106,9 @@ function historySummary(
 				: "changed the status";
 		}
 		case "submission":
-			return "submitted work for review";
+			return row.action_type === "auto_approved"
+				? autoApprovedSummary(row.changes)
+				: "submitted work for review";
 		case "attachment":
 			return "attached a file";
 		case "intensity":

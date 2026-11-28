@@ -843,8 +843,11 @@ The formal handover of work for review — one row per delivery against a (stage
 row · the four FKs above.
 **Inbound FK:** `submission_files.submission_id` (`ON DELETE CASCADE`). **Indexes:**
 `idx_stage_submissions_stage` (`project_stage_id, created_at DESC`) · `idx_stage_submissions_ticket`
-(`ticket_id, created_at DESC`). No trigger fires **on** this table; it is in the `supabase_realtime`
-publication.
+(`ticket_id, created_at DESC`). One trigger fires **on** this table: `trg_submission_review_clock`
+(`AFTER INSERT OR UPDATE OF status`, `00001820`) arms a row's ghosting reminders when it enters
+`pending_review` and cancels them when it leaves (PM-GH1, Decision #599;
+[Functions.md](Functions.md#the-ghosting-auto-approve--fn_auto_approve_stale_submissions)). It is in the
+`supabase_realtime` publication.
 
 **Writers.** The review door ([Functions.md](Functions.md#the-review-door--submit_deliverable--send_submission_draft))
 is the only path to `pending_review`: `projects.submit_deliverable` inserts a row with the next
@@ -857,7 +860,11 @@ ticket enters `in_review` with none pending — idempotent with the door, which 
 when the ticket leaves `in_review` by a move, `complete_ticket` or a stage settlement, closes any row
 still `pending_review` (`accepted` into `completed`, else `revisions_requested`; `reviewed_by`/
 `reviewed_at` stamped if unset; DL S4), so no row awaits a review that will never come. The fat
-service inserts `draft` rows directly under RLS; there is no client `UPDATE`. `projects.review_submission` (review authority only,
+service inserts `draft` rows directly under RLS, and the _Insert own submissions_ policy admits only
+an unsent draft (`status = 'draft'`, `sent_at IS NULL`); there is no client `UPDATE`. The ghosting
+auto-approve (`projects.fn_auto_approve_stale_submissions`, Decision #599) accepts a row still
+`pending_review` 14 days after `COALESCE(sent_at, created_at)` with `reviewed_by` left `NULL`.
+`projects.review_submission` (review authority only,
 `pending_review` rows only) sets `accepted` or `revisions_requested` with `reviewed_by`/`reviewed_at`/
 `feedback`; a revision request also inserts a `stage_revision_requests` row and bounces the ticket
 from `in_review` to `in_progress`. The Zod `SubmissionStatus` spells the last state

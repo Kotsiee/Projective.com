@@ -9,8 +9,8 @@
 > owner's rulings on Decision #338 (#337 for the ghosting auto-approve). The USER_FLOWS PJ rows they
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 4 partly done, 9 done (§0 ledger).
-> Runnable now: PM-P6, PM-S3, PM-GH1 (on its money-lane turn) and PM-WP9 (once `00001150`, `00001850` and `00002011` are free).
+> **Verified against code 2026-11-23 at `f2e25929`.** 6 open, 4 partly done, 10 done (§0 ledger).
+> Runnable now: PM-P6, PM-S3, PM-WP4a (the money lane's next turn, now PM-GH1 has landed) and PM-WP9 (once `00001150`, `00001850` and `00002011` are free).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -44,6 +44,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-WP11 | The projects design-gate hygiene                                                                       | `e30b4111`                | `667bfc41` |
 | PM-WP13 | `deno task test:probes` and `test:probes:fresh`; no CI, since the repo has none                        | `f9c4fc31`                | `667bfc41` |
 | PM-D7a  | Dependency and route guards; "the stage above" stored by id; the Chain Reaction asks seat and capacity | `eac7c0c2`                | `ff2156be` |
+| PM-GH1  | The 14-day ghosting auto-approve: one Accept body, an hourly sweep, 7/13-day reminders, on `sent_at`   | `TBD` (#599)          | `35670a39` |
 
 ### 0.1 Readiness rows
 
@@ -56,9 +57,9 @@ the rows its session updates (§1's readiness duty).
 | Phase                                              | Prompts                          | Why this order                                                                                                                                                                                                                                                                                                                                                                             |
 | :------------------------------------------------- | :------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — Guards**                                     | D7a ✅ (#593)                    | The DL §2 cycle guard, which both answers to D7 needed, and the Chain Reaction's capacity and seat check. Landed; S3 and D7b no longer wait on it.                                                                                                                                                                                                                                                                 |
-| **2 — Money exits (the money lane)**               | GH1 → WP4a → WP4b (partly)       | They take turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that holds `00001200` or `00001240`. GH1 runs before FBP DB6, by the lane's order. WP4a and WP4b wait for DB6; WP4a's contest (step 6) waits for PROJECTS EX2, and WP4b calls WP4a's ticket-level door. Serial: each shares a migration file with the next (§0.4). |
-| **3 — Workload & reliability**                     | WP5a → WP5b                      | WP5a closes a report on the settlements WP4 built (W4). WP5b measures delivery from GH1's `submitted_at` and WP4a's stage clock.                                                                                                                                                                                                                                                           |
-| **4 — Price, stage state & the dependency engine** | P6 (partly); S3 → D7b            | P6 no longer edits `00001200`, so it left the money lane for the second SQL slot. S3 followed D7a (both edit `00001100` and `00001850`; D7a landed, #593). D7b follows D7a (the guard, landed), P6 (each stage's own price) and GH1 (`00001150`).                                                                                                                                                                     |
+| **2 — Money exits (the money lane)**               | GH1 ✅ (#599) → WP4a → WP4b (partly) | They take turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that holds `00001200` or `00001240`. GH1 has landed (#599; DB6 ran first, #532). WP4a and WP4b wait for DB6; WP4a's contest (step 6) waits for PROJECTS EX2, and WP4b calls WP4a's ticket-level door. Serial: each shares a migration file with the next (§0.4). |
+| **3 — Workload & reliability**                     | WP5a → WP5b                      | WP5a closes a report on the settlements WP4 built (W4). WP5b measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and WP4a's stage clock.                                                                                                                                                                                                                                                           |
+| **4 — Price, stage state & the dependency engine** | P6 (partly); S3 → D7b            | P6 no longer edits `00001200`, so it left the money lane for the second SQL slot. S3 followed D7a (both edit `00001100` and `00001850`; D7a landed, #593). D7b follows D7a (the guard, landed), P6 (each stage's own price) and GH1 (`00001150`, landed: #599).                                                                                                                                                                     |
 | **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9; WP6 (partly) | WP8 landed (#601), which meets WP9's wait on its step 4. WP9 takes the second SQL slot when nobody holds `00001150`, `00001850` or `00002011`. WP6 follows WP5a (`00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
 | **Last**                                           | Z1                               | The docs sweep and the audit's Status column.                                                                                                                                                                                                                                                                                                                                              |
 
@@ -67,7 +68,6 @@ the rows its session updates (§1's readiness duty).
 | Prompt                                      | Waits for                                | Why                                                                                                                                                                                                                                                                                                                                |
 | :------------------------------------------ | :--------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | WP4a, WP4b                                  | F·DB6 merged ✅ (#532)                    | DB6 freezes a payee's pending rows on a dispute. (DB3 landed in `44382c08`: `finance.fn_assert_no_open_dispute` makes the release and Fair Exit doors refuse an open dispute.) While these run they hold `00001200` and `00001240`; F's later serial money prompts on those files go before them or after them, never beside them. |
-| GH1                                         | its turn in the money lane               | It releases through `fn_release_ticket_escrow` (`00001200`) into the pending window (`00001240`). DB3 and the comms worker (`comms-process-queue`) have landed. The lane runs GH1 before DB6, which supersedes the DB6 wait this file once gave it: record that as a resolved contradiction in your decision row.                  |
 | WP4a step 6 (the contest)                   | PROJECTS EX2 ✅ (#548, #549)             | EX2 built the ticket escrow on the dispute subject (`subject_kind` `ticket_escrow`) and widened the dispute doors; the contest reuses them and adds none of its own.                                                                                                                                                                                                   |
 | WP4b                                        | PROJECTS ST2 ✅ (#553)                    | ST2 wired setup's Remove to `delete_stage`, which deletes a pristine stage and refuses a touched one first; WP4b turns that refusal into the archive.                                                                                                                                                                                                          |
 | O·WP5b, O·WP6                               | WP6                                      | WP6 owns the move matrix end to end (RED L-03): the SQL rule, its TS mirror in `board.ts` with the parity test, and the board's `canMove` flag. O·WP5b (`fn_is_work_status`, `00001110` / `00001140`) and O·WP6 (claimable, the funding rollup, walletCovers) share its files and reuse its rule.                                  |
@@ -82,27 +82,27 @@ the rows its session updates (§1's readiness duty).
 The §B.0 hot files:
 
 - `00001240` (finance money): WP4b, beside FBP DB1–DB8 and F's later money prompts. `00001200`
-  likewise: WP4b, beside FBP DB21 and F·N4. (GH1 releases through both.)
-- `00005060` (jobs): WP4a (under 🧑 option A), WP5a, D7b and GH1. Each owns it only while it runs,
+  likewise: WP4b, beside FBP DB21 and F·N4.
+- `00005060` (jobs): WP4a (under 🧑 option A), WP5a and D7b. Each owns it only while it runs,
   and never beside an F, M, C, T, OPS or PROJECTS prompt that adds a job.
-- `00002510` (grants): WP4a, WP4b, WP5a, WP6, D7b and GH1. One writer at a time across every track.
-- `features/devtools` + `apps/web/utils/dev-seam.ts`: WP4a, WP4b, WP5a, WP5b, WP6, D7b and GH1,
+- `00002510` (grants): WP4a, WP4b, WP5a, WP6 and D7b. One writer at a time across every track.
+- `features/devtools` + `apps/web/utils/dev-seam.ts`: WP4a, WP4b, WP5a, WP5b, WP6 and D7b,
   beside FBP SV4 and UI3, SBP S4 and S6, and IDG F6.
 - `00001155` (sessions), `00001020` (workspaces), `00001060` (erasure), `00001300` (comms),
   `stripe-webhook.ts` + `00001230`, and `live-wallet.ts` / `wallet-scope.ts`: no prompt here touches
   them. A session that finds it must stops and says so.
 
-Shared beyond §B.0: `00001260` (WP4a; PROJECTS EX2); `00005001` platform params (WP4a, WP5a, WP5b,
-GH1); `00005010` notification catalogue (WP4a, WP5a, WP6, D7b, GH1; M's notify engine);
+Shared beyond §B.0: `00001260` (WP4a; PROJECTS EX2); `00005001` platform params (WP4a, WP5a,
+WP5b); `00005010` notification catalogue (WP4a, WP5a, WP6, D7b; M's notify engine);
 `packages/backend/services/finance/funding-state.ts` (WP4b; the finance track). PROJECTS §0.2's
 hot-file table lists that file's writers of the same files.
 
 Inside this track:
 
-- `00000015`: WP4a, WP4b, GH1, WP5b, D7b, WP6.
-- `00001150`: WP4a, WP4b, P6's callers, GH1, D7b, WP9.
+- `00000015`: WP4a, WP4b, WP5b, D7b, WP6.
+- `00001150`: WP4a, WP4b, P6's callers, D7b, WP9.
 - `00001130`: WP4a, WP4b, S3, D7b.
-- `00001120`: WP4b, P6, GH1, D7b, WP6.
+- `00001120`: WP4b, P6, D7b, WP6.
 - `00001110`: WP4b, WP5a, WP6.
 - `00001140`: WP5a, D7b.
 - `00002011`: WP4b, WP5a, WP9.
@@ -111,7 +111,7 @@ Inside this track:
   `board-state.ts`): WP4b, P6, WP5a, S3, D7b and WP6; O·WP6 follows WP6. `00001110` and
   `00001140` are also O·WP5b's, which follows WP6 too.
 - `ProjectBackendService.ts`: WP4a, WP4b, WP5a and WP6. `live-writes.ts`: WP4b, P6, WP5a, D7b
-  and WP9. `live-submissions.ts`: GH1 and WP9.
+  and WP9. `live-submissions.ts`: WP9.
 
 ### 0.5 Open decisions (🧑)
 
@@ -324,7 +324,7 @@ payee may contest, which opens a finance.disputes row per escrow for the operato
 (/admin/disputes). An uncontested escrow settles at the window's tier when the window closes, so
 the client's refund arrives 48 hours later. A project cancel opens the same windows on its claimed
 work (#594 ruling 2). The run order is ruled too (#594 ruling 3): this prompt runs in its
-money-lane slot, after PM-GH1; PM-D7a has landed 00000015, 00001130 and 00001850 (#593).
+money-lane slot (PM-GH1 has landed, #599); PM-D7a has landed 00000015, 00001130 and 00001850 (#593).
 
 FILES:
   - supabase/migrations/00000015_tables_projects.sql (project_stages.started_at timestamptz, set
@@ -630,7 +630,7 @@ PRD-B6.
 > **Status 2026-11-28:** step 1 is reproduced (rolled back, Decision #598 (1)) and the 🧑 is ruled
 > (Decision #598: Option B, a ticket carries no price of its own). Step 2's single pricing function
 > landed with #414 (`44382c08`). Steps 2–4 are open; the owner ruled that this prompt waits for a
-> second-slot SQL turn after PM-GH1, which holds `00001120`.
+> second-slot SQL turn (PM-GH1 has landed, #599, and never edited `00001120`).
 
 ```text
 PROMPT PM-P6: Every stage holds escrow at its own price
@@ -660,7 +660,7 @@ its own price (else its stage's)". The owner chose Option B, over a ticket price
 ticket only (A) and on its first stage only (C): a ticket carries no price of its own, and every
 hold is at its stage's price under the intensity terms as built. tickets.unit_price_cents stays (the
 Additive Rule) and prices nothing. The run order is ruled too (#598 ruling 2): this prompt waits for
-a second-slot SQL turn after PM-GH1.
+a second-slot SQL turn (PM-GH1 has landed, #599).
 
 FILES:
   - supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql (fn_ticket_stage_price's
@@ -706,106 +706,6 @@ whatever its own column says, and a live reservation at its bought price; chain_
 stage_funding_prepaid.sql and finance_invariants.sql pass; the parity test is green.
 
 READINESS: PJ-29 → ✅ (PM-D7a's half landed, #593); PJ-22's note clears.
-```
-
-### PM-GH1 — A silent client cannot hold money forever
-
-```text
-PROMPT PM-GH1: A silent client cannot hold money forever: the 14-day auto-approve
-
-ROLE: Postgres + backend engineer.
-
-CONTEXT: FDD D-9 (a) (Decision #337, ruling P3: "Build (P1)", which the No Forever-Escrow
-Guarantee needs); PRODUCT_SPEC.md:2068-2071; finance-model.md §8 (:330-333); PRODUCT_MANAGEMENT.md
-§3.6 (:444, :479-482). A submission the client neither approves nor disputes is approved 14 days
-after it was sent, through the normal release, with reminders to the client at 7 and 13 days.
-Today nothing times out, and nothing records when a submission was sent (a draft's created_at is
-not its send time). The catalogue already has submission.auto_approved (00005010:51);
-comms.fn_enqueue and comms.fn_cancel_queued (00001310:639, :696) queue and cancel dated promises,
-and their worker comms-process-queue runs (00005060:155). The reminders ride the in-app engine
-(NT1); their email is PRD-E5's (NT3 landed), and the hosted send is COMMS CD2's. Part C lists the
-ghosting timer under track F; this prompt is the canonical one (FBP §0.6 points here) because its
-clock and its doors are the projects'. Both WAITs it once had are met: F·DB3 (44382c08: the release
-refuses an open dispute) and the jobs merge (817dbbd1). It takes the first Wave 2 slot in FBP
-§0.1's SQL lane, before F·DB6, because it releases money through 00001200 and 00001240; it never
-runs beside an F prompt that edits them. Its release keeps conservation_identity.sql green, and it
-judges a deadline bonus as FBP DB13 built it (#468, #578: met when the approved submission was SENT
-by the due date): the auto-approve accepts the submission, so finance.fn_escrow_bonus_met judges it
-with no change here.
-PROJECTS EX1 has landed (#569): the auto-approve calls projects.fn_complete_project after each
-accepted row (step 3). An acceptance never settles its stage, and an engagement completes only
-once every stage is settled (#569 (a)), so say in your report whether the sweep should also
-approve a stage whose every ticket it has accepted.
-
-FILES:
-  - supabase/migrations/00000015_tables_projects.sql (stage_submissions.submitted_at timestamptz)
-  - supabase/migrations/00001150_functions_projects_stage_funding_submissions.sql (fn_enter_review
-    :189 stamps the time and enqueues the reminders; review_submission :332's accept body becomes
-    fn_accept_submission(p_submission, p_auto boolean), shared with the sweep;
-    fn_auto_approve_stale_submissions new)
-  - supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql
-    (fn_ticket_review_submission :427: a submission that leaves review cancels its reminders)
-  - supabase/migrations/00005001_seed_platform_params.sql (submission_auto_approve_days 14;
-    submission_reminder_days [7, 13])
-  - supabase/migrations/00005010_seed_notification_catalog.sql (submission.auto_approve_reminder)
-  - supabase/migrations/00005060_seed_scheduled_jobs.sql (projects-auto-approve-submissions)
-  - supabase/migrations/00002510_permissions_function_grants.sql (the sweep: service_role only)
-  - packages/types/projects/submissions.ts (autoApproveAt), rows.ts (submittedAt)
-  - packages/backend/services/projects/live-submissions.ts + test
-  - apps/web/features/projects/islands/SubmissionExplorer.island.tsx, components/SubmissionCard.tsx
-  - apps/web/features/devtools/*, apps/web/utils/dev-seam.ts (autoApprove axis)
-  - supabase/probes/ghosting_auto_approve.sql (new)
-
-STEPS:
-  1. submitted_at is stamped when a row enters pending_review (submit_deliverable,
-     send_submission_draft, fn_enter_review). A resubmission after revisions_requested is a new row
-     with its own stamp. The seeds stamp created_at.
-  2. At send, enqueue two reminders (comms.fn_enqueue; dedupe keys 'submission:<id>:auto_approve:7'
-     and ':13'; scheduled for submitted_at + 7 days and + 13 days) to the project owner and, on a
-     business project, each active member holding `hire`, since only they can approve. A verdict, a
-     move out of review, a Fair Exit or an archive cancels them (comms.fn_cancel_queued on the
-     submission).
-  3. projects.fn_auto_approve_stale_submissions(p_now timestamptz DEFAULT now(), p_limit integer
-     DEFAULT 100) takes pending_review submissions with submitted_at ≤ p_now − 14 days whose ticket
-     is in_review with a held escrow and no open dispute (finance.fn_escrow_has_open_dispute),
-     locked FOR UPDATE SKIP LOCKED. Each is accepted through fn_accept_submission(…, p_auto =>
-     true), the path a reviewer's Accept takes, so the release, the 7-day pending window and the
-     Chain Reaction run unchanged. The authority checks stay in review_submission; the shared body
-     assumes them, and the platform (no auth.uid()) passes fn_assert_business_actor as it does
-     today. reviewed_by stays NULL; a ticket_history 'auto_approved' row is
-     written; both sides get submission.auto_approved. A refusal (PD409, PF402) skips the row and
-     writes an ops.log_entries row; the sweep never raises. After each accepted row, call
-     projects.fn_complete_project(<project>, NULL, 'Approved automatically') (PROJECTS EX1, Decision
-     #569, which landed before GH1): it completes the engagement only when every stage is settled,
-     every ticket has ended and nothing is held, and otherwise does nothing.
-  4. Register projects-auto-approve-submissions in 00005060: hourly, on a minute no other job uses.
-  5. The reviewer's explorer and the submission card show "Approves automatically on <date>" as
-     MetaLine text (tabular-nums) from the DTO's autoApproveAt, which the server computes; the
-     island never does.
-  6. Dev Context Switcher: autoApprove (auto · due_in_7_days · due_tomorrow · auto_approved) forces
-     autoApproveAt and the approved state under the dev seam. DevOverrides + DEV_DEFAULTS, DevOption
-     list, DevContextPanel control, reflect() set AND delete.
-
-SAME CHANGE: submitted_at → rows.ts + Tables.md; Functions.md. PRODUCT_SPEC.md:2068-2071,
-finance-model.md:330-333 and PRODUCT_MANAGEMENT.md :444 and :479-482 lose their **Not built yet**.
-SYSTEM_ARCHITECTURE.md §Scheduled jobs lists the job.
-
-DB LANE: one local DB. At most 2 SQL sessions run at once, on disjoint migration files; announce
-each `deno task db:reset`. Run probes with `deno task test:probes` while you iterate, and finish
-with your own clean `deno task test:probes:fresh`.
-
-ACCEPTANCE:
-  - ghosting_auto_approve.sql (ROLLBACK): a submission sent 14 days ago is accepted, its escrow
-    released into the pending window, its ticket completed (or chained to its next stage), and
-    both sides are told; one sent 13 days ago is untouched; one with an open dispute is skipped and
-    logged; the reminders are queued at send for +7 and +13 days and cancelled by a revision
-    request; a second run releases nothing.
-  - finance_invariants.sql and conservation_identity.sql pass; the live-submissions tests cover
-    autoApproveAt.
-
-READINESS: PJ-31 → ✅ (its note says the reminders ride the in-app engine and their email is
-PRD-E5's; the hosted send is CD2's); PRD-F23. Record in your decision row that the money lane ran GH1 before DB6, a resolved
-contradiction with this file's old DB6 wait.
 ```
 
 ---
@@ -951,7 +851,7 @@ clears (step 1); PRD-G11 (step 3e).
 ### PM-WP5b — The Reliability Index measures delivery efficiency
 
 > **Status 2026-11-28:** both 🧑 inputs were ruled (#597 (B), (C)), and step 4 and step 5 are now
-> buildable. Nothing is built. It waits for PM-WP5a and PM-GH1 (#597 (d)).
+> buildable. Nothing is built. It waits for PM-WP5a (#597 (d)); PM-GH1 has landed (#599).
 
 ```text
 PROMPT PM-WP5b: The Reliability Index measures how efficiently someone delivers
@@ -967,7 +867,7 @@ in the product writes org.entity_standing's inputs or calls org.fn_recompute_sta
 supabase/seeds/11_standing.sql does), and its weights are literals (00001030:69-77) although §16.3
 calls them dials. So the efficiency terms need their data AND a recompute. "Deadline adherence" is
 the on-time input that already exists (on_time_rate, 25 points): make it real rather than adding a
-twin (rollup, not restatement). It follows PM-WP5a and PM-GH1 (it reads submitted_at).
+twin (rollup, not restatement). It follows PM-WP5a (PM-GH1 has landed, #599; it reads `stage_submissions.sent_at`, DB13's column and GH1's clock).
 Cross-track: M·search's "Load and reliability" weights (finance-model §16.7) wait for it. They
 are ruled (COMMS SR4, Decision #587): workload 1.50, reliability_efficiency 1.75. Ranking reads
 the efficiency terms as one 0..1 composite per subject, at the weights (b) sets and with this
@@ -1006,7 +906,7 @@ FILES:
 
 STEPS:
   1. Deadline adherence → on_time_rate. A delivered ticket (its first sent submission,
-     stage_submissions.submitted_at from PM-GH1) on or before its deadline (the agreed ticket
+     COALESCE(stage_submissions.sent_at, created_at), DB13's and PM-GH1's clock) on or before its deadline (the agreed ticket
      due_date, else the stage deadline from PM-WP4a's clock) is on time. A ticket with no deadline
      counts neither way.
   2. Load resilience, per freelancer: the median delivery time (claimed_at → first sent
@@ -1129,7 +1029,7 @@ cycle guard and priced per ruling P6); PRODUCT_SPEC.md:3037-3041; PRODUCT_MANAGE
 (:475-477). Today the form collects a dependency and a delay per stage, and nothing reads them
 (C3). A stage completes when approve_stage (00001150:2329) marks it paid and stamps completed_at
 (:2444).
-It follows PM-D7a (the guard, landed: #593), PM-P6 (each stage's own price) and PM-GH1 (00001150).
+It follows PM-D7a (the guard, landed: #593), PM-P6 (each stage's own price) and PM-GH1 (00001150, landed: #599).
 
 🧑 DECISION — two runtime gaps no source covers (PM §0.5 #7). STOP before steps 4 and 5; build
 1-3, 6 and 7 now.

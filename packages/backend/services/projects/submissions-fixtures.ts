@@ -20,7 +20,12 @@ import { categorizeFile, messageAttachmentFacets } from "@projective/types/files
 import { findProjectDetail } from "./detail-fixtures.ts";
 import { findBoardPage } from "./board-fixtures.ts";
 import { mockAvatar, mockCover } from "../../mocks/assets.ts";
-import { expandChannelRef, findStageChannel } from "@projective/types/projects";
+import {
+	expandChannelRef,
+	findStageChannel,
+	formatAutoApproveDate,
+	submissionAutoApproveAt,
+} from "@projective/types/projects";
 
 /**
  * projects submissions fixtures — the fat {@link ProjectBackendService}'s in-memory answer for the
@@ -215,9 +220,22 @@ interface Node {
 	avatar: string | null;
 	handle: string | null;
 	status: SubmissionStatus | null;
+	/** A unit's auto-approve label (Decision #599); see {@link fixtureAutoApprove}. */
+	autoApproveLabel?: string | null;
 	files: FileItem[];
 	children: Node[];
 	unit: UnitMeta | null;
+}
+
+/**
+ * The fixtures' auto-approve clock (Decision #599), by the live read's own rule: a unit awaiting review
+ * is approved automatically 14 days after it was sent, and a fixture's send time is its `createdAt`
+ * (the live rule's fallback for a row with no `sent_at`). The fixtures never auto-approve anything.
+ */
+function fixtureAutoApprove(status: SubmissionStatus, createdAt: number): { at: string | null; label: string | null } {
+	if (status !== "pending_review") return { at: null, label: null };
+	const at = submissionAutoApproveAt(new Date(createdAt).toISOString());
+	return { at, label: at ? formatAutoApproveDate(at) : null };
 }
 
 function recFiles(node: Node): FileItem[] {
@@ -479,6 +497,7 @@ function buildUnit(
 		avatar: null,
 		handle: null,
 		status,
+		autoApproveLabel: fixtureAutoApprove(status, createdAt).label,
 		files: rootFiles,
 		children: dirs,
 		unit: unitMeta,
@@ -646,6 +665,8 @@ function toWire(node: Node): SubmissionTreeNode {
 		avatar: node.avatar,
 		handle: node.handle,
 		status: node.status,
+		autoApproveLabel: node.autoApproveLabel ?? null,
+		autoApproved: false,
 		fileCount: recCount(node),
 		children: node.children.map(toWire),
 	};
@@ -682,6 +703,9 @@ function toUnit(node: Node): SubmissionUnit | null {
 		fileCount: recCount(node),
 		noteCount: u.notes.length,
 		paidRevision: false,
+		autoApproveAt: fixtureAutoApprove(u.status, u.createdAt).at,
+		autoApproveLabel: fixtureAutoApprove(u.status, u.createdAt).label,
+		autoApproved: false,
 	};
 }
 

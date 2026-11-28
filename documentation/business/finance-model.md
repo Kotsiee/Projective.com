@@ -417,8 +417,11 @@ Breakdown: System Fee (5%) → £50 to the Fee Collection Account; Team Vault (1
   Lifecycle for Tickets.
 - **Stale Project (Ghosting):** if the client never approves or disputes a submission, a 14-day
   auto-approve timer triggers the standard payout flow automatically, with notices to the client at
-  7 and 13 days. **Not built yet** (Decision #337, ruling P3): no timer runs today, so a held ticket
-  escrow never times out.
+  7 and 13 days (Decision #337, ruling P3; built, Decision #599). The clock starts when the
+  submission is sent (`submission_auto_approve_days` 14, `submission_reminder_days` [7, 13]); the
+  release takes the 5% fee and opens the 7-day pending window like any acceptance, and a deadline
+  bonus is judged by when the submission was sent (Decision #468). An escrow under an open dispute
+  waits for the dispute.
 - **Insufficient Funds (Maintenance stages)** — **Planned** (Decision #337, ruling P3): 3 days
   before the current cycle ends, the system checks that the client's wallet can cover the next cycle
   — a check, never a pre-authorisation or reservation (Decision #210). If it can't, the stage is
@@ -1297,7 +1300,7 @@ party, a person or a business, kept in `reviews.client_trust_scores`.
 | :-------------- | :------------------------------------------------------------------------------------------------------- |
 | Base            | (k·m + Σ ratings) / (k + n): n the party's revealed, visible provider reviews, m the client track's corpus mean, k = 5 |
 | Lost disputes   | −0.25 for each dispute the party opened and lost (`resolved_release`) in the trailing 12 months, capped at −1.00; a split or refund costs nothing |
-| Ghosting        | −0.10 per submission approved by the 14-day ghosting auto-approve, capped at −0.50; dormant (0) until #337 P3 builds it |
+| Ghosting        | −0.10 per submission approved by the 14-day ghosting auto-approve, capped at −0.50; the auto-approve is built (#599) and writes a `ticket_history` `auto_approved` row, but the term reads 0 until the score's recompute counts those rows (#599 flag (b)) |
 | Floor           | 1.00                                                                                                     |
 | Shown           | From 3 reviews; below that the score is hidden                                                           |
 | Warning         | A shown score below 3.00: the `client_trust` demotion above, and the Informed Consent before a proposal or a hire |

@@ -280,6 +280,17 @@ INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
 
+-- #region [projects] The ghosting auto-approve (PM-GH1; Decision #337 ruling P3 D-9 (a), #599)
+-- Hourly at :26, a minute no other job uses. A submission is due 14 days after it was sent, so an hour's
+-- latency is nothing against that window; each run is bounded (100) and safe to repeat or overlap: an
+-- approved submission is no longer pending, and candidates are locked FOR UPDATE SKIP LOCKED.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
+    ('projects-auto-approve-submissions', 'sql', '26 * * * *',
+        'SELECT projects.fn_auto_approve_stale_submissions();', NULL, NULL,
+        'Ghosting auto-approve: a submission the client has neither approved nor asked changes to submission_auto_approve_days (14) after it was sent, its escrow held and undisputed, is accepted through the reviewer''s own Accept body, so its escrow releases into the 7-day pending window, and both sides are told (Decision #599).')
+ON CONFLICT (name) DO NOTHING;
+-- #endregion
+
 -- #region [scheduling] Discovery-call expiry and vote settlement (Q0.3: #343 D9)
 -- Neither function exists yet; the scheduling track writes them (S-11, S-13). Each job registers itself
 -- on the first reset after its function lands, matched by name rather than signature so any argument

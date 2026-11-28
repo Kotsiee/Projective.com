@@ -213,6 +213,10 @@ a.subm-ctx__who:hover .subm-ctx__name {
 	font-size: var(--text-xs);
 	color: var(--text-secondary);
 }
+/* When the ghosting auto-approve approves this submission, or did (Decision #599): under the meta line. */
+.subm-ctx__clock {
+	margin-block-start: var(--space-1);
+}
 .subm-ctx__tabs {
 	flex: none;
 	display: flex;

@@ -91,7 +91,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 
 | Wave    | SQL lane (serial)                                                                                                                  | App lane (parallel, file-disjoint)                                                                        |
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
-| 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · ✅ UI1                                                                        |
+| 2 (UAT) | ✅ PM-GH1 (F23, #599) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · ✅ UI1                                                                        |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
 | 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → **UI6** · **UI4** (UI1, their wait, is done) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
@@ -139,8 +139,8 @@ Why this order:
 | Hot file                             | Finance prompts that write it                            | Other writers (never at the same time)                             |
 | :----------------------------------- | :------------------------------------------------------- | :----------------------------------------------------------------- |
 | `00001240` (finance money)           | MR8b                                                     | PM-WP4, LEGAL_COMPLIANCE LG4                                       |
-| `00005060` (jobs)                    | —                                                        | PM-GH1; comms, PM, scheduling and security packages that add a job |
-| `00001150` (stage funding)           | MR8b                                                     | PM-GH1 and every P-track SQL step on it                            |
+| `00005060` (jobs)                    | —                                                        | comms, PM, scheduling and security packages that add a job         |
+| `00001150` (stage funding)           | MR8b                                                     | every P-track SQL step on it                                       |
 | `00001155` (sessions)                | MR8b                                                     | every SCH work package                                             |
 | `00001510` (scheduling)              | MR8b                                                     | every SCH work package                                             |
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
@@ -155,9 +155,9 @@ Why this order:
   line on top of it. **E3**'s wait on it is met.
 - **PM-WP4** (the Fair Exit floor, the ticket-level Fair Exit, removal refunds) no longer waits: DB6 landed (#532, B.3).
   DB20 (done, #579) changed `fn_team_split_plan` in `00001200`, the plan its releases split by.
-- **PM-GH1** (the ghosting auto-approve, FDD D-9 (a)) is `PM_BUILD_PROMPTS.md`'s; it takes Wave 2's
-  first SQL slot here; its auto-approve accepts the submission, so DB13's `finance.fn_escrow_bonus_met`
-  judges the bonus with no change (#578 (b)). **PM-WP6 step 6**'s accepted due-date proposal also
+- **PM-GH1** (the ghosting auto-approve, FDD D-9 (a)) landed (#599) in Wave 2's first SQL slot
+  here: its auto-approve accepts the submission, so DB13's `finance.fn_escrow_bonus_met` judges the
+  bonus with no change (#578 (b)), and it releases through the finance doors without editing them. **PM-WP6 step 6**'s accepted due-date proposal also
   writes the escrow's `bonus_deadline_at` (#572 (c)).
 - **DB13** (done) changed the project setup copy (`apps/web/features/projects/components/setup/*`):
   the deadline bonus toggle now shows on One-Offs and Pipelines (#578).
@@ -205,8 +205,8 @@ S1 (`6e76132c`) and back on in S4.
 - **N2:** the paid-call money path is `SCHEDULING_BUILD_PROMPTS.md` SCH-WP6 (Decision #343, ruling
   C1; SCH-WP2's interim switch-off landed in `6882e0be`). E3 checks FDD D-2's finance riders once it
   merges.
-- **N16:** the 14-day ghosting auto-approve (FDD D-9 (a), ruling P3: Build) is `PM_BUILD_PROMPTS.md`
-  PM-GH1's.
+- **N16:** the 14-day ghosting auto-approve (FDD D-9 (a), ruling P3: Build) is built:
+  `PM_BUILD_PROMPTS.md` PM-GH1 (#599).
 - **FDD D-9 (b):** the Fair Exit floor (#338 P1) and the ticket-level Fair Exit (#338 P2 (a)) are
   PM-WP4's.
 - **FDD D-1, D-4** (#343 C2): the review-window name and the reschedule lockout are the scheduling
@@ -251,14 +251,14 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F20   | High · UAT              | 🟡  | **UI5** (SV5 done, #588: every wallet total carries the marks)        | —                               |
 | PRD-F21   | High · PROD             | 🟡  | **UI5** (DB17 done, #539, #573; left: the App ID, a human step)              | ruled (#471, #573, #577); 🧑 the plan |
 | PRD-F22   | Critical · UAT          | ✅  | MR2 done (#479)                                                         | —                               |
-| PRD-F23   | Critical · UAT          | ❌  | PM **PM-GH1** (PM-WP1 done, `07d853f6`)                                 | —                               |
+| PRD-F23   | Critical · UAT          | ✅  | PM-GH1 done (#599; PM-WP1 done, `07d853f6`)                             | —                               |
 | PRD-F24   | Critical · UAT          | ✅  | MR1 done (#474)                                                         | —                               |
 | PRD-F25   | High · UAT              | ✅  | #522 (quote evidence)                                                   | —                               |
 
 **What no prompt here can close.** PRD-F15 needs counsel and Stripe; PRD-F17's live half is a
 human's run of MR6's preflight on the production account; PRD-F9's hosted send needs
 `OPS_CRON_SECRET` in the hosted Vault and the two alert targets set. Hosted dispatch of every job
-these prompts add (`finance-fx-hourly`, `finance-stripe-reconcile`, PM-GH1's sweep) needs its bearer
+these prompts add (`finance-fx-hourly`, `finance-stripe-reconcile`; PM-GH1's sweep is `sql`) needs its bearer
 and `CRON_APP_URL` in the hosted Vault: PRD-G6, outside §F. PRD-F18 and F19 are ⏸ by decision (#435,
 #343) and are not scored.
 
@@ -833,7 +833,7 @@ freelancer is paid):
       peer's db:reset.
   14. Readiness legs: an unclaimed service escrow refunds and pays nothing (MR1, #474); a brief's
       cancel settles its escrow first (MR2, #479); a silent client's delivery auto-approves
-      (PM-GH1, once it has landed).
+      (PM-GH1, landed: #599).
 
 ACCEPTANCE: `deno task test:e2e:wallet` passes twice in a row after a fresh `deno task db:reset`
 (announced to the other sessions first, like any reset).

@@ -151,7 +151,7 @@ returns `NULL`. Each caller belongs to the track that owns the reason for the re
 | :----------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------- |
 | Session reminders and calendar alerts (`scheduling.fn_enqueue_due_reminders`)  | Scheduling (`00001510` §7b; SCH-WP3, Decision #388)                                      |
 | The abandoned-basket nudge (`comms.fn_enqueue_basket_nudges`, below)           | This file (CK5, Decision #492); built, and switched off until counsel confirms                  |
-| The 7- and 13-day ghosting auto-approve notices                                | Finance and projects (`PM_BUILD_PROMPTS.md` PM-GH1; Decision #337, ruling P3); not built |
+| The 7- and 13-day ghosting auto-approve notices (`projects.fn_arm_submission_reminders`) | Projects (`00001150`; PM-GH1, Decision #599, building #337 ruling P3): `submission.awaiting_review`, queued at send, cancelled when the submission leaves review |
 
 ### `comms.fn_enqueue_basket_nudges(p_limit integer DEFAULT 500) → integer`
 

@@ -12,6 +12,7 @@ import {
 } from "@projective/ui/overlay";
 import { useDismiss, useFocusTrap, useOverlayStack } from "@projective/ui/hooks";
 import { ProgressiveImage } from "@projective/ui/display/image";
+import { MetaLine } from "@projective/ui/display";
 import { ConfirmPopup, Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { assetMediaSrc, assetPlaceholder } from "@features/files/core/asset-media.ts";
@@ -89,6 +90,11 @@ export interface SubmissionReviewModalProps {
 	 * purchase is offered, and an exhausted allotment leaves the control disabled with the reason.
 	 */
 	onBuyRevision?: (payload: { guidelines: string; annotations: number; notes: string }) => void;
+	/**
+	 * When the ghosting auto-approve approves this submission (or did), as the host resolved the words
+	 * (Decision #599, the dev `autoApprove` axis applied); null or absent says nothing.
+	 */
+	autoApproveText?: string | null;
 	/** A verdict is in flight — both decision controls are disabled so one press cannot become two. */
 	busy?: boolean;
 	/** Why the last verdict did not land, rendered in the footer as an alert; null when there is none. */
@@ -327,6 +333,13 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 										<p class="subm-ctx__meta">
 											{unit.fileCount} {unit.fileCount === 1 ? "file" : "files"} · {unit.dateLabel}
 										</p>
+										{props.autoApproveText && (
+											<MetaLine
+												size="xs"
+												class="subm-ctx__clock"
+												items={[{ text: props.autoApproveText, tabular: true }]}
+											/>
+										)}
 									</div>
 
 									{

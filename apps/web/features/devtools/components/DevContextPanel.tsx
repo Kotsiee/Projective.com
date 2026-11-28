@@ -62,6 +62,7 @@ import {
 	DEV_REVIEW_STATES,
 	DEV_SALE_REQUESTS,
 	DEV_REVISION_ALLOTMENTS,
+	DEV_AUTO_APPROVES,
 	DEV_ROLES,
 	DEV_SAVED,
 	DEV_SERVICE_SIDES,
@@ -805,6 +806,21 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.revisionAllotment}
 						disabled={!o.enabled}
 						onChange={(revisionAllotment) => patchDevContext({ revisionAllotment })}
+					/>
+				</Field>
+
+				{
+					/* The ghosting auto-approve (Decision #599). The date is the server's and only the hourly
+				    sweep approves a submission, so this substitutes the explorer's view of the clock; the
+				    server still approves on its own. */
+				}
+				<Field label="Auto-approve" hint="submission review clock">
+					<Segment
+						name="Auto-approve"
+						options={DEV_AUTO_APPROVES}
+						value={o.autoApprove}
+						disabled={!o.enabled}
+						onChange={(autoApprove) => patchDevContext({ autoApprove })}
 					/>
 				</Field>
 

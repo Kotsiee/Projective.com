@@ -82,6 +82,12 @@
 	overflow: hidden;
 }
 
+/* The ghosting auto-approve's line above a unit's files (Decision #599): MetaLine text, one step of space
+   before the grid it belongs to, scrolling with it rather than riding the sticky bar. */
+.subm-workspace__clock {
+	margin-block-end: var(--space-3);
+}
+
 /* The shared toolbar is rendered verbatim; only its pin is released to the group above, and its height
    is fixed at the File Explorer's 3rem so it never inflates to the combined `--fx-toolbar-h` it drives. */
 .subm-bar .fx-toolbar {

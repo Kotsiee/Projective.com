@@ -54,6 +54,70 @@ export const SubmissionNodeKind = z.enum(["stage", "submitter", "unit", "dir"]);
 export type SubmissionNodeKind = z.infer<typeof SubmissionNodeKind>;
 // #endregion
 
+// #region The ghosting auto-approve (PM-GH1; Decision #337 ruling P3 D-9 (a), #599)
+/**
+ * `security.platform_params.submission_auto_approve_days` as seeded (00005001), and the SQL dial's own
+ * fallback (`projects.fn_submission_auto_approve_days`): a submission the client neither approves nor
+ * disputes is approved automatically this many days after it was SENT. The contract test pins all three.
+ */
+export const SUBMISSION_AUTO_APPROVE_DAYS = 14;
+
+/**
+ * `security.platform_params.submission_reminder_days` as seeded, and `fn_submission_reminder_days`'
+ * fallback: the days after sending on which whoever can approve the submission is reminded.
+ */
+export const SUBMISSION_REMINDER_DAYS: readonly number[] = [7, 13];
+
+const DAY_MS = 86_400_000;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * When a submission sent at `sentAt` (a row sent before `sent_at` existed passes its `created_at`) is
+ * approved automatically: `days` later, as an ISO instant. The SAME rule as the sweep's
+ * `COALESCE(sent_at, created_at) + days` and the serializer's `autoApproveAt`. The server calls it to
+ * fill the DTO; an island never does. `null` for an unparseable instant.
+ */
+export function submissionAutoApproveAt(
+	sentAt: string,
+	days: number = SUBMISSION_AUTO_APPROVE_DAYS,
+): string | null {
+	const ms = Date.parse(sentAt);
+	if (Number.isNaN(ms)) return null;
+	return new Date(ms + Math.max(1, Math.trunc(days)) * DAY_MS).toISOString();
+}
+
+/**
+ * "Dec 12, 2026" — an auto-approve date in UTC, the one clock the server render and the island's
+ * refetch share, so both write the same label for the same row. `null` for an unparseable instant.
+ */
+export function formatAutoApproveDate(iso: string): string | null {
+	const ms = Date.parse(iso);
+	if (Number.isNaN(ms)) return null;
+	const d = new Date(ms);
+	return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+}
+
+/**
+ * The words a surface writes for a unit's auto-approve, from the server's label: "Approves
+ * automatically on Dec 12, 2026" while it awaits review, "Approved automatically on …" once the
+ * platform accepted it, else `null`.
+ */
+export function autoApproveText(
+	unit: {
+		status?: SubmissionStatus | null;
+		autoApproveLabel?: string | null;
+		autoApproved?: boolean;
+	},
+): string | null {
+	if (!unit.autoApproveLabel) return null;
+	if (unit.status === "pending_review") return `Approves automatically on ${unit.autoApproveLabel}`;
+	if (unit.status === "accepted" && unit.autoApproved) {
+		return `Approved automatically on ${unit.autoApproveLabel}`;
+	}
+	return null;
+}
+// #endregion
+
 // #region Tree node (recursive)
 /**
  * One node of the submissions navigation tree. `segment` is the node's URL-safe id, unique among its
@@ -73,6 +137,14 @@ export interface SubmissionTreeNode {
 	handle?: string | null;
 	/** A submission unit's review status (icon-only glyph on the node); null on containers. */
 	status?: SubmissionStatus | null;
+	/**
+	 * A unit's auto-approve date as the server formatted it ({@link formatAutoApproveDate}): when it is
+	 * approved automatically while it awaits review, or when it was, once the platform accepted it.
+	 * Absent or null otherwise (Decision #599).
+	 */
+	autoApproveLabel?: string | null;
+	/** The platform accepted this unit (the ghosting auto-approve), not a reviewer. */
+	autoApproved?: boolean;
 	/** Total files under this node (a muted count, not an in-row status). */
 	fileCount: number;
 	children: SubmissionTreeNode[];
@@ -88,6 +160,8 @@ export const SubmissionTreeNodeSchema: z.ZodType<SubmissionTreeNode> = z.lazy(()
 		avatar: z.string().max(600).nullable().optional(),
 		handle: z.string().max(40).nullable().optional(),
 		status: SubmissionStatus.nullable().optional(),
+		autoApproveLabel: z.string().max(28).nullable().optional(),
+		autoApproved: z.boolean().optional(),
 		fileCount: z.number().int().min(0),
 		children: z.array(SubmissionTreeNodeSchema),
 	})
@@ -129,6 +203,16 @@ export const SubmissionUnitSchema = z.object({
 	 * is told "Paid revision, funded, you can start."
 	 */
 	paidRevision: z.boolean().default(false),
+	/**
+	 * The ghosting auto-approve (Decision #599), computed by the server: while the unit awaits review,
+	 * when it is approved automatically (sent + {@link SUBMISSION_AUTO_APPROVE_DAYS}); once the platform
+	 * accepted it, when it did. An ISO instant; absent or null otherwise. An island never computes it.
+	 */
+	autoApproveAt: z.string().max(40).nullable().optional(),
+	/** {@link autoApproveAt} formatted by {@link formatAutoApproveDate} (SSR == client). */
+	autoApproveLabel: z.string().max(28).nullable().optional(),
+	/** The platform accepted this unit, with no reviewer (a ticket_history `auto_approved` row). */
+	autoApproved: z.boolean().optional(),
 });
 export type SubmissionUnit = z.infer<typeof SubmissionUnitSchema>;
 

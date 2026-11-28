@@ -110,6 +110,7 @@ import {
 	type DevProposalAllowance,
 	type DevWorkload,
 	type DevRevisionAllotment,
+	type DevAutoApprove,
 	type DevSaved,
 	type DevSeamRole,
 	type DevServiceSide,
@@ -204,6 +205,7 @@ export type {
 	DevProposalAllowance,
 	DevWorkload,
 	DevRevisionAllotment,
+	DevAutoApprove,
 	DevSaved,
 	DevServiceSide,
 	DevServiceType,
@@ -450,6 +452,12 @@ export interface DevOverrides {
 	 * review or a real payment.
 	 */
 	revisionAllotment: DevRevisionAllotment;
+	/**
+	 * The ghosting auto-approve (Decision #599): `due_in_7_days` / `due_tomorrow` put the submission in
+	 * review with its automatic approval that far ahead, `auto_approved` shows it accepted by the
+	 * platform. Its own axis because the date is the server's and only the hourly sweep approves.
+	 */
+	autoApprove: DevAutoApprove;
 	/**
 	 * The business auto-fund mode the Billing module shows (PRODUCT_SPEC §Escrow, Wallets & Finance #4);
 	 * `from_wallet` also previews a funded ticket's "Auto-funded from wallet" line. Its own axis because the
@@ -755,6 +763,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	fundingState: "auto",
 	prepaidStages: "auto",
 	revisionAllotment: "auto",
+	autoApprove: "auto",
 	autoFundMode: "auto",
 	lowBalance: "auto",
 	businessKyb: "auto",
@@ -1111,6 +1120,14 @@ export const DEV_REVISION_ALLOTMENTS: ReadonlyArray<DevOption<DevRevisionAllotme
 	{ value: "auto", label: "Auto" },
 	{ value: "exhausted", label: "Exhausted" },
 	{ value: "paid", label: "Paid round open" },
+];
+
+/** Ghosting auto-approve options (Decision #599). */
+export const DEV_AUTO_APPROVES: ReadonlyArray<DevOption<DevAutoApprove>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "due_in_7_days", label: "Due in 7 days" },
+	{ value: "due_tomorrow", label: "Due tomorrow" },
+	{ value: "auto_approved", label: "Approved" },
 ];
 
 /** Business auto-fund mode options (PRODUCT_SPEC §Escrow, Wallets & Finance #4). */
@@ -1603,6 +1620,8 @@ function reflect(next: DevOverrides): void {
 		if (next.revisionAllotment !== "auto") {
 			root.dataset.devRevisionAllotment = next.revisionAllotment;
 		} else delete root.dataset.devRevisionAllotment;
+		if (next.autoApprove !== "auto") root.dataset.devAutoApprove = next.autoApprove;
+		else delete root.dataset.devAutoApprove;
 		if (next.autoFundMode !== "auto") root.dataset.devAutoFundMode = next.autoFundMode;
 		else delete root.dataset.devAutoFundMode;
 		if (next.lowBalance !== "auto") root.dataset.devLowBalance = next.lowBalance;
@@ -1747,6 +1766,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devTrustAdornments;
 		delete root.dataset.devFundingState;
 		delete root.dataset.devRevisionAllotment;
+		delete root.dataset.devAutoApprove;
 		delete root.dataset.devAutoFundMode;
 		delete root.dataset.devLowBalance;
 		delete root.dataset.devBusinessKyb;

@@ -183,6 +183,15 @@ export type DevPrepaidStages = "auto" | "none" | "some" | "later";
 export type DevRevisionAllotment = "auto" | "exhausted" | "paid";
 
 /**
+ * The simulated ghosting auto-approve (Decision #599): `due_in_7_days` and `due_tomorrow` put the
+ * submission in review with its automatic approval that far ahead ("Approves automatically on …");
+ * `auto_approved` shows it accepted by the platform ("Approved automatically on …"). `auto` shows the
+ * server's own clock. Client-side only: the real date is the server's, and only the hourly sweep
+ * approves anything.
+ */
+export type DevAutoApprove = "auto" | "due_in_7_days" | "due_tomorrow" | "auto_approved";
+
+/**
  * The simulated session state (Decision #171) — the facts a session's surfaces branch on that only a
  * real booking, a real clock or the auto-release sweep can produce: `seat_full` fills the listing's
  * cohort (Reserve seat becomes "Cohort full"); `live` puts the next sitting in progress (join window
@@ -766,6 +775,8 @@ export interface DevSeamState {
 	prepaidStages?: DevPrepaidStages;
 	/** The simulated revision allotment. Optional like `walletAurora`; absent reads as `auto`. */
 	revisionAllotment?: DevRevisionAllotment;
+	/** The simulated ghosting auto-approve. Optional like `walletAurora`; absent reads as `auto`. */
+	autoApprove?: DevAutoApprove;
 	/** The simulated business auto-fund mode. Optional like `walletAurora`; absent reads as `auto`. */
 	autoFundMode?: DevAutoFundMode;
 	/** The simulated low-balance state. Optional like `walletAurora`; absent reads as `auto`. */
@@ -999,6 +1010,7 @@ const FUNDING_STATES: readonly DevFundingState[] = [
 ];
 
 const REVISION_ALLOTMENTS: readonly DevRevisionAllotment[] = ["auto", "exhausted", "paid"];
+const AUTO_APPROVES: readonly DevAutoApprove[] = ["auto", "due_in_7_days", "due_tomorrow", "auto_approved"];
 const CONFERENCING_CONNECTIONS: readonly DevConferencingConnection[] = ["auto", "connected", "missing"];
 const CALENDAR_CONNECTIONS: readonly DevCalendarConnection[] = ["auto", "busy_only", "publishing", "expired"];
 const CALENDAR_INSPECTS: readonly DevCalendarInspect[] = ["auto", "panel", "popover"];
@@ -1201,6 +1213,7 @@ export function readDevSeam(): DevSeamState | null {
 		fundingState: coerce(ds.devFundingState, FUNDING_STATES, "auto"),
 		prepaidStages: coerce(ds.devPrepaidStages, PREPAID_STAGES, "auto"),
 		revisionAllotment: coerce(ds.devRevisionAllotment, REVISION_ALLOTMENTS, "auto"),
+		autoApprove: coerce(ds.devAutoApprove, AUTO_APPROVES, "auto"),
 		autoFundMode: coerce(ds.devAutoFundMode, AUTO_FUND_MODES, "auto"),
 		lowBalance: coerce(ds.devLowBalance, LOW_BALANCES, "auto"),
 		businessKyb: coerce(ds.devBusinessKyb, BUSINESS_KYBS, "auto"),

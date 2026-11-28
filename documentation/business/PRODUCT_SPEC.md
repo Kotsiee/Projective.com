@@ -2248,8 +2248,10 @@ Money enters and leaves the platform through two deliberately asymmetric paths:
   escrow state.
 - **A silent client cannot hold money forever either.** A submission the client neither approves nor
   disputes is approved automatically 14 days after it was sent, through the normal release, with
-  reminders to the client at 7 and 13 days (`finance-model.md` §8; Decision #337, ruling P3). **Not
-  built yet** — until it is, the guarantee above does not cover a client who simply goes silent.
+  reminders at 7 and 13 days to the client and, on a business project, to every member who may
+  approve it (`finance-model.md` §8; Decision #337, ruling P3; built, Decision #599). An escrow under
+  an open dispute is left to the dispute. The approval releases the ticket but does not settle its
+  stage, so a client who stays silent still never completes the engagement (Decision #599 flag (a)).
 - **Instant payouts are Planned,** with their fee unset until they are priced (Decision #337, ruling
   P3).
 - **Business owners verify to operate the pool.** Wallet verification (KYB) is required to _operate_

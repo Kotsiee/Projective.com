@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { SubmissionListPageSchema } from "@projective/types/projects";
+import { SubmissionListPageSchema, SubmissionUnitSchema } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import { fetchSubmissionPage } from "./live-submissions.ts";
 
@@ -440,6 +440,90 @@ Deno.test("a path to a unit resolves the active unit, its review (with feedback)
 		]);
 	});
 });
+
+// #region The ghosting auto-approve's clock (PM-GH1, Decision #599)
+Deno.test("a unit awaiting review carries the server's autoApproveAt: sent + 14 days, else created + 14", async () => {
+	const rows = [
+		submission("sub-sent", {
+			title: "Sent later",
+			created_at: "2026-10-01T09:00:00.000Z",
+			sent_at: "2026-10-05T12:00:00.000Z",
+		}),
+		submission("sub-old", { title: "Sent before sent_at", created_at: "2026-10-02T00:00:00.000Z" }),
+		submission("sub-revised", {
+			title: "Sent back",
+			status: "revisions_requested",
+			sent_at: "2026-10-03T00:00:00.000Z",
+		}),
+	];
+	await withPostgrest(subRoutes({ "projects.stage_submissions": rows }), async () => {
+		const sent = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S1, FERN_ID, "sub-sent"] });
+		assert(sent?.activeUnit);
+		SubmissionUnitSchema.parse(sent.activeUnit);
+		assertEquals(
+			[sent.activeUnit.autoApproveAt, sent.activeUnit.autoApproveLabel, sent.activeUnit.autoApproved],
+			["2026-10-19T12:00:00.000Z", "Oct 19, 2026", false],
+			"the send time starts the clock, not the draft's created_at",
+		);
+		const node = sent.tree[0].children.find((n) => n.segment === FERN_ID)?.children.find((n) => n.segment === "sub-sent");
+		assertEquals(node?.autoApproveLabel, "Oct 19, 2026", "the tree node carries the same label");
+
+		const old = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S1, FERN_ID, "sub-old"] });
+		assertEquals(old?.activeUnit?.autoApproveAt, "2026-10-16T00:00:00.000Z", "no sent_at reads created_at");
+
+		const revised = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S1, FERN_ID, "sub-revised"] });
+		assertEquals(
+			[revised?.activeUnit?.autoApproveAt, revised?.activeUnit?.autoApproveLabel],
+			[null, null],
+			"a unit sent back has no clock",
+		);
+	});
+});
+
+Deno.test("a unit the platform accepted reads autoApproved, dated when it was approved", async () => {
+	const rows = [
+		submission("sub-auto", {
+			title: "Approved by the clock",
+			status: "accepted",
+			ticket_id: TICKET_ID,
+			sent_at: "2026-10-01T00:00:00.000Z",
+			reviewed_at: "2026-10-15T00:26:00.000Z",
+		}),
+	];
+	await withPostgrest(
+		subRoutes({
+			"projects.stage_submissions": rows,
+			"projects.ticket_history": (req: FakeRequest) => {
+				assertEquals(req.query.get("action_type"), "eq.auto_approved");
+				return [{ changes: { submission_id: "sub-auto", after_days: 14 } }];
+			},
+		}),
+		async () => {
+			const page = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S1, FERN_ID, "sub-auto"] });
+			assert(page?.activeUnit);
+			assertEquals(
+				[page.activeUnit.status, page.activeUnit.autoApproved, page.activeUnit.autoApproveLabel],
+				["accepted", true, "Oct 15, 2026"],
+			);
+		},
+	);
+	await withPostgrest(
+		subRoutes({
+			"projects.stage_submissions": rows,
+			"projects.ticket_history": pgFail("42501", "permission denied", 403),
+		}),
+		async () => {
+			const page = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S1, FERN_ID, "sub-auto"] });
+			assert(page?.activeUnit);
+			assertEquals(
+				[page.activeUnit.autoApproved, page.activeUnit.autoApproveLabel],
+				[false, null],
+				"a withheld history read degrades to a plain acceptance",
+			);
+		},
+	);
+});
+// #endregion
 
 Deno.test("fetchSubmissionPage filters by kind and name, and pages with a cursor", async () => {
 	await withPostgrest(subRoutes(), async () => {

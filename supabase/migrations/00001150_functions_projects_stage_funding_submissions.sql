@@ -5,6 +5,159 @@
 
 -- #endregion
 
+-- #region 1b. The review clock — the ghosting auto-approve's dials, approvers and reminders (PM-GH1)
+-- A submission the client neither approves nor disputes is approved `submission_auto_approve_days` (14)
+-- after it was SENT (`stage_submissions.sent_at`, FBP DB13; a row sent before that column existed reads
+-- its `created_at`), through the reviewer's own Accept body (projects.fn_auto_approve_stale_submissions,
+-- Decision #337 ruling P3 D-9 (a), #599). Whoever can approve it is reminded on each of
+-- `submission_reminder_days` ([7, 13]) after it was sent. Both dials are seeded in 00005001 and mirrored
+-- in @projective/types (SUBMISSION_AUTO_APPROVE_DAYS, SUBMISSION_REMINDER_DAYS) under a contract test;
+-- a dial missing or not a number reads its seeded value. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_submission_auto_approve_days()
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT GREATEST(COALESCE((
+        SELECT CASE WHEN pg_catalog.jsonb_typeof(p.value) = 'number' THEN (p.value #>> '{}')::numeric::integer END
+          FROM security.platform_params p
+         WHERE p.key = 'submission_auto_approve_days'),
+        14), 1);
+$$;
+
+-- The reminder days, ascending, each inside the window (1 … days − 1). An empty array sends none.
+CREATE OR REPLACE FUNCTION projects.fn_submission_reminder_days()
+RETURNS integer[]
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT ARRAY(
+            SELECT DISTINCT x.d
+              FROM (SELECT (e #>> '{}')::numeric::integer AS d
+                      FROM pg_catalog.jsonb_array_elements(p.value) e
+                     WHERE pg_catalog.jsonb_typeof(e) = 'number') x
+             WHERE x.d BETWEEN 1 AND projects.fn_submission_auto_approve_days() - 1
+             ORDER BY x.d)
+          FROM security.platform_params p
+         WHERE p.key = 'submission_reminder_days' AND pg_catalog.jsonb_typeof(p.value) = 'array'),
+        ARRAY[7, 13]);
+$$;
+
+-- Who may approve a submission, so who is reminded of it and told when it is approved automatically:
+-- the client person (a seller-owned service's buyer, else the project's owner) and, on a business
+-- project, every active member of the paying business holding `hire`, the capability an Accept asks
+-- of a business actor (projects.fn_assert_business_actor). Never the person who sent it.
+CREATE OR REPLACE FUNCTION projects.fn_submission_approvers(p_submission_id uuid)
+RETURNS uuid[]
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT ARRAY(
+        SELECT DISTINCT x.uid
+          FROM (
+              SELECT COALESCE(p.client_user_id, p.owner_user_id) AS uid, ss.submitted_by
+                FROM projects.stage_submissions ss
+                JOIN projects.project_stages ps ON ps.id = ss.project_stage_id
+                JOIN projects.projects p ON p.id = ps.project_id
+               WHERE ss.id = p_submission_id
+              UNION
+              SELECT m.user_id, ss.submitted_by
+                FROM projects.stage_submissions ss
+                JOIN projects.project_stages ps ON ps.id = ss.project_stage_id
+                JOIN projects.projects p ON p.id = ps.project_id
+                JOIN org.business_members m ON m.business_id = p.client_business_id AND m.status = 'active'
+               WHERE ss.id = p_submission_id
+                 AND 'hire'::org.workspace_capability
+                     = ANY (org.fn_member_capabilities('business', p.client_business_id, m.user_id))
+          ) x
+         WHERE x.uid IS NOT NULL AND x.uid IS DISTINCT FROM x.submitted_by
+         ORDER BY x.uid);
+$$;
+
+-- Queues a sent submission's reminders: one per approver per reminder day, at the send time plus that
+-- many days, keyed `submission:<id>:auto_approve:<day>:<user>` so arming it again moves rather than
+-- repeats them. A day already past (a row sent long ago) is skipped. Returns how many it queued.
+CREATE OR REPLACE FUNCTION projects.fn_arm_submission_reminders(p_submission_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v record;
+    v_days integer := projects.fn_submission_auto_approve_days();
+    v_day integer;
+    v_left integer;
+    v_uid uuid;
+    v_at timestamptz;
+    v_count integer := 0;
+BEGIN
+    SELECT ss.id, ss.title, COALESCE(ss.sent_at, ss.created_at) AS sent, p.id AS project_id
+      INTO v
+      FROM projects.stage_submissions ss
+      JOIN projects.project_stages ps ON ps.id = ss.project_stage_id
+      JOIN projects.projects p ON p.id = ps.project_id
+     WHERE ss.id = p_submission_id AND ss.status = 'pending_review';
+    IF v.id IS NULL THEN
+        RETURN 0;
+    END IF;
+
+    FOREACH v_day IN ARRAY projects.fn_submission_reminder_days() LOOP
+        v_at := v.sent + pg_catalog.make_interval(days => v_day);
+        CONTINUE WHEN v_at <= pg_catalog.now();
+        v_left := v_days - v_day;
+        FOREACH v_uid IN ARRAY projects.fn_submission_approvers(p_submission_id) LOOP
+            IF comms.fn_enqueue(
+                v_uid, 'submission.awaiting_review', 'A submission is waiting for your review',
+                pg_catalog.format('"%s" is approved automatically %s unless you approve it or ask for changes first.',
+                    v.title, CASE WHEN v_left = 1 THEN 'tomorrow' ELSE pg_catalog.format('in %s days', v_left) END),
+                v_at, pg_catalog.format('submission:%s:auto_approve:%s:%s', v.id, v_day, v_uid),
+                'projects.stage_submissions', v.id,
+                pg_catalog.jsonb_build_object(
+                    'reminder_day', v_day,
+                    'auto_approve_at', v.sent + pg_catalog.make_interval(days => v_days)),
+                'project', v.project_id, NULL, NULL, 'reminder'
+            ) IS NOT NULL THEN
+                v_count := v_count + 1;
+            END IF;
+        END LOOP;
+    END LOOP;
+    RETURN v_count;
+END;
+$$;
+
+-- The clock follows the row (AFTER INSERT OR UPDATE OF status, bound in 00001820). Entering
+-- `pending_review` arms the reminders, whichever door sent it (submit_deliverable,
+-- send_submission_draft, the Review column's own row). Leaving it cancels every reminder still queued
+-- for it, whatever ended the wait: a verdict, a paid round funded, a move out of review, a stage settled
+-- or exited, a dispute's ruling, or the auto-approve itself.
+CREATE OR REPLACE FUNCTION projects.tg_submission_review_clock()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF NEW.status = 'pending_review'
+       AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'pending_review') THEN
+        PERFORM projects.fn_arm_submission_reminders(NEW.id);
+    ELSIF TG_OP = 'UPDATE' AND OLD.status = 'pending_review'
+          AND NEW.status IS DISTINCT FROM 'pending_review' THEN
+        PERFORM comms.fn_cancel_queued(NULL, 'projects.stage_submissions', NEW.id);
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+-- #endregion
+
 -- #region 2. Serializer — one submission row (+ its files) as jsonb
 -- Shared shape returned by every submission RPC so the frontend contract stays stable. File URLs are
 -- resolved client-side via the files API from `file_id`; we return durable metadata here.
@@ -26,6 +179,10 @@ AS $$
         'status', ss.status,
         'submittedAt', ss.created_at,
         'reviewedAt', ss.reviewed_at,
+        -- When the ghosting auto-approve accepts it (#599): sent + the window, while it awaits review.
+        'autoApproveAt', CASE WHEN ss.status = 'pending_review'
+            THEN COALESCE(ss.sent_at, ss.created_at)
+                 + make_interval(days => projects.fn_submission_auto_approve_days()) END,
         'authorId', ss.submitted_by,
         'authorName', COALESCE(NULLIF(TRIM(CONCAT_WS(' ', up.first_name, up.last_name)), ''), up.username),
         'feedback', ss.feedback,
@@ -352,7 +509,6 @@ DECLARE
     v_sub_title  text;
     v_stage_status stage_status;
     v_paid       uuid[];
-    v_slug       text;
     v_allowed    integer;
     v_used       integer;
     v_price      bigint;
@@ -435,34 +591,26 @@ BEGIN
         END IF;
     END IF;
 
-    UPDATE projects.stage_submissions
-    SET status = v_new_status,
-        reviewed_by = v_actor,
-        reviewed_at = now(),
-        feedback = COALESCE(p_feedback, feedback),
-        updated_at = now()
-    WHERE id = p_submission_id;
-
-    -- Either verdict settles the submission, so a paid round raised on it and never paid is moot.
-    UPDATE projects.stage_revision_requests
-       SET status = 'cancelled'
-     WHERE submission_id = p_submission_id AND status = 'awaiting_payment';
-
-    -- Acceptance is the ticket's payout (Decision #194): its work on this stage settles through the
-    -- guarded status path, which releases its held escrow, and everyone that paid is told.
-    IF p_decision = 'accept' AND v_ticket IS NOT NULL THEN
-        v_paid := projects.fn_settle_ticket_stage(v_ticket, v_stage, 'submission_accepted');
-        SELECT p.slug INTO v_slug FROM projects.projects p WHERE p.id = v_project;
-        PERFORM projects.fn_notify_payees(
-            v_paid, ARRAY[v_submitter], 'submission.accepted', 'Submission accepted',
-            CASE WHEN cardinality(v_paid) > 0
-                 THEN format('"%s" was accepted — your payout has been released.', v_sub_title)
-                 ELSE format('"%s" was accepted.', v_sub_title) END,
-            'projects.stage_submissions', p_submission_id, v_project, '/projects/' || v_slug || '/submissions'
-        );
+    -- Acceptance is the shared Accept body, which the ghosting auto-approve takes too: it settles the
+    -- submission and the ticket's work on this stage, and tells everyone it paid (Decision #194, #599).
+    IF p_decision = 'accept' THEN
+        v_paid := projects.fn_accept_submission(p_submission_id, false, p_feedback);
     END IF;
 
     IF p_decision = 'request_revision' THEN
+        UPDATE projects.stage_submissions
+        SET status = v_new_status,
+            reviewed_by = v_actor,
+            reviewed_at = now(),
+            feedback = COALESCE(p_feedback, feedback),
+            updated_at = now()
+        WHERE id = p_submission_id;
+
+        -- Either verdict settles the submission, so a paid round raised on it and never paid is moot.
+        UPDATE projects.stage_revision_requests
+           SET status = 'cancelled'
+         WHERE submission_id = p_submission_id AND status = 'awaiting_payment';
+
         UPDATE projects.project_stages SET revisions_used = revisions_used + 1 WHERE id = v_stage;
 
         -- Record a formal revision request and bounce the ticket back into progress.
@@ -478,15 +626,15 @@ BEGIN
         WHERE id = v_ticket AND status = 'in_review'::ticket_status;
 
         PERFORM projects.fn_notify_revision(v_revision);
-    END IF;
 
-    INSERT INTO projects.project_activity (project_id, actor_user_id, kind, payload, entity_table, entity_id)
-    VALUES (
-        v_project, v_actor, 'submission_reviewed',
-        jsonb_build_object('submission_id', p_submission_id, 'decision', p_decision, 'status', v_new_status,
-            'released_count', COALESCE(cardinality(v_paid), 0)),
-        'projects.stage_submissions', p_submission_id
-    );
+        INSERT INTO projects.project_activity (project_id, actor_user_id, kind, payload, entity_table, entity_id)
+        VALUES (
+            v_project, v_actor, 'submission_reviewed',
+            jsonb_build_object('submission_id', p_submission_id, 'decision', p_decision, 'status', v_new_status,
+                'released_count', 0),
+            'projects.stage_submissions', p_submission_id
+        );
+    END IF;
 
     RAISE LOG '[SUBMISSION_MUTATION] review_submission ok submission=% -> % duration_ms=%',
         p_submission_id, v_new_status,
@@ -494,6 +642,216 @@ BEGIN
 
     RETURN projects.fn_serialize_submission(p_submission_id)
         || jsonb_build_object('released_count', COALESCE(cardinality(v_paid), 0));
+END;
+$$;
+
+-- #endregion
+
+-- #region 5a. The Accept body — a reviewer's and the ghosting auto-approve's (Decision #194, #599)
+-- Shared by projects.review_submission and projects.fn_auto_approve_stale_submissions, so an acceptance
+-- releases the ticket's escrow, opens the 7-day pending window, judges a deadline bonus by when the
+-- submission was SENT (finance.fn_escrow_bonus_met, #468, #578) and runs the Chain Reaction the same
+-- way whoever made it. It assumes its caller's checks: the submission and its stage locked, the
+-- submission `pending_review`, the stage unsettled, and the authority (review authority holding `hire`
+-- on a business project, or the platform with no auth.uid()). With `p_auto` the platform accepted it:
+-- no reviewer is recorded, the ticket's history gets an `auto_approved` row (the client person
+-- standing in as its actor), and both sides are told `submission.auto_approved`: everyone it paid, the
+-- person who sent it, and everyone who could have approved it. Returns the escrows it released. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_accept_submission(
+    p_submission_id uuid,
+    p_auto boolean,
+    p_feedback jsonb DEFAULT NULL
+)
+RETURNS uuid[]
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v record;
+    v_actor uuid := auth.uid();
+    v_paid uuid[] := '{}'::uuid[];
+    v_days integer := projects.fn_submission_auto_approve_days();
+    v_url text;
+    v_uid uuid;
+BEGIN
+    SELECT ss.id, ss.ticket_id, ss.project_stage_id AS stage_id, ss.submitted_by, ss.title,
+           COALESCE(ss.sent_at, ss.created_at) AS sent,
+           p.id AS project_id, p.slug AS project_slug,
+           COALESCE(p.client_user_id, p.owner_user_id) AS client_person
+      INTO v
+      FROM projects.stage_submissions ss
+      JOIN projects.project_stages ps ON ps.id = ss.project_stage_id
+      JOIN projects.projects p ON p.id = ps.project_id
+     WHERE ss.id = p_submission_id;
+    IF v.id IS NULL THEN
+        RAISE EXCEPTION 'Submission % not found.', p_submission_id USING ERRCODE = 'no_data_found';
+    END IF;
+    v_url := '/projects/' || v.project_slug || '/submissions';
+
+    UPDATE projects.stage_submissions
+       SET status = 'accepted',
+           reviewed_by = CASE WHEN p_auto THEN NULL ELSE v_actor END,
+           reviewed_at = pg_catalog.now(),
+           feedback = COALESCE(p_feedback, feedback),
+           updated_at = pg_catalog.now()
+     WHERE id = p_submission_id;
+
+    -- Accepted, so a paid round raised on it and never paid is moot.
+    UPDATE projects.stage_revision_requests
+       SET status = 'cancelled'
+     WHERE submission_id = p_submission_id AND status = 'awaiting_payment';
+
+    -- Acceptance is the ticket's payout (Decision #194): its work on this stage settles through the
+    -- guarded status path, which releases its held escrow.
+    v_paid := projects.fn_settle_ticket_stage(v.ticket_id, v.stage_id,
+        CASE WHEN p_auto THEN 'submission_auto_approved' ELSE 'submission_accepted' END);
+
+    IF p_auto THEN
+        INSERT INTO projects.ticket_history
+            (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, changes)
+        VALUES (
+            v.ticket_id, v.client_person, 'auto_approved', v.stage_id, v.stage_id,
+            pg_catalog.jsonb_build_object('submission_id', v.id, 'sent_at', v.sent, 'after_days', v_days,
+                'released_count', pg_catalog.cardinality(v_paid))
+        );
+        PERFORM projects.fn_notify_payees(
+            v_paid, ARRAY[v.submitted_by], 'submission.auto_approved', 'Submission approved automatically',
+            CASE WHEN pg_catalog.cardinality(v_paid) > 0
+                 THEN pg_catalog.format('"%s" was approved automatically after %s days without a review — your payout has been released.', v.title, v_days)
+                 ELSE pg_catalog.format('"%s" was approved automatically after %s days without a review.', v.title, v_days) END,
+            'projects.stage_submissions', v.id, v.project_id, v_url
+        );
+        FOREACH v_uid IN ARRAY projects.fn_submission_approvers(v.id) LOOP
+            PERFORM comms.fn_notify(
+                v_uid, 'submission.auto_approved', 'Submission approved automatically',
+                pg_catalog.format('"%s" was approved automatically: %s days passed after it was sent with no approval and no request for changes.', v.title, v_days),
+                'projects.stage_submissions', v.id,
+                pg_catalog.jsonb_build_object('released_count', pg_catalog.cardinality(v_paid), 'after_days', v_days),
+                NULL, 'project', v.project_id, NULL, v_url
+            );
+        END LOOP;
+    ELSE
+        PERFORM projects.fn_notify_payees(
+            v_paid, ARRAY[v.submitted_by], 'submission.accepted', 'Submission accepted',
+            CASE WHEN pg_catalog.cardinality(v_paid) > 0
+                 THEN pg_catalog.format('"%s" was accepted — your payout has been released.', v.title)
+                 ELSE pg_catalog.format('"%s" was accepted.', v.title) END,
+            'projects.stage_submissions', v.id, v.project_id, v_url
+        );
+    END IF;
+
+    INSERT INTO projects.project_activity (project_id, actor_user_id, kind, payload, entity_table, entity_id)
+    VALUES (
+        v.project_id, COALESCE(v_actor, v.client_person), 'submission_reviewed',
+        pg_catalog.jsonb_build_object('submission_id', v.id, 'decision', 'accept', 'status', 'accepted',
+            'released_count', pg_catalog.cardinality(v_paid), 'automatic', p_auto),
+        'projects.stage_submissions', v.id
+    );
+    RETURN v_paid;
+END;
+$$;
+
+-- #endregion
+
+-- #region 5c. The ghosting auto-approve (PM-GH1; Decision #337 ruling P3 D-9 (a), #599)
+-- A silent client cannot hold money forever. Every submission still `pending_review`
+-- `submission_auto_approve_days` (14) after it was sent, whose ticket is in review on that stage with a
+-- bound, held escrow, is accepted through projects.fn_accept_submission (p_auto => true), the reviewer's
+-- own Accept body. The platform acts with no auth.uid(), which projects.fn_assert_business_actor and the
+-- ticket guards treat as the platform; no reviewer is recorded. Candidates are locked FOR UPDATE SKIP
+-- LOCKED, oldest first and those under an open dispute last, at most p_limit, and each is checked again
+-- under its ticket's and stage's locks. A submission whose escrow is disputed
+-- (finance.fn_escrow_has_open_dispute) is left to the dispute, logged once a day; one whose acceptance a
+-- door refuses (PD409 a dispute opened meanwhile, PF402, anything else) has its work rolled back alone and
+-- is logged. Every skip writes an ops.log_entries row; the sweep never raises. After each acceptance the
+-- engagement completes if nothing is left to settle (projects.fn_complete_project, EX1, Decision #569),
+-- which an acceptance alone never achieves, since it does not settle the stage (#569 (a)). Every argument
+-- has a default (the job calls it bare); p_now is injectable for probes. Returns how many it approved; a
+-- second run returns 0. Job `projects-auto-approve-submissions` (00005060), hourly.
+CREATE OR REPLACE FUNCTION projects.fn_auto_approve_stale_submissions(
+    p_now timestamptz DEFAULT pg_catalog.now(),
+    p_limit integer DEFAULT 100
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    c_job constant text := 'projects-auto-approve-submissions';
+    v_days integer := projects.fn_submission_auto_approve_days();
+    v_cutoff timestamptz;
+    v_count integer := 0;
+    r record;
+    v_ticket record;
+    v_stage public.stage_status;
+    v_state text;
+    v_msg text;
+BEGIN
+    v_cutoff := COALESCE(p_now, pg_catalog.now()) - pg_catalog.make_interval(days => v_days);
+
+    FOR r IN
+        SELECT ss.id, ss.ticket_id, ss.project_stage_id AS stage_id, ps.project_id
+          FROM projects.stage_submissions ss
+          JOIN projects.tickets t ON t.id = ss.ticket_id
+          JOIN projects.project_stages ps ON ps.id = ss.project_stage_id
+         WHERE ss.status = 'pending_review'
+           AND COALESCE(ss.sent_at, ss.created_at) <= v_cutoff
+           AND t.status = 'in_review'::public.ticket_status
+           AND t.current_stage_id = ss.project_stage_id
+           AND EXISTS (SELECT 1 FROM finance.escrows e
+                        WHERE e.ticket_id = ss.ticket_id AND e.status = 'held' AND e.payee_id IS NOT NULL)
+         ORDER BY EXISTS (SELECT 1 FROM finance.escrows e
+                           WHERE e.ticket_id = ss.ticket_id AND e.status = 'held'
+                             AND finance.fn_escrow_has_open_dispute(e.id)),
+                  COALESCE(ss.sent_at, ss.created_at), ss.id
+         LIMIT GREATEST(COALESCE(p_limit, 100), 1)
+           FOR UPDATE OF ss SKIP LOCKED
+    LOOP
+        BEGIN
+            SELECT t.status, t.current_stage_id INTO v_ticket
+              FROM projects.tickets t WHERE t.id = r.ticket_id FOR UPDATE;
+            SELECT ps.status INTO v_stage
+              FROM projects.project_stages ps WHERE ps.id = r.stage_id FOR UPDATE;
+            IF (SELECT ss.status FROM projects.stage_submissions ss WHERE ss.id = r.id) IS DISTINCT FROM 'pending_review'
+               OR v_ticket.status IS DISTINCT FROM 'in_review'::public.ticket_status
+               OR v_ticket.current_stage_id IS DISTINCT FROM r.stage_id
+               OR v_stage IN ('paid'::public.stage_status, 'cancelled'::public.stage_status) THEN
+                PERFORM ops.fn_log_scheduler_event(
+                    c_job, 'changed_under_lock', 'warn',
+                    pg_catalog.format('submission %s was no longer awaiting review under the sweep''s lock; nothing was approved', r.id),
+                    pg_catalog.jsonb_build_object('submission_id', r.id, 'ticket_id', r.ticket_id)
+                );
+                CONTINUE;
+            END IF;
+            IF EXISTS (SELECT 1 FROM finance.escrows e
+                        WHERE e.ticket_id = r.ticket_id AND e.status = 'held'
+                          AND finance.fn_escrow_has_open_dispute(e.id)) THEN
+                PERFORM ops.fn_log_scheduler_event(
+                    c_job, 'open_dispute:' || r.id::text, 'warn',
+                    pg_catalog.format('submission %s is past its %s days, but its escrow is disputed, so the dispute decides it', r.id, v_days),
+                    pg_catalog.jsonb_build_object('submission_id', r.id, 'ticket_id', r.ticket_id),
+                    true
+                );
+                CONTINUE;
+            END IF;
+
+            PERFORM projects.fn_accept_submission(r.id, true);
+            v_count := v_count + 1;
+            PERFORM projects.fn_complete_project(r.project_id, NULL, 'Approved automatically');
+        EXCEPTION WHEN OTHERS THEN
+            GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+            PERFORM ops.fn_log_scheduler_event(
+                c_job,
+                CASE v_state WHEN 'PD409' THEN 'open_dispute' WHEN 'PF402' THEN 'hold_refused' ELSE 'approve_failed' END,
+                CASE WHEN v_state IN ('PD409', 'PF402') THEN 'warn' ELSE 'error' END,
+                pg_catalog.format('submission %s was not approved automatically (%s): %s', r.id, v_state, v_msg),
+                pg_catalog.jsonb_build_object('submission_id', r.id, 'ticket_id', r.ticket_id, 'sqlstate', v_state)
+            );
+        END;
+    END LOOP;
+    RETURN v_count;
 END;
 $$;
 
@@ -2385,6 +2743,7 @@ DECLARE
     v_new_stage  uuid;
     v_held       uuid[];
     v_released   uuid[];
+    v_actor      uuid;
 BEGIN
     SELECT project_id, status, current_stage_id INTO v_project, v_status, v_stage
       FROM projects.tickets WHERE id = p_ticket_id
@@ -2397,14 +2756,17 @@ BEGIN
       FROM finance.escrows e WHERE e.ticket_id = p_ticket_id AND e.status = 'held';
 
     IF v_stage = p_stage_id AND v_status NOT IN ('completed'::ticket_status, 'cancelled'::ticket_status) THEN
-        PERFORM projects.force_complete_stage(p_ticket_id);
+        -- The platform (the ghosting auto-approve) has no auth.uid(); the client person stands in.
+        v_actor := COALESCE(auth.uid(), (SELECT COALESCE(p.client_user_id, p.owner_user_id)
+                                           FROM projects.projects p WHERE p.id = v_project));
+        PERFORM projects.fn_complete_ticket_stage(p_ticket_id, v_actor);
 
         SELECT status, current_stage_id INTO v_new_status, v_new_stage
           FROM projects.tickets WHERE id = p_ticket_id;
         INSERT INTO projects.ticket_history
             (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, previous_status, new_status, changes)
         VALUES
-            (p_ticket_id, auth.uid(),
+            (p_ticket_id, v_actor,
              CASE WHEN v_new_stage IS DISTINCT FROM v_stage THEN 'stage_moved' ELSE 'status_changed' END,
              v_stage, v_new_stage, v_status, v_new_status,
              jsonb_build_object('from_status', v_status, 'to_status', v_new_status, 'reason', p_reason));
@@ -2412,7 +2774,7 @@ BEGIN
         IF v_new_status = 'completed'::ticket_status THEN
             INSERT INTO projects.project_activity (project_id, actor_user_id, kind, payload, entity_table, entity_id)
             VALUES (
-                v_project, auth.uid(), 'milestone_confirmed',
+                v_project, v_actor, 'milestone_confirmed',
                 jsonb_build_object('ticket_id', p_ticket_id, 'stage_id', p_stage_id, 'reason', p_reason),
                 'projects.tickets', p_ticket_id
             );

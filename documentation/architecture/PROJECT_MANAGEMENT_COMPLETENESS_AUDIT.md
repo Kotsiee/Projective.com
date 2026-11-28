@@ -531,7 +531,7 @@ items that no backlog line carried. Fix text lives in the finding rows.
 | —  | X14, D2, D3 (the ticket-level door), D16-c                                                 | not ranked (DL) | PM-WP4a                                          | Open → PM-WP4a (🧑 PMBP §0.5 #3)                                                         |
 | —  | X15, D3, D4, S13                                                                           | not ranked (DL) | PM-WP4b                                          | Partly fixed (the product deletes only a pristine ticket, `8a3fd595`); Open → PM-WP4b    |
 | —  | S11 (price half), #338 (k)                                                                 | not ranked (DL) | PM-P6                                            | Open → PM-P6 (ruled #598)                                                                |
-| —  | ghosting (FCA N16 = FDD X16, D-9 (a); §12.3)                                               | P1 (FCA N16)    | PM-GH1                                           | Open → PM-GH1                                                                            |
+| —  | ghosting (FCA N16 = FDD X16, D-9 (a); §12.3)                                               | P1 (FCA N16)    | PM-GH1                                           | Fixed (PM-GH1, #599)                                                                     |
 | —  | W1–W6, W10, S10                                                                            | not ranked (DL) | PM-WP5a                                          | Open → PM-WP5a (🧑 PMBP §0.5 #5)                                                         |
 | —  | X5, D9, W9 (ruling P4)                                                                     | not ranked (DL) | PM-WP5a step 1; PM-WP5b                          | Open → PM-WP5b (🧑 PMBP §0.5 #1, #6)                                                     |
 | —  | X11, D12, D16-b                                                                            | not ranked (DL) | PM-WP6                                           | Ruled (#596); Open → PM-WP6 (⏳ PM-WP5a)                                                 |
@@ -712,7 +712,7 @@ Every D item was put to the owner on 2026-10-30 (FQ Part C); the OWNER RULINGS t
 | D16-c       | Who hears of a Fair Exit                         | P1 ✎ owner and acting reviewer, as built                                                                  | #338              | Ruled → P1: as built (closes #198 (e))                        |
 | (k) / S11   | Chain Reaction price                             | P6 ✎ per stage                                                                                            | #338              | Open → PM-P6 (ruled #598)                                     |
 | P5 (e)      | Client mirrors vs server flags                   | P5 (e) ⭐ = #341 (n), ADC Q14                                                                             | #338, #341        | Doctrine → RED (ADC Q14); applied in PM-WP6, PM-S3            |
-| FDD D-9 (a) | 14-day ghosting auto-approve (§12.3)             | P3 ⭐ Build                                                                                               | #337              | Open → PM-GH1                                                 |
+| FDD D-9 (a) | 14-day ghosting auto-approve (§12.3)             | P3 ⭐ Build                                                                                               | #337              | Fixed (PM-GH1, #599)                                          |
 
 ### 12.2 Option analyses
 
@@ -974,9 +974,10 @@ keep the escrow-risk sentence and point here.
 No Forever-Escrow guarantee is false in the client-ghosting case (N16). It matches Upwork's
 fixed-price auto-release, which freelancers already expect.
 
-**Ruled:** P3 ⭐ Build (Decision #337, FDD D-9 (a)). **Status:** Open → PM-GH1 (waits F·DB3, which
-makes the release refuse an open dispute, and the comms worker from the jobs merge; runs in the
-finance window). Whether a ghosted deadline bonus is "met" follows FBP DB13 (#578: the auto-approve accepts the submission, judged by when it was sent).
+**Ruled:** P3 ⭐ Build (Decision #337, FDD D-9 (a)). **Status:** Fixed (PM-GH1, #599): the clock is
+DB13's `sent_at` (no `submitted_at` was added), the sweep accepts through the reviewer's own Accept
+body and leaves a disputed escrow to its dispute, and the reminders are queued at send. Open beside
+it: the sweep never settles the stage, so a ghosted engagement never completes (#599 flag (a)). Whether a ghosted deadline bonus is "met" follows FBP DB13 (#578: the auto-approve accepts the submission, judged by when it was sent).
 
 ### 12.4 Cross-domain topics this file owns
 
@@ -984,7 +985,7 @@ finance window). Whether a ghosted deadline bonus is "met" follows FBP DB13 (#57
 | :------------------------------------ | :--------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------- |
 | Fair Exit (P1)                        | X14, D2, D16-c, §0 row 1, §3.2 End stage | FDD X7 (= X14); FDD D-9 (b) (the variant in D2); FCA §2.2 and §2.3 Fair Exit rows keep the money-path evidence                                                  | Open → PM-WP4a        |
 | Removal, deletion and archive (P2)    | X15, X16, S5, S13, D3, D4                | SCA S-25 (calendar events archive, P2 (b))                                                                                                                      | Open → PM-WP4b        |
-| Ghosting auto-approve (P3)            | §12.3                                    | FCA N16; FDD X16, D-9 (a)                                                                                                                                       | Open → PM-GH1         |
+| Ghosting auto-approve (P3)            | §12.3                                    | FCA N16; FDD X16, D-9 (a)                                                                                                                                       | Fixed (PM-GH1, #599)  |
 | Claim-TTL sweep (Q0.3)                | X7, S1, S2, D1                           | SBP-A §0 ("An expired claim returns its ticket to `Ready`") and §2.2 (2): `claim_ttl_minutes` 1440 (absorbed into X7); the agency-fairness angle stays in SBP-A | Open → PM-WP1         |
 | Board authority (P5)                  | X11, D10, D12, D16-b                     | ADC Q14 (the doctrine, now in RED); RED L-03, SC-4                                                                                                              | Open → PM-WP6, PM-WP9 |
 | Addressable board state and URLs (P7) | §1.2, §2.2, §2.4, §3.1, D11, D13, D14    | SCA S-31 (calendar URL state, the scheduling track); `/files` URL state (not track P)                                                                           | PM-WP8 Fixed (#601); Open → PM-WP9 |

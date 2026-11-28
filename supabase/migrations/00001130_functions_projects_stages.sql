@@ -978,13 +978,24 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, auth;
 -- waits unfunded. Both are told (`ticket.chain_unassigned`), and the history row carries `unassigned`
 -- (`no_seat` · `capacity`) and the previous assignee.
 --
--- 🚨 A CLIENT override, so the guard is review authority (`can_review_project`), not
+-- 🚨 A CLIENT override, so the door's guard is review authority (`can_review_project`), not
 -- `has_project_access`: the assignee has project access, and under that guard could approve their
 -- own installment and release its escrow. The ticket row is locked before the check.
+--
+-- The body is projects.fn_complete_ticket_stage, shared by the door and by
+-- projects.fn_settle_ticket_stage, so a reviewer's Accept and the ghosting auto-approve (PM-GH1,
+-- Decision #599) complete a stage, release its installment and run the Chain Reaction the same way.
+-- It checks no authority: every caller has (or is the platform, with no auth.uid()). `p_actor` is
+-- written to the ticket's history; with none, the client person stands in. Internal.
 -- ---------------------------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION projects.force_complete_stage(p_ticket_id uuid)
-RETURNS uuid AS $$
+CREATE OR REPLACE FUNCTION projects.fn_complete_ticket_stage(p_ticket_id uuid, p_actor uuid)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
+    v_actor uuid;
     v_current uuid;
     v_stages jsonb;
     v_project_id uuid;
@@ -1005,22 +1016,16 @@ DECLARE
     v_client uuid;
     v_href text;
 BEGIN
-    IF auth.uid() IS NULL THEN
-        RAISE EXCEPTION 'Sign in to complete a stage.' USING ERRCODE = '42501';
-    END IF;
-
-    SELECT current_stage_id, required_stages, project_id
-    INTO v_current, v_stages, v_project_id
-    FROM projects.tickets WHERE id = p_ticket_id
-    FOR UPDATE;
-
+    SELECT t.current_stage_id, t.required_stages, t.project_id
+      INTO v_current, v_stages, v_project_id
+      FROM projects.tickets t
+     WHERE t.id = p_ticket_id
+       FOR UPDATE;
     IF v_project_id IS NULL THEN
         RAISE EXCEPTION 'Ticket % not found.', p_ticket_id USING ERRCODE = 'no_data_found';
     END IF;
-    IF NOT projects.can_review_project(v_project_id) THEN
-        RAISE EXCEPTION 'Only the client/owner may complete this stage.' USING ERRCODE = '42501';
-    END IF;
-    PERFORM projects.fn_assert_business_actor(v_project_id, 'hire');
+    v_actor := COALESCE(p_actor, (SELECT COALESCE(p.client_user_id, p.owner_user_id)
+                                    FROM projects.projects p WHERE p.id = v_project_id));
 
     -- Resolve the next required stage after the current one (by declared order): the next LIVE stage of
     -- this ticket's own project on its route (Decision #593). `trg_ticket_route_guard` keeps every stage a
@@ -1042,7 +1047,7 @@ BEGIN
         -- Final stage: completing the ticket releases the last held installment via the escrow-sync
         -- trigger (status -> completed), which also stamps payment_status = 'released'.
         UPDATE projects.tickets
-        SET status = 'completed'::ticket_status, updated_at = now()
+        SET status = 'completed'::public.ticket_status, updated_at = now()
         WHERE id = p_ticket_id;
         RETURN NULL;
     END IF;
@@ -1082,8 +1087,8 @@ BEGIN
                  WHERE t.current_assignee_id = v_assignee
                    AND t.current_stage_id = v_next
                    AND t.id <> p_ticket_id
-                   AND t.status IN ('claimed'::ticket_status, 'in_progress'::ticket_status,
-                                    'in_review'::ticket_status, 'reported_hidden'::ticket_status)
+                   AND t.status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
+                                    'in_review'::public.ticket_status, 'reported_hidden'::public.ticket_status)
             ) > v_next_cap THEN
                 v_unfit := 'capacity';
             END IF;
@@ -1116,20 +1121,20 @@ BEGIN
                 v_outcome := 'chain_needs_funding';
             END;
         ELSE
-            UPDATE projects.tickets SET payment_status = 'unpaid'::payment_status WHERE id = p_ticket_id;
+            UPDATE projects.tickets SET payment_status = 'unpaid'::public.payment_status WHERE id = p_ticket_id;
             v_outcome := 'chain_off';
         END IF;
 
         UPDATE projects.tickets
-        SET status = 'todo'::ticket_status, updated_at = now()
-        WHERE id = p_ticket_id AND status = 'backlog'::ticket_status;
+        SET status = 'todo'::public.ticket_status, updated_at = now()
+        WHERE id = p_ticket_id AND status = 'backlog'::public.ticket_status;
     ELSIF v_chain THEN
         -- Chain Reaction: carry on in the next stage on a fresh hold. A move between work states is
         -- not an entry into work, so the gate on trg_ticket_escrow_sync lets the write through and the
         -- hold below decides whether the work really continues.
         UPDATE projects.tickets
         SET current_stage_id = v_next,
-            status = 'in_progress'::ticket_status,
+            status = 'in_progress'::public.ticket_status,
             updated_at = now()
         WHERE id = p_ticket_id;
 
@@ -1138,7 +1143,7 @@ BEGIN
             v_outcome := 'chain_held';
         EXCEPTION WHEN SQLSTATE 'PF402' THEN
             GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
-            UPDATE projects.tickets SET status = 'todo'::ticket_status, updated_at = now() WHERE id = p_ticket_id;
+            UPDATE projects.tickets SET status = 'todo'::public.ticket_status, updated_at = now() WHERE id = p_ticket_id;
             PERFORM projects.fn_mark_needs_funding(
                 p_ticket_id,
                 COALESCE(NULLIF(v_detail, '')::jsonb, '{}'::jsonb) || jsonb_build_object('trigger', 'chain_reaction')
@@ -1149,8 +1154,8 @@ BEGIN
         -- Chain off: nothing is owed in the next stage until the client funds it — Draft there.
         UPDATE projects.tickets
         SET current_stage_id = v_next,
-            status = 'todo'::ticket_status,
-            payment_status = 'unpaid'::payment_status,
+            status = 'todo'::public.ticket_status,
+            payment_status = 'unpaid'::public.payment_status,
             updated_at = now()
         WHERE id = p_ticket_id;
         v_outcome := 'chain_off';
@@ -1159,7 +1164,7 @@ BEGIN
     INSERT INTO projects.ticket_history
         (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, changes)
     VALUES
-        (p_ticket_id, auth.uid(), v_outcome, v_current, v_next,
+        (p_ticket_id, v_actor, v_outcome, v_current, v_next,
          jsonb_build_object('chain_reaction', COALESCE(v_chain, true), 'outcome', v_outcome)
          || CASE WHEN v_unfit IS NOT NULL
                  THEN jsonb_build_object('unassigned', v_unfit, 'previous_assignee_id', v_assignee)
@@ -1212,7 +1217,36 @@ BEGIN
     END IF;
     RETURN v_next;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance, org, comms, auth;
+$$;
+
+CREATE OR REPLACE FUNCTION projects.force_complete_stage(p_ticket_id uuid)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_project_id uuid;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Sign in to complete a stage.' USING ERRCODE = '42501';
+    END IF;
+
+    SELECT t.project_id INTO v_project_id
+      FROM projects.tickets t
+     WHERE t.id = p_ticket_id
+       FOR UPDATE;
+    IF v_project_id IS NULL THEN
+        RAISE EXCEPTION 'Ticket % not found.', p_ticket_id USING ERRCODE = 'no_data_found';
+    END IF;
+    IF NOT projects.can_review_project(v_project_id) THEN
+        RAISE EXCEPTION 'Only the client/owner may complete this stage.' USING ERRCODE = '42501';
+    END IF;
+    PERFORM projects.fn_assert_business_actor(v_project_id, 'hire');
+
+    RETURN projects.fn_complete_ticket_stage(p_ticket_id, auth.uid());
+END;
+$$;
 
 -- #endregion
 

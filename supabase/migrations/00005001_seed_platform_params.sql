@@ -398,6 +398,15 @@ VALUES ('finance.delivered_refund_refusal', false, jsonb_build_object(
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
+-- #region [projects] The ghosting auto-approve (PM-GH1; Decision #337 ruling P3 D-9 (a), #599)
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('submission_auto_approve_days', '14'::jsonb,
+        'Days after a submission was sent for review (projects.stage_submissions.sent_at) before projects.fn_auto_approve_stale_submissions approves it, when the client has neither approved it nor asked for changes and nothing disputes its escrow (Decision #599). Mirrored in TS as SUBMISSION_AUTO_APPROVE_DAYS under a contract test; missing or not a number, 14 applies.'),
+    ('submission_reminder_days', '[7, 13]'::jsonb,
+        'Days after a submission was sent on which whoever can approve it is reminded that it is approved automatically (submission.awaiting_review, queued at send and cancelled when it leaves review; Decision #599). Mirrored in TS as SUBMISSION_REMINDER_DAYS; missing or not an array, [7, 13] applies.')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
+
 -- #region [messages] How long a message's author may edit it (PROJECTS CH1)
 INSERT INTO security.platform_params (key, value, description) VALUES
     ('message_edit_window_minutes', '15'::jsonb,

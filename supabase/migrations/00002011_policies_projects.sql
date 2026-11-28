@@ -310,6 +310,11 @@ SELECT TO public USING (
 -- projects.has_stage_access is the predicate the stage rooms already use for "does this person
 -- belong to this stage" — the paying side, or live talent assigned to it — so the definition stays
 -- in one place rather than being restated here.
+--
+-- 🚨 A direct INSERT is a DRAFT with no send time. Sending is submit_deliverable or
+-- send_submission_draft, which stamp `sent_at` themselves; the ghosting auto-approve pays a submission
+-- out 14 days after that stamp (PM-GH1, Decision #599), so a row inserted already `pending_review`, or
+-- carrying its own `sent_at`, would let its sender backdate the clock and release the escrow early.
 CREATE POLICY "Insert own submissions" ON projects.stage_submissions FOR
 INSERT
     TO public
@@ -317,6 +322,8 @@ WITH
     CHECK (
         submitted_by = auth.uid ()
         AND projects.has_stage_access (project_stage_id)
+        AND status = 'draft'
+        AND sent_at IS NULL
     );
 
 -- Assignee and project owner always see the ticket; other participants / the public see it unless it

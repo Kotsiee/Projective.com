@@ -9,7 +9,7 @@ import "../styles/submission-actions.css";
 import "../styles/file-card.css";
 import "../styles/submission-card.css";
 import "../styles/attachment-modal.css";
-import { VirtualGrid } from "@projective/ui/display";
+import { MetaLine, VirtualGrid } from "@projective/ui/display";
 import { createModalStack } from "@projective/ui/overlay";
 import { InlineNotice, Message } from "@projective/ui/feedback";
 import { FilesFrame } from "@features/files/components/FilesFrame.tsx";
@@ -63,6 +63,7 @@ import {
 	effectiveHasTasks,
 	effectivePaidRevision,
 	effectiveRevisions,
+	effectiveAutoApproveText,
 	effectiveUnitStatus,
 	fulfilsTickets,
 	readDevSeam,
@@ -171,6 +172,8 @@ interface WorkspaceViewProps {
 	onOpenNode: (node: SubmissionTreeNode) => void;
 	onReachEnd: () => void;
 	loadingMore: boolean;
+	/** A unit card's auto-approve words, the dev `autoApprove` axis applied (Decision #599). */
+	clockText: (node: SubmissionTreeNode) => string | null;
 	/** A refine has been pending long enough to be worth drawing (the delay gate, not the raw flag). */
 	loading: boolean;
 	/** How many placeholders to draw — the outgoing item count, so a refine redraws at that extent. */
@@ -178,10 +181,14 @@ interface WorkspaceViewProps {
 }
 
 /** Dispatch a child node to its card by kind (submitter → Freelancer, otherwise Submission/stage/dir). */
-function nodeCard(node: SubmissionTreeNode, onOpen: (n: SubmissionTreeNode) => void): JSX.Element {
+function nodeCard(
+	node: SubmissionTreeNode,
+	onOpen: (n: SubmissionTreeNode) => void,
+	clockText: (n: SubmissionTreeNode) => string | null,
+): JSX.Element {
 	return node.kind === "submitter"
 		? <FreelancerCard node={node} onOpen={onOpen} />
-		: <SubmissionCard node={node} onOpen={onOpen} />;
+		: <SubmissionCard node={node} onOpen={onOpen} clockText={clockText(node)} />;
 }
 
 /**
@@ -249,7 +256,7 @@ function WorkspaceView(p: WorkspaceViewProps): JSX.Element {
 					overscan={3}
 					getItemKey={(n) => n.segment}
 					aria-label="Submissions"
-					itemTemplate={(n) => nodeCard(n, p.onOpenNode)}
+					itemTemplate={(n) => nodeCard(n, p.onOpenNode, p.clockText)}
 				/>
 			);
 		}
@@ -446,6 +453,11 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 	const paidRoundOpen = viewer.isFreelancer && effStatus === "revision_requested" &&
 		effectivePaidRevision(activeUnit.value?.paidRevision ?? false, seam.value);
 	const draftName = localDraft.value?.name ?? activeUnit.value?.name ?? "Submission";
+	// The ghosting auto-approve's words for the unit in view (Decision #599): the server's clock, or the
+	// dev `autoApprove` stand-in. A draft the viewer is composing has none.
+	const clockText = localDraft.value ? null : effectiveAutoApproveText(activeUnit.value, seam.value);
+	const cardClockText = (node: SubmissionTreeNode): string | null =>
+		node.kind === "unit" ? effectiveAutoApproveText(node, seam.value) : null;
 	// #endregion
 
 	// #region Data loading
@@ -1034,6 +1046,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 			onOpenNode={(n) => navigate([...path.value, n.segment])}
 			onReachEnd={loadMore}
 			loadingMore={loadingMore.value}
+			clockText={cardClockText}
 			loading={skeleton.visible.value}
 			skeletonCount={Math.min(
 				Math.max(showNodes ? childNodes.length : items.value.length, SKELETON_MIN),
@@ -1120,6 +1133,12 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 					)}
 				</div>
 				<div class="fx-workspace" ref={workspaceRef}>
+					{clockText && (
+						<MetaLine
+							class="subm-workspace__clock"
+							items={[{ text: clockText, tabular: true }]}
+						/>
+					)}
 					{workspaceView}
 					{stall.stalled.value && (
 						<InlineNotice
@@ -1170,6 +1189,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 						onAccept={onAccept}
 						revisions={revisions}
 						onBuyRevision={(payload) => void onBuyRevision(payload)}
+						autoApproveText={clockText}
 						busy={reviewBusy.value}
 						error={reviewError.value}
 					/>

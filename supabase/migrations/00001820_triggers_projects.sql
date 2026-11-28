@@ -8,6 +8,13 @@ CREATE TRIGGER trg_ticket_review_submission
     FOR EACH ROW
     EXECUTE FUNCTION projects.fn_ticket_review_submission();
 
+-- The review clock (PM-GH1, Decision #599): a submission entering review arms its auto-approve
+-- reminders, and one leaving review cancels them (projects.tg_submission_review_clock, 00001150).
+CREATE TRIGGER trg_submission_review_clock
+    AFTER INSERT OR UPDATE OF status ON projects.stage_submissions
+    FOR EACH ROW
+    EXECUTE FUNCTION projects.tg_submission_review_clock();
+
 CREATE TRIGGER trg_project_handover_on_complete
     BEFORE UPDATE OF status ON projects.projects
     FOR EACH ROW

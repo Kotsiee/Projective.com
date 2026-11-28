@@ -10,6 +10,7 @@ import type {
 	SubmissionStatus,
 } from "../types/projects-types.ts";
 import { formatMoney } from "@projective/types/finance";
+import { autoApproveText, formatAutoApproveDate } from "@projective/types/projects";
 
 /**
  * submission-access — the pure, shipping-safe model that resolves the SUBMISSIONS workflow's effective
@@ -127,8 +128,51 @@ export function effectiveUnitStatus(
 	viewer: EffectiveViewer,
 	seam: DevSeamState | null,
 ): SubmissionStatus | null {
+	const clock = devAutoApproveStatus(seam);
+	if (clock && unitStatus !== null) return clock;
 	if (seam && viewer.isFreelancer) return mapDevSubmissionStatus(seam.submissionState);
 	return unitStatus;
+}
+
+/** The status the dev `autoApprove` axis forces on a unit in view, or `null` for none (`auto`). */
+function devAutoApproveStatus(seam: DevSeamState | null): SubmissionStatus | null {
+	switch (seam?.autoApprove) {
+		case "due_in_7_days":
+		case "due_tomorrow":
+			return "pending_review";
+		case "auto_approved":
+			return "accepted";
+		default:
+			return null;
+	}
+}
+
+const DEV_DAY_MS = 86_400_000;
+
+/**
+ * The words a surface writes for a unit's ghosting auto-approve (Decision #599): the server's clock
+ * ({@link autoApproveText} over its own label), or, under the dev `autoApprove` axis, a stand-in date
+ * that far ahead (today for `auto_approved`). Only the simulation invents a date; the real one is
+ * always the server's, and `null` reads as "nothing to say".
+ */
+export function effectiveAutoApproveText(
+	unit: {
+		status?: SubmissionStatus | null;
+		autoApproveLabel?: string | null;
+		autoApproved?: boolean;
+	} | null,
+	seam: DevSeamState | null,
+	nowMs: number = Date.now(),
+): string | null {
+	const forced = seam?.autoApprove ?? "auto";
+	if (!unit || forced === "auto") return unit ? autoApproveText(unit) : null;
+	const ahead = forced === "due_in_7_days" ? 7 : forced === "due_tomorrow" ? 1 : 0;
+	const label = formatAutoApproveDate(new Date(nowMs + ahead * DEV_DAY_MS).toISOString());
+	return autoApproveText({
+		status: forced === "auto_approved" ? "accepted" : "pending_review",
+		autoApproveLabel: label,
+		autoApproved: forced === "auto_approved",
+	});
 }
 // #endregion
 

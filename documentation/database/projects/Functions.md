@@ -1319,6 +1319,15 @@ debit, so the hold below finds it held. Each outcome writes one `ticket_history`
 `chain_needs_funding` · `chain_off` — and a wait (refused or off) tells the assignee
 `ticket.awaiting_funding`. Probes: `supabase/probes/chain_reaction.sql`, `stage_prepay.sql`.
 
+**The door and its body (PM-GH1, Decision #599).** `force_complete_stage` is a door over
+`projects.fn_complete_ticket_stage(p_ticket_id uuid, p_actor uuid) → uuid` (`00001130`, `SECURITY
+DEFINER`, `search_path = ''`, internal: no `EXECUTE` grant, `service_role` included). The door keeps
+every guard (signed in, the ticket locked, `can_review_project`, `fn_assert_business_actor(…, 'hire')`)
+and passes `auth.uid()`; the body checks no authority and writes `p_actor` to the history row, the
+client person standing in when there is none. `fn_settle_ticket_stage` calls the body directly, so the
+ghosting auto-approve, which acts as the platform with no `auth.uid()`, completes a stage and runs the
+Chain Reaction exactly as a reviewer's Accept does.
+
 **The next stage, and who carries on there (Decision #593; PM §0.5 #9).** The next stage is the next
 **live** stage of the ticket's own project on its route (`required_stages` by `order`), so a stage
 archived since, or one a route planted before `trg_ticket_route_guard` named in another project, is
@@ -1334,13 +1343,15 @@ funding; off, it waits unfunded (`unpaid`). The history row keeps its outcome na
 the client are told (`ticket.chain_unassigned`), and nobody is told `ticket.awaiting_funding`. A
 personal project (its owner's alone, no money) is not asked. Probe: `stage_dependency_guard.sql` §F.
 
-**Settlement completes the ticket (Decision #194).** `approve_stage` and `review_submission('accept')`
+**Settlement completes the ticket (Decision #194).** `approve_stage` and an acceptance (a reviewer's
+`review_submission('accept')`, or the ghosting auto-approve, both through `fn_accept_submission`)
 settle each ticket through `projects.fn_settle_ticket_stage(p_ticket_id, p_stage_id, p_reason) → uuid[]`:
 it locks the ticket, snapshots its held escrows and, when the ticket stands on that stage, calls
-`force_complete_stage` — on the final required stage that is the `completed` status write, so the
-settlement guard and `trg_ticket_escrow_sync` release the escrow and `payment_status` lands
-`released`. It writes a `ticket_history` row (`changes.reason`) and, on completion, a
-`milestone_confirmed` activity row, releases anything from the snapshot still held directly, and
+`fn_complete_ticket_stage` (`force_complete_stage`'s body) — on the final required stage that is the
+`completed` status write, so the settlement guard and `trg_ticket_escrow_sync` release the escrow and
+`payment_status` lands `released`. It writes a `ticket_history` row (`changes.reason`) and, on
+completion, a `milestone_confirmed` activity row, with `auth.uid()` as the actor or, for the platform,
+the client person; releases anything from the snapshot still held directly, and
 returns only the escrows this call released — which is what `approve_stage` sums into
 `total_paid_cents` / `fee_cents` / `splits`. `projects.fn_notify_payees(...)` notifies each
 individual payee and every `finance.payout_splits` recipient once. Both are internal (no `EXECUTE`
@@ -1363,8 +1374,9 @@ owner, the client person and every live or completed seat holder, team members i
 `project_handover`, and then calls `projects.fn_complete_project` (EX1, Decision #546), which
 completes the engagement when every ticket has ended too: quietly when the handover notice has just
 gone out, with `project.completed` for a reopened engagement whose handover was already lifted. An
-acceptance (`review_submission`) never completes one, because the stage it settles stays unsettled
-until it is approved.
+acceptance (`review_submission`, or the ghosting auto-approve, which calls `fn_complete_project` after
+each one) never completes one, because the stage it settles stays unsettled until it is approved
+(Decision #569 (a), #599 flag (a)).
 
 **Refusals** — authority refusals are `42501` (`insufficient_privilege`); the rest carry a specific
 `SQLSTATE` so the fat service can map them to an HTTP status rather than a generic 502:
@@ -1783,9 +1795,11 @@ jsonb` and `fund_stage(p_project_id uuid, p_stage_id uuid, p_expected_minor bigi
 submission `P0002`, non-reviewer `42501`, not `pending_review` `55000`, decision other than `accept` /
 `request_revision` `23514`, a stage already `paid` / `cancelled` `55000` (the stage row is locked for
 either verdict, #194); a revision request also files a `stage_revision_requests` row and moves the
-ticket back to `in_progress`; an acceptance settles the ticket through `fn_settle_ticket_stage`
-(completed, escrow released), notifies the submitter and every payee (`submission.accepted`), and adds
-`released_count` to the returned submission. **Revision allotment (Decision #167):** a `request_revision` locks the
+ticket back to `in_progress`; an acceptance is `projects.fn_accept_submission(p_submission_id, false,
+p_feedback)`, the Accept body the ghosting auto-approve shares
+([below](#the-ghosting-auto-approve--fn_auto_approve_stale_submissions)): it settles the ticket through
+`fn_settle_ticket_stage` (completed, escrow released), notifies the submitter and every payee
+(`submission.accepted`), and the door adds `released_count` to the returned submission. **Revision allotment (Decision #167):** a `request_revision` locks the
 stage row and is free while `file_revisions_allowed` is `NULL`, `revisions_used < file_revisions_allowed`
 or `extra_revision_price_cents = 0` — then it increments `revisions_used`, links the round to the
 submission (`submission_id`) and calls `fn_notify_revision`. Past the allotment it raises **`PR402`**
@@ -1821,6 +1835,56 @@ individual's wallet check, and only that locked set is held. A second `fund_stag
 on the same tickets waits, re-reads them as `escrow_funded` once the first commits, and holds nothing
 (`PC409`, nothing fundable). Ticket locks are always taken before a hold touches the payer's wallet row,
 so the doors never deadlock on each other. `finance.uq_escrows_ticket_base_held` is the backstop.
+
+### The ghosting auto-approve — `fn_auto_approve_stale_submissions`
+
+A silent client cannot hold money forever (PM-GH1; Decision #337 ruling P3 D-9 (a), Decision #599;
+PRODUCT_SPEC §Escrow, the No Forever-Escrow Guarantee). All in `00001150`; `SECURITY DEFINER`,
+`search_path = ''`.
+
+- **The clock.** A submission is approved automatically `submission_auto_approve_days` (14) after it
+  was SENT: `COALESCE(sent_at, created_at)`, the rule DB13 set for the deadline bonus (a row sent
+  before `sent_at` existed reads its `created_at`). `projects.fn_submission_auto_approve_days() →
+  integer` and `projects.fn_submission_reminder_days() → integer[]` read the dials (`00005001`),
+  falling back to 14 and `[7, 13]`; both are mirrored in `@projective/types`
+  (`SUBMISSION_AUTO_APPROVE_DAYS`, `SUBMISSION_REMINDER_DAYS`) under
+  `submission-auto-approve.contract.test.ts`. `fn_serialize_submission` returns `autoApproveAt` (sent +
+  the window) while the row is `pending_review`; the explorer's read computes the same instant in TS.
+- **The reminders.** `projects.tg_submission_review_clock()` (`trg_submission_review_clock`, `AFTER
+  INSERT OR UPDATE OF status ON projects.stage_submissions`, `00001820`): a row entering
+  `pending_review`, by whichever door sent it, runs `projects.fn_arm_submission_reminders(p_submission_id)
+  → integer`, which queues `submission.awaiting_review` through `comms.fn_enqueue` for each of
+  `projects.fn_submission_approvers(p_submission_id) → uuid[]` (the client person, and on a business
+  project every active member of the paying business holding `hire`; never the sender) on each
+  reminder day, at the send time plus that many days (a day already past is skipped), deduped
+  `submission:<id>:auto_approve:<day>:<user>` — the queue's live dedupe index is global, so the key
+  carries the recipient. A row leaving `pending_review` (a verdict, a funded paid round, a move out of
+  review, a stage settled or exited, a dispute's ruling, the auto-approve) cancels every reminder still
+  queued for it (`comms.fn_cancel_queued` on the entity).
+- **`projects.fn_accept_submission(p_submission_id uuid, p_auto boolean, p_feedback jsonb DEFAULT NULL) →
+  uuid[]`** — the Accept body, shared with `review_submission`. It assumes its caller's checks (the
+  submission and stage locked, `pending_review`, the stage unsettled, the authority) and returns the
+  escrows it released. It sets `accepted` (`reviewed_by` = the reviewer, or NULL with `p_auto`), cancels a
+  round still `awaiting_payment`, settles through `fn_settle_ticket_stage` (reason
+  `submission_accepted` / `submission_auto_approved`), and writes a `submission_reviewed` activity row
+  (`automatic`). With `p_auto` it also writes a `ticket_history` `auto_approved` row (`changes`:
+  `submission_id`, `sent_at`, `after_days`, `released_count`; the client person as actor) and tells
+  everyone it paid, the sender and every approver `submission.auto_approved`. Internal (`REVOKE`d from
+  every role, `service_role` included).
+- **`projects.fn_auto_approve_stale_submissions(p_now timestamptz DEFAULT now(), p_limit integer DEFAULT
+  100) → integer`** — the sweep. Candidates: `pending_review` rows sent at least the window before
+  `p_now` whose ticket is `in_review` on that stage with a bound, held escrow, locked `FOR UPDATE SKIP
+  LOCKED`, oldest first with those under an open dispute last, at most `p_limit`. Each is checked again
+  under its ticket's and stage's locks (else `changed_under_lock`, logged); one whose escrow is disputed
+  (`finance.fn_escrow_has_open_dispute`) is left to the dispute and logged once a day
+  (`open_dispute:<id>`); the rest go through `fn_accept_submission(…, true)` as the platform (no
+  `auth.uid()`, which `fn_assert_business_actor` and the ticket guards treat as the platform), then
+  `fn_complete_project(<project>, NULL, 'Approved automatically')`. A refusal inside rolls that row back
+  alone and is logged (`PD409` / `PF402` `warn`, anything else `error`), every log an `ops.log_entries`
+  row through `ops.fn_log_scheduler_event`; the sweep never raises. Returns how many it approved; a
+  second run returns 0. `EXECUTE`: `service_role` only (`p_now` is caller-supplied, so a client grant
+  would let anybody release every escrow in review). Job `projects-auto-approve-submissions`
+  (`00005060`), hourly at :26. Probe: `supabase/probes/ghosting_auto_approve.sql`.
 
 ### `projects.fund_ticket(p_project_id uuid, p_ticket_id uuid, p_stage_ids uuid[] DEFAULT NULL)` → jsonb (Decisions #166, #430)
 
@@ -2137,8 +2201,9 @@ Probe: `supabase/probes/project_completion.sql`.
   or completed seat holder (team members included), the owner and the client person, the actor
   excepted. Callers: `projects.approve_stage` once no stage is unsettled (quiet, `p_notify` false,
   because its `project_handover` notice already says the engagement is complete), `complete_project`,
-  `set_project_status(…, 'completed')`, and PM-GH1's auto-approve once it lands. `SECURITY DEFINER`,
-  `search_path = ''`.
+  `set_project_status(…, 'completed')`, and the ghosting auto-approve after each acceptance (`p_actor`
+  NULL, reason "Approved automatically"; Decision #599), which completes nothing while the accepted
+  ticket's stage stays unsettled (#569 (a)). `SECURITY DEFINER`, `search_path = ''`.
 - `projects.can_complete_project(p_project_id uuid) → boolean` — `authenticated`. Signed in,
   `can_review_project`, and `fn_project_complete_blocked` NULL: the project detail read's
   `viewerCanComplete`, so the lane offers Complete only when the door would take it. `STABLE`,

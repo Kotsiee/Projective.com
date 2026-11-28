@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **85%** |            61 | 45 |  15 |  1 |              13 |
-| **UAT**          | **77%** |           193 | 115 |  70 |  8 |              22 |
-| **Production**   | **70%** |           253 | 124 | 100 | 29 |              32 |
+| **UAT**          | **78%** |           193 | 116 |  70 |  7 |              21 |
+| **Production**   | **71%** |           253 | 125 | 100 | 28 |              31 |
 
 Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,13 +45,13 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 42 | 28 |  6 |  2 |   74% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 43 | 28 |  5 |  2 |   76% |
 | MW — Money, workspaces, legal & operator         |    64 | 22 | 26 | 13 |  3 |   62% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
 - **MVP:** ID-31 ❌ · PJ-17, 26, 27, 29, 30, 47, 49, 57 · MW-01, 15, 33, 38
-- **UAT:** ID-16, 20 · MK-29 · PJ-21, 31 ❌, 39, 60 · MW-14, 59
+- **UAT:** ID-16, 20 · MK-29 · PJ-21, 39, 60 · MW-14, 59
 - **PROD:** ID-11, 15, 24 ❌, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌
 
 ## What breaks the most flows
@@ -300,7 +300,7 @@ PRODUCTION_READINESS.md.
 | PJ-28 | Request a revision or a paid revision               | Client             | `…/submissions/:sid/review`, `paid-revision` | ✅     | Critical | MVP  | —                                                                                                                   |
 | PJ-29 | Accept a submission → release and Chain Reaction    | Client             | `…/review`                                   | 🟡     | Critical | MVP  | A ticket's own price still overrides its later stages' (PM-P6). The next stage is the next live stage of its own project, and a freelancer with no seat or no room there leaves it unassigned and claimable (PM-D7a, #593) |
 | PJ-30 | Approve a stage → release and handover unlock       | Client             | `…/stages/:id/approve`                       | 🟡     | Critical | MVP  | Stage status never shows submitted, approved or revisions (PM-S3)                                                   |
-| PJ-31 | A silent client's delivery auto-approves (ghosting) | System             | —                                            | ❌     | Critical | UAT  | No `submitted_at` or timer; held escrow never times out (PRD-F23, PM-GH1)                                           |
+| PJ-31 | A silent client's delivery auto-approves (ghosting) | System             | —                                            | ✅     | Critical | UAT  | Built (PM-GH1, #599): approved automatically 14 days after it was sent, through the reviewer's own Accept; the 7- and 13-day reminders ride the in-app engine, their email is PRD-E5's and the hosted send CD2's (PRD-F23) |
 | PJ-32 | Change a due date by agreement                      | Client, Freelancer | ticket modal                                 | ❌     | Normal   | UAT  | Either side edits alone (PM-WP6)                                                                                    |
 | PJ-33 | Report Workload Intensity                           | Freelancer         | —                                            | ❌     | High     | UAT  | SQL engine only: no grant, Zod, route or UI (PM-WP5a); the expiry job runs (OPS3, #519; PRD-G3)                     |
 | PJ-34 | Delete or archive a ticket                          | Client             | `/api/projects/ticket/delete`                | 🟡     | High     | UAT  | Pristine tickets only; no archive or refund/split path (PRD-B6, PM-WP4b)                                            |
@@ -617,3 +617,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-28 | PM-D7a (#593, `eac7c0c2`): PJ-10 ❌ → 🟡 (a dependency never loops or names another project's stage on any path, and a ticket's route stays in its project; the engine is PM-D7b's); PJ-29 narrowed (the next stage is validated, and its freelancer's seat and capacity are checked there; the per-stage price is PM-P6's), still 🟡 | 85% | 77% |  70% |
 | 2026-11-28 | PM-WP8 (#601, `52bbb3b3`): PJ-35 🟡 → ✅ (Copy link and Open in a new tab give `?tkv=tkt-…`), PJ-36 🟡 → ✅ (the board's view is its URL, and `/board` and stage `tasks` answer 303 for a type without them); PJ-37's note clears (the timeline API 404s a Task) | 85% | 77% | 70% |
 | 2026-11-28 | FBP MR5 (#600, `fabb52fe`): MW-62 🟡 → ✅ (`/admin/ledger`'s Stripe section shows what the platform's Stripe balance holds against the ledger, and an operator resolves each line it cannot account for with a note) | 85% | 77% | 70% |
+| 2026-11-28 | PM-GH1 (#599): PJ-31 ❌ → ✅ (a submission the client neither approves nor disputes is approved automatically 14 days after it was sent, through the reviewer's own Accept; the 7- and 13-day reminders ride the in-app engine, their email is PRD-E5's and the hosted send CD2's) | 85% | 78% | 71% |

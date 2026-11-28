@@ -1686,6 +1686,19 @@ FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_release_expired_claims (timestamptz, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION projects.fn_release_expired_claims (timestamptz, integer) TO service_role;
 
+-- 🚨 The ghosting auto-approve (PM-GH1, Decision #599) ACCEPTS, and so pays out, every submission sent
+-- more than 14 days before `p_now`, a caller-supplied argument: with a client grant anybody could pass a
+-- far-future instant and release every escrow in review. It is a cron job: service_role only. The Accept
+-- body and the stage-completion body move money for whoever calls them, and the reminders' helpers
+-- write to anybody's inbox, so nobody calls them directly.
+REVOKE ALL ON FUNCTION projects.fn_auto_approve_stale_submissions (timestamptz, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.fn_auto_approve_stale_submissions (timestamptz, integer) TO service_role;
+REVOKE ALL ON FUNCTION projects.fn_accept_submission (uuid, boolean, jsonb) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_complete_ticket_stage (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_arm_submission_reminders (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_submission_approvers (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.tg_submission_review_clock () FROM PUBLIC, anon, authenticated, service_role;
+
 -- 🚨 The workload-report expiry sweep PENALISES the client of every open report whose window ended
 -- by `p_now`, a caller-supplied argument: with a client grant anybody could pass a far-future instant,
 -- close every open report on the platform and write a penalty against each client. It is a cron job

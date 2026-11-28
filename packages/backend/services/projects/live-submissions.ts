@@ -46,9 +46,18 @@ import type {
 	SubmissionUnitKind,
 } from "@projective/types/projects";
 import { formatMoney } from "@projective/types/finance";
-import { isDiscussionRef, isTaskProject, rootStageOf } from "@projective/types/projects";
+import {
+	formatAutoApproveDate,
+	isDiscussionRef,
+	isTaskProject,
+	rootStageOf,
+	SUBMISSION_AUTO_APPROVE_DAYS,
+	submissionAutoApproveAt,
+} from "@projective/types/projects";
 import { isMountedSource } from "../files/asset-row.ts";
 import { UUID_RE } from "./live-support.ts";
+import { cachedGlobal } from "../../core/kv.ts";
+import { getUserClient } from "../../core/supabase.ts";
 
 /**
  * live-submissions — the RLS-scoped Postgres read path for the Submissions explorer
@@ -160,6 +169,7 @@ const SUBMISSION_COLUMNS = [
 	"reviewed_by",
 	"reviewed_at",
 	"feedback",
+	"sent_at",
 ].join(", ");
 
 /** The `files.items` columns one {@link FileItem} needs. */
@@ -262,6 +272,8 @@ interface SubmissionRow {
 	reviewed_by: string | null;
 	reviewed_at: string | null;
 	feedback: Record<string, unknown> | null;
+	/** When it was sent for review (FBP DB13); null while a draft, and on a row sent before it existed. */
+	sent_at: string | null;
 }
 
 /** One `files.items` row as selected by {@link FILE_COLUMNS}. */
@@ -560,6 +572,9 @@ interface Node {
 	avatar: string | null;
 	handle: string | null;
 	status: SubmissionStatus | null;
+	/** A unit's auto-approve label and whether the platform accepted it (Decision #599). */
+	autoApproveLabel?: string | null;
+	autoApproved?: boolean;
 	files: FileItem[];
 	children: Node[];
 	unit: UnitContext | null;
@@ -578,6 +593,8 @@ interface UnitContext {
 	createdMs: number;
 	/** An open PAID revision round is raised on this submission — funded, so work can start. */
 	paidRevision: boolean;
+	/** The unit's ghosting auto-approve clock (Decision #599); see {@link unitClock}. */
+	clock: UnitClock;
 }
 
 function recFiles(node: Node): FileItem[] {
@@ -601,6 +618,8 @@ function toWire(node: Node): SubmissionTreeNode {
 		avatar: node.avatar,
 		handle: node.handle,
 		status: node.status,
+		autoApproveLabel: node.autoApproveLabel ?? null,
+		autoApproved: node.autoApproved ?? false,
 		fileCount: recCount(node),
 		children: node.children.map(toWire),
 	};
@@ -980,6 +999,46 @@ async function fetchOpenRounds(
 }
 
 /**
+ * `security.platform_params.submission_auto_approve_days` (Decision #599): global reference data, read
+ * once per 15 minutes, the same dial the sweep reads. Missing, unreadable or not a number, the seeded
+ * {@link SUBMISSION_AUTO_APPROVE_DAYS} applies, exactly as the SQL helper falls back.
+ */
+function autoApproveDays(accessToken: string): Promise<number> {
+	return cachedGlobal(["params", "submission_auto_approve_days"], 15 * 60_000, async () => {
+		const { data } = await getUserClient(accessToken).schema("security").from("platform_params")
+			.select("value").eq("key", "submission_auto_approve_days").maybeSingle();
+		const days = Number((data as { value?: unknown } | null)?.value);
+		return Number.isFinite(days) && days >= 1 ? Math.trunc(days) : SUBMISSION_AUTO_APPROVE_DAYS;
+	});
+}
+
+/**
+ * The submissions the platform accepted (the ghosting auto-approve, Decision #599): its
+ * `ticket_history` `auto_approved` rows on these tickets name each one in `changes.submission_id`.
+ * Secondary: a withheld read degrades to none, so a unit then reads as accepted without the words.
+ */
+async function fetchAutoApproved(
+	db: SupabaseClient,
+	ticketIds: readonly string[],
+): Promise<Set<string>> {
+	const out = new Set<string>();
+	const ids = [...new Set(ticketIds)].filter(isUuid);
+	for (const batch of chunk(ids, ID_CHUNK)) {
+		const { data, error } = await db
+			.from("ticket_history")
+			.select("changes")
+			.eq("action_type", "auto_approved")
+			.in("ticket_id", batch);
+		if (error) return out;
+		for (const row of (data ?? []) as unknown as { changes: Record<string, unknown> | null }[]) {
+			const id = row.changes?.submission_id;
+			if (typeof id === "string") out.add(id);
+		}
+	}
+	return out;
+}
+
+/**
  * The viewer's own open tickets on these stages — the Create Submission dropdown, read rather than
  * invented. A ticket with an open revision round is offered as a `revision`. Secondary.
  */
@@ -1106,6 +1165,36 @@ interface BuildContext {
 	isolated: boolean;
 	/** Submissions carrying an open paid revision round (Decision #167). */
 	paidRevisions: Set<string>;
+	/** The auto-approve window in days (`submission_auto_approve_days`, Decision #599). */
+	autoApproveDays: number;
+	/** Submissions the platform accepted (Decision #599). */
+	autoApproved: Set<string>;
+}
+
+/** A unit's auto-approve clock: an ISO instant, its label, and whether the platform accepted it. */
+interface UnitClock {
+	at: string | null;
+	label: string | null;
+	auto: boolean;
+}
+
+/**
+ * The ghosting auto-approve's clock for one submission (Decision #599), the server's own computation:
+ * awaiting review, it is approved automatically `autoApproveDays` after it was SENT (`sent_at`, else
+ * `created_at` for a row sent before that column existed: the sweep's own rule); accepted by the
+ * platform, it was approved when it was reviewed. Anything else has no clock.
+ */
+function unitClock(row: SubmissionRow, status: SubmissionStatus, ctx: BuildContext): UnitClock {
+	let at: string | null = null;
+	let auto = false;
+	if (status === "pending_review") {
+		at = submissionAutoApproveAt(row.sent_at ?? row.created_at, ctx.autoApproveDays);
+	} else if (status === "accepted" && ctx.autoApproved.has(row.id)) {
+		auto = true;
+		at = row.reviewed_at ? new Date(msOf(row.reviewed_at, ctx.nowMs)).toISOString() : null;
+	}
+	const label = at ? formatAutoApproveDate(at) : null;
+	return { at: label ? at : null, label: label ? clamp(label, 28) : null, auto };
 }
 
 /** One submission → a `unit` node holding its files directly (there is no `dir` level; see the docblock). */
@@ -1117,6 +1206,7 @@ function buildUnitNode(row: SubmissionRow, stage: StageRow, ctx: BuildContext): 
 	const status = toSubmissionStatus(row.status);
 	const submitter = senderFrom(row.submitted_by, ctx.parties.get(row.submitted_by));
 	const provenance = provenanceFor(stage, ctx.channels);
+	const clock = unitClock(row, status, ctx);
 
 	const files = (ctx.filesBySubmission.get(row.id) ?? []).map((file) =>
 		toFileItem(file, {
@@ -1140,6 +1230,8 @@ function buildUnitNode(row: SubmissionRow, stage: StageRow, ctx: BuildContext): 
 		avatar: null,
 		handle: null,
 		status,
+		autoApproveLabel: clock.label,
+		autoApproved: clock.auto,
 		files,
 		children: [],
 		unit: {
@@ -1153,6 +1245,7 @@ function buildUnitNode(row: SubmissionRow, stage: StageRow, ctx: BuildContext): 
 			notes: notesFrom(row, ctx.parties, ctx.nowMs),
 			createdMs,
 			paidRevision: ctx.paidRevisions.has(row.id),
+			clock,
 		},
 	};
 }
@@ -1241,6 +1334,9 @@ function buildUnit(node: Node, path: readonly string[]): SubmissionUnit | null {
 		fileCount: recCount(node),
 		noteCount: ctx.notes.length,
 		paidRevision: ctx.paidRevision && ctx.status === "revision_requested",
+		autoApproveAt: ctx.clock.at,
+		autoApproveLabel: ctx.clock.label,
+		autoApproved: ctx.clock.auto,
 	};
 }
 
@@ -1325,9 +1421,10 @@ export async function fetchSubmissionPage(
 		.map((row) => row.ticket_id)
 		.filter((id): id is string => !!id);
 
-	// Five independent lookups over the same page, issued together: none depends on another's result,
-	// and awaiting them in series would add all five latencies to every navigation.
-	const [filesBySubmission, parties, tickets, channels, providers, rounds] = await Promise.all([
+	// Eight independent lookups over the same page, issued together: none depends on another's result,
+	// and awaiting them in series would add all eight latencies to every navigation.
+	const [filesBySubmission, parties, tickets, channels, providers, rounds, days, autoApproved] = await Promise
+		.all([
 		fetchSubmissionFiles(actor, db, submissionIds),
 		fetchParties(actor, [
 			...submissions.map((row) => row.submitted_by),
@@ -1337,6 +1434,8 @@ export async function fetchSubmissionPage(
 		fetchStageChannels(actor, project.id),
 		fetchStageProviders(db, stageIds),
 		fetchOpenRounds(db, stageIds),
+		autoApproveDays(actor.accessToken),
+		fetchAutoApproved(db, ticketIds),
 	]);
 	const viewerTickets = await fetchViewerTickets(
 		db,
@@ -1357,6 +1456,8 @@ export async function fetchSubmissionPage(
 		projectScope,
 		isolated: isolate,
 		paidRevisions: rounds.paidSubmissions,
+		autoApproveDays: days,
+		autoApproved,
 	};
 
 	const byStage = new Map<string, SubmissionRow[]>();

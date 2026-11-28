@@ -213,10 +213,13 @@ their authority is their own body guard plus an `authenticated`-only `EXECUTE` g
 | Policy                   | Command  | Rule                                                                              |
 | :----------------------- | :------- | :-------------------------------------------------------------------------------- |
 | _View submissions_       | `SELECT` | Submitter · project access · project owner · active client-business member.       |
-| _Insert own submissions_ | `INSERT` | `submitted_by = auth.uid()` **AND** `projects.has_stage_access(project_stage_id)` |
+| _Insert own submissions_ | `INSERT` | `submitted_by = auth.uid()` **AND** `projects.has_stage_access(project_stage_id)` **AND** `status = 'draft'` **AND** `sent_at IS NULL` |
 
 There is no client `UPDATE` and no client `DELETE`. The `INSERT` policy is how a freelancer saves a
-`draft`; sending it is `projects.send_submission_draft`, which moves the ticket, resolves revision
+`draft`, and only a draft: a row inserted already `pending_review`, or carrying its own `sent_at`, is
+refused, because the ghosting auto-approve pays a submission out 14 days after `sent_at` (PM-GH1,
+Decision #599) and such a row would let its sender backdate that clock. Sending it is
+`projects.send_submission_draft`, which stamps `sent_at`, moves the ticket, resolves revision
 rounds and validates files in one transaction (the review door,
 [Functions.md](Functions.md#the-review-door--submit_deliverable--send_submission_draft)). The retired
 _Submit own draft submissions_ `UPDATE` policy flipped `status` alone and left all three undone. The
