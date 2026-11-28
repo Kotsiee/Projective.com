@@ -112,7 +112,7 @@ PJ-74 are ⏸ (§0.4).
 | PJ-30 | 🟡 · Crit · MVP   | PM-S3 (⏳ D7a)            | A stage's status shows submitted, approved and revisions                                                     |
 | PJ-31 | ❌ · Crit · UAT   | PM-GH1 (the money lane)   | A silent client's delivery auto-approves on its timer                                                        |
 | PJ-32 | ❌ · Normal · UAT | PM-WP6 step 6 (🧑 PM #10) | A stage's date moves only by an accepted proposal                                                            |
-| PJ-33 | ❌ · High · UAT   | PM-WP5a (🧑 PM #5)        | A freelancer files a report and the resolver job acts on it                                                  |
+| PJ-33 | ❌ · High · UAT   | PM-WP5a (ruled, #597)     | A freelancer files a report and the resolver job acts on it                                                  |
 | PJ-34 | 🟡 · High · UAT   | PM-WP4b                   | A touched ticket archives and settles; the SQL door enforces what the product's gate says                    |
 | PJ-35 | 🟡 · Normal · UAT | PM-WP8 step 3             | `TicketMenu` copies `?tkv=tkt-…`                                                                             |
 | PJ-36 | 🟡 · High · MVP   | PM-WP8 steps 1–2          | View state lives in the URL; `/board` and stage `tasks` turn away a type without one                         |
@@ -295,8 +295,8 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: G
 
 Answer them in one sitting and each prompt runs straight through. Each prompt keeps its own 🧑
 block, so a question you defer still stops the build at the right step. The PM prompts' stops
-(PM-D7a, P6, WP4a, WP5a, WP5b, WP6 and D7b) are in PM §0.5. The numbers below are kept from
-2026-11-19, so the missing ones moved to PM §0.5 or were ruled.
+(PM-D7a, P6, WP4a, WP6 and D7b) are in PM §0.5; WP5a's and WP5b's were ruled (#597). The numbers
+below are kept from 2026-11-19, so the missing ones moved to PM §0.5 or were ruled.
 
 | #  | Question                                                                                                                                     | Prompt        | Recommendation                                                                                                                                                                                                           |
 | :- | :------------------------------------------------------------------------------------------------------------------------------------------- | :------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

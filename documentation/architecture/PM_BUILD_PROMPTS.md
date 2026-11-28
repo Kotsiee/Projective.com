@@ -121,12 +121,14 @@ Fair Exit contest holds money, by #594: a 48-hour contest window, on a project c
 | :- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------- | :------------------------------------------------------------------------------------------- |
 | 2  | **New contradiction.** `flows/Projects.md` §4 and `StageSetupSchema` (`setup.ts:275`) make `startsWithId = null` mean "the stage above". DL §2's C6 CHECK refuses a `dependent_on_stage` row with no id, and an implicit predecessor can close a loop the explicit-id guard cannot see.                               | D7a step 3     | Resolve "the stage above" to an id at write                                                  |
 | 4  | **New contradiction.** PRODUCT_SPEC.md:1863-1866 (ruling P6) says a ticket's own price never overrides the stages it passes through. PRODUCT_SPEC.md:2747-2749 and the ticket composer hold a ticket "at its own price (else its stage's)".                                                                           | P6 step 2      | A ticket price applies only to a single-stage ticket                                         |
-| 5  | The workload-report penalty sizes: both are seeded 0, and no source sizes them                                                                                                                                                                                                                                        | WP5a step 3c   | 2 / 1 / 3 on the 0–10 scale                                                                  |
-| 6  | Where a freelancer's estimate is captured; the efficiency weights, minimum history and baseline (finance-model §16.3: "weights are dials, not set yet")                                                                                                                                                               | WP5b steps 4–5 | An optional estimate at claim; new weights at 0 until set; 5 deliveries; the platform median |
 | 7  | A negative delay, and a predecessor that never completes                                                                                                                                                                                                                                                              | D7b steps 4–5  | Open before the predecessor's deadline; a manual open door                                   |
 | 8  | **New contradiction.** PRODUCT_SPEC.md:2880 (ruling P5 (b)) lets the owner or "an admin with explicit permission" move a claimed ticket on the client side. PRODUCT_MANAGEMENT §3.6 rules (8) and (10) and `fn_assert_ticket_move` let any review authority do it, which is any active member of the paying business. | WP6 step 5     | Narrow it to the owner and `manage_projects` holders                                         |
 | 9  | **New.** The Chain Reaction lands a ticket on a stage where its assignee is over capacity or holds no live seat                                                                                                                                                                                                       | D7a step 6     | The ticket enters that stage unassigned and claimable; the assignee and the client are told  |
 | 10 | **New.** Does a due-date proposal move one stage's date or the whole ticket's?                                                                                                                                                                                                                                        | WP6 step 6     | One stage; the ticket's date stays derived (#414)                                            |
+
+#5 and #6, the workload-report penalties and the delivery-efficiency inputs, were ruled by #597
+(PM-WP5a, PM-WP5b, 2026-11-28): 2 / 1 / 3 lapsing after 90 days, an optional estimate at claim,
+and every Standing weight a dial with the new terms at 0.
 
 The other items still open touch no prompt here: the FX
 conversion margin (#337 M5), the fee an Agency's contract rate applies to (#252), and every ⚖️ item.
@@ -902,7 +904,7 @@ contradiction with this file's old DB6 wait.
 > **Status 2026-11-23:** step 3g and the sweep-time half of 3d landed in OPS3 (`fd0c91aa`, #519: the
 > expiry sweep locks, closes a settled ticket's lapsed report `acknowledged`, and runs every 15
 > minutes, idle until 3a). Steps 1, 2, 3a–3c, 3d's settle-time trigger, 3e, 3f and 4–6 below are
-> open.
+> open. Its 🧑 was ruled on 2026-11-28 (#597 (A)), and it waits for PM-WP4b (#597 (d)).
 
 ```text
 PROMPT PM-WP5a: Workload reporting reaches the product and treats both sides fairly
@@ -920,12 +922,15 @@ penalty; projects-resolve-workload-reports runs at :06/:21/:36/:51. Keep all of 
 multipliers are 0.5 / 1 / 2 (board.ts:116-120, #414), and create_category is a label that weighs
 nothing (#416, #417). It follows PM-WP4b, whose settlements must close a report (W4).
 
-🧑 DECISION — the penalty sizes (STOP before seeding them; PM §0.5 #5). Both are seeded 0
-(00005001:38-41), so no penalty bites (W3), and no source sizes them. They land on
-security.penalties' 0-10 scale (full strength at 10; finance-model.md §16.7). Recommendation:
-client non-response 2 (trust_score); the reporter on non-response 1 (discovery_rank: "both parties
-incur a penalty", PRODUCT_SPEC §Dispute Mechanism 3); an unsubstantiated report 3
-(discovery_rank). Until it is ruled, keep 0 and say so in the commit.
+RULED — the penalty sizes (Decision #597 (A), 2026-11-28; was PM §0.5 #5). On
+security.penalties' 0-10 scale: client non-response 2 (trust_score, client_no_adjust_penalty);
+the reporter on the same non-response 1 (discovery_rank, a new dial: "both parties incur a
+penalty", PRODUCT_SPEC §Dispute Mechanism 3); a moderator's bad-faith flag 3 (discovery_rank,
+freelancer_bad_faith_penalty, still service-role here). Both existing dials are seeded 0
+(00005001:44-47). Every workload-report penalty lapses 90 days after it is written, through a new
+dial (expires_at; the call no-show precedent, call_no_show_penalty_days). #597 flag (a): the
+client's trust_score half is read by nothing yet. Build it at its size anyway, and name the gap in
+the commit.
 
 FILES:
   - supabase/migrations/00001140_functions_projects_automation_workload.sql (file_workload_report
@@ -971,8 +976,11 @@ STEPS:
           report 'adjusted' and resumes the work (the existing fn_adjust_workload_report path).
           "View tickets" lets review authority see a reported_hidden ticket (W5).
        c. W3: the sweep (OPS3's signature, kept) penalises the client AND the reporter on
-          non-response, at the dials the ruling sets (a new reporter dial beside the two that
-          exist).
+          non-response at #597 (A)'s dials: a new reporter dial beside the two that exist, and a
+          new lapse dial that sets each penalty's expires_at. As scheduling.fn_charge_call_no_show
+          does, it refreshes org.entity_standing.penalty_severity and calls
+          org.fn_recompute_standing for each penalised subject that holds a Standing row
+          (#597 flag (b)).
        d. W4: a report whose ticket is settled closes as 'acknowledged', defined here as "closed
           because the ticket was settled; nobody is penalised". The sweep already does so at
           sweep time (OPS3). One AFTER UPDATE OF status trigger closes the open report when its
@@ -1029,6 +1037,9 @@ clears (step 1); PRD-G11 (step 3e).
 
 ### PM-WP5b — The Reliability Index measures delivery efficiency
 
+> **Status 2026-11-28:** both 🧑 inputs were ruled (#597 (B), (C)), and step 4 and step 5 are now
+> buildable. Nothing is built. It waits for PM-WP5a and PM-GH1 (#597 (d)).
+
 ```text
 PROMPT PM-WP5b: The Reliability Index measures how efficiently someone delivers
 
@@ -1050,18 +1061,18 @@ the efficiency terms as one 0..1 composite per subject, at the weights (b) sets 
 prompt's baseline, so expose it (or the weighted terms) on org.entity_standing where SR4 can read
 it.
 
-🧑 DECISION — two inputs only the owner can set (PM §0.5 #6). STOP before steps 4 and 5; build
-1-3, 6 and 7 now.
-  (a) Where a freelancer states how long the work will take; no column holds it. Recommended: an
-      optional delivery estimate at claim (a date), tickets.estimated_delivery_at, shown to the
-      client and, after the claim, changed only through PM-WP6's agreement door. Alternatives: on
-      the stage application; or no estimate (the term is dropped).
-  (b) The weights, the minimum history and the baseline. Recommended: every weight a
-      security.platform_params dial, defaulting to today's literals (25/25/20/15/10/5); the two new
-      terms at weight 0 until the owner sets them, so no score moves; a minimum of 5 delivered
-      tickets; below it a term reads the platform median (0.5 when there is none). These weights
-      also set search's efficiency term: at 0, ranking reads on-time delivery alone (Decision
-      #587 (a)).
+RULED — the two inputs (Decision #597 (B), (C), 2026-11-28; was PM §0.5 #6). Build every step.
+  (a) The estimate is an optional date at claim, tickets.estimated_delivery_at. claim_ticket
+      (00001120) takes it as an optional argument, and it must fall after the claim. The client
+      sees it. After the claim it changes only through PM-WP6's agreement door, so until PM-WP6
+      lands it is fixed at claim. A ticket claimed with no estimate counts neither way.
+  (b) Every Standing weight is a security.platform_params dial, defaulting to today's literals
+      (25/25/20/15/10/5). The two new terms start at weight 0, so no score moves. The minimum
+      history is 5 delivered tickets. Below it, a term (deadline adherence included) reads the
+      platform median of the subjects that have that much history, 0.5 when there are none. These
+      weights also set search's efficiency composite, so at 0 ranking reads on-time delivery alone
+      (#587 (a)). Before step 5, ask the owner how a raised weight keeps the 100-point total
+      (#597 flag (c)): another weight falls, or the sum is divided by the weights' total.
 
 FILES:
   - supabase/migrations/00000011_tables_org.sql (entity_standing: load_resilience,
@@ -1069,8 +1080,10 @@ FILES:
   - supabase/migrations/00001030_functions_org_standing.sql (fn_recompute_standing :44;
     fn_refresh_delivery_inputs new)
   - supabase/migrations/00001850_triggers_projects_tickets.sql (the recompute trigger)
-  - supabase/migrations/00005001_seed_platform_params.sql (the dials, after (b))
-  - supabase/migrations/00000015_tables_projects.sql (estimated_delivery_at after (a))
+  - supabase/migrations/00005001_seed_platform_params.sql (the dials, per (b))
+  - supabase/migrations/00000015_tables_projects.sql (estimated_delivery_at, per (a))
+  - supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql (claim_ticket's optional
+    estimate, per (a)) and the claim dialog
   - packages/types (the entity_standing row schema; projects rows.ts per the rulings)
   - packages/backend/services/finance/wallet-standing.ts (:19-25, the weights it restates) and the
     profile readers of the components (00001040:466)
@@ -1090,9 +1103,9 @@ STEPS:
   3. Recompute on settlement: when a ticket completes, or is settled by Fair Exit or removal, an
      AFTER trigger calls org.fn_refresh_delivery_inputs(subject) and then org.fn_recompute_standing
      for the payee (and for the team, when the seat is a team's). Event-driven; no job.
-  4. (After (a).) Estimate accuracy = 1 − min(1, |actual − estimated| ÷ estimated duration), and
+  4. (Per (a).) Estimate accuracy = 1 − min(1, |actual − estimated| ÷ estimated duration), and
      the claim dialog's optional estimate field.
-  5. (After (b).) The weights become dials that fn_recompute_standing reads; the baseline applies
+  5. (Per (b).) The weights become dials that fn_recompute_standing reads; the baseline applies
      below the minimum history.
   6. The CREATE mastery track (ruled: Decisions #416 and #417): project_stages.create_category is
      stored as a nullable label that weighs nothing (00000015:329), set in the stage form. Call

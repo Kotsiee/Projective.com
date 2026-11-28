@@ -1120,9 +1120,11 @@ six points a quarter. A paid call's no-show is answered by money (§4), never by
 
 **Delivery efficiency** (Decision #338, ruling P4) — **Not built yet**. The Reliability Index gains
 the freelancer's measured efficiency: estimated against actual time, deadlines met against those the
-client asked for, and the slowdown when they hold several projects at once. Below a minimum history
-it sits at a baseline. Its weights are dials, not set yet. $W_i$ itself stays a ticket's load, takes
-no CREATE-category weight, and is never this score.
+client asked for, and the slowdown when they hold several projects at once. The dials are ruled
+(Decision #597): the estimate is an optional date at claim; every weight above becomes a dial at
+its listed value, with estimate accuracy and load resilience at 0 until the owner raises them;
+below 5 delivered tickets each efficiency term reads the platform median (0.5 when there is none).
+$W_i$ itself stays a ticket's load, takes no CREATE-category weight, and is never this score.
 
 The `min_stages` column is a volume floor: a flawless single engagement must not vault a subject to
 the top of the ladder.

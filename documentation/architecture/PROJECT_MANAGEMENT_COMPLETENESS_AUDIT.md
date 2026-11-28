@@ -871,8 +871,8 @@ the per-ticket load that capacity sums and the workload report disputes, from di
 no CREATE weights; a data-based measure (estimate against actual time, requested deadline against
 delivery, the slow-down across concurrent projects) extends the Reliability Index at a baseline
 until enough data exists, and both weigh heavily in search. **Status:** Open → PM-WP5a step 1 (the
-`categoryWeight` cleanup), PM-WP5b (the measure; 🧑 PMBP §0.5 #6); whether `create_category` is
-still stored as a label: 🧑 (PMBP §0.5 #1).
+`categoryWeight` cleanup), PM-WP5b (the measure; its inputs ruled, #597); whether `create_category`
+is still stored as a label: 🧑 (PMBP §0.5 #1).
 
 #### D10 — Who sees an unsent draft
 
