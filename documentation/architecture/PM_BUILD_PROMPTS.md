@@ -39,7 +39,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-WP2  | Seat lock guard, `fn_holds_live_seat`, capacity counts `reported_hidden` (X4, X8, W7); D12 is PM-WP6's | `3fcf2d54`                | `667bfc41` |
 | PM-WP3  | W_i CHECK, unique submission number, stage delete detaches dependants; the D7 guard is PM-D7a's        | `3fcf2d54`                | `667bfc41` |
 | PM-WP7  | `apply_write_batch` one-transaction writes; `move_ticket(…, p_expected_updated_at)`; S3 is PM-S3's     | `3fcf2d54`                | `667bfc41` |
-| PM-WP8  | Type-absent views 303 from one table; the board's view is its URL; Copy link is `?tkv=tkt-…`           | this change (#601)        | `df998764` |
+| PM-WP8  | Type-absent views 303 from one table; the board's view is its URL; Copy link is `?tkv=tkt-…`           | `52bbb3b3` (#601)          | `df998764` |
 | PM-WP10 | The projects row schemas in `@projective/types`, under the contract test                               | `4c9482a2`                | `667bfc41` |
 | PM-WP11 | The projects design-gate hygiene                                                                       | `e30b4111`                | `667bfc41` |
 | PM-WP13 | `deno task test:probes` and `test:probes:fresh`; no CI, since the repo has none                        | `f9c4fc31`                | `667bfc41` |

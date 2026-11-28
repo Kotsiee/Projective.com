@@ -114,9 +114,9 @@ PJ-74 are ⏸ (§0.4).
 | PJ-32 | ❌ · Normal · UAT | PM-WP6 step 6 (#596)      | A stage's date moves only by an accepted proposal                                                            |
 | PJ-33 | ❌ · High · UAT   | PM-WP5a (ruled, #597)     | A freelancer files a report and the resolver job acts on it                                                  |
 | PJ-34 | 🟡 · High · UAT   | PM-WP4b                   | A touched ticket archives and settles; the SQL door enforces what the product's gate says                    |
-| PJ-35 | ✅ · Normal · UAT | PM-WP8 (#601)             | Flipped: Copy link and Open in a new tab give `?tkv=tkt-…`                                                   |
-| PJ-36 | ✅ · High · MVP   | PM-WP8 (#601)             | Flipped: the view is the URL; `/board` and stage `tasks` turn away a type without one                        |
-| PJ-37 | ✅ · Normal · UAT | PM-WP8 (#601)             | The note cleared: the timeline API 404s a Task (`view_absent`)                                               |
+| PJ-35 | ✅ · Normal · UAT | PM-WP8 (#601, `52bbb3b3`)             | Flipped: Copy link and Open in a new tab give `?tkv=tkt-…`                                                   |
+| PJ-36 | ✅ · High · MVP   | PM-WP8 (#601, `52bbb3b3`)             | Flipped: the view is the URL; `/board` and stage `tasks` turn away a type without one                        |
+| PJ-37 | ✅ · Normal · UAT | PM-WP8 (#601, `52bbb3b3`)             | The note cleared: the timeline API 404s a Task (`view_absent`)                                               |
 | PJ-38 | 🟡 · High · UAT   | PM-WP9                    | Slug segments, Zod, and an honest 404 instead of a shorter chain                                             |
 
 **Completion & exit** (85%)
