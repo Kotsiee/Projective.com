@@ -3,6 +3,7 @@ import { readActor } from "@web/utils/api-session.ts";
 import { inspectExploreQuery } from "@features/explore/core/explore-state.ts";
 import { invalidQuery, toExploreResponse } from "@features/explore/core/respond.ts";
 import {
+	contextRankingFor,
 	discoveryClientFor,
 	semanticRankingFor,
 } from "@features/explore/core/discovery-ranking.ts";
@@ -19,8 +20,9 @@ import { isRestrictedRequest } from "@web/utils/age-gate.ts";
  * A query the door had to correct — `q` over 512 characters, an unknown order, category or key, an
  * over-long facet value, an out-of-bounds page — is a 422 naming each key (CAS S37). Whether voyage-4
  * similarity re-ranks it is this request's embeddings switch, within the caller's query-embedding
- * budget (CAS S30); past it the search ranks heuristically, never a 429. A 13–17 viewer gets no
- * promoted slot (Decision #454).
+ * budget (CAS S30); past it the search ranks heuristically, never a 429. Whether a signed-in
+ * viewer's own context re-ranks a browse is this request's context switch (Decision #585). A 13–17
+ * viewer gets no promoted slot (Decision #454).
  */
 export const handler = define.handlers({
 	async GET(ctx) {
@@ -37,6 +39,7 @@ export const handler = define.handlers({
 			actor,
 			client: discoveryClientFor(ctx.info.remoteAddr, ctx.req, actor.userId),
 			semantic: semanticRankingFor(ctx.req),
+			context: contextRankingFor(ctx.req),
 			showPromoted: !isRestrictedRequest(ctx.req, ctx.state.userContext),
 		});
 		ctx.state.discoveryRanking = result.ranking;

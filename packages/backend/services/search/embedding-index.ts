@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getAnonClient, getServiceClient } from "../../core/supabase.ts";
+import { getAnonClient, getServiceClient, getUserClient } from "../../core/supabase.ts";
 import {
 	DiscoveryEntityKind,
 	EMBEDDING_MODEL,
@@ -20,7 +20,9 @@ import { type CatalogEntity, entityKey } from "../explore/live-catalog.ts";
  * and writable by nobody else (00002520 / 00002510); only the backfill script and the post-commit
  * re-embed reach it. The READ side — `search.fn_nearest` and `search.fn_nearest_to_entity` — runs as
  * `anon`, like the rest of the shared catalogue: both are definers over public index rows that answer
- * ids and scores, never a vector.
+ * ids and scores, never a vector. The one viewer-scoped read, `search.fn_nearest_for_viewer`, runs
+ * under the viewer's own token, because the context it ranks by is theirs (Decision #585); it too
+ * answers ids and scores only.
  */
 
 // #region Stored state
@@ -204,6 +206,27 @@ export async function nearestTo(
 	});
 	if (error) throw new Error(`search.fn_nearest failed — ${error.message}`);
 	return nearestRows(data, "fn_nearest");
+}
+
+/**
+ * The public entities nearest the SIGNED-IN viewer's own context, best first — under their token,
+ * through `search.fn_nearest_for_viewer` (Decision #585). The definer averages the stored vectors of
+ * what they clicked, saved, viewed, hired, applied to and messaged about, and answers ids and scores
+ * only, so neither that vector nor any other crosses the wire. Empty below the minimum of interest
+ * events; the viewer's own entities are never in it.
+ */
+export async function nearestForViewer(
+	accessToken: string,
+	types: readonly DiscoveryEntityKind[] | null,
+	exclude: readonly string[],
+	limit: number,
+): Promise<NearestEntityRow[]> {
+	const { data, error } = await getUserClient(accessToken).schema("search").rpc(
+		"fn_nearest_for_viewer",
+		{ p_types: types, p_exclude: exclude, p_limit: limit },
+	);
+	if (error) throw new Error(`search.fn_nearest_for_viewer failed — ${error.message}`);
+	return nearestRows(data, "fn_nearest_for_viewer");
 }
 
 /**

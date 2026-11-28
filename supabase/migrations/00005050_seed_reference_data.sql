@@ -12,6 +12,9 @@ INSERT INTO search.search_weights (key, label, description, scope, weight) VALUE
   ('language_match',   'Language match',      'Shared spoken languages',                          'universal', 0.75),
   ('verification',     'Verification status', 'Verified identity / business boost',               'universal', 1.00),
   ('interest_history', 'Interest history',    'Viewer click/search affinity for this entity',     'universal', 1.25),
+  -- Decision #585: how far a signed-in viewer own context re-ranks their rails and recommended
+  -- orders (a position blend, read as at most 1, so max_value is set to 1 below).
+  ('context_affinity', 'Viewer context',      'Re-rank by the signed-in viewer interest context (0-1 blend)', 'universal', 0.25),
   ('review_sentiment', 'Review sentiment',    'Average review rating (proxy for sentiment)',      'universal', 1.75),
   ('review_count',     'Review volume',       'Total number of reviews (social proof)',           'universal', 1.00),
   -- Talent metrics (freelancers / teams / businesses) ------------------------
@@ -33,6 +36,8 @@ INSERT INTO search.search_weights (key, label, description, scope, weight) VALUE
   -- seller's listing (flag (c)'s proposal).
   ('client_trust',     'Client trust warning','Project openings of a warned client rank lower (negative)', 'opportunity', 2.50)
 ON CONFLICT (key) DO NOTHING;
+-- A blend weight above 1 means nothing (Decision #585), so fn_set_weight clamps it there.
+UPDATE search.search_weights SET max_value = 1 WHERE key = 'context_affinity';
 -- #endregion
 
 -- #region analytics.event_catalogue — registered vocabulary (from 20260724110000)

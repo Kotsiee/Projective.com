@@ -32,7 +32,10 @@ import {
 } from "@features/projects/core/sale-request-sim.ts";
 import type { ReviewState } from "@projective/types/reviews";
 import { DISCOVERY_SIM_COOKIE, encodeDiscoverySim } from "@features/explore/core/discovery-sim.ts";
-import { EMBEDDINGS_OVERRIDE_COOKIE } from "@projective/types/explore";
+import {
+	CONTEXT_RANKING_OVERRIDE_COOKIE,
+	EMBEDDINGS_OVERRIDE_COOKIE,
+} from "@projective/types/explore";
 import {
 	CHANNEL_LIVENESS_OVERRIDE_COOKIE,
 	EMAIL_DELIVERABILITY_OVERRIDE_COOKIE,
@@ -79,6 +82,7 @@ import {
 	type DevTicketDispute,
 	type DevChatEdits,
 	type DevEmailConfirmation,
+	type DevContextRanking,
 	type DevEmbeddings,
 	type DevFundingState,
 	type DevFxCheckout,
@@ -176,6 +180,7 @@ export type {
 	DevDisputeState,
 	DevSessionCancelWindow,
 	DevEmailConfirmation,
+	DevContextRanking,
 	DevEmbeddings,
 	DevFundingState,
 	DevLayoutDirection,
@@ -607,6 +612,12 @@ export interface DevOverrides {
 	 */
 	embeddings: DevEmbeddings;
 	/**
+	 * Context-aware ranking (Decision #585): follow the embeddings switch, or force it on or off for
+	 * this browser — a signed-in viewer's own context re-ranking their Home rails and sections and a
+	 * browse in the recommended order. Server-side, through the `pj.dev.context-ranking` cookie.
+	 */
+	contextRanking: DevContextRanking;
+	/**
 	 * The `/verify` confirmation poll (Decision #185): the server's answer, or a substituted pending,
 	 * confirmed-without-session ("Email confirmed — sign in") or confirmed-and-signed-in answer. Its
 	 * own axis because confirming needs a real inbox and the stub backend never confirms.
@@ -774,6 +785,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	discoveryViewer: "auto",
 	discoveryActivity: "auto",
 	embeddings: "auto",
+	contextRanking: "auto",
 	emailConfirmation: "auto",
 	ageRestriction: "auto",
 	payoutReadiness: "auto",
@@ -1365,6 +1377,13 @@ export const DEV_EMBEDDINGS: ReadonlyArray<DevOption<DevEmbeddings>> = [
 	{ value: "off", label: "Off" },
 ];
 
+/** Context-aware ranking options (Decision #585). `Follow embeddings` defers to the embeddings switch. */
+export const DEV_CONTEXT_RANKING: ReadonlyArray<DevOption<DevContextRanking>> = [
+	{ value: "auto", label: "Follow embeddings" },
+	{ value: "on", label: "On" },
+	{ value: "off", label: "Off" },
+];
+
 /** `/verify` poll answers (Decision #185). `Server` asks the real endpoint. */
 export const DEV_EMAIL_CONFIRMATIONS: ReadonlyArray<DevOption<DevEmailConfirmation>> = [
 	{ value: "auto", label: "Server" },
@@ -1650,6 +1669,8 @@ function reflect(next: DevOverrides): void {
 		} else delete root.dataset.devDiscoveryActivity;
 		if (next.embeddings !== "auto") root.dataset.devEmbeddings = next.embeddings;
 		else delete root.dataset.devEmbeddings;
+		if (next.contextRanking !== "auto") root.dataset.devContextRanking = next.contextRanking;
+		else delete root.dataset.devContextRanking;
 		if (next.emailConfirmation !== "auto") {
 			root.dataset.devEmailConfirmation = next.emailConfirmation;
 		} else delete root.dataset.devEmailConfirmation;
@@ -1755,6 +1776,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devDiscoveryViewer;
 		delete root.dataset.devDiscoveryActivity;
 		delete root.dataset.devEmbeddings;
+		delete root.dataset.devContextRanking;
 		delete root.dataset.devEmailConfirmation;
 		delete root.dataset.devAgeRestriction;
 		delete root.dataset.devPayoutReadiness;
@@ -1780,6 +1802,7 @@ function reflect(next: DevOverrides): void {
 	writeSaleRequestCookie(next);
 	writeDiscoveryCookie(next);
 	writeEmbeddingsCookie(next);
+	writeContextRankingCookie(next);
 	writeAgeCookie(next);
 	writePayoutCookie(next);
 	writePlanGatesCookie(next);
@@ -1874,6 +1897,13 @@ function writeOperatorDeskCookie(next: DevOverrides): void {
 	document.cookie = next.enabled && next.operatorDesk !== "auto"
 		? `${OPERATOR_DESK_OVERRIDE_COOKIE}=${next.operatorDesk}; path=/; samesite=lax`
 		: `${OPERATOR_DESK_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/** Mirror the context-ranking axis into `pj.dev.context-ranking` — the only channel discovery reads. */
+function writeContextRankingCookie(next: DevOverrides): void {
+	document.cookie = next.enabled && next.contextRanking !== "auto"
+		? `${CONTEXT_RANKING_OVERRIDE_COOKIE}=${next.contextRanking}; path=/; samesite=lax`
+		: `${CONTEXT_RANKING_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 function writeEmbeddingsCookie(next: DevOverrides): void {

@@ -1,7 +1,10 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import {
+	blendContext,
 	decayedAffinity,
+	NO_CONTEXT,
 	normaliseTopic,
+	personaliseHome,
 	personalRails,
 	type RailCatalog,
 	similarity,
@@ -258,3 +261,91 @@ Deno.test("affinity halves every fourteen days", () => {
 	assertAlmostEquals(decayedAffinity(8, daysAgo(28), NOW), 2);
 	assertEquals(decayedAffinity(5, null, NOW), 5);
 });
+
+// #region Context-aware ranking (Decision #585)
+/** The rails read `context_affinity` like every coefficient; 1 makes a test's movement unmistakable. */
+const FULL_CONTEXT: RankingWeights = { ...WEIGHTS, context_affinity: 1 };
+
+Deno.test("blendContext: no context, a zero weight or no vectors leave the order exactly as it was", () => {
+	const order = ITEMS.slice(0, 4);
+	assertEquals(ids(blendContext(order, NO_CONTEXT, 0.25)), ids(order));
+	assertEquals(ids(blendContext(order, new Map([["svc-brand-d", 0.6]]), 0)), ids(order));
+	const unrelated = new Map([["juno", 0.9]]);
+	assertEquals(
+		ids(blendContext(order, unrelated, 0.25)),
+		ids(order),
+		"no item in the list has one",
+	);
+});
+
+Deno.test("blendContext: at 0.25 a close match climbs a few places, never to the top of a long list", () => {
+	const context = new Map([["art-1", 0.6]]);
+	const blended = ids(blendContext(ITEMS, context, 0.25));
+	assertEquals(ITEMS.at(-1)?.id, "art-1");
+	assertEquals(
+		blended.indexOf("art-1"),
+		7,
+		"from tenth to eighth: 0.75 × 0.1 + 0.25 passes 0.3, not 0.4",
+	);
+	assertEquals(blended.length, ITEMS.length, "nothing added, nothing dropped");
+	const whole = ids(blendContext(ITEMS, context, 1));
+	assertEquals(
+		whole.indexOf("art-1"),
+		1,
+		"similarity alone ties it with the first, which keeps its place",
+	);
+	assertEquals(ids(blendContext(ITEMS, context, 2)), whole, "a weight above 1 reads as 1");
+});
+
+Deno.test("personal rails: the viewer's context re-ranks Picked for you before it is cut", () => {
+	const signals = viewer({ affinity: new Map([["brand identity", 3]]) });
+	const plain = ids(personalRails(catalog(), signals, FULL_CONTEXT).viewed?.items);
+	assertEquals(plain, ["svc-brand-a", "svc-brand-b", "svc-brand-d"]);
+	const context = new Map([["svc-brand-d", 0.7], ["svc-brand-a", 0.1]]);
+	const leaning = ids(personalRails(catalog(), signals, FULL_CONTEXT, context).viewed?.items);
+	assertEquals(leaning, ["svc-brand-d", "svc-brand-b", "svc-brand-a"]);
+	const unweighted = ids(personalRails(catalog(), signals, WEIGHTS, context).viewed?.items);
+	assertEquals(unweighted, plain, "no context_affinity weight, no change");
+});
+
+Deno.test("personal rails: Saved stays the viewer's own order, whatever the context", () => {
+	const signals = viewer({ saved: ["svc-brand-b", "svc-brand-a"] });
+	const context = new Map([["svc-brand-a", 0.9]]);
+	const rails = personalRails(catalog(), signals, FULL_CONTEXT, context);
+	assertEquals(ids(rails.saved?.items), ["svc-brand-b", "svc-brand-a"]);
+});
+
+Deno.test("personaliseHome: the sections and Recommended lists re-rank; promos and the rest do not", () => {
+	const services = ITEMS.filter((it): it is ServiceItem => it.type === "services");
+	const people = ITEMS.filter((it): it is ProfileItem => it.type === "freelancers");
+	const feed = {
+		services,
+		products: [],
+		projects: [],
+		freelancers: people,
+		teams: [],
+		articles: [article],
+		users: people,
+		promos: ["kept"],
+		recommended: { services, products: [], projects: [], people },
+	};
+	const context = new Map([
+		["svc-motion", 0.8],
+		["svc-brand-a", 0.2],
+		["juno", 0.8],
+		["ren", 0.1],
+	]);
+	const out = personaliseHome(feed, context, 1);
+	assertEquals(ids(out.services)[0], "svc-motion");
+	assertEquals(ids(out.recommended.services)[0], "svc-motion");
+	assertEquals(ids(out.freelancers)[0], "juno");
+	assertEquals(ids(out.recommended.people)[0], "juno");
+	assertEquals(out.promos, ["kept"], "a promo slot is never moved");
+	assertEquals(
+		ids(out.users),
+		ids(people),
+		"a section outside the recommended orders is untouched",
+	);
+	assertEquals(personaliseHome(feed, NO_CONTEXT, 1), feed, "no context: the same feed");
+});
+// #endregion

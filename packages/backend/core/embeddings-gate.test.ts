@@ -1,7 +1,13 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import type { EmbeddingsOverride } from "@projective/types/explore";
-import { hasVoyageKey, readEmbeddingsOverride, resolveEmbeddingsGate } from "./embeddings-gate.ts";
-import { embeddingsStatus, isEmbeddingsLive } from "./supabase.ts";
+import {
+	hasVoyageKey,
+	readContextRankingOverride,
+	readEmbeddingsOverride,
+	resolveContextRankingGate,
+	resolveEmbeddingsGate,
+} from "./embeddings-gate.ts";
+import { embeddingsStatus, isContextRankingLive, isEmbeddingsLive } from "./supabase.ts";
 
 function withEnv(vars: Record<string, string | undefined>, fn: () => void): void {
 	const prior = new Map<string, string | undefined>();
@@ -160,3 +166,54 @@ Deno.test("an Atlas-shaped key leaves the gate off, like no key at all", () => {
 		assertFalse(embeddingsStatus().keyPresent);
 	});
 });
+
+// #region Context-aware ranking (Decision #585)
+Deno.test("context ranking gate — follows the embeddings switch; a dev override reaches past it", () => {
+	const base = {
+		useMocks: false,
+		supabaseConfigured: true,
+		semantic: false,
+		development: true,
+		override: null,
+	} as const;
+	assertFalse(resolveContextRankingGate(base), "auto follows an embeddings switch that is off");
+	assert(resolveContextRankingGate({ ...base, semantic: true }));
+	assert(resolveContextRankingGate({ ...base, override: "on" }), "on needs no Voyage key");
+	assertFalse(resolveContextRankingGate({ ...base, semantic: true, override: "off" }));
+	assertFalse(
+		resolveContextRankingGate({ ...base, development: false, override: "on" }),
+		"production ignores the override",
+	);
+	assert(
+		resolveContextRankingGate({ ...base, semantic: true, development: false, override: "off" }),
+	);
+	assertFalse(resolveContextRankingGate({ ...base, override: "on", useMocks: true }));
+	assertFalse(resolveContextRankingGate({ ...base, override: "on", supabaseConfigured: false }));
+});
+
+Deno.test("isContextRankingLive — the cookie counts in development only, and never with mocks", () => {
+	withEnv({ ...CONFIGURED, EMBEDDINGS_ENABLED: "false", VOYAGE_API_KEY: undefined }, () => {
+		assertFalse(isContextRankingLive(), "the default follows EMBEDDINGS_ENABLED: off");
+		assert(isContextRankingLive(requestWith("pj.dev.context-ranking=on")));
+		assertFalse(isContextRankingLive(requestWith("pj.dev.context-ranking=maybe")));
+	});
+	withEnv({ ...CONFIGURED, EMBEDDINGS_ENABLED: "true" }, () => {
+		assert(isContextRankingLive());
+		assertFalse(isContextRankingLive(requestWith("pj.dev.context-ranking=off")));
+	});
+	withEnv({ ...CONFIGURED, DENO_ENV: "production", EMBEDDINGS_ENABLED: "false" }, () => {
+		assertFalse(isContextRankingLive(requestWith("pj.dev.context-ranking=on")));
+	});
+	withEnv({ ...CONFIGURED, USE_MOCKS: "true" }, () => {
+		assertFalse(isContextRankingLive(requestWith("pj.dev.context-ranking=on")));
+	});
+});
+
+Deno.test("readContextRankingOverride — reads only its own cookie and only its own vocabulary", () => {
+	assertEquals(readContextRankingOverride(null), null);
+	assertEquals(readContextRankingOverride("pj.dev.embeddings=on"), null);
+	assertEquals(readContextRankingOverride("a=1; pj.dev.context-ranking=off"), "off");
+	assertEquals(readContextRankingOverride("pj.dev.context-ranking=%6Fn"), "on");
+	assertEquals(readContextRankingOverride("pj.dev.context-ranking=%E0%A4%A"), null);
+});
+// #endregion

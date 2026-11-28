@@ -51,6 +51,7 @@ export const RANKING_WEIGHT_KEYS = [
 	"interest_history",
 	"text_relevance",
 	"client_trust",
+	"context_affinity",
 ] as const;
 
 /** One coefficient the score reads. */
@@ -93,6 +94,7 @@ export function resolveWeights(rows: readonly RankingWeightRow[]): ResolvedWeigh
 			interest_history: weightOf("interest_history"),
 			text_relevance: weightOf("text_relevance"),
 			client_trust: weightOf("client_trust"),
+			context_affinity: weightOf("context_affinity"),
 		},
 		missing: RANKING_WEIGHT_KEYS.filter((key) => !byKey.has(key)),
 	};

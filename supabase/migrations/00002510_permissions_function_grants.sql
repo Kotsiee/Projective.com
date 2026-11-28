@@ -308,6 +308,12 @@ GRANT EXECUTE ON FUNCTION search.fn_nearest (public.vector, text[], uuid[], inte
 
 GRANT EXECUTE ON FUNCTION search.fn_nearest_to_entity (text, uuid, text[], uuid[], integer) TO anon, authenticated, service_role;
 
+-- Context-aware ranking (00001400, Decision #585): the caller's own context, as ids and scores only.
+-- No guest has a context, so anon never reaches it; the service role has no auth.uid() to rank for.
+REVOKE ALL ON FUNCTION search.fn_nearest_for_viewer (text[], uuid[], integer) FROM PUBLIC, anon, service_role;
+
+GRANT EXECUTE ON FUNCTION search.fn_nearest_for_viewer (text[], uuid[], integer) TO authenticated;
+
 -- The only writer of the embedding columns: the backfill script and the post-commit re-embed, both
 -- with the service-role key. The schema-wide grant above reached PUBLIC, anon and authenticated.
 REVOKE EXECUTE ON FUNCTION search.fn_set_embedding (text, uuid, public.vector, text, text) FROM PUBLIC, anon, authenticated;

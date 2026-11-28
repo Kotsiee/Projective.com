@@ -4,7 +4,8 @@
 `PUBLIC`, `anon` and `authenticated` on every function here and `00002500` closes the default for
 functions created later, so a client role holds only what `00002510` grants by name. `anon` may
 execute only `search.fn_log_query`, `search.fn_nearest`, `search.fn_nearest_to_entity`,
-`search.ranking_weights`, `search.trending_entities`. The full allowlist, one reason per line, is in
+`search.ranking_weights`, `search.trending_entities`; `search.fn_nearest_for_viewer` is
+`authenticated` only (Decision #585). The full allowlist, one reason per line, is in
 `supabase/probes/function_grants.sql`.
 
 Declared in `00001400_functions_search.sql`; the triggers that fire them are in
@@ -14,7 +15,8 @@ Declared in `00001400_functions_search.sql`; the triggers that fire them are in
 Documented here: the **index-sync triggers**, `fn_log_query`, its retention sweep
 `fn_prune_query_logs` (declared in `00001060`, not here), the **discovery-signal** functions
 (`ranking_weights`, `trending_entities`, `record_view`) and the **embedding** functions
-(`fn_set_embedding`, `fn_nearest`, `fn_nearest_to_entity` — Decision #179). The other query and
+(`fn_set_embedding`, `fn_nearest`, `fn_nearest_to_entity` — Decision #179 — and the viewer-scoped
+`fn_nearest_for_viewer`, Decision #585). The other query and
 admin RPCs (`fn_search_analytics`, `fn_get_weights`, `fn_set_weight`, `is_admin`) are not yet
 written up. `fn_mock_embedding` is deleted, and so are `fn_search_entities` and `fn_search_global`
 (Decision #340, Q0.2 (f)): uncalled definers that joined `org.users_public` and `projects.projects`
@@ -290,6 +292,29 @@ vector. It carries `fn_nearest`'s settings: `search_path = ''`, `hnsw.ef_search 
 `hnsw.iterative_scan = relaxed_order`. Caller: the `/view` "Similar" rail (`semanticSimilarTo`,
 `packages/backend/services/explore/live-view.ts`), which also excludes everything the item's owner
 published.
+
+### `search.fn_nearest_for_viewer(p_types text[] DEFAULT NULL, p_exclude uuid[] DEFAULT '{}', p_limit integer DEFAULT 24)`
+
+`RETURNS TABLE (entity_type text, entity_id uuid, score double precision)`: `STABLE SECURITY DEFINER`
+plpgsql, executable by `authenticated` only (Decision #585): a guest has no context, and the service
+role has no `auth.uid()` to rank for. The public entities nearest the CALLER's own context, best first.
+The context is computed inside the function and never returned or stored: it reads only
+`auth.uid()`'s own `search.interest_events` of the last 90 days whose `event_type` is `click`,
+`save`, `view`, `hire`, `apply` or `message` (today only `click` and `view` are written; the other
+four are reserved, [Tables.md](Tables.md)), weights each by `weight × 0.5^(age / 14 days)` (the
+topic-affinity half-life, `finance-model.md` §16.7), sums those weights per entity, and averages the
+matching public rows' stored vectors (`service` / `service_blueprint` → `services_index`, `project` →
+`projects_index`, the four profile kinds → `profiles_index`, `product` / `article` →
+`catalogue_index`, each under its public rule) into one vector, normalised with
+`public.l2_normalize`. Below 5 such events, or with no public vector among them, it returns nothing.
+The caller's own entities are excluded: their user id, their active teams and businesses, the
+services and products they or their teams list, and the projects they or their teams own or are
+the client of; `p_exclude` adds more. Each kind of `p_types` (NULL = all eight) runs through
+`search.fn_nearest` with `p_limit` clamped to 1–100 **per kind**, so one kind cannot crowd another
+out of a Home feed. It pins `search_path = ''` and carries `fn_nearest`'s HNSW settings. Caller:
+`viewerContext` (`packages/backend/services/explore/context-ranking.ts`), under the viewer's token,
+cached per tenant in memory for 5 minutes. `supabase/probes/context_ranking.sql` proves the lean, the
+minimum, the window, the own-entity exclusion, the refusals and that no result column is a vector.
 
 ### Listing fts and tags (Decision #217(f))
 

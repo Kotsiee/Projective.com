@@ -3683,9 +3683,17 @@ To prevent "Marketplace Entrenchment," the search algorithm is **Workload-Aware*
 - **Recommender Logic:** For freelancers browsing the "Explore" page, the system utilises their
   project history and "Saved" preferences to surface Pipelines and One-Offs that match their
   demonstrated skill set. _How a save weighs in the ranking is not yet specified, so the saved
-  signal does not feed Explore ranking yet — Decision #180 flag (c)._ Ranking each signed-in
-  person's results by their own context (context-aware ranking, with its shared result cache) is
-  **Not built yet** (Decision #339, ruling P3); the personal rails below are what ships.
+  signal does not feed Explore ranking yet — Decision #180 flag (c)._
+- **Your own context, once you are signed in.** When a signed-in person has at least five interest
+  events in the last 90 days (the items they opened or clicked through to), what they lean toward
+  re-ranks their own Home rails ("Because you viewed", "Picked for you"), the order of Home's
+  sections and Recommended lists, and an Explore browse with no words in the Recommended order. It
+  weighs a quarter against the marketplace's own order and only re-ranks: nothing is added or
+  dropped, and an item it knows nothing about keeps its place, so the Discovery Boost and the
+  Standing multiplier still decide who a newcomer is shown beside. A typed search keeps its meaning
+  blend alone, a guest's order and every promoted slot are never touched, recent interest counts
+  more than old, and a person's own listings, profile, teams and projects never come back to them
+  (Decision #585; the weight and thresholds are in `finance-model.md` §16.7).
 - **Load and efficiency weigh heavily.** A freelancer's current Workload Intensity load and the
   Reliability Index's efficiency measures (§1) are both large factors in ranking (Decision #338,
   ruling P4). **Not built yet** for the efficiency measures.

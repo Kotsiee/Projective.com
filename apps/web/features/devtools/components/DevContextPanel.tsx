@@ -27,6 +27,7 @@ import {
 	DEV_SESSION_CANCEL_WINDOWS,
 	DEV_TICKET_DISPUTES,
 	DEV_CHAT_EDITS,
+	DEV_CONTEXT_RANKING,
 	DEV_EMAIL_CONFIRMATIONS,
 	DEV_EMBEDDINGS,
 	DEV_FILE_ACCESSES,
@@ -1191,6 +1192,19 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						}}
 					/>
 					<DevEmbeddingsStatus mode={o.embeddings} enabled={o.enabled} />
+				</Field>
+
+				<Field label="Context ranking" hint="signed-in viewer's own context · reloads">
+					<Segment
+						name="Context ranking"
+						options={DEV_CONTEXT_RANKING}
+						value={o.contextRanking}
+						disabled={!o.enabled}
+						onChange={(contextRanking) => {
+							patchDevContext({ contextRanking });
+							reloadDiscoveryPage();
+						}}
+					/>
 				</Field>
 
 				<Field label="Email confirmation" hint="/verify poll">

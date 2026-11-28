@@ -35,7 +35,7 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **85%** |            61 | 44 |  16 |  1 |              13 |
 | **UAT**          | **77%** |           193 | 112 |  72 |  9 |              22 |
-| **Production**   | **69%** |           253 | 118 | 105 | 30 |              33 |
+| **Production**   | **69%** |           253 | 119 | 104 | 30 |              33 |
 
 Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -44,7 +44,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
-| MK — Discovery, marketplace, checkout & sessions |    63 | 30 | 26 |  6 |  1 |   72% |
+| MK — Discovery, marketplace, checkout & sessions |    63 | 31 | 25 |  6 |  1 |   73% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 39 | 30 |  7 |  2 |   72% |
 | MW — Money, workspaces, legal & operator         |    64 | 21 | 27 | 13 |  3 |   61% |
 
@@ -159,7 +159,7 @@ PRODUCTION_READINESS.md.
 | ID    | Flow                                                  | Persona | Entry                                          | Status | Crit   | Gate | What's missing                                                                                                                    |
 | :---- | :---------------------------------------------------- | :------ | :--------------------------------------------- | :----- | :----- | :--- | :-------------------------------------------------------------------------------------------------------------------------------- |
 | MK-01 | Explore Home and rails                                | Any     | `/`, `/explore`                                | ✅     | High   | MVP  | "Picked for you" thin while interest events are stubbed; saves don't feed ranking (#180 (c))                                      |
-| MK-02 | Keyword search with category, sort, facets, typeahead | Any     | `/explore?q=`, `/api/explore/{search,suggest}` | 🟡     | High   | PROD | Offset paging reorders (S24) — COMMS SR3 · S21 built (#459) · S37, S30 built (SR2)                                                |
+| MK-02 | Keyword search with category, sort, facets, typeahead | Any     | `/explore?q=`, `/api/explore/{search,suggest}` | ✅     | High   | PROD | S24 built: later pages are slices of page 1's order (SR3, #585) · S21 built (#459) · S37, S30 built (SR2)                         |
 | MK-03 | Semantic re-rank and "Similar" rail                   | Any     | same                                           | 🟡     | Normal | PROD | `EMBEDDINGS_ENABLED=false` until Voyage's no-training terms are on file · S11 built (SR1: `ef_search` 200, iterative scan)        |
 | MK-04 | Guest browsing and search-engine indexing             | Guest   | `/explore`, `/view/:id`, `/:handle/view/:id`   | ✅     | High   | PROD | #452: the sitemap index lists public listings, posts and profiles; both view routes declare `/view/:id` canonical                 |
 | MK-05 | Card menus and `?intent=book\|contact\|apply`         | Any     | Explore cards → `/view/:id?intent=`            | ✅     | Normal | UAT  | — (DS3: a team's or a business's Message reaches its owner; More (⋯) opens the menu on touch; #422 (b), (e))                      |
@@ -611,3 +611,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-28 | FBP SV5 (#588): no row flips; MW-01 and MW-11 narrowed (each wallet total marks itself an estimate and names the currencies it excludes; each converted figure carries its rate's age; one exponent list); both stay 🟡 until UI5 renders the marks | 85% | 77% | 69% |
 | 2026-11-28 | FBP UI2 (#584): no row flips; MW-10 and MW-24 narrowed (each bill and issued statement has a PDF action whose refusal is said in words; Review follows the server's `decidable`) and MW-02's note (N15 superseded by #438); MW-10 stays 🟡 until a statement download is walked live | 85% | 77% | 69% |
 | 2026-11-28 | COMMS MS3 (#591): no row flips; PJ-47 and PJ-49 narrowed (a new message, an edit and a delete for everyone reach an open chat without a reload, through its long-poll); both stay 🟡 for their other gaps | 85% | 77% | 69% |
+| 2026-11-28 | SR3 (#585): MK-02 🟡 → ✅ (commit SR3_COMMIT; later pages of a search are slices of the order page 1 was served in, and a signed-in viewer's own context re-ranks Home and a no-words browse) | 85% | 77% | 69% |

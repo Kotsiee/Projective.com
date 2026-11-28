@@ -22,6 +22,7 @@ import type { AutoFundMode, CheckoutPaymentSim, FundingState } from "@projective
 import type {
 	DiscoveryActivitySim,
 	DiscoveryViewerSim,
+	ContextRankingOverride,
 	EmbeddingsOverride,
 } from "@projective/types/explore";
 import { IS_DEV } from "./dev.ts";
@@ -487,6 +488,15 @@ export type DevDiscoveryActivity = DiscoveryActivitySim;
 export type DevEmbeddings = "auto" | EmbeddingsOverride;
 
 /**
+ * Context-aware ranking (Decision #585): `auto` follows the embeddings switch; `on` / `off` override
+ * it for this browser. SERVER-side: the switcher mirrors it into the `pj.dev.context-ranking` cookie,
+ * which only a development build reads, and a discovery page reloads to apply it. `on` needs no Voyage
+ * key (the context is read from stored vectors), but a viewer still needs five interest events in 90
+ * days before it moves anything.
+ */
+export type DevContextRanking = "auto" | ContextRankingOverride;
+
+/**
  * The `/verify` page's confirmation poll (Decision #185): `auto` asks the server; `pending` keeps
  * waiting; `confirmed` answers "confirmed, but this tab holds no session" (the sign-in state);
  * `confirmed_signed_in` answers "confirmed and signed in" (the auto-continue). The stub backend
@@ -816,6 +826,8 @@ export interface DevSeamState {
 	discoveryActivity?: DevDiscoveryActivity;
 	/** The embeddings switch override. Optional like `walletAurora`; absent reads as `auto`. */
 	embeddings?: DevEmbeddings;
+	/** The context-ranking override. Optional like `walletAurora`; absent reads as `auto`. */
+	contextRanking?: DevContextRanking;
 	/** The simulated `/verify` poll answer. Optional like `walletAurora`; absent reads as `auto`. */
 	emailConfirmation?: DevEmailConfirmation;
 	/** The simulated age restriction. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1105,6 +1117,7 @@ const PROMO_DISMISSALS: readonly DevPromoDismissal[] = ["auto", "visible", "dism
 const DISCOVERY_VIEWERS: readonly DevDiscoveryViewer[] = ["auto", "no_history", "no_signals"];
 const DISCOVERY_ACTIVITIES: readonly DevDiscoveryActivity[] = ["auto", "quiet"];
 const EMBEDDINGS_MODES: readonly DevEmbeddings[] = ["auto", "on", "off"];
+const CONTEXT_RANKING_MODES: readonly DevContextRanking[] = ["auto", "on", "off"];
 const EMAIL_CONFIRMATIONS: readonly DevEmailConfirmation[] = [
 	"auto",
 	"pending",
@@ -1219,6 +1232,7 @@ export function readDevSeam(): DevSeamState | null {
 		discoveryViewer: coerce(ds.devDiscoveryViewer, DISCOVERY_VIEWERS, "auto"),
 		discoveryActivity: coerce(ds.devDiscoveryActivity, DISCOVERY_ACTIVITIES, "auto"),
 		embeddings: coerce(ds.devEmbeddings, EMBEDDINGS_MODES, "auto"),
+		contextRanking: coerce(ds.devContextRanking, CONTEXT_RANKING_MODES, "auto"),
 		emailConfirmation: coerce(ds.devEmailConfirmation, EMAIL_CONFIRMATIONS, "auto"),
 		ageRestriction: coerce(ds.devAgeRestriction, AGE_RESTRICTIONS, "auto"),
 		payoutReadiness: coerce(ds.devPayoutReadiness, PAYOUT_READINESS, "auto"),

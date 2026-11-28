@@ -1,6 +1,10 @@
 import { IS_DEV } from "@web/utils/dev.ts";
 import { clientKey } from "@web/utils/client-key.ts";
-import { embeddingsStatus, isEmbeddingsLive } from "@projective/backend/core/supabase.ts";
+import {
+	embeddingsStatus,
+	isContextRankingLive,
+	isEmbeddingsLive,
+} from "@projective/backend/core/supabase.ts";
 import {
 	DISCOVERY_RANKING_HEADER,
 	DISCOVERY_RANKING_REASON_HEADER,
@@ -21,6 +25,15 @@ import {
 /** Whether discovery may rank with voyage-4 vectors for `req`. */
 export function semanticRankingFor(req: Request): boolean {
 	return isEmbeddingsLive(IS_DEV ? req : undefined);
+}
+
+/**
+ * Whether a signed-in viewer's own context may re-rank their discovery orders for `req` (Decision
+ * #585). The same `IS_DEV` guard: only a development build hands the request, and with it the
+ * `pj.dev.context-ranking` cookie, to the gate.
+ */
+export function contextRankingFor(req: Request): boolean {
+	return isContextRankingLive(IS_DEV ? req : undefined);
 }
 
 /** The effective switch with its inputs, for the development status endpoint. */

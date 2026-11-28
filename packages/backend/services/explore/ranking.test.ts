@@ -73,6 +73,7 @@ Deno.test("an inactive, negative or absent weight scores as switched off; absent
 		"interest_history",
 		"text_relevance",
 		"client_trust",
+		"context_affinity",
 	]);
 	assertEquals(total(seller({ rating: { value: 5, count: 40 } }), NO_WEIGHTS), 0);
 });

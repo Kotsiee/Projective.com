@@ -2,7 +2,13 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createClient, type SupabaseClient } from "supabaseClient";
 import type { EmbeddingsStatus } from "@projective/types/explore";
 import { serverEnv } from "./env.ts";
-import { hasVoyageKey, readEmbeddingsOverride, resolveEmbeddingsGate } from "./embeddings-gate.ts";
+import {
+	hasVoyageKey,
+	readContextRankingOverride,
+	readEmbeddingsOverride,
+	resolveContextRankingGate,
+	resolveEmbeddingsGate,
+} from "./embeddings-gate.ts";
 
 /**
  * supabase.ts — server-side Supabase client provisioning for the fat service layer.
@@ -191,6 +197,23 @@ export function embeddingsStatus(req?: Request): EmbeddingsStatus {
 		envEnabled: env.embeddingsEnabled,
 		development: env.appEnv === "development",
 		override: req ? readEmbeddingsOverride(req.headers.get("cookie")) : null,
+	});
+}
+
+/**
+ * True when a signed-in viewer's own context may re-rank their discovery orders (Decision #585): it
+ * follows {@link isEmbeddingsLive}, unless `req` carries the Dev Context Switcher's
+ * `pj.dev.context-ranking` cookie (`on` | `off`), which counts only under `DENO_ENV=development` and
+ * reaches the routes only from a development build. Never with mocks or an unconfigured Supabase.
+ */
+export function isContextRankingLive(req?: Request): boolean {
+	const env = serverEnv();
+	return resolveContextRankingGate({
+		useMocks: env.useMocks,
+		supabaseConfigured: isSupabaseConfigured(),
+		semantic: isEmbeddingsLive(req),
+		development: env.appEnv === "development",
+		override: req ? readContextRankingOverride(req.headers.get("cookie")) : null,
 	});
 }
 

@@ -7,8 +7,8 @@
 > `S*`, `D*`) and the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md)
 > §E (§0.1), under the owner's rulings on **Decision #339** (N1–N4 and the P3 rows).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 6 open, 0 partly done, 11 done (§0 ledger).
-> Runnable now: MS5, NT5, and SR3 up to its 🧑 stop.
+> **Verified against code 2026-11-23 at `f2e25929`.** 5 open, 0 partly done, 12 done (§0 ledger).
+> Runnable now: MS5, NT5.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -49,6 +49,7 @@ text is in `documentation/readiness/COMMS_DELIVERY_BUILD_PROMPTS.md`.
 | NT4 | Web Push: VAPID transport, the device control, `sw.js` handlers, the manifest                    | `322c4dc9`, `a7ceeb92` (reaping is PRD-E18)               | `f2e25929` |
 | SR1 | HNSW `ef_search` 200 + iterative scan, `search_path = ''`, unit-length guard; dead definers gone | `481aa59a`, `6f09b3ce` (+ T·E8 `dd4206d3`)                | `f2e25929` |
 | SR2 | Bounded discovery query, per-caller embedding budget, hourly backfill job, Voyage key shape      | `1174c896` (+ T·W1 `bc805dff`)                            | `f2e25929` |
+| SR3 | A signed-in viewer's context re-ranks Home and a no-words browse at `context_affinity` 0.25 (`search.fn_nearest_for_viewer`); KV-shared neighbours; pages are slices of one order (#585) | `SR3_COMMIT` | `53980e90` |
 | CD1 | Newsletter double opt-in, one-click unsubscribe, Turnstile, Resend contacts sync (#480, #502)    | `2f0feffd`, `cc591846`                                    | `f2e25929` |
 
 Left open by these, with no prompt here: #502 flag (d) (whether an opt-in made on Resend's
@@ -84,7 +85,7 @@ CD2's E4–E6 cases. Rows with no work order here: E15 (PROJECTS NO2 ✅, #565),
 | **2 — Live**                | ✅ MS3 landed (#591) | Landed: the long-poll addresses a chat by MS2's `cht-` refs, and every door bumps its version (ruling N2).                                                                          |
 | **3 — Notifications**       | NT5 → CD2            | CAS §2.5's order ends with SMS (ruling N3). CD2 then proves every outbound channel on a hosted project.                                                                             |
 | **3b — Chat on the engine** | MS4 → MS5            | MS4 emits `message.*` into the fixed engine, with `cht-` links. MS5 makes every chat control persist, mute first (ruling N3 (d)).                                                   |
-| **4 — Search**              | SR3; SR4             | SR3 stops for its weight; its version-key wait is met (RED WP10a). SR4 waits for the projects track's efficiency measure; its coefficients are now ruled (Decisions #338 P4, #587). |
+| **4 — Search**              | ✅ SR3 (#585); SR4   | SR3 landed (#585). SR4 waits for the projects track's efficiency measure; its coefficients are now ruled (Decisions #338 P4, #587). |
 | **Last**                    | Z1                   | Docs sweep, the end-to-end encryption roadmap marker and the CAS status column.                                                                                                     |
 
 **The SQL lane.** Every open prompt except CD2 and Z1 edits `supabase/migrations`, so each counts
@@ -95,7 +96,6 @@ track.
 | :----- | :--------------------------------------------------------------- |
 | MS5    | `00000016`, `00001300`, `00002510` (and `00001840` if a trigger) |
 | NT5    | `00005010`                                                       |
-| SR3    | `00001400`, `00002510`, `00005050`                               |
 | SR4    | `00005050`                                                       |
 
 **Waves.**
@@ -104,7 +104,7 @@ track.
 | :--- | :------------------------------------------- | :------------------------------------------- | :--------------------- | :-------------------------------------------------------------------------------------------- | :---------------------- |
 | 1    | ✅ MS4 (#590)                                 | ✅ MS3 (#591)                                | —                      | —                                                                                             | E3 ✅ (#591) · E9 🟡    |
 | 2    | **NT5** (`00005010`)                         | **MS5** (`00000016`, `00001300`, `00002510`) | —                      | now (MS3 and MS4 have landed)                                                            | E8 🟡 · E9 ✅           |
-| 3    | **SR3** (🧑 3)                               | —                                            | **CD2** (no migration) | SR3: any free slot, never beside MS5 or SR4 · CD2: NT5 merged and §0.3's hosted prerequisites | E4–E8, E10, E11, E14 ✅ |
+| 3    | ✅ SR3 (#585)                                 | —                                            | **CD2** (no migration) | CD2: NT5 merged and §0.3's hosted prerequisites | E4–E8, E10, E11, E14 ✅ |
 | 4    | **SR4** (#587)                               | —                                            | —                      | PM-WP5b merged                                                                                | —                       |
 | Last | —                                            | —                                            | **Z1** (docs)          | every prompt above merged                                                                     | —                       |
 
@@ -113,34 +113,32 @@ MS4 (#590) and MS3 (#591) have landed, so NT5 and MS5 may run now. Until MS5 ste
 
 These cannot run in parallel because they edit the same files:
 
-- SR3 / SR4 (`00005050`) · MS5 / SR3 (`00002510`)
-- NT5 / SR3 (`features/devtools` and `apps/web/utils/dev-seam.ts`, only if NT5 touches the
-  `notificationDelivery` axis)
+- None since SR3 landed (#585): MS5, NT5 and SR4 edit disjoint migration files.
 
 **Cross-track file conflicts** (the §B.0 hot files first):
 
 - **`00001300` (comms).** The trust track's P2 hardening (SEC L7 masking, L8 categories) never runs
   beside MS5. MS5 closes L7's reaction half by construction, so the trust track's L7 prompt
   skips `comms.message_reactions`.
-- **`00002510` (grants).** One writer at a time across all tracks. Here: MS5 and SR3.
-- **`features/devtools` + `dev-seam.ts`.** SR3 here (and NT5 only if it edits the axis); other
-  tracks' axis-adding steps elsewhere.
+- **`00002510` (grants).** One writer at a time across all tracks. Here: MS5 (SR3 landed, #585).
+- **`features/devtools` + `dev-seam.ts`.** NT5 here, only if it edits the axis (SR3's
+  `contextRanking` landed, #585); other tracks' axis-adding steps elsewhere.
 - **`00005010` (the notification catalog).** Several tracks add rows to it (C·WP3 notices, F·DB4's
   schedule-failure notice, P·WP1's claim-TTL notices; EX2's landed, #548; PROJECTS NO1's, #566; EX1 needed none, #569; PROJECTS FL4's, #570). One writer at a
   time; here NT5 (MS4 ✅, #590).
 - **The shared cache primitives (RED WP10a, landed `7f6b43d5`).** MS3 consumed the KV version keys
-  and added `watchCacheVersion` beside them (#591); SR3 uses `cachedGlobal(key, ttlMs, fetch)` from
+  and added `watchCacheVersion` beside them (#591); SR3 used `cachedGlobal(key, ttlMs, fetch)` (#585) from
   the same file (`packages/backend/core/kv.ts`). No prompt here edits `core/cache.ts`.
 - **`MessagingBackendService.ts`, `conversations-ssr.ts`, `live-queries.ts`,
   `ChatFeed.island.tsx`.** MS5 here; T&S R2 elsewhere (one at a time; MS3 landed, #591; PROJECTS CH4
   landed, #559; CH3 landed, #560; CH1 landed, #562).
 - **`00001400`, `00002510` and the `search` schema.** The identity track's erasure (SEC G16, CAS
-  S17) and the trust track's search grants and policies (SEC G13–G15, T&S P2d step 5) never run
-  beside SR3.
+  S17) and the trust track's search grants and policies (SEC G13–G15, T&S P2d step 5) no longer wait on
+  SR3 (#585); SR4 edits only `00005050`.
 - **`00000016` (`comms.dm_threads`).** The trust track's P2b adds `marketplace_window_until`, and
   never runs beside MS5.
 - **`services/explore/live-view.ts`.** The "Similar" rail's cache (RED D-17) is the optimisation
-  track's; SR3 does not touch it.
+  track's; SR3 did not touch it (#585).
 - **`packages/backend/core/env.ts`, `env-manifest.ts`, `.env.example` and SYSTEM_ARCHITECTURE's
   Environment Variable Contract.** NT5 appends keys, and so do other tracks: pull first, append
   only.
@@ -160,7 +158,6 @@ These cannot run in parallel because they edit the same files:
 
 | #    | Question                                                                                                                          | Stops                         | Recommendation                                                          |
 | :--- | :-------------------------------------------------------------------------------------------------------------------------------- | :---------------------------- | :---------------------------------------------------------------------- |
-| 🧑 3 | The context-aware ranking weight. A ranking rule changes who earns, so it is a business rule                                      | SR3, before any order changes | 0.25 on signed-in recommended orders, from 5 interest events in 90 days |
 | 🧑 4 | The $W_i$ and Reliability Index coefficients (Decision #338, ruling P4)                                                           | SR4                           | Ruled A (#587): workload 1.50, efficiency 1.75, PM-WP5b's own measure   |
 | 🧑 5 | Owner gate, not a build stop: Voyage's written no-training terms before `EMBEDDINGS_ENABLED` (Decision #339 (d); #340, ruling T5) | Nothing in code               | Never switch it on in a committed file                                  |
 
@@ -625,109 +622,12 @@ ACCEPTANCE:
 
 ## 4. Discovery search
 
-### SR3 — 🧑 DECISION · Context-aware ranking for signed-in viewers, and the pgvector result cache
-
-> **Status 2026-11-23:** open and runnable now, to its 🧑 stop. It no longer waits for MS3: the KV
-> version keys and `cachedGlobal` landed with RED WP10a (`7f6b43d5`, `core/kv.ts`), and the
-> catalogue scope is bumped since WP3b (`live-catalog.ts:577`). SR1 has landed. The hook region is
-> still empty (`ExploreBackendService.ts:420-421`).
-
-```text
-PROMPT SR3: Context-aware ranking for signed-in viewers, and the pgvector result cache
-
-ROLE: Search engineer (Postgres and backend). Its waits (SR1; the KV version keys) are met.
-
-CONTEXT:
-  - Ruling: context-aware ranking and the pgvector KV cache are built now, not Planned (Decision
-    #339, the P3 row on flag (c)). SA:2347-2350 describes context-aware ranking, SA:849-850 calls
-    user vectors "the separate ranking-v1 task", and SA:3028 says pgvector results "can be cached
-    in Deno KV". PRODUCT_SPEC:2791-2792 marks it **Not built yet**.
-  - Findings: CAS S25 (an empty personalisation hook region:
-    services/explore/ExploreBackendService.ts:420-421, "user vectors re-rank the personal rails");
-    S24 (offset paging over a list recomputed per request); ADC Q11 (viewer-scoped data stays in
-    the tenant memory tier, KV holds only small global values, and raw text is never a key: EPI
-    §3.5 rule 7). The /view "Similar" rail's cache (RED D-17, services/explore/live-view.ts) is the
-    optimisation track's anonymous-tenant cache; do not touch it here.
-  - anon and authenticated can never read a vector (00002520), so the viewer's context vector must
-    be computed inside a definer that returns ids and scores only.
-
-🧑 DECISION — STOP before changing any shared order. Personal context changes who earns, so its
-weight is a business rule (PRODUCT_SPEC §Reputation & Discovery; the dial in finance-model.md
-§16.7). Put this to me:
-  Option A (recommended): the viewer's context re-ranks their Home personal rails (the hook the
-  code reserves) AND blends at 0.25 into signed-in "recommended" orders. Search results keep the
-  query blend (ruling N4). The blend applies only from 5 interest events in 90 days, never to
-  guests and never to sponsored slots, and leaves the Discovery Boost and the Standing multiplier
-  untouched, so a newcomer is not buried under the incumbents a viewer already knows.
-  Option B: the personal rails only; no shared order changes.
-  Option C: name a different weight.
-  Steps 1, 3, 4 and 5 do not depend on the answer; step 2 does.
-
-FILES:
-  - supabase/migrations/00001400_functions_search.sql (search.fn_nearest_for_viewer)
-  - supabase/migrations/00002510_permissions_function_grants.sql (EXECUTE to authenticated only)
-  - supabase/migrations/00005050_seed_reference_data.sql (search.search_weights: context_affinity)
-  - packages/backend/services/explore/{ExploreBackendService.ts, semantic.ts, similarity-cache.ts,
-    ranking.ts, personalise.ts} + tests; packages/backend/core/kv.ts (read only: RED WP10a's
-    cachedGlobal and the version keys, the catalogue scope)
-  - apps/web/features/devtools/core/dev-context.ts + apps/web/utils/dev-seam.ts (contextRanking)
-  - supabase/probes/context_ranking.sql (new)
-  - documentation: PRODUCT_SPEC.md:2791-2792 (remove the marker and state the rule);
-    finance-model.md §16.7 (the context dials); SYSTEM_ARCHITECTURE.md :849-850, :2347-2350 and
-    :3028 (as built); database/search/*
-
-STEPS:
-  1. search.fn_nearest_for_viewer(p_types text[], p_exclude uuid[], p_limit integer) RETURNS TABLE
-     (entity_type text, entity_id uuid, score real): SECURITY DEFINER, search_path = '', with SR1's
-     hnsw settings. It reads ONLY auth.uid()'s own search.interest_events (click · save · view ·
-     hire · apply · message, each weighted by `weight` and a 14-day half-life, the topic-affinity
-     decay of §16.7), averages the matching public rows' embeddings into one normalised vector, and
-     returns the nearest public rows, excluding the viewer's own entities. Below the minimum number
-     of events it returns no rows. The vector is never returned or stored. EXECUTE to authenticated
-     only: anon has no context.
-  2. After the ruling: the Home feed's personal rails rank by fn_nearest_for_viewer (fill the
-     ExploreBackendService.ts:420 hook region), and, under Option A, ExploreBackendService blends
-     the similarity into signed-in recommended orders with search.search_weights 'context_affinity'
-     (seeded at the ruled value). The result is cached per tenant, in memory only (ArcCache, 5
-     minutes).
-  3. The pgvector KV cache (SA:3028): a search's resolved neighbours (ids and scores, never
-     vectors) are stored through cachedGlobal(key, ttlMs, fetch) under ["cache","nearest",model,
-     dims,catalogueVersion,category,sha256(normalised query)] for 15 minutes, behind the existing
-     per-isolate LRU (similarity-cache.ts), so every isolate shares one fn_nearest call per query.
-     The catalogue version comes from the KV version keys (live-catalog.ts bumps CATALOG_VERSION
-     since WP3b); with no KV the TTL governs. Every hit is still re-resolved against the anon
-     catalogue, so a stale entry can cost relevance, never visibility. Values stay under 64 KiB.
-     Context results never go to KV.
-  4. Paging stability (S24): page 2 and later of a search read the cached ordered id list for
-     (params, the catalogue's loadedAt) instead of re-ranking, so a heuristic fallback on page 2
-     can no longer duplicate or skip results.
-  5. Dev Context Switcher: contextRanking (auto · on · off), honoured only under
-     DENO_ENV=development, like pj.dev.embeddings. DevOverrides + DEV_DEFAULTS, the DevOption list,
-     the DevContextPanel control, and reflect() set AND delete.
-
-SAME CHANGE: migrations edited in place + database/search docs; PRODUCT_SPEC and finance-model
-§16.7 (the rule and its dials); SYSTEM_ARCHITECTURE; the Dev switcher axis.
-
-SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
-local DB, on disjoint migration files, each announcing its resets; finish with your own clean
-`deno task test:probes:fresh`. Never beside SR4 (00005050), MS5 or another 00002510 writer, or
-another track's 00001400 writer.
-
-ACCEPTANCE:
-  - context_ranking.sql: as viewer A (claims set, then SET LOCAL ROLE authenticated) with 6 clicks
-    on design services, the nearest rows lean to design; a viewer with 2 events gets no rows; anon
-    is refused; no column of the result is a vector.
-  - A unit test: two identical searches through two service instances that share one KV make one
-    fn_nearest call; a different category is a miss.
-  - A semantic page 1 and a heuristic page 2 return disjoint, contiguous slices of one order.
-```
-
 ### SR4 — Load and reliability weigh heavily in ranking
 
 > **Status 2026-11-27:** open; 🧑 4 ruled (Decision #587: A, `workload` 1.50 and
 > `reliability_efficiency` 1.75, read from PM-WP5b's own efficiency composite and baseline). ⏳
-> PM-WP5b (`PM_BUILD_PROMPTS.md`), which has not landed, so no efficiency measure exists to read;
-> never beside SR3 (`00005050`). Nothing is built yet.
+> PM-WP5b (`PM_BUILD_PROMPTS.md`), which has not landed, so no efficiency measure exists to read; SR3
+> has landed (#585). Nothing is built yet.
 
 ```text
 PROMPT SR4: Load and reliability weigh heavily in ranking
@@ -785,7 +685,7 @@ SAME CHANGE: finance-model §16.7 and the PRODUCT_SPEC marker; the seed edited i
 
 SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
 local DB, on disjoint migration files, each announcing its resets; finish with your own clean
-`deno task test:probes:fresh`. Never beside SR3 (00005050).
+`deno task test:probes:fresh`.
 
 ACCEPTANCE: in ranking.test.ts, two freelancers equal in every input but efficiency rank in
 efficiency order; a freelancer with no history ranks between them; a penalty still dominates; and

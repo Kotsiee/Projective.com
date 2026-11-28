@@ -11,7 +11,7 @@ import { getAnonClient, getUserClient } from "../../core/supabase.ts";
 import { serverEnv } from "../../core/env.ts";
 import { publicObjectUrl } from "../../core/storage-url.ts";
 import { buildLiveViewPage, composeViewPage, NO_REVIEWS, semanticSimilarTo } from "./live-view.ts";
-import { ANONYMOUS_READER, canReadLive, type ReadActor } from "../read-actor.ts";
+import { ANONYMOUS_READER, canReadLive, type ReadActor, tenantOf } from "../read-actor.ts";
 import { logDiscoveryQuery } from "../search/query-log.ts";
 import {
 	EmbeddingBackendService,
@@ -19,7 +19,13 @@ import {
 	normaliseQuery,
 	reportEmbeddingFallback,
 } from "../search/EmbeddingBackendService.ts";
-import { getResults, groupResults, rankRecommended, relatedSearches } from "./query.ts";
+import {
+	getResults,
+	groupResults,
+	isExplicitSort,
+	rankRecommended,
+	relatedSearches,
+} from "./query.ts";
 import {
 	nearestKindsFor,
 	SEMANTIC_POOL,
@@ -27,9 +33,26 @@ import {
 	type SemanticSimilarity,
 	similarityFrom,
 } from "./semantic.ts";
-import { similarityCache, similarityCacheKey, similarityDeps } from "./similarity-cache.ts";
+import {
+	resultOrderCache,
+	resultOrderKey,
+	sharedNeighbours,
+	similarityCache,
+	similarityCacheKey,
+	similarityDeps,
+} from "./similarity-cache.ts";
 import { suggestFrom } from "./suggest.ts";
-import { NO_PERSONAL_RAILS, personalRails, topicsOf, trendingRail } from "./personalise.ts";
+import {
+	blendContext,
+	NO_CONTEXT,
+	NO_PERSONAL_RAILS,
+	personaliseHome,
+	personalRails,
+	topicsOf,
+	trendingRail,
+	type ViewerContext,
+} from "./personalise.ts";
+import { HOME_CONTEXT_KINDS, viewerContext } from "./context-ranking.ts";
 import { ownHandlesOf, readViewerSignals } from "./viewer-signals.ts";
 import { helpStripFrom } from "./help-strip.ts";
 import { HelpBackendService } from "../editorial/HelpBackendService.ts";
@@ -163,18 +186,18 @@ async function querySimilarity(
 			}
 			return null;
 		}
-		const rows = await similarityDeps().nearestTo(
-			embedded.data,
-			nearestKindsFor(params.category),
-			[],
-			SEMANTIC_POOL,
+		// Every isolate shares one fn_nearest per query and catalogue version (SA:3028).
+		const vector = embedded.data;
+		const rows = await sharedNeighbours(
+			params,
+			() => similarityDeps().nearestTo(vector, nearestKindsFor(params.category), [], SEMANTIC_POOL),
 		);
 		const similarity = similarityFrom(
 			rows,
 			(kind, id) => catalog.itemIdByEntity.get(entityKey(kind, id)),
 		);
 		if (similarity.size === 0) return null;
-		const found = { similarity, vector: embedded.data };
+		const found = { similarity, vector };
 		similarityCache.set(cacheKey, found);
 		return found;
 	} catch (error) {
@@ -279,22 +302,44 @@ function homeFeedFrom(
 	};
 }
 
-/**
- * Compute a search page. The isolated feed pages over the REAL result set — no padded pool. The
- * promoted slots are chosen from the matched set after ranking and returned beside it, so `items`
- * and `groups` are the same with or without them.
- */
-function searchFrom(
+/** A search's whole ordered result list: the semantic order when there is similarity, else today's. */
+function rankedResults(
 	catalog: Catalog,
 	params: ExploreParams,
+	similarity?: SemanticSimilarity,
+): ExploreItem[] {
+	return similarity
+		? semanticResults(catalog.items, params, catalog.scoreById, similarity, catalog.weights)
+		: getResults(catalog.items, params, catalog.scoreById, catalog.weights);
+}
+
+/**
+ * Whether a search is a browse in the recommended order — no words typed, and no field order the
+ * reader picked — the one search a signed-in viewer's context may re-rank (Decision #585). A typed
+ * search keeps its query blend alone (Decision #339, ruling N4).
+ */
+function isRecommendedBrowse(params: ExploreParams): boolean {
+	return !params.q.trim() && !isExplicitSort(params.sort);
+}
+
+/** A served order's ids back as the catalogue's items (one `loadedAt`, so every id resolves). */
+function itemsOf(catalog: Catalog, ids: readonly string[]): ExploreItem[] {
+	return ids.map((id) => catalog.byId.get(id)).filter((it): it is ExploreItem => it !== undefined);
+}
+
+/**
+ * Compute a search page over its ordered `results`. The isolated feed pages over the REAL result set —
+ * no padded pool. The promoted slots are chosen from the matched set after ranking and returned beside
+ * it, so `items` and `groups` are the same with or without them.
+ */
+function searchPayload(
+	catalog: Catalog,
+	params: ExploreParams,
+	results: ExploreItem[],
 	offset: number,
 	limit: number,
 	showPromoted: boolean,
-	similarity?: SemanticSimilarity,
 ): SearchPayload {
-	const results = similarity
-		? semanticResults(catalog.items, params, catalog.scoreById, similarity, catalog.weights)
-		: getResults(catalog.items, params, catalog.scoreById, catalog.weights);
 	const related = relatedSearches(catalog.items, params);
 	const promoted = showPromoted
 		? resultPromotedSlots(catalog, results, params.category, offset, Date.now())
@@ -340,6 +385,14 @@ export class ExploreBackendService {
 	 *
 	 * `client` keys the caller's query-embedding budget (`user:<id>` or `ip:<address>`, CAS S30): past
 	 * it the search ranks heuristically with `reason: "client_budget"`.
+	 *
+	 * `context` is the caller's `isContextRankingLive(req)` (Decision #585): when it holds, the viewer
+	 * is signed in and the search is a browse in the recommended order (no words, no field order), the
+	 * results are re-ranked by the viewer's own context at `context_affinity`. A typed search never is.
+	 *
+	 * Pages 2 and later of an isolated feed are slices of the order page 1 was served in, for as long
+	 * as the same catalogue load serves (CAS S24, `./similarity-cache.ts`): a page that would rank
+	 * differently on its own can no longer duplicate or skip a result.
 	 */
 	static async search(
 		input: {
@@ -349,32 +402,58 @@ export class ExploreBackendService {
 			actor?: ReadActor;
 			client?: string;
 			semantic?: boolean;
+			context?: boolean;
 			showPromoted?: boolean;
 		},
 	): Promise<RankedResult<SearchPayload>> {
 		const offset = Math.max(0, input.offset ?? 0);
 		const limit = Math.min(FEED_MAX, Math.max(1, input.limit ?? FEED_PAGE));
+		const showPromoted = input.showPromoted === true;
+		const actor = input.actor ?? ANONYMOUS_READER;
+		const { params } = input;
 		const started = performance.now();
 		try {
 			const catalog = await loadCatalog();
-			const found = input.semantic && input.params.q.trim()
-				? await querySimilarity(catalog, input.params, input.client)
+			const contextual = input.context === true && canReadLive(actor) &&
+				isRecommendedBrowse(params);
+			const isolated = params.category !== "all";
+			const orderKey = resultOrderKey({
+				tenant: tenantOf(contextual ? actor : ANONYMOUS_READER),
+				params,
+				loadedAt: catalog.loadedAt,
+				semantic: input.semantic === true,
+				context: contextual,
+			});
+			const served = isolated && offset > 0 ? resultOrderCache.get(orderKey) : undefined;
+			if (served) {
+				const results = itemsOf(catalog, served.ids);
+				const payload = searchPayload(catalog, params, results, offset, limit, showPromoted);
+				return ranked(ok(payload), served.ranking, served.reason);
+			}
+			const found = input.semantic && params.q.trim()
+				? await querySimilarity(catalog, params, input.client)
 				: null;
 			const reason = found && "reason" in found ? found.reason : undefined;
 			const semantic = found && "similarity" in found ? found : null;
-			const payload = searchFrom(
-				catalog,
-				input.params,
-				offset,
-				limit,
-				input.showPromoted === true,
-				semantic?.similarity,
-			);
+			const ranking = semantic ? "semantic" : "heuristic";
+			let results = rankedResults(catalog, params, semantic?.similarity);
+			if (contextual) {
+				const context = await viewerContext(actor, nearestKindsFor(params.category), catalog);
+				results = blendContext(results, context, catalog.weights.context_affinity);
+			}
+			if (isolated) {
+				resultOrderCache.set(orderKey, {
+					ids: results.map((it) => it.id),
+					ranking,
+					...(reason ? { reason } : {}),
+				});
+			}
+			const payload = searchPayload(catalog, params, results, offset, limit, showPromoted);
 			// A later page of the same feed is not a new search, so only the first page is logged.
 			if (offset === 0) {
-				const { category } = input.params;
-				logDiscoveryQuery(input.actor ?? ANONYMOUS_READER, {
-					params: input.params,
+				const { category } = params;
+				logDiscoveryQuery(actor, {
+					params,
 					resultCount: payload.count,
 					candidatePool: category === "all"
 						? catalog.items.length
@@ -383,7 +462,7 @@ export class ExploreBackendService {
 					queryEmbedding: semantic?.vector,
 				}).catch((error) => console.error("[explore] search.fn_log_query failed", error));
 			}
-			return ranked(ok(payload), semantic ? "semantic" : "heuristic", reason);
+			return ranked(ok(payload), ranking, reason);
 		} catch (error) {
 			return ranked(unavailable(error), "heuristic");
 		}
@@ -398,6 +477,11 @@ export class ExploreBackendService {
 	 * (`./viewer-signals.ts`) and composes "Because you viewed" / "Picked for you" and "Saved". A guest
 	 * gets the shared feed with empty personal rails.
 	 *
+	 * With `context` (the caller's `isContextRankingLive(req)`, Decision #585), that pass also reads
+	 * the viewer's own context (`./context-ranking.ts`): it re-ranks the personal rails and, at
+	 * `context_affinity`, the sections and Recommended lists. The promo slots are never moved by it,
+	 * and a viewer below the minimum of interest events keeps the shared order.
+	 *
 	 * A failed viewer pass is logged and the shared feed is served: personalisation is never worth
 	 * taking discovery down for — and likewise an unreadable help centre only drops the editorial
 	 * break. `sim` is the Dev Context Switcher's cold-start simulation, honoured in development only.
@@ -405,7 +489,7 @@ export class ExploreBackendService {
 	 * says the viewer may see one.
 	 */
 	static async home(
-		input: { actor: ReadActor; sim?: DiscoverySim; showPromoted?: boolean },
+		input: { actor: ReadActor; sim?: DiscoverySim; showPromoted?: boolean; context?: boolean },
 	): Promise<ServiceResult<HomeFeed>> {
 		const sim = effectiveDiscoverySim(input.sim);
 		const help = readHelpLibrary();
@@ -418,10 +502,19 @@ export class ExploreBackendService {
 		const feed = homeFeedFrom(catalog, sim, await help, input.showPromoted === true);
 		if (!canReadLive(input.actor)) return ok(feed);
 		try {
-			const signals = await readViewerSignals(input.actor, catalog, sim.viewer, Date.now());
-			// #region Semantic personalisation hook (ranking-v1: user vectors re-rank the personal rails)
-			// #endregion
-			return ok({ ...feed, personal: personalRails(catalog, signals, catalog.weights) });
+			const [signals, context] = await Promise.all([
+				readViewerSignals(input.actor, catalog, sim.viewer, Date.now()),
+				// #region Context-aware personalisation (Decision #585: the viewer's context re-ranks)
+				input.context === true
+					? viewerContext(input.actor, HOME_CONTEXT_KINDS, catalog)
+					: Promise.resolve<ViewerContext>(NO_CONTEXT),
+				// #endregion
+			]);
+			const { weights } = catalog;
+			return ok({
+				...personaliseHome(feed, context, weights.context_affinity),
+				personal: personalRails(catalog, signals, weights, context),
+			});
 		} catch (error) {
 			console.error("[explore] the viewer pass failed; serving the shared Home feed", error);
 			return ok(feed);

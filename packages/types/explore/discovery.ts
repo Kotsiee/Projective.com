@@ -202,7 +202,13 @@ export interface PlatformStats {
 	paidOutCurrency: string;
 }
 
-/** The composed Home discovery feed (State A first paint): sections keyed by format + reserved promos. */
+/**
+ * The composed Home discovery feed (State A first paint): sections keyed by format + reserved promos.
+ * Each section is in the marketplace's recommended order (the quality score). For a signed-in viewer
+ * with enough history of their own, while context ranking is on, the services, products, projects,
+ * freelancers, teams and articles sections and {@link HomeFeed.recommended} are re-ranked by that
+ * viewer's context at the `context_affinity` weight (Decision #585); a guest's are the shared order.
+ */
 export interface HomeFeed {
 	users: ProfileItem[];
 	freelancers: ProfileItem[];
@@ -220,9 +226,10 @@ export interface HomeFeed {
 	/**
 	 * The Recommended panel's four ranked lists. Ranked by the SAME discovery quality score the
 	 * search path's default sort uses (cold-start prior, workload, Discovery Boost, Standing, trust
-	 * penalty — `services/explore/ranking.ts`) — NOT by anything per-viewer. It is "recommended" in
-	 * the sense of "what this marketplace would put forward", and the surface must not imply
-	 * otherwise; the viewer's own rails are {@link HomeFeed.personal}.
+	 * penalty — `services/explore/ranking.ts`). It is "recommended" in the sense of "what this
+	 * marketplace would put forward": a signed-in viewer's context only re-ranks it, as it does the
+	 * sections (Decision #585), and never adds or removes an item; the viewer's own rails are
+	 * {@link HomeFeed.personal}.
 	 */
 	recommended: {
 		services: ServiceItem[];

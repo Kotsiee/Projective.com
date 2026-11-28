@@ -13,6 +13,7 @@ import {
 } from "@features/explore/core/explore-state.ts";
 import { DISCOVERY_SIM_COOKIE, parseDiscoverySim } from "@features/explore/core/discovery-sim.ts";
 import {
+	contextRankingFor,
 	discoveryClientFor,
 	rankingHeaders,
 	semanticRankingFor,
@@ -83,6 +84,7 @@ export async function exploreResponse(ctx: Context<State>, session: SessionState
 			actor,
 			client: discoveryClientFor(ctx.info.remoteAddr, ctx.req, actor.userId),
 			semantic: semanticRankingFor(ctx.req),
+			context: contextRankingFor(ctx.req),
 			showPromoted: !viewerRestricted,
 		});
 		return page({
@@ -113,6 +115,7 @@ export async function exploreResponse(ctx: Context<State>, session: SessionState
 		actor: readActor(ctx),
 		sim,
 		showPromoted: !viewerRestricted,
+		context: contextRankingFor(ctx.req),
 	});
 	return page({
 		params,

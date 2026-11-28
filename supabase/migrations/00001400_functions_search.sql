@@ -815,6 +815,138 @@ AS $$
    ORDER BY n.score DESC, n.entity_type, n.entity_id;
 $$;
 
+-- -----------------------------------------------------------------------------
+-- fn_nearest_for_viewer — the public rows closest to the SIGNED-IN caller's own
+-- context, best first, as (entity_type, entity_id, score) (Decision #585). The
+-- context is one normalised vector: the stored vectors of the public items
+-- auth.uid() clicked, saved, viewed, hired, applied to or messaged about in the
+-- last 90 days, each weighted by its event's `weight` and a 14-day half-life (the
+-- topic-affinity decay, finance-model.md §16.7). It reads only the caller's own
+-- search.interest_events, and below 5 such events it answers nothing, so a viewer
+-- with almost no history keeps the shared order. The vector is computed here, is
+-- never returned and never stored: what leaves is ids and scores, exactly as
+-- fn_nearest answers (anon and authenticated can never read a vector, 00002520).
+-- The caller's own profile, teams, businesses, listings and projects are never
+-- in it. p_types NULL = every discovery kind; p_limit (1..100) applies PER KIND,
+-- so one kind cannot crowd another out of a Home feed. It carries fn_nearest's
+-- HNSW settings, and each kind runs through fn_nearest itself.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION search.fn_nearest_for_viewer(
+  p_types   text[]  DEFAULT NULL,
+  p_exclude uuid[]  DEFAULT '{}'::uuid[],
+  p_limit   integer DEFAULT 24
+)
+RETURNS TABLE (entity_type text, entity_id uuid, score double precision)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+SET hnsw.ef_search = 200
+SET hnsw.iterative_scan = relaxed_order
+AS $$
+DECLARE
+  v_user    uuid := auth.uid();
+  v_events  integer;
+  v_context public.vector(1024);
+  v_own     uuid[];
+BEGIN
+  IF v_user IS NULL THEN
+    RETURN;
+  END IF;
+
+  SELECT count(*)::integer INTO v_events
+    FROM search.interest_events e
+   WHERE e.user_id = v_user
+     AND e.event_type IN ('click', 'save', 'view', 'hire', 'apply', 'message')
+     AND e.entity_id IS NOT NULL
+     AND e.weight > 0
+     AND e.created_at >= now() - interval '90 days';
+  IF v_events < 5 THEN
+    RETURN;
+  END IF;
+
+  WITH per_entity AS (
+    SELECT e.entity_type, e.entity_id,
+           sum(e.weight * pg_catalog.power(0.5,
+               extract(epoch FROM (now() - e.created_at)) / 1209600.0))::real AS w
+      FROM search.interest_events e
+     WHERE e.user_id = v_user
+       AND e.event_type IN ('click', 'save', 'view', 'hire', 'apply', 'message')
+       AND e.entity_id IS NOT NULL
+       AND e.weight > 0
+       AND e.created_at >= now() - interval '90 days'
+     GROUP BY e.entity_type, e.entity_id
+  ),
+  vectors AS (
+    SELECT pe.w, si.embedding
+      FROM per_entity pe
+      JOIN search.services_index si
+        ON pe.entity_type IN ('service', 'service_blueprint') AND si.service_id = pe.entity_id
+     WHERE si.is_public AND si.embedding IS NOT NULL
+    UNION ALL
+    SELECT pe.w, pr.embedding
+      FROM per_entity pe
+      JOIN search.projects_index pr ON pe.entity_type = 'project' AND pr.project_id = pe.entity_id
+     WHERE pr.is_active AND pr.embedding IS NOT NULL
+    UNION ALL
+    SELECT pe.w, pi.embedding
+      FROM per_entity pe
+      JOIN search.profiles_index pi
+        ON pi.entity_id = pe.entity_id AND pi.entity_type::text = pe.entity_type
+     WHERE pi.is_active AND pi.embedding IS NOT NULL
+    UNION ALL
+    SELECT pe.w, ci.embedding
+      FROM per_entity pe
+      JOIN search.catalogue_index ci ON ci.entity_type = pe.entity_type AND ci.entity_id = pe.entity_id
+     WHERE ci.is_public AND ci.embedding IS NOT NULL
+  )
+  SELECT public.l2_normalize(public.sum(
+           v.embedding OPERATOR(public.*)
+           pg_catalog.array_fill(v.w, ARRAY[1024])::public.vector(1024)))
+    INTO v_context
+    FROM vectors v
+   WHERE v.w > 0;
+  IF v_context IS NULL OR public.vector_norm(v_context) = 0 THEN
+    RETURN;
+  END IF;
+
+  v_own := ARRAY(
+    SELECT v_user
+    UNION
+    SELECT tm.team_id FROM org.team_members tm
+     WHERE tm.user_id = v_user AND tm.status = 'active'
+    UNION
+    SELECT bm.business_id FROM org.business_members bm
+     WHERE bm.user_id = v_user AND bm.status = 'active'
+    UNION
+    SELECT coalesce(l.service_blueprint_id, l.product_id)
+      FROM catalogue.listings l
+     WHERE coalesce(l.service_blueprint_id, l.product_id) IS NOT NULL
+       AND (l.owner_user_id = v_user
+            OR l.owner_team_id IN (SELECT tm.team_id FROM org.team_members tm
+                                    WHERE tm.user_id = v_user AND tm.status = 'active'))
+    UNION
+    SELECT p.id
+      FROM projects.projects p
+     WHERE p.owner_user_id = v_user
+        OR p.client_user_id = v_user
+        OR p.owner_team_id IN (SELECT tm.team_id FROM org.team_members tm
+                                WHERE tm.user_id = v_user AND tm.status = 'active')
+        OR p.client_business_id IN (SELECT bm.business_id FROM org.business_members bm
+                                     WHERE bm.user_id = v_user AND bm.status = 'active')
+  );
+
+  RETURN QUERY
+    SELECT n.entity_type, n.entity_id, n.score
+      FROM pg_catalog.unnest(coalesce(p_types, ARRAY['service_blueprint', 'product', 'article',
+             'project', 'user', 'freelancer', 'team', 'business'])) AS k(kind)
+     CROSS JOIN LATERAL search.fn_nearest(
+       v_context, ARRAY[k.kind], v_own || coalesce(p_exclude, '{}'::uuid[]), p_limit
+     ) n
+     ORDER BY n.score DESC, n.entity_type, n.entity_id;
+END;
+$$;
+
 -- #region Profiling off for under-18 accounts (Decision #208)
 -- `search.interest_events` is written directly under RLS (InterestBackendService), so a minor's
 -- impressions, clicks and searches are dropped here rather than refused — the page never notices.

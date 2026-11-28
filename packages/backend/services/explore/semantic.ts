@@ -96,12 +96,12 @@ export function similarityFrom(
  * An item with no similarity keeps its position as its similarity, so it neither rises nor falls for
  * lack of a vector. Ties keep the existing order.
  */
-export function blendSemantic(
-	candidates: readonly ExploreItem[],
-	extras: readonly ExploreItem[],
+export function blendSemantic<T extends ExploreItem>(
+	candidates: readonly T[],
+	extras: readonly T[],
 	similarity: SemanticSimilarity,
 	weight = SEMANTIC_BLEND_WEIGHT,
-): ExploreItem[] {
+): T[] {
 	const pool = [...candidates, ...extras];
 	const best = Math.max(0, ...pool.map((it) => similarity.get(it.id) ?? 0));
 	return pool

@@ -119,6 +119,25 @@ export function parseEmbeddingsOverride(raw: string | null | undefined): Embeddi
 	return parsed.success ? parsed.data : null;
 }
 
+/**
+ * The Dev Context Switcher's override of context-aware ranking (Decision #585): `on` ranks with the
+ * viewer's own context even while the embeddings switch is off (it calls Voyage never, only reads
+ * stored vectors), `off` never does. Absent = follow the embeddings switch.
+ */
+export const ContextRankingOverride = z.enum(["on", "off"]);
+export type ContextRankingOverride = z.infer<typeof ContextRankingOverride>;
+
+/** The cookie that carries {@link ContextRankingOverride}. The server honours it in development only. */
+export const CONTEXT_RANKING_OVERRIDE_COOKIE = "pj.dev.context-ranking";
+
+/** Read the context override from a cookie value; anything unrecognised means "no override". */
+export function parseContextRankingOverride(
+	raw: string | null | undefined,
+): ContextRankingOverride | null {
+	const parsed = ContextRankingOverride.safeParse(raw?.trim());
+	return parsed.success ? parsed.data : null;
+}
+
 /** The effective switch with every input that decided it — the switcher's status line. */
 export const EmbeddingsStatusSchema = z.object({
 	ranking: DiscoveryRanking,

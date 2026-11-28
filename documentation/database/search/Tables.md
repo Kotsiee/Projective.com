@@ -61,7 +61,9 @@ MARKETPLACE SC5). Rows are inserted **as the caller** (their JWT, so RLS pins
 token no longer verifies, because a beacon sent from `pagehide` often outlives its session. The
 route stores nothing for a crawler, headless browser or scripted client (`isAutomatedAgent`, a
 `User-Agent` filter) and answers `202`. Gated by `EXPLORE_BACKEND_LIVE`: off ⇒ the batch is
-validated and acknowledged with no write. The only reader is `analytics.fn_rollup_listings`.
+validated and acknowledged with no write. Two readers: `analytics.fn_rollup_listings`, and
+`search.fn_nearest_for_viewer`, which reads only its signed-in caller's own rows (90 days; Decision
+#585, [Functions.md](Functions.md)).
 
 | Column        | Meaning                                                                                                                 |
 | :------------ | :---------------------------------------------------------------------------------------------------------------------- |
@@ -109,7 +111,9 @@ the newcomer Discovery Boost — earned, never sold), `penalty` and `interest_hi
 search's Best match order adds `text_relevance` (seeded 6.00) × how well the item matches the words
 (Decision #459), and a project opening whose client is warned (Client Trust Score below 3.00 from 3
 reviews, `reviews.client_trust_scores`) loses `client_trust` (scope `opportunity`, seeded 2.50, the
-`penalty` term's; Decision #486 (C)). The other keys
+`penalty` term's; Decision #486 (C)). A signed-in viewer's own context re-ranks their personal
+rails, Home sections and a no-words Recommended browse at `context_affinity` (scope `universal`,
+seeded 0.25, `max_value` 1; Decision #585, `services/explore/personalise.ts`). The other keys
 belong to the SQL ranking RPCs. `verification` is deliberately NOT read by the catalogue's score:
 discovery weight comes from Standing alone (PRODUCT_SPEC §Reputation & Discovery 5).
 

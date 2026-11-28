@@ -1,5 +1,11 @@
-import type { DiscoveryRail, ExploreItem, PersonalRails } from "@projective/types/explore";
+import type {
+	DiscoveryRail,
+	ExploreItem,
+	HomeFeed,
+	PersonalRails,
+} from "@projective/types/explore";
 import type { RankingWeights } from "./ranking.ts";
+import { blendSemantic } from "./semantic.ts";
 
 /**
  * personalise — the Home feed's discovery rails: the viewer's own ("Because you viewed", or "Picked
@@ -11,6 +17,13 @@ import type { RankingWeights } from "./ranking.ts";
  * (`./ranking.ts`) plus `interest_history` × how closely the item matches the viewer — relevance
  * picks the candidates, quality orders them, and the coefficient comes from `search.search_weights`
  * like every other.
+ *
+ * A signed-in viewer's own context (Decision #585) then re-ranks that order: {@link ViewerContext}
+ * holds how close each item sits to the average of what they clicked, saved, viewed, hired, applied
+ * to and messaged about (`search.fn_nearest_for_viewer`), and {@link blendContext} blends it in at the
+ * `context_affinity` weight, the same position blend a typed search uses (`./semantic.ts`). The same
+ * blend reorders their Home sections and Recommended lists ({@link personaliseHome}). An item without a vector
+ * keeps its place, so neither the Discovery Boost nor the Standing multiplier is undone by it.
  *
  * A rail that cannot be filled honestly is `null`, never padded: three is the floor, and a heading
  * only ever claims what filled it ({@link DiscoveryRail.kind}).
@@ -66,6 +79,71 @@ export interface ViewerSignals {
 
 /** No personal rails — a guest's, or a viewer whose signals could not be read. */
 export const NO_PERSONAL_RAILS: PersonalRails = Object.freeze({ viewed: null, saved: null });
+
+/**
+ * Item id → the cosine similarity of the item to the signed-in viewer's own context, best first
+ * (`search.fn_nearest_for_viewer`, resolved to live items). Empty for a guest, for a viewer below the
+ * minimum of interest events, and whenever context ranking is off.
+ */
+export type ViewerContext = ReadonlyMap<string, number>;
+
+/** No context: every order stays as it is. */
+export const NO_CONTEXT: ViewerContext = new Map();
+// #endregion
+
+// #region Context
+/**
+ * Re-rank `items` (in their existing order) by the viewer's context at `weight`, through the same
+ * position blend as a typed search ({@link blendSemantic}): `(1 − weight) × position + weight ×
+ * similarity`, similarity normalised to the best in the list, and an item with no similarity keeping
+ * its position as its similarity, so it neither rises nor falls for lack of a vector. Without context
+ * or with a zero weight the order is unchanged; a weight above 1 is read as 1.
+ */
+export function blendContext<T extends ExploreItem>(
+	items: readonly T[],
+	context: ViewerContext,
+	weight: number,
+): T[] {
+	if (context.size === 0 || !(weight > 0)) return [...items];
+	return blendSemantic(items, [], context, Math.min(1, weight));
+}
+
+/** The orders of the Home feed that the viewer's context re-ranks. */
+type RecommendedOrders = Pick<
+	HomeFeed,
+	"services" | "products" | "projects" | "freelancers" | "teams" | "articles" | "recommended"
+>;
+
+/**
+ * The Home feed's recommended orders — its services, products, projects, freelancers, teams and
+ * articles sections and its Recommended lists — each re-ranked by the viewer's context
+ * ({@link blendContext}). Nothing is added or removed, and the promo slots are not among them, so a
+ * promoted placement is never moved by it.
+ */
+export function personaliseHome<F extends RecommendedOrders>(
+	feed: F,
+	context: ViewerContext,
+	weight: number,
+): F {
+	if (context.size === 0 || !(weight > 0)) return feed;
+	const blend = <T extends ExploreItem>(items: readonly T[]) =>
+		blendContext(items, context, weight);
+	return {
+		...feed,
+		services: blend(feed.services),
+		products: blend(feed.products),
+		projects: blend(feed.projects),
+		freelancers: blend(feed.freelancers),
+		teams: blend(feed.teams),
+		articles: blend(feed.articles),
+		recommended: {
+			services: blend(feed.recommended.services),
+			products: blend(feed.recommended.products),
+			projects: blend(feed.recommended.projects),
+			people: blend(feed.recommended.people),
+		},
+	};
+}
 // #endregion
 
 // #region Topics
@@ -150,18 +228,20 @@ const BUYER_PICKS = new Set<ExploreItem["type"]>(["services", "products", "freel
 
 const isOwn = (item: ExploreItem, viewer: ViewerSignals) => viewer.own.has(item.owner.handle);
 
-/** Order candidates by quality + `interest_history` × relevance; ties keep the catalogue's order. */
+/**
+ * Order candidates by quality + `interest_history` × relevance (ties keep the catalogue's order), then
+ * re-rank by the viewer's context at `context_affinity` ({@link blendContext}) before the rail is cut.
+ */
 function ranked(
 	candidates: Array<{ item: ExploreItem; relevance: number }>,
 	catalog: RailCatalog,
 	weights: RankingWeights,
+	context: ViewerContext,
 ): ExploreItem[] {
 	const rank = (c: { item: ExploreItem; relevance: number }) =>
 		(catalog.scoreById.get(c.item.id) ?? 0) + weights.interest_history * c.relevance;
-	return candidates
-		.sort((a, b) => rank(b) - rank(a))
-		.slice(0, RAIL_MAX)
-		.map((c) => c.item);
+	const ordered = candidates.sort((a, b) => rank(b) - rank(a)).map((c) => c.item);
+	return blendContext(ordered, context, weights.context_affinity).slice(0, RAIL_MAX);
 }
 
 /**
@@ -172,6 +252,7 @@ function becauseViewed(
 	catalog: RailCatalog,
 	viewer: ViewerSignals,
 	weights: RankingWeights,
+	context: ViewerContext,
 ): DiscoveryRail | null {
 	const opened = new Set(viewer.viewed);
 	for (const anchorId of viewer.viewed.slice(0, MAX_ANCHORS)) {
@@ -187,7 +268,7 @@ function becauseViewed(
 		return {
 			kind: "because_viewed",
 			anchor: { id: anchor.id, title: anchor.title },
-			items: ranked(candidates, catalog, weights),
+			items: ranked(candidates, catalog, weights, context),
 		};
 	}
 	return null;
@@ -202,6 +283,7 @@ function pickedForYou(
 	catalog: RailCatalog,
 	viewer: ViewerSignals,
 	weights: RankingWeights,
+	context: ViewerContext,
 ): DiscoveryRail | null {
 	const fromActivity = [...viewer.affinity].filter(([, weight]) => weight > 0);
 	const basis = fromActivity.length > 0 ? "activity" : "interests";
@@ -225,7 +307,7 @@ function pickedForYou(
 		})
 		.filter((c) => c.relevance > 0);
 	if (candidates.length < RAIL_MIN) return null;
-	return { kind: "for_you", basis, items: ranked(candidates, catalog, weights) };
+	return { kind: "for_you", basis, items: ranked(candidates, catalog, weights, context) };
 }
 
 /** What the viewer saved, newest first — whatever is still published and not their own. */
@@ -239,15 +321,18 @@ function savedRail(catalog: RailCatalog, viewer: ViewerSignals): DiscoveryRail |
 
 /**
  * The viewer's own rails: "Because you viewed" falling back to "Picked for you", and "Saved". A rail
- * with nothing honest to show is `null`.
+ * with nothing honest to show is `null`. With a {@link ViewerContext}, the first two are re-ranked by
+ * it before they are cut; "Saved" stays newest first, because it is the viewer's own list.
  */
 export function personalRails(
 	catalog: RailCatalog,
 	viewer: ViewerSignals,
 	weights: RankingWeights,
+	context: ViewerContext = NO_CONTEXT,
 ): PersonalRails {
 	return {
-		viewed: becauseViewed(catalog, viewer, weights) ?? pickedForYou(catalog, viewer, weights),
+		viewed: becauseViewed(catalog, viewer, weights, context) ??
+			pickedForYou(catalog, viewer, weights, context),
 		saved: savedRail(catalog, viewer),
 	};
 }

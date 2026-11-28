@@ -14,10 +14,19 @@ import {
 	similarityFrom,
 } from "./semantic.ts";
 import { getResults } from "./query.ts";
-import { assemble, type CatalogInputs, primeCatalogForTesting } from "./live-catalog.ts";
+import {
+	assemble,
+	type CatalogInputs,
+	catalogVersionTag,
+	peekCatalog,
+	primeCatalogForTesting,
+} from "./live-catalog.ts";
+import { cachedGlobal, setSharedKvForTesting } from "../../core/kv.ts";
+import { setContextDepsForTesting } from "./context-ranking.ts";
 import { ExploreBackendService } from "./ExploreBackendService.ts";
 import { setEmbeddingDepsForTesting } from "../search/EmbeddingBackendService.ts";
 import {
+	NEAREST_SHARED_TTL_MS,
 	setSimilarityDepsForTesting,
 	SIMILARITY_CACHE_TTL_MS,
 	SimilarityCache,
@@ -473,12 +482,13 @@ Deno.test("similarity cache — an entry expires after its TTL", async () => {
 	const clock = { now: 0 };
 	const calls = countingNearest(clock);
 	try {
+		// First pages, so each search ranks afresh rather than reading its served order.
 		await ExploreBackendService.search({ params: params("logo"), semantic: true });
 		clock.now = SIMILARITY_CACHE_TTL_MS - 1;
-		await ExploreBackendService.search({ params: params("logo"), semantic: true, offset: 1 });
+		await ExploreBackendService.search({ params: params("logo"), semantic: true });
 		assertEquals(calls.length, 1, "still fresh a millisecond before the TTL");
 		clock.now = SIMILARITY_CACHE_TTL_MS;
-		await ExploreBackendService.search({ params: params("logo"), semantic: true, offset: 1 });
+		await ExploreBackendService.search({ params: params("logo"), semantic: true });
 		assertEquals(calls.length, 2);
 	} finally {
 		resetSimilarityTest();
@@ -575,6 +585,298 @@ Deno.test("client budget — the 31st embedded search in a minute ranks heuristi
 		});
 		assertEquals([other.ranking, other.reason], ["semantic", undefined]);
 	} finally {
+		resetSimilarityTest();
+	}
+});
+// #endregion
+
+// #region Shared tier — one fn_nearest per query across isolates (SA:3028, Decision #585)
+/** Just enough of `Deno.Kv`: a map behind `get` / `set` that records every write. */
+function stubKv() {
+	const store = new Map<string, unknown>();
+	const writes: Array<{ key: Deno.KvKey; value: unknown; expireIn?: number }> = [];
+	const kv = {
+		get: (key: Deno.KvKey) => {
+			const value = store.get(JSON.stringify(key)) ?? null;
+			return Promise.resolve({ key, value, versionstamp: value === null ? null : "1" });
+		},
+		set: (key: Deno.KvKey, value: unknown, opts?: { expireIn?: number }) => {
+			writes.push({ key, value, expireIn: opts?.expireIn });
+			store.set(JSON.stringify(key), value);
+			return Promise.resolve({ ok: true, versionstamp: "1" });
+		},
+	};
+	return { kv: kv as unknown as Deno.Kv, writes };
+}
+
+/** One isolate's start: its own memory tiers and query vectors, over the shared `kv`. */
+function freshIsolate(kv: Deno.Kv, deps: Parameters<typeof setSimilarityDepsForTesting>[0]): void {
+	setSharedKvForTesting(kv);
+	setSimilarityDepsForTesting(deps);
+	vectorDeps();
+}
+
+Deno.test("shared tier — two isolates on one KV make one fn_nearest call; another category misses", async () => {
+	primeServices();
+	const { kv, writes } = stubKv();
+	const calls: Array<DiscoveryEntityKind[] | null> = [];
+	const deps = {
+		nearestTo: (_vector: readonly number[], types: readonly DiscoveryEntityKind[] | null) => {
+			calls.push(types ? [...types] : null);
+			return Promise.resolve([{ ...LOGO_ROW, extra: "dropped" } as NearestEntityRow]);
+		},
+		shared: cachedGlobal,
+		catalogueVersion: catalogVersionTag,
+	};
+	try {
+		freshIsolate(kv, deps);
+		const a = await ExploreBackendService.search({ params: params("logo"), semantic: true });
+		freshIsolate(kv, deps);
+		const b = await ExploreBackendService.search({ params: params("Logo"), semantic: true });
+		assert(a.ok && a.data && b.ok && b.data);
+		assertEquals([a.ranking, b.ranking], ["semantic", "semantic"]);
+		assertEquals(b.data.items, a.data.items, "the second isolate ranks from the shared rows");
+		assertEquals(calls.length, 1, "one fn_nearest for both isolates");
+		freshIsolate(kv, deps);
+		await ExploreBackendService.search({
+			params: params("logo", { category: "all" }),
+			semantic: true,
+		});
+		assertEquals(calls, [["service_blueprint"], null], "another category is another lookup");
+
+		const [first] = writes.filter((w) => w.key[1] === "nearest");
+		assertEquals(first.key.slice(0, 6), ["cache", "nearest", "voyage-4", 1024, "v0", "services"]);
+		assert(/^[0-9a-f]{64}$/.test(String(first.key[6])), "the query only as its SHA-256");
+		assert(!first.key.some((part) => part === "logo"), "never the raw search text");
+		assertEquals(first.expireIn, NEAREST_SHARED_TTL_MS);
+		const held = first.value as { value: unknown };
+		assertEquals(held.value, [LOGO_ROW], "ids and scores only: never a vector, nothing else");
+	} finally {
+		setSharedKvForTesting(undefined);
+		resetSimilarityTest();
+	}
+});
+
+Deno.test("shared tier — an empty neighbourhood is answered but never stored", async () => {
+	primeServices();
+	const { kv, writes } = stubKv();
+	const deps = {
+		nearestTo: () => Promise.resolve([] as NearestEntityRow[]),
+		shared: cachedGlobal,
+		catalogueVersion: catalogVersionTag,
+	};
+	try {
+		freshIsolate(kv, deps);
+		const res = await ExploreBackendService.search({ params: params("logo"), semantic: true });
+		assertEquals(res.ranking, "heuristic");
+		assertEquals(writes.filter((w) => w.key[1] === "nearest"), []);
+	} finally {
+		setSharedKvForTesting(undefined);
+		resetSimilarityTest();
+	}
+});
+// #endregion
+
+// #region Paging stability — later pages are slices of the served order (CAS S24)
+/** Neighbours that reorder the logo search and add a brand extra the words alone miss. */
+const REORDER_ROWS: NearestEntityRow[] = [
+	{
+		entity_type: "service_blueprint",
+		entity_id: "00000000-0000-4000-8000-00000000b002",
+		score: 0.45,
+	},
+	{
+		entity_type: "service_blueprint",
+		entity_id: "00000000-0000-4000-8000-00000000b004",
+		score: 0.42,
+	},
+	{
+		entity_type: "service_blueprint",
+		entity_id: "00000000-0000-4000-8000-00000000b001",
+		score: 0.1,
+	},
+];
+
+Deno.test("paging — a semantic page 1 and a heuristic page 2 are disjoint, contiguous slices of one order", async () => {
+	primeServices();
+	vectorDeps();
+	const clock = { now: 0 };
+	countingNearest(clock, REORDER_ROWS);
+	try {
+		const heuristic = await ExploreBackendService.search({ params: params("logo"), limit: 60 });
+		const whole = await ExploreBackendService.search({
+			params: params("logo"),
+			semantic: true,
+			limit: 60,
+		});
+		assert(heuristic.ok && heuristic.data && whole.ok && whole.data);
+		const order = ids(whole.data.items);
+		assertEquals(order.length, 3, "two word matches and one brand neighbour");
+		assert(order.join() !== ids(heuristic.data.items).join(), "the two rankings differ");
+
+		const page1 = await ExploreBackendService.search({
+			params: params("logo"),
+			semantic: true,
+			limit: 1,
+		});
+		// Page 2 would now rank heuristically on its own: its neighbours expired and Voyage is down.
+		clock.now = SIMILARITY_CACHE_TTL_MS;
+		setEmbeddingDepsForTesting({
+			fetch: () => Promise.resolve(new Response("unavailable", { status: 503 })),
+			sleep: () => Promise.resolve(),
+			apiKey: () => "pa-test",
+		});
+		const page2 = await ExploreBackendService.search({
+			params: params("logo"),
+			semantic: true,
+			offset: 1,
+			limit: 1,
+		});
+		const page3 = await ExploreBackendService.search({
+			params: params("logo"),
+			semantic: true,
+			offset: 2,
+			limit: 1,
+		});
+		assert(page1.ok && page1.data && page2.ok && page2.data && page3.ok && page3.data);
+		const pages = [page1, page2, page3].map((p) => ids(p.data!.items));
+		assertEquals(pages.flat(), order, "contiguous slices of the order page 1 was served in");
+		assertEquals(new Set(pages.flat()).size, 3, "disjoint: nothing repeated, nothing skipped");
+		assertEquals([page2.ranking, page2.data.count, page2.data.hasMore], ["semantic", 3, true]);
+		assertEquals(page3.data.hasMore, false);
+	} finally {
+		resetSimilarityTest();
+	}
+});
+// #endregion
+
+// #region Context-aware ranking (Decision #585)
+const VIEWER = {
+	userId: "00000000-0000-4000-8000-0000000000f1",
+	contextId: "00000000-0000-4000-8000-0000000000f1",
+	contextType: "personal" as const,
+	accessToken: "viewer-token",
+};
+
+/** A `fn_nearest_for_viewer` stub leaning to Packaging art direction (blueprint 5), counting calls. */
+function contextNearest() {
+	const calls: Array<{ token: string; types: DiscoveryEntityKind[] | null }> = [];
+	setContextDepsForTesting({
+		nearestForViewer: (token, types) => {
+			calls.push({ token, types: types ? [...types] : null });
+			// Packaging close; every other service far, so none keeps first place by a tie.
+			return Promise.resolve<NearestEntityRow[]>(
+				[5, 1, 2, 3, 4].map((n) => ({
+					entity_type: "service_blueprint",
+					entity_id: `00000000-0000-4000-8000-00000000b00${n}`,
+					score: n === 5 ? 0.6 : 0.05,
+				})),
+			);
+		},
+	});
+	return calls;
+}
+
+/** The services browse with every coefficient off but `context_affinity`, so only context can move it. */
+function primeWithContextWeight(weight: number): void {
+	primeServices();
+	const catalog = peekCatalog();
+	assert(catalog);
+	primeCatalogForTesting(
+		{ ...catalog, weights: { ...catalog.weights, context_affinity: weight } },
+		{
+			serve: true,
+		},
+	);
+}
+
+Deno.test("context — a signed-in browse in the recommended order re-ranks by the viewer's context", async () => {
+	primeWithContextWeight(1);
+	const calls = contextNearest();
+	try {
+		const shared = await ExploreBackendService.search({
+			params: params(""),
+			actor: VIEWER,
+			limit: 60,
+		});
+		const leaning = await ExploreBackendService.search({
+			params: params(""),
+			actor: VIEWER,
+			context: true,
+			limit: 60,
+		});
+		assert(shared.ok && shared.data && leaning.ok && leaning.data);
+		assertEquals(ids(leaning.data.items)[0], "svc-pack", "the viewer's lean leads");
+		assertEquals([...ids(leaning.data.items)].sort(), [...ids(shared.data.items)].sort());
+		assertEquals(calls, [{ token: "viewer-token", types: ["service_blueprint"] }]);
+		await ExploreBackendService.search({ params: params(""), actor: VIEWER, context: true });
+		assertEquals(calls.length, 1, "one viewer's context is cached for the next read");
+	} finally {
+		setContextDepsForTesting(null);
+		resetSimilarityTest();
+	}
+});
+
+Deno.test("context — never a guest, a typed search (N4), a field order or a switched-off context", async () => {
+	primeWithContextWeight(1);
+	const calls = contextNearest();
+	try {
+		const base = await ExploreBackendService.search({ params: params(""), limit: 60 });
+		assert(base.ok && base.data);
+		const shared = ids(base.data.items);
+		const cases = [
+			{ params: params(""), context: true },
+			{ params: params(""), actor: VIEWER },
+			{ params: params("", { sort: "newest" }), actor: VIEWER, context: true },
+		];
+		for (const input of cases) {
+			const res = await ExploreBackendService.search({ ...input, limit: 60 });
+			assert(res.ok && res.data);
+			const expected = input.params.sort === "newest"
+				? ids((await ExploreBackendService.search({ params: input.params, limit: 60 })).data!.items)
+				: shared;
+			assertEquals(ids(res.data.items), expected);
+		}
+		const typed = await ExploreBackendService.search({
+			params: params("logo"),
+			actor: VIEWER,
+			context: true,
+		});
+		const plain = await ExploreBackendService.search({ params: params("logo") });
+		assertEquals(
+			typed.data?.items,
+			plain.data?.items,
+			"a typed search keeps its query blend alone",
+		);
+		assertEquals(calls.length, 0, "none of them reads the viewer's context");
+	} finally {
+		setContextDepsForTesting(null);
+		resetSimilarityTest();
+	}
+});
+
+Deno.test("context — a failed context read ranks without it, warned once", async () => {
+	primeWithContextWeight(1);
+	setContextDepsForTesting({ nearestForViewer: () => Promise.reject(new Error("down")) });
+	try {
+		await withQuietWarnings(async (warnings) => {
+			const a = await ExploreBackendService.search({
+				params: params(""),
+				actor: VIEWER,
+				context: true,
+			});
+			const b = await ExploreBackendService.search({
+				params: params(""),
+				actor: VIEWER,
+				context: true,
+			});
+			const plain = await ExploreBackendService.search({ params: params("") });
+			assertEquals([a.ok, b.ok], [true, true]);
+			assertEquals(a.data?.items, plain.data?.items);
+			assertEquals(warnings.filter((w) => w.includes("context ranking")).length, 1);
+		});
+	} finally {
+		setContextDepsForTesting(null);
 		resetSimilarityTest();
 	}
 });

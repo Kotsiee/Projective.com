@@ -897,8 +897,32 @@ up on whatever a lost queue missed: at most 50 stale items a run, and a no-op wh
 input and token ceilings), so a refused request never discards vectors already billed. In development
 `/explore`, the `/view` pages and every `/api/explore/*` response carry
 `x-discovery-ranking: semantic | heuristic`, and the switcher shows the effective state
-(`GET /api/explore/ranking`, 404 in production). Home personalisation and user vectors are the
-separate ranking-v1 task.
+(`GET /api/explore/ranking`, 404 in production).
+
+**Context-aware ranking** (Decision #585). For a signed-in viewer, `search.fn_nearest_for_viewer`
+runs under their token: inside the database it averages the stored vectors of the public items in
+their own `search.interest_events` (click · view · save · hire · apply · message, 90 days, event
+weight × a 14-day half-life) into one normalised vector and answers the nearest public rows per
+kind, as ids and scores; below 5 events it answers nothing, and the viewer's own profile, teams,
+businesses, listings and projects are excluded. EXECUTE is `authenticated` only. The answer is
+viewer-scoped, so `services/explore/context-ranking.ts` caches it per tenant in an `ArcCache` for 5
+minutes and never in KV. It re-ranks the Home personal rails and, at `context_affinity`, Home's
+sections and Recommended lists and a no-words Recommended browse, through `blendSemantic`'s
+position formula (`personalise.ts`); a typed search, a guest and the promo slots are untouched. The
+gate is `isContextRankingLive(req?)`: it follows `isEmbeddingsLive`, and in development the Dev
+Context Switcher's `pj.dev.context-ranking` cookie forces it on or off (no Voyage call is made, so
+`on` needs no key).
+
+**Neighbour cache and paging** (§What to Cache; CAS S24). A search's resolved `fn_nearest` rows (ids
+and scores, never a vector) pass through `cachedGlobal` under
+`["cache","nearest",model,dims,catalogueVersion,category,sha256(normalised query)]` for 15 minutes,
+behind the per-isolate 60-second LRU (`services/explore/similarity-cache.ts`), so every isolate
+shares one `fn_nearest` call per query; the catalogue version is the KV version key
+`live-catalog.ts` bumps, and with no KV the TTL governs. Every hit is re-resolved against the anon
+catalogue, so a stale entry can cost relevance, never visibility. A search's served order is kept
+per (params, the catalogue's `loadedAt`) in an `ArcCache`, and pages 2 and later of an isolated feed
+are slices of it, so a page that would rank differently on its own (a semantic page 1, then a
+heuristic page 2) can no longer duplicate or skip a result.
 
 ### Discovery telemetry & client observability
 
@@ -2515,11 +2539,14 @@ combined with `pgvector`.
   vector) and `search.fn_nearest_to_entity` (an item's stored vector) answer ids and scores over public
   rows; `anon` and `authenticated` cannot select a vector column. **Gate:** `isEmbeddingsLive(req?)` —
   see §Discovery (Explore) services.
-- **Context-Aware Ranking:** The recommender system performs weighted vector similarity searches
-  taking into account:
-  - **User Context:** Preferences, interaction history, and search history.
-  - **Work Context:** Project descriptions, budget constraints, and current freelancer workloads.
-  - **Professional Context:** Freelancer headlines, project history, and desired budget.
+- **Context-Aware Ranking** (Decision #585, as built): a signed-in viewer's interaction history (their
+  own `search.interest_events` over 90 days) becomes one context vector inside
+  `search.fn_nearest_for_viewer`, which answers ids and scores only. It re-ranks their personal
+  rails and, at the `context_affinity` weight, their Home sections and Recommended lists and a
+  no-words browse; it never re-ranks a typed search, which keeps the query blend (Decision #339,
+  ruling N4). Work context (workloads) and professional context (Standing, reviews) stay in the
+  quality score (`services/explore/ranking.ts`), which the context only re-ranks. See §Discovery
+  (Explore) services.
 
 ### Storage Lifecycle
 
@@ -3709,8 +3736,11 @@ never replayed offline from the shell cache; offline, such a page gets the inlin
 1. **Expensive Computations:** Results from WASM-based file compression or video handling should be
    cached in `IndexedDB` to avoid re-processing.
 2. **Static Metadata:** Roles, Enums, and "Projective" platform configurations.
-3. **Search Results:** Recently accessed `pgvector` search results can be cached in Deno KV to
-   provide instant suggestions for common queries.
+3. **Search Results:** a search's resolved `pgvector` neighbours (ids and scores, never a vector) are
+   cached in Deno KV for 15 minutes under the model, width, catalogue version, category and the
+   query's SHA-256, behind the per-isolate LRU, so every isolate shares one `fn_nearest` call per
+   query (Decision #585; §Discovery (Explore) services). A viewer's own context is never cached in
+   KV: it is viewer-scoped, so it stays in the tenant memory tier.
 
 ### Implementation Patterns
 

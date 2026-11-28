@@ -474,6 +474,15 @@ export const CATALOG_TTL_MS = 5 * 60_000;
 /** The catalogue's version scope: `["cache","v","catalogue"]` in KV (Decision #339, ruling N2). */
 const CATALOG_VERSION = ["catalogue"];
 
+/**
+ * The catalogue's version as a cache-key part (`cacheVersionTag`), for a cache derived from the
+ * catalogue: a write that changes what is published re-keys it on every isolate within a second.
+ * `"v0"` until the first bump, and without KV this isolate's own bump.
+ */
+export function catalogVersionTag(): Promise<string> {
+	return cacheVersionTag(CATALOG_VERSION);
+}
+
 /** How long a load waits on KV for the version; past it, the entry is judged by its TTL alone. */
 export const VERSION_WAIT_MS = 100;
 
