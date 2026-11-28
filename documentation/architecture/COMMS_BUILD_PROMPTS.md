@@ -49,7 +49,7 @@ text is in `documentation/readiness/COMMS_DELIVERY_BUILD_PROMPTS.md`.
 | NT4 | Web Push: VAPID transport, the device control, `sw.js` handlers, the manifest                    | `322c4dc9`, `a7ceeb92` (reaping is PRD-E18)               | `f2e25929` |
 | SR1 | HNSW `ef_search` 200 + iterative scan, `search_path = ''`, unit-length guard; dead definers gone | `481aa59a`, `6f09b3ce` (+ T·E8 `dd4206d3`)                | `f2e25929` |
 | SR2 | Bounded discovery query, per-caller embedding budget, hourly backfill job, Voyage key shape      | `1174c896` (+ T·W1 `bc805dff`)                            | `f2e25929` |
-| SR3 | A signed-in viewer's context re-ranks Home and a no-words browse at `context_affinity` 0.25 (`search.fn_nearest_for_viewer`); KV-shared neighbours; pages are slices of one order (#585) | `SR3_COMMIT` | `53980e90` |
+| SR3 | A signed-in viewer's context re-ranks Home and a no-words browse at `context_affinity` 0.25 (`search.fn_nearest_for_viewer`); KV-shared neighbours; pages are slices of one order (#585) | `b60d9125` | `53980e90` |
 | CD1 | Newsletter double opt-in, one-click unsubscribe, Turnstile, Resend contacts sync (#480, #502)    | `2f0feffd`, `cc591846`                                    | `f2e25929` |
 
 Left open by these, with no prompt here: #502 flag (d) (whether an opt-in made on Resend's
