@@ -38,7 +38,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-WP1  | The claim-TTL sweep locks, re-checks, logs, notifies, re-arms a prepaid escrow, and runs every 15 min  | `07d853f6` (+ `b530a895`) | `f2e25929` |
 | PM-WP2  | Seat lock guard, `fn_holds_live_seat`, capacity counts `reported_hidden` (X4, X8, W7); D12 is PM-WP6's | `3fcf2d54`                | `667bfc41` |
 | PM-WP3  | W_i CHECK, unique submission number, stage delete detaches dependants; the D7 guard is PM-D7a's        | `3fcf2d54`                | `667bfc41` |
-| PM-WP4a | Fair Exit pays at least the work's floor (stage clock), per stage, ticket or cancel; 48 h to contest   | `TBD` (#602)              | `ed5ed72c` |
+| PM-WP4a | Fair Exit pays at least the work's floor (stage clock), per stage, ticket or cancel; 48 h to contest   | `4d00df2d` (#602)         | `ed5ed72c` |
 | PM-WP7  | `apply_write_batch` one-transaction writes; `move_ticket(…, p_expected_updated_at)`; S3 is PM-S3's     | `3fcf2d54`                | `667bfc41` |
 | PM-WP8  | Type-absent views 303 from one table; the board's view is its URL; Copy link is `?tkv=tkt-…`           | `52bbb3b3` (#601)          | `df998764` |
 | PM-WP10 | The projects row schemas in `@projective/types`, under the contract test                               | `4c9482a2`                | `667bfc41` |
