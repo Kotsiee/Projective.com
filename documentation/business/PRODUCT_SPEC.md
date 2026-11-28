@@ -2195,8 +2195,9 @@ Money enters and leaves the platform through two deliberately asymmetric paths:
   refused because the seller is not ready is told the seller has to act. A team is seated, and a
   team listing published or booked, only
   when everyone with a share of its earnings is payout-ready; a team that already holds a stage
-  keeps working on it. A team invite shows each invitee's readiness on the roster (**Not built
-  yet**), and accepting is where an unready invitee is refused. Earnings that reach a person's own
+  keeps working on it. A team invite shows each invitee's readiness on the roster, to the people
+  who invite or seat the team's members, and accepting is where an unready invitee is refused.
+  Earnings that reach a person's own
   wallet or a team vault, by any route (a release, a share, a team distribution, or a transfer from
   a wallet that earned), leave only with a payout-ready withdrawer; a buyer's refund balance never
   needs ID. Whoever is refused is told who has to act, and is linked to Settings → Verification when

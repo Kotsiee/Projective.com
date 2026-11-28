@@ -15,6 +15,7 @@ import {
 import type { MemberPresence } from "@projective/types/projects";
 import { shortDate } from "../core/workspace-model.ts";
 import {
+	memberPayoutText,
 	overrideItems,
 	overrideSummary,
 	overrideTitle,
@@ -323,7 +324,8 @@ function entryText(entry: MetaLineEntry | null | undefined): string | null {
  * shell from `features/projects` (a banner seam in the card's accent, the large avatar centred on it,
  * the name and `@handle`, then left-aligned facts and a foot), filled with this entity's facts. The
  * headline is the role; the meta line their title and, for a viewer who reads payouts, a team
- * member's stake, or a business member's envelope (BU7); the overrides line says how their effective
+ * member's stake, or a business member's envelope (BU7), then "Not payout-ready" for a team member
+ * who can no longer be paid (Decision #337, ruling M4); the overrides line says how their effective
  * permissions differ from the role. The foot states a team member's workload and when they joined.
  *
  * The owner wears the shell's authority crown, named for the kind. Whether somebody is free to take
@@ -369,6 +371,7 @@ export function MemberCard(props: MemberCardProps): JSX.Element {
 					? `Stake ${stakePercent(member.shareBp)}${member.shareHeld ? " (held)" : ""}`
 					: null,
 				team ? null : entryText(props.envelope),
+				team ? memberPayoutText(member.payoutReady) : null,
 			]}
 			pending={<OverrideLine facets={facets} />}
 			foot={[

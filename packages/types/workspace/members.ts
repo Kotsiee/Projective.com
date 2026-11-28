@@ -151,6 +151,14 @@ export const WorkspaceMemberSchema = z.object({
 	shareHeld: z.boolean().default(false),
 	/** Who they report to — the org-chart edge. `null` for the root. */
 	reportsTo: z.string().max(64).nullable().default(null),
+	/**
+	 * Whether this member can be paid — identity verified AND a payout-ready account
+	 * (`finance.fn_freelancer_payout_ready`), and nothing else about their verification (team only;
+	 * Decision #337, ruling M4). Answered to a viewer who invites or seats the team's members
+	 * (`invite_members` · `bind_seat`); everybody else reads it for their own row only, and `null` for
+	 * the rest — as does every business member.
+	 */
+	payoutReady: z.boolean().nullable().default(null),
 });
 export type WorkspaceMember = z.infer<typeof WorkspaceMemberSchema>;
 // #endregion
@@ -177,6 +185,12 @@ export const WorkspaceInviteSchema = z.object({
 	sentAt: z.string().max(40),
 	/** ISO expiry (an invitation lapses after 14 days; resending renews it), or `null`. */
 	expiresAt: z.string().max(40).nullable(),
+	/**
+	 * Whether the invitee could be paid if they accepted (`finance.fn_freelancer_payout_ready`; team
+	 * only, Decision #337 ruling M4). Accepting is where an unready invitee is refused; the queue shows
+	 * it beforehand. `null` for an address with no account yet, and for a business.
+	 */
+	payoutReady: z.boolean().nullable().default(null),
 });
 export type WorkspaceInvite = z.infer<typeof WorkspaceInviteSchema>;
 

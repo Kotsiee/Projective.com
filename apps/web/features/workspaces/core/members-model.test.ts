@@ -44,6 +44,7 @@ import {
 	inviteHandleProblem,
 	inviteLapsed,
 	inviteOverManagerCap,
+	invitePayoutItem,
 	inviteRefusalText,
 	inviteRoleSeed,
 	inviteSeatItems,
@@ -59,11 +60,13 @@ import {
 	memberDraftOf,
 	memberMenu,
 	memberPatch,
+	memberPayoutText,
 	memberSaveRefusal,
 	membersHeaderItems,
 	membersTierProps,
 	NOBODY,
 	normalizeInviteHandle,
+	NOT_PAYOUT_READY,
 	overrideItems,
 	overridesAtRank,
 	overrideSummary,
@@ -159,6 +162,7 @@ function member(
 		shareBp: 2500,
 		shareHeld: false,
 		reportsTo: null,
+		payoutReady: null,
 		...extra,
 	};
 }
@@ -710,6 +714,20 @@ Deno.test("row facts: stake only for manage_finances on a team; W_i as '3 / 10'"
 	]);
 	assertEquals(workloadText({ wi: 3, wiCap: 10 }), "3 / 10");
 	assertEquals(workloadText({ wi: 2.5, wiCap: 10 }), "2.5 / 10");
+});
+
+Deno.test("row facts: payout readiness (M4) — a member's only when unready, an invitee's both ways", () => {
+	assertEquals(memberPayoutText(false), NOT_PAYOUT_READY);
+	assertStrictEquals(
+		memberPayoutText(true),
+		null,
+		"a ready member is the norm, so nothing is said",
+	);
+	assertStrictEquals(memberPayoutText(null), null, "a withheld row says nothing, never 'ready'");
+	assertEquals(invitePayoutItem(true)?.text, "Payout-ready");
+	assertEquals(invitePayoutItem(false)?.text, "Not payout-ready yet");
+	assert(invitePayoutItem(false)?.title?.includes("before they can accept"));
+	assertStrictEquals(invitePayoutItem(null), null);
 });
 // #endregion
 

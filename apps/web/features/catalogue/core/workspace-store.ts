@@ -17,6 +17,7 @@ import {
 	type WorkspaceUrlState,
 } from "../types/catalogue-types.ts";
 import { flattenRichText } from "@projective/types/richtext";
+import { type PayoutGateDetails, readPayoutGateDetails } from "@projective/types/finance";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
 import type { CatalogueResult } from "../types/results.ts";
 import { CatalogueService } from "./CatalogueService.ts";
@@ -147,6 +148,19 @@ export const conflictCopy = signal<ListingDetail | null>(null);
 export const statusBusy = signal<ListingStatus | null>(null);
 /** The last lifecycle or showcase outcome worth saying aloud. */
 export const notice = signal<string | null>(null);
+/** The earning gate's refusal of a Publish: its sentence and who has to act. */
+export interface PayoutRefusal {
+	/** The gate's sentence, naming a team's unready handles when the database gave them. */
+	message: string;
+	/** Who has to act and, when it is the seller themself, where they verify. */
+	details: PayoutGateDetails;
+}
+/**
+ * The last Publish the earning gate refused (Decision #337, ruling M4): a product or session listing
+ * publishes only for a payout-ready seller, every shareholder of a team seller included. Kept until the
+ * next committed status change, so the rig keeps saying who has to act after the notice fades.
+ */
+export const payoutRefusal = signal<PayoutRefusal | null>(null);
 /**
  * Bumped whenever the draft is replaced wholesale (Reload theirs). The Edit fields seed once from
  * the draft, so the canvas is keyed on this and re-seeds them.
@@ -297,6 +311,7 @@ export function hydrateWorkspace(initial: ListingDetail, url: WorkspaceUrlState)
 	conflictCopy.value = null;
 	statusBusy.value = null;
 	notice.value = null;
+	payoutRefusal.value = null;
 	conflictPrompt.value = false;
 	upcomingWindows.value = undefined;
 	workspaceReady.value = true;
@@ -325,6 +340,7 @@ export function resetWorkspace(): void {
 	conflictCopy.value = null;
 	statusBusy.value = null;
 	notice.value = null;
+	payoutRefusal.value = null;
 	conflictPrompt.value = false;
 	upcomingWindows.value = undefined;
 	workspaceReady.value = false;
@@ -481,10 +497,14 @@ export async function requestStatus(next: ListingStatus): Promise<boolean> {
 		const res = await transport.setStatus(current.id, next);
 		if (res.ok && res.data) {
 			adopt(res.data.listing);
+			payoutRefusal.value = null;
 			notice.value = res.message ?? null;
 			return true;
 		}
-		notice.value = res.message ?? "The status couldn't be changed.";
+		const gate = next === "published" ? readPayoutGateDetails(res.details) : null;
+		const message = res.message ?? "The status couldn't be changed.";
+		payoutRefusal.value = gate ? { message, details: gate } : null;
+		notice.value = message;
 		return false;
 	} finally {
 		statusBusy.value = null;

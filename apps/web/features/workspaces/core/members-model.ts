@@ -416,6 +416,39 @@ export function formatWi(value: number): string {
 export function workloadText(member: Pick<WorkspaceMember, "wi" | "wiCap">): string {
 	return `${formatWi(member.wi)} / ${formatWi(member.wiCap)}`;
 }
+
+/** The words a roster row uses for someone who cannot be paid yet (Decision #337, ruling M4). */
+export const NOT_PAYOUT_READY = "Not payout-ready";
+
+/**
+ * A team member's payout readiness as roster meta, or `null` (Decision #337, ruling M4). Only the
+ * exception is said: joining a team refuses anyone who is not payout-ready, so the row names a member
+ * who has since stopped being payable, and nothing for a ready one or for a row the read withheld (a
+ * viewer who neither invites nor seats reads only their own).
+ */
+export function memberPayoutText(payoutReady: boolean | null): string | null {
+	return payoutReady === false ? NOT_PAYOUT_READY : null;
+}
+
+/**
+ * A pending invitee's payout readiness as queue meta, both ways, with what it means at accept in the
+ * item's title (Decision #337, ruling M4: shown on the roster, refused at accept); `null` for an
+ * address with no account yet and for a business invitation.
+ */
+export function invitePayoutItem(
+	payoutReady: boolean | null,
+): { text: string; title: string } | null {
+	if (payoutReady === null) return null;
+	return payoutReady
+		? {
+			text: "Payout-ready",
+			title: "Identity verified and a payout account set up: they can join as soon as they accept.",
+		}
+		: {
+			text: `${NOT_PAYOUT_READY} yet`,
+			title: "They need to verify their identity and add a payout account before they can accept.",
+		};
+}
 // #endregion
 
 // #region Header

@@ -140,6 +140,11 @@ export interface RawMember {
 	/** A team member's split stake in basis points; `null` with no agreement (and for a business). */
 	share_bp?: number | null;
 	share_held?: boolean | null;
+	/**
+	 * Whether they can be paid (`finance.fn_freelancer_payout_ready`; Decision #337, ruling M4): a
+	 * team's, to a viewer who invites or seats, else the viewer's own row only; `null` otherwise.
+	 */
+	payout_ready?: boolean | null;
 }
 
 /** A counterparty's directory face (`org.profiles_index` name + mark), as the detail read embeds it. */
@@ -191,6 +196,8 @@ export interface RawOutgoingInvite {
 	note: string | null;
 	created_at: string;
 	expires_at: string | null;
+	/** Whether the invitee could be paid (team only, ruling M4); `null` for an address with no account. */
+	payout_ready?: boolean | null;
 }
 
 /** The active invite link on the detail read (`invite_members` holders only; Decision #318). */
@@ -938,7 +945,16 @@ export function toOutgoingInvite(
 		note: raw.note ? clamp(raw.note, 400) : null,
 		sentAt: clamp(relativeLabel(raw.created_at, nowMs), 40),
 		expiresAt: raw.expires_at ? isoOf(raw.expires_at) || null : null,
+		payoutReady: payoutReadyOf(raw.payout_ready),
 	};
+}
+
+/**
+ * A roster row's payout readiness as the read answered it (Decision #337, ruling M4): the boolean, or
+ * `null` when the read withheld it or gave anything else — never a guess that someone can be paid.
+ */
+export function payoutReadyOf(raw: unknown): boolean | null {
+	return typeof raw === "boolean" ? raw : null;
 }
 
 /** The active invite link, with its path, or `null` for a malformed or absent row. */

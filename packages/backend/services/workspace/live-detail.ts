@@ -50,6 +50,7 @@ import {
 	parseCapabilities,
 	parseStatus,
 	parseVerification,
+	payoutReadyOf,
 	type Person,
 	publishedFact,
 	type RawDetail,
@@ -392,6 +393,7 @@ async function assemble(
 			shareBp: Math.max(0, Math.min(10_000, Number(m.share_bp) || 0)),
 			shareHeld: !!m.share_held,
 			reportsTo: m.reports_to ?? null,
+			payoutReady: kind === "team" ? payoutReadyOf(m.payout_ready) : null,
 		});
 	}
 

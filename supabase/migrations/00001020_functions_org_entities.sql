@@ -3594,6 +3594,12 @@ $$;
 -- It is the console's ONE read (Decision #233): besides the roster, roles and activity it answers
 --   * each member's live W_i (`wi`) and cap (`wi_cap`), summed exactly as projects.check_ticket_capacity
 --     sums them, and a team member's split stake (`share_bp`, `share_held`);
+--   * for a team, whether each member and each pending invitee can be paid (`payout_ready`,
+--     finance.fn_freelancer_payout_ready: KYC verified AND a payout-ready account, and nothing else about
+--     their verification; Decision #337, ruling M4), so an invite shows the invitee's readiness before
+--     the accept that refuses them. Answered to a viewer who invites or seats the team's members
+--     (`invite_members` · `bind_seat`, the people fn_assert_payout_ready names unready shareholders
+--     to); anybody else reads only their own row's, and a business none (NULL);
 --   * each role's `pending_invites` — how many pending invitations offer it, counted exactly as
 --     org.archive_workspace_role's refusal counts them — for a `manage_roles` holder only (NULL for
 --     anybody else), so the Roles screen says that refusal before the press even to a role manager who
@@ -3655,6 +3661,8 @@ DECLARE
     v_spender boolean := false;
     v_sees_spend boolean := false;
     v_sees_money boolean := false;
+    -- Team only (Decision #337, ruling M4).
+    v_sees_ready boolean := false;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'auth: sign in first';
@@ -3684,6 +3692,8 @@ BEGIN
         RETURN jsonb_build_object('status', 'forbidden', 'id', v_e.id);
     END IF;
     v_caps := org.fn_member_capabilities(p_kind, v_e.id, v_uid);
+    v_sees_ready := p_kind = 'team'
+        AND v_caps && ARRAY['invite_members', 'bind_seat']::org.workspace_capability[];
     SELECT x.role_id INTO v_member_role_id FROM (
         SELECT m.role_id FROM org.team_members m WHERE m.id = v_member
         UNION ALL SELECT m.role_id FROM org.business_members m WHERE m.id = v_member) x;
@@ -3744,6 +3754,9 @@ BEGIN
                           AND t.status::text IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')),
                 'wi_cap', COALESCE(fp.max_workload_intensity, v_cap_default),
                 'availability', fp.availability_status,
+                -- Whether they can be paid (M4): a team's, to whoever invites or seats; else own row only.
+                'payout_ready', CASE WHEN p_kind = 'team' AND (v_sees_ready OR m.user_id = v_uid)
+                    THEN finance.fn_freelancer_payout_ready(m.user_id) END,
                 -- Payout stakes are for the people who run payouts (Decision #233), as the `payout`
                 -- block is: everybody else reads none, not merely a hidden column.
                 'share_bp', CASE WHEN 'manage_finances' = ANY (v_caps) THEN ca.percent_bp END,
@@ -3794,7 +3807,11 @@ BEGIN
                 'role_id', COALESCE(i.team_role_id, i.business_role_id),
                 'note', i.note,
                 'created_at', i.created_at,
-                'expires_at', i.expires_at
+                'expires_at', i.expires_at,
+                -- Whether the invitee could be paid if they accepted (M4); NULL for an address with no
+                -- account yet, and for a business.
+                'payout_ready', CASE WHEN p_kind = 'team' AND i.target_user_id IS NOT NULL
+                    THEN finance.fn_freelancer_payout_ready(i.target_user_id) END
             ) ORDER BY i.created_at DESC), '[]'::jsonb)
             FROM org.org_invitations i
             WHERE COALESCE(i.team_id, i.business_id) = v_e.id AND i.status = 'pending') ELSE '[]'::jsonb END,

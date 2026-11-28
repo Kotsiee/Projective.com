@@ -3,7 +3,9 @@
 -- org.get_workspace_detail carries the team's payout block (manage_finances only), its live
 -- engagements with W_i, its proposal allowance and every member's live W_i, so the service needs no
 -- second read; and org.profiles_index's team `workload` is the members' live W_i, never the dead
--- org.teams.current_workload_intensity counter.
+-- org.teams.current_workload_intensity counter. A team's roster also says whether each member and
+-- each pending invitee can be paid (`payout_ready`, Decision #337 ruling M4; FBP SV7), to the people
+-- who invite or seat, and to everybody else for their own row only.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK (the allowance read opens the week — that write is
 -- rolled back with everything else). Run against a migrated, seeded DB:
@@ -94,6 +96,9 @@ BEGIN
     PERFORM pg_temp.act(v_member);
     IF org.fn_member_can('team', v_team, 'manage_finances') THEN
         RAISE EXCEPTION 'FAIL fixture: the northloop member holds manage_finances';
+    END IF;
+    IF org.fn_member_can('team', v_team, 'invite_members') OR org.fn_member_can('team', v_team, 'bind_seat') THEN
+        RAISE EXCEPTION 'FAIL fixture: the northloop member invites or seats (M4 needs one who does neither)';
     END IF;
 END $$;
 -- #endregion
@@ -198,6 +203,101 @@ BEGIN
               FROM org.team_members m LEFT JOIN org.freelancer_profiles fp ON fp.user_id = m.user_id
              WHERE m.team_id = pg_temp.id('team') AND m.status = 'active'),
         format('workload_cap = %s', v_index.workload_cap));
+END $$;
+-- #endregion
+
+-- #region Payout readiness on the roster (Decision #337, ruling M4; FBP SV7)
+-- A team's roster says whether each member and each pending invitee can be paid
+-- (finance.fn_freelancer_payout_ready), to a viewer who invites or seats; a member who does neither
+-- reads only their own row's; a business reads none. In this transaction (rolled back) the plain member
+-- M is made unready, and three invitations are written: to a ready outsider, to an outsider who is not
+-- ready, and to an address with no account.
+DO $$
+DECLARE
+    v_team uuid := pg_temp.id('team');
+    v_owner uuid := pg_temp.id('owner');
+    v_member uuid := pg_temp.id('member');
+    v_role uuid;
+    v_ready uuid;
+    v_unready uuid;
+    v_owner_view jsonb;
+    v_member_view jsonb;
+    v_business_view jsonb;
+    v_row jsonb;
+    v_matches boolean := true;
+BEGIN
+    UPDATE org.freelancer_profiles SET payout_ready = false WHERE user_id = v_member;
+    SELECT r.id INTO v_role FROM org.team_roles r
+     WHERE r.team_id = v_team AND r.preset = 'member' AND r.archived_at IS NULL LIMIT 1;
+    SELECT fp.user_id INTO v_ready FROM org.freelancer_profiles fp
+     WHERE finance.fn_freelancer_payout_ready(fp.user_id)
+       AND NOT EXISTS (SELECT 1 FROM org.team_members m WHERE m.team_id = v_team AND m.user_id = fp.user_id)
+       AND NOT EXISTS (SELECT 1 FROM org.org_invitations i
+                        WHERE i.team_id = v_team AND i.target_user_id = fp.user_id AND i.status = 'pending')
+     ORDER BY fp.user_id LIMIT 1;
+    SELECT fp.user_id INTO v_unready FROM org.freelancer_profiles fp
+     WHERE NOT finance.fn_freelancer_payout_ready(fp.user_id)
+       AND NOT EXISTS (SELECT 1 FROM org.team_members m WHERE m.team_id = v_team AND m.user_id = fp.user_id)
+       AND NOT EXISTS (SELECT 1 FROM org.org_invitations i
+                        WHERE i.team_id = v_team AND i.target_user_id = fp.user_id AND i.status = 'pending')
+     ORDER BY fp.user_id LIMIT 1;
+    IF v_role IS NULL OR v_ready IS NULL OR v_unready IS NULL THEN
+        RAISE EXCEPTION 'FAIL fixture: member role %, ready outsider %, unready outsider %', v_role, v_ready, v_unready;
+    END IF;
+    INSERT INTO org.org_invitations (inviter_user_id, target_user_id, target_email, team_id, team_role_id, token, expires_at)
+    VALUES (v_owner, v_ready, NULL, v_team, v_role, 'probe-m4-ready', now() + interval '14 days'),
+           (v_owner, v_unready, NULL, v_team, v_role, 'probe-m4-unready', now() + interval '14 days'),
+           (v_owner, NULL, 'probe-m4@example.test', v_team, v_role, 'probe-m4-address', now() + interval '14 days');
+
+    v_owner_view := pg_temp.detail(v_owner, 'team', 'northloop');
+    v_member_view := pg_temp.detail(v_member, 'team', 'northloop');
+    v_business_view := pg_temp.detail(pg_temp.id('business_owner'), 'business',
+        (SELECT txt FROM probe_ids WHERE k = 'business'));
+
+    FOR v_row IN SELECT * FROM jsonb_array_elements(v_owner_view -> 'members') LOOP
+        IF jsonb_typeof(v_row -> 'payout_ready') IS DISTINCT FROM 'boolean'
+           OR (v_row ->> 'payout_ready')::boolean
+              IS DISTINCT FROM finance.fn_freelancer_payout_ready((v_row ->> 'user_id')::uuid) THEN
+            v_matches := false;
+        END IF;
+    END LOOP;
+    PERFORM pg_temp.check('M4: an inviter reads every member''s payout_ready, as fn_freelancer_payout_ready answers',
+        v_matches AND jsonb_array_length(v_owner_view -> 'members') > 1,
+        format('members = %s', v_owner_view -> 'members'));
+    PERFORM pg_temp.check('M4: the member made unready reads false to the inviter',
+        (SELECT (r ->> 'payout_ready')::boolean FROM jsonb_array_elements(v_owner_view -> 'members') r
+          WHERE r ->> 'user_id' = v_member::text) = false,
+        format('members = %s', v_owner_view -> 'members'));
+    PERFORM pg_temp.check('M4: a member who neither invites nor seats reads only their own row''s',
+        (SELECT bool_and(CASE WHEN r ->> 'user_id' = v_member::text
+                              THEN (r ->> 'payout_ready')::boolean = false
+                              ELSE COALESCE(jsonb_typeof(r -> 'payout_ready'), 'absent') = 'null' END)
+           FROM jsonb_array_elements(v_member_view -> 'members') r)
+            AND jsonb_array_length(v_member_view -> 'members') > 1,
+        format('members = %s', v_member_view -> 'members'));
+    PERFORM pg_temp.check('M4: a ready invitee reads true, an unready one false, an address with no account NULL',
+        (SELECT (i ->> 'payout_ready')::boolean FROM jsonb_array_elements(v_owner_view -> 'invites') i
+          WHERE i ->> 'target_user_id' = v_ready::text) = true
+            AND (SELECT (i ->> 'payout_ready')::boolean FROM jsonb_array_elements(v_owner_view -> 'invites') i
+                  WHERE i ->> 'target_user_id' = v_unready::text) = false
+            AND (SELECT jsonb_typeof(i -> 'payout_ready') FROM jsonb_array_elements(v_owner_view -> 'invites') i
+                  WHERE i ->> 'target_email' = 'probe-m4@example.test') = 'null',
+        format('invites = %s', v_owner_view -> 'invites'));
+    PERFORM pg_temp.check('M4: a member without invite_members still reads no outgoing queue',
+        v_member_view -> 'invites' = '[]'::jsonb, format('invites = %s', v_member_view -> 'invites'));
+    PERFORM pg_temp.check('M4: a business roster carries no payout_ready',
+        COALESCE((SELECT bool_and(COALESCE(jsonb_typeof(r -> 'payout_ready'), 'absent') = 'null')
+                    FROM jsonb_array_elements(v_business_view -> 'members') r), true)
+            AND COALESCE((SELECT bool_and(COALESCE(jsonb_typeof(i -> 'payout_ready'), 'absent') = 'null')
+                           FROM jsonb_array_elements(v_business_view -> 'invites') i), true),
+        format('members = %s', v_business_view -> 'members'));
+    PERFORM pg_temp.check('M4: the boolean is the only verification fact on a roster row',
+        NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_owner_view -> 'members') r, jsonb_object_keys(r) k
+                     WHERE k ~* 'kyc|verif|identity|payout_account|stripe')
+            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_owner_view -> 'invites') i, jsonb_object_keys(i) k
+                             WHERE k ~* 'kyc|verif|identity|payout_account|stripe'),
+        format('member keys = %s', (SELECT jsonb_agg(DISTINCT k) FROM jsonb_array_elements(v_owner_view -> 'members') r,
+                                        jsonb_object_keys(r) k)));
 END $$;
 -- #endregion
 

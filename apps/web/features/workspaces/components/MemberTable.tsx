@@ -12,6 +12,7 @@ import {
 	type WorkspaceRoleDef,
 } from "@projective/types/workspace";
 import {
+	memberPayoutText,
 	overrideSummary,
 	roleText,
 	spendingSortValue,
@@ -94,7 +95,10 @@ export function MemberTable(props: MemberTableProps): JSX.Element {
 				minWidth: 220,
 				pinned: true,
 				value: (member) => member.name,
-				secondary: (member) => member.isSelf ? `@${member.handle} · You` : `@${member.handle}`,
+				// The handle, "You", and a team member who can no longer be paid (Decision #337, M4).
+				secondary: (member) =>
+					[`@${member.handle}`, member.isSelf && "You", memberPayoutText(member.payoutReady)]
+						.filter(Boolean).join(" · "),
 				lead: (member) => <PersonAvatar member={member} size="sm" />,
 				searchText: (member) => `${member.name} @${member.handle}`,
 			},

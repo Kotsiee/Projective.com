@@ -1091,6 +1091,50 @@ Deno.test("readDetail: a member without manage_finances receives no payout block
 	]);
 });
 
+Deno.test("readDetail: payout readiness per member and per pending invite, exactly as the read answered (M4)", async () => {
+	const raw = rawTeamDetail(false);
+	raw.members = [
+		{ ...raw.members[0], payout_ready: true },
+		{ ...raw.members[1], payout_ready: false },
+	];
+	const invite = (id: string, user: string | null, ready: unknown) => ({
+		id,
+		target_user_id: user,
+		target_handle: user ? user.slice(2) : null,
+		target_email: user ? null : "noor@example.test",
+		role_id: "r-member",
+		note: null,
+		created_at: "2026-11-20T00:00:00Z",
+		expires_at: "2026-12-04T00:00:00Z",
+		payout_ready: ready as boolean | null,
+	});
+	raw.invites = [
+		invite("i-ready", "u-new", true),
+		invite("i-unready", "u-lead", false),
+		invite("i-address", null, null),
+		invite("i-drifted", "u-new", "yes"),
+	];
+	const { detail } = await readStubbed(raw);
+	assert(detail);
+	assertEquals(detail.members.map((m) => [m.handle, m.payoutReady]), [["owner", true], [
+		"lead",
+		false,
+	]]);
+	assertEquals(detail.invites.map((i) => [i.id, i.payoutReady]), [
+		["i-ready", true],
+		["i-unready", false],
+		["i-address", null],
+		// Anything but a boolean is withheld, never read as "can be paid".
+		["i-drifted", null],
+	]);
+
+	// A row the read withheld (a viewer who neither invites nor seats) stays null, not false.
+	const withheld = rawTeamDetail(false);
+	const { detail: plain } = await readStubbed(withheld);
+	assert(plain);
+	assertEquals(plain.members.map((m) => m.payoutReady), [null, null]);
+});
+
 Deno.test("readDetail: engagements carry slugs and faces, never a user id", async () => {
 	const { detail } = await readStubbed(rawTeamDetail(true));
 	assert(detail);

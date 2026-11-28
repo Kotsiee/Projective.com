@@ -1,6 +1,7 @@
 import type { BatchOutcome } from "@projective/types/catalogue";
 import { RESTRICTED_REFUSAL } from "@projective/types/auth";
 import { AGE_RESTRICTED, isAgeRestricted } from "../../core/age-gate.ts";
+import { isPayoutNotReady, payoutNotReadyRefusal } from "../../core/payout-gate.ts";
 import { fail, type ServiceResult } from "../ServiceResult.ts";
 
 /**
@@ -17,6 +18,8 @@ export interface DoorError {
 	code?: string;
 	message: string;
 	details?: string | null;
+	/** Who has to act, on the earning gate's refusal at publish (`self` · `team`). */
+	hint?: string | null;
 }
 
 /** The sentence a stale save is answered with. */
@@ -42,6 +45,15 @@ function sentence(message: string, fallback: string): string {
 	return message.replace(/\s+/g, " ").trim().slice(0, 200) || fallback;
 }
 
+/**
+ * The earning gate's sentence at publish (`catalogue.trg_listings_publish_payout_gate`, Decision #337
+ * ruling M4), with the team's unready handles when the database named them (to a team lead only).
+ */
+function payoutSentence(message: string, members: string | null | undefined): string {
+	const named = members?.trim();
+	return named ? `${message} Still to verify: ${named}.` : message;
+}
+
 /** What the publish gate's DETAIL (`a cover image|a price`) lists as missing. */
 export function gateMissing(detail: string | null | undefined): string[] {
 	return (detail ?? "").split("|").map((s) => s.trim()).filter(Boolean);
@@ -58,6 +70,15 @@ export function gateMissing(detail: string | null | undefined): string[] {
 export function refusalOf<T>(error: DoorError): ServiceResult<T> {
 	if (isAgeRestricted(error)) {
 		return fail(AGE_RESTRICTED.status, { message: AGE_RESTRICTED.message });
+	}
+	// Publishing a product or session listing needs a payout-ready seller, every shareholder of a team
+	// seller included. The details say who has to act and, when it is the caller, where they verify.
+	if (isPayoutNotReady(error)) {
+		const refusal = payoutNotReadyRefusal(error);
+		return fail(refusal.status, {
+			message: payoutSentence(refusal.message, refusal.details.members).slice(0, 240),
+			details: refusal.details,
+		});
 	}
 	const message = sentence(error.message, "That didn't save.");
 	switch (error.code) {
@@ -109,6 +130,13 @@ function batchMessage(row: BatchRow): string {
 		}
 		case "PM403":
 			return RESTRICTED_REFUSAL;
+		case "PK403": {
+			const error = { code: row.code, message: row.message ?? "" };
+			if (!isPayoutNotReady(error)) {
+				return sentence(row.message ?? "", "That change didn't apply.").slice(0, 240);
+			}
+			return payoutSentence(payoutNotReadyRefusal(error).message, row.detail).slice(0, 240);
+		}
 		case HAS_HISTORY:
 			return HISTORY_REFUSAL;
 		case NOT_ALLOWED:

@@ -140,6 +140,42 @@ Deno.test("refusals — each door code maps to its status and field", () => {
 	}
 	assert(threw, "an outage is thrown for the service guard to answer 503");
 });
+
+Deno.test("refusals — publishing while not payout-ready says who acts, and links the caller to verify", () => {
+	const self = refusalOf({
+		code: "PK403",
+		message:
+			"payout_not_ready: verify your identity and add a payout account before you take on paid work or join a team",
+		hint: "self",
+	});
+	assertEquals(self.status, 403);
+	assertEquals(
+		self.message,
+		"Verify your identity and add a payout account before you take on paid work or join a team.",
+	);
+	assertEquals(self.details, {
+		reason: "payout_not_ready",
+		actor: "self",
+		href: "/settings/verification",
+		members: null,
+	});
+
+	const team = {
+		code: "PK403",
+		message:
+			"payout_not_ready: 2 members of this team with a share of its earnings still need to verify their identity and add a payout account",
+		hint: "team",
+	};
+	const lead = refusalOf({ ...team, details: "@ada, @lin" });
+	assertEquals(lead.status, 403);
+	assert(lead.message?.endsWith("Still to verify: @ada, @lin."), lead.message);
+	assertEquals(lead.details?.actor, "team");
+	assertEquals(lead.details?.href, null, "a teammate's verification is not the caller's link");
+	assertEquals(lead.details?.members, "@ada, @lin");
+	const member = refusalOf({ ...team, details: "" });
+	assert(!member.message?.includes("@"), "a member who is not a lead is never told the handles");
+	assertEquals(member.details?.members, null);
+});
 // #endregion
 
 // #region Batch
@@ -249,6 +285,35 @@ Deno.test("batch — an age-gated row says why, in the platform's own words", ()
 		[{ slug: "svc-x", listingId: "l1" }],
 	);
 	assertEquals(outcomes, [{ id: "svc-x", ok: false, code: "PM403", message: RESTRICTED_REFUSAL }]);
+});
+
+Deno.test("batch publish — a payout-not-ready row reads as the gate's sentence, never the raw prefix", () => {
+	const message =
+		"payout_not_ready: 1 member of this team with a share of its earnings still needs to verify";
+	const [lead, self, kyb] = batchOutcomes(
+		[
+			{ listing_id: "l1", ok: false, code: "PK403", detail: "@ada", message },
+			{
+				listing_id: "l2",
+				ok: false,
+				code: "PK403",
+				detail: "",
+				message: "payout_not_ready: verify your identity and add a payout account",
+			},
+			{ listing_id: "l3", ok: false, code: "PK403", detail: null, message: "kyb_required: verify" },
+		],
+		[
+			{ slug: "prd-a", listingId: "l1" },
+			{ slug: "prd-b", listingId: "l2" },
+			{ slug: "prd-c", listingId: "l3" },
+		],
+	);
+	assertEquals(
+		lead.message,
+		"1 member of this team with a share of its earnings still needs to verify. Still to verify: @ada.",
+	);
+	assertEquals(self.message, "Verify your identity and add a payout account.");
+	assertEquals(kyb.message, "kyb_required: verify", "any other PK403 keeps its own sentence");
 });
 // #endregion
 

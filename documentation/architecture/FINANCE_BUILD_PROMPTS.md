@@ -8,7 +8,7 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 13 open, 6 partly done, 33 done or superseded
+> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 6 partly done, 34 done or superseded
 > (§0 ledger). Runnable now: MR3 (SQL lane, one at a time); SV5, UI1
 > and UI3 (app lane); SV8 step 3 once SV5 lands.
 >
@@ -64,6 +64,7 @@
 | SV3  | Recurring-rule actions; every automation control locked until its engine runs                             | `fdeb3018`             | `f2e25929` |
 | SV4  | Checkout refuses before Stripe is touched; its tests; the `checkoutPayment` dev axis                      | `f691a0bb`             | `f2e25929` |
 | SV6  | "Wallet covers" counts only the wallet that pays                                                          | `d2d7a07e`             | `f2e25929` |
+| SV7  | A seller who can't be paid reads as the seller's: `seller_unavailable` at checkout, a 403 at seat reservation, "Verify to publish" at publish; a team's roster shows each member's and pending invitee's payout readiness (#337 M4) | (this change)          | `a7be9b45` |
 | MR0  | The finance work orders refreshed, §F Track cells set, the money decision pack ruled (#466–#472)          | `19697b94`             | `f2e25929` |
 | MR1  | An unclaimed escrow binds no payee on any project kind, so it is refunded, never paid (#474)              | `47f493c6`             | `f2e25929` |
 | MR2  | A brief settles its escrow before it cancels; nothing archives while money is held (#479)                 | `18f0ed13`             | `f2e25929` |
@@ -87,7 +88,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | **SV5** (F20) · **UI1**                                                                                   |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · **SV7** · **UI5** and **SV8** step 3 (both after SV5)                                                                     |
+| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → **MR3** (F12) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3 (both after SV5)                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
 | Later   | **DB18** (after its 🧑) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
@@ -120,13 +121,13 @@ Why this order:
 - `00001210`: MR8b. `00001200`: MR8a.
 - `00000017`: DB18, MR3, MR5, MR8a.
 - `00001230` + `stripe-webhook.ts`: MR3, MR5, MR8b.
-- `00002510`: DB18, MR3, MR5 (SV7 if it adds a read).
+- `00002510`: DB18, MR3, MR5.
 - `00005060`: MR5. `00005001`: DB18. `00001830`: DB18, MR3, MR8a. `00003004`: DB18, MR5,
   MR8a. `00001150`: MR8b. `00001510`: MR8b.
 - `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR3, MR5 and MR8b each add a section,
   one at a time.
 - `wallet-actions.ts`: DB18. The checkout services (`CheckoutBackendService.ts`,
-  `live-basket.ts`, `checkout-refusal.ts`, `commerce-*.ts`): SV5, SV7.
+  `live-basket.ts`, `checkout-refusal.ts`, `commerce-*.ts`): SV5.
 - The wallet stylesheets: UI1 with every UI prompt. `WalletDialogs.tsx`, `WalletHome.island.tsx`:
   UI2, UI3, UI5, DB18.
 - `apps/web/features/checkout/**`: UI5, UI6. Check `git status` for the Decision #243 peers
@@ -143,7 +144,7 @@ Why this order:
 | `00001155` (sessions)                | MR8b                                                     | every SCH work package                                             |
 | `00001510` (scheduling)              | MR8b                                                     | every SCH work package                                             |
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
-| `00002510` (grants)                  | DB18, MR3, MR5 (SV7 if it adds a read)                   | many                                                               |
+| `00002510` (grants)                  | DB18, MR3, MR5                                           | many                                                               |
 | `stripe-webhook.ts` + `00001230`     | MR3, MR5, MR8b                                           | SBP S4                                                             |
 | `live-wallet.ts` / `wallet-scope.ts` | SV5, SV8, DB18                                           | RED WP2                                                            |
 | `features/devtools` + `dev-seam.ts`  | UI3                                                      | SBP S4, S6; IDG F6                                                 |
@@ -813,51 +814,6 @@ UI5 (USER_FLOWS MW-01).
 SAME CHANGE: Zod with the Aggregate; DESIGN_SYSTEM.md §C.1 with any packages/ui API change.
 HOT: live-wallet.ts / wallet-scope.ts (RED WP2 / WP11 wait for this), the checkout services
 (commerce-money.ts), packages/ui.
-```
-
-### SV7 — Seller-side refusals and the roster's payout readiness (N12, M4)
-
-```text
-PROMPT SV7: A seller's missing verification reads as the seller's, and a team roster shows who is
-payout-ready
-
-ROLE: Backend + frontend engineer.
-
-CONTEXT: FCA N12 (no finance service maps payout_not_ready; checkout maps every PK403 to
-verification_required, so a seller-side refusal reads as the buyer's own). Decision #337, ruling M4:
-a team invite shows each invitee's readiness on the roster, and the refusal stays at accept (built).
-PRODUCT_SPEC §Escrow 5: "Whoever is refused is told who has to act, and is linked to Settings →
-Verification when it is them." DB15 built the refusals (HINT 'seller' at booking, 'self' or
-'team' at publish and paid calls), and PayoutGateActor already carries 'seller'.
-
-FILES:
-  - packages/backend/services/finance/checkout-refusal.ts (+ test): payout_not_ready with HINT
-    'seller' → a 'seller_unavailable' blocker (buyer copy: this seller can't take payments yet; the
-    item stays in the basket), reusing packages/backend/core/payout-gate.ts payoutNotReadyRefusal
-    for the self and team cases
-  - packages/types/finance/checkout.ts (the blocker code)
-  - the listing editor's publish action (grep set_listing_status's caller): "Verify to publish",
-    linking to Settings → Verification when the actor is the one to act, and naming a team's
-    unready members by handle
-  - packages/backend/services/workspace/live-roster.ts (+ types and test): payoutReady per member
-    and per pending invite, a boolean read server-side from finance.fn_freelancer_payout_ready (no
-    other verification detail is exposed); the roster component shows it as inline MetaLine text
-  - only if the boolean needs SQL: a STABLE definer read in 00001210 with its grant in 00002510
-
-STEPS:
-  1. The checkout mapping (self · team · seller).
-  2. The publish refusal's copy and link.
-  3. The roster read and its MetaLine, on both members and pending invites.
-  4. finance-model.md §10 and PRODUCT_SPEC.md §Escrow 5: remove the roster half of the M4 marker.
-
-ACCEPTANCE: refusal-mapping unit tests (self · team · seller); a roster read test; screenshots of
-the publish refusal and the roster at 390 and 1440.
-
-SQL SESSION (only if the definer read is added): run probes with `deno task test:probes`; at most 2
-SQL sessions at once on the one local DB, on disjoint migration files, each reset announced first;
-finish with your own clean `deno task test:probes:fresh`.
-SAME CHANGE: Zod with the blocker code and the roster fields; the M4 roster marker removed.
-HOT: the checkout services; 00002510 if the read is added.
 ```
 
 ### SV8 — A failed bank payout reaches whoever can fix it (M9)

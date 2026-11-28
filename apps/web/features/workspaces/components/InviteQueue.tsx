@@ -4,7 +4,7 @@ import { Button } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
 import type { WorkspaceInvite, WorkspaceRoleDef } from "@projective/types/workspace";
 import { shortDate } from "../core/workspace-model.ts";
-import { inviteLapsed, roleMetaDefText } from "../core/members-model.ts";
+import { inviteLapsed, invitePayoutItem, roleMetaDefText } from "../core/members-model.ts";
 import { CrossIcon, InviteOutIcon, ResendIcon } from "./MemberCard.tsx";
 
 /**
@@ -16,6 +16,10 @@ import { CrossIcon, InviteOutIcon, ResendIcon } from "./MemberCard.tsx";
  * else's behalf is exactly the kind of button that works in a demo and lies in production.
  *
  * A lapsed expiry is amber, never red: a lapsed invitation is resendable, not broken.
+ *
+ * A team's row also says whether the invitee can be paid — "Payout-ready" or "Not payout-ready yet",
+ * inline meta, never a chip (Decision #337, ruling M4: the gap is shown here, and accepting is where
+ * an unready invitee is refused).
  */
 
 // #region Vocabulary
@@ -91,6 +95,7 @@ function InviteRow(props: {
 						invite.handle && invite.name && `@${invite.handle}`,
 						invite.email && invite.email !== who && invite.email,
 						offeredRole(invite, roles),
+						invitePayoutItem(invite.payoutReady),
 						invite.sentAt && { text: invite.sentAt, tabular: true },
 					]}
 				/>

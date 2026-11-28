@@ -1,5 +1,6 @@
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { DEFAULT_LOCALE, formatMoney } from "@projective/types/finance";
+import { isPayoutNotReady, payoutNotReadyRefusal } from "../../core/payout-gate.ts";
 import {
 	getAnonClient,
 	getServiceClient,
@@ -97,8 +98,18 @@ function sittingWriteOf(raw: RawSittingWrite | null): unknown {
 // #endregion
 
 // #region Refusals
-/** A definer's refusal (SQLSTATE + message) onto a ServiceResult. */
-function refusal<T>(error: { code?: string; message?: string; details?: string | null }): ServiceResult<T> {
+/**
+ * A definer's refusal (SQLSTATE + message) onto a ServiceResult. The earning gate's `PK403
+ * payout_not_ready:` (a seat reserved from a seller who can't be paid yet, HINT `seller`; Decision
+ * #337, ruling M4) is a 403 that says the seller has to act, never a fault.
+ */
+function refusal<T>(
+	error: { code?: string; message?: string; details?: string | null; hint?: string | null },
+): ServiceResult<T> {
+	if (isPayoutNotReady(error)) {
+		const gate = payoutNotReadyRefusal(error);
+		return fail(gate.status, { message: gate.message, details: gate.details });
+	}
 	const message = error.message ?? "That couldn't be done just now.";
 	let details: Record<string, string | number | null> | undefined;
 	try {

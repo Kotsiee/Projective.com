@@ -9,6 +9,7 @@ import {
 	type BusinessAuthorityReason,
 } from "@projective/types/workspace";
 import { AGE_RESTRICTED, isAgeRestricted } from "../../core/age-gate.ts";
+import { isPayoutNotReady, payoutNotReadyRefusal } from "../../core/payout-gate.ts";
 import { spendGateReason } from "../../core/spend-gate.ts";
 
 /**
@@ -18,6 +19,10 @@ import { spendGateReason } from "../../core/spend-gate.ts";
  * A business refusal carries its `gate` (Decision #243): the business screens word it from their one
  * refusal map and offer its way forward — "Request approval" bound to the basket for `needs_approval`
  * / `over_limit`, the verification path for `kyb_required`, nothing for a draft or archived business.
+ *
+ * The earning gate's refusal (`payout_not_ready:`, Decision #196) says who has to act in its HINT
+ * ({@link payoutNotReadyBlocker}): a seller who can't be paid yet is `seller_unavailable`, never the
+ * buyer's own `verification_required` (FINANCE_AUDIT N12; Decision #337, ruling M4).
  * Pure: no I/O, so every mapping is unit-tested.
  */
 
@@ -26,7 +31,8 @@ import { spendGateReason } from "../../core/spend-gate.ts";
  * The blocker a wallet-order refusal maps to, by the SQLSTATE `finance.place_wallet_order` /
  * `finance.place_on_account_order` raise. `55000` is deliberately absent: only its
  * `business_not_active:` form is a checkout refusal ({@link refusalBlocker}); any other `55000` is a
- * fault, not a sentence for a buyer.
+ * fault, not a sentence for a buyer. A `PK403` that is the earning gate's (`payout_not_ready:`) never
+ * reaches this map: {@link payoutNotReadyBlocker} reads who has to act first.
  */
 export const BLOCKER_FOR_SQLSTATE: Readonly<Record<string, CheckoutBlocker["code"]>> = {
 	"42501": "not_authorised",
@@ -93,6 +99,8 @@ export interface CheckoutRefusalError {
 	code?: string;
 	message: string;
 	details?: string | null;
+	/** Who has to act, on the earning gate's refusal (`self` · `other` · `team` · `seller`). */
+	hint?: string | null;
 }
 
 // `kyb_required: …` · `over_limit: …` · `needs_approval: …` · `business_not_active: …` — always lower
@@ -182,6 +190,7 @@ export function refusalBlocker(
 		if (prefixOf(error.message) !== BUSINESS_NOT_ACTIVE_REASON) return null;
 		return businessNotActiveBlocker(sentenceOf(error.message));
 	}
+	if (isPayoutNotReady(error)) return payoutNotReadyBlocker(error);
 	const prefix = error.code === "PC409" ? prefixOf(error.message) : null;
 	if (prefix !== null && Object.hasOwn(PC409_COPY, prefix)) {
 		return pc409Blocker(prefix as Pc409Refusal);
@@ -191,6 +200,33 @@ export function refusalBlocker(
 	}
 	const code = BLOCKER_FOR_SQLSTATE[error.code ?? ""] ?? fallback;
 	return code ? orderRefusal(code, error, basketId, ownerType) : null;
+}
+
+/** What a buyer reads when the seller can't be paid yet: the seller has to act, and nothing is lost. */
+export const SELLER_UNAVAILABLE_COPY =
+	"This seller can't take payments yet, so this can't be booked right now. It's still in your basket.";
+
+/**
+ * The earning gate's refusal at Pay as a blocker, read through the gate's one mapping
+ * ({@link payoutNotReadyRefusal}) so a checkout says who has to act exactly as every other door does:
+ *
+ *  - `seller` — a session, consultation or seat booked from a seller who can't be paid yet
+ *    (`finance.fn_assert_seller_payout_ready`). The buyer can do nothing about it, so it is
+ *    `seller_unavailable`, never their own verification; the line stays in the basket. `other` (a
+ *    named freelancer who is not the caller) is the same seller-side refusal.
+ *  - `self` — the caller is the one to verify: `verification_required`, in the gate's own sentence.
+ *  - `team` — other shareholders of the caller's team: `verification_required`, naming their handles
+ *    when the database gave them (to a team lead only).
+ */
+export function payoutNotReadyBlocker(error: CheckoutRefusalError): CheckoutBlocker {
+	const { message, details } = payoutNotReadyRefusal(error);
+	if (details.actor === "seller" || details.actor === "other") {
+		return { code: "seller_unavailable", message: SELLER_UNAVAILABLE_COPY, itemId: null };
+	}
+	const named = details.actor === "team" && details.members
+		? `${message} Still to verify: ${details.members}.`
+		: message;
+	return { code: "verification_required", message: named.slice(0, 200), itemId: null };
 }
 
 /**

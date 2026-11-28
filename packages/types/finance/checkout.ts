@@ -751,6 +751,14 @@ export const CheckoutBlockerCode = z.enum([
 	 * keeps its key: a fresh one would start a second charge for lines one is already paying for.
 	 */
 	"payment_in_progress",
+	/**
+	 * The seller can't be paid yet: a session, consultation or seat booked from a seller who is not
+	 * payout-ready, any shareholder of a team seller included (PK403 `payout_not_ready:` with HINT
+	 * `seller`, `finance.fn_assert_seller_payout_ready`; Decision #337, ruling M4). The seller has to
+	 * act, never the buyer, so it is not `verification_required`. The order rolls back and the line
+	 * stays in the basket.
+	 */
+	"seller_unavailable",
 ]);
 export type CheckoutBlockerCode = z.infer<typeof CheckoutBlockerCode>;
 

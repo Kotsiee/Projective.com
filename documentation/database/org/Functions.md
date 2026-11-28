@@ -1218,12 +1218,19 @@ opens the week) and return RAW facts (ids, file refs, codes, instants); the fat
   their `max_workload_intensity` else `security.platform_params.global_workload_cap_default` else 10;
   a team member also carries `share_bp` / `share_held` from `finance.contribution_agreements` —
   **only when the viewer holds `manage_finances`**, the `payout` block's gate (Decision #233), else
-  `null` for every member, their own included; probe `supabase/probes/workspace_member_stakes.sql`), the
+  `null` for every member, their own included; probe `supabase/probes/workspace_member_stakes.sql`;
+  and a team member also carries `payout_ready`, `finance.fn_freelancer_payout_ready` (KYC verified
+  AND a payout-ready account, nothing else about their verification; Decision #337, ruling M4, FBP
+  SV7) — for every member **when the viewer holds `invite_members` or `bind_seat`** (the people
+  `fn_assert_payout_ready` names unready shareholders to), else for the viewer's own row only,
+  `null` for the rest and for every business member; probe
+  `supabase/probes/workspace_detail_payload.sql`), the
   live roles with RESOLVED capabilities and holder counts — each role also carrying `pending_invites`,
   how many PENDING invitations offer it, counted exactly as `archive_workspace_role`'s refusal counts
   them, **only when the viewer holds `manage_roles`** (else `null`), so a role manager without
   `invite_members` still sees that refusal before pressing Archive (Teams C3 review; probe
-  `supabase/probes/workspace_role_pending_invites.sql`) — the outgoing pending invitations, the
+  `supabase/probes/workspace_role_pending_invites.sql`) — the outgoing pending invitations (a team's
+  each with the invitee's `payout_ready`, `null` for an address with no account yet; M4), the
   active ask-to-join link (`invite_link`, `fn_invite_link_json`) and the pending join requests
   (`join_requests`, oldest first: `id` · `requester_user_id` · `role_id` · `message` · `via_link` ·
   `created_at`; Decision #318) **only when the viewer holds `invite_members`**, a team's Standing label, the projects (team: via its stage

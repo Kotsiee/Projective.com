@@ -5,8 +5,10 @@ import {
 	BLOCKER_FOR_SQLSTATE,
 	businessNotActiveBlocker,
 	orderRefusal,
+	payoutNotReadyBlocker,
 	pc409Blocker,
 	refusalBlocker,
+	SELLER_UNAVAILABLE_COPY,
 } from "./checkout-refusal.ts";
 
 /**
@@ -240,6 +242,95 @@ Deno.test("#435: a quote that ran out, was used or is not this order's is quote_
 		"insufficient_funds",
 	);
 });
+
+// #region The earning gate (FINANCE_AUDIT N12; Decision #337, ruling M4)
+/** The refusal `finance.fn_assert_seller_payout_ready` raises at booking, as PostgREST hands it over. */
+const SELLER_REFUSAL = {
+	code: "PK403",
+	message:
+		"payout_not_ready: this seller can't take bookings until they have verified their identity and added a payout account",
+	details: "",
+	hint: "seller",
+};
+
+Deno.test("PK403 payout_not_ready HINT seller: seller_unavailable, never the buyer's verification", () => {
+	for (const owner of ["user", "team", "business"] as const) {
+		const blocker = refusalBlocker(SELLER_REFUSAL, BASKET, owner);
+		assert(blocker, `${owner}: the seller's refusal fell through to a 503`);
+		assertEquals(blocker, {
+			code: "seller_unavailable",
+			message: SELLER_UNAVAILABLE_COPY,
+			itemId: null,
+		});
+		assertEquals(blocker.gate, undefined, "a seller's refusal is no business gate");
+	}
+	assert(SELLER_UNAVAILABLE_COPY.includes("still in your basket"));
+	assert(SELLER_UNAVAILABLE_COPY.length <= 200);
+	// The on-account door's fallback never overrides it.
+	assertEquals(
+		refusalBlocker(SELLER_REFUSAL, BASKET, "business", "no_provider")?.code,
+		"seller_unavailable",
+	);
+});
+
+Deno.test("PK403 payout_not_ready HINT other: a named freelancer who is not the caller is the seller's side", () => {
+	const blocker = payoutNotReadyBlocker({
+		code: "PK403",
+		message:
+			"payout_not_ready: this freelancer needs to verify their identity and add a payout account before they can take on paid work",
+		hint: "other",
+	});
+	assertEquals(blocker.code, "seller_unavailable");
+});
+
+Deno.test("PK403 payout_not_ready HINT self: verification_required, in the gate's own sentence", () => {
+	const blocker = refusalBlocker(
+		{
+			code: "PK403",
+			message:
+				"payout_not_ready: verify your identity and add a payout account before you take on paid work or join a team",
+			hint: "self",
+		},
+		BASKET,
+		"user",
+	);
+	assert(blocker);
+	assertEquals(blocker.code, "verification_required");
+	assertEquals(
+		blocker.message,
+		"Verify your identity and add a payout account before you take on paid work or join a team.",
+	);
+	assertEquals(blocker.gate, undefined, "a person's own verification is not KYB");
+});
+
+Deno.test("PK403 payout_not_ready HINT team: verification_required, naming the handles only when given", () => {
+	const team = {
+		code: "PK403",
+		message:
+			"payout_not_ready: 2 members of this team with a share of its earnings still need to verify their identity and add a payout account",
+		hint: "team",
+	};
+	const lead = refusalBlocker({ ...team, details: "@ada, @lin" }, BASKET, "team");
+	assertEquals(lead?.code, "verification_required");
+	assertEquals(
+		lead?.message,
+		"2 members of this team with a share of its earnings still need to verify their identity and add a payout account. Still to verify: @ada, @lin.",
+	);
+	const member = refusalBlocker({ ...team, details: "" }, BASKET, "team");
+	assertEquals(member?.code, "verification_required");
+	assert(!member?.message.includes("@"), "a member who is not a lead is never told the handles");
+});
+
+Deno.test("a PK403 that is not the earning gate keeps its mapping (KYB stays verification_required)", () => {
+	const kyb = refusalBlocker(
+		{ code: "PK403", message: "kyb_required: complete business verification", hint: "seller" },
+		BASKET,
+		"business",
+	);
+	assertEquals(kyb?.code, "verification_required");
+	assertEquals(kyb?.gate, "kyb_required");
+});
+// #endregion
 
 Deno.test("an unmapped SQLSTATE is not a refusal (the caller throws, the route answers 503)", () => {
 	assertEquals(refusalBlocker({ code: "XX000", message: "boom" }, BASKET, "business"), null);

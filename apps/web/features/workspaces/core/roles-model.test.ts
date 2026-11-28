@@ -155,6 +155,7 @@ function invite(id: string, roleId: string): WorkspaceInvite {
 		note: null,
 		sentAt: "2 days ago",
 		expiresAt: null,
+		payoutReady: null,
 	};
 }
 
@@ -181,6 +182,7 @@ function member(id: string, preset: WorkspaceRole): WorkspaceMember {
 		shareBp: 0,
 		shareHeld: false,
 		reportsTo: null,
+		payoutReady: null,
 	};
 }
 // #endregion

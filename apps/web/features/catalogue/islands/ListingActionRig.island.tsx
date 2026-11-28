@@ -21,6 +21,7 @@ import {
 	draft,
 	flush,
 	notice,
+	payoutRefusal,
 	readiness,
 	requestStatus,
 	retry,
@@ -50,6 +51,9 @@ export interface ListingActionRigProps {
 }
 
 const GATE_ID = "cat-ws-gate";
+const PAYOUT_ID = "cat-ws-payout";
+/** The commit a seller who must verify first is offered in Publish's place (Decision #337, M4). */
+const VERIFY_LABEL = "Verify to publish";
 const NOTICE_MS = 6_000;
 const CONFIRMED_MS = 2_400;
 const TICK_MS = 5_000;
@@ -114,7 +118,14 @@ function RigIcon(props: {
  *
  * While the gate is closed Publish shows a lock, stays focusable but inert, and its Tooltip lists
  * what is missing; pressing it takes the seller to the section that fixes the first missing line and
- * says the whole gate in the status. A committed publish shows a "Published" status for a moment inside an
+ * says the whole gate in the status.
+ *
+ * A Publish the earning gate refused (a product or session listing needs a payout-ready seller,
+ * Decision #337 ruling M4) says who has to act until the next status change: when it is the seller,
+ * Publish becomes **Verify to publish**, the one filled control, linking to Settings → Verification;
+ * when it is the team's other shareholders, Publish keeps its place with a lock, its Tooltip gives
+ * the gate's sentence (with the unready handles, which the database names to a team lead only), and
+ * pressing it tries again. A committed publish shows a "Published" status for a moment inside an
  * {@link ActionCelebration} burst; under reduced motion only the confirmed state shows.
  *
  * Every lifecycle change goes through the store, which saves what the seller typed first.
@@ -209,6 +220,8 @@ export default function ListingActionRig(props: ListingActionRigProps): JSX.Elem
 	const label = saveLabel(state, savedAt.value, now.value, offline.value);
 	const saveAction = shown.value ? null : label.action;
 	const pip = offline.value && (state === "dirty" || state === "error") ? "offline" : state;
+	const refused = ready && !confirmed.value ? payoutRefusal.value : null;
+	const verifyHref = refused?.details.actor === "self" ? refused.details.href : null;
 
 	async function publish(): Promise<void> {
 		if (busy) return;
@@ -231,19 +244,51 @@ export default function ListingActionRig(props: ListingActionRigProps): JSX.Elem
 				Published
 			</span>
 		)
+		: open && verifyHref
+		? (
+			<a
+				class="ui-button ui-button--primary ui-button--filled ui-button--size-sm cat-ws-rig__publish"
+				href={verifyHref}
+				data-icon-pos="left"
+				aria-describedby={PAYOUT_ID}
+			>
+				<span class="ui-button__icon">
+					<Icon name="shield-check" size="sm" />
+				</span>
+				<span class="ui-button__label">{VERIFY_LABEL}</span>
+			</a>
+		)
 		: (
 			<Button
 				size="sm"
 				label={publishLabel(status)}
-				icon={<Icon name={open ? publishIcon(status) : "lock"} size="sm" />}
+				icon={<Icon name={open && !refused ? publishIcon(status) : "lock"} size="sm" />}
 				loading={busy === "published"}
 				aria-disabled={!open || busy !== null}
-				aria-describedby={open ? undefined : GATE_ID}
+				aria-describedby={!open ? GATE_ID : refused ? PAYOUT_ID : undefined}
 				class="cat-ws-rig__publish"
-				data-locked={open ? undefined : "true"}
+				data-locked={open && !refused ? undefined : "true"}
 				onClick={() => void publish()}
 			/>
 		);
+
+	const publishTip = !open
+		? (
+			<div class="cat-ws-rig__tip">
+				<p class="cat-ws-rig__tip-head">Before you publish</p>
+				<ul class="cat-ws-rig__tip-list">
+					{missing.map((m) => <li key={m}>{m}</li>)}
+				</ul>
+			</div>
+		)
+		: refused
+		? (
+			<div class="cat-ws-rig__tip">
+				<p class="cat-ws-rig__tip-head">Before you publish</p>
+				<p class="cat-ws-rig__tip-text">{refused.message}</p>
+			</div>
+		)
+		: null;
 
 	return (
 		<div class="cat-ws-rig">
@@ -265,6 +310,11 @@ export default function ListingActionRig(props: ListingActionRigProps): JSX.Elem
 			<span class="ui-visually-hidden" id={GATE_ID} data-ready={open ? "true" : undefined}>
 				{readinessSentence(missing)}
 			</span>
+			{refused && (
+				<span class="ui-visually-hidden" id={PAYOUT_ID}>
+					{refused.message}
+				</span>
+			)}
 
 			<div class="cat-ws-rig__actions">
 				<RigIcon
@@ -303,21 +353,13 @@ export default function ListingActionRig(props: ListingActionRigProps): JSX.Elem
 				)}
 				{(status !== "published" || confirmed.value) && (
 					<ActionCelebration active={celebration.active.value} class="cat-ws-rig__commit">
-						{open || confirmed.value ? publishButton : (
-							<Tooltip
-								placement="top"
-								content={
-									<div class="cat-ws-rig__tip">
-										<p class="cat-ws-rig__tip-head">Before you publish</p>
-										<ul class="cat-ws-rig__tip-list">
-											{missing.map((m) => <li key={m}>{m}</li>)}
-										</ul>
-									</div>
-								}
-							>
-								{publishButton}
-							</Tooltip>
-						)}
+						{publishTip === null || confirmed.value
+							? publishButton
+							: (
+								<Tooltip placement="top" content={publishTip}>
+									{publishButton}
+								</Tooltip>
+							)}
 					</ActionCelebration>
 				)}
 			</div>
