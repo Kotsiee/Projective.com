@@ -116,7 +116,6 @@
 }
 /* #endregion */
 
-
 .wlt-sheet__grid {
 	inline-size: min(100%, 76rem);
 	margin-inline: auto;
@@ -241,11 +240,11 @@
 .wlt-iconbtn {
 	display: inline-grid;
 	place-items: center;
-	inline-size: 2rem;
-	block-size: 2rem;
+	inline-size: var(--fld-h-sm);
+	block-size: var(--fld-h-sm);
 	padding: 0;
 	border: 0;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: transparent;
 	color: var(--on-surface-variant);
 	cursor: pointer;
@@ -274,6 +273,7 @@
 	color: var(--wlt-credit-ink);
 }
 
+/* Rows part by their own padding — a `--space-5` step from one to the next — and draw no rule. */
 .wlt-rows {
 	list-style: none;
 	margin: 0;
@@ -288,19 +288,14 @@
 	align-items: center;
 	column-gap: var(--space-3);
 	padding-block: var(--space-3);
-	border-block-end: var(--hairline);
-}
-
-.wlt-row:last-child {
-	border-block-end: 0;
 }
 
 .wlt-row__mark {
 	display: grid;
 	place-items: center;
-	inline-size: 2.25rem;
-	block-size: 2.25rem;
-	border-radius: 50%;
+	inline-size: var(--wlt-mark-md);
+	block-size: var(--wlt-mark-md);
+	border-radius: var(--radius-full);
 	background: var(--surface-1);
 	color: var(--on-surface-variant);
 }
@@ -325,12 +320,6 @@
 	min-inline-size: 0;
 }
 
-.wlt-row__meta {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .wlt-row__title {
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
@@ -352,6 +341,9 @@
 }
 
 .wlt-row__meta {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	font-size: var(--text-sm);
 	color: var(--text-secondary);
 }

@@ -107,7 +107,7 @@
 /* Pointing at one state quiets the others, so the segment under the pointer is the one being read. */
 @media (hover: hover) {
 	.wlt-alloc__bar:hover .wlt-alloc__seg {
-		opacity: 0.45;
+		opacity: var(--wlt-mark-dim);
 	}
 
 	.wlt-alloc__bar .wlt-alloc__cell:hover .wlt-alloc__seg {
@@ -195,7 +195,7 @@
 	flex: none;
 	inline-size: var(--pip-dot);
 	block-size: var(--pip-dot);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--wlt-alloc-fill);
 }
 

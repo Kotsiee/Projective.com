@@ -62,7 +62,7 @@
 	min-inline-size: calc(var(--wlt-ruler-n) * 2.25rem + 2 * var(--wlt-ruler-pad));
 	block-size: var(--wlt-tool-h);
 	padding: var(--wlt-ruler-pad);
-	border: 1px solid var(--wlt-glass-edge);
+	border: var(--wlt-glass-bw) solid var(--wlt-glass-edge);
 	border-radius: var(--radius-full);
 	box-shadow: none;
 	pointer-events: auto;
@@ -273,8 +273,8 @@
 	position: absolute;
 	inset-block: calc(var(--wlt-scale-track-h) * -0.25) 0;
 	inset-inline-start: calc(var(--wlt-scale-at) * 100%);
-	margin-inline-start: -1px;
-	inline-size: 2px;
+	margin-inline-start: calc(var(--space-px) / -2);
+	inline-size: var(--space-px);
 	border-radius: var(--radius-full);
 	background: var(--primary);
 	transition: inset-inline-start var(--dur-medium) var(--spring-standard);
@@ -303,7 +303,7 @@
 	gap: var(--space-1);
 	block-size: var(--wlt-tool-h);
 	padding: 0;
-	border: 1px solid var(--wlt-glass-edge);
+	border: var(--wlt-glass-bw) solid var(--wlt-glass-edge);
 	border-radius: var(--radius-full);
 	background: transparent;
 	color: var(--wlt-hero-ink);

@@ -8,9 +8,9 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 4 partly done, 36 done or superseded
-> (§0 ledger). Runnable now: MR5 (SQL lane, one at a time); UI1
-> and UI3 (app lane); SV8 step 3.
+> **Verified against code 2026-11-23 at `f2e25929`.** 11 open, 4 partly done, 37 done or superseded
+> (§0 ledger). Runnable now: MR5 (SQL lane, one at a time); UI3, UI4
+> and UI6 (app lane, §0.2 for which may overlap); SV8 step 3.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -67,6 +67,7 @@
 | SV6  | "Wallet covers" counts only the wallet that pays                                                          | `d2d7a07e`             | `f2e25929` |
 | UI2  | The wallet acts on the server's `decidable`; statement, bill and receipt PDFs fetched, a refusal said in words; Show more tier 4; `Button` href mode; a linked dialog opens on its title and returns focus; D-13's lane Top up superseded by #438 | `c2d24149` (#584)      | `8f104305` |
 | SV7  | A seller who can't be paid reads as the seller's: `seller_unavailable` at checkout, a 403 at seat reservation, "Verify to publish" at publish; a team's roster shows each member's and pending invitee's payout readiness (#337 M4) | `72a61137`             | `a7be9b45` |
+| UI1  | The wallet sheets pass the §3 gates: a high-contrast block (opaque inks and glass, a dimmed ground, no live aurora), the static ground held at 4.5:1, the reserved-violet licence, opaque no-blur glass, §B.4.2 tints, marks-only dims, spacing for row rules, tokens for radii, borders and boxes; `wallet-contrast.test.ts` | —                      | `c2d24149` |
 | MR0  | The finance work orders refreshed, §F Track cells set, the money decision pack ruled (#466–#472)          | `19697b94`             | `f2e25929` |
 | MR1  | An unclaimed escrow binds no payee on any project kind, so it is refunded, never paid (#474)              | `47f493c6`             | `f2e25929` |
 | MR2  | A brief settles its escrow before it cancels; nothing archives while money is held (#479)                 | `18f0ed13`             | `f2e25929` |
@@ -89,9 +90,9 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 
 | Wave    | SQL lane (serial)                                                                                                                  | App lane (parallel, file-disjoint)                                                                        |
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
-| 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · **UI1**                                                                      |
+| 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · ✅ UI1                                                                        |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → **MR5** (F8)                           | ✅ UI2 (#584) → **UI6** · **UI4** (both after UI1) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
+| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → **MR5** (F8)                           | ✅ UI2 (#584) → **UI6** · **UI4** (UI1, their wait, is done) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
 | Later   | **DB18** (after its 🧑) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
@@ -129,11 +130,11 @@ Why this order:
 - `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR5 and MR8b each add a section, one
   at a time (MR3's Unledgered payments landed, #589).
 - `wallet-actions.ts`: DB18.
-- The wallet stylesheets: UI1 with every UI prompt. `WalletDialogs.tsx`, `WalletHome.island.tsx`:
-  UI3, UI5, DB18.
+- The wallet stylesheets: any two UI prompts that write the same sheet (UI1, which wrote them all, is
+  done). `WalletDialogs.tsx`, `WalletHome.island.tsx`: UI3, UI5, DB18.
 - `apps/web/features/checkout/**`: UI5, UI6. Check `git status` for the Decision #243 peers
   before any UI prompt.
-- `packages/ui` and `DESIGN_SYSTEM.md`: UI1, UI4, UI5, UI6, DB18. Pull before each edit.
+- `packages/ui` and `DESIGN_SYSTEM.md`: UI4, UI5, UI6, DB18. Pull before each edit.
 
 ### 0.3 Hot files shared with other tracks (§B.0)
 
@@ -729,57 +730,6 @@ HOT: live-wallet.ts.
 
 ## 5. Phase 3 — Islands & design-system alignment
 
-### UI1 — Wallet stylesheet gates
-
-> **Status 2026-11-23:** D6 (solid selection) and D11 (a `data-motion` twin for every reduced-motion
-> block, in all eight sheets) landed before this prompt ran and must stay; steps 1–8 below are open
-> (no high-contrast block in `wallet-tokens.css`, no `@supports not (backdrop-filter)`, no
-> `wallet-contrast.test.ts`).
-
-```text
-PROMPT UI1: wallet/styles pass every §3 gate, the licensed aurora included
-
-ROLE: Design-system engineer (CSS).
-
-CONTEXT: FA D1, D2, D3, D4, D8, D9, D10 and D21-D25 (FCA §5: D6 and D11 are fixed; D23 is
-unverified). Decision #337, ruling E3 FA (l): the owner keeps the aurora violet for reserved funds
-(not the --help ramp role). FA (k): DESIGN_SYSTEM.md:1944 still cites the deleted
-wallet-overlays.css:28.
-
-FILES: apps/web/features/wallet/styles/*.css; apps/web/features/wallet/core/aurora-*.ts only if the
-high-contrast static switch belongs there; apps/web/features/wallet/core/wallet-contrast.test.ts
-(new); documentation/design-system/DESIGN_SYSTEM.md (the Wallet exception: the high-contrast and
-static-ground rules, the reserved-funds violet licence; the :1944 citation).
-
-STEPS:
-  1. D1: a :root[data-contrast="high"] block in wallet-tokens.css: an opaque --wlt-hero-ink-soft, a
-     stronger --wlt-glass-edge, opaque glass fills, and the aurora forced to the static ground.
-  2. D2: hero ink ≥ 4.5:1 at every stop under the pill and the top row, in light and dark. The test
-     computes it from the token values with packages/ui's luminance maths and fails under 4.5.
-  3. D3, as ruled: --wlt-fund-reserved stays the aurora violet. Give it dark and high-contrast
-     values that keep it ≥ 3:1 against its region, and write the licence into the Wallet exception
-     paragraph (Decision #337, ruling E3 FA (l)).
-  4. D4: @supports not (backdrop-filter) fallbacks for .wlt-pill and the corner tools.
-  5. D8: every tint is an opaque color-mix against the region tone or a §B.4.2 *-tint token; no
-     `transparent` operand outside the licensed glass veils (wallet-ledger.css:212 and
-     wallet-tools.css:253 today).
-  6. D9: no opacity on text-bearing elements; dim marks only. D10: spacing first, one hairline per
-     group.
-  7. D21-D25 (verify D23 first).
-  8. FA (k): re-point DESIGN_SYSTEM.md:1944 to the sheet that now holds that rule.
-
-ACCEPTANCE:
-  - grep -n "transparent)" apps/web/features/wallet/styles/ → only the licensed glass and veil
-    tokens, listed in the commit message.
-  - Every rule inside a prefers-reduced-motion block has a :root[data-motion="reduced"] twin. The
-    block count differs from the selector count by design: check rule for rule.
-  - The contrast test is green; screenshots of the hero in light, dark, high contrast and reduced
-    motion at 390 and 1440.
-
-SAME CHANGE: DESIGN_SYSTEM.md's Wallet exception paragraph with D1, D2 and the violet licence.
-HOT: the wallet stylesheets (UI1 runs before the other UI prompts), DESIGN_SYSTEM.md.
-```
-
 ### UI3 — Recurring rules, pots and locked automation in the wallet (M6)
 
 > **Inputs from DB5 (2026-11-12):** `POST /api/wallet/action` takes `save_pot`
@@ -869,7 +819,7 @@ tabular-nums; axe-core shows zero serious issues on /wallet/analytics; screensho
 dialog at 390 (bottom sheet) and 1440.
 
 SAME CHANGE: a DESIGN_SYSTEM.md §C.1 note if packages/ui charts change.
-HOT: the wallet ledger and analytics sheets (after UI1).
+HOT: the wallet ledger and analytics sheets (UI1 has landed on them).
 ```
 
 ### UI5 — Estimates, staleness and MoneyView on money surfaces (M5 (f), #341 E2)

@@ -26,8 +26,11 @@ bounces.**
 > token sheet (`--wlt-aurora-*`, `wallet-tokens.css`) and identical in both themes. Since Decision #123
 > it runs up behind the glass top bar, so the chrome reads as glass over the wallet's light; since
 > Decision #124 the wallet registers no header band and the hero heads every `/wallet*` page (a compact
-> variant off the overview). It is the only gradient hero in the product and it licenses no other surface; the
-> literal palette is the owner's own and is flagged there rather than re-derived here. Since Decision #327 a
+> variant off the overview). It is the only gradient hero in the product and it licenses no other surface,
+> save one hue: the aurora violet marks reserved funds off the hero (Decision #337, ruling E3 FA (l);
+> §B.4.3 below). The literal palette is the owner's own and is flagged there rather than re-derived
+> here; how strongly each glow is laid over the base is a token (`--wlt-hero-*-mix`), set so the hero's
+> inks keep 4.5:1 on the resting gradient, and 7:1 under high contrast (§B.4.3). Since Decision #327 a
 > team's or a business's hero takes its five stops from the vault's picture (`hero-tint.ts`): the dominant
 > colour's hue only, each stop's lightness the palette's own, every stop clamped in linear light to the
 > ceiling the hero's white inks need (≥ 4.5:1 solid, soft and on glass — pinned in `hero-tint.test.ts`),
@@ -1133,18 +1136,57 @@ containing block for the overlays it renders.
 > `.wlt-hero` or the page's own rule bar and the aurora runs on behind the glass top bar
 > (Decision #123 (A)).
 >
+> **The static ground keeps the inks (FA D2, FINANCE_BUILD_PROMPTS UI1).** The resting gradient is a
+> complete picture in its own right, and the hero's text sits on it whenever the canvas is not
+> running. Its three glows are laid over the base at token shares (`--wlt-hero-cyan-mix` 55%,
+> `--wlt-hero-cobalt-mix` 60%, `--wlt-hero-violet-mix` 70%; the cyan corner, the brightest, takes the
+> least), and the glass inks are `--wlt-hero-ink-soft` 90% white, `--wlt-glass-fill` 12% and
+> `--wlt-glass-fill-hover` 16%. Together they keep every hero ink — solid and soft, bare, on resting
+> glass and on hovered glass — at ≥ 4.5:1 anywhere in the box the top row, the pills and the balance
+> can take (worst 4.54:1, where the ruler starts on a tall tablet hero). `core/wallet-contrast.test.ts`
+> models the gradient layer for layer, samples that box across the shipped hero sizes in light and
+> dark, and fails if the `.wlt-hero` declaration drifts from the model.
+>
+> **High contrast (FA D1).** Under `data-contrast="high"`, and under `prefers-contrast: more` unless
+> the reader chose `data-contrast="normal"` (the product's selector shape, `styles/index.css`), the
+> hero drops every translucency: the soft ink is the solid white ink, every glass control an opaque
+> tile of the aurora's deep indigo (`--wlt-hero-deep`; hover `--wlt-glass-solid`), its rim a
+> near-white 72% mix toward that indigo, at least 3:1 against the tile and the ground, and the glows
+> are dimmed (35% · 40% · 45%) until white text keeps 7:1 on the ground (worst 10.98:1). The live
+> aurora does not run (reason `high-contrast`, which outranks the `walletAurora` dev axis as reduced
+> motion does; `forced-colors: active` counts too), so the ground is the static gradient. Under
+> forced colours the browser drops the gradient itself, and the canvas and the glass underlays are
+> removed with it.
+>
+> **No blur (FA D4).** Where `backdrop-filter` is unsupported, and under
+> `prefers-reduced-transparency: reduce`, every hero glass control takes `--wlt-glass-solid` — the
+> same 12% (hover 16%) of white laid over the deep indigo instead of over the live backdrop, opaque —
+> and the ruler over the sheet takes `--surface-2`. The controls read their fill through
+> `--wlt-glass-surface`, so no state restates the swap.
+>
+> **Reserved funds: the one aurora hue off the hero (Decision #337, ruling E3 FA (l)).** At the
+> owner's direction `--wlt-fund-reserved` keeps the aurora violet (`--wlt-aurora-violet`, #8b5cf6)
+> rather than a ramp role: it marks money set aside while a case is open, on the allocation meter, its
+> detail popover and the capital bar. Light and dark draw the violet itself (4.23:1 and 4.22:1 on the
+> sheet's `--surface`); high contrast steps it 85% toward `--on-surface` in OKLab, which widens it in
+> either mode (6.12:1 light, 5.46:1 dark). It is a mark, never ink — the legend's words stay in text
+> tokens — and it keeps ≥ 3:1 against `--surface` and `--surface-1` in all four states
+> (`core/wallet-contrast.test.ts`). No other aurora colour, and no gradient, leaves the hero.
+>
 > **Live background under the glass (Decision #152).** The wallet hero may paint a procedural
 > aurora (`HeroAurora`, `apps/web/features/wallet/core/aurora-*`) — the ONE live background in the
 > product, and the rule for any future one: it is an `aria-hidden`, pointer-inert `<canvas>` at
 > `z-index: -1` in a host that already has a complete static CSS background (the resting state and
 > the no-JS picture); its colours are tokens resolved at runtime, never literals; it fades in on its
-> first drawn frame through `opacity` only; it never mounts under either reduced-motion channel,
-> Save-Data, `deviceMemory < 4` or `hardwareConcurrency ≤ 4`, and pauses while hidden or off-screen;
-> every pixel's luminance is clamped (hue kept) to a ceiling solved from the host's own inks so text
-> above it keeps ≥ 4.5:1; and a watchdog (the p95 of the first 90 frames after the page settles
-> > 22 ms, or rAF silent > 1 s) restores the static background for the rest of the page view. State
-> is reflected on `data-aurora` / `data-aurora-reason`; the Dev Context Switcher's `walletAurora`
-> axis forces either path.
+> first drawn frame through `opacity` only; it never mounts under either reduced-motion channel, high
+> contrast or forced colours (above), Save-Data, `deviceMemory < 4` or `hardwareConcurrency ≤ 4`, and
+> pauses while hidden or off-screen; every pixel's luminance is clamped (hue kept) to a ceiling solved
+> from the host's own inks so text above it keeps ≥ 4.5:1 — solved today for the solid and soft inks
+> bare and the solid ink on resting glass, not yet for the soft ink on glass or for hovered glass,
+> which the static ground above already holds; and a watchdog (the p95 of the first 90 frames after
+> the page settles > 22 ms, or rAF silent > 1 s) restores the static background for the rest of the
+> page view. State is reflected on `data-aurora` / `data-aurora-reason`; the Dev Context Switcher's
+> `walletAurora` axis forces either path.
 >
 > **Extended by Decision #131, at the owner's direction and on the same terms:** the chat's two
 > floating bubbles — the composer's formatting bubble (`.msg-format`) and the touch reaction bubble
@@ -2141,13 +2183,16 @@ at a node it also marks `aria-hidden="true"`. A `Toast` that carries an action n
 to it before auto-dismissal — see the deferred list, Part F.
 
 **B.10.8 Density and the irreversible-action rule.** A panel already supplies its own padding and
-its own scroll region; content inside it supplies neither again. `wallet-overlays.css:28`
-re-declares `padding: var(--space-5)` **and** `overflow-y: auto` inside `.ui-drawer__body`, which
-already has both — 3rem of inline padding and **two nested scrollers on one axis**. And an
-irreversible action must never be able to scroll out of view: `ConfirmMoveModal.island.tsx:114`
-passes its footer as **children**, so the "Confirm / Withdraw £X" commit lands inside the scrolling
-`.ui-dialog__body` rather than the footer slot and drops below the fold on a short viewport. Footers
-go in the `footer` prop.
+its own scroll region; content inside it supplies neither again. The wallet's old drawer sheet
+(`wallet-overlays.css`, deleted in the 2026-09-29 wallet rebuild, `501e173c`, Decisions #122–#124)
+re-declared `padding: var(--space-5)` **and** `overflow-y: auto` inside `.ui-drawer__body`, which
+already has both — 3rem of inline padding and **two nested scrollers on one axis**. A drawer that
+lays out its own body today zeroes the package padding and keeps a single scroller
+(`upload-drawer.css`, `explore-results.css`). And an irreversible action must never be able to
+scroll out of view: the wallet's old `ConfirmMoveModal` island (deleted in the same commit) passed
+its footer as **children**, so the "Confirm / Withdraw £X" commit landed inside the scrolling
+`.ui-dialog__body` rather than the footer slot and dropped below the fold on a short viewport.
+Footers go in the `footer` prop.
 
 **The footer slot.** `Drawer` and `Dialog` both take `footer` (Dialog also `footerTemplate`). It
 renders as the scroll body's **sibling** (`.ui-drawer__footer` / `.ui-dialog__footer`), `flex: none`

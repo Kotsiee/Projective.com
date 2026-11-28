@@ -34,6 +34,7 @@ import { shadeAurora, shadeWarped, snoise3, WarpLattice } from "./aurora-field.t
 // #region Fixtures
 const CLEAR: AuroraEnvironment = {
 	reducedMotion: false,
+	highContrast: false,
 	saveData: undefined,
 	deviceMemory: undefined,
 	hardwareConcurrency: undefined,
@@ -100,6 +101,23 @@ Deno.test("decideAurora: reduced motion blocks under every running mode", () => 
 			reason: "reduced-motion",
 		});
 	}
+});
+
+Deno.test("decideAurora: high contrast keeps the static ground under every running mode", () => {
+	for (const mode of ["auto", "animated"] as AuroraMode[]) {
+		assertEquals(decideAurora(env({ highContrast: true }), mode), {
+			action: "block",
+			reason: "high-contrast",
+		});
+	}
+	assertEquals(decideAurora(env({ highContrast: true, reducedMotion: true }), "auto"), {
+		action: "block",
+		reason: "reduced-motion",
+	});
+	assertEquals(decideAurora(env({ highContrast: true, saveData: true }), "auto"), {
+		action: "block",
+		reason: "high-contrast",
+	});
 });
 
 Deno.test("decideAurora: the hardware and data-saver gates apply under auto only", () => {

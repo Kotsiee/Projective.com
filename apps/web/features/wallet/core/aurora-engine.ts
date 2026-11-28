@@ -33,6 +33,7 @@ export type AuroraState = "static" | AuroraRendererKind | "stopped";
 export type AuroraReason =
 	| "dev-static"
 	| "reduced-motion"
+	| "high-contrast"
 	| "save-data"
 	| "low-memory"
 	| "low-cores"
@@ -55,6 +56,12 @@ export type AuroraPause = "hidden" | "offscreen";
 export interface AuroraEnvironment {
 	/** `prefers-reduced-motion: reduce`, or the app's own `:root[data-motion="reduced"]` overlay. */
 	reducedMotion: boolean;
+	/**
+	 * The app's high-contrast overlay (`:root[data-contrast="high"]`, or `prefers-contrast: more` unless
+	 * the reader chose `data-contrast="normal"`), or `forced-colors: active`. The hero's high-contrast
+	 * inks are solved for its static ground only (wallet-tokens.css).
+	 */
+	highContrast: boolean;
 	/** `navigator.connection.saveData`. */
 	saveData: boolean | undefined;
 	/** `navigator.deviceMemory`, in GiB. */
@@ -75,7 +82,13 @@ export type AuroraVerdict =
 	| { action: "wait"; reason: "hidden" }
 	| {
 		action: "block";
-		reason: "dev-static" | "reduced-motion" | "save-data" | "low-memory" | "low-cores";
+		reason:
+			| "dev-static"
+			| "reduced-motion"
+			| "high-contrast"
+			| "save-data"
+			| "low-memory"
+			| "low-cores";
 	};
 
 /** Devices reporting less memory than this (GiB) keep the static gradient under `auto`. */
@@ -90,12 +103,14 @@ function known(value: number | undefined): value is number {
 
 /**
  * Decide whether the aurora may run. Gates are checked in a fixed priority so the reported reason is
- * stable: the developer's `static` choice, then reduced motion, then (under `auto` only) data saver,
- * memory and cores, and finally a hidden page, which only defers.
+ * stable: the developer's `static` choice, then reduced motion and high contrast (both under every
+ * mode — a reader's own setting outranks a forced shader), then (under `auto` only) data saver, memory
+ * and cores, and finally a hidden page, which only defers.
  */
 export function decideAurora(env: AuroraEnvironment, mode: AuroraMode): AuroraVerdict {
 	if (mode === "static") return { action: "block", reason: "dev-static" };
 	if (env.reducedMotion) return { action: "block", reason: "reduced-motion" };
+	if (env.highContrast) return { action: "block", reason: "high-contrast" };
 	if (mode === "auto") {
 		if (env.saveData === true) return { action: "block", reason: "save-data" };
 		if (known(env.deviceMemory) && env.deviceMemory < AURORA_MIN_MEMORY_GB) {

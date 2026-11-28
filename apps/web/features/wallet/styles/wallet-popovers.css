@@ -31,9 +31,9 @@
 .wlt-scope-menu__all {
 	display: grid;
 	place-items: center;
-	inline-size: 1.75rem;
-	block-size: 1.75rem;
-	border-radius: 50%;
+	inline-size: var(--wlt-mark-sm);
+	block-size: var(--wlt-mark-sm);
+	border-radius: var(--radius-full);
 	background: var(--surface-2);
 	color: var(--on-surface-variant);
 }

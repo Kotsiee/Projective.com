@@ -16,11 +16,6 @@
 	margin-inline-end: auto;
 }
 
-/* A finished movement's way back to the flow that linked into it — an anchor in the Button's dress. */
-.wlt-dlg__back {
-	text-decoration: none;
-}
-
 .wlt-form,
 .wlt-review {
 	display: flex;
@@ -28,6 +23,7 @@
 	gap: var(--space-3);
 }
 
+/* A fact list parts its rows by their own padding — `--space-4` from one to the next — and draws no rule. */
 .wlt-dlg__facts {
 	margin: 0;
 	display: flex;
@@ -40,11 +36,6 @@
 	justify-content: space-between;
 	gap: var(--space-4);
 	padding-block: var(--space-2);
-	border-block-end: var(--hairline);
-}
-
-.wlt-dlg__fact:last-child {
-	border-block-end: 0;
 }
 
 .wlt-dlg__fact dt {
@@ -113,10 +104,10 @@
 .wlt-dlg__donemark {
 	display: grid;
 	place-items: center;
-	inline-size: 3rem;
-	block-size: 3rem;
-	border-radius: 50%;
-	background: color-mix(in srgb, var(--success) 16%, var(--surface));
+	inline-size: var(--wlt-mark-xl);
+	block-size: var(--wlt-mark-xl);
+	border-radius: var(--radius-full);
+	background: var(--wlt-credit-fill);
 	color: var(--wlt-credit-ink);
 }
 
@@ -124,9 +115,9 @@
 	position: relative;
 	display: grid;
 	place-items: center;
-	inline-size: 3rem;
-	block-size: 3rem;
-	border-radius: 50%;
+	inline-size: var(--wlt-mark-xl);
+	block-size: var(--wlt-mark-xl);
+	border-radius: var(--radius-full);
 	background: var(--surface-1);
 	color: var(--on-surface-variant);
 }
@@ -137,7 +128,7 @@
 	inset-inline-end: calc(-1 * var(--space-px));
 	--ui-icon-size: var(--icon-xs);
 	padding: var(--space-px);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--surface);
 	color: var(--on-surface);
 	box-sizing: content-box;
@@ -169,12 +160,7 @@
 	justify-content: space-between;
 	gap: var(--space-3);
 	padding-block: var(--space-2);
-	border-block-end: var(--hairline);
 	font-size: var(--text-sm);
-}
-
-.wlt-dlg__member:last-child {
-	border-block-end: 0;
 }
 
 .wlt-dlg__stake {
@@ -193,9 +179,9 @@
 .wlt-detail__mark {
 	display: grid;
 	place-items: center;
-	inline-size: 3rem;
-	block-size: 3rem;
-	border-radius: 50%;
+	inline-size: var(--wlt-mark-xl);
+	block-size: var(--wlt-mark-xl);
+	border-radius: var(--radius-full);
 	background: var(--surface-1);
 	color: var(--on-surface-variant);
 }
@@ -247,17 +233,19 @@
 	flex-direction: column;
 }
 
+/*
+ * The text takes the free track and every trailing part (the figure, then a row action where there is
+ * one) adds an auto track of its own, so a row without an action keeps no empty track. Rows part by
+ * their own padding and draw no rule.
+ */
 .wlt-statement {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
+	grid-auto-columns: auto;
 	align-items: center;
 	column-gap: var(--space-3);
 	padding-block: var(--space-2);
-	border-block-end: var(--hairline);
-}
-
-.wlt-statement:last-child {
-	border-block-end: 0;
 }
 
 .wlt-statement__text {

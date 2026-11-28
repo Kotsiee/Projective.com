@@ -1,0 +1,528 @@
+/// <reference lib="dom" />
+/**
+ * wallet-contrast.test.ts — the wallet's contrast pairs, computed from the token sheets themselves.
+ *
+ * Every figure here is recomputed from `styles/wallet-tokens.css`, the package's `styles/index.css` and
+ * the theme engine's roles (`buildScheme`, the same call `_app.tsx` emits), in each of the four
+ * mode/contrast states, with the WCAG 2 maths in `aurora-engine.ts`:
+ *
+ *   - **The static ground (FA D2).** The hero's resting gradient is modelled from its five layers
+ *     (wallet-hero.css; a guard below fails if the declaration drifts from the model) and sampled over
+ *     the box where the top row, the pills and the balance can sit. Every hero ink — solid and soft,
+ *     bare and on resting or hovered glass — keeps 4.5:1 there, and 7:1 under high contrast.
+ *   - **High contrast (FA D1).** The soft ink and the glass are opaque, and the rim is a 3:1 boundary.
+ *   - **No blur (FA D4).** The opaque glass keeps the hero's inks at 4.5:1.
+ *   - **Reserved funds (FA D3, Decision #337 ruling E3 FA (l)).** The aurora violet itself in light and
+ *     dark, 3:1 against its regions in all four states; every fund mark is held to the same floor.
+ *   - **Credit and attention (FA D8).** Each ink keeps 4.5:1 where it sets words, and 3:1 where it
+ *     only inks a glyph on its own tint.
+ */
+import { assert, assertEquals } from "@std/assert";
+import { buildScheme } from "@ui/system/core/theme-engine.ts";
+import {
+	compositeOver,
+	contrastRatio,
+	linearToSrgb,
+	parseCssColor,
+	relativeLuminance,
+	type Rgb,
+	type Rgba,
+	srgbToLinear,
+} from "./aurora-engine.ts";
+
+// #region Sheets
+const WALLET_TOKENS = await Deno.readTextFile(
+	new URL("../styles/wallet-tokens.css", import.meta.url),
+);
+const WALLET_HERO = await Deno.readTextFile(new URL("../styles/wallet-hero.css", import.meta.url));
+const PACKAGE_TOKENS = await Deno.readTextFile(
+	new URL("../../../../../packages/ui/styles/index.css", import.meta.url),
+);
+
+/** The seed `_app.tsx` builds the app's scheme from. */
+const APP_SEED = "#288690";
+
+type Decls = Record<string, string>;
+
+/** One rule or at-rule: its prelude and its raw body. */
+interface Block {
+	prelude: string;
+	body: string;
+}
+
+function stripComments(css: string): string {
+	return css.replace(/\/\*[\s\S]*?\*\//g, " ");
+}
+
+/** The blocks at the top level of `css`, each with its own body unparsed. */
+function blocks(css: string): Block[] {
+	const out: Block[] = [];
+	let start = 0;
+	let i = 0;
+	while (i < css.length) {
+		const ch = css[i];
+		if (ch === ";" || ch === "}") {
+			start = i + 1;
+		} else if (ch === "{") {
+			const prelude = css.slice(start, i).trim().replace(/\s+/g, " ");
+			let depth = 1;
+			let j = i + 1;
+			while (depth > 0 && j < css.length) {
+				if (css[j] === "{") depth += 1;
+				else if (css[j] === "}") depth -= 1;
+				j += 1;
+			}
+			out.push({ prelude, body: css.slice(i + 1, j - 1) });
+			i = j;
+			start = j;
+			continue;
+		}
+		i += 1;
+	}
+	return out;
+}
+
+/** Split on `sep` outside parentheses. */
+function splitTop(text: string, sep: string): string[] {
+	const parts: string[] = [];
+	let depth = 0;
+	let from = 0;
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (ch === "(") depth += 1;
+		else if (ch === ")") depth -= 1;
+		else if (ch === sep && depth === 0) {
+			parts.push(text.slice(from, i));
+			from = i + 1;
+		}
+	}
+	parts.push(text.slice(from));
+	return parts.map((p) => p.trim()).filter(Boolean);
+}
+
+function declarations(body: string): Decls {
+	const out: Decls = {};
+	for (const decl of splitTop(body, ";")) {
+		const colon = decl.indexOf(":");
+		if (colon < 0) continue;
+		out[decl.slice(0, colon).trim()] = decl.slice(colon + 1).trim().replace(/\s+/g, " ");
+	}
+	return out;
+}
+
+/** Every top-level rule whose prelude is exactly `selector`, merged in source order. */
+function rule(css: string, selector: string): Decls {
+	const merged: Decls = {};
+	for (const b of blocks(stripComments(css))) {
+		if (b.prelude === selector) Object.assign(merged, declarations(b.body));
+	}
+	return merged;
+}
+
+/** The rules with `selector` inside the top-level at-rule whose prelude is `atRule`. */
+function nestedRule(css: string, atRule: string, selector: string): Decls {
+	const merged: Decls = {};
+	for (const b of blocks(stripComments(css))) {
+		if (b.prelude === atRule) Object.assign(merged, rule(b.body, selector));
+	}
+	return merged;
+}
+// #endregion
+
+// #region States
+const STATES = ["light", "dark", "light HC", "dark HC"] as const;
+type State = (typeof STATES)[number];
+
+const isDark = (s: State) => s.startsWith("dark");
+const isHigh = (s: State) => s.endsWith("HC");
+
+const HIGH = ':root[data-contrast="high"]';
+const OS_HIGH = "@media (prefers-contrast: more)";
+const OS_HIGH_ROOT = ':root:not([data-contrast="normal"])';
+const NO_BLUR =
+	"@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))";
+
+/**
+ * Every custom property in effect on `:root` in one state: the package sheet, then the wallet's, in
+ * each sheet's own cascade order, with the theme engine's roles on top (as `_app.tsx` emits them).
+ */
+function tokensFor(state: State): Decls {
+	const dark = isDark(state);
+	const high = isHigh(state);
+	const layer = (css: string): Decls => ({
+		...rule(css, ":root"),
+		...(dark ? rule(css, ':root[data-theme="dark"]') : {}),
+		...(high ? rule(css, HIGH) : {}),
+		...(dark && high ? rule(css, ':root[data-theme="dark"][data-contrast="high"]') : {}),
+	});
+	return {
+		...layer(PACKAGE_TOKENS),
+		...layer(WALLET_TOKENS),
+		...buildScheme({ seed: APP_SEED, dark, highContrast: high }),
+	};
+}
+
+const TOKENS: Record<State, Decls> = Object.fromEntries(
+	STATES.map((s) => [s, tokensFor(s)]),
+) as Record<
+	State,
+	Decls
+>;
+// #endregion
+
+// #region Colour evaluation
+function toOklab(rgb: Rgb): Rgb {
+	const [r, g, b] = rgb.map(srgbToLinear);
+	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+	const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+	return [
+		0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+		1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+		0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+	];
+}
+
+function fromOklab([L, a, b]: Rgb): Rgb {
+	const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+	const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+	const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+	return [
+		4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+		-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+		-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+	].map(linearToSrgb) as unknown as Rgb;
+}
+
+/** Substitute every `var()` in `value` from `tokens`, recursively. */
+function substitute(tokens: Decls, value: string, depth = 0): string {
+	assert(depth < 24, `var() cycle in ${value}`);
+	return value.replace(
+		/var\((--[\w-]+)(?:,\s*([^()]*))?\)/g,
+		(_, name: string, fallback?: string) => {
+			const next = tokens[name] ?? fallback;
+			assert(next !== undefined, `${name} is not declared`);
+			return substitute(tokens, next, depth + 1);
+		},
+	);
+}
+
+/** CSS Color 5 `color-mix()`, premultiplied, in `srgb` or `oklab`. */
+function mix(space: string, a: Rgba, pa: number, b: Rgba, pb: number): Rgba {
+	const total = pa + pb;
+	const [wa, wb] = [pa / total, pb / total];
+	const alpha = a[3] * wa + b[3] * wb;
+	if (alpha === 0) return [0, 0, 0, 0];
+	const enc = (
+		c: Rgba,
+	): Rgb => (space === "oklab" ? toOklab([c[0], c[1], c[2]]) : [c[0], c[1], c[2]]);
+	const [ea, eb] = [enc(a), enc(b)];
+	const mixed = [0, 1, 2].map((i) =>
+		(ea[i] * a[3] * wa + eb[i] * b[3] * wb) / alpha
+	) as unknown as Rgb;
+	const rgb = space === "oklab" ? fromOklab(mixed) : mixed;
+	return [rgb[0], rgb[1], rgb[2], Math.min(alpha, 1) * (total > 100 ? 1 : total / 100)];
+}
+
+function percent(token: string): number | null {
+	const m = /^([\d.]+)%$/.exec(token.trim());
+	return m ? Number(m[1]) : null;
+}
+
+/** Evaluate a colour value as `:root` resolves it in one state. */
+function colorOf(tokens: Decls, value: string): Rgba {
+	const v = substitute(tokens, value).trim();
+	const mixed = /^color-mix\(in (srgb|oklab),(.*)\)$/s.exec(v);
+	if (mixed) {
+		const [first, second] = splitTop(mixed[2], ",").map((arg) => {
+			const parts = splitTop(arg, " ");
+			const p = parts.length > 1 ? percent(parts[parts.length - 1]) : null;
+			const color = p === null ? arg : parts.slice(0, -1).join(" ");
+			return { color: colorOf(tokens, color), p };
+		});
+		const pa = first.p ?? (second.p === null ? 50 : 100 - second.p);
+		const pb = second.p ?? 100 - pa;
+		return mix(mixed[1], first.color, pa, second.color, pb);
+	}
+	const hex = /^#([0-9a-f]{6})$/i.exec(v);
+	if (hex) {
+		const n = parseInt(hex[1], 16);
+		return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, 1];
+	}
+	const parsed = parseCssColor(v);
+	assert(parsed, `cannot evaluate colour "${value}" → "${v}"`);
+	return parsed;
+}
+
+const token = (state: State, name: string): Rgba => {
+	const value = TOKENS[state][name];
+	assert(value !== undefined, `${name} is not declared in ${state}`);
+	return colorOf(TOKENS[state], value);
+};
+
+const opaque = (c: Rgba): Rgb => [c[0], c[1], c[2]];
+
+/** Contrast of `ink` laid over the opaque `ground`. */
+function over(ink: Rgba, ground: Rgb): number {
+	return contrastRatio(relativeLuminance(compositeOver(ink, ground)), relativeLuminance(ground));
+}
+
+const ratio = (a: Rgb, b: Rgb) => contrastRatio(relativeLuminance(a), relativeLuminance(b));
+// #endregion
+
+// #region The static ground (wallet-hero.css)
+/** The `.wlt-hero` background the model below reproduces, layer for layer. */
+const HERO_BACKGROUND =
+	"radial-gradient(110% 90% at 2% 0%, var(--wlt-hero-cyan) 0%, transparent 60%), " +
+	"radial-gradient(120% 95% at 98% 100%, var(--wlt-hero-violet) 0%, transparent 65%), " +
+	"radial-gradient(90% 70% at 45% 55%, var(--wlt-hero-cobalt) 0%, transparent 65%), " +
+	"linear-gradient(155deg in oklab, transparent 0%, var(--wlt-hero-deep) 75%), " +
+	"var(--wlt-aurora-base)";
+
+/** One radial glow: its ellipse (fractions of the box) and where it fades to nothing. */
+interface Glow {
+	hue: string;
+	share: string;
+	rx: number;
+	ry: number;
+	cx: number;
+	cy: number;
+	end: number;
+}
+
+/** Painted bottom to top, so the last listed in CSS comes first here. */
+const GLOWS: Glow[] = [
+	{
+		hue: "--wlt-aurora-cobalt",
+		share: "--wlt-hero-cobalt-mix",
+		rx: 0.9,
+		ry: 0.7,
+		cx: 0.45,
+		cy: 0.55,
+		end: 0.65,
+	},
+	{
+		hue: "--wlt-aurora-violet",
+		share: "--wlt-hero-violet-mix",
+		rx: 1.2,
+		ry: 0.95,
+		cx: 0.98,
+		cy: 1,
+		end: 0.65,
+	},
+	{
+		hue: "--wlt-aurora-cyan",
+		share: "--wlt-hero-cyan-mix",
+		rx: 1.1,
+		ry: 0.9,
+		cx: 0.02,
+		cy: 0,
+		end: 0.6,
+	},
+];
+
+const WASH_DEG = 155;
+const WASH_END = 0.75;
+
+/** The opaque colour of the static ground at (`px`, `py`) in a `w` × `h` hero. */
+function groundAt(state: State, w: number, h: number, px: number, py: number): Rgb {
+	const tokens = TOKENS[state];
+	let ground = opaque(token(state, "--wlt-aurora-base"));
+	const angle = (WASH_DEG * Math.PI) / 180;
+	const [dx, dy] = [Math.sin(angle), -Math.cos(angle)];
+	const line = Math.abs(w * dx) + Math.abs(h * dy);
+	const along = ((px - w / 2) * dx + (py - h / 2) * dy) / line + 0.5;
+	const deep = token(state, "--wlt-hero-deep");
+	ground = compositeOver(
+		[deep[0], deep[1], deep[2], Math.min(Math.max(along / WASH_END, 0), 1)],
+		ground,
+	);
+	for (const glow of GLOWS) {
+		const hue = token(state, glow.hue);
+		const share = percent(substitute(tokens, tokens[glow.share]));
+		assert(share !== null, `${glow.share} is not a percentage`);
+		const t = Math.hypot((px / w - glow.cx) / glow.rx, (py / h - glow.cy) / glow.ry);
+		const alpha = t >= glow.end ? 0 : (share / 100) * (1 - t / glow.end);
+		ground = compositeOver([hue[0], hue[1], hue[2], alpha], ground);
+	}
+	return ground;
+}
+
+const REM = 16;
+const px = (state: State, name: string): number => {
+	const v = substitute(TOKENS[state], TOKENS[state][name]);
+	const m = /^([\d.]+)(px|rem)$/.exec(v);
+	assert(m, `${name} is not a length: ${v}`);
+	return Number(m[1]) * (m[2] === "rem" ? REM : 1);
+};
+
+/**
+ * The heroes the wallet draws: the content column beside a lane, with it collapsed, a tablet, two
+ * phones; each at its full and compact height, and the phones once more grown taller by their content.
+ */
+const VIEWPORTS: [width: number, height: number][] = [[1096, 900], [1376, 900], [704, 1024], [
+	390,
+	844,
+], [360, 640]];
+
+interface HeroBox {
+	label: string;
+	w: number;
+	h: number;
+	top: number;
+	bottom: number;
+}
+
+function heroBoxes(state: State): HeroBox[] {
+	const lift = px(state, "--shell-topbar-h");
+	const top = lift + px(state, "--space-3");
+	const boxes: HeroBox[] = [];
+	for (const [w, vh] of VIEWPORTS) {
+		const overlap = Math.min(Math.max(3.5 * REM, 0.09 * vh), 6.5 * REM) + px(state, "--space-6");
+		const heights: [string, number][] = [["full", 0.56 * vh + lift], ["compact", 0.26 * vh + lift]];
+		if (w < 768) heights.push(["tall", 1.4 * (0.56 * vh + lift)]);
+		for (const [kind, h] of heights) {
+			boxes.push({ label: `${w}×${vh} ${kind}`, w, h, top, bottom: h - overlap });
+		}
+	}
+	return boxes;
+}
+
+const STEPS = 40;
+
+/** The worst ratio any ink keeps over any glass state, anywhere in the box the hero's content can take. */
+function worstOnGround(state: State): { ratio: number; where: string } {
+	const inks = [token(state, "--wlt-hero-ink"), token(state, "--wlt-hero-ink-soft")];
+	const veils = [null, token(state, "--wlt-glass-fill"), token(state, "--wlt-glass-fill-hover")];
+	let worst = { ratio: Infinity, where: "" };
+	for (const box of heroBoxes(state)) {
+		for (let j = 0; j <= STEPS; j++) {
+			for (let i = 0; i <= STEPS; i++) {
+				const x = (box.w * i) / STEPS;
+				const y = box.top + ((box.bottom - box.top) * j) / STEPS;
+				const ground = groundAt(state, box.w, box.h, x, y);
+				for (const veil of veils) {
+					const under = veil ? compositeOver(veil, ground) : ground;
+					for (const ink of inks) {
+						const r = over(ink, under);
+						if (r < worst.ratio) {
+							worst = { ratio: r, where: `${box.label} at (${x.toFixed(0)}, ${y.toFixed(0)})` };
+						}
+					}
+				}
+			}
+		}
+	}
+	return worst;
+}
+// #endregion
+
+// #region Tests
+Deno.test("the hero gradient is the layer stack this file models", () => {
+	const hero = blocks(stripComments(WALLET_HERO)).filter((b) => b.prelude === ".wlt-hero")
+		.map((b) => declarations(b.body).background).find(Boolean);
+	assertEquals(hero, HERO_BACKGROUND);
+});
+
+for (const state of STATES) {
+	const floor = isHigh(state) ? 7 : 4.5;
+
+	Deno.test(`static ground: every hero ink keeps ${floor}:1, bare and on glass — ${state}`, () => {
+		const worst = worstOnGround(state);
+		assert(worst.ratio >= floor, `${worst.ratio.toFixed(2)}:1 at ${worst.where}`);
+	});
+
+	/*
+	 * The meter, its detail popover and the capital bar are drawn on the sheet's `--surface`; a row
+	 * that tints on hover steps to `--surface-1`. Those are the fund marks' regions.
+	 */
+	Deno.test(`reserved funds and every fund mark keep 3:1 on their regions — ${state}`, () => {
+		for (const mark of ["--wlt-fund-available", "--wlt-fund-escrow", "--wlt-fund-reserved"]) {
+			for (const surface of ["--surface", "--surface-1"]) {
+				const r = ratio(opaque(token(state, mark)), opaque(token(state, surface)));
+				assert(r >= 3, `${mark} on ${surface}: ${r.toFixed(2)}:1`);
+			}
+		}
+	});
+
+	/*
+	 * Each floor follows the use: the credit ink sets figures on the surfaces (text) and a glyph on its
+	 * disc (non-text); the attention ink sets the overdue and disputed words, the disputed one on its
+	 * tint, and the gate's pip.
+	 */
+	Deno.test(`credit and attention inks keep their floors on the surfaces and their own tint — ${state}`, () => {
+		const pairs: [ink: string, ground: string, floor: number][] = [
+			["--wlt-credit-ink", "--surface", 4.5],
+			["--wlt-credit-ink", "--surface-1", 4.5],
+			["--wlt-credit-ink", "--wlt-credit-fill", 3],
+			["--wlt-attention-ink", "--surface", 4.5],
+			["--wlt-attention-ink", "--surface-1", 4.5],
+			["--wlt-attention-ink", "--wlt-attention-fill", 4.5],
+		];
+		for (const [ink, ground, min] of pairs) {
+			const fill = token(state, ground);
+			assertEquals(fill[3], 1, `${ground} is not opaque`);
+			const r = ratio(opaque(token(state, ink)), opaque(fill));
+			assert(r >= min, `${ink} on ${ground}: ${r.toFixed(2)}:1, under ${min}:1`);
+		}
+	});
+}
+
+Deno.test("light and dark keep the aurora violet itself for reserved funds (ruling E3 FA (l))", () => {
+	for (const state of ["light", "dark"] as const) {
+		assertEquals(token(state, "--wlt-fund-reserved"), token(state, "--wlt-aurora-violet"));
+	}
+});
+
+Deno.test("high contrast: every hero ink and glass is opaque, and the rim is a 3:1 boundary", () => {
+	for (const state of ["light HC", "dark HC"] as const) {
+		for (
+			const name of [
+				"--wlt-hero-ink-soft",
+				"--wlt-glass-fill",
+				"--wlt-glass-fill-hover",
+				"--wlt-glass-edge",
+			]
+		) {
+			assertEquals(token(state, name)[3], 1, `${name} is translucent in ${state}`);
+		}
+		const edge = opaque(token(state, "--wlt-glass-edge"));
+		for (const fill of ["--wlt-glass-fill", "--wlt-glass-fill-hover"]) {
+			const r = ratio(edge, opaque(token(state, fill)));
+			assert(r >= 3, `rim on ${fill}: ${r.toFixed(2)}:1`);
+		}
+		for (const box of heroBoxes(state)) {
+			for (
+				const [x, y] of [[0, box.top], [box.w, box.top], [box.w / 2, (box.top + box.bottom) / 2]]
+			) {
+				const r = ratio(edge, groundAt(state, box.w, box.h, x, y));
+				assert(r >= 3, `rim on the ground, ${box.label} at (${x}, ${y}): ${r.toFixed(2)}:1`);
+			}
+		}
+	}
+});
+
+Deno.test("the OS high-contrast channel declares exactly the in-app overlay", () => {
+	assertEquals(nestedRule(WALLET_TOKENS, OS_HIGH, OS_HIGH_ROOT), rule(WALLET_TOKENS, HIGH));
+});
+
+Deno.test("with no blur, every glass control is opaque and keeps the hero's inks at 4.5:1", () => {
+	const fallback = nestedRule(WALLET_TOKENS, NO_BLUR, ":root");
+	assertEquals(fallback["--wlt-glass-fill"], "var(--wlt-glass-solid)");
+	assertEquals(fallback["--wlt-glass-fill-hover"], "var(--wlt-glass-solid-hover)");
+	assertEquals(
+		nestedRule(WALLET_TOKENS, "@media (prefers-reduced-transparency: reduce)", ":root"),
+		fallback,
+	);
+	for (const state of ["light", "dark"] as const) {
+		for (const name of ["--wlt-glass-solid", "--wlt-glass-solid-hover"]) {
+			const fill = token(state, name);
+			assertEquals(fill[3], 1, `${name} is translucent`);
+			for (const ink of ["--wlt-hero-ink", "--wlt-hero-ink-soft"]) {
+				const r = over(token(state, ink), opaque(fill));
+				assert(r >= 4.5, `${ink} on ${name}: ${r.toFixed(2)}:1`);
+			}
+		}
+	}
+});
+// #endregion

@@ -63,7 +63,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Open: PM-WP6 not started. It also owns L-03 (§0.3).                                   |
 | WP10b (FxService step) | F·SV5, which edits `FxService.ts` (FBP DB17's feed landed there, #539) | Met: F·SV5 merged (#588; FxService reads one row per quote, cached only when whole).  |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open.                                                                                 |
-| WP8                    | F·UI1 (the wallet sheets, `wlt-account`)                                      | Open: F·UI1 is partly done (D6 and D11).                                              |
+| WP8                    | F·UI1 (the wallet sheets, `wlt-account`)                                      | Met: F·UI1 landed (the sheets; `wlt-account` itself left with #438).                  |
 | WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Open: PM-WP8 partly done, PM-WP9 not started.                                         |
 
 These cannot run in parallel because they edit the same files:
@@ -1039,7 +1039,8 @@ enforcement. SC-11 named `deno task lint`, but the repo has no CSS lint hook: it
 are *.gate.test.ts files built on apps/web/utils/css-gate.testing.ts and run by
 `deno task test:unit`, and both run in `deno task test`, the merge gate. Follow the house pattern.
 
-WAITS: F·UI1 merged (the wallet sheets, wlt-account). Re-read DESIGN_SYSTEM.md from main first.
+WAITS: none — F·UI1 has merged (the wallet sheets; wlt-account itself left with #438). Re-read
+DESIGN_SYSTEM.md from main first.
 
 FILES:
   - apps/web/utils/css-gate.testing.ts (the new gates as shared helpers)

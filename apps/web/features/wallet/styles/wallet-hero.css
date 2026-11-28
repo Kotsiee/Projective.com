@@ -48,16 +48,18 @@
 	overflow: clip;
 	color: var(--wlt-hero-ink);
 
+	/*
+	 * Five layers, top to bottom: a cyan glow centred on the top-start corner, behind the top bar; a
+	 * violet glow on the bottom-end corner; a cobalt glow just below the centre, between the two; a
+	 * 155° wash into the deep indigo; and the base colour. Each glow fades to transparent within its
+	 * own ellipse, so a point is lit by at most the glows whose ellipses reach it — the geometry
+	 * core/wallet-contrast.test.ts models to keep the hero's inks at 4.5:1 over all of it.
+	 */
 	background:
-		/* 1. Top-Left Cyan Accent: Punchy, saturated corner lighting */
 		radial-gradient(110% 90% at 2% 0%, var(--wlt-hero-cyan) 0%, transparent 60%),
-		/* 2. Bottom-Right Violet Glow: Ambient warmth lifting the bottom right */
 		radial-gradient(120% 95% at 98% 100%, var(--wlt-hero-violet) 0%, transparent 65%),
-		/* 3. Center-Left Cobalt Bridge: Fills the dead zone between cyan and violet */
 		radial-gradient(90% 70% at 45% 55%, var(--wlt-hero-cobalt) 0%, transparent 65%),
-		/* 4. Directional Diagonal Wash: Ties the mesh together with a cohesive base gradient */
 		linear-gradient(155deg in oklab, transparent 0%, var(--wlt-hero-deep) 75%),
-		/* 5. Rich Base Canvas: Prevents dropping into pure flat black */
 		var(--wlt-aurora-base);
 }
 
@@ -66,9 +68,9 @@
  *
  * The script writes the five `--wlt-aurora-*` stops onto the hero itself, clamped to the luminance its
  * white ink needs. The four layer tokens are mixed from those stops HERE, on the hero, so they resolve
- * against the tint rather than against the `:root` palette they would otherwise inherit computed; and
- * the stops are registered colours, so a tint eases in rather than snapping, and drops the ease under
- * either reduced-motion channel.
+ * against the tint rather than against the `:root` palette; each glow's share is the token sheet's
+ * `--wlt-hero-*-mix`, which the high-contrast block lowers. The stops are registered colours, so a
+ * tint eases in rather than snapping, and drops the ease under either reduced-motion channel.
  */
 @property --wlt-aurora-cyan { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --wlt-aurora-cobalt { syntax: "<color>"; inherits: true; initial-value: transparent; }
@@ -77,9 +79,9 @@
 @property --wlt-aurora-base { syntax: "<color>"; inherits: true; initial-value: transparent; }
 
 .wlt-hero {
-	--wlt-hero-cyan: color-mix(in oklab, var(--wlt-aurora-cyan) 85%, transparent);
-	--wlt-hero-cobalt: color-mix(in oklab, var(--wlt-aurora-cobalt) 60%, transparent);
-	--wlt-hero-violet: color-mix(in oklab, var(--wlt-aurora-violet) 70%, transparent);
+	--wlt-hero-cyan: color-mix(in oklab, var(--wlt-aurora-cyan) var(--wlt-hero-cyan-mix), transparent);
+	--wlt-hero-cobalt: color-mix(in oklab, var(--wlt-aurora-cobalt) var(--wlt-hero-cobalt-mix), transparent);
+	--wlt-hero-violet: color-mix(in oklab, var(--wlt-aurora-violet) var(--wlt-hero-violet-mix), transparent);
 	--wlt-hero-deep: var(--wlt-aurora-indigo-deep);
 	transition:
 		--wlt-aurora-cyan var(--dur-slow) var(--ease-standard),
@@ -147,7 +149,11 @@
 	opacity: 1;
 }
 
-/* The runtime never mounts it under reduced motion; this holds the line if a preference flips first. */
+/*
+ * The runtime never mounts it under reduced motion, high contrast or forced colours (where the
+ * browser drops the gradient but would still paint a canvas under the forced text); these hold the
+ * line if a preference flips before it reacts.
+ */
 @media (prefers-reduced-motion: reduce) {
 	.wlt-hero__canvas {
 		display: none;
@@ -156,6 +162,30 @@
 
 :root[data-motion="reduced"] .wlt-hero__canvas {
 	display: none;
+}
+
+@media (prefers-contrast: more) {
+	:root:not([data-contrast="normal"]) .wlt-hero__canvas {
+		display: none;
+	}
+}
+
+:root[data-contrast="high"] .wlt-hero__canvas {
+	display: none;
+}
+
+@media (forced-colors: active) {
+	.wlt-hero__canvas {
+		display: none;
+	}
+
+	.wlt-pill::before,
+	.wlt-tool::before,
+	.wlt-scope::before,
+	.wlt-currencies__item::before,
+	.wlt-ruler::before {
+		content: none;
+	}
 }
 /* #endregion */
 
@@ -291,7 +321,7 @@
 	min-block-size: var(--wlt-tool-h);
 	padding-block: var(--space-1);
 	padding-inline: var(--space-1) var(--space-3);
-	border: 1px solid var(--wlt-glass-edge);
+	border: var(--wlt-glass-bw) solid var(--wlt-glass-edge);
 	border-radius: var(--radius-full);
 	background: transparent;
 	color: var(--wlt-hero-ink);
@@ -323,8 +353,8 @@
 	display: inline-grid;
 	place-items: center;
 	flex: none;
-	inline-size: 1.25rem;
-	block-size: 1.25rem;
+	inline-size: var(--wlt-mark-xs);
+	block-size: var(--wlt-mark-xs);
 	border-radius: var(--radius-full);
 	background: var(--wlt-glass-bubble);
 }
@@ -354,9 +384,6 @@
 
 .wlt-scope__currency {
 	color: var(--wlt-hero-ink);
-}
-
-.wlt-scope__currency {
 	font-size: var(--text-xs);
 	letter-spacing: var(--tracking-wide);
 	font-variant-numeric: tabular-nums;
@@ -417,10 +444,10 @@
 	display: inline-flex;
 	align-items: baseline;
 	gap: var(--space-2);
-	min-block-size: 2rem;
+	min-block-size: var(--fld-h-sm);
 	padding-block: var(--space-1);
 	padding-inline: var(--space-3);
-	border: 1px solid var(--wlt-glass-edge);
+	border: var(--wlt-glass-bw) solid var(--wlt-glass-edge);
 	border-radius: var(--radius-full);
 	background: transparent;
 	color: var(--wlt-hero-ink-soft);
@@ -513,7 +540,7 @@
 	flex: none;
 	inline-size: var(--pip-dot);
 	block-size: var(--pip-dot);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: currentColor;
 }
 
@@ -539,10 +566,10 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);
-	min-block-size: 2.75rem;
+	min-block-size: var(--wlt-pill-h);
 	padding-block: var(--space-1);
 	padding-inline: var(--space-1) var(--space-4);
-	border: 1px solid var(--wlt-glass-edge);
+	border: var(--wlt-glass-bw) solid var(--wlt-glass-edge);
 	border-radius: var(--radius-full);
 	background: transparent;
 	color: var(--wlt-hero-ink);
@@ -563,9 +590,9 @@
 	display: inline-grid;
 	place-items: center;
 	flex: none;
-	inline-size: 2.125rem;
-	block-size: 2.125rem;
-	border-radius: 50%;
+	inline-size: var(--wlt-pill-icon);
+	block-size: var(--wlt-pill-icon);
+	border-radius: var(--radius-full);
 	background: var(--wlt-glass-bubble);
 }
 
@@ -575,7 +602,7 @@
 	inset-inline-end: calc(-1 * var(--space-px));
 	--ui-icon-size: var(--icon-2xs);
 	padding: var(--space-px);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--wlt-hero-deep);
 	color: var(--wlt-hero-ink);
 	box-sizing: content-box;
@@ -592,7 +619,7 @@
 @media (hover: hover) {
 	.wlt-pill:hover {
 		--wlt-glass-surface: var(--wlt-glass-fill-hover);
-		transform: translateY(-1px) scale(1);
+		transform: translateY(var(--wlt-pill-hover-y)) scale(1);
 		border-color: var(--wlt-glass-edge-hover);
 		box-shadow: var(--wlt-pill-lift);
 	}

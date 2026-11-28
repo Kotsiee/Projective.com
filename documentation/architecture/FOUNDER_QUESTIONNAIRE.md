@@ -887,7 +887,7 @@ _End of Part A. Return the file. One session records the rulings (Part B, Wave 1
    - F0 cites #251;
    - DB1's deposit-rules half is done;
    - DB7 steps 1–2 conflict with the shipped CO20 assert;
-   - UI1/UI2 are partly fixed.
+   - UI1 is done (FBP §0 ledger) and UI2 is partly fixed.
 
    They also miss N1, N2, N3, N4, N6–N8, N12, N28, the FX feed and the conservation view. PM,
    scheduling, comms, security, identity and the redundancy audit have work packages but no prompts.
@@ -995,7 +995,7 @@ slot B takes only prompts that leave `00002510` alone: PM-D7a, I·HK1, O·Q9, I�
 | :------ | :----------------------------------------------------- | :------------------------------------------------------------------------- | :----------------------------------------------------------- |
 | App 1   | SCH-WP10 (calendar URL state, authoring hidden, Month) | `features/calendar`, `packages/ui/calendar`, DESIGN_SYSTEM, ROUTING        | PM-WP8 (ROUTING), SCH-WP9 (`EventModal`)                     |
 | App 2   | I·SSO1 → I·LOW1                                        | `features/auth`, `env.ts`, devtools + `dev-seam.ts` (SSO1), ROUTING        | another devtools writer (SCH-WP7, I·MFA1, S·S4, S·S6, F·UI3) |
-| App 3   | F·UI1 (wallet stylesheet gates)                        | the wallet stylesheets, DESIGN_SYSTEM                                      | F·UI2, F·UI4, O·WP8 (they follow it)                         |
+| App 3   | ✅ F·UI1 (wallet stylesheet gates)                     | the wallet stylesheets, DESIGN_SYSTEM                                      | F·UI2, F·UI4, O·WP8 (they follow it)                         |
 | Docs    | O·WP17 → S·X1 → S·X2                                   | SYSTEM_ARCHITECTURE; PRODUCT_SPEC §7, `finance-model.md`, one decision row | O·Q9, O·WP10b, O·Q12 (SYSTEM_ARCHITECTURE)                   |
 
 **For the owner, in parallel.** Each item unblocks a step below; a prompt reaching an unanswered one
@@ -1030,7 +1030,7 @@ among them. SCH-WP7 came next because SCH-WP6, paid consultations, waited on it 
 | The stage-intensity change      | PM-WP8 (after SCH-WP10: ROUTING) · O·WP10b · O·WP5a                         |
 | ✅ M·MS1 (`bbcf3506`)           | M·MS2 → M·MS3; then ✅ M·MS4 (#590) → M·MS5                                  |
 | I·SSO1, I·LOW1                  | I·MFA1 (stops at step 5)                                                    |
-| F·UI1                           | F·UI2 → F·UI4 · O·WP8                                                       |
+| ✅ F·UI1                        | F·UI2 → F·UI4 · O·WP8                                                       |
 | S·S1 (+ S·S2 for annual prices) | S·S3 → S·S5 ∥ S·S6 → S·S7 → S·S8 (S·S4 also needs F·DB2; never beside S·S6) |
 | PM-WP8                          | PM-WP9 (SQL, slot B)                                                        |
 

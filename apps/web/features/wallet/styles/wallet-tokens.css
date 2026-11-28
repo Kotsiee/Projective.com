@@ -17,30 +17,62 @@
 	--wlt-tools-reserve-narrow: 7rem;
 	--wlt-ruler-shadow: 0 var(--space-1) var(--space-4) color-mix(in srgb, var(--scrim) 14%, transparent);
 
+	/*
+	 * The round marks and the hero's controls, each size declared once. A mark is a disc holding a
+	 * glyph (a ledger row's category, a dialog's outcome); the pill and its icon disc are the hero's
+	 * action pills.
+	 */
+	--wlt-mark-xs: 1.25rem;
+	--wlt-mark-sm: 1.75rem;
+	--wlt-mark-md: 2.25rem;
+	--wlt-mark-lg: 2.5rem;
+	--wlt-mark-xl: 3rem;
+	--wlt-pill-h: 2.75rem;
+	--wlt-pill-icon: 2.125rem;
+	--wlt-pill-hover-y: calc(var(--space-px) / -2);
+
+	/* How far a mark quiets while another is being read, or while its figures reload. Marks only: text
+	   never dims, it keeps its full ink. */
+	--wlt-mark-dim: 0.45;
+
 	--wlt-aurora-cyan: #06b6d4;
 	--wlt-aurora-cobalt: #2563eb;
 	--wlt-aurora-violet: #8b5cf6;
 	--wlt-aurora-indigo-deep: #1e1145;
 	--wlt-aurora-base: #0b0714;
 
-	/* Mixes with generous alpha curves for clean layering */
-	--wlt-hero-cyan: color-mix(in oklab, var(--wlt-aurora-cyan) 85%, transparent);
-	--wlt-hero-cobalt: color-mix(in oklab, var(--wlt-aurora-cobalt) 60%, transparent);
-	--wlt-hero-violet: color-mix(in oklab, var(--wlt-aurora-violet) 70%, transparent);
+	/*
+	 * The static ground's three glows, as the share of each aurora hue the gradient lays over the base
+	 * (wallet-hero.css mixes them on the hero itself). They are set so the hero's inks keep 4.5:1
+	 * wherever the top row, the pills and the balance can sit, the hover glass included (pinned in
+	 * core/wallet-contrast.test.ts); the cyan corner is the brightest, so it is the lowest share.
+	 */
+	--wlt-hero-cyan-mix: 55%;
+	--wlt-hero-cobalt-mix: 60%;
+	--wlt-hero-violet-mix: 70%;
 	--wlt-hero-deep: var(--wlt-aurora-indigo-deep);
 
 	--wlt-hero-ink: var(--on-scrim);
-	--wlt-hero-ink-soft: color-mix(in srgb, var(--on-scrim) 84%, transparent);
+	--wlt-hero-ink-soft: color-mix(in srgb, var(--on-scrim) 90%, transparent);
 	--wlt-glass-fill: color-mix(in srgb, var(--on-scrim) 12%, transparent);
-	--wlt-glass-fill-hover: color-mix(in srgb, var(--on-scrim) 20%, transparent);
+	--wlt-glass-fill-hover: color-mix(in srgb, var(--on-scrim) 16%, transparent);
 	--wlt-glass-edge: color-mix(in srgb, var(--on-scrim) 22%, transparent);
 	--wlt-glass-edge-hover: color-mix(in srgb, var(--on-scrim) 40%, transparent);
 	--wlt-glass-bubble: color-mix(in srgb, var(--on-scrim) 14%, transparent);
+	--wlt-glass-bw: var(--fld-bw);
 	--wlt-pill-lift: 0 var(--space-2) var(--space-5) color-mix(in srgb, var(--scrim) 30%, transparent);
 	--wlt-hero-thumb: var(--on-scrim);
 	--wlt-hero-thumb-ink: var(--wlt-aurora-indigo-deep);
 	--wlt-ruler-sheet-fill: color-mix(in srgb, var(--surface-2) 78%, transparent);
 	--wlt-swipe-fade: 0.6;
+
+	/*
+	 * The glass with nothing to blur: the same share of white laid over the aurora's deep indigo
+	 * instead of over the live backdrop, so a control keeps its tone and its ink where the browser has
+	 * no backdrop-filter, or the reader asked for less transparency (below).
+	 */
+	--wlt-glass-solid: color-mix(in srgb, var(--on-scrim) 12%, var(--wlt-hero-deep));
+	--wlt-glass-solid-hover: color-mix(in srgb, var(--on-scrim) 16%, var(--wlt-hero-deep));
 
 	--wlt-sheet-shadow: 0 calc(-1 * var(--space-3)) var(--space-7) color-mix(in srgb, var(--scrim) 16%, transparent);
 
@@ -48,9 +80,11 @@
 	 * The four fund states, as the allocation meter paints them (Decision #150, after a payments
 	 * dashboard's balance summary bar). Spendable is the brand teal; clearing is the SAME teal hatched
 	 * over its own soft tint — the same money, not yet spendable; escrow is amber (capital committed and
-	 * reserved against work); reserved is the aurora's violet (money set aside while a case is open).
-	 * Each is a mark, never ink: the legend's words stay in text tokens and carry the state's name beside
-	 * its shape, and the hatch is a second, non-colour channel between the two teals.
+	 * reserved against work); reserved is the aurora's violet (money set aside while a case is open),
+	 * the one aurora hue licensed off the hero (Decision #337, ruling E3 FA (l)). Each is a mark, never
+	 * ink: the legend's words stay in text tokens and carry the state's name beside its shape, and the
+	 * hatch is a second, non-colour channel between the two teals. Every mark keeps 3:1 against the
+	 * surfaces it is drawn on, in all four mode and contrast states (core/wallet-contrast.test.ts).
 	 */
 	--wlt-fund-available: var(--primary);
 	--wlt-fund-clearing: var(--primary);
@@ -62,13 +96,21 @@
 	   wallet draws no teal text or icons — there the link is told apart by its underline instead. */
 	--wlt-link-ink: var(--primary);
 
+	/*
+	 * Credit and attention: the §B.4.2 opaque status tints for the discs and the status container, and
+	 * an ink mixed from the status hue toward `--on-surface` for the words and glyphs on them. Each ink
+	 * keeps 4.5:1 wherever it sets words (`--surface`, `--surface-1`, the disputed status on its tint)
+	 * and 3:1 where it only inks a glyph on its tint, in all four mode and contrast states
+	 * (core/wallet-contrast.test.ts).
+	 */
+	--wlt-credit-fill: var(--success-tint);
 	--wlt-credit-ink: color-mix(in srgb, var(--success) 72%, var(--on-surface));
 	--wlt-chart-in: var(--success);
 	--wlt-chart-out: var(--danger);
 	--wlt-chart-net: var(--primary);
 	--wlt-chart-wash-in: 0.28;
 	--wlt-chart-wash-out: 0.24;
-	--wlt-attention-fill: color-mix(in srgb, var(--warning) 16%, var(--surface));
+	--wlt-attention-fill: var(--warning-tint);
 	--wlt-attention-ink: color-mix(in srgb, var(--warning) 62%, var(--on-surface));
 }
 
@@ -77,6 +119,73 @@
 	--wlt-ruler-shadow: 0 var(--space-1) var(--space-4) color-mix(in srgb, var(--scrim) 36%, transparent);
 	--wlt-sheet-shadow: 0 calc(-1 * var(--space-3)) var(--space-7) color-mix(in srgb, var(--scrim) 40%, transparent);
 }
+
+/*
+ * #region Glass with no blur (Decision #438's one hero glass)
+ *
+ * Where the browser cannot blur the backdrop, or the reader asked for less transparency, every glass
+ * control takes the opaque glass above and the ruler on the sheet takes the sheet's own step. The
+ * controls read their fill through `--wlt-glass-surface`, so the states follow without a rule of
+ * their own.
+ */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	:root {
+		--wlt-glass-fill: var(--wlt-glass-solid);
+		--wlt-glass-fill-hover: var(--wlt-glass-solid-hover);
+		--wlt-ruler-sheet-fill: var(--surface-2);
+	}
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	:root {
+		--wlt-glass-fill: var(--wlt-glass-solid);
+		--wlt-glass-fill-hover: var(--wlt-glass-solid-hover);
+		--wlt-ruler-sheet-fill: var(--surface-2);
+	}
+}
+/* #endregion */
+
+/*
+ * #region High contrast
+ *
+ * The product's selector shape (packages/ui styles/index.css): the reader's OS preference under
+ * `:not([data-contrast="normal"])`, then the explicit in-app choice, so a deliberate choice wins in
+ * both directions. On the hero every ink is opaque white, every glass control an opaque indigo tile
+ * with a near-white rim, and the ground's glows are dimmed until white text keeps 7:1 anywhere on it;
+ * the live aurora does not run (core/aurora-engine.ts, reason `high-contrast`), so the ground is this
+ * static gradient. Off the hero, the reserved-funds violet steps toward `--on-surface`, which widens
+ * it in either mode. All of it is pinned in core/wallet-contrast.test.ts.
+ */
+@media (prefers-contrast: more) {
+	:root:not([data-contrast="normal"]) {
+		--wlt-hero-cyan-mix: 35%;
+		--wlt-hero-cobalt-mix: 40%;
+		--wlt-hero-violet-mix: 45%;
+		--wlt-hero-ink-soft: var(--wlt-hero-ink);
+		--wlt-glass-fill: var(--wlt-hero-deep);
+		--wlt-glass-fill-hover: var(--wlt-glass-solid);
+		--wlt-glass-edge: color-mix(in srgb, var(--on-scrim) 72%, var(--wlt-hero-deep));
+		--wlt-glass-edge-hover: var(--wlt-hero-ink);
+		--wlt-glass-bubble: var(--wlt-glass-solid-hover);
+		--wlt-ruler-sheet-fill: var(--surface-2);
+		--wlt-fund-reserved: color-mix(in oklab, var(--wlt-aurora-violet) 85%, var(--on-surface));
+	}
+}
+
+:root[data-contrast="high"] {
+	--wlt-hero-cyan-mix: 35%;
+	--wlt-hero-cobalt-mix: 40%;
+	--wlt-hero-violet-mix: 45%;
+	--wlt-hero-ink-soft: var(--wlt-hero-ink);
+	--wlt-glass-fill: var(--wlt-hero-deep);
+	--wlt-glass-fill-hover: var(--wlt-glass-solid);
+	--wlt-glass-edge: color-mix(in srgb, var(--on-scrim) 72%, var(--wlt-hero-deep));
+	--wlt-glass-edge-hover: var(--wlt-hero-ink);
+	--wlt-glass-bubble: var(--wlt-glass-solid-hover);
+	--wlt-ruler-sheet-fill: var(--surface-2);
+	--wlt-fund-reserved: color-mix(in oklab, var(--wlt-aurora-violet) 85%, var(--on-surface));
+}
+/* #endregion */
 
 /* #region Aurora canvas */
 /*

@@ -47,14 +47,6 @@
 	color: var(--text-secondary);
 }
 
-.wlt-feed__line {
-	border-block-end: var(--hairline);
-}
-
-.wlt-feed--static > .wlt-feed__line:last-child {
-	border-block-end: 0;
-}
-
 .wlt-feed__sentinel {
 	block-size: var(--space-px);
 }
@@ -75,7 +67,12 @@
 }
 /* #endregion */
 
-/* #region Row */
+/*
+ * #region Row
+ *
+ * A fixed 4.5rem rhythm (the window's `ROW_ESTIMATE`) parts one row from the next; the day headings
+ * part the groups, and no rule runs between rows.
+ */
 .wlt-lrow {
 	position: relative;
 	display: grid;
@@ -114,9 +111,9 @@
 .wlt-lrow__mark {
 	display: grid;
 	place-items: center;
-	inline-size: 2.5rem;
-	block-size: 2.5rem;
-	border-radius: 50%;
+	inline-size: var(--wlt-mark-lg);
+	block-size: var(--wlt-mark-lg);
+	border-radius: var(--radius-full);
 	background: var(--surface-1);
 	color: var(--on-surface-variant);
 }
@@ -124,7 +121,7 @@
 .wlt-lrow__mark[data-category="earning"],
 .wlt-lrow__mark[data-category="deposit"],
 .wlt-lrow__mark[data-category="refund"] {
-	background: color-mix(in srgb, var(--success) 14%, var(--surface));
+	background: var(--wlt-credit-fill);
 	color: var(--wlt-credit-ink);
 }
 
@@ -238,8 +235,8 @@
 }
 
 .wlt-lrow__receipt {
-	inline-size: 1.75rem;
-	block-size: 1.75rem;
+	inline-size: var(--wlt-mark-sm);
+	block-size: var(--wlt-mark-sm);
 }
 
 /* A lifecycle status — the one kind of non-control that may wear a container (§3 gate 7). */
@@ -265,17 +262,19 @@
 	color: var(--wlt-attention-ink);
 }
 
+/* A row still loading: the mark's disc and the title and meta bars, drawn where the real row puts them. */
 .wlt-lrow--placeholder {
+	--wlt-ph-r: calc(var(--wlt-mark-lg) / 2);
+	--wlt-ph-x: calc(var(--space-2) + var(--wlt-mark-lg) + var(--space-3));
 	display: block;
 	margin-inline: 0;
 	background:
-		radial-gradient(circle at calc(var(--space-2) + 1.25rem) 50%, var(--surface-1) 1.25rem,
-		transparent 1.3rem),
-		linear-gradient(var(--surface-1), var(--surface-1)) calc(var(--space-2) * 2 + 3rem) 38% / 40%
-		var(--space-3)
+		radial-gradient(circle at calc(var(--space-2) + var(--wlt-ph-r)) 50%, var(--surface-1)
+		var(--wlt-ph-r),
+		transparent calc(var(--wlt-ph-r) + var(--space-px) / 2)),
+		linear-gradient(var(--surface-1), var(--surface-1)) var(--wlt-ph-x) 38% / 40% var(--space-3)
 		no-repeat,
-		linear-gradient(var(--surface-1), var(--surface-1)) calc(var(--space-2) * 2 + 3rem) 66% / 24%
-		var(--space-2)
+		linear-gradient(var(--surface-1), var(--surface-1)) var(--wlt-ph-x) 66% / 24% var(--space-2)
 		no-repeat;
 }
 
@@ -331,7 +330,6 @@
 }
 /* #endregion */
 
-
 @media (prefers-reduced-motion: reduce) {
 	.wlt-lrow:has(.wlt-lrow__open:active) {
 		transform: none;
@@ -344,4 +342,8 @@
 
 :root[data-motion="reduced"] .wlt-lrow:has(.wlt-lrow__open:active) {
 	transform: none;
+}
+
+:root[data-motion="reduced"] .wlt-lrow {
+	transition: none;
 }

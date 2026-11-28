@@ -87,6 +87,8 @@ export function createAuroraRuntime(options: AuroraRuntimeOptions): AuroraRuntim
 	const root = document.documentElement;
 	const nav = navigator as Navigator & NavigatorHints;
 	const motionQuery = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
+	const contrastQuery = globalThis.matchMedia?.("(prefers-contrast: more)") ?? null;
+	const forcedQuery = globalThis.matchMedia?.("(forced-colors: active)") ?? null;
 
 	let mode = options.mode;
 	let destroyed = false;
@@ -141,6 +143,9 @@ export function createAuroraRuntime(options: AuroraRuntimeOptions): AuroraRuntim
 	function readEnvironment(): AuroraEnvironment {
 		return {
 			reducedMotion: (motionQuery?.matches ?? false) || root.dataset.motion === "reduced",
+			highContrast: root.dataset.contrast === "high" ||
+				((contrastQuery?.matches ?? false) && root.dataset.contrast !== "normal") ||
+				(forcedQuery?.matches ?? false),
 			saveData: nav.connection?.saveData,
 			deviceMemory: nav.deviceMemory,
 			hardwareConcurrency: nav.hardwareConcurrency,
@@ -432,6 +437,8 @@ export function createAuroraRuntime(options: AuroraRuntimeOptions): AuroraRuntim
 	sizeObserver?.observe(host);
 
 	motionQuery?.addEventListener?.("change", evaluate);
+	contrastQuery?.addEventListener?.("change", evaluate);
+	forcedQuery?.addEventListener?.("change", evaluate);
 	document.addEventListener("visibilitychange", evaluate);
 	nav.connection?.addEventListener?.("change", evaluate);
 	// #endregion
@@ -452,6 +459,8 @@ export function createAuroraRuntime(options: AuroraRuntimeOptions): AuroraRuntim
 			visibilityObserver?.disconnect();
 			sizeObserver?.disconnect();
 			motionQuery?.removeEventListener?.("change", evaluate);
+			contrastQuery?.removeEventListener?.("change", evaluate);
+			forcedQuery?.removeEventListener?.("change", evaluate);
 			document.removeEventListener("visibilitychange", evaluate);
 			nav.connection?.removeEventListener?.("change", evaluate);
 			delete host.dataset.aurora;
