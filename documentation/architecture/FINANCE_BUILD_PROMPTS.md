@@ -73,7 +73,7 @@
 | MR2  | A brief settles its escrow before it cancels; nothing archives while money is held (#479)                 | `18f0ed13`             | `f2e25929` |
 | MR3  | An operator refunds a card payment from `/admin/ledger`, recorded first (`finance.card_refunds`); the money moves only in `charge.refunded`, and `refund.failed` gives it back (#589) | `6a4e8be1`             | `6a4e8be1^` |
 | MR4  | Money alerts by webhook and email digest, with a dead-man check (#507); OPS5 extended the pipeline        | `322c4dc9`, `c93f6a18` | `f2e25929` |
-| MR5  | The platform's Stripe balance reconciled with the ledger daily, line by line and in total, read-only and never correcting: `finance.stripe_reconciliation_*`, `StripeReconciliationService`, `/admin/ledger` Stripe (#600) | (this change)          | (this change)^ |
+| MR5  | The platform's Stripe balance reconciled with the ledger daily, line by line and in total, read-only and never correcting: `finance.stripe_reconciliation_*`, `StripeReconciliationService`, `/admin/ledger` Stripe (#600) | `fabb52fe`             | `fabb52fe^`    |
 | MR6  | A read-only `deno task stripe:preflight` and the SA §Stripe 1.4 go-live runbook (#476)                    | `cb01469d`, `e9e36f8d` | `f2e25929` |
 | MR7  | One counsel brief (`FOUNDER_QUESTIONNAIRE.md` Part D, #473) and the Escrow age reader                     | `14f36cb0`             | `f2e25929` |
 
