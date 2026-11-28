@@ -1836,7 +1836,10 @@ Projective mail), but it can never add one back: consent is given only through P
 confirm link (CD1 step 5). **Not proved yet:** a real issue sent on a hosted environment (CD2).
 
 A muted chat stays muted on every device: the mute is kept on the server, not per device (Decision
-#339, ruling N3 (d)).
+#339, ruling N3 (d)). A message tells everyone who can read its conversation except its sender and
+anyone who muted it, in one entry per conversation; a person it @mentions is told of the mention
+instead. The notice names the sender and links the conversation, and never carries the message
+(COMMS MS4).
 
 Supporting behaviours the user should expect: repeated events of the same kind **collapse into one
 entry** rather than flooding the inbox (five messages in one channel become one line, not five); a

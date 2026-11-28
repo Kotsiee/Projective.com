@@ -147,14 +147,14 @@ The operator's ruling is MW-59; it is not this file's row.
 | PJ-57 | 🟡 · Crit · MVP   | T&S P1d → P2a → P2b → P2c; SN6                    | Tiers 1–3, the marketplace window and the cooling-off run                                     |
 | PJ-58 | ❌ · High · PROD  | T&S R4 → R5 → R3 → R2 (R1 landed)               | A message or a file can be reported and triaged                                               |
 
-**Notifications** (50%)
+**Notifications** (75%)
 
 | Row   | Now · Crit · Gate  | Work order                | The row flips (or its note clears) when                                                 |
 | :---- | :----------------- | :------------------------ | :-------------------------------------------------------------------------------------- |
 | PJ-59 | ✅ · High · MVP    | PJZ                       | The note says what is true: email and push dispatch locally; the drawer polls until MS3 |
 | PJ-60 | 🟡 · Crit · UAT    | CD2 (NO2 ✅, #565)         | A hosted send is recorded                                                               |
 | PJ-61 | 🟡 · Normal · PROD | COMMS NT5 + CD2 (NO3 ✅, #567) | SMS runs behind its configuration; dead devices are dropped; hosted VAPID keys          |
-| PJ-62 | ❌ · High · UAT    | COMMS MS4                 | `message.new` and `message.mention` notify, and a muted thread stays quiet              |
+| PJ-62 | ✅ · High · UAT    | COMMS MS4 (#590)          | Flipped: both notify and a muted thread stays quiet; a mute made on `/messages` holds from MS5 step 1 (PJ-52) |
 
 **Files & assets** (64%)
 
@@ -191,7 +191,7 @@ after PM-WP1. The paths follow §0.2's order:
 | Completion & exit              |   85% | WP4a 100% (EX1 ✅, #569)                                                                                           |
 | Disputes                       |   75% | WP4a 81% → EX4 88% → LP1 100% (EX2 ✅, #548; EX3 ✅, #558)                                                        |
 | Messaging                      |   61% | MS5 61% → P2d 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 74% → CH4 ✅ (#559) + SN1 78% → SN3 85% → T&S P-chain + SN6 91% → R2 100% |
-| Notifications                  |   50% | MS4 75% → CD2 94% → NT5 100% (NO2 ✅, #565; NO3 ✅, #567)                                                                    |
+| Notifications                  |   75% | CD2 94% → NT5 100% (MS4 ✅, #590; NO2 ✅, #565; NO3 ✅, #567)                                                                    |
 | Files & assets                 |   64% | LK1 68% → PJ-66's dialog note 77% (FL3 ✅, #563) → FL2 + you 82% → SN1 + SN2 91% → blocking (PJ-78, no work order) 100% (FL4 ✅, #570; FL1 ✅, #564)   |
 | Calendar, integrations & rooms |   68% | CFG2 75% → CD2 86% → LP1 100% (NO4 ✅, #571)                                                                    |
 
@@ -236,7 +236,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: G
 1. **TK1** ✅ (#556, §0.0).
 2. **PM-D7a**, with its Chain Reaction capacity step: PJ-29, PJ-10.
 3. **ST5** ✅ (#554): seats and participants are written only through their doors.
-4. **COMMS MS4**: PJ-62. Run MS5 right after it.
+4. **COMMS MS4** ✅ (#590): PJ-62. Run MS5 right after MS3 lands.
 5. **PM-P6** (no longer a money-lane prompt). Then **PM-S3** (⏳ D7a).
 6. **PM-WP9** (★00001150, ⏳ PM-WP8 step 4): PJ-27, PJ-38.
 7. **COMMS MS5** (⏳ MS3): PJ-52. CH1 ✅ (#562) ran ahead of MS3 by your ruling; MS3's live
@@ -279,10 +279,10 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: G
 | `00001140` (claims, capacity, workload)                  | PM WP5a, D7b                                                 | —                                                                 |
 | `00002011` (projects policies)                           | PM WP4b, WP5a, WP9                                           | —                                                                 |
 | `00000017` + `00001260` (disputes)                       | PM-WP4a step 6                                               | FBP DB21; MR3                                                     |
-| `00000016`, `00002012`, `00001300`, `00001840` (comms)   | —                                                            | COMMS MS3, MS4, MS5; T&S P1d, P2a–c, P2d                          |
+| `00000016`, `00002012`, `00001300`, `00001840` (comms)   | —                                                            | COMMS MS3, MS5 (MS4 ✅, #590); T&S P1d, P2a–c, P2d                 |
 | `00001310` (notification engine)                         | — (NO2 ✅, #565)                                            | T&S                                                               |
 | `00001160` (files)                                       | — (FL4 ✅, #570; FL1 ✅, #564; FL3 ✅, #563)               | T&S SN2; T&S LK1 (services only)                                  |
-| `00005010` (notification catalogue)                      | PM WP4a, WP5a, WP6, D7b, GH1 (FL4 ✅, #570)            | COMMS MS4                                                         |
+| `00005010` (notification catalogue)                      | PM WP4a, WP5a, WP6, D7b, GH1 (FL4 ✅, #570)            | — (COMMS MS4 ✅, #590)                                             |
 | `00005060` (jobs)                                        | PM WP5a, D7b, GH1 (FL1 ✅, #564)                             | MR5; T&S SN2                                                      |
 | `00002500` / `00002510` / `00002520` (grants)            | every SQL prompt here                                        | every SQL prompt everywhere: one at a time, by name               |
 | `features/devtools/**` + `apps/web/utils/dev-seam.ts`    | PM WP4a, WP4b, WP5a, WP5b, WP6, D7b, GH1           | COMMS NT5; T&S R3                                                 |

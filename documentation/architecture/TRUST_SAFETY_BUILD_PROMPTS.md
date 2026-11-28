@@ -104,7 +104,7 @@ workload-verdict appeal on R1's sink (landed), R3 and R4.
 | :------------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------- |
 | `00005060` (jobs)                                       | SN1, SN2, R5, SN6                      | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
 | `00001060` (erasure)                                    | none (R1's and P1d's arms go to I)     | I (ERA1), SEC G16                                                 |
-| `00001300` (comms)                                      | P1d, P2b, P2c, P2d, SN6                | COMMS MS4, MS5; every CAS messaging step                     |
+| `00001300` (comms)                                      | P1d, P2b, P2c, P2d, SN6                | COMMS MS5 (MS4 ✅, #590); every CAS messaging step            |
 | `00002510` (grants)                                     | P1d, P2d, R3, R4, SN6                  | many                                                              |
 | `00002012` (comms policies)                             | P2d                                    | —                                                                |
 | `features/devtools` + `dev-seam.ts`                     | SN1, SN3, R3                           | identity SSO1, MFA1, MIN1; PROJECTS and PM (PROJECTS §0.2's list) |

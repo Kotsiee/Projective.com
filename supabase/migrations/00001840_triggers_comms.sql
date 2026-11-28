@@ -150,3 +150,18 @@ CREATE TRIGGER trg_message_revisions_no_truncate
     FOR EACH STATEMENT
     EXECUTE FUNCTION comms.tg_message_revisions_append_only();
 -- #endregion
+
+-- #region Message notices (COMMS MS4, 00001300)
+-- A message tells its readers through the notification engine (comms.tg_notify_message). Named to fire
+-- after every other AFTER INSERT trigger on its table (one timing fires in name order), so the notice
+-- reads the conversation as its message left it.
+CREATE TRIGGER trg_dm_messages_zz_notify
+    AFTER INSERT ON comms.dm_messages
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_notify_message();
+
+CREATE TRIGGER trg_project_messages_zz_notify
+    AFTER INSERT ON comms.project_messages
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_notify_message();
+-- #endregion

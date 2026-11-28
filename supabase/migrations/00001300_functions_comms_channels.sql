@@ -3056,3 +3056,326 @@ $$;
 COMMENT ON FUNCTION comms.send_message(text, uuid, text, jsonb, uuid, uuid, uuid[], uuid[], jsonb) IS
 'The send door write (CAS M15, M18; PROJECTS CH4): one message (room: comms.project_messages; dm: comms.dm_messages) and every comms.message_attachments and comms.channel_files row for its files, in one transaction, as the caller (SECURITY INVOKER: every table policy, column grant and trigger applies). A voice memo (p_audio) is checked first (22023) and its duration and waveform land on its own link row. Any refused link fails the whole send with PA422. Returns the message id.';
 -- #endregion
+
+-- #region Message notices (COMMS MS4; CAS §2.1, N7, D1; Decision #339, ruling N3 (d))
+-- A message tells the people who can read it, through the notification engine and its rules: the
+-- catalog's `message.new` (collapsed per conversation) or, for a person it @mentions, `message.mention`
+-- instead. Muting a conversation (comms.set_dm_muted) silences it for that person on every device; the
+-- Messaging switches are the engine's own per-type mutes and category toggles, which fn_notify applies.
+-- A notice never carries the message: its title names the sender, its body is empty (owner ruling,
+-- 2026-11-27: comms.notifications.body is NOT NULL, so "no text" is ''), its payload is empty, and its
+-- link is the conversation's address (EPI §3.5 rule 4).
+
+-- Everyone who may read a project room: the set-returning twin of comms.has_channel_access, which judges
+-- only the CURRENT user. It applies the same rules to every person — comms.can_access_scope over
+-- projects.has_project_access, projects.has_stage_access and projects.can_review_project — and
+-- supabase/probes/message_notifications.sql pins the two together on every seeded room and person, so a
+-- rule added to one and not the other fails there. No client grant (00002510): it names a room's
+-- readers, which no caller may list.
+CREATE OR REPLACE FUNCTION comms.fn_channel_reader_ids(p_channel uuid)
+RETURNS TABLE (user_id uuid)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH room AS (
+        SELECT c.project_id, c.stage_id, c.visibility, c.team_id, s.project_id AS stage_project_id
+          FROM comms.project_channels c
+          LEFT JOIN projects.project_stages s ON s.id = c.stage_id
+         WHERE c.id = p_channel
+    ),
+    -- projects.can_review_project, for a project: the client person, or an active member of the paying
+    -- business.
+    reviewers AS (
+        SELECT p.id AS project_id, COALESCE(p.client_user_id, p.owner_user_id) AS user_id
+          FROM projects.projects p
+         WHERE p.id IN (SELECT r.project_id FROM room r UNION SELECT r.stage_project_id FROM room r)
+        UNION
+        SELECT p.id, bm.user_id
+          FROM projects.projects p
+          JOIN org.business_members bm ON bm.business_id = p.client_business_id AND bm.status = 'active'
+         WHERE p.id IN (SELECT r.project_id FROM room r UNION SELECT r.stage_project_id FROM room r)
+    ),
+    -- projects.has_project_access: a whole-project room's readers.
+    project_readers AS (
+        SELECT p.owner_user_id AS user_id FROM projects.projects p JOIN room r ON r.project_id = p.id
+        UNION
+        SELECT p.client_user_id FROM projects.projects p JOIN room r ON r.project_id = p.id
+        UNION
+        SELECT fp.user_id
+          FROM projects.project_participants pp
+          JOIN org.freelancer_profiles fp ON fp.user_id = pp.profile_id
+          JOIN room r ON r.project_id = pp.project_id
+         WHERE pp.profile_type = 'freelancer'
+        UNION
+        SELECT bp.owner_user_id
+          FROM projects.project_participants pp
+          JOIN org.business_profiles bp ON bp.id = pp.profile_id
+          JOIN room r ON r.project_id = pp.project_id
+         WHERE pp.profile_type = 'business'
+        UNION
+        SELECT fp.user_id
+          FROM projects.stage_assignments sa
+          JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
+          JOIN org.freelancer_profiles fp ON fp.user_id = sa.freelancer_profile_id
+          JOIN room r ON r.project_id = ps.project_id
+         WHERE sa.assignee_type = 'freelancer'
+           AND sa.status NOT IN ('declined', 'cancelled', 'released')
+        UNION
+        SELECT tm.user_id
+          FROM projects.stage_assignments sa
+          JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
+          JOIN org.team_members tm ON tm.team_id = sa.team_id
+          JOIN room r ON r.project_id = ps.project_id
+         WHERE sa.assignee_type = 'team'
+           AND tm.status = 'active'
+           AND sa.status NOT IN ('declined', 'cancelled', 'released')
+        UNION
+        SELECT cm.user_id
+          FROM projects.cohort_memberships cm
+          JOIN projects.cohorts co ON co.id = cm.cohort_id
+          JOIN room r ON r.project_id = co.project_id
+         WHERE cm.status <> 'cancelled'
+    ),
+    -- projects.has_stage_access: the paying side of the stage's project, and its live seats.
+    stage_readers AS (
+        SELECT rv.user_id FROM reviewers rv JOIN room r ON rv.project_id = r.stage_project_id
+        UNION
+        SELECT sa.freelancer_profile_id
+          FROM projects.stage_assignments sa JOIN room r ON sa.project_stage_id = r.stage_id
+         WHERE sa.assignee_type = 'freelancer'
+           AND sa.status NOT IN ('released', 'cancelled', 'declined')
+        UNION
+        SELECT tm.user_id
+          FROM projects.stage_assignments sa
+          JOIN room r ON sa.project_stage_id = r.stage_id
+          JOIN org.team_members tm ON tm.team_id = sa.team_id
+         WHERE sa.assignee_type = 'team'
+           AND tm.status = 'active'
+           AND sa.status NOT IN ('released', 'cancelled', 'declined')
+    )
+    -- comms.can_access_scope.
+    SELECT pr.user_id
+      FROM project_readers pr, room r
+     WHERE r.stage_id IS NULL AND pr.user_id IS NOT NULL
+    UNION
+    SELECT sr.user_id
+      FROM stage_readers sr, room r
+     WHERE r.stage_id IS NOT NULL
+       AND r.stage_project_id IS NOT NULL
+       AND sr.user_id IS NOT NULL
+       AND CASE r.visibility
+           WHEN 'business_private' THEN EXISTS (
+               SELECT 1 FROM reviewers rv WHERE rv.project_id = r.project_id AND rv.user_id = sr.user_id
+           )
+           WHEN 'team_private' THEN r.team_id IS NOT NULL AND EXISTS (
+               SELECT 1
+                 FROM projects.stage_assignments sa
+                 JOIN org.team_members tm ON tm.team_id = sa.team_id
+                WHERE sa.project_stage_id = r.stage_id
+                  AND sa.assignee_type = 'team'
+                  AND sa.team_id = r.team_id
+                  AND tm.user_id = sr.user_id
+                  AND tm.status = 'active'
+                  AND sa.status NOT IN ('released', 'cancelled', 'declined')
+           )
+           ELSE true
+       END;
+$$;
+
+COMMENT ON FUNCTION comms.fn_channel_reader_ids(uuid) IS
+'Every person who may read a project room: comms.has_channel_access applied to each person instead of the current user (the rules of comms.can_access_scope over projects.has_project_access, has_stage_access and can_review_project), pinned to it by supabase/probes/message_notifications.sql. The recipients of a room message notice (comms.tg_notify_message). No client grant.';
+
+-- A project room's chat address, the one ROUTING.md §Conversations gives it: the engagement's discussion
+-- by the word `discussion` (a Task's root stage room, else the earliest project-wide room: the rule
+-- projects.get_nav_activity counts the Discussion's unread by, 00001145), a stage's shared room by the
+-- stage's `stg-` slug, and a private team or business room, or a second project-wide room, by its own
+-- id (the exception flagged on Decision #162 (h)). NULL for an unknown room.
+CREATE OR REPLACE FUNCTION comms.fn_room_chat_path(p_channel uuid)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT '/projects/' || p.slug || '/' || CASE
+               WHEN c.id = COALESCE(
+                   (SELECT d.id
+                      FROM comms.project_channels d
+                      JOIN projects.project_stages s ON s.id = d.stage_id
+                     WHERE p.format = 'one_off'
+                       AND p.structure_variation IN ('single_stage', 'single_task')
+                       AND d.project_id = p.id
+                       AND s.archived_at IS NULL
+                       AND d.visibility NOT IN ('team_private', 'business_private')
+                     ORDER BY s.sort_order, d.created_at
+                     LIMIT 1),
+                   (SELECT d.id
+                      FROM comms.project_channels d
+                     WHERE d.project_id = p.id AND d.stage_id IS NULL
+                     ORDER BY d.created_at
+                     LIMIT 1)
+               ) THEN 'discussion'
+               WHEN c.stage_id IS NOT NULL
+                AND c.visibility NOT IN ('team_private', 'business_private')
+                AND st.slug IS NOT NULL THEN st.slug
+               ELSE c.id::text
+           END
+      FROM comms.project_channels c
+      JOIN projects.projects p ON p.id = c.project_id
+      LEFT JOIN projects.project_stages st ON st.id = c.stage_id
+     WHERE c.id = p_channel;
+$$;
+
+COMMENT ON FUNCTION comms.fn_room_chat_path(uuid) IS
+'The chat address of a project room (ROUTING.md §Conversations): /projects/{prj-}/discussion for the engagement''s discussion (a Task''s root stage room, else the earliest project-wide room), /projects/{prj-}/{stg-} for a stage''s shared room, /projects/{prj-}/{room id} for a private team or business room or a second project-wide room. NULL for an unknown room. Read by comms.tg_notify_message. No client grant.';
+
+-- One message notice to one person: the engine's writer with the message kept out of it. Its body is
+-- empty and its payload is `{}`, so nothing a person wrote can reach a push, an email or an SMS, and
+-- its link is the conversation's address. Every message-born notice goes through here: the new-message
+-- and mention notices below, and any later one (a reaction) passes its own type, title and group key.
+-- Never raises, because comms.fn_notify never does. PL/pgSQL rather than SQL: a SQL body is resolved
+-- when it is created, and comms.fn_notify is created after this file (00001310).
+CREATE OR REPLACE FUNCTION comms.fn_message_notice(
+    p_user_id uuid,
+    p_type text,
+    p_title text,
+    p_actor_user_id uuid,
+    p_entity_table text,
+    p_entity_id uuid,
+    p_context_type text,
+    p_context_id uuid,
+    p_group_key text,
+    p_action_url text
+) RETURNS uuid
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    RETURN comms.fn_notify(
+        p_user_id, p_type, p_title, '', p_entity_table, p_entity_id,
+        '{}'::jsonb, p_actor_user_id, p_context_type, p_context_id, p_group_key, p_action_url
+    );
+END;
+$$;
+
+COMMENT ON FUNCTION comms.fn_message_notice(uuid, text, text, uuid, text, uuid, text, uuid, text, text) IS
+'Writes one message-born notice through comms.fn_notify with an empty body and an empty payload, so no message text reaches any transport (EPI §3.5 rule 4); the caller supplies the type, the title, the conversation''s link and the collapse key. Never raises. No client grant.';
+
+-- AFTER INSERT on comms.dm_messages and comms.project_messages. Who is told:
+--   * a conversation (DM, group, service inquiry, entity channel): its undeleted participants but the
+--     sender, minus anyone who muted it (dm_participants.is_muted, ruling N3 (d));
+--   * a project room: its readers (comms.fn_channel_reader_ids) but the sender; a room has no mute.
+-- Each gets `message.new`, collapsed per conversation (group key `chat:` and the conversation's `cht-`
+-- ref, or `chat:` and the room's id, inside the catalog's 5-minute window), or `message.mention` instead
+-- when the body names their @handle as a whole token — case-insensitively, the handle neither inside a
+-- word or an email address before it nor running on after it — under the message's own group key.
+-- Links: `/messages/{cht-}` for a conversation, the console channel (`/teams/{slug}/channels/{name}`,
+-- the business twin) for an entity channel, and comms.fn_room_chat_path for a room.
+-- A service inquiry's first message to its seller is a `message.new` like any other: the catalog has
+-- no inquiry type. An auto-reply notifies like any message. Not told: a quote card (its quote.* notice
+-- already went), a message inserted deleted, and a message written with a past `created_at` — a seed
+-- or an import of history, not something said now (a send's `created_at` is the transaction's now()).
+-- Never raises: one handler logs a WARNING with the message id and SQLSTATE and the insert stands.
+CREATE OR REPLACE FUNCTION comms.tg_notify_message()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_name text;
+    v_thread comms.dm_threads;
+    v_table text := 'comms.' || TG_TABLE_NAME;
+    v_conversation_table text;
+    v_conversation uuid;
+    v_context_type text;
+    v_context_id uuid;
+    v_group text;
+    v_url text;
+    v_notice_type text;
+    r record;
+BEGIN
+    IF NEW.deleted_at IS NOT NULL OR NEW.created_at < pg_catalog.now() THEN
+        RETURN NULL;
+    END IF;
+
+    BEGIN
+        SELECT COALESCE(NULLIF(pg_catalog.btrim(pg_catalog.concat_ws(' ', u.first_name, u.last_name)), ''), u.username)
+          INTO v_name
+          FROM org.users_public u
+         WHERE u.user_id = NEW.sender_user_id;
+
+        IF TG_TABLE_NAME = 'dm_messages' THEN
+            IF NEW.quote_event_id IS NOT NULL THEN
+                RETURN NULL;
+            END IF;
+            SELECT * INTO v_thread FROM comms.dm_threads t WHERE t.id = NEW.thread_id;
+            v_conversation_table := 'comms.dm_threads';
+            v_conversation := v_thread.id;
+            v_group := 'chat:' || v_thread.ref;
+            IF v_thread.kind = 'entity_channel' THEN
+                v_context_type := v_thread.owner_type;
+                v_context_id := v_thread.owner_entity_id;
+                v_url := CASE v_thread.owner_type
+                    WHEN 'team' THEN (SELECT '/teams/' || tm.slug FROM org.teams tm WHERE tm.id = v_thread.owner_entity_id)
+                    ELSE (SELECT '/businesses/' || b.slug FROM org.business_profiles b WHERE b.id = v_thread.owner_entity_id)
+                END || '/channels/' || v_thread.slug;
+            ELSE
+                v_context_type := 'conversation';
+                v_context_id := v_thread.id;
+                v_url := '/messages/' || v_thread.ref;
+            END IF;
+        ELSE
+            v_conversation_table := 'comms.project_channels';
+            v_conversation := NEW.channel_id;
+            v_group := 'chat:' || NEW.channel_id;
+            v_context_type := 'project';
+            SELECT c.project_id INTO v_context_id FROM comms.project_channels c WHERE c.id = NEW.channel_id;
+            v_url := comms.fn_room_chat_path(NEW.channel_id);
+        END IF;
+
+        FOR r IN
+            SELECT u.user_id, u.username
+              FROM comms.dm_participants p
+              JOIN org.users_public u ON u.user_id = p.user_id
+             WHERE v_conversation_table = 'comms.dm_threads'
+               AND p.thread_id = v_conversation
+               AND p.user_id <> NEW.sender_user_id
+               AND p.deleted_at IS NULL
+               AND NOT p.is_muted
+            UNION
+            SELECT u.user_id, u.username
+              FROM comms.fn_channel_reader_ids(v_conversation) x
+              JOIN org.users_public u ON u.user_id = x.user_id
+             WHERE v_conversation_table = 'comms.project_channels'
+               AND x.user_id <> NEW.sender_user_id
+        LOOP
+            IF NEW.body ~* ('(?<![[:alnum:]._@-])@' || pg_catalog.replace(r.username, '.', '\.')
+                            || '(?![[:alnum:]_-]|\.[[:alnum:]_-])') THEN
+                v_notice_type := 'message.mention';
+                PERFORM comms.fn_message_notice(
+                    r.user_id, v_notice_type, v_name || ' mentioned you', NEW.sender_user_id,
+                    v_table, NEW.id, v_context_type, v_context_id, 'mention:' || NEW.id, v_url
+                );
+            ELSE
+                v_notice_type := 'message.new';
+                PERFORM comms.fn_message_notice(
+                    r.user_id, v_notice_type, 'New message from ' || v_name, NEW.sender_user_id,
+                    v_conversation_table, v_conversation, v_context_type, v_context_id, v_group, v_url
+                );
+            END IF;
+        END LOOP;
+    EXCEPTION WHEN OTHERS THEN
+        RAISE WARNING 'comms.tg_notify_message: message % not told (SQLSTATE %)', NEW.id, SQLSTATE;
+    END;
+    RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION comms.tg_notify_message() IS
+'AFTER INSERT trigger on comms.dm_messages and comms.project_messages (COMMS MS4): tells each reader but the sender — a conversation''s undeleted, unmuted participants, a room''s comms.fn_channel_reader_ids — with message.new collapsed per conversation (group key chat:{ref | room id}), or message.mention for a recipient whose @handle the body names as a whole token. Title only, empty body and payload, the conversation''s own address as the link (comms.fn_message_notice). Skips a quote card, a message inserted deleted and a backdated one. Never raises.';
+-- #endregion

@@ -3,6 +3,8 @@
  * key as category `system`, which silently routes a money event around its mandatory, quiet-hours
  * piercing policy — so the gap has to fail here, on a laptop with no database. Reads the migrations
  * (the `pii.contract.test.ts` technique) and the `p_type` of every backend `rpc("fn_notify")` call.
+ * A message-born notice goes through `comms.fn_message_notice`, whose key sits where fn_notify's
+ * does, so its calls are emitters too.
  */
 import { assert, assertEquals } from "@std/assert";
 import { KNOWN_NOTIFICATION_TYPES, NOTIFICATION_TYPE_ALIASES } from "./catalog.ts";
@@ -65,7 +67,11 @@ function emittedBySql(): Map<string, string> {
 		if (!entry.name.endsWith(".sql")) continue;
 		// Comments carry example calls; drop them before scanning.
 		const sql = read(new URL(entry.name, MIGRATIONS)).replace(/--[^\n]*/g, "");
-		for (const m of sql.matchAll(/(FUNCTION\s+)?comms\.fn_notify(?:_many)?\s*\(/g)) {
+		for (
+			const m of sql.matchAll(
+				/(FUNCTION\s+)?comms\.(?:fn_notify(?:_many)?|fn_message_notice)\s*\(/g,
+			)
+		) {
 			if (m[1]) continue; // a definition or a GRANT, not a call
 			const key = argList(sql, m.index! + m[0].length)[1];
 			for (const k of keysOf(key, entry.name, sql)) out.set(k, entry.name);
@@ -100,6 +106,14 @@ function seededCatalog(): Map<string, string[]> {
 		]),
 	);
 }
+
+/** One seed row's columns, by its key: the VALUES tuple split at its top-level commas. */
+function seededRow(key: string): string[] {
+	const sql = read(new URL("00005010_seed_notification_catalog.sql", MIGRATIONS));
+	const at = sql.search(new RegExp(`^\\('${key.replaceAll(".", "\\.")}',`, "m"));
+	assert(at >= 0, `no seed row for ${key}`);
+	return argList(sql, at + 1);
+}
 // #endregion
 
 Deno.test("every key emitted by a migration or a backend service is catalogued", () => {
@@ -109,6 +123,32 @@ Deno.test("every key emitted by a migration or a backend service is catalogued",
 	assert(emitted.size > 20, "the emitter scan found almost nothing — the parser is broken");
 	const missing = [...emitted].filter(([k]) => !known.has(k)).map(([k, f]) => `${k} (${f})`);
 	assertEquals(missing, [], "emitted but not in 00005010_seed_notification_catalog.sql");
+});
+
+Deno.test("a message notice is emitted, and links what its emitter passes (COMMS MS4)", () => {
+	const emitted = emittedBySql();
+	for (const key of ["message.new", "message.mention"]) {
+		assertEquals(
+			emitted.get(key),
+			"00001300_functions_comms_channels.sql",
+			`${key} has no emitter`,
+		);
+	}
+	// The last four columns are group_window, action_url_template, default_lead_time and description,
+	// read from the end because argList does not keep the ARRAY[...] of default_channels whole.
+	for (const key of ["message.new", "message.mention", "message.reaction"]) {
+		const row = seededRow(key);
+		assertEquals(
+			row.at(-3),
+			"NULL",
+			`${key}: comms.tg_notify_message passes the link; a template mints a uuid one`,
+		);
+	}
+	assertEquals(
+		seededRow("message.new").at(-4),
+		"'5 minutes'",
+		"message.new collapses per conversation",
+	);
 });
 
 Deno.test("the TypeScript catalog mirrors the seed exactly", () => {

@@ -7,9 +7,8 @@
 > `S*`, `D*`) and the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md)
 > §E (§0.1), under the owner's rulings on **Decision #339** (N1–N4 and the P3 rows).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 1 partly done, 9 done (§0 ledger).
-> Runnable now: MS3, MS4, NT5, and SR3 up to its 🧑 stop (MS4 and NT5 share `00005010`: one at a
-> time).
+> **Verified against code 2026-11-23 at `f2e25929`.** 6 open, 1 partly done, 10 done (§0 ledger).
+> Runnable now: MS3, NT5, and SR3 up to its 🧑 stop; MS5 once MS3 has landed.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -42,6 +41,7 @@ text is in `documentation/readiness/COMMS_DELIVERY_BUILD_PROMPTS.md`.
 | :-- | :----------------------------------------------------------------------------------------------- | :-------------------------------------------------------- | :--------- |
 | MS1 | `cht-` thread `ref`, the thread summary, `comms.inbox_tails`, project-stamped DMs                | `44382c08` (branch commit `bbcf3506` is not in this repo) | `f2e25929` |
 | MS2 | One send door `sendMessage(actor, ref)`; `cht-` the only routed form; the project's DM group     | `4958c708` (#508; readiness `c33aef1f`)                   | `f2e25929` |
+| MS4 | `message.new` / `message.mention` from `comms.tg_notify_message`; a muted thread is quiet; each notice links its conversation (#590) | MS4_COMMIT | `df5c518b` |
 | NT1 | The engine obeys quiet hours, escalation, digests and collapse; `notify_engine.sql`              | `2f9a9bb6`                                                | `f2e25929` |
 | NT2 | Fresh dispatch route on a Vault bearer, claimed deliveries, retry sweep (#344 (a))               | `ee275e93` (digest mail left as PRD-E15)                  | `f2e25929` |
 | NT3 | Resend email transport, signed bounce webhook; a hard bounce blocks the address                  | `153f20d9` (transport `527b4cd6`)                         | `f2e25929` |
@@ -74,7 +74,7 @@ E11, E14) is 🟡 when it is built and proved locally, and ✅ only when CD2 pro
 project. PRD-E6, PRD-C15 and PRD-M3 set that precedent.
 
 **What each tier needs from §E.** MVP needs MS3 (PRD-E3). UAT also needs MS4, MS5 and CD2's E4–E6
-cases. Rows with no work order here: E15 (PROJECTS NO2 ✅, #565), E18 (PROJECTS NO3 ✅, #567) and E16 (none yet);
+cases. Rows with no work order here: E15 (PROJECTS NO2 ✅, #565), E18 (PROJECTS NO3 ✅, #567), E16 and E19 (none yet; MS4 found E19, #590);
 PRD-E13 and E17 closed with PROJECTS CH3 (#560).
 
 ### 0.2 Run order
@@ -94,7 +94,6 @@ track.
 | Prompt | Migration files it edits (in place)                              |
 | :----- | :--------------------------------------------------------------- |
 | MS3    | `00002600`                                                       |
-| MS4    | `00001300`, `00001840`, `00005010`                               |
 | MS5    | `00000016`, `00001300`, `00002510` (and `00001840` if a trigger) |
 | NT5    | `00005010`                                                       |
 | SR3    | `00001400`, `00002510`, `00005050`                               |
@@ -104,20 +103,18 @@ track.
 
 | Wave | SQL slot A                                   | SQL slot B                                   | App lane               | Starts when                                                                                   | §E rows that flip       |
 | :--- | :------------------------------------------- | :------------------------------------------- | :--------------------- | :-------------------------------------------------------------------------------------------- | :---------------------- |
-| 1    | **MS4** (`00001300`, `00001840`, `00005010`) | **MS3** (`00002600`)                         | —                      | now                                                                                           | E3 ✅ · E9 🟡           |
-| 2    | **NT5** (`00005010`)                         | **MS5** (`00000016`, `00001300`, `00002510`) | —                      | NT5: MS4 merged · MS5: MS3 and MS4 merged                                                     | E8 🟡 · E9 ✅           |
+| 1    | ✅ MS4 (#590)                                 | **MS3** (`00002600`)                         | —                      | now                                                                                           | E3 ✅ · E9 🟡           |
+| 2    | **NT5** (`00005010`)                         | **MS5** (`00000016`, `00001300`, `00002510`) | —                      | NT5: now · MS5: MS3 merged (MS4 is)                                                      | E8 🟡 · E9 ✅           |
 | 3    | **SR3** (🧑 3)                               | —                                            | **CD2** (no migration) | SR3: any free slot, never beside MS5 or SR4 · CD2: NT5 merged and §0.3's hosted prerequisites | E4–E8, E10, E11, E14 ✅ |
 | 4    | **SR4** (#587)                               | —                                            | —                      | PM-WP5b merged                                                                                | —                       |
 | Last | —                                            | —                                            | **Z1** (docs)          | every prompt above merged                                                                     | —                       |
 
-NT5 may take MS4's slot in wave 1 instead (never beside it: `00005010`). MS4 goes first because
-PRD-E9 is UAT · High and PRD-E8 is PROD · Normal. Run MS5 right after MS4: until MS5 step 1, nothing
+MS4 has landed (#590), so NT5 may take its slot now. Run MS5 right after MS3: until MS5 step 1, nothing
 on `/messages` writes `is_muted`, so MS4's quiet muted threads hold only for mutes made elsewhere.
 
 These cannot run in parallel because they edit the same files:
 
-- MS4 / MS5 (`00001300`, `00001840`) · MS4 / NT5 (`00005010`) · SR3 / SR4 (`00005050`) · MS5 / SR3
-  (`00002510`)
+- SR3 / SR4 (`00005050`) · MS5 / SR3 (`00002510`)
 - MS3 / MS5 (`MessagingBackendService.ts`, `MessagingService.ts`, `ChatFeed.island.tsx`, the
   messaging sidebar islands)
 - NT5 / SR3 (`features/devtools` and `apps/web/utils/dev-seam.ts`, only if NT5 touches the
@@ -126,14 +123,14 @@ These cannot run in parallel because they edit the same files:
 **Cross-track file conflicts** (the §B.0 hot files first):
 
 - **`00001300` (comms).** The trust track's P2 hardening (SEC L7 masking, L8 categories) never runs
-  beside MS4 or MS5. MS5 closes L7's reaction half by construction, so the trust track's L7 prompt
+  beside MS5. MS5 closes L7's reaction half by construction, so the trust track's L7 prompt
   skips `comms.message_reactions`.
 - **`00002510` (grants).** One writer at a time across all tracks. Here: MS5 and SR3.
 - **`features/devtools` + `dev-seam.ts`.** SR3 here (and NT5 only if it edits the axis); other
   tracks' axis-adding steps elsewhere.
 - **`00005010` (the notification catalog).** Several tracks add rows to it (C·WP3 notices, F·DB4's
   schedule-failure notice, P·WP1's claim-TTL notices; EX2's landed, #548; PROJECTS NO1's, #566; EX1 needed none, #569; PROJECTS FL4's, #570). One writer at a
-  time; here MS4 → NT5.
+  time; here NT5 (MS4 ✅, #590).
 - **The shared cache primitives (RED WP10a, landed `7f6b43d5`).** MS3 consumes the KV version keys
   (`bumpCacheVersion`, `cacheVersion`, `cacheVersionTag` in `packages/backend/core/kv.ts`) and SR3
   `cachedGlobal(key, ttlMs, fetch)` from the same file. No prompt here edits `core/cache.ts`.
@@ -450,84 +447,9 @@ ACCEPTANCE:
     screenshots.
 ```
 
-### MS4 — Message notifications: `message.new` and `message.mention`; muted threads stay quiet
-
-> **Status 2026-11-23:** open and runnable now: MS1, NT1 and MS2 have landed, so the
-> `'/messages/' || ref` links resolve. No `tg_notify_message` or `fn_channel_reader_ids` exists yet.
-
-```text
-PROMPT MS4: Message notifications — message.new and message.mention, and muted threads stay quiet
-
-ROLE: Postgres and backend engineer. Depends on MS1 (the cht- refs) and NT1 (the fixed engine).
-
-CONTEXT:
-  - Findings: CAS §2.1 (the message.* types have 0 callers); CAS N7 (the catalog templates build
-    uuid links: the message.* rows use /messages/{entity_id}, 00005010:68-70); CAS D1 (the New
-    messages, Mentions and Group activity switches do nothing); Decision #308 flag (b) (nothing
-    reads is_muted).
-  - Rulings: a muted chat stays muted on every device (Decision #339, ruling N3 (d)), so a muted
-    thread sends no message notice; the mandatory and quiet-hours rules come from the engine
-    (ruling N3 (a)); a payload carries no message text (EPI §3.5 rule 4).
-  - The switches already persist. newMessage and mentions are notification_type_mutes rows
-    (message.new, message.mention); group activity and service inquiries are the messages category
-    layer (services/messaging/live-settings-write.ts:40-62). Emitting the types is enough for the
-    router to honour them, so no settings code changes.
-
-FILES:
-  - supabase/migrations/00001300_functions_comms_channels.sql (comms.tg_notify_message())
-  - supabase/migrations/00001840_triggers_comms.sql (AFTER INSERT on comms.dm_messages and
-    comms.project_messages)
-  - supabase/migrations/00005010_seed_notification_catalog.sql (the message.* rows'
-    action_url_template → NULL; group_window kept)
-  - packages/types/comms/catalog.ts + catalog.contract.test.ts
-  - supabase/probes/message_notifications.sql (new)
-  - documentation/database/comms/{Functions,Tables}.md; PRODUCT_SPEC.md §Notifications only if a
-    stated rule changes
-
-STEPS:
-  1. comms.tg_notify_message() (AFTER INSERT, SECURITY DEFINER, search_path = ''). The recipients
-     are the thread's undeleted participants, or the room's readers, minus the sender, minus anyone
-     whose participant row is muted (rooms have no mute). comms.has_channel_access and
-     comms.can_access_scope judge the CURRENT user only, so add a set-returning twin,
-     comms.fn_channel_reader_ids(p_channel uuid), that applies the same rules to every project
-     participant (no client grant), and pin the two together in the probe. The trigger never
-     raises: an outer handler does RAISE WARNING and returns.
-  2. message.new goes to every recipient, collapsed per conversation (group_key 'chat:' || the ref,
-     with the catalog's 5-minute window). Title "New message from <display name>", body NULL, and
-     an explicit p_action_url: '/messages/' || ref for a thread, or the room's chat address under
-     /projects/… built from the project and stage slugs. An auto-reply notifies like any message.
-  3. message.mention goes to each recipient whose @handle appears in NEW.body as a whole token
-     (match only the recipients' org.users_public handles, case-insensitively), with the same link
-     and group_key 'mention:' || the message id. A mentioned recipient gets the mention instead of
-     the new-message notice for that message.
-  4. The first message of a service_inquiry thread to its seller uses an existing inquiry type if
-     the catalog has one, and message.new otherwise. Do not add a type for it here.
-  5. 00005010: the three message.* rows get action_url_template = NULL, because the emitter always
-     passes the link. catalog.contract.test.ts stays green.
-
-SAME CHANGE: migrations edited in place; database/comms docs; the catalog contract test.
-
-SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
-local DB, on disjoint migration files, each announcing its resets; finish with your own clean
-`deno task test:probes:fresh`. Never beside MS1, MS5, NT3, NT5 or the trust track's 00001300 work.
-
-ACCEPTANCE (message_notifications.sql, BEGIN … ROLLBACK):
-  - A DM from A to B → one message.new for B, with action_url /messages/cht-… and a NULL body;
-    none for A.
-  - B mutes the thread (comms.set_dm_muted) → the next message writes no notification for B.
-  - Five messages in 2 minutes → one row with group_count 5.
-  - "@b hello" → one message.mention for B and no message.new for B for that message.
-  - B's per-type mute on message.new (the Messaging switch) → the row is recorded with
-    channels = {}.
-  - Say plainly in the commit and the readiness evidence that mutes made on /messages are honoured
-    only from MS5 step 1 on: until then its islands keep them in local storage
-    (ConversationHeader.island.tsx, InboxView.island.tsx, MessagesSidebar.island.tsx), and nothing
-    there writes is_muted.
-```
-
 ### MS5 — Chat actions persist: mute everywhere, delete for me, reactions; dead switches go
 
-> **Status 2026-11-23:** open; ⏳ MS3 (the same islands and service) and MS4. Step 1's star half
+> **Status 2026-11-28:** open; ⏳ MS3 (the same islands and service); MS4 has landed (#590). Step 1's star half
 > landed outside this prompt (star is server state through the saved system, Decision #180), so step
 > 1 is mute only. Nothing writes `dm_participants.deleted_at`, `set_dm_deleted` does not exist, and
 > reactions are read (`projects/live-messages.ts`) but written nowhere (`ChatFeed.island.tsx`).
@@ -536,7 +458,7 @@ ACCEPTANCE (message_notifications.sql, BEGIN … ROLLBACK):
 PROMPT MS5: Chat actions persist — mute everywhere, delete for me, reactions; dead switches go
 
 ROLE: Full-stack engineer (comms doors and islands). Depends on MS3 (the same islands and service)
-and MS4 (the reaction notice reuses its emitter). MS2's ref-addressed doors have landed.
+and MS4 (landed, #590: the reaction notice reuses comms.fn_message_notice). MS2's ref-addressed doors have landed.
 
 CONTEXT:
   - Ruling: chat mute persists server-side (Decision #339, ruling N3 (d)); Decision #308 flag (a)
@@ -588,7 +510,7 @@ STEPS:
      Toggle through the existing RLS policies (react_as_self_on_readable_messages and
      remove_own_reaction, 00002012:322-330) from the service, under the caller's JWT. The feed reads
      the reaction counts with the page. A reaction to someone else's message notifies them with
-     message.reaction (in-app, collapsed), through MS4's emitter pattern.
+     message.reaction (in-app, collapsed), through comms.fn_message_notice (MS4, #590).
   4. Settings → Messaging: hide "Read receipts" and "Typing indicator" until presence exists (an
      SSE stream is Planned, ruling N2), because nothing reads them (CAS D1). Keep the stored
      columns. Sound works since MS3; New messages, Mentions and Group activity work since MS4.
@@ -621,8 +543,7 @@ ACCEPTANCE:
 
 ### NT5 — SMS through Twilio: built now on placeholder keys; the switch shows only when configured
 
-> **Status 2026-11-23:** open and runnable now (NT2 and NT4 have landed; never beside MS4,
-> `00005010`). No Twilio transport exists; `dispatch-transports.ts:57` still says "SMS (NT5) is
+> **Status 2026-11-28:** open and runnable now (NT2, NT4 and MS4 have landed; `00005010` is free). No Twilio transport exists; `dispatch-transports.ts:57` still says "SMS (NT5) is
 > still to come".
 
 ```text

@@ -274,7 +274,12 @@ export const NotificationTypeSchema = z.object({
 	audit: z.boolean(),
 	/** Collapse window — a second same-group event inside it refreshes rather than adds. */
 	groupWindow: interval.nullable(),
-	/** Deep-link template; `{id}` / `{entity_id}` / `{context_id}` are substituted server-side. */
+	/**
+	 * Deep-link template; `{id}` / `{entity_id}` / `{context_id}` are substituted server-side. `null`
+	 * when the emitter always passes its own link, as for every `message.*` type: a notice links its
+	 * conversation's address (`/messages/cht-…`, a console channel, a project room's chat), which no
+	 * template can spell (`comms.tg_notify_message`, COMMS MS4).
+	 */
 	actionUrlTemplate: z.string().nullable(),
 	/** Suggested lead time for reminder-style events, consumed by the schedulers. */
 	defaultLeadTime: interval.nullable(),

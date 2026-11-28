@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **85%** |            61 | 44 |  16 |  1 |              13 |
-| **UAT**          | **76%** |           193 | 110 |  73 | 10 |              23 |
-| **Production**   | **68%** |           253 | 116 | 106 | 31 |              34 |
+| **UAT**          | **76%** |           193 | 111 |  73 |  9 |              23 |
+| **Production**   | **69%** |           253 | 117 | 106 | 30 |              34 |
 
 Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,7 +45,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 29 | 27 |  6 |  1 |   71% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 38 | 30 |  8 |  2 |   71% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 39 | 30 |  7 |  2 |   72% |
 | MW — Money, workspaces, legal & operator         |    64 | 21 | 27 | 13 |  3 |   61% |
 
 **Critical flows not yet ✅, by the tier they gate:**
@@ -353,7 +353,7 @@ The operator's ruling is MW-59.
 | PJ-59 | Notifications drawer and `/notifications` | Any     | `/api/notifications/*` | ✅     | High     | MVP  | 30 s ETag poll; in-app only                                             |
 | PJ-60 | Email notifications, digests, escalation  | System  | —                      | 🟡     | Critical | UAT  | Built locally: the dispatcher (NT2, #344 (a)) and email through Resend with signed bounces (NT3, #339 N3). A hard bounce blocks every category, and Settings → Account offers Confirm again. Escalation adds an email the dispatcher sends. The daily and weekly digests are claimed once and mailed as counts, titles and links (NO2, #565; PRD-E15). Left: a hosted send (CD2; PRD-E4, E5, E10) |
 | PJ-61 | Web push and SMS                          | System  | —                      | 🟡     | Normal   | PROD | Web push is built locally (NT4): a browser turned on in Settings → Notifications → This device gets notifications through the dispatcher, proved in Chromium against FCM. A failing browser is dropped only when the push service says it is gone, after 5 consecutive failures across at least a day, or after 180 days with nothing delivered, and Settings then says so with Turn on again (NO3, #567; PRD-E18 ✅, probe `push_device_health.sql`). Left: SMS (NT5, PRD-E8) and hosted VAPID keys (CD2; PRD-E7) |
-| PJ-62 | Chat message notifications                | Any     | —                      | ❌     | High     | UAT  | No `message.*` emitter (MS4, PRD-E9)                                    |
+| PJ-62 | Chat message notifications                | Any     | —                      | ✅     | High     | UAT  | MS4 (#590, MS4_COMMIT): a message tells its readers in the inbox, `message.new` per conversation and `message.mention` for a person it @mentions, linked to the conversation, and never the sender or anyone who muted it. A mute made on `/messages` is honoured only from MS5 step 1 (PJ-52); email and push of these notices wait on CD2 (PRD-E5, E7) |
 
 Notification preferences are ID-42.
 
@@ -605,3 +605,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-27 | #577 (#539 (a) ruled B + C): no row flips; MW-11 and MK-28 narrowed (the FX feed runs hourly and a rate ages in market hours); still 🟡 until the App ID is set (a human step) and the staleness mark (UI5) | 85% | 76% | 68% |
 | 2026-11-27 | SCH-WP6 (#581): MK-51 ⏸ → 🟡 (a buyer books a paid consultation from a profile or a listing and pays at checkout; the fee is held until after the call and refunded in full if the host declines or never answers); 🟡 until walked signed-in in a browser | 85% | 76% | 68% |
 | 2026-11-27 | RV3 (#583): MW-64 ❌ → 🟡 (a review moves the Standing of the provider it rates at once, and a perfect record reaches Elite; 🟡 until PM-WP5b refreshes the delivery inputs live) | 85% | 76% | 68% |
+| 2026-11-28 | COMMS MS4 (#590): PJ-62 ❌ → ✅ (a message tells its readers in the inbox, one entry per conversation, a mention instead for a person it names, and nothing for anyone who muted it; a mute made on `/messages` holds from MS5 step 1, PJ-52) | 85% | 76% | 69% |

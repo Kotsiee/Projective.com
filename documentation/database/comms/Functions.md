@@ -287,11 +287,13 @@ zone degrades to UTC instead of aborting the run for every other user.
 | `trg_dm_messages_guard_reply`                | `comms.dm_messages`      | `comms.tg_guard_dm_message_reply()`                                       |
 | `trg_dm_messages_bind_project`               | `comms.dm_messages`      | `comms.tg_bind_dm_project()`                                              |
 | `trg_dm_messages_thread_summary` (AFTER)     | `comms.dm_messages`      | `comms.tg_dm_thread_summary()`                                            |
+| `trg_dm_messages_zz_notify` (AFTER)          | `comms.dm_messages`      | `comms.tg_notify_message()`                                               |
+| `trg_project_messages_zz_notify` (AFTER)     | `comms.project_messages` | `comms.tg_notify_message()`                                               |
 | `trg_dm_threads_derived`                     | `comms.dm_threads`       | `security.fn_guard_derived_columns('last_message_at', 'last_message_id')` |
 | `trg_dm_threads_ref` (`00001890`)            | `comms.dm_threads`       | `security.fn_ref_guard('cht')`                                            |
 
-Every message trigger is `BEFORE` (`00001840`) except `trg_dm_messages_thread_summary` and the
-auto-reply, which run `AFTER INSERT`. The mask and promotion triggers fire on `INSERT` and are
+Every message trigger is `BEFORE` (`00001840`) except `trg_dm_messages_thread_summary`, the
+auto-reply and the two message notices (§Message notices), which run `AFTER INSERT`. The mask and promotion triggers fire on `INSERT` and are
 documented under §Inbox folders, hiring requests & the DM contact filter below; the two reply guards
 fire on `INSERT` and on `UPDATE OF reply_to_id` plus the room column, and are documented under
 §Replies stay in their room; the project stamp, the thread summary and the ref under §The inbox read
@@ -838,6 +840,78 @@ refused link left a delivered message with nothing attached, reported as sent.
 - Returns the new message id; the door reads the stored row back (the mask may have rewritten it).
 - Probe: `supabase/probes/message_send.sql`.
 
+## Message notices (`00001300` / `00001840`, COMMS MS4; CAS §2.1, N7, D1; Decision #339, ruling N3 (d))
+
+A message tells the people who can read it through the engine's own writer, so the catalog's routing,
+the per-type mutes and category toggles of Settings → Messaging, quiet hours and the snooze all apply
+as they do to every other notice (ruling N3 (a)). No message text reaches any transport (EPI §3.5
+rule 4): a notice's title names the sender, its body is empty (`''`, because
+`comms.notifications.body` is NOT NULL; owner ruling, 2026-11-27) and its payload is `{}`.
+Probe: `supabase/probes/message_notifications.sql`.
+
+### `comms.tg_notify_message()` — trigger
+
+`AFTER INSERT` on `comms.dm_messages` (`trg_dm_messages_zz_notify`) and `comms.project_messages`
+(`trg_project_messages_zz_notify`); `SECURITY DEFINER`, `search_path = ''`. Each trigger is named to
+fire after the table's other `AFTER INSERT` triggers, so the notice reads the conversation as its
+message left it.
+
+- **Who is told.** A conversation's (DM, group, service inquiry, entity channel) undeleted
+  participants other than the sender, minus anyone whose participant row `is_muted`: muting a chat
+  (`comms.set_dm_muted`) silences it on every device (ruling N3 (d)). A project room's readers
+  (`comms.fn_channel_reader_ids`) other than the sender; a room has no mute.
+- **What.** `message.new`, collapsed per conversation: group key `chat:` and the thread's `cht-` ref,
+  or `chat:` and the room's id, inside the catalog's 5-minute window, titled "New message from
+  {name}", its entity and context the conversation (`comms.dm_threads` + `conversation`, a channel's
+  `team`/`business`, or `comms.project_channels` + `project`). A recipient whose `@handle` the body
+  names as a whole token gets `message.mention` instead, for that message: "{name} mentioned you",
+  group key `mention:` and the message id, the message its entity. The match is case-insensitive
+  against the recipients' own `org.users_public.username`: no handle character or `@` before the `@`
+  (so `x@handle.io` is an address, not a mention), and nothing after the handle that continues it
+  (a handle character, or a `.` followed by one).
+- **The link.** `/messages/{cht-}` for a conversation; an entity channel's console address,
+  `/teams/{slug}/channels/{name}` or the `/businesses/` twin; a room's `comms.fn_room_chat_path`.
+  The catalog's `message.*` templates are NULL ([Tables.md](Tables.md)).
+- **A service inquiry**'s first message to its seller is a `message.new` like any other: the catalog
+  has no inquiry type. An auto-reply notifies like any message.
+- **Not told:** a quote card (its `quote.*` notice went with it, `00001177`), a message inserted
+  deleted, and a message written with a `created_at` before the transaction's `now()` — a seed or an
+  import of history, not something said now (every send takes the default).
+- **Never raises.** One handler logs `RAISE WARNING` with the message id and SQLSTATE, and the insert
+  stands; `comms.fn_notify` never raises either.
+- **Mutes made on `/messages`** reach `is_muted` only from COMMS MS5 step 1 on. Until then the
+  `/messages` header, inbox rows and sidebar keep mute in local storage
+  (`ConversationHeader.island.tsx`, `InboxView.island.tsx`, `MessagesSidebar.island.tsx`), so a mute
+  made there silences nothing; the entity channel header's mute (`comms.set_dm_muted`) already holds.
+
+### `comms.fn_message_notice(p_user_id, p_type, p_title, p_actor_user_id, p_entity_table, p_entity_id, p_context_type, p_context_id, p_group_key, p_action_url) → uuid`
+
+`comms.fn_notify` with the message kept out of it: an empty body and `{}` payload, the caller's type,
+title, link and collapse key. Every message-born notice goes through it (a reaction notice may reuse
+it), and `catalog.contract.test.ts` reads its calls as emitters. PL/pgSQL because `comms.fn_notify`
+is created after `00001300`. Never raises. No client grant.
+
+### `comms.fn_channel_reader_ids(p_channel uuid) → TABLE (user_id uuid)`
+
+Everyone who may read a project room: the set-returning twin of `comms.has_channel_access`, which
+judges only the current user. It applies `comms.can_access_scope`'s rules, over
+`projects.has_project_access`, `has_stage_access` and `can_review_project`, to every person: a
+whole-project room's owner, client, participants (a business participant's owner), live seats (a
+team's active members) and cohort members; a stage room's paying side (the client person, the paying
+business's active members) and its live seats; a business room's paying side only; a team room's
+active members of that one team while it holds a live seat. `message_notifications.sql` compares the
+two on every seeded room and person, so a rule added to one gate and not the other fails there.
+`SQL`, `STABLE`, `SECURITY DEFINER`, `search_path = ''`. No client grant: it lists a room's readers.
+
+### `comms.fn_room_chat_path(p_channel uuid) → text`
+
+A project room's chat address ([ROUTING.md](../../architecture/ROUTING.md) §Conversations):
+`/projects/{prj-}/discussion` for the engagement's discussion (a Task's root stage room, else the
+earliest project-wide room, the rule `projects.get_nav_activity` counts the Discussion by),
+`/projects/{prj-}/{stg-}` for a stage's shared room, and `/projects/{prj-}/{room id}` for a private
+team or business room or a second project-wide room (the exception flagged on Decision #162 (h)).
+NULL for an unknown room. No client grant.
+
 ## Conversation stars (`00001300`, Decision #180)
 
 ### `comms.set_dm_starred(p_thread_id uuid, p_starred boolean) → boolean`
@@ -857,7 +931,8 @@ The mute twin of `set_dm_starred` (Decision #308): writes exactly the caller's o
 participant row's `is_muted`. Idempotent. `42501` when there is no acting user or the caller is not
 a participant (the service answers 404); `22023 muted: required` for a `NULL`. Granted to
 `authenticated` only. Called by `MessagingBackendService.setMuted` (`POST
-/api/messaging/conversations/[id]/mute`); the entity channel header is its first caller.
+/api/messaging/conversations/[id]/mute`); the entity channel header is its first caller. A muted
+conversation sends its participant no message notice (`comms.tg_notify_message`, ruling N3 (d)).
 
 ### `comms.mark_dm_read(p_thread_id uuid) → boolean`
 

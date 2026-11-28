@@ -34,6 +34,12 @@ are seeded (money · work · messages · schedule · discovery · account · sys
 or an `rpc("fn_notify")` in a backend service, emits a key (or alias) the seed does not carry, and
 when `KNOWN_NOTIFICATION_TYPES` drifts from the seed.
 
+**Changed 2026-11-28 (COMMS MS4; CAS N7):** the three `message.*` rows' `action_url_template` is
+NULL, where it was `/messages/{entity_id}`, a uuid link that does not route (Decision #88). Their
+emitter, `comms.tg_notify_message`, passes each notice its conversation's own address
+([Functions.md](Functions.md) §Message notices); the collapse windows are kept. The contract test
+pins the three NULLs and reads `comms.fn_message_notice` calls as emitters.
+
 **Changed 2026-11-27 (FBP SV8):** `payout.failed` opens the payout details,
 `/settings/verification#payouts`, where it opened `/wallet/payouts`, which lands on the wallet's
 Upcoming list. `finance.record_bank_payout` passes its own link for a team's, business's or
@@ -149,7 +155,7 @@ additive.
 | `id`            | uuid                           | PK.                                                                        |
 | `user_id`       | uuid                           | Recipient.                                                                 |
 | `type`          | text                           | Canonical event key, e.g. `stage.funded`.                                  |
-| `title`/`body`  | text                           | Rendered copy.                                                             |
+| `title`/`body`  | text                           | Rendered copy. A message notice (`message.*`) carries a title only: its body is `''` and its payload `{}`, so no message text reaches a transport (EPI §3.5 rule 4). |
 | `entity_table`  | text                           | Source table for the event.                                                |
 | `entity_id`     | uuid                           | Specific row ID related to the alert.                                      |
 | `read_at`       | timestamptz                    | Null if unread.                                                            |
@@ -369,8 +375,8 @@ star, mute and file it independently.
 | `starred_at`   | timestamptz | When the star was set; NULL while unstarred. `comms.set_dm_starred` keeps it with `is_starred` (a repeat star keeps its time). Orders starred conversations newest-first on `/saved` and in the rail's Messages preview (Decision #370). |
 | `inbox_folder` | text        | `'primary'` (default) · `'requests'` · `'archived'` — `dm_participants_inbox_folder_check`. A hiring request files the recipient's row in `requests` (`comms.send_request_message`); their own reply moves it to `primary` (`comms.fn_promote_thread_on_reply`); the participant's moves go through `comms.set_dm_inbox_folder` (no client `UPDATE` policy). |
 | `is_archived`  | boolean     | **GENERATED** `(inbox_folder = 'archived') STORED` — the folder and the flag cannot disagree. |
-| `is_muted`     | boolean     | |
-| `deleted_at`   | timestamptz | Soft delete for this participant only; separate from Archive on purpose. |
+| `is_muted`     | boolean     | Written only by `comms.set_dm_muted`. A muted conversation sends this participant no message notice (`comms.tg_notify_message`, Decision #339 ruling N3 (d)). |
+| `deleted_at`   | timestamptz | Soft delete for this participant only; separate from Archive on purpose. A deleted participant is sent no message notice. |
 
 Constraint `dm_participants_thread_user_key UNIQUE (thread_id, user_id)` (`00000016`, CAS M5): one row
 per person per thread — every door that adds a person already skips or restores an existing row, so
