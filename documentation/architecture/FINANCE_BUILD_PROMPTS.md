@@ -69,7 +69,7 @@
 | MR0  | The finance work orders refreshed, §F Track cells set, the money decision pack ruled (#466–#472)          | `19697b94`             | `f2e25929` |
 | MR1  | An unclaimed escrow binds no payee on any project kind, so it is refunded, never paid (#474)              | `47f493c6`             | `f2e25929` |
 | MR2  | A brief settles its escrow before it cancels; nothing archives while money is held (#479)                 | `18f0ed13`             | `f2e25929` |
-| MR3  | An operator refunds a card payment from `/admin/ledger`, recorded first (`finance.card_refunds`); the money moves only in `charge.refunded`, and `refund.failed` gives it back (#589) | #589                   | #589^      |
+| MR3  | An operator refunds a card payment from `/admin/ledger`, recorded first (`finance.card_refunds`); the money moves only in `charge.refunded`, and `refund.failed` gives it back (#589) | `6a4e8be1`             | `6a4e8be1^` |
 | MR4  | Money alerts by webhook and email digest, with a dead-man check (#507); OPS5 extended the pipeline        | `322c4dc9`, `c93f6a18` | `f2e25929` |
 | MR6  | A read-only `deno task stripe:preflight` and the SA §Stripe 1.4 go-live runbook (#476)                    | `cb01469d`, `e9e36f8d` | `f2e25929` |
 | MR7  | One counsel brief (`FOUNDER_QUESTIONNAIRE.md` Part D, #473) and the Escrow age reader                     | `14f36cb0`             | `f2e25929` |
