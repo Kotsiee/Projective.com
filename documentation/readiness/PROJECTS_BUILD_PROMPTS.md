@@ -239,7 +239,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 3. **ST5** ✅ (#554): seats and participants are written only through their doors.
 4. **COMMS MS4** ✅ (#590): PJ-62. **COMMS MS3** ✅ (#591): PJ-47 and PJ-49's live delivery.
 5. **PM-P6** (no longer a money-lane prompt). **PM-S3** ✅ (#603): PJ-30 → ✅.
-6. **PM-WP9** ✅ (#604, `(this change)`): PJ-27 and PJ-38 → ✅.
+6. **PM-WP9** ✅ (#604, `17279158`): PJ-27 and PJ-38 → ✅.
 7. **COMMS MS5** ✅ (#595): PJ-52 flipped. CH1 ✅ (#562) ran ahead of MS3 by your ruling; MS3's live
    delivery carries its edits and deletes.
 8. **EX1** ✅ (#569, §0.0): PJ-40.

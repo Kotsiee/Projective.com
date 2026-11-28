@@ -41,7 +41,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-WP4a | Fair Exit pays at least the work's floor (stage clock), per stage, ticket or cancel; 48 h to contest   | `4d00df2d` (#602)         | `ed5ed72c` |
 | PM-WP7  | `apply_write_batch` one-transaction writes; `move_ticket(…, p_expected_updated_at)`; S3 is PM-S3's     | `3fcf2d54`                | `667bfc41` |
 | PM-WP8  | Type-absent views 303 from one table; the board's view is its URL; Copy link is `?tkv=tkt-…`           | `52bbb3b3` (#601)          | `df998764` |
-| PM-WP9  | A draft is its submitter's and their team's (RLS, realtime, explorer); numbered at insert; `stg-`·handle·number | `(this change)` (#604)    | `9f7c3e8b` |
+| PM-WP9  | A draft is its submitter's and their team's (RLS, realtime, explorer); numbered at insert; `stg-`·handle·number | `17279158` (#604)        | `9f7c3e8b` |
 | PM-WP10 | The projects row schemas in `@projective/types`, under the contract test                               | `4c9482a2`                | `667bfc41` |
 | PM-WP11 | The projects design-gate hygiene                                                                       | `e30b4111`                | `667bfc41` |
 | PM-WP13 | `deno task test:probes` and `test:probes:fresh`; no CI, since the repo has none                        | `f9c4fc31`                | `667bfc41` |
