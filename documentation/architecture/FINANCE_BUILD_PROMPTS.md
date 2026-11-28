@@ -419,7 +419,7 @@ commit as the work:
 
 ### DB18 — Conversion between one's own wallets at a disclosed margin (M5 (c), (d)) — step 4 open
 
-> **Status 2026-11-28:** steps 1–3 landed in `DB18_SHA` (Decision #586: the owner ruled "build it,
+> **Status 2026-11-28:** steps 1–3 landed in `8c4f37b0` (Decision #586: the owner ruled "build it,
 > locked"). `finance.preview_own_wallet_conversion` and `finance.convert_between_own_wallets`
 > (`00001240`) price at mid-market less `fx_spread_bp` out of the amount sent, refuse a stale rate,
 > earmarked money and a moved rate (`PC409 rate_changed`), write one `own_wallet` row in
@@ -428,14 +428,14 @@ commit as the work:
 > rate, its date, the margin and the amount received before its tier-1 commit, locked
 > (`conversion_not_priced`) while `fx_checkout_enabled` is off. Probe `wallet_conversion.sql`.
 > Step 4's read is built (`finance.v_fx_own_conversion_net`, service role); what is left is showing
-> it on `/admin/ledger`. The full prompt is at `DB18_SHA^`.
+> it on `/admin/ledger`. The full prompt is at `8c4f37b0^`.
 
 ```text
 PROMPT DB18 (step 4): The operator's ledger page shows what accounts converted, per currency
 
 ROLE: Ledger engineer.
 
-CONTEXT: Decision #586; FBP DB18 steps 1–3 (`DB18_SHA`). Converting between one's own wallets moves
+CONTEXT: Decision #586; FBP DB18 steps 1–3 (`8c4f37b0`). Converting between one's own wallets moves
 money between the platform's per-currency Stripe balances without moving it at Stripe, so the
 treasury needs the net per currency to rebalance them (an ops act, never code).
 finance.v_fx_own_conversion_net (00003004, service role) already answers it: converted_in_minor,
