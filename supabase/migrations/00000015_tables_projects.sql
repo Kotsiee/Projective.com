@@ -435,7 +435,16 @@ capacity text NOT NULL DEFAULT 'unlimited'
   -- halves cannot disagree — without it the row answers "how many seats?" differently depending on
   -- which column the reader happens to look at, and an unlimited stage carrying a stale 3 would draw
   -- a meter over a stage that has no ceiling.
-  CONSTRAINT ck_project_stages_seat_count CHECK ((capacity = 'limited') = (seat_count IS NOT NULL))
+  CONSTRAINT ck_project_stages_seat_count CHECK ((capacity = 'limited') = (seat_count IS NOT NULL)),
+  -- A stage that waits for another names it (audit C6; Decision #593, #344 (d) Option A). "The stage
+  -- above" is stored as that stage's id when it is written (`create_project`, `create_stage`, the setup
+  -- save), so a reorder never changes what a stage waits for, and a first stage, with nothing above
+  -- it, starts with the project. `projects.fn_guard_stage_dependency` keeps the id inside the project
+  -- and out of a loop; deleting a stage re-points its dependants (`fn_stage_delete_cascade`).
+  CONSTRAINT ck_project_stages_dependency_trigger CHECK (
+    start_trigger_type <> 'dependent_on_stage'::start_trigger_type
+    OR start_dependency_stage_id IS NOT NULL
+  )
 );
 
 CREATE TABLE projects.tickets (

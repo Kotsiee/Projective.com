@@ -10,6 +10,7 @@ import {
 	DEFAULT_PROJECT_RULES,
 	hasStages,
 	isFlatOneOff,
+	isStageGuardCode,
 	isTaskProject,
 	liveVisibilityFor,
 	lockedStagePriceIds,
@@ -31,9 +32,11 @@ import {
 	ProjectTypeChoice,
 	projectTypeOf,
 	reconcileSetup,
+	resolveStageStart,
 	setupCompleteness,
 	setupSteps,
 	shapeLocked,
+	STAGE_GUARD_CODES,
 	STAGE_PRICE_LOCK_REASON,
 	stagePredecessorOptions,
 	stageTimingApplies,
@@ -789,6 +792,39 @@ Deno.test("the predecessor dropdown offers no choice that would close a loop", (
 			stagePredecessorOptions(stages, id).some((x) => x.id === id),
 			`${id} was offered itself`,
 		);
+	}
+});
+
+Deno.test("a sequential stage left at the stage above is stored waiting for it, by id (#593)", () => {
+	assertEquals(resolveStageStart("sequential", null, "a"), {
+		dependency: "sequential",
+		startsWithId: "a",
+	});
+});
+
+Deno.test("a sequential stage with nothing above it starts with the project (#593)", () => {
+	assertEquals(resolveStageStart("sequential", null, null), {
+		dependency: "parallel",
+		startsWithId: null,
+	});
+});
+
+Deno.test("a named predecessor and a parallel stage are stored as they are (#593)", () => {
+	assertEquals(resolveStageStart("sequential", "b", "a"), {
+		dependency: "sequential",
+		startsWithId: "b",
+	});
+	assertEquals(resolveStageStart("parallel", null, "a"), {
+		dependency: "parallel",
+		startsWithId: null,
+	});
+});
+
+Deno.test("the stage guards' codes are the three the database raises, and nothing else (#593)", () => {
+	assertEquals([...STAGE_GUARD_CODES], ["dependency_cycle", "dependency_foreign", "route_foreign"]);
+	for (const code of STAGE_GUARD_CODES) assert(isStageGuardCode(code));
+	for (const other of ["not_allowed", "self_dependency", "", null, undefined, 3]) {
+		assertFalse(isStageGuardCode(other));
 	}
 });
 // #endregion

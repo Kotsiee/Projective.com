@@ -122,9 +122,12 @@ END;
 $$;
 
 -- Deleting a stage releases held escrow for its active tickets, scrubs the stage id from any other
--- ticket that lists it as a required prerequisite, and detaches every sibling stage that waited on it
--- (audit C4). The last step is what lets a direct DELETE of a depended-on stage succeed rather than
--- fail on `project_stages_start_dependency_stage_id_fkey`; `delete_stage` does the same itself.
+-- ticket that lists it as a required prerequisite, and re-points every sibling stage that waited on it
+-- (audit C4) at what the deleted stage itself waited for, so a chain closes over the gap. A dependant
+-- left with nothing to wait for starts with the project: `ck_project_stages_dependency_trigger` admits
+-- no waiting stage without a predecessor (Decision #593). The last step is what lets a direct DELETE of
+-- a depended-on stage succeed rather than fail on `project_stages_start_dependency_stage_id_fkey`, and
+-- it is the one place `delete_stage` and `sanitize_single_room_topology` rely on for it.
 CREATE OR REPLACE FUNCTION projects.fn_stage_delete_cascade()
 RETURNS TRIGGER AS $$
 DECLARE
@@ -148,12 +151,86 @@ BEGIN
     );
 
     UPDATE projects.project_stages ps
-    SET start_dependency_stage_id = NULL
+    SET start_dependency_stage_id = OLD.start_dependency_stage_id,
+        start_trigger_type = CASE
+            WHEN OLD.start_dependency_stage_id IS NULL
+                AND ps.start_trigger_type = 'dependent_on_stage'::start_trigger_type
+            THEN 'on_project_start'::start_trigger_type
+            ELSE ps.start_trigger_type
+        END
     WHERE ps.start_dependency_stage_id = OLD.id;
 
     RETURN OLD;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance, org, auth;
+
+-- A stage's dependency stays inside its project and never closes a loop (audit C1, C2; Decision #593).
+-- `project_stages_start_dependency_stage_id_fkey` names the table, not the project, so it admits
+-- another project's stage, and nothing refused A -> B -> A however it was written: `create_project`'s
+-- payload, a direct UPDATE under the stages FOR ALL policy, or two setup saves that each look harmless
+-- alone. Every stored edge counts whatever the stage's `start_trigger_type`, so no edge a later write
+-- re-activates can loop. The walk follows the edges upstream from the new predecessor; UNION, not UNION
+-- ALL, is what makes it terminate even over a cycle stored before this guard existed. The per-project
+-- transaction lock comes first, so two transactions adding opposite edges cannot both pass: the second
+-- waits for the first to commit, and its walk (each statement takes a fresh snapshot under READ
+-- COMMITTED) sees the first one's edge. A stage moved to another project cannot take its dependants'
+-- edges with it. DEFINER, so the walk sees every stage of the project whatever the caller may read;
+-- the trigger (`trg_guard_stage_dependency`, 00001850) binds every path, definers included. 23514, with
+-- the refusal's code as DETAIL for the service: `dependency_foreign` or `dependency_cycle`.
+CREATE OR REPLACE FUNCTION projects.fn_guard_stage_dependency()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND NEW.project_id IS DISTINCT FROM OLD.project_id
+        AND EXISTS (
+            SELECT 1 FROM projects.project_stages ps
+             WHERE ps.start_dependency_stage_id = NEW.id
+               AND ps.project_id IS DISTINCT FROM NEW.project_id
+        ) THEN
+        RAISE EXCEPTION 'That stage is not part of this project.'
+            USING ERRCODE = 'check_violation', DETAIL = 'dependency_foreign';
+    END IF;
+
+    IF NEW.start_dependency_stage_id IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('stage_deps:' || NEW.project_id::text));
+
+    IF NEW.start_dependency_stage_id = NEW.id THEN
+        RAISE EXCEPTION 'A stage cannot wait for itself, directly or through another stage.'
+            USING ERRCODE = 'check_violation', DETAIL = 'dependency_cycle';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM projects.project_stages ps
+         WHERE ps.id = NEW.start_dependency_stage_id AND ps.project_id = NEW.project_id
+    ) THEN
+        RAISE EXCEPTION 'That stage is not part of this project.'
+            USING ERRCODE = 'check_violation', DETAIL = 'dependency_foreign';
+    END IF;
+
+    IF EXISTS (
+        WITH RECURSIVE upstream (stage_id) AS (
+            SELECT NEW.start_dependency_stage_id
+            UNION
+            SELECT ps.start_dependency_stage_id
+              FROM projects.project_stages ps
+              JOIN upstream u ON ps.id = u.stage_id
+             WHERE ps.start_dependency_stage_id IS NOT NULL
+        )
+        SELECT 1 FROM upstream WHERE upstream.stage_id = NEW.id
+    ) THEN
+        RAISE EXCEPTION 'A stage cannot wait for itself, directly or through another stage.'
+            USING ERRCODE = 'check_violation', DETAIL = 'dependency_cycle';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
 
 -- Structural project variations: enforce the ticket/stage cardinality caps at write time.
 CREATE OR REPLACE FUNCTION projects.fn_enforce_structure_variation()
@@ -437,6 +514,7 @@ DECLARE
   v_name  text;
   v_bag   jsonb := COALESCE(p_payload, '{}'::jsonb);
   v_dependency uuid;
+  v_trigger start_trigger_type;
   v_ip_override ip_option_mode;
 BEGIN
   IF v_actor IS NULL THEN
@@ -472,13 +550,30 @@ BEGIN
   -- A dependency has to be a stage of THIS project. Without the check a caller could point the new
   -- stage at a stage id from somebody else's pipeline: the FK is satisfied (it names the table, not
   -- the project), the schedule then reads a start trigger it cannot resolve, and the reference
-  -- discloses that the foreign stage exists.
+  -- discloses that the foreign stage exists. `projects.fn_guard_stage_dependency` refuses the same row
+  -- on every other path; this check answers first, in the same words and with the same DETAIL.
   v_dependency := NULLIF(v_bag->>'start_dependency_stage_id', '')::uuid;
   IF v_dependency IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM projects.project_stages ps
     WHERE ps.id = v_dependency AND ps.project_id = p_project_id
   ) THEN
-    RAISE EXCEPTION 'That stage is not part of this project.' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'That stage is not part of this project.'
+      USING ERRCODE = 'check_violation', DETAIL = 'dependency_foreign';
+  END IF;
+
+  -- "The stage above" is stored as that stage's id (Decision #593, #344 (d) Option A): a new stage is
+  -- appended, so a sequential one left without a predecessor waits for the last live stage, and the
+  -- first stage of a project, with nothing above it, starts with the project.
+  v_trigger := COALESCE(NULLIF(v_bag->>'start_trigger_type', '')::start_trigger_type, 'on_project_start'::start_trigger_type);
+  IF v_trigger = 'dependent_on_stage'::start_trigger_type AND v_dependency IS NULL THEN
+    SELECT ps.id INTO v_dependency
+    FROM projects.project_stages ps
+    WHERE ps.project_id = p_project_id AND ps.archived_at IS NULL
+    ORDER BY ps.sort_order DESC
+    LIMIT 1;
+    IF v_dependency IS NULL THEN
+      v_trigger := 'on_project_start'::start_trigger_type;
+    END IF;
   END IF;
 
   v_ip_override := NULLIF(v_bag->>'ip_ownership_override', '')::ip_option_mode;
@@ -527,7 +622,7 @@ BEGIN
     COALESCE(NULLIF(v_bag->>'nda_override', '')::boolean, false),
     NULLIF(projects.fn_payload_text_array(v_bag->'allowed_file_categories'), '{}'::text[])::files.file_category[],
     projects.fn_payload_text_array(v_bag->'allowed_file_extensions'),
-    COALESCE(NULLIF(v_bag->>'start_trigger_type', '')::start_trigger_type, 'on_project_start'::start_trigger_type),
+    v_trigger,
     NULLIF(v_bag->>'fixed_start_date', '')::timestamptz,
     v_dependency,
     COALESCE(NULLIF(v_bag->>'start_dependency_lag_days', '')::integer, 0),
@@ -624,10 +719,7 @@ BEGIN
   END LOOP;
   DELETE FROM projects.stage_staffing_roles WHERE project_stage_id = p_stage_id;
   DELETE FROM projects.stage_budget_rules WHERE project_stage_id = p_stage_id;
-  UPDATE projects.project_stages
-     SET start_dependency_stage_id = NULL
-   WHERE start_dependency_stage_id = p_stage_id;
-
+  -- The stages that waited for it are re-pointed by trg_stage_delete_cascade (Decision #593).
   DELETE FROM projects.project_stages WHERE id = p_stage_id AND project_id = p_project_id;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '';
@@ -770,8 +862,7 @@ BEGIN
         END LOOP;
         DELETE FROM projects.stage_staffing_roles WHERE project_stage_id = v_stage.id;
         DELETE FROM projects.stage_budget_rules WHERE project_stage_id = v_stage.id;
-        UPDATE projects.project_stages SET start_dependency_stage_id = NULL
-        WHERE start_dependency_stage_id = v_stage.id;
+        -- Its dependants are re-pointed by trg_stage_delete_cascade (Decision #593).
         DELETE FROM projects.project_stages WHERE id = v_stage.id;
         v_deleted_stages := v_deleted_stages + 1;
       END IF;
@@ -879,6 +970,14 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, auth;
 -- when they choose. Either wait tells the payee (`ticket.awaiting_funding`). Each outcome is one
 -- `ticket_history` row: `chain_held` · `chain_needs_funding` · `chain_off`.
 --
+-- The next stage is the next LIVE stage of the ticket's own project on its route, and the work goes on
+-- there with the same freelancer only when they could claim it there (PM §0.5 #9, Decision #593): a
+-- live seat on that stage, and room under their global cap and that stage's cap. When either fails the
+-- ticket enters that stage unassigned and in Ready, open to claim: with the Chain Reaction on its
+-- escrow is held as a prepayment for whoever claims it (Decision #197), or it is Needs funding; off, it
+-- waits unfunded. Both are told (`ticket.chain_unassigned`), and the history row carries `unassigned`
+-- (`no_seat` · `capacity`) and the previous assignee.
+--
 -- 🚨 A CLIENT override, so the guard is review authority (`can_review_project`), not
 -- `has_project_access`: the assignee has project access, and under that guard could approve their
 -- own installment and release its escrow. The ticket row is locked before the check.
@@ -899,6 +998,12 @@ DECLARE
     v_ticket_slug text;
     v_project_slug text;
     v_next_name text;
+    v_next_cap numeric;
+    v_wi numeric;
+    v_verdict jsonb;
+    v_unfit text;
+    v_client uuid;
+    v_href text;
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Sign in to complete a stage.' USING ERRCODE = '42501';
@@ -917,14 +1022,18 @@ BEGIN
     END IF;
     PERFORM projects.fn_assert_business_actor(v_project_id, 'hire');
 
-    -- Resolve the next required stage after the current one (by declared order).
+    -- Resolve the next required stage after the current one (by declared order): the next LIVE stage of
+    -- this ticket's own project on its route (Decision #593). `trg_ticket_route_guard` keeps every stage a
+    -- route names inside the project; a stage archived since is retired, so the chain passes over it.
     SELECT COALESCE((e->>'order')::int, 0) INTO v_current_ord
     FROM jsonb_array_elements(COALESCE(v_stages, '[]'::jsonb)) e
-    WHERE (e->>'stage_id')::uuid = v_current
+    WHERE lower(e->>'stage_id') = v_current::text
     LIMIT 1;
 
-    SELECT (e->>'stage_id')::uuid INTO v_next
+    SELECT ps.id INTO v_next
     FROM jsonb_array_elements(COALESCE(v_stages, '[]'::jsonb)) e
+    JOIN projects.project_stages ps
+      ON ps.id::text = lower(e->>'stage_id') AND ps.project_id = v_project_id AND ps.archived_at IS NULL
     WHERE COALESCE((e->>'order')::int, 0) > COALESCE(v_current_ord, -1)
     ORDER BY COALESCE((e->>'order')::int, 0) ASC
     LIMIT 1;
@@ -941,7 +1050,7 @@ BEGIN
     -- Intermediate stage: release the current installment and move to the next stage.
     PERFORM finance.fn_release_ticket_escrow(p_ticket_id);
 
-    SELECT ps.chain_reaction, ps.name INTO v_chain, v_next_name
+    SELECT ps.chain_reaction, ps.name, ps.max_concurrent_intensity INTO v_chain, v_next_name, v_next_cap
       FROM projects.project_stages ps WHERE ps.id = v_next;
     -- A next stage the client prepaid (Decision #430) carries on as the Chain Reaction does whatever its
     -- setting: its money is already in escrow, and arriving there holds it (fn_ticket_prepay_sync).
@@ -950,7 +1059,71 @@ BEGIN
          WHERE e.ticket_id = p_ticket_id AND e.project_stage_id = v_next AND e.status = 'reserved'
     );
 
-    IF v_chain THEN
+    -- The work carries on in the next stage only with someone who can take it there (PM §0.5 #9,
+    -- Decision #593): a live seat on that stage, and room under their caps for this ticket's W_i in it,
+    -- which are the claim door's two gates (claim_ticket, fn_assign_ticket_core). Judged BEFORE the
+    -- ticket moves, so a stage the client prepaid is never bound to someone who cannot work it. The global
+    -- cap is check_ticket_capacity's own verdict (it takes the per-user lock and leaves this ticket out of
+    -- the sums); its stage cap is the ticket's current stage, so the next stage's cap is summed here over
+    -- the same held statuses. A personal project is its owner's alone and carries no money (Decisions
+    -- #192, #208), so it is not asked.
+    SELECT t.current_assignee_id, t.workload_intensity INTO v_assignee, v_wi
+      FROM projects.tickets t WHERE t.id = p_ticket_id;
+    IF v_assignee IS NOT NULL AND NOT projects.fn_is_personal_project(v_project_id) THEN
+        IF NOT projects.fn_holds_live_seat(v_next, v_assignee) THEN
+            v_unfit := 'no_seat';
+        ELSE
+            v_verdict := projects.check_ticket_capacity(p_ticket_id, v_assignee);
+            IF (v_verdict->>'global_projected')::numeric > (v_verdict->>'global_cap')::numeric THEN
+                v_unfit := 'capacity';
+            ELSIF v_next_cap IS NOT NULL AND v_wi + (
+                SELECT COALESCE(SUM(t.workload_intensity), 0)
+                  FROM projects.tickets t
+                 WHERE t.current_assignee_id = v_assignee
+                   AND t.current_stage_id = v_next
+                   AND t.id <> p_ticket_id
+                   AND t.status IN ('claimed'::ticket_status, 'in_progress'::ticket_status,
+                                    'in_review'::ticket_status, 'reported_hidden'::ticket_status)
+            ) > v_next_cap THEN
+                v_unfit := 'capacity';
+            END IF;
+        END IF;
+    END IF;
+
+    IF v_unfit IS NOT NULL THEN
+        -- Unassigned and claimable there. Clearing the assignee sends the ticket to New
+        -- (trg_ticket_claim_before) with nothing held to release, since the stage above was released just
+        -- now, and arriving holds any prepayment unbound (fn_ticket_prepay_sync). With the Chain Reaction
+        -- on, the next stage is held as a prepayment for whoever claims it (Decision #197), else marked
+        -- Needs funding; off, it waits unfunded. Either way it goes on to Ready, open to claim.
+        UPDATE projects.tickets
+        SET current_stage_id = v_next,
+            current_assignee_id = NULL,
+            claimed_at = NULL,
+            updated_at = now()
+        WHERE id = p_ticket_id;
+
+        IF v_chain THEN
+            BEGIN
+                PERFORM finance.fn_hold_ticket_escrow(p_ticket_id);
+                v_outcome := 'chain_held';
+            EXCEPTION WHEN SQLSTATE 'PF402' THEN
+                GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
+                PERFORM projects.fn_mark_needs_funding(
+                    p_ticket_id,
+                    COALESCE(NULLIF(v_detail, '')::jsonb, '{}'::jsonb) || jsonb_build_object('trigger', 'chain_reaction')
+                );
+                v_outcome := 'chain_needs_funding';
+            END;
+        ELSE
+            UPDATE projects.tickets SET payment_status = 'unpaid'::payment_status WHERE id = p_ticket_id;
+            v_outcome := 'chain_off';
+        END IF;
+
+        UPDATE projects.tickets
+        SET status = 'todo'::ticket_status, updated_at = now()
+        WHERE id = p_ticket_id AND status = 'backlog'::ticket_status;
+    ELSIF v_chain THEN
         -- Chain Reaction: carry on in the next stage on a fresh hold. A move between work states is
         -- not an entry into work, so the gate on trg_ticket_escrow_sync lets the write through and the
         -- hold below decides whether the work really continues.
@@ -987,25 +1160,55 @@ BEGIN
         (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, changes)
     VALUES
         (p_ticket_id, auth.uid(), v_outcome, v_current, v_next,
-         jsonb_build_object('chain_reaction', COALESCE(v_chain, true), 'outcome', v_outcome));
+         jsonb_build_object('chain_reaction', COALESCE(v_chain, true), 'outcome', v_outcome)
+         || CASE WHEN v_unfit IS NOT NULL
+                 THEN jsonb_build_object('unassigned', v_unfit, 'previous_assignee_id', v_assignee)
+                 ELSE '{}'::jsonb END);
 
-    -- The payee whose work is waiting hears why; a hold already told them they can start.
-    IF v_outcome <> 'chain_held' THEN
-        SELECT t.current_assignee_id, t.title, t.slug, p.slug
-          INTO v_assignee, v_title, v_ticket_slug, v_project_slug
-          FROM projects.tickets t JOIN projects.projects p ON p.id = t.project_id
-         WHERE t.id = p_ticket_id;
-        IF v_assignee IS NOT NULL THEN
+    SELECT t.title, t.slug, p.slug, COALESCE(p.client_user_id, p.owner_user_id)
+      INTO v_title, v_ticket_slug, v_project_slug, v_client
+      FROM projects.tickets t JOIN projects.projects p ON p.id = t.project_id
+     WHERE t.id = p_ticket_id;
+    v_href := '/projects/' || v_project_slug || '/board?tkv=' || v_ticket_slug;
+
+    IF v_unfit IS NOT NULL THEN
+        -- The freelancer who finished the stage above hears why the next one is open to others, and the
+        -- client hears that it needs someone hired there (PM §0.5 #9, Decision #593).
+        PERFORM comms.fn_notify(
+            v_assignee, 'ticket.chain_unassigned', 'Approved — the next stage is open to claim',
+            format(CASE v_unfit
+                       WHEN 'no_seat' THEN '"%s" moved on to %s. You aren''t hired on that stage, so the ticket is open for someone who is to claim.'
+                       ELSE '"%s" moved on to %s. Taking it there would put you over your workload cap, so it is open for another freelancer to claim.'
+                   END,
+                   v_title, COALESCE(v_next_name, 'its next stage')),
+            'projects.tickets', p_ticket_id,
+            jsonb_build_object('stage_id', v_next, 'outcome', v_outcome, 'reason', v_unfit),
+            auth.uid(), 'project', v_project_id, NULL, v_href
+        );
+        IF v_client IS NOT NULL AND v_client IS DISTINCT FROM v_assignee THEN
             PERFORM comms.fn_notify(
-                v_assignee, 'ticket.awaiting_funding', 'Approved — next stage awaits funding',
-                format('"%s" moved on to %s. Its escrow isn''t held yet, so work there can''t start until the client funds it.',
+                v_client, 'ticket.chain_unassigned', 'Approved — the next stage needs a freelancer',
+                format(CASE v_unfit
+                           WHEN 'no_seat' THEN '"%s" moved on to %s unassigned: its freelancer isn''t hired on that stage. Anyone hired there can claim it.'
+                           ELSE '"%s" moved on to %s unassigned: its freelancer is at their workload cap. Anyone else hired there can claim it.'
+                       END,
                        v_title, COALESCE(v_next_name, 'its next stage')),
                 'projects.tickets', p_ticket_id,
-                jsonb_build_object('stage_id', v_next, 'outcome', v_outcome),
-                auth.uid(), 'project', v_project_id, NULL,
-                '/projects/' || v_project_slug || '/board?tkv=' || v_ticket_slug
+                jsonb_build_object('stage_id', v_next, 'outcome', v_outcome, 'reason', v_unfit,
+                                   'previous_assignee_id', v_assignee),
+                auth.uid(), 'project', v_project_id, NULL, v_href
             );
         END IF;
+    -- The payee whose work is waiting hears why; a hold already told them they can start.
+    ELSIF v_outcome <> 'chain_held' AND v_assignee IS NOT NULL THEN
+        PERFORM comms.fn_notify(
+            v_assignee, 'ticket.awaiting_funding', 'Approved — next stage awaits funding',
+            format('"%s" moved on to %s. Its escrow isn''t held yet, so work there can''t start until the client funds it.',
+                   v_title, COALESCE(v_next_name, 'its next stage')),
+            'projects.tickets', p_ticket_id,
+            jsonb_build_object('stage_id', v_next, 'outcome', v_outcome),
+            auth.uid(), 'project', v_project_id, NULL, v_href
+        );
     END IF;
     RETURN v_next;
 END;

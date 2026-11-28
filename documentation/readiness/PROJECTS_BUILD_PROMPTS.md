@@ -84,13 +84,13 @@ PJ-74 are ⏸ (§0.4).
 
 **Project setup** (100%): every row ✅.
 
-**Stages** (81%)
+**Stages** (88%)
 
 | Row   | Now · Crit · Gate | Work order                   | The row flips (or its note clears) when                                                                         |
 | :---- | :---------------- | :--------------------------- | :-------------------------------------------------------------------------------------------------------------- |
 | PJ-07 | ✅ · High · MVP   | PM-WP5a step 1               | `categoryWeight` is gone; $W_i$ reads intensity alone (note clears)                                             |
 | PJ-09 | 🟡 · High · UAT   | PM-WP4b steps 4, 6 (ST2 landed, #553) | ✅ after WP4b (a touched stage archives and settles) |
-| PJ-10 | ❌ · High · UAT   | PM-D7a → PM-D7b              | 🟡 after D7a (no loops, no cross-project routes); ✅ after D7b (a waiting stage opens)                          |
+| PJ-10 | 🟡 · High · UAT   | PM-D7b (PM-D7a ✅ #593)      | 🟡 since D7a (no loops, no cross-project routes); ✅ after D7b (a waiting stage opens)                          |
 
 **Hiring & members** (83%)
 
@@ -108,8 +108,8 @@ PJ-74 are ⏸ (§0.4).
 | PJ-23 | ✅ · Crit · MVP   | TK1 ✅ #556, TK2 ✅ #557   | A payee sees which stages are prepaid; the funding line, basket and Buy now are driven by wallet and by card |
 | PJ-26 | 🟡 · Crit · MVP   | PM-WP6 (#596; ⏳ WP5a)    | Only the move matrix's roles move a ticket; `canMove` is a server flag                                       |
 | PJ-27 | 🟡 · Crit · MVP   | PM-WP9                    | Drafts are private, in RLS and in realtime; inserts go through doors; draft + files are atomic               |
-| PJ-29 | 🟡 · Crit · MVP   | PM-D7a (🧑 PM #9) → PM-P6 | The next stage is validated, and the assignee's capacity and seat are checked there                          |
-| PJ-30 | 🟡 · Crit · MVP   | PM-S3 (⏳ D7a)            | A stage's status shows submitted, approved and revisions                                                     |
+| PJ-29 | 🟡 · Crit · MVP   | PM-P6 (PM-D7a ✅ #593)    | Each stage holds at its own price; the next stage is validated, and the assignee's capacity and seat are checked there (✅ PM-D7a) |
+| PJ-30 | 🟡 · Crit · MVP   | PM-S3 (D7a ✅ #593)       | A stage's status shows submitted, approved and revisions                                                     |
 | PJ-31 | ❌ · Crit · UAT   | PM-GH1 (the money lane)   | A silent client's delivery auto-approves on its timer                                                        |
 | PJ-32 | ❌ · Normal · UAT | PM-WP6 step 6 (#596)      | A stage's date moves only by an accepted proposal                                                            |
 | PJ-33 | ❌ · High · UAT   | PM-WP5a (ruled, #597)     | A freelancer files a report and the resolver job acts on it                                                  |
@@ -235,10 +235,10 @@ a time. It shares the slot with other tracks' second-session prompts (SBP, SAC, 
 marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: GH1, WP4a or WP4b.
 
 1. **TK1** ✅ (#556, §0.0).
-2. **PM-D7a**, with its Chain Reaction capacity step: PJ-29, PJ-10.
+2. **PM-D7a** ✅ (#593), with its Chain Reaction capacity step: PJ-10 → 🟡, PJ-29 narrowed.
 3. **ST5** ✅ (#554): seats and participants are written only through their doors.
 4. **COMMS MS4** ✅ (#590): PJ-62. **COMMS MS3** ✅ (#591): PJ-47 and PJ-49's live delivery.
-5. **PM-P6** (no longer a money-lane prompt). Then **PM-S3** (⏳ D7a).
+5. **PM-P6** (no longer a money-lane prompt). Then **PM-S3** (D7a ✅).
 6. **PM-WP9** (★00001150, ⏳ PM-WP8 step 4): PJ-27, PJ-38.
 7. **COMMS MS5** ✅ (#595): PJ-52 flipped. CH1 ✅ (#562) ran ahead of MS3 by your ruling; MS3's live
    delivery carries its edits and deletes.
@@ -295,7 +295,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: G
 
 Answer them in one sitting and each prompt runs straight through. Each prompt keeps its own 🧑
 block, so a question you defer still stops the build at the right step. The PM prompts' stops
-(PM-D7a, P6, WP4a, WP6 and D7b) are in PM §0.5; WP5a's and WP5b's were ruled (#597). The numbers
+(P6, WP4a, WP6 and D7b) are in PM §0.5; D7a's were ruled (#593), WP5a's and WP5b's (#597). The numbers
 below are kept from 2026-11-19, so the missing ones moved to PM §0.5 or were ruled.
 
 | #  | Question                                                                                                                                     | Prompt        | Recommendation                                                                                                                                                                                                           |

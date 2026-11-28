@@ -243,8 +243,11 @@ BEGIN
 
     -- #region 5. A released, B held from its reservation on arrival — chain reaction off on B
     UPDATE projects.project_stages SET chain_reaction = false WHERE id = v_sb;
+    -- Seated on B as well: the work carries on with the same freelancer only where they hold a seat
+    -- (Decision #593), and this case is about B's reservation binding to them on arrival.
     INSERT INTO projects.stage_assignments (project_stage_id, assignee_type, freelancer_profile_id, assigned_by, is_client_managed, status)
-    VALUES (v_sa, 'freelancer', v_fl, v_owner, false, 'assigned');
+    VALUES (v_sa, 'freelancer', v_fl, v_owner, false, 'assigned'),
+           (v_sb, 'freelancer', v_fl, v_owner, false, 'assigned');
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_fl, 'role', 'authenticated')::text, true);
     IF projects.claim_ticket(v_p1, v_fl) IS NULL THEN RAISE EXCEPTION 'FAIL 5: the claim was refused'; END IF;
     UPDATE projects.tickets SET status = 'in_progress' WHERE id = v_p1;

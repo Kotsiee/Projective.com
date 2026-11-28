@@ -2025,7 +2025,13 @@ is still paid; the ticket waits in the next stage as **Needs funding**, the clie
 business's auto-funding takes it), and the payee is told the next stage is waiting on funding. With
 Fund on arrival off, the ticket waits there unfunded (**Draft**) until the client funds it by hand,
 and the payee is told the same. The first stage of a run is never "arrived at" by an approval, so the
-setting is not offered there; sessions and personal projects have no chained escrow.
+setting is not offered there; sessions and personal projects have no chained escrow. The next stage is
+the next live stage of the ticket's own project on its route, and the work carries on there with the
+same freelancer only when they could claim it there: a live seat on that stage and room for the
+ticket's $W_i$ under their workload caps. When either is missing, the ticket enters that stage
+**unassigned and open to claim** — with Fund on arrival on, its escrow is held as a prepayment for
+whoever claims it (Decision #197), else it is Needs funding; off, it waits unfunded — and both the
+freelancer and the client are told why (Decision #593, PM_BUILD_PROMPTS §0.5 #9).
 
 **Each stage holds its own price.** A ticket travelling its chain is held, on every stage, at that
 stage's own ticket price — each stage is different work for a different payee — and a price set on

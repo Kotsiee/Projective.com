@@ -140,3 +140,18 @@ CREATE OR REPLACE TRIGGER trg_stage_assignment_ended_at
     BEFORE INSERT OR UPDATE ON projects.stage_assignments
     FOR EACH ROW
     EXECUTE FUNCTION projects.trg_stage_assignment_ended_at();
+
+-- A stage's dependency stays in its project and never loops (Decision #593; audit C1, C2). Function in
+-- 00001130.
+CREATE OR REPLACE TRIGGER trg_guard_stage_dependency
+    BEFORE INSERT OR UPDATE OF start_dependency_stage_id, project_id ON projects.project_stages
+    FOR EACH ROW
+    EXECUTE FUNCTION projects.fn_guard_stage_dependency();
+
+-- A ticket's route and current stage are live stages of its own project (Decision #593; audit C5, S11).
+-- Named to sort after trg_ticket_immutability_guard, so a claimed ticket is refused for its lock first.
+-- Function in 00001110.
+CREATE OR REPLACE TRIGGER trg_ticket_route_guard
+    BEFORE INSERT OR UPDATE OF required_stages, current_stage_id, project_id ON projects.tickets
+    FOR EACH ROW
+    EXECUTE FUNCTION projects.fn_guard_ticket_route();

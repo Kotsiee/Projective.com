@@ -646,3 +646,98 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, org, auth;
+
+-- #region 4c. A ticket's route stays in its project (audit C5, S11; Decision #593)
+-- `required_stages` is jsonb and `current_stage_id`'s FK names the table, not the project, so either
+-- could name another project's stage, and the Chain Reaction (projects.force_complete_stage) follows
+-- the route wherever it points: the next hold would be priced and placed against somebody else's
+-- stage. A route a write sets is an array of objects, each naming a stage of the ticket's own project
+-- once, at an integer `order` no other element shares, which is what the chain's "next by order" needs
+-- to be one stage; a current stage a write moves the ticket to is a stage of its project. Every stage a
+-- write brings onto the route, and that current stage, must be live (`archived_at IS NULL`). A stage
+-- the route already named may have been archived since (a stage with history is retired, never
+-- deleted) and stays: retiring a stage must not make every ticket that passed through it unwritable.
+-- Each half is judged when the write changes it (or the ticket's project), so a move never trips over
+-- a route it did not touch. Fires on every path, definers included (`trg_ticket_route_guard`, 00001850,
+-- named to follow trg_ticket_immutability_guard so a claimed ticket is refused for its lock first);
+-- DEFINER so the check sees every stage whatever the caller may read. 23514, DETAIL `route_foreign`.
+CREATE OR REPLACE FUNCTION projects.fn_guard_ticket_route()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_kept jsonb := '[]'::jsonb;
+    v_moved boolean := true;
+    v_stage_moved boolean := true;
+    v_route_moved boolean := true;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        v_moved := NEW.project_id IS DISTINCT FROM OLD.project_id;
+        v_stage_moved := v_moved OR NEW.current_stage_id IS DISTINCT FROM OLD.current_stage_id;
+        v_route_moved := v_moved OR NEW.required_stages IS DISTINCT FROM OLD.required_stages;
+    END IF;
+
+    IF v_stage_moved THEN
+        IF NEW.current_stage_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM projects.project_stages s
+             WHERE s.id = NEW.current_stage_id
+               AND s.project_id = NEW.project_id
+               AND s.archived_at IS NULL
+        ) THEN
+            RAISE EXCEPTION 'That stage is not part of this project.'
+                USING ERRCODE = 'check_violation', DETAIL = 'route_foreign';
+        END IF;
+    END IF;
+
+    IF NOT v_route_moved THEN
+        RETURN NEW;
+    END IF;
+
+    IF pg_catalog.jsonb_typeof(NEW.required_stages) IS DISTINCT FROM 'array' THEN
+        RAISE EXCEPTION 'That stage is not part of this project.'
+            USING ERRCODE = 'check_violation', DETAIL = 'route_foreign';
+    END IF;
+
+    IF NOT v_moved AND pg_catalog.jsonb_typeof(OLD.required_stages) = 'array' THEN
+        v_kept := OLD.required_stages;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+          FROM pg_catalog.jsonb_array_elements(NEW.required_stages) e
+         WHERE pg_catalog.jsonb_typeof(e) IS DISTINCT FROM 'object'
+            OR NOT COALESCE(pg_catalog.pg_input_is_valid(e ->> 'order', 'integer'), false)
+            OR NOT EXISTS (
+                SELECT 1 FROM projects.project_stages s
+                 WHERE s.project_id = NEW.project_id
+                   AND s.id::text = pg_catalog.lower(e ->> 'stage_id')
+                   AND (s.archived_at IS NULL OR EXISTS (
+                       SELECT 1 FROM pg_catalog.jsonb_array_elements(v_kept) k
+                        WHERE pg_catalog.lower(k ->> 'stage_id') = s.id::text))
+            )
+    ) THEN
+        RAISE EXCEPTION 'That stage is not part of this project.'
+            USING ERRCODE = 'check_violation', DETAIL = 'route_foreign';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+          FROM pg_catalog.jsonb_array_elements(NEW.required_stages) e
+         GROUP BY pg_catalog.lower(e ->> 'stage_id')
+        HAVING pg_catalog.count(*) > 1
+    ) OR EXISTS (
+        SELECT 1
+          FROM pg_catalog.jsonb_array_elements(NEW.required_stages) e
+         GROUP BY (e ->> 'order')::integer
+        HAVING pg_catalog.count(*) > 1
+    ) THEN
+        RAISE EXCEPTION 'That stage is not part of this project.'
+            USING ERRCODE = 'check_violation', DETAIL = 'route_foreign';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+-- #endregion

@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **85%** |            61 | 44 |  16 |  1 |              13 |
-| **UAT**          | **77%** |           193 | 113 |  71 |  9 |              22 |
-| **Production**   | **69%** |           253 | 121 | 102 | 30 |              33 |
+| **UAT**          | **77%** |           193 | 113 |  72 |  8 |              22 |
+| **Production**   | **70%** |           253 | 121 | 103 | 29 |              33 |
 
 Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,7 +45,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 40 | 29 |  7 |  2 |   72% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 40 | 30 |  6 |  2 |   73% |
 | MW — Money, workspaces, legal & operator         |    64 | 21 | 27 | 13 |  3 |   61% |
 
 **Critical flows not yet ✅, by the tier they gate:**
@@ -269,7 +269,7 @@ PRODUCTION_READINESS.md.
 | PJ-07 | Edit a stage: scope, seats, roles, price, intensity  | Client     | `/details`, `[channelId]/details` | ✅     | High     | MVP  | $W_i$ from difficulty only (#338 P4)                                                                                     |
 | PJ-08 | Reorder stages                                       | Client     | `/details`                        | ✅     | Normal   | UAT  | —                                                                                                                        |
 | PJ-09 | Delete or archive a stage                            | Client     | `/details`                        | 🟡     | High     | UAT  | Remove deletes an untouched stage and it stays gone; a touched one is refused with its reason and nothing moves (ST2, `60a0d652`, #553). Left: its archive-and-settle and the direct-DELETE hole (PM-WP4b steps 4, 6) |
-| PJ-10 | Stage dependencies (open on completion, chains)      | Client     | `/details`, `/timeline`           | ❌     | High     | UAT  | Drawn only (`live-board.ts:291`); no engine, cycle or cross-project guard (PM-D7a/D7b)                                   |
+| PJ-10 | Stage dependencies (open on completion, chains)      | Client     | `/details`, `/timeline`           | 🟡     | High     | UAT  | Drawn only (`live-board.ts:287` the select, `:711` the planned start); no engine, so a waiting stage never opens (PM-D7b). Guarded (PM-D7a, #593): no loop and no other project's stage on any path, "the stage above" stored by id, a ticket's route inside its project |
 | PJ-11 | Concurrency caps and the workload gauge              | Freelancer | claim · `/projects` header       | ✅     | High     | UAT  | ST4 (#550, `97680598`): a self-only read (`get_my_workload_capacity`) feeds the `/projects` gauge, and both Claim controls say what a claim adds, or the cap's own refusal before the click |
 | PJ-12 | Open Pull self-claim                                 | Freelancer | stage Tasks                       | ✅     | Critical | MVP  | —                                                                                                                        |
 | PJ-13 | Manual assignment                                    | Client     | —                                 | ✅     | Normal   | UAT  | Built (ST3, `1929b313`, #547): a Manual stage's client pins a Ready ticket to a live-seat holder (Routing control in the stage inspector, Assign to… and its picker); the freelancer accepts it by claiming or declines it, and nothing binds until then. Probe `seat_lock_and_capacity.sql` region 4. Open: team-seat members are not offered in the picker (#547 (a)); an unfunded pin stays off the freelancer's board until funded (#547 (c)) |
@@ -298,7 +298,7 @@ PRODUCTION_READINESS.md.
 | PJ-26 | Move a ticket (drag, menus, drop refusals)          | Client, Freelancer | `/api/projects/ticket/move`                  | 🟡     | Critical | MVP  | Any participant moves unclaimed tickets; `canDrag` is not a server rule (PM-WP6)                                    |
 | PJ-27 | Submit a deliverable or a draft                     | Freelancer         | `/api/projects/submissions/create`           | 🟡     | Critical | MVP  | Reviewers see drafts; a submitter can insert an `accepted` or foreign-ticket row; draft + files not atomic (PM-WP9) |
 | PJ-28 | Request a revision or a paid revision               | Client             | `…/submissions/:sid/review`, `paid-revision` | ✅     | Critical | MVP  | —                                                                                                                   |
-| PJ-29 | Accept a submission → release and Chain Reaction    | Client             | `…/review`                                   | 🟡     | Critical | MVP  | Next stage read from unvalidated `required_stages`; no capacity check there (PM-D7a, PM-P6)                         |
+| PJ-29 | Accept a submission → release and Chain Reaction    | Client             | `…/review`                                   | 🟡     | Critical | MVP  | A ticket's own price still overrides its later stages' (PM-P6). The next stage is the next live stage of its own project, and a freelancer with no seat or no room there leaves it unassigned and claimable (PM-D7a, #593) |
 | PJ-30 | Approve a stage → release and handover unlock       | Client             | `…/stages/:id/approve`                       | 🟡     | Critical | MVP  | Stage status never shows submitted, approved or revisions (PM-S3)                                                   |
 | PJ-31 | A silent client's delivery auto-approves (ghosting) | System             | —                                            | ❌     | Critical | UAT  | No `submitted_at` or timer; held escrow never times out (PRD-F23, PM-GH1)                                           |
 | PJ-32 | Change a due date by agreement                      | Client, Freelancer | ticket modal                                 | ❌     | Normal   | UAT  | Either side edits alone (PM-WP6)                                                                                    |
@@ -614,3 +614,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-28 | SR3 (#585): MK-02 🟡 → ✅ (commit `b60d9125`; later pages of a search are slices of the order page 1 was served in, and a signed-in viewer's own context re-ranks Home and a no-words browse) | 85% | 77% | 69% |
 | 2026-11-28 | SCH-WP6 walked (#581): MK-51 🟡 → ✅ (a buyer booked a paid consultation from a profile, paid at checkout, and the host confirmed it; the call is on both calendars) | 85% | 77% | 69% |
 | 2026-11-28 | COMMS MS5 (#595): PJ-52 🟡 → ✅ (mute and delete-for-me are server state and hold on every device: a deleted one-to-one conversation comes back with the other person's next message, a group only when a member adds them back); PJ-47 narrowed (a reaction is the reader's own row, one of six emoji, and tells the author; other readers see it on their next load, PRD-E20) | 85% | 77% |  69% |
+| 2026-11-28 | PM-D7a (#593): PJ-10 ❌ → 🟡 (a dependency never loops or names another project's stage on any path, and a ticket's route stays in its project; the engine is PM-D7b's); PJ-29 narrowed (the next stage is validated, and its freelancer's seat and capacity are checked there; the per-stage price is PM-P6's), still 🟡 | 85% | 77% |  70% |

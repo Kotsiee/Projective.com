@@ -93,6 +93,11 @@ DECLARE
     v_stage_id uuid;
     v_stage_name text;
     v_first_stage_id uuid;
+    v_prev_stage_id uuid;
+    v_trigger start_trigger_type;
+    v_dependency uuid;
+    v_named_dependency uuid;
+    v_named jsonb := '[]'::jsonb;
     v_sort integer := 0;
     v_attachment_id text;
     -- Project-level values resolved ONCE, up front, because the implicit single stage below carries
@@ -342,13 +347,34 @@ BEGIN
                 NULLIF(btrim(COALESCE(v_stage->>'name', v_stage->>'title', '')), ''),
                 'Untitled stage'
             );
+            -- How the stage starts (Decision #593, #344 (d) Option A). A sequential stage sent with no
+            -- predecessor waits for the stage above it, stored by id; the first stage, with nothing above
+            -- it, starts with the project. A named predecessor may be a stage later in this payload, so
+            -- the row is written starting with the project and the second pass sets the pair at once:
+            -- `ck_project_stages_dependency_trigger` admits no waiting stage without its id.
+            v_trigger := COALESCE(NULLIF(v_stage->>'start_trigger_type', '')::start_trigger_type,
+                                  'on_project_start'::start_trigger_type);
+            v_named_dependency := NULLIF(v_stage->>'start_dependency_stage_id', '')::uuid;
+            v_dependency := NULL;
+            IF v_named_dependency IS NOT NULL THEN
+                v_named := v_named || jsonb_build_object(
+                    'id', v_stage_id, 'trigger', v_trigger, 'dependency', v_named_dependency);
+                IF v_trigger = 'dependent_on_stage'::start_trigger_type THEN
+                    v_trigger := 'on_project_start'::start_trigger_type;
+                END IF;
+            ELSIF v_trigger = 'dependent_on_stage'::start_trigger_type THEN
+                v_dependency := v_prev_stage_id;
+                IF v_dependency IS NULL THEN
+                    v_trigger := 'on_project_start'::start_trigger_type;
+                END IF;
+            END IF;
             INSERT INTO projects.project_stages (
                 id, project_id, name, description, description_text, sort_order,
                 unit_price_cents, milestone,
                 file_upload_required, default_tasks, skills,
                 seat_limit, parallel, nda_override,
                 allowed_file_categories, allowed_file_extensions,
-                start_trigger_type, fixed_start_date, start_dependency_lag_days, hire_trigger_active,
+                start_trigger_type, start_dependency_stage_id, fixed_start_date, start_dependency_lag_days, hire_trigger_active,
                 file_revisions_allowed, file_duration_mode, file_duration_days, file_due_date,
                 session_duration_minutes, session_count, session_preferred_days, session_end_date,
                 ip_ownership_override, ip_mode
@@ -388,7 +414,8 @@ BEGIN
                     '{}'::text[]
                 )::files.file_category[],
                 projects.fn_payload_text_array(v_stage->'allowed_file_extensions'),
-                COALESCE(NULLIF(v_stage->>'start_trigger_type', '')::start_trigger_type, 'on_project_start'::start_trigger_type),
+                v_trigger,
+                v_dependency,
                 NULLIF(v_stage->>'fixed_start_date', '')::timestamptz,
                 COALESCE(NULLIF(v_stage->>'start_dependency_lag_days', '')::integer, 0),
                 COALESCE(NULLIF(v_stage->>'hire_trigger_active', '')::boolean, true),
@@ -425,19 +452,20 @@ BEGIN
             IF v_first_stage_id IS NULL THEN
                 v_first_stage_id := v_stage_id;
             END IF;
+            v_prev_stage_id := v_stage_id;
             v_sort := v_sort + 1;
         END LOOP;
 
-        -- Second pass: resolve sequential dependencies now that every stage row exists.
-        FOR v_stage IN SELECT * FROM jsonb_array_elements(payload->'stages')
+        -- Second pass: the named predecessors, now that every stage row exists. The trigger type and the
+        -- id are written together, and `projects.fn_guard_stage_dependency` refuses a stage of another
+        -- project or a loop, for an id the caller minted or one generated above alike.
+        FOR v_stage IN SELECT * FROM jsonb_array_elements(v_named)
         LOOP
-            IF NULLIF(v_stage->>'id', '') IS NOT NULL
-               AND NULLIF(v_stage->>'start_dependency_stage_id', '') IS NOT NULL THEN
-                UPDATE projects.project_stages
-                SET start_dependency_stage_id = (v_stage->>'start_dependency_stage_id')::uuid
-                WHERE id = (v_stage->>'id')::uuid
-                  AND project_id = v_project_id;
-            END IF;
+            UPDATE projects.project_stages
+            SET start_trigger_type = (v_stage->>'trigger')::start_trigger_type,
+                start_dependency_stage_id = (v_stage->>'dependency')::uuid
+            WHERE id = (v_stage->>'id')::uuid
+              AND project_id = v_project_id;
         END LOOP;
     END IF;
 

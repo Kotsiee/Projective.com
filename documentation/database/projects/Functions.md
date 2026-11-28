@@ -314,6 +314,15 @@ no member for an individual buyer, and `has_project_access` resolves a personal 
 one as `freelancer` would be a false claim that also matches nothing (that branch joins
 `org.freelancer_profiles`).
 
+**Stage dependencies are stored by id (Decision #593, #344 (d) Option A).** A stage sent as
+`dependent_on_stage` with no `start_dependency_stage_id` waits for the stage above it in the payload,
+by id; the first stage, with nothing above it, starts with the project. A named predecessor may be a
+stage later in the payload, so its stage is written starting with the project and a second pass sets
+the trigger type and the id together, for every stage that named one (a caller-minted or a generated
+id alike), so `ck_project_stages_dependency_trigger` never sees a waiting stage without its id.
+`trg_guard_stage_dependency` refuses a predecessor from another project or a loop (`23514`, DETAIL
+`dependency_foreign` / `dependency_cycle`), so the whole create rolls back.
+
 **Each stage's General room is opened in the same transaction**, matching `create_stage`.
 `comms.get_stage_channels` provisions rooms lazily on first open and the channel tree is built from
 rooms that already exist, so a stage created without one is a stage nobody can navigate to.
@@ -643,7 +652,11 @@ the six-argument signature in `00002510`.
 **A dependency must be a stage of THIS project.** Without the check a caller could point the new
 stage at a stage id from somebody else's pipeline: the foreign key is satisfied (it names the table,
 not the project), the schedule then reads a start trigger it cannot resolve, and the reference
-itself discloses that the foreign stage exists. Refused with `check_violation`.
+itself discloses that the foreign stage exists. Refused with `check_violation`, DETAIL
+`dependency_foreign` (the code `fn_guard_stage_dependency` raises on every other path). **"The stage
+above" is stored by id (Decision #593, #344 (d) Option A):** a bag that says `dependent_on_stage`
+with no `start_dependency_stage_id` waits for the last live stage (the new one is appended), and
+the project's first stage, with nothing above it, starts with the project.
 
 The channel call is not a convenience. `comms.get_stage_channels` provisions a stage's rooms
 _lazily_, on first open, and the channel tree the app renders is built from the channels that
@@ -700,8 +713,8 @@ once archiving ships." Its tickets, escrow and history stay exactly as they were
 released held escrow to the freelancers, detached the stage's tickets and only then raised on escrow
 history, so a touched stage without escrow was hard-deleted with its tickets cut loose. A pristine
 stage takes its own definition with it, as the sanitizer's delete does: its empty rooms (participants
-first), its staffing roles and budget rules, and siblings' `start_dependency_stage_id`. PM-WP4b
-replaces the refusal with an archive.
+first), its staffing roles and budget rules; the siblings that waited for it are re-pointed by
+`trg_stage_delete_cascade` (Decision #593). PM-WP4b replaces the refusal with an archive.
 
 `SECURITY DEFINER`, `search_path = ''`; `EXECUTE`: `authenticated` (`00002510`). Guard, in order:
 `auth.uid() IS NULL` → `42501`; not `can_edit_project_details(p_project_id)` → `42501`; stage not in
@@ -714,8 +727,9 @@ the project → `check_violation` (`23514`); stage has history → `55000`. Prob
 A **Task** keeps its root stage (lowest `sort_order`, then `created_at`) and retires every other
 non-archived stage with its rooms; a **Session** keeps its stages (they are its sessions) and retires
 every stage-bound room. The project-wide room is never touched (Decision #135). Retiring is a hard
-delete (participants, staffing roles, budget rules and dependants' `start_dependency_stage_id` cleared
-first) only when `fn_stage_has_history` / `fn_room_has_history` is false; otherwise the row (and a
+delete (participants, staffing roles and budget rules cleared first; dependants re-pointed by
+`trg_stage_delete_cascade`, Decision #593) only when `fn_stage_has_history` / `fn_room_has_history`
+is false; otherwise the row (and a
 stage's rooms) gets `archived_at = now()`. Returns `{sanitized: false}` for any other shape, else
 `{sanitized, deleted_stages, archived_stages, deleted_rooms, archived_rooms}`; a second call is a
 no-op.
@@ -757,13 +771,37 @@ ticket outside `backlog`, or has any `stage_assignments` row at all. `SECURITY I
 
 `trg_stage_delete_cascade` — `BEFORE DELETE ON projects.project_stages` (`00001850`). Calls
 `finance.fn_release_ticket_escrow` for every ticket whose `current_stage_id` is the stage, strips
-the stage from every ticket's `required_stages`, then nulls `start_dependency_stage_id` on every sibling
-stage that waited on it (audit C4) — so a direct `DELETE` of a depended-on stage no longer fails on
-`project_stages_start_dependency_stage_id_fkey`. `SECURITY DEFINER`, `search_path = public, projects,
-finance, org, auth`; no caller check (a trigger), `EXECUTE` moot. Reached through `delete_stage`
-(which has already detached the tickets, so the release loop finds none) or a direct `DELETE` under
-the review-authority _Users can manage stages of own projects_ policy, where it **does** release the
-stage's escrow.
+the stage from every ticket's `required_stages`, then re-points every sibling stage that waited on it
+(audit C4) at what the deleted stage itself waited for, so a chain closes over the gap; a dependant
+left with nothing to wait for starts with the project, which keeps
+`ck_project_stages_dependency_trigger` true (Decision #593). So a direct `DELETE` of a depended-on
+stage no longer fails on `project_stages_start_dependency_stage_id_fkey`, and `delete_stage` and
+`sanitize_single_room_topology` rely on it rather than detaching dependants themselves. `SECURITY
+DEFINER`, `search_path = public, projects, finance, org, auth`; no caller check (a trigger),
+`EXECUTE` moot. Reached through `delete_stage` (which has already detached the tickets, so the
+release loop finds none) or a direct `DELETE` under the review-authority _Users can manage stages of
+own projects_ policy, where it **does** release the stage's escrow.
+
+### `projects.fn_guard_stage_dependency() → trigger`
+
+`trg_guard_stage_dependency` — `BEFORE INSERT OR UPDATE OF start_dependency_stage_id, project_id ON
+projects.project_stages` (`00001850`; function `00001130`; Decision #593, audit C1, C2). A stage's
+predecessor is a stage of the **same project**, and no stage waits for itself, directly or through
+other stages. The foreign key names the table, not the project, and before this guard nothing
+refused A → B → A however it was written: `create_project`'s payload, a direct UPDATE under the
+stages FOR ALL policy, or two setup saves that each look harmless alone. Every stored edge counts,
+whatever the stage's `start_trigger_type`, so no edge a later write re-activates can loop. It walks
+the edges upstream from the new predecessor with a recursive `UNION` (not `UNION ALL`), which
+terminates even over a cycle stored before the guard existed. It takes
+`pg_advisory_xact_lock(hashtext('stage_deps:' || project_id))` first, so two transactions adding
+opposite edges cannot both pass: the second waits for the first to commit, and its walk sees the
+first one's edge (`stage_dependency_race.sql`, which fails with the lock removed). Moving a stage to
+another project is refused while a stage of its old project waits for it. Refusals are `23514`:
+"That stage is not part of this project." (DETAIL `dependency_foreign`) and "A stage cannot wait for
+itself, directly or through another stage." (DETAIL `dependency_cycle`), which the service maps to
+`422` under those codes. `SECURITY DEFINER`, `search_path = ''`, so the walk sees every stage of the
+project whatever the caller may read; it binds every path, definers included. A trigger: `EXECUTE`
+moot. Probes: `stage_dependency_guard.sql`, `stage_dependency_race.sql` (commits; `--disposable`).
 
 ### `projects.fn_enforce_structure_variation() → trigger`
 
@@ -1073,6 +1111,25 @@ The workload-report window turns the `workload_intensity` rule round (Decision #
 the answer to the report (`fn_adjust_workload_report`). Regression probe:
 `supabase/probes/ticket_terms_payee_lock.sql`. `search_path = public, projects, security, auth`.
 
+### `projects.fn_guard_ticket_route() → trigger`
+
+`trg_ticket_route_guard` — `BEFORE INSERT OR UPDATE OF required_stages, current_stage_id, project_id
+ON projects.tickets` (`00001850`; function `00001110`; Decision #593, audit C5, S11). A ticket's route
+stays in its project: `required_stages` is jsonb and `current_stage_id`'s foreign key names the table,
+not the project, and the Chain Reaction follows the route wherever it points, so the next hold would
+have been priced and placed against somebody else's stage. A route a write sets must be an array of
+objects, each naming a stage of the ticket's own project **once**, at an integer `order` no other
+element shares (what "the next stage by order" needs to be one stage). Every stage the write brings
+onto the route, and a current stage it moves the ticket to, must be **live** (`archived_at IS NULL`); a
+stage the route already named may have been archived since and stays, so retiring a stage never
+makes the tickets that passed through it unwritable. Each half is judged only when the write changes
+it (or the ticket's project), so a move never trips over a route it did not touch. Refusal: `23514`
+"That stage is not part of this project.", DETAIL `route_foreign` (the service's `422` code). Named
+to sort after `trg_ticket_immutability_guard`, so a claimed ticket is refused for its lock first.
+`SECURITY DEFINER`, `search_path = ''`, so the check sees every stage whatever the caller may read;
+it binds every path, definers included. A trigger: `EXECUTE` moot. Probe:
+`stage_dependency_guard.sql` §E.
+
 ### `projects.fn_ticket_claim_before() → trigger`
 
 `trg_ticket_claim_before` — `BEFORE UPDATE OF current_assignee_id, status`. Stamps `claimed_at` on a
@@ -1176,7 +1233,7 @@ Grants are in `00002510` ("escrow settlement doors").
 | :------------------------------------------------------------------------------- | :--------- | :------------------------------------------------------------- | :------------------------------- | :----------------------------------------------------------- |
 | `projects.complete_ticket(p_ticket_id uuid) → void`                              | `00001120` | Ticket → `completed`; releases all its held escrow             | `authenticated`                  | signed in + `can_review_project`                             |
 | `projects.delete_ticket(p_ticket_id uuid) → void`                                | `00001120` | Releases a claimed ticket's escrow, then hard-deletes the row. Product caller: the board's Delete ticket (`/api/projects/ticket/delete`, Decision #409), which only sends a pristine ticket (`ticketDeletable`) | `authenticated`                  | signed in + `can_review_project`                             |
-| `projects.force_complete_stage(p_ticket_id uuid) → uuid`                         | `00001130` | Releases the current installment, advances to the next and holds it (the Chain Reaction, when the next stage's `chain_reaction` is on) | `authenticated`                  | signed in + `can_review_project`                             |
+| `projects.force_complete_stage(p_ticket_id uuid) → uuid`                         | `00001130` | Releases the current installment, advances to the next live stage of the ticket's project and holds it (the Chain Reaction, when the next stage's `chain_reaction` is on); a freelancer with no live seat or no room there leaves it unassigned and claimable (Decision #593) | `authenticated`                  | signed in + `can_review_project`                             |
 | `projects.approve_stage(p_project_id uuid, p_stage_id uuid) → jsonb`             | `00001150` | Completes every hired ticket still holding escrow on the stage (via `fn_settle_ticket_stage`), releasing it; refunds a still-unclaimed prepaid ticket without completing it; stage → `paid` (#194, #213); the last one lifts the handover and completes the engagement (`fn_complete_project`, #546). Returns `released_count` / `refunded_count` (tickets), `total_paid_cents`, `fee_cents`, `refunded_cents`, `splits` | `authenticated`                  | signed in + `can_review_project`; stage ∈ project; stage row locked and unsettled (#188) |
 | `projects.cancel_stage_fair_exit(p_project_id uuid, p_stage_id uuid, p_tier integer) → jsonb` | `00001150` | Pays the tier (25/50/75 %) out, refunds the rest; stage → `cancelled`; the tickets left on it → `cancelled`; both sides notified (#198) | `authenticated`        | signed in + `can_review_project`; stage ∈ project; stage row locked and unsettled (#188) |
 | `projects.cancel_project(p_project_id uuid, p_tiers jsonb, p_reason text) → jsonb` (and its bought-service wrapper `cancel_service`) | `00001150` | Any engagement, through `fn_settle_project_escrow`: unclaimed escrow back whole, each stage holding claimed work through `cancel_stage_fair_exit` at its tier, reservations refunded, project → `cancelled`; an open dispute refuses it (`PD409`) (#456, #467; § Cancelling an engagement) | `authenticated`        | signed in + `can_review_project`; project row locked; not blocked (no open dispute, no sitting escrow, no stage mid-payment); a tier for every stage holding claimed work |
@@ -1261,6 +1318,21 @@ stage the client prepaid (a `reserved` escrow, Decision #430) takes the On path 
 debit, so the hold below finds it held. Each outcome writes one `ticket_history` row — `chain_held` ·
 `chain_needs_funding` · `chain_off` — and a wait (refused or off) tells the assignee
 `ticket.awaiting_funding`. Probes: `supabase/probes/chain_reaction.sql`, `stage_prepay.sql`.
+
+**The next stage, and who carries on there (Decision #593; PM §0.5 #9).** The next stage is the next
+**live** stage of the ticket's own project on its route (`required_stages` by `order`), so a stage
+archived since, or one a route planted before `trg_ticket_route_guard` named in another project, is
+passed over. The same freelancer carries on there only when they could claim it there: a live seat on
+that stage (`fn_holds_live_seat`), and room for the ticket's $W_i$ under their global cap
+(`check_ticket_capacity`'s verdict, which also takes its per-user lock) and that stage's
+`max_concurrent_intensity`, summed over the same held statuses. Both are judged **before** the ticket
+moves, so a prepaid stage is never bound to someone who cannot work it. When either fails, the ticket
+enters the next stage **unassigned, in Ready** (`todo`), open to claim: with the Chain Reaction on its
+escrow is held as a prepayment for whoever claims it (Decision #197, `payee_id` NULL), or it is Needs
+funding; off, it waits unfunded (`unpaid`). The history row keeps its outcome name and carries
+`changes.unassigned` (`no_seat` · `capacity`) and `changes.previous_assignee_id`; the freelancer and
+the client are told (`ticket.chain_unassigned`), and nobody is told `ticket.awaiting_funding`. A
+personal project (its owner's alone, no money) is not asked. Probe: `stage_dependency_guard.sql` §F.
 
 **Settlement completes the ticket (Decision #194).** `approve_stage` and `review_submission('accept')`
 settle each ticket through `projects.fn_settle_ticket_stage(p_ticket_id, p_stage_id, p_reason) → uuid[]`:

@@ -78,6 +78,7 @@ export const KNOWN_NOTIFICATION_TYPES = [
 	"ticket.completed",
 	"ticket.awaiting_funding",
 	"ticket.claim_expired",
+	"ticket.chain_unassigned",
 	"submission.received",
 	"submission.accepted",
 	"submission.revision_requested",

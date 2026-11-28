@@ -226,7 +226,7 @@ one row, so a stage's kind is implicit in which columns the owner filled (see
 | `milestone`                 | text                             | NOT NULL `DEFAULT ''`. Free-text delivery note.                                           |
 | `start_trigger_type`        | start_trigger_type               | NOT NULL `DEFAULT 'on_project_start'`. `fixed_date`, `on_project_start`, `on_hire_confirmed`, `dependent_on_stage`. |
 | `fixed_start_date`          | timestamptz                      |                                                                                           |
-| `start_dependency_stage_id` | uuid                             | FK → `projects.project_stages.id` (self).                                                 |
+| `start_dependency_stage_id` | uuid                             | FK → `projects.project_stages.id` (self). Required while `start_trigger_type = 'dependent_on_stage'` (`ck_project_stages_dependency_trigger`); "the stage above" is stored as that stage's id when written (Decision #593, #344 (d) Option A). Always a stage of the same project, never part of a loop (`trg_guard_stage_dependency`). |
 | `start_dependency_lag_days` | integer                          | `DEFAULT 0`.                                                                              |
 | `hire_trigger_active`       | boolean                          | NOT NULL `DEFAULT true`.                                                                  |
 | `file_revisions_allowed`    | integer                          | CHECK `NULL` or ≥ 0. Free revision rounds; `NULL` = unlimited (Decision #167). On a blueprint engagement copied from the blueprint (else its listing) at insert and frozen (`trg_stage_revision_terms`). |
@@ -253,7 +253,11 @@ one row, so a stage's kind is implicit in which columns the owner filled (see
 
 **Constraints:** `project_stages_slug_key` UNIQUE (`slug`) · `ck_project_stages_slug_shape`
 (`^stg-[23456789abcdefghjkmnopqrstuvwxyz]{10}$`) · `ck_project_stages_seat_count`
-(`(capacity = 'limited') = (seat_count IS NOT NULL)`) · `project_stages_project_sort_order_key`
+(`(capacity = 'limited') = (seat_count IS NOT NULL)`) · `ck_project_stages_dependency_trigger`
+(`start_trigger_type <> 'dependent_on_stage' OR start_dependency_stage_id IS NOT NULL`, audit C6,
+Decision #593: a waiting stage names what it waits for; `create_project`, `create_stage` and the
+setup save store "the stage above" by id, and a first stage starts with the project) ·
+`project_stages_project_sort_order_key`
 UNIQUE (`project_id`, `sort_order`) `DEFERRABLE INITIALLY DEFERRED` (audit X17: one stage per
 position; archived stages keep their slot, so `create_stage` appends after the MAX over every stage
 and `reorder_stages` permutes the live stages within the slots they already hold — deferred so a
@@ -261,8 +265,14 @@ reorder's intermediate collisions are judged at commit). **Index:** `idx_project
 (`project_id`). **Triggers:** `trg_project_stages_slug` (`fn_slug_guard('stg')`) ·
 `trg_stage_reorder_lock` (BEFORE UPDATE OF `sort_order`) · `trg_stage_delete_cascade` (BEFORE DELETE:
 releases held escrow for its active tickets, scrubs the stage from other tickets' `required_stages`,
-nulls dependants' `start_dependency_stage_id`, so a direct DELETE of a depended-on stage no longer
-fails on the self-FK — audit C4) · `trg_enforce_structure_variation_stages` (BEFORE
+re-points dependants at what the deleted stage waited for, or starts them with the project when it
+waited for nothing, so a direct DELETE of a depended-on stage no longer fails on the self-FK — audit
+C4 — and the dependency CHECK still holds, Decision #593) · `trg_guard_stage_dependency` (BEFORE
+INSERT OR UPDATE OF `start_dependency_stage_id`, `project_id`; `fn_guard_stage_dependency`: the
+predecessor is a stage of the same project and closes no loop, directly or through other stages, on
+every path, definers included; a per-project transaction lock makes two opposite edges written at
+once commit one; 23514 with DETAIL `dependency_foreign` or `dependency_cycle` — audit C1, C2,
+Decision #593) · `trg_enforce_structure_variation_stages` (BEFORE
 INSERT: `single_task`/`single_stage` projects hold one non-archived stage) ·
 `trg_stage_revision_terms` (BEFORE INSERT OR UPDATE OF the two revision terms: copies / freezes the
 seller's allotment on a blueprint engagement) · `trg_stage_intensity_terms` (BEFORE INSERT OR UPDATE
@@ -720,6 +730,7 @@ sort_order`).
 | `trg_enforce_ticket_checkout_desc`       | BEFORE UPDATE                                                   | Entering `escrow_funded` or `claimed`/`in_progress` requires a description.                                                  |
 | `trg_ticket_ordering_guard`              | BEFORE UPDATE OF `sort_order`                                   | Refuses a manual reorder outside `backlog`.                                                                                  |
 | `trg_ticket_immutability_guard`          | BEFORE INSERT OR UPDATE                                         | Once claimed, `title`/`description`/`text_description`/`unit_price_cents`/`required_stages`/`workload_intensity` are locked to both parties, and `current_stage_id` to all but review authority; an assigned INSERT needs review authority; `payment_status`/`total_amount_paid` are written by the escrow functions only (Decision #291); a delegated ticket manager's own statement changes only the composer's columns of an unclaimed ticket, and its INSERT starts unclaimed in `backlog` (Decision #294). |
+| `trg_ticket_route_guard`                 | BEFORE INSERT OR UPDATE OF `required_stages`, `current_stage_id`, `project_id` | `fn_guard_ticket_route` (Decision #593; audit C5, S11): a route the write sets is an array naming stages of the ticket's own project, each once, at distinct integer `order`s; every stage it brings onto the route, and a current stage it moves to, is live (`archived_at IS NULL`); a stage already on the route may since be archived. Each half is judged only when the write changes it. Every path, definers included; 23514, DETAIL `route_foreign`. |
 | `trg_ticket_authority_guard`             | BEFORE UPDATE OF `status` OR DELETE                             | `fn_ticket_settlement_guard`: only review authority (`can_review_project`) may complete or delete; service role ungated.      |
 | `trg_ticket_claim_before`                | BEFORE UPDATE OF `current_assignee_id`, `status`                | Stamps `claimed_at`; unassignment resets to `backlog`.                                                                       |
 | `trg_ticket_delete_protocol`             | BEFORE DELETE                                                   | Releases held escrow before the row goes.                                                                                    |
@@ -1132,6 +1143,7 @@ the bytes are governed separately by `files.fn_can_read`.
 - **JSONB Consistency**: `description` in `projects.projects` and `project_stages` uses `jsonb`. We
   should define a standardized schema (e.g., Tiptap JSON or Markdown) to avoid rendering issues in
   the Fresh frontend.
-- **Circular Dependencies**: `project_stages.start_dependency_stage_id` references its own table.
-  The setup form refuses a cycle (`wouldCycle`, `packages/types/projects/setup.ts`), but nothing in
-  the database does.
+- **Circular Dependencies** (resolved, Decision #593): `project_stages.start_dependency_stage_id`
+  references its own table. The setup form offers no choice that closes a loop (`wouldCycle`,
+  `packages/types/projects/setup.ts`), and the database refuses one on every path
+  (`trg_guard_stage_dependency`), together with a predecessor from another project.

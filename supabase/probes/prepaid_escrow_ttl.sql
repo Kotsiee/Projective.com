@@ -232,6 +232,10 @@ BEGIN
     -- #endregion
 
     -- #region 7. The Chain Reaction's next hold is bound: no prepaid clock in the next stage
+    -- The work carries on with the same freelancer only where they hold a seat (Decision #593), so they
+    -- are seated on B as a hire would seat them.
+    INSERT INTO projects.stage_assignments (project_stage_id, assignee_type, freelancer_profile_id, assigned_by, is_client_managed, status)
+    VALUES (v_sb, 'freelancer', v_fl, v_owner, false, 'assigned');
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_fl, 'role', 'authenticated')::text, true);
     UPDATE projects.tickets SET status = 'in_progress' WHERE id = v_t1;
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);

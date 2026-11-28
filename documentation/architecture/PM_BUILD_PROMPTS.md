@@ -9,8 +9,8 @@
 > owner's rulings on Decision #338 (#337 for the ghosting auto-approve). The USER_FLOWS PJ rows they
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 8 open, 5 partly done, 7 done (§0 ledger).
-> Runnable now: PM-D7a, PM-P6, PM-GH1 (on its money-lane turn) and PM-WP8.
+> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 5 partly done, 8 done (§0 ledger).
+> Runnable now: PM-P6, PM-S3, PM-GH1 (on its money-lane turn) and PM-WP8.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -42,6 +42,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-WP10 | The projects row schemas in `@projective/types`, under the contract test                               | `4c9482a2`                | `667bfc41` |
 | PM-WP11 | The projects design-gate hygiene                                                                       | `e30b4111`                | `667bfc41` |
 | PM-WP13 | `deno task test:probes` and `test:probes:fresh`; no CI, since the repo has none                        | `f9c4fc31`                | `667bfc41` |
+| PM-D7a  | Dependency and route guards; "the stage above" stored by id; the Chain Reaction asks seat and capacity | this change (#593)        | `ff2156be` |
 
 ### 0.1 Readiness rows
 
@@ -53,10 +54,10 @@ the rows its session updates (§1's readiness duty).
 
 | Phase                                              | Prompts                          | Why this order                                                                                                                                                                                                                                                                                                                                                                             |
 | :------------------------------------------------- | :------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1 — Guards**                                     | D7a                              | The DL §2 cycle guard, which both answers to D7 needed, and the Chain Reaction's capacity and seat check. Second SQL slot.                                                                                                                                                                                                                                                                 |
+| **1 — Guards**                                     | D7a ✅ (#593)                    | The DL §2 cycle guard, which both answers to D7 needed, and the Chain Reaction's capacity and seat check. Landed; S3 and D7b no longer wait on it.                                                                                                                                                                                                                                                                 |
 | **2 — Money exits (the money lane)**               | GH1 → WP4a → WP4b (partly)       | They take turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that holds `00001200` or `00001240`. GH1 runs before FBP DB6, by the lane's order. WP4a and WP4b wait for DB6; WP4a's contest (step 6) waits for PROJECTS EX2, and WP4b calls WP4a's ticket-level door. Serial: each shares a migration file with the next (§0.4). |
 | **3 — Workload & reliability**                     | WP5a → WP5b                      | WP5a closes a report on the settlements WP4 built (W4). WP5b measures delivery from GH1's `submitted_at` and WP4a's stage clock.                                                                                                                                                                                                                                                           |
-| **4 — Price, stage state & the dependency engine** | P6 (partly); S3 → D7b            | P6 no longer edits `00001200`, so it left the money lane for the second SQL slot. S3 follows D7a (both edit `00001100` and `00001850`). D7b follows D7a (the guard), P6 (each stage's own price) and GH1 (`00001150`).                                                                                                                                                                     |
+| **4 — Price, stage state & the dependency engine** | P6 (partly); S3 → D7b            | P6 no longer edits `00001200`, so it left the money lane for the second SQL slot. S3 followed D7a (both edit `00001100` and `00001850`; D7a landed, #593). D7b follows D7a (the guard, landed), P6 (each stage's own price) and GH1 (`00001150`).                                                                                                                                                                     |
 | **5 — Board & addresses**                          | WP8 (partly) → WP9; WP6 (partly) | WP8 is app-only and may start at once, beside any SQL step that leaves the board files alone. WP9 waits for WP8's step 4, then takes the second SQL slot when nobody holds `00001150`, `00001850` or `00002011`. WP6 follows WP5a (`00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
 | **Last**                                           | Z1                               | The docs sweep and the audit's Status column.                                                                                                                                                                                                                                                                                                                                              |
 
@@ -97,31 +98,31 @@ hot-file table lists that file's writers of the same files.
 
 Inside this track:
 
-- `00000015`: D7a, WP4a, WP4b, GH1, WP5b, D7b, WP6.
+- `00000015`: WP4a, WP4b, GH1, WP5b, D7b, WP6.
 - `00001150`: WP4a, WP4b, P6's callers, GH1, D7b, WP9.
-- `00001130`: D7a, WP4a, WP4b, S3, D7b.
+- `00001130`: WP4a, WP4b, S3, D7b.
 - `00001120`: WP4b, P6, GH1, D7b, WP6.
-- `00001110`: D7a, WP4b, WP5a, WP6.
+- `00001110`: WP4b, WP5a, WP6.
 - `00001140`: WP5a, D7b.
 - `00002011`: WP4b, WP5a, WP9.
-- `00001100`: D7a, S3, D7b. `00001850`: D7a, WP4a, WP5a, WP5b, S3, WP9.
+- `00001100`: S3, D7b. `00001850`: WP4a, WP5a, WP5b, S3, WP9.
 - The board files (`packages/types/projects/board.ts`, `live-board.ts`, `ProjectBoard.island.tsx`,
   `board-state.ts`): WP4b, P6, WP5a, S3, D7b, WP6 and WP8; O·WP6 follows WP6. `00001110` and
   `00001140` are also O·WP5b's, which follows WP6 too.
-- `ProjectBackendService.ts`: WP4a, WP4b, WP5a and WP6. `live-writes.ts`: D7a, WP4b, P6, WP5a, D7b
+- `ProjectBackendService.ts`: WP4a, WP4b, WP5a and WP6. `live-writes.ts`: WP4b, P6, WP5a, D7b
   and WP9. `live-submissions.ts`: GH1 and WP9.
 
 ### 0.5 Open decisions (🧑)
 
-The prompts stop at these. #2 is #344 (d); #4 (#344 (e)) is ruled by #598; #8 and #10 were ruled by
-#596 (PM-WP6, 2026-11-28). (#1, the CREATE category label, was ruled by #416 and #417; #3, how a
+The prompts stop at these. #4 (#344 (e)) is ruled by #598; #8 and #10 were ruled by #596 (PM-WP6,
+2026-11-28); #2 (#344 (d)) and #9, PM-D7a's, by #593 (Option A: "the stage above" is stored by id;
+the Chain Reaction onto a stage its assignee cannot take enters it unassigned and claimable).
+(#1, the CREATE category label, was ruled by #416 and #417; #3, how a
 Fair Exit contest holds money, by #594: a 48-hour contest window, on a project cancel too.)
 
 | #  | Question                                                                                                                                                                                                                                                                                | Stops         | Recommendation                                                                              |
 | :- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------ | :------------------------------------------------------------------------------------------ |
-| 2  | **New contradiction.** `flows/Projects.md` §4 and `StageSetupSchema` (`setup.ts:275`) make `startsWithId = null` mean "the stage above". DL §2's C6 CHECK refuses a `dependent_on_stage` row with no id, and an implicit predecessor can close a loop the explicit-id guard cannot see. | D7a step 3    | Resolve "the stage above" to an id at write                                                 |
 | 7  | A negative delay, and a predecessor that never completes                                                                                                                                                                                                                                | D7b steps 4–5 | Open before the predecessor's deadline; a manual open door                                  |
-| 9  | **New.** The Chain Reaction lands a ticket on a stage where its assignee is over capacity or holds no live seat                                                                                                                                                                         | D7a step 6    | The ticket enters that stage unassigned and claimable; the assignee and the client are told |
 
 #5 and #6, the workload-report penalties and the delivery-efficiency inputs, were ruled by #597
 (PM-WP5a, PM-WP5b, 2026-11-28): 2 / 1 / 3 lapsing after 90 days, an optional estimate at claim,
@@ -284,101 +285,7 @@ commit as the work:
 
 ## 2. Phase 1 — Guards
 
-### PM-D7a — Stage dependencies never loop, and a ticket's route stays in its project
-
-```text
-PROMPT PM-D7a: Stage dependencies never loop or leave the project; a ticket's route is valid
-
-ROLE: Postgres engineer.
-
-CONTEXT: DL §2 C1, C2, C5, C6 and S11 (its first half); audit X13 (the unvalidated route); #338
-flag (g) (Decision #338, ruling P3: the cycle guard lands before the dependency engine, PM-D7b).
-Only a self-loop is refused today, in TS (live-writes.ts:1732) and in the form's Zod wouldCycle
-(setup.ts:386). A → B → A can be stored through the create_project payload, through a direct
-UPDATE under the "Users can manage stages of own projects" FOR ALL policy (00002011:287), or across
-two saves. create_project's second pass (00001100:433-436) never checks that the target is in the
-project. A ticket's required_stages jsonb is checked for neither project membership nor duplicate
-orders, and the Chain Reaction follows it (C5). C4 merged in Wave 0 (fn_stage_delete_cascade
-detaches dependants): verify it, do not redo it. The Chain Reaction's next stage is unchecked too:
-force_complete_stage (00001130:893) reads it from required_stages (:927-937) and moves the same
-assignee to in_progress there (:961-968) without check_ticket_capacity (00001140:251) or
-fn_holds_live_seat (audit line 160: "Open (no prompt)"; step 6).
-
-🧑 DECISION — the null predecessor (STOP before step 3; PM §0.5 #2, #344 (d)).
-documentation/flows/Projects.md §4 ("Starts with": null = the stage above) and StageSetupSchema
-(packages/types/projects/setup.ts:275) store a sequential stage with no predecessor id. DL §2's
-C6 CHECK refuses exactly that row. An implicit "stage above" can also close a loop the explicit-id
-guard cannot see: A waits for B by id, while B is sequential with null and sits below A. Put to me:
-  Option A (recommended): resolve at write. The setup save (stageTermsPatch, live-writes.ts:1260)
-  and create_project store the id of the stage above for every sequential stage left at null. The
-  first stage cannot be sequential (on_project_start). The C6 CHECK then holds, and a later reorder
-  never rewrites a dependency, which is what setup.ts:266-268 says the explicit id is for.
-  Option B: keep null = the stage above at rest, with no C6 CHECK. The guard (and PM-D7b) resolve
-  the implicit predecessor as the previous live stage by sort_order.
-
-🧑 DECISION — the Chain Reaction onto a stage the assignee cannot take (STOP before step 6; PM §0.5
-#9). Recommended: when the capacity or the seat check fails, the ticket enters the next stage
-unassigned and claimable, and the assignee and the client are told.
-
-FILES:
-  - supabase/migrations/00001130_functions_projects_stages.sql (fn_guard_stage_dependency;
-    force_complete_stage :893, for step 6)
-  - supabase/migrations/00001110_functions_projects_ticket_guards.sql (fn_guard_ticket_route)
-  - supabase/migrations/00001850_triggers_projects_tickets.sql (both CREATE TRIGGERs)
-  - supabase/migrations/00000015_tables_projects.sql (ck_project_stages_dependency_trigger, after
-    the ruling, under Option A)
-  - supabase/migrations/00001100_functions_projects_read_access.sql (create_project's second pass,
-    only if the probe shows it escapes the trigger)
-  - packages/backend/services/projects/live-writes.ts (map each 23514 to a 422 {code:
-    'dependency_cycle' | 'dependency_foreign' | 'route_foreign'}; Option A's resolution);
-    packages/types/projects/setup.ts (the error keys); the tests beside each
-  - supabase/probes/stage_dependency_guard.sql (new); supabase/seeds (any row the CHECK refuses)
-  - documentation/database/projects/{Tables,Functions}.md (Tables.md:996-998 admits cycles);
-    documentation/flows/Projects.md §4 (the "Starts with" row, per the ruling)
-
-STEPS:
-  1. Reproduce C1 and C2: store A → B → A through create_project's payload and through two direct
-     UPDATEs, and point a stage at another project's stage with a direct UPDATE. Today all succeed.
-  2. fn_guard_stage_dependency is DL §2's function in substance (the same-project check, then the
-     recursive UNION walk, which terminates even over a stored cycle), with one addition: it takes
-     pg_advisory_xact_lock(hashtext('stage_deps:' || NEW.project_id::text)) first, so two
-     transactions adding opposite edges cannot both pass. It fires BEFORE INSERT OR UPDATE OF
-     start_dependency_stage_id, project_id, and raises 23514 with DL §2's two messages. Under
-     Option B the walk also resolves a NULL id on a dependent_on_stage row to the previous live
-     stage.
-  3. (After the ruling, Option A.) Add ck_project_stages_dependency_trigger to the CREATE TABLE,
-     the write-time resolution in the service and in create_project, and fix the seeds.
-  4. fn_guard_ticket_route (C5, S11) fires BEFORE INSERT OR UPDATE OF required_stages,
-     current_stage_id, project_id ON projects.tickets. Every stage_id in required_stages, and
-     current_stage_id, must be a live stage (archived_at IS NULL) of NEW.project_id, and the
-     `order` values must be unique: 23514 'That stage is not part of this project.' It runs on
-     every path, definers included.
-  5. The service maps each 23514 to its 422 code. The setup form already prevents a cycle, so the
-     codes surface only from the API.
-  6. (After the ruling, §0.5 #9.) force_complete_stage checks check_ticket_capacity and
-     fn_holds_live_seat for the assignee on the next stage, and does what the ruling says when
-     either fails. A probe covers both refusals.
-
-SAME CHANGE: Tables.md documents the guards (and the CHECK, under Option A); Functions.md gains
-both functions; flows/Projects.md §4 states the rule the ruling picks. PRODUCT_SPEC.md:3037-3041
-keeps its **Not built yet** (that marker is the engine's, PM-D7b), but its "Dependencies never
-loop" sentence becomes true: say so in the commit. No Zod column change; no Dev axis.
-
-DB LANE: one local DB. At most 2 SQL sessions run at once, on disjoint migration files; announce
-each `deno task db:reset`. Run probes with `deno task test:probes` while you iterate, and finish
-with your own clean `deno task test:probes:fresh`.
-
-ACCEPTANCE:
-  - stage_dependency_guard.sql: A → B → A is refused through create_project, through a direct
-    UPDATE and across two saves; a cross-project target, a self-loop, a ticket naming another
-    project's stage in required_stages, and duplicate orders are all refused; the seeds load.
-  - A committing two-session probe (the disposable pass): of two opposite edges added at once,
-    exactly one commits.
-  - The live-writes tests map each code; deno task check passes.
-
-READINESS: PJ-10 ❌ → 🟡 (no loops, no cross-project routes), and its `live-board.ts:291` cite
-becomes `:284` (the select) and `:706` (the planned start); PJ-29 moves with PM-P6.
-```
+PM-D7a landed (§0.0 ledger, Decision #593); nothing in this phase is open.
 
 ---
 
@@ -416,7 +323,7 @@ payee may contest, which opens a finance.disputes row per escrow for the operato
 (/admin/disputes). An uncontested escrow settles at the window's tier when the window closes, so
 the client's refund arrives 48 hours later. A project cancel opens the same windows on its claimed
 work (#594 ruling 2). The run order is ruled too (#594 ruling 3): this prompt runs in its
-money-lane slot, after PM-GH1, and once PM-D7a has landed 00000015, 00001130 and 00001850.
+money-lane slot, after PM-GH1; PM-D7a has landed 00000015, 00001130 and 00001850 (#593).
 
 FILES:
   - supabase/migrations/00000015_tables_projects.sql (project_stages.started_at timestamptz, set
@@ -797,7 +704,7 @@ ACCEPTANCE: stage_own_price.sql holds stage two at 80 000, a one-stage ticket at
 whatever its own column says, and a live reservation at its bought price; chain_reaction.sql,
 stage_funding_prepaid.sql and finance_invariants.sql pass; the parity test is green.
 
-READINESS: PJ-29 → ✅ (with PM-D7a); PJ-22's note clears.
+READINESS: PJ-29 → ✅ (PM-D7a's half landed, #593); PJ-22's note clears.
 ```
 
 ### PM-GH1 — A silent client cannot hold money forever
@@ -1155,7 +1062,7 @@ backlog tickets stay open on it; and review authority may write any stage status
 FOR ALL policy (00002011:287). Today's TS reads: stageStatus (board.ts:887) and BoardStageRefSchema
 (:930). The project handover trigger is tg_project_handover_on_complete (00001150:2194); PROJECTS
 EX1 built the project's completion on it, so name `completed` the same way EX1 does. It follows
-PM-D7a (both edit 00001100 and 00001850).
+PM-D7a (both edit 00001100 and 00001850; D7a landed, #593).
 
 FILES:
   - packages/types/projects/stage-status.ts (new: the StageDisplayStatus enum and
@@ -1221,7 +1128,7 @@ cycle guard and priced per ruling P6); PRODUCT_SPEC.md:3037-3041; PRODUCT_MANAGE
 (:475-477). Today the form collects a dependency and a delay per stage, and nothing reads them
 (C3). A stage completes when approve_stage (00001150:2329) marks it paid and stamps completed_at
 (:2444).
-It follows PM-D7a (the guard), PM-P6 (each stage's own price) and PM-GH1 (00001150).
+It follows PM-D7a (the guard, landed: #593), PM-P6 (each stage's own price) and PM-GH1 (00001150).
 
 🧑 DECISION — two runtime gaps no source covers (PM §0.5 #7). STOP before steps 4 and 5; build
 1-3, 6 and 7 now.

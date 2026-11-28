@@ -24,6 +24,7 @@ import {
 	planAttachments,
 	planStageRoles,
 	refusalFrom,
+	stageStartPatch,
 	stageTermsPatch,
 	submissionRefusalFrom,
 	ticketDescriptionJson,
@@ -515,5 +516,129 @@ Deno.test("ticketDescriptionJson: an empty body is the NOT NULL column's own {},
 
 Deno.test("ticketDescriptionJson: a body with text keeps its html", () => {
 	assertEquals(ticketDescriptionJson("<p>Ship the logo.</p>"), { html: "<p>Ship the logo.</p>" });
+});
+// #endregion
+
+// #region Stage dependency and route guards (Decision #593)
+Deno.test("refusalFrom: each stage guard's DETAIL is its own 422 code", () => {
+	const cases = [
+		["A stage cannot wait for itself, directly or through another stage.", "dependency_cycle"],
+		["That stage is not part of this project.", "dependency_foreign"],
+		["That stage is not part of this project.", "route_foreign"],
+	] as const;
+	for (const [message, code] of cases) {
+		const refusal = refusalFrom(message, "stages", code);
+		assertEquals(refusal.status, 422);
+		assertEquals(refusal.message, message);
+		assertEquals(refusal.errors, { stages: code });
+	}
+});
+
+Deno.test("refusalFrom: a guard refusal with no field is filed under stages", () => {
+	assertEquals(
+		refusalFrom("That stage is not part of this project.", undefined, "route_foreign").errors,
+		{
+			stages: "route_foreign",
+		},
+	);
+});
+
+Deno.test("refusalFrom: the same sentence with no guard DETAIL keeps its not_allowed mapping", () => {
+	for (const detail of [undefined, null, "Failing row contains (…)."]) {
+		const refusal = refusalFrom("That stage is not part of this project.", "stageId", detail);
+		assertEquals(refusal.status, 422);
+		assertEquals(refusal.errors, { stageId: "not_allowed" });
+	}
+});
+
+Deno.test("stageStartPatch: a sequential stage left at the stage above is stored waiting for it, by id", () => {
+	const patch = stageStartPatch(
+		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: null },
+		undefined,
+		"stage-above",
+	);
+	assertEquals(patch, {
+		start_trigger_type: "dependent_on_stage",
+		start_dependency_stage_id: "stage-above",
+	});
+});
+
+Deno.test("stageStartPatch: the form's blank sequential stage resolves through stageTermsPatch", () => {
+	const terms = stageTermsPatch({ name: "Two", dependency: "sequential", startsWithId: null });
+	const patch = stageStartPatch(terms, undefined, { $ref: "r1" });
+	assertEquals(patch.start_trigger_type, "dependent_on_stage");
+	assertEquals(patch.start_dependency_stage_id, { $ref: "r1" });
+});
+
+Deno.test("stageStartPatch: with nothing above, a sequential stage starts with the project", () => {
+	const patch = stageStartPatch(
+		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: null },
+		undefined,
+		null,
+	);
+	assertEquals(patch, { start_trigger_type: "on_project_start", start_dependency_stage_id: null });
+});
+
+Deno.test("stageStartPatch: a named predecessor is kept, never replaced by the stage above", () => {
+	const patch = stageStartPatch(
+		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: "chosen" },
+		undefined,
+		"stage-above",
+	);
+	assertEquals(patch.start_dependency_stage_id, "chosen");
+});
+
+Deno.test("stageStartPatch: a patch that does not write the start is untouched, so a reorder never rewrites it", () => {
+	const patch = { name: "Renamed" };
+	assertEquals(
+		stageStartPatch(patch, {
+			start_trigger_type: "dependent_on_stage",
+			start_dependency_stage_id: "x",
+		}, "y"),
+		patch,
+	);
+});
+
+Deno.test("stageStartPatch: leaving the predecessor out keeps the stored one", () => {
+	const patch = stageStartPatch(
+		{ start_trigger_type: "dependent_on_stage" },
+		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: "stored" },
+		"stage-above",
+	);
+	assertEquals(patch, { start_trigger_type: "dependent_on_stage" });
+});
+
+Deno.test("stageStartPatch: clearing a stored waiting stage's predecessor waits for the stage above", () => {
+	const patch = stageStartPatch(
+		{ start_dependency_stage_id: null },
+		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: "stored" },
+		"stage-above",
+	);
+	assertEquals(patch.start_dependency_stage_id, "stage-above");
+});
+
+Deno.test("stageStartPatch: a stage that starts with the project is given no predecessor", () => {
+	const patch = { start_trigger_type: "on_project_start", start_dependency_stage_id: null };
+	assertEquals(stageStartPatch(patch, undefined, "stage-above"), patch);
+});
+
+Deno.test("stageStartPatch: a draft predecessor becomes the reference of the stage this save creates", () => {
+	const drafts = new Map([["stage-draft-1", { $ref: "r1" }]]);
+	const patch = stageStartPatch(
+		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: "stage-draft-1" },
+		undefined,
+		"stage-above",
+		drafts,
+	);
+	assertEquals(patch.start_dependency_stage_id, { $ref: "r1" });
+});
+
+Deno.test("stageStartPatch: a draft this save has not created yet reads as the stage above", () => {
+	const patch = stageStartPatch(
+		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: "stage-draft-9" },
+		undefined,
+		"stage-above",
+	);
+	assertEquals(patch.start_dependency_stage_id, "stage-above");
 });
 // #endregion

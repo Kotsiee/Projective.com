@@ -260,8 +260,9 @@ export const StageSetupSchema = z.object({
 	/** Whether this stage waits for its predecessor or runs alongside the project. */
 	dependency: StageDependency,
 	/**
-	 * Which stage this one waits for — `project_stages.start_dependency_stage_id`; `null` = the one
-	 * above it in the list.
+	 * Which stage this one waits for — `project_stages.start_dependency_stage_id`. Sent as `null`, it
+	 * means the one above it in the list, and the save STORES that stage's id ({@link resolveStageStart},
+	 * Decision #593), so a stored sequential stage always names its predecessor.
 	 *
 	 * Meaningful only while `dependency === "sequential"`. It is an EXPLICIT reference rather than an
 	 * implied "the previous row" because the list is drag-reorderable: under the implicit rule,
@@ -445,6 +446,51 @@ export function stagePredecessorOptions(
 	stageId: string,
 ): StageSetup[] {
 	return stages.filter((s) => s.id !== stageId && !wouldCycle(stages, stageId, s.id));
+}
+
+/**
+ * How a stage is STORED as starting (Decision #593; #344 (d), Option A).
+ *
+ * A sequential stage left at "the stage above" (`startsWithId: null`) waits for the stage above it BY
+ * ID, so a later reorder never changes what it waits for, which is what the explicit reference on
+ * {@link StageSetupSchema} is for. A stage with nothing above it starts with the project: a first
+ * stage cannot wait. `ck_project_stages_dependency_trigger` refuses a waiting stage stored without its
+ * id, and `projects.create_project` and `projects.create_stage` resolve the same way. Generic over the
+ * id so the live save can name a stage it is creating in the same transaction (a batch reference).
+ */
+export function resolveStageStart<Id>(
+	dependency: StageDependency,
+	startsWithId: Id | null,
+	stageAbove: Id | null,
+): { dependency: StageDependency; startsWithId: Id | null } {
+	if (dependency !== "sequential" || startsWithId !== null) return { dependency, startsWithId };
+	return stageAbove === null
+		? { dependency: "parallel", startsWithId: null }
+		: { dependency, startsWithId: stageAbove };
+}
+
+/**
+ * The field-error codes the database's stage guards earn, beside their `422` (Decision #593).
+ *
+ * `dependency_cycle`: the predecessor would close a loop (`projects.fn_guard_stage_dependency`).
+ * `dependency_foreign`: it names another project's stage. `route_foreign`: a ticket's route or current
+ * stage is not a live stage of its own project (`projects.fn_guard_ticket_route`). Each guard raises
+ * 23514 with its code as the DETAIL. The form's dropdown already keeps a predecessor inside the
+ * project and out of a loop ({@link stagePredecessorOptions}), so these reach a reader only from the
+ * API. Lowercase snake_case, the vocabulary of {@link FIELD_LOCKED_POST_ONBOARDING}.
+ */
+export const STAGE_GUARD_CODES = [
+	"dependency_cycle",
+	"dependency_foreign",
+	"route_foreign",
+] as const;
+
+/** One of {@link STAGE_GUARD_CODES}. */
+export type StageGuardCode = typeof STAGE_GUARD_CODES[number];
+
+/** Whether a database DETAIL is one of the stage guards' codes. */
+export function isStageGuardCode(value: unknown): value is StageGuardCode {
+	return typeof value === "string" && (STAGE_GUARD_CODES as readonly string[]).includes(value);
 }
 
 /**

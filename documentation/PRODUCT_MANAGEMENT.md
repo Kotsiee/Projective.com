@@ -524,6 +524,7 @@ Released ──(Chain Reaction: next required stage, hold made)────► F
 Released ──(next required stage prepaid: its reservation held)─► Funded → In progress   (whatever chain_reaction says)
 Released ──(Chain Reaction: next required stage, hold refused)─► Needs funding           (next stage's escrow)
 Released ──(next required stage, Fund on arrival off)──────────► Draft                   (next stage's escrow)
+Released ──(next stage: its payee has no seat or no room there)► Ready, unassigned       (held prepaid · Needs funding · Draft; Decision #593)
 ```
 
 **Lock triggers** (when `Draft` is left): **One-Off / Task** — when the project or its first stage
@@ -575,11 +576,18 @@ auto-funding as usual). With `chain_reaction` off the lock trigger does not fire
 `todo` / `unpaid` (**Draft**) for the client to fund it (`fund_ticket` / `fund_stage`). The approved
 stage is paid in every case. Either wait tells the payee (`ticket.awaiting_funding`); each outcome
 is one `ticket_history` row (`chain_held` · `chain_needs_funding` · `chain_off`, read as funding
-entries). **Each stage's hold is priced at that stage's own price** (Decision #338, ruling P6),
+entries). The next stage is the next **live** stage of the ticket's own project on its route, and
+the payee carries on there only with a live seat on it and room for the ticket's $W_i$ under their
+global and stage caps, the claim door's own gates (Decision #593, PM §0.5 #9). Without either the
+ticket enters that stage **unassigned in Ready** (`todo`, open to claim): held as a prepayment for
+whoever claims it (Decision #197) when the hold is made, else Needs funding, or Draft with
+`chain_reaction` off. The history row carries `unassigned` (`no_seat` · `capacity`), and the
+previous payee and the client are told (`ticket.chain_unassigned`). **Each stage's hold is priced at that stage's own price** (Decision #338, ruling P6),
 and a ticket carries no price of its own (Decision #598) — **Not built yet**: today a ticket-level
 price overrides every stage price in its chain. **Stage
-dependencies** (ruling P3 / DL D7) — **Not built yet**: once the cycle guard lands, a stage whose
-predecessors complete opens on its own and, with `chain_reaction` on, funds the same way.
+dependencies** (ruling P3 / DL D7) — **Not built yet**: a stage whose predecessors complete opens on
+its own and, with `chain_reaction` on, funds the same way (PM-D7b). The cycle guard it waits for has
+landed (Decision #593): a dependency never loops or leaves its project.
 
 **The ghosting auto-approve** (Decision #337, ruling P3) — **Not built yet**: a submission the
 client neither approves nor disputes for 14 days is approved through the normal release path, with

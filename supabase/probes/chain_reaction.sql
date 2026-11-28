@@ -57,6 +57,12 @@ UPDATE projects.tickets
  WHERE id = :'ticket';
 SELECT pg_temp.check((SELECT chain_reaction FROM projects.project_stages WHERE id = :'next_stage'),
     'fixture: chain_reaction defaults on');
+-- The work carries on with the same freelancer only where they could claim it (Decision #593, PM §0.5
+-- #9): seat the payee on the next stage, as a hire would, unless they already hold a seat there.
+-- stage_dependency_guard.sql §F covers the payee with no seat, or no room, on the next stage.
+INSERT INTO projects.stage_assignments (project_stage_id, assignee_type, freelancer_profile_id, assigned_by, status)
+SELECT :'next_stage', 'freelancer', :'payee', :'owner', 'accepted'
+ WHERE NOT projects.fn_holds_live_seat(:'next_stage', :'payee');
 
 -- ── A. chain on, the wallet covers it → the next stage is held and work carries on ──────────────
 SAVEPOINT a;

@@ -18,6 +18,7 @@ import {
 	STALE_SETUP_MESSAGE,
 	STALE_SETUP_WRITE,
 	isSingleRoomEngagement,
+	isStageGuardCode,
 	isStaleSetupWrite,
 	isTaskProject,
 	liveVisibilityFor,
@@ -42,6 +43,7 @@ import {
 	type ProjectStatus,
 	type ProjectStructure,
 	reconcileSetup,
+	resolveStageStart,
 	ROLE_INSTRUCTIONS_MAX,
 	SHAPE_LOCK_REASON,
 	shapeLocked,
@@ -997,8 +999,21 @@ export const SETTLE_FIRST_FRAGMENT = "still holds escrow";
  * ("Only the project owner may reorder its stages."). Anything else becomes a `502` with a generic
  * sentence, because an unexpected SQL error is not something to show a user and may describe
  * internals.
+ *
+ * `detail` is the failure's DETAIL, where a guard names its refusal: the stage guards (Decision #593)
+ * raise 23514 with `dependency_cycle`, `dependency_foreign` or `route_foreign` there, a `422` the
+ * caller can act on, under that code. Their sentence alone could not tell the three apart, since
+ * "That stage is not part of this project." also answers `create_stage` and the invitation doors.
  */
-export function refusalFrom(message: string, field?: string): WriteRefusal {
+export function refusalFrom(message: string, field?: string, detail?: string | null): WriteRefusal {
+	if (isStageGuardCode(detail)) {
+		return {
+			status: 422,
+			message: clampOr(message, 200, "That stage is not part of this project."),
+			errors: { [field ?? "stages"]: detail },
+		};
+	}
+
 	// One capability per act on a business project (BB2): `missing_permission: hire` and friends are a
 	// 403 whose `details.reason` names the capability, so the screen can say which one is missing.
 	const authority = businessAuthorityRefusalFromMessage(message);
@@ -1247,7 +1262,9 @@ async function runWriteBatch(
 		if (error.message === STALE_SETUP_MESSAGE) {
 			return { refusal: staleSetupRefusal((error as { details?: string | null }).details ?? "") };
 		}
-		return { refusal: refusalFrom(error.message, field) };
+		return {
+			refusal: refusalFrom(error.message, field, (error as { details?: string | null }).details),
+		};
 	}
 	const refs = (data as { refs?: Record<string, unknown> } | null)?.refs ?? {};
 	return { refs };
@@ -1444,6 +1461,46 @@ export function stageTermsPatch(
 }
 
 /**
+ * A stage's column patch with "the stage above" stored by id (Decision #593; #344 (d), Option A).
+ *
+ * When the patch writes how the stage starts and leaves it waiting (`dependent_on_stage`) with no
+ * predecessor, the predecessor written is `above`, the stage above it in the order this save leaves,
+ * or the stage starts with the project when nothing is above it ({@link resolveStageStart}).
+ * `ck_project_stages_dependency_trigger` refuses the unresolved row, so it is never sent. A patch that
+ * does not touch the start is returned as it is, so a reorder never rewrites what a stage waits for,
+ * and a stored id is never replaced. A predecessor named by a draft id becomes the batch reference of
+ * the stage this save creates for it (`drafts`); one created later in the same save cannot be named
+ * yet, and reads as "the stage above". `stored` is the row as read, absent for a stage this save
+ * creates, which `create_stage` starts with the project.
+ */
+export function stageStartPatch(
+	patch: Record<string, unknown>,
+	stored: Pick<SetupStageRow, "start_trigger_type" | "start_dependency_stage_id"> | undefined,
+	above: BatchId | null,
+	drafts: ReadonlyMap<string, BatchId> = new Map(),
+): Record<string, unknown> {
+	if (!("start_trigger_type" in patch) && !("start_dependency_stage_id" in patch)) return patch;
+	const next = { ...patch };
+	const named = next.start_dependency_stage_id;
+	if (typeof named === "string" && named.startsWith(DRAFT_STAGE_PREFIX)) {
+		next.start_dependency_stage_id = drafts.get(named) ?? null;
+	}
+	const trigger = "start_trigger_type" in next
+		? next.start_trigger_type
+		: stored?.start_trigger_type ?? "on_project_start";
+	if (trigger !== "dependent_on_stage") return next;
+	const predecessor =
+		("start_dependency_stage_id" in next
+			? next.start_dependency_stage_id
+			: stored?.start_dependency_stage_id) as BatchId | null | undefined;
+	if (predecessor !== null && predecessor !== undefined) return next;
+	const start = resolveStageStart<BatchId>("sequential", null, above);
+	next.start_trigger_type = fromStageDependency(start.dependency);
+	next.start_dependency_stage_id = start.startsWithId;
+	return next;
+}
+
+/**
  * The full permutation a stage reconcile sends `reorder_stages`, and whether the order moved at all.
  *
  * `reorder_stages` takes a FULL permutation of the live stages (audit X17). A PATCH names only the
@@ -1510,6 +1567,25 @@ async function reconcileStages(
 	const keep = new Set<string>();
 	const ordered: BatchId[] = [];
 
+	// "The stage above" is the stage above in the order this save LEAVES (Decision #593): the payload's
+	// own order when the save reorders, which it does whenever it creates a stage, else the stored one.
+	// Placeholder references stand in for the stages not created yet; they only need to be distinct.
+	const storedById = new Map(existing.map((row) => [row.id, row]));
+	const payloadIds: BatchId[] = stages.map((stage, index) =>
+		isExistingId(stage.id, DRAFT_STAGE_PREFIX) ? stage.id : { $ref: `stage-above-${index}` }
+	);
+	const payloadOrder = stageOrderPlan(
+		existing.map((row) => row.id),
+		payloadIds,
+		new Set(payloadIds.filter((id): id is string => typeof id === "string")),
+		replace,
+	).reordered;
+	const storedAbove = (id: string): BatchId | null => {
+		const at = existing.findIndex((row) => row.id === id);
+		return at > 0 ? existing[at - 1].id : null;
+	};
+	const drafts = new Map<string, BatchId>();
+
 	for (const [index, stage] of stages.entries()) {
 		const html = clamp(stage.description ?? "", RICH_TEXT_MAX);
 		const name = clampOr(stage.name, NAME_MAX, `Stage ${index + 1}`);
@@ -1528,7 +1604,11 @@ async function reconcileStages(
 			if (stage.unitPriceCents !== undefined) patch.unit_price_cents = stage.unitPriceCents;
 			if (stage.milestone !== undefined) patch.milestone = clamp(stage.milestone, 240);
 			if (stage.skills !== undefined) patch.skills = stage.skills;
-			Object.assign(patch, stageTermsPatch(stage));
+			const above = payloadOrder ? ordered[ordered.length - 1] ?? null : storedAbove(stage.id);
+			Object.assign(
+				patch,
+				stageStartPatch(stageTermsPatch(stage), storedById.get(stage.id), above, drafts),
+			);
 			// An EMPTY patch is now reachable — a payload naming a stage only to fix its position carries
 			// no column at all — and it must not be sent. PostgREST turns an empty body into an update
 			// that touches nothing and returns no rows, which {@link notWritten} would then read as a
@@ -1562,7 +1642,15 @@ async function reconcileStages(
 		// `create_stage` takes neither skills nor a milestone, so both are a follow-up write rather than
 		// a widened RPC signature — the function is `SECURITY DEFINER` and its argument list is a schema
 		// decision. One statement for the pair, because two would be two chances to half-write a stage.
-		const extras: Record<string, unknown> = { ...stageTermsPatch(stage) };
+		if (stage.id) drafts.set(stage.id, newId);
+		const extras: Record<string, unknown> = {
+			...stageStartPatch(
+				stageTermsPatch(stage),
+				undefined,
+				ordered[ordered.length - 1] ?? null,
+				drafts,
+			),
+		};
 		if (stage.skills?.length) extras.skills = stage.skills;
 		if (stage.milestone) extras.milestone = clamp(stage.milestone, 240);
 		if (Object.keys(extras).length > 0) batch.update("project_stages", newId, extras, "stages");
@@ -2116,7 +2204,7 @@ export async function insertProject(
 	const { data, error } = await projectsDb(actor).rpc("create_project", {
 		payload: createProjectPayload(input),
 	});
-	if (error) return { refusal: refusalFrom(error.message, "title") };
+	if (error) return { refusal: refusalFrom(error.message, "title", error.details) };
 	const created = CreatedProjectSchema.safeParse(data);
 	if (!created.success) {
 		return { refusal: refusalFrom("create_project returned no project", "title") };
@@ -2722,7 +2810,7 @@ export async function moveTicketRow(
 		// The New lane (Decision #421): backlog with no stage takes the ticket out of the one it has.
 		p_clear_stage: input.status === "backlog" && input.stageId === null,
 	});
-	if (error) return { refusal: refusalFrom(error.message, "status") };
+	if (error) return { refusal: refusalFrom(error.message, "status", error.details) };
 	return { data: input.ticketId };
 }
 // #endregion

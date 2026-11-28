@@ -29,6 +29,7 @@ import {
 	type ProjectSetupPatch,
 	type ProjectSummary,
 	reconcileSetup,
+	resolveStageStart,
 	type SendProjectMessage,
 	type StageAssignmentMode,
 	stageCostCents,
@@ -1750,6 +1751,17 @@ export function setupPatchFrom(input: UpdateProject, base: ProjectSetup): Projec
 		for (const kept of base.stages.filter((stage) => !named.has(stage.id))) {
 			patch.stages.push({ ...kept, order: patch.stages.length });
 		}
+		// "The stage above" is stored by id, in the order the save leaves, as the live save stores it
+		// (Decision #593): a first stage starts with the project.
+		const ordered = patch.stages;
+		patch.stages = ordered.map((stage, index) => ({
+			...stage,
+			...resolveStageStart(
+				stage.dependency,
+				stage.startsWithId,
+				index > 0 ? ordered[index - 1].id : null,
+			),
+		}));
 	}
 
 	if (input.roles) {
