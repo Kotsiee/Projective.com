@@ -1,10 +1,11 @@
 import type { MenuItem } from "@ui/types/mod.ts";
 import { composeMenu, copyLink, linkOpenItem } from "@ui/navigation/core/link-actions.ts";
-import { type BoardCard, type BoardColumn, ticketDeletable } from "../types/projects-types.ts";
+import type { BoardCard, BoardColumn } from "../types/projects-types.ts";
 import { asksToFund, fundingAction } from "./funding-ui.ts";
 import { activeStagesFor } from "./ticket-view.ts";
 import { isClaimDrop } from "./board-model.ts";
 import { withTicketParam } from "./ticket-link.ts";
+import { ticketDeleteLabel, type TicketDeleteMode } from "./ticket-delete-model.ts";
 
 /**
  * board-menus — the rows a right-click opens on the project board: a ticket card's and a column's.
@@ -38,6 +39,11 @@ export interface TicketMenuFacts {
 	canMove: boolean;
 	/** The island's column lock for this card (`workColumnLocked`), or `null`. */
 	dropRefusal: (column: BoardColumn) => string | null;
+	/**
+	 * What Delete does to this card (`ticketDeleteMode`: the server's `deletable` flag, or the dev
+	 * `ticketHistory` axis): `delete` or `archive` (PM-WP4b). Absent reads as `archive`.
+	 */
+	deleteMode?: TicketDeleteMode;
 }
 
 /** The commands the ticket rows run. */
@@ -56,8 +62,6 @@ export interface TicketMenuActions {
 	declinePin?: () => void;
 }
 
-const DELETE_REFUSED =
-	"Claimed, funded or submitted-against tickets keep their history and can't be deleted.";
 
 /** Why a Move to destination is refused for this viewer, or `null` when the move may be asked for. */
 function moveRefusal(facts: TicketMenuFacts, to: BoardColumn): string | null {
@@ -154,15 +158,15 @@ export function ticketMenuModel(facts: TicketMenuFacts, run: TicketMenuActions):
 		? [{ key: "ticket-move", label: "Move to", icon: "move", items: targets }]
 		: [];
 
-	const deletable = ticketDeletable(card);
-	const remove: MenuItem[] = facts.isClient && !card.frozen
+	// Delete deletes a ticket nothing happened to and archives every other one after settling its money
+	// (PM-WP4b), so the row is always offered to the client and says which it will do.
+	const mode = facts.deleteMode ?? "archive";
+	const remove: MenuItem[] = facts.isClient
 		? [{
 			key: "ticket-delete",
-			label: "Delete ticket",
-			icon: "trash",
+			label: ticketDeleteLabel(mode),
+			icon: mode === "delete" ? "trash" : "archive-box",
 			danger: true,
-			disabled: !deletable,
-			disabledReason: deletable ? undefined : DELETE_REFUSED,
 			command: run.remove,
 		}]
 		: [];

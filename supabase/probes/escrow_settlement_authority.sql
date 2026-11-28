@@ -120,6 +120,7 @@ SELECT set_config('request.jwt.claims',
 DO $$
 DECLARE
     v_sql text;
+    v_rows integer;
 BEGIN
     IF NOT projects.has_project_access(current_setting('probe.project')::uuid) THEN
         RAISE EXCEPTION 'FAIL fixture: the assignee should HAVE project access (that is the old, broken guard)';
@@ -132,9 +133,8 @@ BEGIN
         format('SELECT projects.approve_stage(%L, %L)', current_setting('probe.project'), current_setting('probe.stage')),
         format('SELECT projects.cancel_stage_fair_exit(%L, %L, 50)', current_setting('probe.project'), current_setting('probe.stage')),
         'SELECT projects.fn_release_expired_claims(''2999-01-01''::timestamptz)',
-        -- The direct table path: "Manage tickets" admits the assignee, trg_ticket_authority_guard refuses.
-        format('UPDATE projects.tickets SET status = ''completed'' WHERE id = %L', current_setting('probe.ticket')),
-        format('DELETE FROM projects.tickets WHERE id = %L', current_setting('probe.ticket'))
+        -- The direct table path: "Edit tickets" admits the assignee, trg_ticket_authority_guard refuses.
+        format('UPDATE projects.tickets SET status = ''completed'' WHERE id = %L', current_setting('probe.ticket'))
     ] LOOP
         BEGIN
             EXECUTE v_sql;
@@ -143,6 +143,14 @@ BEGIN
             RAISE NOTICE 'PASS assignee refused [%]: %', SQLERRM, v_sql;
         END;
     END LOOP;
+    -- No client statement deletes a ticket at all (PM-WP4b): the tickets policies carry no DELETE, so the
+    -- assignee's DELETE matches no row.
+    DELETE FROM projects.tickets WHERE id = current_setting('probe.ticket')::uuid;
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    IF v_rows <> 0 THEN
+        RAISE EXCEPTION 'FAIL assignee deleted % ticket row(s) on the table path', v_rows;
+    END IF;
+    RAISE NOTICE 'PASS assignee''s DELETE on the table matches no row';
 END $$;
 RESET ROLE;
 

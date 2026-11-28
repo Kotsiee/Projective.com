@@ -12,6 +12,7 @@ import type {
 	MemberRosterPage,
 	MemberRosterParams,
 	MemberScope,
+	RemovalPreview,
 	RemoveMemberInput,
 	RemoveMemberResult,
 	SentInvitesPage,
@@ -89,6 +90,14 @@ export const MembersService = {
 	 */
 	removeMember(input: RemoveMemberInput): Promise<ProjectsResult<RemoveMemberResult>> {
 		return postProjects<RemoveMemberResult>("/api/projects/members/remove", input);
+	},
+
+	/**
+	 * What removing the participant would do to each ticket they hold in scope — read-only, the plan the
+	 * removal applies (PM-WP4b). The confirmation shows it before the client confirms.
+	 */
+	previewRemoval(input: RemoveMemberInput): Promise<ProjectsResult<RemovalPreview>> {
+		return postProjects<RemovalPreview>("/api/projects/members/removal-preview", input);
 	},
 
 	/** Invite a member already on the roster onto further stages — one pending invitation per stage. */

@@ -214,6 +214,12 @@ export const TicketRowSchema = z.object({
 	hiddenUntil: timestamp.nullable(),
 	/** The open workload report suspending this ticket. */
 	workloadReportId: uuid.nullable(),
+	/**
+	 * When a ticket with history left the board (PM-WP4b; Decision #338, ruling P2 (b)): it is never
+	 * deleted, it is archived after its money settles. An archived ticket is completed or cancelled
+	 * (`ck_tickets_archived_terminal`), and every board reader leaves it out.
+	 */
+	archivedAt: timestamp.nullable(),
 	createdAt: timestamp,
 	updatedAt: timestamp,
 });

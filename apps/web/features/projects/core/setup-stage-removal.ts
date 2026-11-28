@@ -21,17 +21,19 @@ import { isOnline } from "@web/utils/network.ts";
  * - `removed`: it was saved and `removable`, the door deleted it, and it left the draft AND the
  *   baseline: the removal is already saved, so it must not read as an unsaved change, and the next
  *   save omits it legitimately.
- * - `locked`: it has work or money on it, so nothing moved and the caller explains why
- *   (`STAGE_REMOVAL_LOCKED_MESSAGE`). **PM-WP4b owns this branch:** once a touched stage can be
- *   archived, Remove archives it here instead of refusing.
+ * - `confirm`: it has work or money on it, so nothing has moved yet: the caller asks the client to
+ *   confirm an archive (StageLockedDialog, `STAGE_ARCHIVE_MESSAGE`) and then calls
+ *   {@link archiveSetupStage} (PM-WP4b).
+ * - `archived`: the door archived it, settling each ticket on it; it left the draft and the baseline.
  * - `failed`: the server could not be reached or refused for another reason, which is reported.
  */
-export type StageRemoval = "dropped" | "removed" | "locked" | "failed";
+export type StageRemoval = "dropped" | "removed" | "confirm" | "archived" | "failed";
 
 /**
  * Remove one stage of the draft. The flag it reads is the server's (`StageSetup.removable`, from
- * `projects.stage_removability`), never a client rule, and the door re-asks it anyway: a stage that
- * gained a ticket since the read comes back `409 stage_has_history`, which is `locked` too.
+ * `projects.stage_removability`), never a client rule: a touched stage asks for the archive's
+ * confirmation first. The door decides again either way — a stage that gained a ticket since the read
+ * is archived, never deleted, and the answer says which.
  */
 export async function removeSetupStage(stageId: string): Promise<StageRemoval> {
 	const stage = setupDraft.peek()?.stages.find((s) => s.id === stageId);
@@ -40,7 +42,22 @@ export async function removeSetupStage(stageId: string): Promise<StageRemoval> {
 		dropStage(stageId, false);
 		return "dropped";
 	}
-	if (!stage.removable) return "locked";
+	if (!stage.removable) return "confirm";
+	return await sendRemoval(stageId, stage.slug);
+}
+
+/**
+ * Archive a touched stage once the client has confirmed (PM-WP4b): `projects.delete_stage` settles each
+ * ticket on it — refunded before work started, its Fair Exit floor after — and archives it.
+ */
+export async function archiveSetupStage(stageId: string): Promise<StageRemoval> {
+	const stage = setupDraft.peek()?.stages.find((s) => s.id === stageId);
+	if (!stage || stage.slug === null) return "failed";
+	return await sendRemoval(stageId, stage.slug);
+}
+
+/** The door, then the draft: whatever the door did, the stage left the project. */
+async function sendRemoval(stageId: string, stageSlug: string): Promise<StageRemoval> {
 	// The removal must not cross a save in flight: that save's payload still names the stage.
 	await settleSaves();
 	const draft = setupDraft.peek();
@@ -49,15 +66,14 @@ export async function removeSetupStage(stageId: string): Promise<StageRemoval> {
 		reportError("Removing a stage needs a connection.");
 		return "failed";
 	}
-	const res = await ProjectSidebarService.deleteStage(draft.slug, stage.slug, onboardingSim());
-	if (!res.ok) {
-		if (res.errors?.stage === "stage_has_history") return "locked";
+	const res = await ProjectSidebarService.deleteStage(draft.slug, stageSlug, onboardingSim());
+	if (!res.ok || !res.data) {
 		reportError(res.message ?? "That stage was not removed — please try again.");
 		return "failed";
 	}
 	dropStage(stageId, true);
 	markSetupCommitted();
-	return "removed";
+	return res.data.outcome === "archived" ? "archived" : "removed";
 }
 
 /**

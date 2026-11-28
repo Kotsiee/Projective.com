@@ -2519,9 +2519,11 @@ There are two primary ways an engagement begins:
   > cooldown — acknowledging a refusal does not shorten it); and, for an accepted one, **remove** the
   > freelancer it brought in — from that stage, or from the whole project — behind a confirmation
   > that states the consequences before they happen: every ticket they hold that is claimed, in
-  > progress or submitted for review has its escrow released to them in full and returns to New (see
-  > §Freelancer Removal Mid-Ticket), a seat on a stage already under way opens up again, and a person
-  > with no work under way is removed at no financial consequence — which the confirmation says too.
+  > progress or submitted for review follows the work and returns to New (see §Freelancer Removal
+  > Mid-Ticket: refunded to the client in full if its work had not started, split at its Fair Exit
+  > floor once it had, each ticket's outcome read from the server before the client confirms), a seat
+  > on a stage already under way opens up again, and a person with no work under way is removed at no
+  > financial consequence — which the confirmation says too.
 
   > **Stages are offered one at a time, and each is accepted.** Joining a project never seats a
   > freelancer on every stage: they hold exactly the stages they were invited to and accepted. A
@@ -2841,8 +2843,9 @@ and ensure accountability.
 - **Claim Expiry (TTL):** To prevent "Ticket Parking," claimed tickets have a Time-To-Live
   (`claim_ttl_minutes`, default 24h). If no commitment is detected before the TTL expires, the
   `projects.fn_release_expired_claims` sweep, which runs every 15 minutes, releases the ticket back
-  to the pool. A parked claim earns nothing: the freelancer is paid $0 — deliberately distinct from
-  a mid-work removal (see "Freelancer Removal Mid-Ticket"), where the freelancer is compensated.
+  to the pool. A parked claim earns nothing: the freelancer is paid $0 — as a removal before work
+  starts pays nothing either, while a removal once work is in progress pays the ticket's Fair Exit
+  floor (see "Freelancer Removal Mid-Ticket").
   What happens to the money depends on when the client paid it (Decision #516):
   - An escrow **held at the claim** is **refunded to the client in full**, with any later stage
     they prepaid, and the ticket goes back to the backlog (New), unfunded.
@@ -3249,10 +3252,13 @@ P2 (a)):
 - **Before work starts** (unclaimed, or claimed but not yet In progress): any escrow held is
   refunded to the client in full, exactly as an expired claim is.
 - **Once work is in progress:** the escrow is split as a Fair Exit splits it, at ticket level,
-  through the ticket's own Fair Exit (§Stage Management 5).
+  through the ticket's own Fair Exit (§Stage Management 5), at its floor, after the contest window. A
+  client who wants to pay more than the floor ends the ticket through its own Fair Exit first, and
+  the confirmation says so.
 
-**Not built yet:** today a deletion after a claim releases the full escrow to the freelancer, and a
-deleted ticket takes its history with it.
+Delete on a ticket asks the database which it is (Decision #605): a ticket with history is archived
+— cancelled, kept with its history, submissions and workload reports, off the board — and the
+client's confirmation says which before they accept. Nothing but that door removes a ticket.
 
 ##### Freelancer Removal Mid-Ticket
 
@@ -3260,8 +3266,8 @@ If a freelancer is removed from a stage or project while actively holding a clai
 #338, ruling P2 (a)):
 
 1. Escrowed funds for that ticket follow the Deletion Protocol above: refunded to the client in full
-   if work had not started, split under the ticket's Fair Exit once it was in progress. **Not built
-   yet:** today they are released to the freelancer in full.
+   if work had not started, split under the ticket's Fair Exit at its floor once it was in progress
+   (Decision #605). The confirmation lists each ticket's outcome before the client accepts.
 2. The ticket's status is reset to **"New,"** returning it to the public backlog so another
    freelancer can claim it.
 
@@ -3392,15 +3398,14 @@ Ordering) is preserved independently of where the stage sits in the overall proj
 #### 3. Stage Deletion
 
 - **Only an untouched stage is deleted.** A stage that was never claimed, funded or submitted
-  against is deleted outright; any other stage is **archived** (Decision #338, ruling P2 (b)).
-  **Not built yet: the archive.** Until it ships, a touched stage is refused and nothing moves: its
-  tickets, its escrow and its history stay as they were, and the setup form's Remove says why
-  ("This stage has work or money on it. It can be archived once archiving ships."). The untouched
-  case is built: Remove deletes it, and it stays gone (Decision #553).
+  against is deleted outright, and it stays gone (Decision #553); any other stage is **archived**
+  (Decision #338, ruling P2 (b); Decision #605): the setup form's Remove asks the client to confirm,
+  and the stage leaves the project with its tickets, submissions and history kept. Stages that waited
+  for it wait for what it waited for, as for a deleted stage.
 - **Active Tickets:** each held escrow on an archived stage settles as a deleted ticket's does
   (§Resource Allocation & Ticketing 5, Deletion Protocol): refunded to the client before work
-  starts, split under the ticket's Fair Exit once it is in progress. **Not built yet**, with the
-  archive.
+  starts, split under the ticket's Fair Exit at its floor once it is in progress, and every ticket on
+  it is archived with it, so no ticket is left in work on a stage that is gone.
 - **Dangling Requirements:** If the deleted stage was listed as a required stage on any other
   tickets (per the Multi-Stage Initialization rule above), it is automatically removed from those
   tickets' stage requirements rather than leaving a broken reference.
@@ -3465,7 +3470,8 @@ derives, never at their own discretion alone (Decision #338, ruling P1):
   & Ticketing 5).
 
 **Built (PM-WP4a, Decisions #594 and #602).** Removing a freelancer or deleting a ticket mid-work
-through the ticket-level Fair Exit is PM-WP4b's (§Resource Allocation & Ticketing 5).
+ends it through the ticket-level Fair Exit at its floor (§Resource Allocation & Ticketing 5; PM-WP4b,
+Decision #605).
 
 ---
 

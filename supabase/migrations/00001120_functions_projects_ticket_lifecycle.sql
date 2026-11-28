@@ -235,8 +235,10 @@ BEGIN
                 WHERE e.ticket_id = p_ticket_id AND e.project_stage_id = p_stage_id AND e.status = 'reserved') THEN
         RETURN 'prepaid';
     END IF;
+    -- A ticket that holds nothing is fundable whatever its payment history (PM-WP4b): refunded, or
+    -- re-pooled after its Fair Exit window paid part of it out.
     IF p_stage_id = v_funding AND (
-        t.payment_status NOT IN ('unpaid', 'needs_funding')
+        NOT projects.fn_payment_status_fundable(t.payment_status::public.payment_status)
         OR EXISTS (SELECT 1 FROM finance.escrows e
                     WHERE e.ticket_id = p_ticket_id AND e.status = 'held' AND e.revision_id IS NULL)
     ) THEN
@@ -289,64 +291,311 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance, org, auth;
 
 -- ---------------------------------------------------------------------------------------------
--- projects.delete_ticket(p_ticket_id)
--- Force-majeure deletion:
---   • Before claim  -> purge immediately (no escrow held, nothing to release).
---   • After claim   -> release escrow in full to the freelancer as compensation, then purge.
--- finance.escrows.ticket_id is ON DELETE SET NULL, so released escrow rows survive as an
--- auditable record after the ticket row is removed.
+-- #region Removal and deletion follow the work (Decision #338, ruling P2; PM-WP4b)
+-- One decision for every way a ticket leaves its freelancer or the board — a removal, a deletion, the
+-- archive of its stage — so no two doors can settle the same ticket two ways:
+--   • nothing has happened to it (projects.fn_ticket_has_history is false): it is DELETED, and no money
+--     moves, because such a ticket holds no escrow row of any kind;
+--   • before work starts (New, Ready, Claimed): every held escrow is REFUNDED to its payer in full, with
+--     the later stages prepaid beyond it (Decision #430) — what the claim TTL does with a lapsed claim's
+--     own hold (TTL parity, ruling P2 (a));
+--   • once work is in progress (In progress, In review, a suspended report): the ticket ends under its own
+--     Fair Exit at its floor (projects.fn_ticket_fair_exit_settle, PM-WP4a), which holds each escrow for its
+--     48-hour contest window and settles it there (Decision #594). A client who wants to pay more than the
+--     floor ends the ticket through its Fair Exit first and picks a higher tier;
+--   • already ended (a live Fair Exit window owns its money), finished, or holding nothing: no money moves.
+-- Then it closes: ARCHIVED (cancelled unless completed, `archived_at`, a history row) or RE-POOLED (back to
+-- New, unassigned, for someone else to claim — PRODUCT_SPEC §Freelancer Removal Mid-Ticket 2).
+
+-- What leaving would do to one ticket's money, read without moving anything — the removal preview and
+-- every door ask this, so the preview cannot promise what the door does not do. `outcome`: `refund`,
+-- `fair_exit`, `window_open`, `nothing_held`, `settled` or `dispute` (a live dispute freezes it).
+-- Amounts in the held escrows' currency; `prepaid_cents` is what reserved later stages give back.
+-- Internal.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_exit_plan(p_ticket_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    tk record;
+    v_held bigint;
+    v_prepaid bigint;
+    v_currency text;
+    v_floor integer;
+    v_basis text;
+    v_quote jsonb;
+    v_outcome text;
+BEGIN
+    SELECT t.id, t.status, t.current_stage_id INTO tk FROM projects.tickets t WHERE t.id = p_ticket_id;
+    IF tk.id IS NULL THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT COALESCE(sum(e.amount_cents + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END), 0)::bigint,
+           max(pg_catalog.upper(e.currency))
+      INTO v_held, v_currency
+      FROM finance.escrows e WHERE e.ticket_id = tk.id AND e.status = 'held';
+    SELECT COALESCE(sum(e.amount_cents), 0)::bigint INTO v_prepaid
+      FROM finance.escrows e WHERE e.ticket_id = tk.id AND e.status = 'reserved';
+
+    IF finance.fn_ticket_has_live_dispute(tk.id) THEN
+        v_outcome := 'dispute';
+    ELSIF tk.status IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status) THEN
+        v_outcome := 'settled';
+    ELSIF projects.fn_ticket_has_live_fair_exit_window(tk.id) THEN
+        v_outcome := 'window_open';
+    ELSIF v_held = 0 THEN
+        v_outcome := 'nothing_held';
+    ELSIF tk.status IN ('backlog'::public.ticket_status, 'todo'::public.ticket_status, 'claimed'::public.ticket_status)
+          OR tk.current_stage_id IS NULL THEN
+        v_outcome := 'refund';
+    ELSE
+        v_outcome := 'fair_exit';
+    END IF;
+
+    IF v_outcome = 'fair_exit' THEN
+        SELECT f.floor_tier, f.basis INTO v_floor, v_basis FROM projects.fn_fair_exit_floor(tk.id, tk.current_stage_id) f;
+        v_quote := projects.fn_fair_exit_quote_for(tk.current_stage_id, tk.id, 0, false);
+        RETURN pg_catalog.jsonb_build_object(
+            'ticket_id', tk.id, 'outcome', v_outcome, 'status', tk.status, 'currency', v_currency,
+            'floor_tier', v_floor, 'basis', v_basis, 'held_cents', v_held,
+            'paid_cents', COALESCE((v_quote->>'freelancer_paid_cents')::bigint, 0),
+            'refunded_cents', COALESCE((v_quote->>'client_refunded_cents')::bigint, 0),
+            'prepaid_cents', 0,
+            'contest_hours', projects.fn_fair_exit_contest_hours());
+    END IF;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'ticket_id', tk.id, 'outcome', v_outcome, 'status', tk.status, 'currency', v_currency,
+        'floor_tier', NULL, 'basis', NULL, 'held_cents', v_held, 'paid_cents', 0,
+        'refunded_cents', CASE WHEN v_outcome = 'refund' THEN v_held ELSE 0 END,
+        'prepaid_cents', CASE WHEN v_outcome IN ('refund', 'nothing_held') THEN v_prepaid ELSE 0 END,
+        'contest_hours', NULL);
+END;
+$$;
+
+-- Archive one ticket: cancelled (a completed one stays completed), `archived_at` stamped, one `archived`
+-- history row, its suspension cleared. Moves no money itself: its callers settle first, and entering
+-- `cancelled` gives back the later stages it prepaid (fn_ticket_prepay_sync). Idempotent. The one writer of
+-- `archived_at`; fn_ticket_immutability_guard refuses it from any client statement. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_archive_ticket(p_ticket uuid, p_actor uuid, p_changes jsonb DEFAULT '{}'::jsonb)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    tk record;
+    v_status public.ticket_status;
+BEGIN
+    SELECT t.id, t.status, t.current_stage_id, t.archived_at INTO tk
+      FROM projects.tickets t WHERE t.id = p_ticket FOR UPDATE;
+    IF tk.id IS NULL OR tk.archived_at IS NOT NULL THEN
+        RETURN;
+    END IF;
+    v_status := CASE WHEN tk.status = 'completed'::public.ticket_status THEN tk.status
+                     ELSE 'cancelled'::public.ticket_status END;
+    UPDATE projects.tickets
+       SET status = v_status, hidden_until = NULL, archived_at = pg_catalog.now()
+     WHERE id = tk.id;
+    INSERT INTO projects.ticket_history
+        (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, previous_status, new_status, changes)
+    VALUES (tk.id, p_actor, 'archived', tk.current_stage_id, tk.current_stage_id, tk.status, v_status,
+            pg_catalog.jsonb_build_object('from_status', tk.status, 'to_status', v_status)
+                || COALESCE(p_changes, '{}'::jsonb));
+END;
+$$;
+
+-- Settle one ticket with history, then archive or re-pool it (p_then 'archive' | 'repool'), on the plan
+-- projects.fn_ticket_exit_plan reads. The ticket is locked first, then its escrows inside the money doors
+-- (Decision #188). A live dispute refuses it (PD409): the ruling settles that money. Re-pooling clears the
+-- assignee only once nothing bound is left held but what a Fair Exit window owns, so fn_ticket_escrow_sync's
+-- removal guard never meets unsettled money. Returns the plan with what moved. Internal: delete_ticket,
+-- the stage's archive and remove_project_member call it, each after its own authority.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_close_with_history(p_ticket uuid, p_then text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    tk record;
+    v_plan jsonb;
+    v_actor uuid;
+    v_exit jsonb;
+    v_paid bigint := 0;
+    v_refunded bigint := 0;
+    v_prepaid integer := 0;
+    v_reason text;
+BEGIN
+    IF p_then IS NULL OR p_then NOT IN ('archive', 'repool') THEN
+        RAISE EXCEPTION 'A ticket leaves as archive or repool (got %).', p_then USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    SELECT t.id, t.project_id, t.status, t.current_assignee_id, t.archived_at INTO tk
+      FROM projects.tickets t WHERE t.id = p_ticket FOR UPDATE;
+    IF tk.id IS NULL THEN
+        RAISE EXCEPTION 'Ticket % not found.', p_ticket USING ERRCODE = 'no_data_found';
+    END IF;
+    IF tk.archived_at IS NOT NULL THEN
+        RAISE EXCEPTION 'This ticket is already archived.' USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+
+    v_plan := projects.fn_ticket_exit_plan(tk.id);
+    IF v_plan->>'outcome' = 'dispute' THEN
+        RAISE EXCEPTION 'This ticket is in a dispute; it can leave the board once the dispute settles.'
+            USING ERRCODE = 'PD409', DETAIL = pg_catalog.jsonb_build_object('reason', 'dispute', 'ticket_id', tk.id)::text;
+    END IF;
+    -- The platform (no auth.uid()) acts for the client person on the history rows.
+    v_actor := COALESCE(auth.uid(), (SELECT COALESCE(p.client_user_id, p.owner_user_id)
+                                       FROM projects.projects p WHERE p.id = tk.project_id));
+    v_reason := CASE p_then WHEN 'archive' THEN 'ticket_archived' ELSE 'member_removed' END;
+
+    IF v_plan->>'outcome' = 'fair_exit' THEN
+        -- The floor is the settle tier: tier 0 raised to it (the client's own Fair Exit pays more).
+        v_exit := projects.fn_ticket_fair_exit_settle(tk.id, 0, p_then);
+        v_paid := COALESCE((v_exit->>'paid_cents')::bigint, 0);
+        v_refunded := COALESCE((v_exit->>'refunded_cents')::bigint, 0);
+        RETURN v_plan || pg_catalog.jsonb_build_object(
+            'then', p_then, 'paid_cents', v_paid, 'refunded_cents', v_refunded,
+            'ends_at', v_exit->'ends_at', 'ticket_status', v_exit->>'ticket_status');
+    END IF;
+
+    IF v_plan->>'outcome' IN ('refund', 'nothing_held') THEN
+        PERFORM finance.fn_refund_ticket_escrow(tk.id);
+        v_prepaid := finance.fn_refund_ticket_reservations(tk.id, NULL, v_reason);
+        v_refunded := COALESCE((v_plan->>'refunded_cents')::bigint, 0);
+    END IF;
+
+    IF p_then = 'archive' THEN
+        PERFORM projects.fn_archive_ticket(tk.id, v_actor,
+            pg_catalog.jsonb_build_object('reason', 'deleted', 'outcome', v_plan->>'outcome',
+                                          'refunded_cents', v_refunded, 'currency', v_plan->>'currency'));
+    ELSIF tk.current_assignee_id IS NOT NULL THEN
+        -- trg_ticket_claim_before sends it to New and clears its claim stamp.
+        UPDATE projects.tickets SET current_assignee_id = NULL, hidden_until = NULL WHERE id = tk.id;
+        INSERT INTO projects.ticket_history
+            (ticket_id, actor_id, action_type, previous_status, new_status, changes)
+        VALUES (tk.id, v_actor, 'member_removed', tk.status, 'backlog'::public.ticket_status,
+                pg_catalog.jsonb_build_object('from_status', tk.status, 'removed_user_id', tk.current_assignee_id,
+                                              'outcome', v_plan->>'outcome', 'refunded_cents', v_refunded,
+                                              'currency', v_plan->>'currency', 'prepaid_stages_refunded', v_prepaid));
+    END IF;
+
+    RETURN v_plan || pg_catalog.jsonb_build_object(
+        'then', p_then, 'paid_cents', 0, 'refunded_cents', v_refunded, 'ends_at', NULL,
+        'prepaid_stages_refunded', v_prepaid,
+        'ticket_status', (SELECT t.status::text FROM projects.tickets t WHERE t.id = tk.id));
+END;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- projects.delete_ticket(p_ticket_id) -> { outcome, refunded_cents, paid_cents, … }
+-- Delete on the board (PRODUCT_SPEC §Deletion Protocol). A ticket nothing has happened to is
+-- hard-deleted and no money moves (`deleted`). Any other ticket is never deleted: it settles as the region
+-- above says and is ARCHIVED (`archived`), its history, workload reports and submissions kept. The door
+-- asks projects.fn_ticket_has_history itself, so a PostgREST call cannot hard-delete a ticket with history
+-- whatever the client offered; the delete backstop (fn_ticket_delete_protocol) refuses one for every role.
 --
--- 🚨 Same footing as complete_ticket: a DEFINER that releases escrow and hard-deletes, so review
--- authority is checked before anything moves. An unknown id is refused rather than silently
--- ignored, so a caller cannot read "nothing happened" as "allowed".
+-- 🚨 Same footing as complete_ticket: a DEFINER that moves escrow, so review authority is checked before
+-- anything moves, and settling a business's escrow is a `hire` decision (BB2). An unknown id is refused
+-- rather than silently ignored, so a caller cannot read "nothing happened" as "allowed".
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION projects.delete_ticket(p_ticket_id uuid)
-RETURNS void AS $$
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
-  v_actor    uuid := auth.uid();
-  v_project  uuid;
-  v_assignee uuid;
+  v_actor uuid := auth.uid();
+  tk record;
+  v_plan jsonb;
+  v_close jsonb;
 BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'Sign in to delete a ticket.' USING ERRCODE = '42501';
   END IF;
 
-  SELECT t.project_id, t.current_assignee_id INTO v_project, v_assignee
-  FROM projects.tickets t WHERE t.id = p_ticket_id FOR UPDATE;
-  IF v_project IS NULL THEN
+  SELECT t.id, t.project_id, t.archived_at INTO tk
+    FROM projects.tickets t WHERE t.id = p_ticket_id FOR UPDATE;
+  IF tk.id IS NULL THEN
     RAISE EXCEPTION 'Ticket % not found.', p_ticket_id USING ERRCODE = 'no_data_found';
   END IF;
 
-  IF NOT projects.can_review_project(v_project) THEN
+  IF NOT projects.can_review_project(tk.project_id) THEN
     RAISE EXCEPTION 'Only the client/owner may delete a ticket.' USING ERRCODE = '42501';
   END IF;
-
-  IF v_assignee IS NOT NULL THEN
-    PERFORM finance.fn_release_ticket_escrow(p_ticket_id);
+  IF tk.archived_at IS NOT NULL THEN
+    RAISE EXCEPTION 'This ticket is already archived.' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 
-  DELETE FROM projects.tickets WHERE id = p_ticket_id;
+  IF NOT projects.fn_ticket_has_history(tk.id) THEN
+    DELETE FROM projects.tickets WHERE id = tk.id;
+    RETURN pg_catalog.jsonb_build_object('ticket_id', tk.id, 'outcome', 'deleted',
+                                         'refunded_cents', 0, 'paid_cents', 0, 'currency', NULL);
+  END IF;
+
+  v_plan := projects.fn_ticket_exit_plan(tk.id);
+  IF v_plan->>'outcome' IN ('refund', 'fair_exit') OR (v_plan->>'prepaid_cents')::bigint > 0 THEN
+    PERFORM projects.fn_assert_business_actor(tk.project_id, 'hire');
+  END IF;
+  v_close := projects.fn_ticket_close_with_history(tk.id, 'archive');
+  RETURN pg_catalog.jsonb_build_object(
+    'ticket_id', tk.id, 'outcome', 'archived', 'settlement', v_close->>'outcome',
+    'refunded_cents', COALESCE((v_close->>'refunded_cents')::bigint, 0),
+    'paid_cents', COALESCE((v_close->>'paid_cents')::bigint, 0),
+    'currency', v_close->>'currency', 'floor_tier', v_close->'floor_tier', 'basis', v_close->>'basis',
+    'ends_at', v_close->'ends_at');
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance, org, auth;
+$$;
 
 -- ---------------------------------------------------------------------------------------------
--- projects.release_ticket_to_backlog(p_ticket_id)
--- A freelancer is removed from a stage/project while actively working: release any locked
--- escrow to them, reset the ticket to "New" (backlog) and return it to the open pool.
+-- projects.ticket_deletability(p_project_id) -> (ticket_id, deletable)
+-- The board's Delete / Archive answer for every live ticket of a project: `deletable` is true for a ticket
+-- delete_ticket would hard-delete (projects.fn_ticket_has_history is false) and false for one it archives.
+-- fn_ticket_has_history answers for any id and stays revoked, so this is the one way a caller reads it:
+-- for a project it reviews (can_review_project), and no rows for anyone else. The `stage_removability`
+-- twin for tickets (PM-WP4b).
+-- ---------------------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION projects.ticket_deletability(p_project_id uuid)
+RETURNS TABLE (ticket_id uuid, deletable boolean)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  -- plpgsql, not sql: fn_ticket_has_history is defined in 00001130, after this file.
+  RETURN QUERY
+  SELECT t.id, NOT projects.fn_ticket_has_history(t.id)
+    FROM projects.tickets t
+   WHERE t.project_id = p_project_id
+     AND t.archived_at IS NULL
+     AND projects.can_review_project(p_project_id);
+END;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- projects.release_ticket_to_backlog(p_ticket_id) -> jsonb
+-- A freelancer is removed from a stage or the project while holding the ticket: its money follows the
+-- work (refunded before work started, ended under its Fair Exit at its floor after) and the ticket goes
+-- back to New for someone else to claim — projects.fn_ticket_close_with_history with 'repool'. Kept under
+-- its old name for remove_project_member. Internal; nothing pays the freelancer in full any more.
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION projects.release_ticket_to_backlog(p_ticket_id uuid)
-RETURNS void AS $$
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 BEGIN
-  PERFORM finance.fn_release_ticket_escrow(p_ticket_id);
-
-  UPDATE projects.tickets
-  SET status = 'backlog'::ticket_status,
-      current_assignee_id = NULL,
-      claimed_at = NULL,
-      updated_at = now()
-  WHERE id = p_ticket_id;
+  RETURN projects.fn_ticket_close_with_history(p_ticket_id, 'repool');
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance;
+$$;
+-- #endregion
 
 -- ---------------------------------------------------------------------------------------------
 -- 2a. projects.get_ticket_finance(p_ticket_id)

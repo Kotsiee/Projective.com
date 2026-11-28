@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
-import { STAGE_REMOVAL_LOCKED_MESSAGE, type StageSetup } from "@projective/types/projects";
+import type { StageSetup } from "@projective/types/projects";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { stageOrderPlan } from "./live-writes.ts";
 import { resetWriteStore } from "./write-store.ts";
@@ -8,8 +8,8 @@ import type { ReadActor } from "../read-actor.ts";
 /**
  * The setup form's Remove (PROJECTS ST2, Decision #553). A PATCH never removes a stage, on the stub
  * path as on the live one, so Remove goes through `deleteStage`: a pristine stage is deleted and stays
- * gone after the next save and a reload; a stage with work on it is refused 409 and nothing moves.
- * The SQL door is `supabase/probes/stage_removal.sql`'s.
+ * gone after the next save and a reload; a stage with work on it is archived (PM-WP4b), and it too leaves
+ * the setup. The SQL door is `supabase/probes/stage_removal.sql`'s.
  */
 
 // #region Fixtures
@@ -79,14 +79,14 @@ Deno.test("Remove deletes a pristine stage, and it stays gone after the next sav
 		ALICE,
 	);
 	assert(removed.ok, removed.message);
-	assertEquals(removed.data?.stageId, added.slug);
+	assertEquals([removed.data?.stageId, removed.data?.outcome], [added.slug, "deleted"]);
 
 	const saved = await save((await stagesOf()).filter((s) => s.id !== added.id));
 	assert(!saved.some((s) => s.id === added.id), "the save does not bring it back");
 	assert(!(await stagesOf()).some((s) => s.id === added.id), "nor does a reload");
 });
 
-Deno.test("a stage with work on it is refused 409 stage_has_history, and nothing moves", async () => {
+Deno.test("a stage with work on it is archived, not refused, and leaves the setup (PM-WP4b)", async () => {
 	resetWriteStore();
 	const before = await stagesOf();
 	const touched = before[0];
@@ -95,11 +95,12 @@ Deno.test("a stage with work on it is refused 409 stage_has_history, and nothing
 		{ projectId: PROJECT, stageId: touched.slug! },
 		ALICE,
 	);
-	assertEquals(res.ok, false);
-	assertEquals(res.status, 409);
-	assertEquals(res.message, STAGE_REMOVAL_LOCKED_MESSAGE);
-	assertEquals(res.errors, { stage: "stage_has_history" });
-	assertEquals((await stagesOf()).map((s) => s.id), before.map((s) => s.id));
+	assert(res.ok, res.message);
+	assertEquals(res.data?.outcome, "archived");
+	assert(
+		!(await stagesOf()).some((s) => s.id === touched.id),
+		"the archived stage leaves the setup",
+	);
 });
 
 Deno.test("a stage address the project does not hold is a 404", async () => {
@@ -135,12 +136,13 @@ Deno.test("stageOrderPlan: a real reorder is reported, a PUT sends only what it 
 });
 // #endregion
 
-Deno.test("delete_stage refuses with the exact sentence the service and the dialog read", async () => {
+Deno.test("delete_stage archives a stage with history instead of refusing it", async () => {
 	const sql = await Deno.readTextFile(
 		new URL(
 			"../../../../supabase/migrations/00001130_functions_projects_stages.sql",
 			import.meta.url,
 		),
 	);
-	assert(sql.includes(`RAISE EXCEPTION '${STAGE_REMOVAL_LOCKED_MESSAGE}'`));
+	assert(sql.includes("RETURN projects.fn_archive_stage(p_project_id, p_stage_id);"));
+	assert(!sql.includes("It can be archived once archiving ships."));
 });

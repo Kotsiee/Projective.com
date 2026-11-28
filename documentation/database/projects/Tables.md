@@ -740,24 +740,27 @@ The unit of work a client commissions and a freelancer claims. Its lifecycle col
 | `claimed_at`          | timestamptz              | null     | —                        | Stamped on claim, cleared on unassignment (`trg_ticket_claim_before`).                                                       |
 | `hidden_until`        | timestamptz              | null     | —                        | End of the workload-report response window while the ticket is hidden (set by `fn_open_workload_report`).                    |
 | `workload_report_id`  | uuid                     | null     | —                        | The open `ticket_workload_reports.id`. FK `tickets_workload_report_id_fkey` → `ticket_workload_reports.id`, `ON DELETE SET NULL`, declared in the trailing `00000034_tables_fk_projects_workload.sql` (the two tables reference each other). |
+| `archived_at`         | timestamptz              | null     | —                        | When a ticket with history left the board (Decision #338 ruling P2 (b); Decision #605): Delete, or its stage's archive, settles its money and stamps this instead of deleting it. Written only by `projects.fn_archive_ticket` (a client statement writing or holding it is refused `42501` by `fn_ticket_immutability_guard`); every board reader filters `archived_at IS NULL`. CHECK `ck_tickets_archived_terminal`. |
 | `created_at`          | timestamptz              | NOT NULL | `now()`                  |                                                                                                                              |
 | `updated_at`          | timestamptz              | NOT NULL | `now()`                  | Refreshed on every UPDATE (`trg_ticket_touch_updated_at`).                                                                   |
 
 **Constraints:** PK (`id`) · `tickets_slug_key` UNIQUE (`slug`) · `ck_tickets_slug_shape`
 (`^tkt-[23456789abcdefghjkmnopqrstuvwxyz]{10}$`) · CHECK `total_amount_paid >= 0` ·
-`ck_tickets_workload_intensity` · `ck_tickets_unit_price_cents`. Outbound FKs are the four above
+`ck_tickets_workload_intensity` · `ck_tickets_unit_price_cents` · `ck_tickets_archived_terminal`
+(`archived_at IS NULL OR status IN ('completed', 'cancelled')`: an archived ticket is terminal; one-directional,
+unlike `ck_projects_archived_at`). Outbound FKs are the four above
 (inline, default-named except `tickets_owner_user_id_fkey`) plus `tickets_workload_report_id_fkey`
 (trailing, `00000034`). **Inbound FKs:**
 `ticket_history.ticket_id` and `ticket_workload_reports.ticket_id` (`ON DELETE CASCADE`);
-`stage_submissions.ticket_id` and `stage_revision_requests.ticket_id` (no action — a ticket with
-submissions or revision requests cannot be deleted); `finance.escrows.ticket_id` (`ON DELETE SET
-NULL`).
+`stage_submissions.ticket_id` and `stage_revision_requests.ticket_id` (no action); `finance.escrows.ticket_id`
+(`ON DELETE SET NULL`). None of them is reached any more: a ticket with any of these rows has history and
+is archived, never deleted (`trg_ticket_delete_protocol` refuses its DELETE for every role, Decision #605).
 
 **Indexes:** `idx_tickets_project` (`project_id`) · `idx_tickets_stage` (`current_stage_id`) ·
 `idx_tickets_assignee` (`current_assignee_id`) · `idx_tickets_stage_sort` (`current_stage_id,
 sort_order`) · `idx_tickets_stage_recent` (`current_stage_id, updated_at DESC`) ·
 `idx_tickets_project_status` (`project_id, status`) · `idx_tickets_project_sort` (`project_id,
-sort_order`).
+sort_order`), both partial `WHERE archived_at IS NULL` (the board reads only live tickets, Decision #605).
 
 **Triggers** (`00001850` unless noted; trigger functions in `00001110`/`00001120`/`00001130`/`00001140`):
 

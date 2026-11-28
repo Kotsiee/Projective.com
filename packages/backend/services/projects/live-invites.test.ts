@@ -771,6 +771,10 @@ Deno.test("removeMemberRow returns the RPC's applied counts, floored at zero", a
 			memberId: MEMBER_ID,
 			removedFrom: "stage",
 			impact: { claimedTickets: 2, submittedTickets: 0, startedStages: 0 },
+			// No ticket outcomes in this RPC row: an empty list and zero totals (PM-WP4b).
+			tickets: [],
+			refundedMinor: 0,
+			paidMinor: 0,
 		});
 		assertEquals(calls.find((c) => c.rpc)?.body, {
 			p_project_id: PROJECT_UUID,

@@ -44,15 +44,15 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | Tier             |   Score | Rows counted | ✅ | 🟡 | ❌ | Critical ❌ |
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **82%** |           14 | 11 |  0 |  3 |           1 |
-| **UAT**          | **77%** |           73 | 48 |  9 | 16 |           2 |
-| **Production**   | **57%** |          162 | 70 | 32 | 60 |          11 |
+| **UAT**          | **77%** |           73 | 49 |  9 | 15 |           2 |
+| **Production**   | **57%** |          162 | 71 | 32 | 59 |          11 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
 | Area                               | Rows | ✅ | 🟡 | ❌ | Score |
 | :--------------------------------- | ---: | -: | -: | -: | ----: |
 | A. Product surfaces & navigation   |   10 |  4 |  0 |  6 |   38% |
-| B. Live data paths & feature flags |    8 |  4 |  1 |  3 |   73% |
+| B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
 | C. Security & access control       |   36 | 19 |  4 | 13 |   62% |
 | D. Trust, safety & moderation      |   14 |  3 |  1 | 10 |   25% |
 | E. Communications & delivery       |   21 |  9 |  7 |  5 |   64% |
@@ -103,7 +103,7 @@ Work orders for every open row, with the run order:
 | PRD-B3 | `FINANCE_BACKEND_LIVE` gates every money write it claims to           | ✅     | High     | UAT  | LD2 (#497): one chokepoint, `services/finance/money-gate.ts`, runs after the signed-in check and before any read or door. With the flag off, every `/wallet` action, checkout orders and approvals, invoicing terms, billing controls, invoice payment, paid revisions, dispute writes and the Stripe rails answer 503; reads stay live. `money-gate.test.ts` (no request with it off) and the static `money-gate.gate.test.ts`; verified live (no new ledger row with it off). Code, `.env.example` and SA say the same thing | LD2 ✅ |
 | PRD-B4 | Flags are honest: none dead, each scoped as documented                | ✅     | Normal   | UAT  | LD3 (#505): under `USE_MOCKS` every Supabase client factory throws `MocksForcedError` and every live-only service answers its own 503, so `dev:mock` reaches no database (a 366-page crawl as guest and stub persona: no 500, no "permission denied"; one FX read reached a sentinel on the Supabase port and is not reproduced, #505 (e)). `mocks/registry.ts` has one entry per DB-reaching service directory with its gate, what it covers and its fixture road, pinned by `mocks/registry.test.ts`; `PROFILE_BACKEND_LIVE` retired; counts computed by `describeDataSources()` | LD3   |
 | PRD-B5 | A gated-off surface refuses in production instead of serving fixtures | 🟡     | Normal   | PROD | Contact and Newsletter answer 503; Community serves fixtures and stores nothing (`services/community/community-source.ts`)                                                                                      | LD4   |
-| PRD-B6 | A worked ticket can be archived                                       | ❌     | Normal   | UAT  | Deleting a non-pristine ticket is refused because the archive is not built (`ProjectBackendService.ts:3229`); #338 ruled archive over delete                                                                    | PM    |
+| PRD-B6 | A worked ticket can be archived                                       | ✅     | Normal   | UAT  | Delete archives a ticket with history after its refund or Fair Exit split (`projects.delete_ticket`, `tickets.archived_at`); a stage with history archives too, and no DELETE reaches either (PM-WP4b, #605)              | PM    |
 | PRD-B7 | The money kill switch covers money a project's lifecycle moves      | ❌     | Normal   | PROD | Accepting a submission and approving or cancelling a stage release or refund escrow through `services/projects/live-settlement.ts` under `PROJECTS_BACKEND_LIVE`, whatever `FINANCE_BACKEND_LIVE` says (#497 (a)); the owner rules whether the switch should stop them too | 🧑 #497 (a) |
 | PRD-B8 | A project page whose read fails says so, not "Project does not exist" | ❌     | Normal   | UAT  | Found by LD1 (#495). `features/projects/core/project-access.ts:95-100` reads a refused detail (a lapsed session's 401, an unreachable database's 503) as a miss, so `[projectSlug]/{index,details,preview}.tsx` and its `_middleware.ts` 303 to `/projects?notice=project-not-found`. `ProjectOverviewScreen` and `ProjectSetupScreen` render "Project not found" on the same failure. No fixtures are shown, but the words are false. The lane, the board, `/projects` and the project lane were fixed in LD1 | —     |
 
@@ -521,3 +521,4 @@ Work orders for every open row, with the run order:
 | 2026-11-28 | PM-WP8 (#601, `52bbb3b3`): PRD-J5 ❌ → 🟡 (the board's view is its URL; the inbox and roster filters are still signals) | 82% | 75% | 55% |
 | 2026-11-28 | FBP MR5 (#600, `fabb52fe`): PRD-F8 ❌ → ✅ (the platform's Stripe balance is reconciled with the ledger every day, line by line and in total per balance currency, read-only and never correcting; proven on the test-mode account, the live run is PRD-F17's) | 82% | 75% | 56% |
 | 2026-11-28 | PM-GH1 (#599, `d40c108e`): PRD-F23 ❌ → ✅ (held escrow no longer waits forever on a silent client: the hourly sweep approves a submission 14 days after it was sent through the reviewer's own Accept, a disputed escrow stays held for its dispute, and the reminders are queued at send) | 82% | 77% | 57% |
+| 2026-11-28 | PM-WP4b (#605, `(this change)`): PRD-B6 ❌ → ✅ (a worked ticket is archived, never deleted: Delete settles its money first, refunded before work started or split at its Fair Exit floor after, and keeps its history; a touched stage archives the same way) | 82% | 77% | 57% |

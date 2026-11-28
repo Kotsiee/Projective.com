@@ -233,7 +233,28 @@ SELECT TO authenticated USING (
 -- roster and history (root CLAUDE.md §5). A project event now moves only when the scheduling service
 -- closes a round (`scheduling.close_reschedule_round`, service role). The `project_id IS NULL` guard
 -- is on BOTH halves so a schedule owner cannot re-anchor their own entry onto somebody's engagement.
-CREATE POLICY "Manage scheduling events" ON scheduling.events FOR ALL TO authenticated USING (
+-- No DELETE (Decision #338, ruling P2 (b); PM-WP4b): a calendar event is never destroyed. Removing one
+-- cancels and archives it (`status = 'cancelled'`, `archived_at`, #328 (a)), which the owner's UPDATE
+-- here admits; a direct DELETE matches no row.
+CREATE POLICY "Manage scheduling events" ON scheduling.events FOR
+SELECT TO authenticated USING (
+    schedule_id IS NOT NULL
+    AND project_id IS NULL
+    AND scheduling.fn_can_manage_schedule (schedule_id)
+);
+
+CREATE POLICY "Add scheduling events" ON scheduling.events FOR
+INSERT
+    TO authenticated
+WITH
+    CHECK (
+        schedule_id IS NOT NULL
+        AND project_id IS NULL
+        AND scheduling.fn_can_manage_schedule (schedule_id)
+    );
+
+CREATE POLICY "Edit scheduling events" ON scheduling.events FOR
+UPDATE TO authenticated USING (
     schedule_id IS NOT NULL
     AND project_id IS NULL
     AND scheduling.fn_can_manage_schedule (schedule_id)

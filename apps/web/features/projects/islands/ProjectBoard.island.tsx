@@ -70,6 +70,7 @@ import { effectiveWorkload, ensureWorkload, refreshWorkload } from "../core/work
 import { BoardColumnHeader } from "../components/BoardColumnHeader.tsx";
 import { BoardEmptyColumn } from "../components/BoardEmptyColumn.tsx";
 import { DeleteTicketDialog } from "../components/DeleteTicketDialog.tsx";
+import { ticketDeleteMode } from "../core/ticket-delete-model.ts";
 import { AssignTicketDialog } from "../components/AssignTicketDialog.tsx";
 import { columnMenuModel, ticketMenuModel } from "../core/board-menus.ts";
 import { channelHref } from "../core/chat-context.ts";
@@ -378,12 +379,15 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	const access = useSignal<BoardAccess>(resolveBoardAccess(ssrBaseline, null));
 	/** The Dev Context Switcher's forced funding state — it drives the column lock as it does the line. */
 	const forcedFunding = useSignal(readDevSeam()?.fundingState);
+	/** The Dev Context Switcher's forced ticket history — Delete or Archive on every ticket (PM-WP4b). */
+	const forcedHistory = useSignal(readDevSeam()?.ticketHistory);
 
 	useEffect(() => {
 		const apply = () => {
 			const seam = readDevSeam();
 			access.value = resolveBoardAccess(ssrBaseline, seam);
 			forcedFunding.value = seam?.fundingState;
+			forcedHistory.value = seam?.ticketHistory;
 		};
 		apply();
 		return watchDevSeam(apply);
@@ -1197,7 +1201,8 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 
 	/**
 	 * Delete the confirmed ticket. Not optimistic: the card leaves the board once the server has deleted
-	 * it, and a ticket open in the modal chain closes with it. A refusal stays on the board and says why.
+	 * or archived it (PM-WP4b: the door decides which), and a ticket open in the modal chain closes with
+	 * it. A refusal stays on the board and says why; the toast says what happened to the money.
 	 */
 	async function deleteTicket(): Promise<void> {
 		const card = deleteTarget.peek();
@@ -1232,6 +1237,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			canPin: viewerCanPin(c),
 			canMove: canDrag(c),
 			dropRefusal: (col) => dropRefusal(c, col),
+			deleteMode: ticketDeleteMode(c, forcedHistory.value),
 		}, {
 			open: () => openDetail(c),
 			claim: () => void claimTicket(c),
@@ -1592,6 +1598,8 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 							if (message) toast(message);
 							void reread(c);
 						}}
+						onDelete={access.value.isClient ? (c) => requestDelete(c) : undefined}
+						deleteMode={ticketDeleteMode(viewing, forcedHistory.value)}
 					/>
 				)
 				: null}
@@ -1686,6 +1694,9 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			<DeleteTicketDialog
 				visible={deleteOpen}
 				title={deleteTarget.value?.title ?? null}
+				mode={deleteTarget.value
+					? ticketDeleteMode(deleteTarget.value, forcedHistory.value)
+					: "archive"}
 				onAccept={() => void deleteTicket()}
 			/>
 

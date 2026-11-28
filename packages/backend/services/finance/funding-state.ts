@@ -120,8 +120,14 @@ export function deriveFundingState(
 	});
 
 	if (escrow?.status === "released" || ticket.paymentStatus === "released") return status("released", "none");
-	// A refunded escrow on a ticket that was re-pooled is history: the ticket reads from its new facts.
-	if (ticket.paymentStatus === "refunded" || (escrow?.status === "refunded" && ticket.status === "cancelled")) {
+	// Refunded is history, not a lock (S13, Decision #338 ruling P2 (c); PM-WP4b). A cancelled ticket —
+	// an archived one with money on it is always cancelled — reads Refunded. One that is open again (a
+	// removal re-pooled it to New, its Fair Exit window refunded it) reads from its new facts, so it is a
+	// Draft its client may fund again: every funding door funds a ticket that holds nothing.
+	if (
+		ticket.status === "cancelled" &&
+		(ticket.paymentStatus === "refunded" || escrow?.status === "refunded")
+	) {
 		return status("refunded", "none");
 	}
 

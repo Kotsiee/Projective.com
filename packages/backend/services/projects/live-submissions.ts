@@ -865,12 +865,40 @@ async function fetchSubmissions(
 		.order("created_at", { ascending: false })
 		.limit(SUBMISSION_ROW_CAP);
 	if (error) throw new Error(`projects.stage_submissions read failed: ${error.message}`);
-	return ((data ?? []) as unknown as SubmissionRow[]).filter((row) =>
+	const rows = ((data ?? []) as unknown as SubmissionRow[]).filter((row) =>
 		submissionVisibleTo(
 			{ status: toSubmissionStatus(row.status), submittedBy: row.submitted_by },
 			viewerId,
 		)
 	);
+	// A deleted ticket with history is archived (PM-WP4b, Decision #605): it left the board, and its
+	// submissions leave the tree with it. They are kept as history, not shown as work.
+	const archived = await archivedTicketIds(db, rows.map((row) => row.ticket_id));
+	return archived.size === 0
+		? rows
+		: rows.filter((row) => !row.ticket_id || !archived.has(row.ticket_id));
+}
+
+/**
+ * Which of the given tickets are archived (`projects.tickets.archived_at`, PM-WP4b). A keyed read in
+ * chunks, like every other fan-out here; degrades to "none archived" on a failed read, which shows a
+ * submission rather than hides one.
+ */
+async function archivedTicketIds(
+	db: SupabaseClient,
+	ticketIds: readonly (string | null)[],
+): Promise<Set<string>> {
+	const ids = [...new Set(ticketIds.filter((id): id is string => typeof id === "string"))];
+	const out = new Set<string>();
+	for (const batch of chunk(ids, ID_CHUNK)) {
+		const { data, error } = await db.from("tickets").select("id, archived_at").in("id", batch)
+			.not("archived_at", "is", null);
+		if (error) continue;
+		for (const row of (data ?? []) as { id: string; archived_at: string | null }[]) {
+			if (row.archived_at) out.add(row.id);
+		}
+	}
+	return out;
 }
 
 /**
@@ -1060,6 +1088,7 @@ async function fetchViewerTickets(
 		.select("id, title")
 		.in("current_stage_id", stageIds as string[])
 		.eq("current_assignee_id", viewerId)
+		.is("archived_at", null)
 		.not("status", "in", "(completed,cancelled)")
 		.order("created_at", { ascending: true })
 		.limit(200);

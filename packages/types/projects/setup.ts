@@ -354,20 +354,41 @@ export const StageSetupSchema = z.object({
 	 * Whether Remove may delete this saved stage — `projects.stage_removability`, the database's
 	 * `fn_stage_has_history` answer (Decision #338 P2 (b); PROJECTS ST2, Decision #553). A server DTO
 	 * flag rather than a client rule because it reads tickets, seats, money and rooms the form never
-	 * sees. False opens {@link STAGE_REMOVAL_LOCKED_MESSAGE}; `.default(false)` errs toward that
-	 * explanation, never toward a delete the door would refuse anyway. Ignored on a patch.
+	 * sees. False opens the archive confirmation ({@link STAGE_ARCHIVE_MESSAGE}, PM-WP4b);
+	 * `.default(false)` errs toward that confirmation, the side that destroys nothing. Ignored on a patch.
 	 */
 	removable: z.boolean().default(false),
 });
 export type StageSetup = z.infer<typeof StageSetupSchema>;
 
 /**
- * Why Remove does not delete a stage with work or money on it — the sentence `projects.delete_stage`
- * refuses with (55000) and the setup form's locked dialog shows, word for word, so the service can
- * recognise the refusal (PROJECTS ST2). PM-WP4b turns this refusal into an archive.
+ * Why Remove archives a stage with work or money on it rather than deleting it (Decision #338, ruling
+ * P2 (b); PM-WP4b) — the setup form's confirmation says it before `projects.delete_stage` archives.
  */
-export const STAGE_REMOVAL_LOCKED_MESSAGE =
-	"This stage has work or money on it. It can be archived once archiving ships.";
+export const STAGE_ARCHIVE_MESSAGE =
+	"This stage has work or money on it, so it is archived rather than deleted: it leaves the project, and its tickets, submissions and history are kept.";
+
+/**
+ * What archiving a stage does to the money on its tickets, as the confirmation states the rule
+ * (PRODUCT_SPEC §Stage Deletion): the same as deleting each ticket.
+ */
+export const STAGE_ARCHIVE_MONEY: readonly string[] = [
+	"Tickets whose work had not started are refunded to you in full.",
+	"Tickets in progress end under their own Fair Exit at their floor, after the 48-hour contest window.",
+	"To pay more than a floor, end that ticket under Fair Exit first.",
+];
+
+/** What Remove did to a saved stage (`projects.delete_stage`): deleted, or archived with its tickets settled. */
+export const DeleteStageResultSchema = z.object({
+	stageId: z.string().min(1).max(120),
+	outcome: z.enum(["deleted", "archived"]),
+	/** How many of its tickets were archived with it. */
+	ticketsClosed: z.number().int().min(0),
+	refundedMinor: z.number().int().min(0),
+	paidMinor: z.number().int().min(0),
+	currency: z.string().length(3).nullable(),
+});
+export type DeleteStageResult = z.infer<typeof DeleteStageResultSchema>;
 
 /** A staffing role on a stage-less (Direct Deliverable) engagement. */
 export const ProjectRoleSetupSchema = z.object({

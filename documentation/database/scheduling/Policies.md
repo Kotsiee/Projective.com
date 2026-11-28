@@ -142,13 +142,18 @@ A consequence for anyone querying the table directly: a column list that names a
 including `select=*`, which expands to all of them — is refused (`42501`), so a reader must name its
 columns. `live-calendar.ts` selects an explicit list and merges the room in from `get_event_rooms`.
 
-`Manage scheduling events` covers **only a schedule owner's own entries**:
+`Manage scheduling events` (`SELECT`), `Add scheduling events` (`INSERT`) and `Edit scheduling events`
+(`UPDATE`) cover **only a schedule owner's own entries**, each on the same predicate:
 
 ```sql
-CREATE POLICY "Manage scheduling events" ON scheduling.events FOR ALL TO authenticated
-USING      (schedule_id IS NOT NULL AND project_id IS NULL AND scheduling.fn_can_manage_schedule (schedule_id))
-WITH CHECK (schedule_id IS NOT NULL AND project_id IS NULL AND scheduling.fn_can_manage_schedule (schedule_id));
+-- SELECT (USING), INSERT (WITH CHECK), UPDATE (USING and WITH CHECK):
+schedule_id IS NOT NULL AND project_id IS NULL AND scheduling.fn_can_manage_schedule (schedule_id)
 ```
+
+**No DELETE** (Decision #338 ruling P2 (b); Decision #605): a calendar event is never destroyed. The
+owner removes one by cancelling and archiving it (`status = 'cancelled'`, `archived_at`, #328 (a);
+`live-entries.ts` `removeEntry`), which the UPDATE admits; a direct DELETE matches no row. The three were
+one `FOR ALL` policy until then.
 
 A **project's** events have no client write path. The policy used to admit any participant of the
 engagement (`has_project_access`), which let one member move a meeting's `starts_at` straight

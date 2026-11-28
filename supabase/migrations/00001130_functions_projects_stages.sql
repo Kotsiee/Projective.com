@@ -121,23 +121,28 @@ BEGIN
 END;
 $$;
 
--- Deleting a stage releases held escrow for its active tickets, scrubs the stage id from any other
--- ticket that lists it as a required prerequisite, and re-points every sibling stage that waited on it
+-- Deleting a stage scrubs the stage id from any other ticket that lists it as a required prerequisite,
+-- and re-points every sibling stage that waited on it
 -- (audit C4) at what the deleted stage itself waited for, so a chain closes over the gap. A dependant
 -- left with nothing to wait for starts with the project: `ck_project_stages_dependency_trigger` admits
 -- no waiting stage without a predecessor (Decision #593). The last step is what lets a direct DELETE of
 -- a depended-on stage succeed rather than fail on `project_stages_start_dependency_stage_id_fkey`, and
 -- it is the one place `delete_stage` and `sanitize_single_room_topology` rely on for it.
+--
+-- It moves no money and strands no ticket (audit X16, S5; PM-WP4b). Only a stage nothing has happened to
+-- is deleted (projects.fn_stage_has_history, #163's predicate): such a stage holds no ticket and no
+-- escrow, so there is nothing to settle. A DELETE of any other stage is refused for EVERY role, the table
+-- owner included: delete_stage ARCHIVES it, settling each ticket on it first. The seeds load with
+-- session_replication_role = replica, where no trigger fires.
 CREATE OR REPLACE FUNCTION projects.fn_stage_delete_cascade()
 RETURNS TRIGGER AS $$
-DECLARE
-    r record;
 BEGIN
-    FOR r IN
-        SELECT id FROM projects.tickets WHERE current_stage_id = OLD.id
-    LOOP
-        PERFORM finance.fn_release_ticket_escrow(r.id);
-    END LOOP;
+    IF projects.fn_stage_has_history(OLD.id) THEN
+        RAISE EXCEPTION USING
+            ERRCODE = '42501',
+            MESSAGE = 'This stage has work or money on it, so it is not deleted: archive it instead (delete_stage).',
+            DETAIL = jsonb_build_object('reason', 'has_history', 'stage_id', OLD.id)::text;
+    END IF;
 
     UPDATE projects.tickets t
     SET required_stages = COALESCE((
@@ -702,12 +707,13 @@ COMMENT ON FUNCTION projects.create_stage (uuid, text, jsonb, text, bigint, json
 'Appends a stage to a project and opens its General channel, so the new stage is immediately visible in the channel tree. A client project takes stages from its review authority; a service (source_blueprint_id set) only from a freelancer holding a live seat on it (Decision #421). p_payload carries the stage''s optional settings (tasks, skills, seat cap, parallelism, NDA override, file policy, timing, IP terms, CREATE category) in the same shape projects.create_project reads a stage from. Returns the new stage id.';
 
 -- ---------------------------------------------------------------------------------------------
--- projects.delete_stage(p_project_id, p_stage_id)
--- Hard-deletes a stage nobody has claimed, funded or submitted against, and refuses every other
--- stage before anything moves (Decision #338 P2 (b)). projects.fn_stage_has_history is asked first,
--- so a touched stage keeps its tickets, its escrow and its history exactly as they were: 55000,
--- with the sentence the setup form's Remove shows. Until PM-WP4b gives a touched stage its archive,
--- that refusal is the whole answer (PROJECTS ST2, Decision #553).
+-- projects.delete_stage(p_project_id, p_stage_id) -> { outcome, tickets_closed, refunded_cents, … }
+-- The setup form's Remove (Decision #338 P2 (b); PROJECTS ST2, Decision #553; PM-WP4b). A stage nobody
+-- has claimed, funded or submitted against is hard-deleted (`deleted`). Every other stage is ARCHIVED
+-- (`archived`, projects.fn_archive_stage): each ticket on it settles as a deleted ticket does —
+-- refunded before work started, ended under its own Fair Exit at its floor after — and closes cancelled
+-- and archived, never in progress with no stage (S5). projects.fn_stage_has_history is asked first, so
+-- the branch is the door's own, whatever the client offered.
 --
 -- A pristine stage holds no ticket, no escrow and no room with history, so what goes with it is its
 -- own definition: its empty rooms, its staffing roles and budget rules, and the start dependency of
@@ -715,7 +721,7 @@ COMMENT ON FUNCTION projects.create_stage (uuid, text, jsonb, text, bigint, json
 -- with no history.
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION projects.delete_stage(p_project_id uuid, p_stage_id uuid)
-RETURNS void AS $$
+RETURNS jsonb AS $$
 DECLARE
   v_room uuid;
 BEGIN
@@ -741,8 +747,7 @@ BEGIN
   END IF;
 
   IF projects.fn_stage_has_history(p_stage_id) THEN
-    RAISE EXCEPTION 'This stage has work or money on it. It can be archived once archiving ships.'
-      USING ERRCODE = 'object_not_in_prerequisite_state';
+    RETURN projects.fn_archive_stage(p_project_id, p_stage_id);
   END IF;
 
   FOR v_room IN SELECT c.id FROM comms.project_channels c WHERE c.stage_id = p_stage_id LOOP
@@ -753,8 +758,124 @@ BEGIN
   DELETE FROM projects.stage_budget_rules WHERE project_stage_id = p_stage_id;
   -- The stages that waited for it are re-pointed by trg_stage_delete_cascade (Decision #593).
   DELETE FROM projects.project_stages WHERE id = p_stage_id AND project_id = p_project_id;
+  RETURN pg_catalog.jsonb_build_object('stage_id', p_stage_id, 'outcome', 'deleted', 'tickets_closed', 0,
+                                       'refunded_cents', 0, 'paid_cents', 0, 'currency', NULL);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '';
+
+-- ---------------------------------------------------------------------------------------------
+-- projects.fn_archive_stage(p_project_id, p_stage_id) -> jsonb
+-- The archive delete_stage gives a stage with history (Decision #338 P2 (b); PRODUCT_SPEC §Stage
+-- Deletion; PM-WP4b). The stage is locked, then:
+--   • every live ticket on it settles and is archived (projects.fn_ticket_close_with_history 'archive'):
+--     refunded before work started, ended under its own Fair Exit at its floor after, nothing moved
+--     for a finished one; a live dispute refuses the archive (PD409) until it settles;
+--   • a ticket still in New that holds escrow funded for this stage gets it back and stays on the board,
+--     fundable again;
+--   • its id leaves every other live ticket's required stages ("Dangling Requirements"), whose
+--     prepayment for it comes back through fn_ticket_prepay_sync (`stage_removed`);
+--   • the stages that waited for it wait for what it waited for, or start with the project, as a
+--     deleted stage's dependants do (Decision #593): an archived stage never completes;
+--   • its rooms are archived, and it is stamped `archived_at`; its submissions, seats and history stay.
+-- Moving money is the paying side's decision: review authority (can_review_project) and, on a business
+-- project, `hire` (BB2); a service's seller may archive a stage that holds nothing. Internal: delete_stage
+-- has checked who configures the project and that the stage is its.
+-- ---------------------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION projects.fn_archive_stage(p_project_id uuid, p_stage_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_stage record;
+  t record;
+  v_close jsonb;
+  v_closed integer := 0;
+  v_refunded bigint := 0;
+  v_paid bigint := 0;
+  v_windows integer := 0;
+  v_currency text;
+BEGIN
+  SELECT ps.id, ps.archived_at, ps.start_dependency_stage_id INTO v_stage
+    FROM projects.project_stages ps
+   WHERE ps.id = p_stage_id AND ps.project_id = p_project_id
+     FOR UPDATE;
+  IF v_stage.id IS NULL THEN
+    RAISE EXCEPTION 'Stage % does not belong to project %.', p_stage_id, p_project_id USING ERRCODE = 'check_violation';
+  END IF;
+  IF v_stage.archived_at IS NOT NULL THEN
+    RAISE EXCEPTION 'This stage is already archived.' USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM finance.escrows e JOIN projects.tickets tk ON tk.id = e.ticket_id
+     WHERE e.status IN ('held', 'reserved') AND tk.archived_at IS NULL
+       AND (tk.current_stage_id = p_stage_id OR e.project_stage_id = p_stage_id)
+  ) THEN
+    IF NOT projects.can_review_project(p_project_id) THEN
+      RAISE EXCEPTION 'This stage holds funded work, so only the client can archive it.'
+        USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    PERFORM projects.fn_assert_business_actor(p_project_id, 'hire');
+  END IF;
+
+  FOR t IN
+    SELECT tk.id FROM projects.tickets tk
+     WHERE tk.current_stage_id = p_stage_id AND tk.archived_at IS NULL
+     ORDER BY tk.id
+       FOR UPDATE
+  LOOP
+    v_close := projects.fn_ticket_close_with_history(t.id, 'archive');
+    v_closed := v_closed + 1;
+    v_refunded := v_refunded + COALESCE((v_close->>'refunded_cents')::bigint, 0);
+    v_paid := v_paid + COALESCE((v_close->>'paid_cents')::bigint, 0);
+    v_windows := v_windows + CASE WHEN v_close->>'outcome' = 'fair_exit' THEN 1 ELSE 0 END;
+    v_currency := COALESCE(v_currency, v_close->>'currency');
+  END LOOP;
+
+  FOR t IN
+    SELECT DISTINCT tk.id FROM finance.escrows e JOIN projects.tickets tk ON tk.id = e.ticket_id
+     WHERE e.project_stage_id = p_stage_id AND e.status = 'held'
+       AND tk.current_stage_id IS NULL AND tk.archived_at IS NULL
+     ORDER BY tk.id
+  LOOP
+    v_refunded := v_refunded + COALESCE((SELECT sum(e.amount_cents) FROM finance.escrows e
+                                           WHERE e.ticket_id = t.id AND e.status = 'held'), 0);
+    PERFORM finance.fn_refund_ticket_escrow(t.id);
+  END LOOP;
+
+  UPDATE projects.tickets tk
+     SET required_stages = COALESCE((
+           SELECT pg_catalog.jsonb_agg(elem)
+             FROM pg_catalog.jsonb_array_elements(tk.required_stages) elem
+            WHERE elem->>'stage_id' <> p_stage_id::text
+         ), '[]'::jsonb)
+   WHERE tk.project_id = p_project_id
+     AND tk.archived_at IS NULL
+     AND EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(tk.required_stages) x
+                  WHERE x->>'stage_id' = p_stage_id::text);
+
+  UPDATE projects.project_stages ps
+     SET start_dependency_stage_id = v_stage.start_dependency_stage_id,
+         start_trigger_type = CASE
+             WHEN v_stage.start_dependency_stage_id IS NULL
+                  AND ps.start_trigger_type = 'dependent_on_stage'::public.start_trigger_type
+             THEN 'on_project_start'::public.start_trigger_type
+             ELSE ps.start_trigger_type
+         END
+   WHERE ps.start_dependency_stage_id = p_stage_id AND ps.archived_at IS NULL;
+
+  UPDATE comms.project_channels SET archived_at = pg_catalog.now()
+   WHERE stage_id = p_stage_id AND archived_at IS NULL;
+  UPDATE projects.project_stages SET archived_at = pg_catalog.now() WHERE id = p_stage_id;
+
+  RETURN pg_catalog.jsonb_build_object(
+    'stage_id', p_stage_id, 'outcome', 'archived', 'tickets_closed', v_closed, 'windows_opened', v_windows,
+    'refunded_cents', v_refunded, 'paid_cents', v_paid, 'currency', v_currency,
+    'contest_hours', projects.fn_fair_exit_contest_hours());
+END;
+$$;
 
 -- ---------------------------------------------------------------------------------------------
 -- projects.fn_room_has_history(p_channel_id) / projects.fn_stage_has_history(p_stage_id)
@@ -799,6 +920,41 @@ RETURNS boolean AS $$
         WHERE c.stage_id = p_stage_id AND projects.fn_room_has_history(c.id)
       );
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public;
+
+-- ---------------------------------------------------------------------------------------------
+-- projects.fn_ticket_has_history(p_ticket)
+-- Whether a ticket was ever claimed, funded or submitted against (Decision #338, ruling P2 (b);
+-- PM-WP4b): a claim stamp, an escrow row in any status (held, reserved, released or refunded), a
+-- submission, a workload report, a history row that entered work or finished it (claimed, in progress,
+-- in review, completed: a client's move between New and Ready does not count), or a basket line, order
+-- line or inbound payment that names it. Only a ticket with none of these is ever deleted; every other
+-- one is archived (`tickets.archived_at`). The stage's own predicate, fn_stage_has_history, stays #163's
+-- and is stricter (any ticket at all is history for a stage), so a stage errs towards archiving.
+-- `ticketHasHistory` (packages/types/projects/board.ts) is its TS mirror for the stub, pinned by
+-- ticket_archive_and_removal.sql's parity block; the board's `deletable` flag is read from here.
+-- Internal: delete_ticket, the delete backstop and the board read call it.
+-- ---------------------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION projects.fn_ticket_has_history(p_ticket uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (SELECT 1 FROM projects.tickets t WHERE t.id = p_ticket AND t.claimed_at IS NOT NULL)
+      OR EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = p_ticket)
+      OR EXISTS (SELECT 1 FROM projects.stage_submissions s WHERE s.ticket_id = p_ticket)
+      OR EXISTS (SELECT 1 FROM projects.ticket_workload_reports r WHERE r.ticket_id = p_ticket)
+      OR EXISTS (
+        SELECT 1 FROM projects.ticket_history h
+        WHERE h.ticket_id = p_ticket
+          AND h.new_status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
+                               'in_review'::public.ticket_status, 'completed'::public.ticket_status)
+      )
+      OR EXISTS (SELECT 1 FROM finance.basket_items b WHERE b.ticket_id = p_ticket)
+      OR EXISTS (SELECT 1 FROM finance.order_lines o WHERE o.ticket_id = p_ticket)
+      OR EXISTS (SELECT 1 FROM finance.inbound_payments i WHERE i.ticket_id = p_ticket);
+$$;
 
 -- ---------------------------------------------------------------------------------------------
 -- projects.stage_removability(p_project_id)
@@ -2858,20 +3014,133 @@ COMMENT ON FUNCTION projects.respond_to_project_invitation(uuid, boolean) IS
 REVOKE ALL ON FUNCTION projects.respond_to_project_invitation(uuid, boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION projects.respond_to_project_invitation(uuid, boolean) TO authenticated;
 
+-- projects.fn_member_removal_target(project, participant, stage) -> (user_id, stages)
+--
+-- Who a removal acts on, and where — the one check remove_project_member and its preview share, so the
+-- preview cannot answer for a removal the door would refuse. The caller must be the project's owner (on a
+-- bought service that is its seller's side, PRODUCT_SPEC §Freelancer Removal); the participant a hired
+-- freelancer on this project; a stage, when named, this project's. Raises the door's own refusals.
+-- Internal.
+CREATE OR REPLACE FUNCTION projects.fn_member_removal_target(
+    p_project_id     uuid,
+    p_participant_id uuid,
+    p_stage_id       uuid,
+    OUT user_id uuid,
+    OUT stages uuid[]
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_actor uuid := auth.uid();
+    v_owner uuid;
+    v_type  public.profile_type;
+BEGIN
+    IF v_actor IS NULL THEN
+        RAISE EXCEPTION 'Sign in to manage members.' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    SELECT p.owner_user_id INTO v_owner FROM projects.projects p WHERE p.id = p_project_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Project % not found.', p_project_id USING ERRCODE = 'no_data_found';
+    END IF;
+    IF v_owner <> v_actor THEN
+        RAISE EXCEPTION 'Only the project owner may remove members.' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+
+    SELECT pp.profile_id, pp.profile_type INTO user_id, v_type
+      FROM projects.project_participants pp
+     WHERE pp.id = p_participant_id AND pp.project_id = p_project_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'That person is not on this project.' USING ERRCODE = 'no_data_found';
+    END IF;
+    IF v_type <> 'freelancer'::public.profile_type THEN
+        -- A business participant is the paying side of the engagement, not a hire.
+        RAISE EXCEPTION 'Only a hired person can be removed here.' USING ERRCODE = 'check_violation';
+    END IF;
+
+    IF p_stage_id IS NOT NULL THEN
+        IF NOT EXISTS (SELECT 1 FROM projects.project_stages s WHERE s.id = p_stage_id AND s.project_id = p_project_id) THEN
+            RAISE EXCEPTION 'That stage is not part of this project.' USING ERRCODE = 'check_violation';
+        END IF;
+        stages := ARRAY[p_stage_id];
+    ELSE
+        SELECT COALESCE(pg_catalog.array_agg(s.id), '{}'::uuid[]) INTO stages
+          FROM projects.project_stages s WHERE s.project_id = p_project_id;
+    END IF;
+END;
+$$;
+
+-- projects.preview_remove_project_member(project, participant, stage) -> jsonb
+--
+-- What the removal would do to each ticket the person holds in scope, read before the client confirms
+-- (RemoveMemberDialog; PRODUCT_SPEC §Freelancer Removal Mid-Ticket; PM-WP4b): the plan
+-- projects.fn_ticket_exit_plan reads for each one — `refund` (work had not started: the client gets it
+-- all back), `fair_exit` (in progress: split at its floor, after its contest window), `window_open`,
+-- `nothing_held` or `dispute` — with its floor and figures, and the totals. The same authority as the door
+-- (projects.fn_member_removal_target). Read-only.
+CREATE OR REPLACE FUNCTION projects.preview_remove_project_member(
+    p_project_id     uuid,
+    p_participant_id uuid,
+    p_stage_id       uuid DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_target record;
+    v_tickets jsonb;
+BEGIN
+    SELECT tgt.user_id, tgt.stages INTO v_target
+      FROM projects.fn_member_removal_target(p_project_id, p_participant_id, p_stage_id) tgt;
+
+    SELECT COALESCE(pg_catalog.jsonb_agg(
+               pg_catalog.jsonb_build_object('slug', t.slug, 'title', t.title) || projects.fn_ticket_exit_plan(t.id)
+               ORDER BY t.created_at, t.id), '[]'::jsonb)
+      INTO v_tickets
+      FROM projects.tickets t
+     WHERE t.project_id = p_project_id
+       AND t.current_assignee_id = v_target.user_id
+       AND t.archived_at IS NULL
+       AND t.status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
+                        'in_review'::public.ticket_status, 'reported_hidden'::public.ticket_status)
+       AND (p_stage_id IS NULL OR t.current_stage_id = p_stage_id);
+
+    RETURN pg_catalog.jsonb_build_object(
+        'participant_id', p_participant_id,
+        'removed_from', CASE WHEN p_stage_id IS NULL THEN 'project' ELSE 'stage' END,
+        'tickets', v_tickets,
+        'refunded_cents', (SELECT COALESCE(sum((x->>'refunded_cents')::bigint), 0) FROM pg_catalog.jsonb_array_elements(v_tickets) x),
+        'paid_cents', (SELECT COALESCE(sum((x->>'paid_cents')::bigint), 0) FROM pg_catalog.jsonb_array_elements(v_tickets) x),
+        'currency', (SELECT max(x->>'currency') FROM pg_catalog.jsonb_array_elements(v_tickets) x),
+        'contest_hours', projects.fn_fair_exit_contest_hours(),
+        'blocked', EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(v_tickets) x WHERE x->>'outcome' = 'dispute')
+    );
+END;
+$$;
+
 -- projects.remove_project_member(project, participant, stage) -> jsonb
 --
 -- The client removes an active freelancer from ONE stage (p_stage_id) or from the whole project
 -- (NULL). The consequences are `PRODUCT_SPEC.md` §"Freelancer Removal Mid-Ticket", applied rather than
--- described: every ticket the person holds within the scope — claimed, in progress, or submitted and
--- awaiting review — has its escrow released to them in full and returns to New for someone else to
--- claim (`release_ticket_to_backlog`, whose body is exactly that rule); their held assignments within
--- the scope are `released`; a whole-project removal also deletes the participant row, which is the
--- only thing `has_project_access` reads and therefore the only way access is actually withdrawn.
--- Every accepted invitation the removal undoes is retired from the Invitations list (`dismissed_at`),
--- its acceptance kept as history.
+-- described: every ticket the person holds within the scope — claimed, in progress, submitted and
+-- awaiting review, or suspended by their report — follows the work (Decision #338, ruling P2 (a);
+-- PM-WP4b): refunded to the client in full if work had not started, ended under its own Fair Exit at its
+-- floor once it had, and then back to New for someone else to claim (`release_ticket_to_backlog`,
+-- projects.fn_ticket_close_with_history 'repool'). Nothing pays the freelancer in full. Their held
+-- assignments within the scope are `released`; a whole-project removal also deletes the participant
+-- row, which is the only thing `has_project_access` reads and therefore the only way access is actually
+-- withdrawn. Every accepted invitation the removal undoes is retired from the Invitations list
+-- (`dismissed_at`), its acceptance kept as history. Settling a business's escrow is a `hire` decision
+-- (BB2); a live dispute on any ticket in scope refuses the whole removal (PD409).
 --
--- Returns the counts the confirmation dialog warned about, as they were APPLIED — so a client who was
--- told "1 claimed ticket" can read back that one was released.
+-- Returns the counts the confirmation dialog warned about, as they were APPLIED, and each ticket's
+-- outcome (preview_remove_project_member's shape) — so a client who was told "refunded in full" can read
+-- back that it was.
 CREATE OR REPLACE FUNCTION projects.remove_project_member(
     p_project_id     uuid,
     p_participant_id uuid,
@@ -2884,46 +3153,17 @@ SET search_path = public, projects, finance, comms, org, auth
 AS $$
 DECLARE
     v_actor     uuid := auth.uid();
-    v_owner     uuid;
     v_user      uuid;
-    v_type      profile_type;
     v_stages    uuid[];
     v_claimed   integer := 0;
     v_submitted integer := 0;
     v_started   integer := 0;
     v_ticket    record;
+    v_close     jsonb;
+    v_outcomes  jsonb := '[]'::jsonb;
 BEGIN
-    IF v_actor IS NULL THEN
-        RAISE EXCEPTION 'Sign in to manage members.' USING ERRCODE = 'insufficient_privilege';
-    END IF;
-    SELECT owner_user_id INTO v_owner FROM projects.projects WHERE id = p_project_id;
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Project % not found.', p_project_id USING ERRCODE = 'no_data_found';
-    END IF;
-    IF v_owner <> v_actor THEN
-        RAISE EXCEPTION 'Only the project owner may remove members.' USING ERRCODE = 'insufficient_privilege';
-    END IF;
-
-    SELECT pp.profile_id, pp.profile_type INTO v_user, v_type
-    FROM projects.project_participants pp
-    WHERE pp.id = p_participant_id AND pp.project_id = p_project_id;
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'That person is not on this project.' USING ERRCODE = 'no_data_found';
-    END IF;
-    IF v_type <> 'freelancer' THEN
-        -- A business participant is the paying side of the engagement, not a hire.
-        RAISE EXCEPTION 'Only a hired person can be removed here.' USING ERRCODE = 'check_violation';
-    END IF;
-
-    IF p_stage_id IS NOT NULL THEN
-        IF NOT EXISTS (SELECT 1 FROM projects.project_stages s WHERE s.id = p_stage_id AND s.project_id = p_project_id) THEN
-            RAISE EXCEPTION 'That stage is not part of this project.' USING ERRCODE = 'check_violation';
-        END IF;
-        v_stages := ARRAY[p_stage_id];
-    ELSE
-        SELECT COALESCE(array_agg(s.id), '{}'::uuid[]) INTO v_stages
-        FROM projects.project_stages s WHERE s.project_id = p_project_id;
-    END IF;
+    SELECT tgt.user_id, tgt.stages INTO v_user, v_stages
+      FROM projects.fn_member_removal_target(p_project_id, p_participant_id, p_stage_id) tgt;
 
     -- Stages under way that they were contributing to — a seat opening mid-stage, counted before the
     -- assignments below are released.
@@ -2936,22 +3176,37 @@ BEGIN
         AND sa.status NOT IN ('released', 'cancelled', 'declined', 'completed')
         AND s.status IN ('in_progress', 'submitted', 'revisions');
 
-    -- Held tickets within the scope: escrow to them in full, ticket back to New. A ticket suspended by
-    -- their workload report is still theirs and still held (Decision #290), so it goes the same way.
+    -- Held tickets within the scope: the money follows the work, then the ticket goes back to New. A
+    -- ticket suspended by their workload report is still theirs and still held (Decision #290), so it
+    -- goes the same way. Locked in id order before anything moves.
+    IF EXISTS (
+        SELECT 1 FROM projects.tickets t JOIN finance.escrows e ON e.ticket_id = t.id
+         WHERE t.project_id = p_project_id AND t.current_assignee_id = v_user AND t.archived_at IS NULL
+           AND e.status IN ('held', 'reserved')
+           AND t.status IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')
+           AND (p_stage_id IS NULL OR t.current_stage_id = p_stage_id)
+    ) THEN
+        PERFORM projects.fn_assert_business_actor(p_project_id, 'hire');
+    END IF;
     FOR v_ticket IN
-        SELECT t.id, t.status
+        SELECT t.id, t.status, t.slug, t.title
         FROM projects.tickets t
         WHERE t.project_id = p_project_id
             AND t.current_assignee_id = v_user
+            AND t.archived_at IS NULL
             AND t.status IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')
             AND (p_stage_id IS NULL OR t.current_stage_id = p_stage_id)
+        ORDER BY t.id
+        FOR UPDATE OF t
     LOOP
         IF v_ticket.status = 'in_review' THEN
             v_submitted := v_submitted + 1;
         ELSE
             v_claimed := v_claimed + 1;
         END IF;
-        PERFORM projects.release_ticket_to_backlog(v_ticket.id);
+        v_close := projects.release_ticket_to_backlog(v_ticket.id);
+        v_outcomes := v_outcomes || jsonb_build_array(
+            jsonb_build_object('slug', v_ticket.slug, 'title', v_ticket.title) || v_close);
     END LOOP;
 
     UPDATE projects.stage_assignments sa
@@ -2988,13 +3243,16 @@ BEGIN
         'removed_from', CASE WHEN p_stage_id IS NULL THEN 'project' ELSE 'stage' END,
         'claimed_tickets', v_claimed,
         'submitted_tickets', v_submitted,
-        'started_stages', v_started
+        'started_stages', v_started,
+        'tickets', v_outcomes,
+        'refunded_cents', (SELECT COALESCE(sum((x->>'refunded_cents')::bigint), 0) FROM jsonb_array_elements(v_outcomes) x),
+        'paid_cents', (SELECT COALESCE(sum((x->>'paid_cents')::bigint), 0) FROM jsonb_array_elements(v_outcomes) x)
     );
 END;
 $$;
 
 COMMENT ON FUNCTION projects.remove_project_member(uuid, uuid, uuid) IS
-'Removes a hired freelancer from one stage or the whole project as its owner: releases the escrow of every ticket they hold in scope to them and returns those tickets to New (PRODUCT_SPEC §Freelancer Removal Mid-Ticket), releases their assignments, retires the accepted invitations it undoes, and deletes the participant row on a whole-project removal. Returns the applied counts.';
+'Removes a hired freelancer from one stage or the whole project as its owner: every ticket they hold in scope is refunded to the client if its work had not started, or ended under its own Fair Exit at its floor if it had, then returned to New (PRODUCT_SPEC §Freelancer Removal Mid-Ticket; Decision #338 ruling P2 (a)); releases their assignments, retires the accepted invitations it undoes, and deletes the participant row on a whole-project removal. Returns the applied counts and each ticket''s outcome.';
 
 REVOKE ALL ON FUNCTION projects.remove_project_member(uuid, uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION projects.remove_project_member(uuid, uuid, uuid) TO authenticated;

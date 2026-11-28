@@ -161,7 +161,8 @@ INSERT
 WITH
     CHECK (auth.uid () = owner_user_id);
 
-CREATE POLICY "Users can delete own projects" ON projects.projects FOR DELETE TO public USING (auth.uid () = owner_user_id);
+-- No DELETE policy: a project is never deleted, it is archived (`status = 'archived'`, its soft delete;
+-- Decision #338, ruling P2 (b); PM-WP4b). With no policy, a client DELETE through PostgREST matches no row.
 
 -- The WITH CHECK arm is EXPLICIT, not corrective. Postgres already uses an UPDATE policy's `USING`
 -- expression as its `WITH CHECK` when none is written, so `USING`-only did NOT let an owner reassign
@@ -275,8 +276,24 @@ SELECT TO public USING (
 );
 
 -- The configuring side: a seller-owned service's client reads its stages and never writes them
--- (Decision #427); the money on a stage moves through the definer doors, not this policy.
-CREATE POLICY "Users can manage stages of own projects" ON projects.project_stages FOR ALL TO public USING (
+-- (Decision #427); the money on a stage moves through the definer doors, not these policies. SELECT,
+-- INSERT and UPDATE only (PM-WP4b): a stage leaves through projects.delete_stage, which deletes one nothing
+-- happened to and archives every other after settling its tickets, so a direct DELETE matches no row.
+CREATE POLICY "Users can view stages of own projects" ON projects.project_stages FOR
+SELECT TO public USING (
+    projects.can_edit_project_details (project_stages.project_id)
+);
+
+CREATE POLICY "Users can add stages to own projects" ON projects.project_stages FOR
+INSERT
+    TO public
+WITH
+    CHECK (
+        projects.can_edit_project_details (project_stages.project_id)
+    );
+
+CREATE POLICY "Users can edit stages of own projects" ON projects.project_stages FOR
+UPDATE TO public USING (
     projects.can_edit_project_details (project_stages.project_id)
 );
 
@@ -381,8 +398,38 @@ SELECT TO public USING (
 -- a seller-owned service its buyer (`client_user_id`, Decision #427), never the seller, who works
 -- tickets by claiming them. Column-level immutability once claimed — for the assignee as much as the
 -- client — and the refusal of a self-assigned INSERT are enforced by
--- projects.fn_ticket_immutability_guard (Decision #291).
-CREATE POLICY "Manage tickets" ON projects.tickets FOR ALL TO public USING (
+-- projects.fn_ticket_immutability_guard (Decision #291). SELECT, INSERT and UPDATE only (PM-WP4b): a
+-- ticket leaves the board through projects.delete_ticket, which deletes one nothing happened to and
+-- archives every other after settling its money, so a direct DELETE matches no row.
+CREATE POLICY "Manage tickets" ON projects.tickets FOR
+SELECT TO public USING (
+    current_assignee_id = auth.uid ()
+    OR EXISTS (
+        SELECT 1
+        FROM projects.projects p
+        WHERE
+            p.id = project_id
+            AND COALESCE(p.client_user_id, p.owner_user_id) = auth.uid ()
+    )
+);
+
+CREATE POLICY "Create tickets" ON projects.tickets FOR
+INSERT
+    TO public
+WITH
+    CHECK (
+        current_assignee_id = auth.uid ()
+        OR EXISTS (
+            SELECT 1
+            FROM projects.projects p
+            WHERE
+                p.id = project_id
+                AND COALESCE(p.client_user_id, p.owner_user_id) = auth.uid ()
+        )
+    );
+
+CREATE POLICY "Edit tickets" ON projects.tickets FOR
+UPDATE TO public USING (
     current_assignee_id = auth.uid ()
     OR EXISTS (
         SELECT 1

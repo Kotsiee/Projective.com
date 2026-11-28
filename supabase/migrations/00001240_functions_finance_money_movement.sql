@@ -217,8 +217,9 @@ BEGIN
     LOOP
         UPDATE finance.escrows SET status = 'refunded' WHERE id = v_escrow.id;
         PERFORM finance.fn_refund_escrow_to_payer(v_escrow.id, v_escrow.amount_cents, 'escrow_refund');
+        -- Refunded to the card's payer, so the ticket reads 'refunded' (S13), fundable again.
         IF v_escrow.ticket_id IS NOT NULL THEN
-            UPDATE projects.tickets SET payment_status = 'unpaid'::public.payment_status
+            UPDATE projects.tickets SET payment_status = 'refunded'::public.payment_status
              WHERE id = v_escrow.ticket_id
                AND NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = v_escrow.ticket_id AND e.status = 'held');
         END IF;

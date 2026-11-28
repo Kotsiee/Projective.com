@@ -1173,7 +1173,10 @@ AS $$
               FROM projects.tickets t
               JOIN projects.project_stages ps ON ps.id = t.current_stage_id
              WHERE t.current_stage_id = p_stage_id
-               AND t.payment_status IN ('unpaid'::public.payment_status, 'needs_funding'::public.payment_status)
+               -- Whatever its payment history, a ticket holding nothing is fundable (PM-WP4b): the
+               -- NOT EXISTS below is what decides, the mirror only rules out held and finished money.
+               AND projects.fn_payment_status_fundable(t.payment_status)
+               AND t.archived_at IS NULL
                AND t.status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status,
                                     'reported_hidden'::public.ticket_status)
                AND NOT EXISTS (
@@ -1459,9 +1462,14 @@ BEGIN
         SELECT tk.id
           FROM projects.tickets tk
          WHERE tk.current_stage_id = p_stage_id
-           AND tk.payment_status IN ('unpaid'::payment_status, 'needs_funding'::payment_status)
+           AND projects.fn_payment_status_fundable(tk.payment_status)
+           AND tk.archived_at IS NULL
            AND tk.status NOT IN ('completed'::ticket_status, 'cancelled'::ticket_status,
                                  'reported_hidden'::ticket_status)
+           -- Holding nothing on it: a re-pooled ticket whose Fair Exit window still owns its old escrow
+           -- is settled by that window first (Decision #594), never funded twice.
+           AND NOT EXISTS (SELECT 1 FROM finance.escrows e
+                            WHERE e.ticket_id = tk.id AND e.status = 'held' AND e.revision_id IS NULL)
          ORDER BY tk.id
            FOR UPDATE
       ) c;
@@ -2437,8 +2445,9 @@ $$;
 -- `cancel` → cancelled, terminal, assignee kept (a multi-stage ticket's later stages never run, ruling
 -- P1; its later reservations go back through the prepay sync); `repool` → back to the backlog,
 -- unassigned, for a removal (PM-WP4b): the settle runs first, and a live window keeps the escrow sync from
--- paying it out (projects.fn_ticket_escrow_sync); `archive` is PM-WP4b's (`tickets.archived_at`) and is
--- refused 22023 until it lands. Returns the window's figures with `paid_cents` and `refunded_cents`, what
+-- paying it out (projects.fn_ticket_escrow_sync); `archive` → cancelled and archived (`archived_at`, an
+-- `archived` history row, projects.fn_archive_ticket), for a deletion or a stage's archive (PM-WP4b), the
+-- window still settling its money. Returns the window's figures with `paid_cents` and `refunded_cents`, what
 -- the freelancer and the client receive when it settles. Internal: the caller has checked authority.
 CREATE OR REPLACE FUNCTION projects.fn_ticket_fair_exit_settle(p_ticket uuid, p_tier integer, p_then text)
 RETURNS jsonb
@@ -2455,10 +2464,6 @@ BEGIN
     IF p_then IS NULL OR p_then NOT IN ('cancel', 'repool', 'archive') THEN
         RAISE EXCEPTION 'A ticket exit closes the ticket as cancel, repool or archive (got %).', p_then
             USING ERRCODE = 'invalid_parameter_value';
-    END IF;
-    IF p_then = 'archive' THEN
-        RAISE EXCEPTION 'Archiving an ended ticket arrives with its archive (PM-WP4b).'
-            USING ERRCODE = 'invalid_parameter_value', DETAIL = jsonb_build_object('reason', 'archive_not_built')::text;
     END IF;
     IF p_tier IS NULL OR p_tier NOT IN (0, 25, 50, 75, 100) THEN
         RAISE EXCEPTION 'Fair-exit tier must be 0, 25, 50, 75 or 100 (got %).', p_tier
@@ -2504,9 +2509,9 @@ BEGIN
         (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, previous_status, new_status, changes)
     VALUES
         (tk.id, v_actor, 'fair_exit', tk.current_stage_id, tk.current_stage_id, tk.status,
-         CASE p_then WHEN 'cancel' THEN 'cancelled'::ticket_status ELSE 'backlog'::ticket_status END,
+         CASE p_then WHEN 'repool' THEN 'backlog'::ticket_status ELSE 'cancelled'::ticket_status END,
          jsonb_build_object('from_status', tk.status,
-                            'to_status', CASE p_then WHEN 'cancel' THEN 'cancelled' ELSE 'backlog' END,
+                            'to_status', CASE p_then WHEN 'repool' THEN 'backlog' ELSE 'cancelled' END,
                             'reason', 'fair_exit', 'then', p_then,
                             'tier', p_tier, 'settle_tier', (v_result->>'tier')::int,
                             'floor_tier', (v_result->>'floor_tier')::int, 'basis', v_result->>'basis',
@@ -2514,6 +2519,11 @@ BEGIN
 
     IF p_then = 'cancel' THEN
         UPDATE projects.tickets SET status = 'cancelled'::ticket_status, hidden_until = NULL WHERE id = tk.id;
+    ELSIF p_then = 'archive' THEN
+        -- A deletion or a stage's archive (PM-WP4b): cancelled, archived, its history kept; the window
+        -- still settles its money when it closes.
+        PERFORM projects.fn_archive_ticket(tk.id, v_actor,
+            jsonb_build_object('reason', 'deleted', 'outcome', 'fair_exit', 'ends_at', v_result->'ends_at'));
     ELSE
         UPDATE projects.tickets SET current_assignee_id = NULL, hidden_until = NULL WHERE id = tk.id;
     END IF;
@@ -2524,7 +2534,7 @@ BEGIN
         'currency', v_currency,
         'paid_cents', (v_result->>'freelancer_paid_cents')::bigint,
         'refunded_cents', (v_result->>'client_refunded_cents')::bigint,
-        'ticket_status', CASE p_then WHEN 'cancel' THEN 'cancelled' ELSE 'backlog' END
+        'ticket_status', CASE p_then WHEN 'repool' THEN 'backlog' ELSE 'cancelled' END
     );
 END;
 $$;
@@ -3620,7 +3630,10 @@ BEGIN
     FROM projects.tickets
     WHERE current_stage_id = p_stage_id
       AND current_assignee_id IS NOT NULL
-      AND payment_status IN ('unpaid'::payment_status, 'needs_funding'::payment_status);
+      AND archived_at IS NULL
+      AND projects.fn_payment_status_fundable(payment_status)
+      AND NOT EXISTS (SELECT 1 FROM finance.escrows e
+                       WHERE e.ticket_id = tickets.id AND e.status = 'held' AND e.revision_id IS NULL);
 
     RETURN jsonb_build_object(
         'stage_id', p_stage_id,

@@ -177,6 +177,8 @@ const WRITES = new Set([
 	"inviteAction",
 	"decideInvite",
 	"removeMember",
+	// A money preview, read through liveWrite so it fails closed and never answers from fixtures (PM-WP4b).
+	"previewRemoveMember",
 	"hire",
 	"inviteMemberToStages",
 	"createStage",
@@ -337,6 +339,8 @@ const WRITE_CASES: Record<string, (c: Corpus, a: ReadActor) => Promise<ServiceRe
 		),
 	removeMember: (c, a) =>
 		ProjectBackendService.removeMember({ projectId: c.slug, memberId: "m-1", stageId: null }, a),
+	previewRemoveMember: (c, a) =>
+		ProjectBackendService.previewRemoveMember({ projectId: c.slug, memberId: "m-1", stageId: null }, a),
 	hire: (c, a) => ProjectBackendService.hire({ projectId: c.slug, handle: "omar" } as never, a),
 	inviteMemberToStages: (c, a) =>
 		ProjectBackendService.inviteMemberToStages(

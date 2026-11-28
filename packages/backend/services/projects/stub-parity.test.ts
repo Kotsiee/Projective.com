@@ -6,7 +6,6 @@ import {
 	NEW_LANE_REFUSAL_MESSAGE,
 	STAGE_NOT_INCLUDED_MESSAGE,
 	STALE_MOVE_MESSAGE,
-	ticketDeletable,
 	ticketIncludesStage,
 	ticketLeavesStage,
 } from "@projective/types/projects";
@@ -145,7 +144,10 @@ Deno.test("moveTicket (stub): the client cannot relocate a ticket a freelancer i
 Deno.test("moveTicket (stub): claimed work keeps its stage; a funded unclaimed ticket goes to New", async () => {
 	resetWriteStore();
 	const funded = await cardOf(TICKET);
-	assert(funded.stageId && !ticketDeletable(funded), "the fixture ticket is staged and funded");
+	assert(
+		funded.stageId && funded.deletable === false,
+		"the fixture ticket is staged and funded (it has history)",
+	);
 	assert(ticketLeavesStage(funded), "and nobody has claimed it");
 	const moved = await ProjectBackendService.moveTicket({
 		projectId: PROJECT,

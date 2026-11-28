@@ -1448,3 +1448,35 @@
 }
 
 /* #endregion */
+
+/* #region Archive a touched stage (StageLockedDialog, PM-WP4b) */
+.setup-archive {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.setup-archive__lead {
+	margin: 0;
+	color: var(--on-surface);
+}
+
+.setup-archive__label {
+	margin: 0;
+	font-size: var(--text-xs);
+	font-weight: var(--fw-medium);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
+.setup-archive__rules {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding-inline-start: var(--space-4);
+	font-size: var(--text-sm);
+	color: var(--on-surface);
+}
+/* #endregion */

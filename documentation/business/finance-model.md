@@ -193,8 +193,9 @@ on its claimed work. Built (PM-WP4a; Decisions #594, #602): below.
 (`projects.cancel_ticket_fair_exit`, PM-WP4a): it ends one ticket in progress the same way and
 leaves its stage open. Removing a freelancer from a ticket, or deleting it, before work starts
 (`in_progress`) refunds the client in full, as the claim TTL does; from `in_progress`, the split
-above applies to that ticket alone through the same door — **Not built yet** (PM-WP4b): today
-either act pays the freelancer 100%.
+above applies to that ticket alone through the same door, at its floor after the contest window
+(Decision #605). Neither act pays the freelancer more than the work earned, and a client who wants
+to pay more ends the ticket under its own Fair Exit first.
 
 ## 4. Session & Maintenance-Specific Exit Rules
 

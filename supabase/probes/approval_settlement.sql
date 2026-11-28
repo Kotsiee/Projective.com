@@ -254,8 +254,8 @@ BEGIN
         'F2 approve: released_count 1, refunded_count 1, refunded_cents 50000');
     PERFORM pg_temp.check((SELECT status = 'completed' AND payment_status = 'released' FROM projects.tickets WHERE id = v_t1),
         'F2 approve: the claimed ticket completed / released');
-    PERFORM pg_temp.check((SELECT status = v_status2 AND payment_status = 'unpaid' FROM projects.tickets WHERE id = v_t2),
-        'F2 approve: the unclaimed ticket keeps its status, payment unpaid (not completed)');
+    PERFORM pg_temp.check((SELECT status = v_status2 AND payment_status = 'refunded' FROM projects.tickets WHERE id = v_t2),
+        'F2 approve: the unclaimed ticket keeps its status, payment refunded (not completed; S13, PM-WP4b)');
     PERFORM pg_temp.check((SELECT status = 'refunded' FROM finance.escrows WHERE ticket_id = v_t2 AND project_stage_id = v_stage),
         'F2 approve: the unbound escrow refunded');
     PERFORM pg_temp.check(v_after - v_before = 50000, 'F2 approve: payer wallet refunded exactly the unclaimed ticket');

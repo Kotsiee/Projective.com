@@ -5,10 +5,11 @@ import { toProjectsResponse } from "@features/projects/core/respond.ts";
 import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
 
 /**
- * `POST /api/projects/ticket/delete` — the client deletes one pristine ticket (PRODUCT_SPEC §Deletion
- * Protocol). Zod-validated against {@link DeleteTicketSchema}, then the fat
- * {@link ProjectBackendService.deleteTicket}, which refuses a ticket that has been claimed, funded or
- * submitted against and calls `projects.delete_ticket` in the caller's JWT.
+ * `POST /api/projects/ticket/delete` — the client's Delete on one ticket (PRODUCT_SPEC §Deletion
+ * Protocol; PM-WP4b). Zod-validated against {@link DeleteTicketSchema}, then the fat
+ * {@link ProjectBackendService.deleteTicket}, which calls `projects.delete_ticket` in the caller's JWT:
+ * the door deletes a ticket nothing has happened to and archives every other one after settling its
+ * money, and answers which (`DeleteTicketResult`).
  */
 export const handler = define.handlers({
 	async POST(ctx) {

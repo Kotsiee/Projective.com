@@ -542,10 +542,22 @@ claimed_at timestamp with time zone,
 -- circular and cannot both be declared inline.
     workload_report_id uuid,
 
+-- When a ticket with history left the board (Decision #338, ruling P2 (b); PM-WP4b). A ticket that was
+-- claimed, funded or submitted against (projects.fn_ticket_has_history) is never deleted: Delete on it,
+-- or the archive of its stage, settles its money (refunded before work started, split at its floor under
+-- its own Fair Exit after) and stamps this, so its history, its workload reports and the evidence the
+-- Reliability Index reads survive. Written only by the doors (projects.fn_archive_ticket); every board
+-- reader filters `archived_at IS NULL`. An archived ticket is terminal: `ck_tickets_archived_terminal`.
+    archived_at timestamp with time zone,
+
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
 
     CONSTRAINT tickets_slug_key UNIQUE (slug),
+    -- One-directional, unlike `ck_projects_archived_at`: a cancelled or completed ticket is not
+    -- necessarily archived, but an archived one is always one or the other.
+    CONSTRAINT ck_tickets_archived_terminal
+      CHECK (archived_at IS NULL OR status IN ('completed'::ticket_status, 'cancelled'::ticket_status)),
     -- The minted shape and nothing else: prefix, hyphen, ten symbols of the confusable-free alphabet —
     -- same alphabet and the same cross-check as `ck_projects_slug_shape`. See the slug column above.
     CONSTRAINT ck_tickets_slug_shape

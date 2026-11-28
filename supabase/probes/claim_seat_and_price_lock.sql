@@ -180,7 +180,8 @@ SELECT pg_temp.refused('owner',
         current_setting('probe.project'), 'Probe: pre-assigned', current_setting('probe.stage_a'), current_setting('probe.freelancer')),
     '42501', 'claimed or assigned through the board');
 
--- A release (the owner's removal) is still a direct statement the guard admits.
+-- A release (the owner's removal) is still a direct statement this guard admits; the escrow sync behind it
+-- refuses one that would leave bound escrow held (55000, PM-WP4b): the removal door settles it first.
 SAVEPOINT release;
 DO $$
 DECLARE
@@ -196,8 +197,14 @@ BEGIN
         RETURN;
     END IF;
     PERFORM set_config('probe.release_owner', c.owner::text, true);
-    PERFORM pg_temp.allowed('release_owner',
-        format('UPDATE projects.tickets SET current_assignee_id = NULL WHERE id = %L', c.id));
+    IF EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = c.id AND e.status = 'held' AND e.payee_id IS NOT NULL) THEN
+        PERFORM pg_temp.refused('release_owner',
+            format('UPDATE projects.tickets SET current_assignee_id = NULL WHERE id = %L', c.id),
+            '55000', 'Settle this ticket first');
+    ELSE
+        PERFORM pg_temp.allowed('release_owner',
+            format('UPDATE projects.tickets SET current_assignee_id = NULL WHERE id = %L', c.id));
+    END IF;
 END $$;
 ROLLBACK TO SAVEPOINT release;
 -- #endregion

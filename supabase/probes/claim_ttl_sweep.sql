@@ -2,7 +2,7 @@
 -- Probe: the claim TTL (projects.fn_release_expired_claims; PM-WP1, Decision #516, PRD-G2).
 --   1 a claim younger than claim_ttl_minutes is not touched
 --   2 a lapsed claim on an escrow held AT the claim: refunded once and whole to the payer, the ticket
---     back in the backlog (New, unpaid, nobody on it), one claim_expired history row, the claimant
+--     back in the backlog (New, refunded — PM-WP4b, S13 — nobody on it), one claim_expired history row, the claimant
 --     told (ticket.claim_expired) and the client told (escrow.refunded)
 --   3 a lapsed claim on a PREPAID escrow (funded before anyone claimed it, Decision #428): re-armed, not
 --     refunded (owner ruling D3 A). The escrow stays held, unbound again (payee NULL), on a fresh
@@ -256,7 +256,7 @@ BEGIN
       FROM projects.tickets t JOIN finance.escrows e ON e.id = v_e1
      WHERE t.id = v_t1;
     IF v_row.status <> 'backlog' OR v_row.current_assignee_id IS NOT NULL OR v_row.claimed_at IS NOT NULL
-       OR v_row.pay <> 'unpaid' OR v_row.escrow_status <> 'refunded' THEN
+       OR v_row.pay <> 'refunded' OR v_row.escrow_status <> 'refunded' THEN
         RAISE EXCEPTION 'FAIL 2: T1 %', row_to_json(v_row);
     END IF;
     IF pg_temp.wp1_refunded(v_e1) <> 40000 OR pg_temp.wp1_paid(v_e1) <> 0 THEN
@@ -281,7 +281,7 @@ BEGIN
         RAISE EXCEPTION 'FAIL 2: T1 notices %', (SELECT jsonb_agg(jsonb_build_object('type', n.type, 'to', n.user_id))
                                                      FROM comms.notifications n WHERE n.entity_id = v_t1);
     END IF;
-    RAISE NOTICE 'PASS 2 a lapsed claim held at the claim: refunded 40000 once, back in New and unpaid, one history row, claimant and client told';
+    RAISE NOTICE 'PASS 2 a lapsed claim held at the claim: refunded 40000 once, back in New and refunded, one history row, claimant and client told';
 
     -- 3. T2: re-armed, still funded, back in Ready; its reservation untouched; nothing paid or refunded.
     SELECT t.status::text AS status, t.current_assignee_id, t.claimed_at, t.payment_status::text AS pay,
@@ -398,7 +398,7 @@ BEGIN
     SELECT t.status::text AS status, t.payment_status::text AS pay, e.status AS escrow_status, b.status AS reserved_status INTO v_row
       FROM projects.tickets t JOIN finance.escrows e ON e.id = v_e2 JOIN finance.escrows b ON b.id = v_e2b
      WHERE t.id = v_t2;
-    IF v_row.escrow_status <> 'refunded' OR v_row.reserved_status <> 'refunded' OR v_row.pay <> 'unpaid'
+    IF v_row.escrow_status <> 'refunded' OR v_row.reserved_status <> 'refunded' OR v_row.pay <> 'refunded'
        OR pg_temp.wp1_refunded(v_e2) <> 40000 OR pg_temp.wp1_refunded(v_e2b) <> 60000
        OR pg_temp.wp1_paid(v_e2) <> 0 OR pg_temp.wp1_paid(v_e2b) <> 0 THEN
         RAISE EXCEPTION 'FAIL 7: the prepaid sweep after the re-arm %', row_to_json(v_row);

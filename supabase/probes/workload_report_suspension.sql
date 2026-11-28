@@ -443,10 +443,14 @@ BEGIN
         RAISE EXCEPTION 'FAIL removal left the suspended ticket % with assignee % — expected backlog, unassigned',
             t.status, t.current_assignee_id;
     END IF;
-    IF EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = current_setting('probe.ticket')::uuid AND status = 'held') THEN
-        RAISE EXCEPTION 'FAIL removal left escrow held on the suspended ticket';
+    -- Started work ends under its own Fair Exit at its floor (PM-WP4b): what is still held is owned by
+    -- its contest window, and nothing is released to the freelancer in full.
+    IF EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = current_setting('probe.ticket')::uuid
+                  AND e.status = 'held' AND NOT projects.fn_escrow_in_fair_exit_window(e.id))
+       OR EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = current_setting('probe.ticket')::uuid AND status = 'released') THEN
+        RAISE EXCEPTION 'FAIL removal left escrow unsettled, or paid it out in full, on the suspended ticket';
     END IF;
-    RAISE NOTICE 'PASS owner removal settled the suspended ticket (PRODUCT_SPEC §Freelancer Removal Mid-Ticket)';
+    RAISE NOTICE 'PASS owner removal settled the suspended ticket under its Fair Exit (PRODUCT_SPEC §Freelancer Removal Mid-Ticket)';
 END $$;
 ROLLBACK TO SAVEPOINT suspended;
 -- #endregion

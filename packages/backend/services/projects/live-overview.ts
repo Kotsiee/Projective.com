@@ -330,6 +330,8 @@ async function fetchAssignments(
 		)
 		.eq("project_id", projectId)
 		.eq("current_assignee_id", actor.userId)
+		// An archived ticket left the board (PM-WP4b), so it is no longer the viewer's assignment.
+		.is("archived_at", null)
 		.order("updated_at", { ascending: false })
 		.limit(ASSIGNMENT_LIMIT * 2);
 	if (error) return [];

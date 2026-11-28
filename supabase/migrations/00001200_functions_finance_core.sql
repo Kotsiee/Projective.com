@@ -2058,16 +2058,21 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance, projects
 -- wallet's balance is only ever the sum of real movements (top-ups, releases, transfers).
 
 -- #region 2. Finance: refund path for parking auto-release
--- Distinct from finance.fn_release_ticket_escrow (which PAYS the payee). A parked claim never earned
--- anything, so held escrow is returned to the paying business wallet and the ticket is reset to
--- 'unpaid' so a future claim re-funds cleanly. Platform fee is only ever applied on release, so a
--- refund is exactly amount_cents back — no leakage. Locked and guarded as fn_release_ticket_escrow
--- (Decision #188): a refund racing a release or a second refund returns nothing twice.
+-- Distinct from finance.fn_release_ticket_escrow (which PAYS the payee). A parked claim, a removal or a
+-- deletion before work started (Decision #338, ruling P2 (a)) never earned anything, so held escrow is
+-- returned to the paying wallet and the ticket reads 'refunded' (ruling P2 (c), S13) once nothing it
+-- holds is left. 'refunded' is history, not a lock: every funding door funds a ticket that holds nothing
+-- whatever its payment history (projects.fn_payment_status_fundable), so a re-pooled ticket is funded
+-- again cleanly. A call that refunded nothing leaves the mirror as it was. Platform fee is only ever
+-- applied on release, so a refund is exactly amount_cents back — no leakage. Locked and guarded as
+-- fn_release_ticket_escrow (Decision #188): a refund racing a release or a second refund returns nothing
+-- twice.
 CREATE OR REPLACE FUNCTION finance.fn_refund_ticket_escrow(p_ticket_id uuid)
 RETURNS void AS $$
 DECLARE
     r record;
     v_flipped uuid;
+    v_any boolean := false;
 BEGIN
     PERFORM 1 FROM projects.tickets WHERE id = p_ticket_id FOR UPDATE;
 
@@ -2080,12 +2085,14 @@ BEGIN
         WHERE id = r.id AND status = 'held'
         RETURNING id INTO v_flipped;
         CONTINUE WHEN v_flipped IS NULL;
+        v_any := true;
         PERFORM finance.fn_refund_escrow_to_payer(r.id, r.amount_cents, 'escrow_refund');
     END LOOP;
 
     UPDATE projects.tickets
-    SET payment_status = 'unpaid'::payment_status
+    SET payment_status = 'refunded'::payment_status
     WHERE id = p_ticket_id
+      AND v_any
       AND NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = p_ticket_id AND status = 'held');
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance, projects, org, auth;

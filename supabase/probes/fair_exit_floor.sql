@@ -383,7 +383,7 @@ SELECT pg_temp.check(projects.fn_settle_fair_exit_windows(now() + interval '49 h
 ROLLBACK TO SAVEPOINT t;
 
 -- The removal close (repool, PM-WP4b's) settles first, keeps the money in its window, and the ticket
--- cannot be claimed until the window closes; `archive` is refused until PM-WP4b builds it.
+-- cannot be claimed until the window closes; `archive` cancels and archives it (PM-WP4b, #605).
 SAVEPOINT r;
 SELECT projects.fn_ticket_fair_exit_settle(:'t_review', 50, 'repool') AS repooled \gset
 SELECT pg_temp.check((SELECT status = 'backlog' AND current_assignee_id IS NULL FROM projects.tickets WHERE id = :'t_review')
@@ -401,13 +401,13 @@ EXCEPTION WHEN object_not_in_prerequisite_state THEN
     RAISE NOTICE 'ok  R claim_ticket refuses a ticket with an open window (55000)';
 END $d$;
 RESET ROLE;
-DO $d$
-BEGIN
-    PERFORM projects.fn_ticket_fair_exit_settle('c05e32dc-b98d-4067-a9f5-c29e6a0d36d9', 50, 'archive');
-    RAISE EXCEPTION 'ASSERT FAILED: R archive ran';
-EXCEPTION WHEN invalid_parameter_value THEN
-    RAISE NOTICE 'ok  R archive → 22023 until PM-WP4b';
-END $d$;
+-- 'archive' (PM-WP4b): the window opens, and the ticket closes cancelled and archived.
+SELECT projects.fn_ticket_fair_exit_settle('c05e32dc-b98d-4067-a9f5-c29e6a0d36d9', 50, 'archive') IS NOT NULL AS archived \gset
+SELECT pg_temp.check((SELECT status = 'cancelled' AND archived_at IS NOT NULL FROM projects.tickets
+                       WHERE id = 'c05e32dc-b98d-4067-a9f5-c29e6a0d36d9')
+                     AND EXISTS (SELECT 1 FROM projects.fair_exit_windows WHERE ticket_id = 'c05e32dc-b98d-4067-a9f5-c29e6a0d36d9'
+                                    AND status = 'open'),
+    'R archive closes the ticket cancelled and archived, its escrow waiting out its window');
 ROLLBACK TO SAVEPOINT r;
 
 -- ── P. a project cancel pays at least each ticket's floor, through windows, and still lands cancelled

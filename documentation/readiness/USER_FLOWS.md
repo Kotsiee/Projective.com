@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **87%** |            61 | 47 |  13 |  1 |              11 |
-| **UAT**          | **80%** |           193 | 120 |  67 |  6 |              18 |
-| **Production**   | **72%** |           253 | 129 |  97 | 27 |              28 |
+| **UAT**          | **80%** |           193 | 123 |  64 |  6 |              17 |
+| **Production**   | **73%** |           253 | 132 |  94 | 27 |              27 |
 
 Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,13 +45,13 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 47 | 25 |  4 |  2 |   80% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 50 | 22 |  4 |  2 |   82% |
 | MW — Money, workspaces, legal & operator         |    64 | 22 | 26 | 13 |  3 |   62% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
 - **MVP:** ID-31 ❌ · PJ-17, 26, 29, 47, 49, 57 · MW-01, 15, 33, 38
-- **UAT:** ID-16, 20 · MK-29 · PJ-21, 60 · MW-14, 59
+- **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-14, 59
 - **PROD:** ID-11, 15, 24 ❌, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌
 
 ## What breaks the most flows
@@ -268,7 +268,7 @@ PRODUCTION_READINESS.md.
 | PJ-06 | Create a stage (name, CREATE label, rate)            | Client     | board and timeline rigs           | ✅     | Critical | MVP  | — (#416, #421)                                                                                                           |
 | PJ-07 | Edit a stage: scope, seats, roles, price, intensity  | Client     | `/details`, `[channelId]/details` | ✅     | High     | MVP  | $W_i$ from difficulty only (#338 P4)                                                                                     |
 | PJ-08 | Reorder stages                                       | Client     | `/details`                        | ✅     | Normal   | UAT  | —                                                                                                                        |
-| PJ-09 | Delete or archive a stage                            | Client     | `/details`                        | 🟡     | High     | UAT  | Remove deletes an untouched stage and it stays gone; a touched one is refused with its reason and nothing moves (ST2, `60a0d652`, #553). Left: its archive-and-settle and the direct-DELETE hole (PM-WP4b steps 4, 6) |
+| PJ-09 | Delete or archive a stage                            | Client     | `/details`                        | ✅     | High     | UAT  | Remove deletes an untouched stage and it stays gone (ST2, `60a0d652`, #553); a touched one is archived after a confirmation, every ticket on it settled (refunded before work started, its Fair Exit floor after) and archived, and no DELETE reaches a stage with history (PM-WP4b, #605) |
 | PJ-10 | Stage dependencies (open on completion, chains)      | Client     | `/details`, `/timeline`           | 🟡     | High     | UAT  | Drawn only (`live-board.ts:287` the select, `:711` the planned start); no engine, so a waiting stage never opens (PM-D7b). Guarded (PM-D7a, `eac7c0c2`, #593): no loop and no other project's stage on any path, "the stage above" stored by id, a ticket's route inside its project |
 | PJ-11 | Concurrency caps and the workload gauge              | Freelancer | claim · `/projects` header       | ✅     | High     | UAT  | ST4 (#550, `97680598`): a self-only read (`get_my_workload_capacity`) feeds the `/projects` gauge, and both Claim controls say what a claim adds, or the cap's own refusal before the click |
 | PJ-12 | Open Pull self-claim                                 | Freelancer | stage Tasks                       | ✅     | Critical | MVP  | —                                                                                                                        |
@@ -285,7 +285,7 @@ PRODUCTION_READINESS.md.
 | PJ-18 | Accept or decline an invitation                         | Freelancer | context panel, `/projects`                                 | ✅     | Critical | MVP  | —                                                                                    |
 | PJ-19 | Stage invite link → ask to join                         | Freelancer | `/invite/:token`                                           | ✅     | Normal   | UAT  | —                                                                                    |
 | PJ-20 | Manage invitations, roles, admins, ticket grants        | Client     | `?view=invitations`, `/api/projects/:id/members/:mid/role` | ✅     | High     | UAT  | — (only definer doors write seats and participants: ST5 `70b0d8c5`, #554)            |
-| PJ-21 | Remove a member                                         | Client     | `/api/projects/members/remove`                             | 🟡     | Critical | UAT  | Releases held escrow 100% to the freelancer; the spec says refund or split (PM-WP4b) |
+| PJ-21 | Remove a member                                         | Client     | `/api/projects/members/remove`                             | ✅     | Critical | UAT  | Each held ticket is refunded before work started or ends at its Fair Exit floor after, then back to New; the confirmation lists each ticket's outcome first (`/api/projects/members/removal-preview`); a direct unassign over held escrow is refused (PM-WP4b, #605) |
 
 ### Tickets & delivery
 
@@ -303,7 +303,7 @@ PRODUCTION_READINESS.md.
 | PJ-31 | A silent client's delivery auto-approves (ghosting) | System             | —                                            | ✅     | Critical | UAT  | Built (PM-GH1, #599, `d40c108e`): approved automatically 14 days after it was sent, through the reviewer's own Accept; the 7- and 13-day reminders ride the in-app engine, their email is PRD-E5's and the hosted send CD2's (PRD-F23) |
 | PJ-32 | Change a due date by agreement                      | Client, Freelancer | ticket modal                                 | ❌     | Normal   | UAT  | Either side edits alone (PM-WP6)                                                                                    |
 | PJ-33 | Report Workload Intensity                           | Freelancer         | —                                            | ❌     | High     | UAT  | SQL engine only: no grant, Zod, route or UI (PM-WP5a); the expiry job runs (OPS3, #519; PRD-G3)                     |
-| PJ-34 | Delete or archive a ticket                          | Client             | `/api/projects/ticket/delete`                | 🟡     | High     | UAT  | Pristine tickets only; no archive or refund/split path (PRD-B6, PM-WP4b)                                            |
+| PJ-34 | Delete or archive a ticket                          | Client             | `/api/projects/ticket/delete`                | ✅     | High     | UAT  | Delete deletes a ticket without history and archives every other after its refund or Fair Exit split, from the board's menu and the ticket view's; history, submissions and reports kept; refunds read `refunded` (PRD-B6, PM-WP4b, #605) |
 | PJ-35 | Ticket deep link and Copy link                      | Any                | `?tkv=tkt-…`                                 | ✅     | Normal   | UAT  | PM-WP8 (#601, `52bbb3b3`): Copy link and Open in a new tab give `?tkv=tkt-…` on the reader's page, else `/board` or the engagement (`ticketShareHref`); the `?ticket=<uuid>` builder (`TicketView.tsx:1120-1125`) is gone |
 | PJ-36 | Board views, filters, grouping                      | Any                | `/board`, `[channelId]/tasks`                | ✅     | High     | MVP  | PM-WP8 (#601, `52bbb3b3`): `?view=&group=&q=&sort=&dir=` is the board's state (`BoardQuerySchema`; a 303 to the canonical query; `replaceState`; no `localStorage`), walked live at 1440 and 390; `/board` and stage `tasks` answer 303 for a type without them (PRD-J5's board half) |
 | PJ-37 | Timeline (Gantt)                                    | Any                | `/timeline`, `/api/projects/timeline`        | ✅     | Normal   | UAT  | The API answers a Task `404` with `view_absent` (PM-WP8, #601, `52bbb3b3`)                                                      |
@@ -621,3 +621,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-28 | PM-WP4a (#602, `4d00df2d`): PJ-39 🟡 → ✅ (a Fair Exit pays at least what the work has earned: each ticket settles at the higher of the client's tier, now 0–100%, and its floor from the time passed and the work sent in, per stage, per ticket or on a project cancel, after a 48-hour contest window); PJ-46 ❌ → 🟡 (the payee contests a Fair Exit inside its window, opening a ticket dispute; a workload verdict's contest is W8's); PJ-41's note names the floor | 85% | 79% | 71% |
 | 2026-11-28 | PM-S3 (#603, `55334241`): PJ-30 🟡 → ✅ (a stage's status says what its tickets say: the board, the lane, the timeline, the overview, the feed and the submissions tree show a status derived from its work, Disputed and Blocked included, and only the money doors write the stored one) | 86% | 79% | 72% |
 | 2026-11-28 | PM-WP9 (#604, `17279158`): PJ-27 🟡 → ✅ (a draft is its submitter's and their team's: the "View submissions" policy, which realtime applies too, and the explorer's read show no one else a draft; a client insert is a draft on its own ticket, stage and submitter; every submission is numbered at insert; a draft and its files are one write), PJ-38 🟡 → ✅ (the tree is addressed `stg-…` · handle · number, both routes share one Zod-validated parser, and a uuid or unknown segment is a 404) | 87% | 80% |  72% |
+| 2026-11-28 | PM-WP4b (#605, `(this change)`): PJ-09 🟡 → ✅ (a touched stage is archived after a confirmation, its tickets settled and archived; no DELETE reaches a stage with history), PJ-21 🟡 → ✅ (a removal refunds unstarted work in full and ends started work at its Fair Exit floor, each ticket's outcome shown first), PJ-34 🟡 → ✅ (Delete archives a ticket with history after its refund or split, from the board and the ticket view) | 87% | 80% | 73% |

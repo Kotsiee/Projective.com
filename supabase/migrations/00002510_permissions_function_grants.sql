@@ -1601,10 +1601,10 @@ REVOKE ALL ON FUNCTION projects.fn_engaged_projects(uuid) FROM public, anon, aut
 
 -- --- freelancer removal (00001120: release_ticket_to_backlog) ---
 
--- 🚨 `projects.release_ticket_to_backlog` is SECURITY DEFINER, releases a ticket's held escrow to
--- its assignee and resets the ticket to New — and it carried the default PUBLIC EXECUTE with NO
--- caller check of its own, so any signed-in caller who knew a ticket id could pay out its escrow
--- and un-claim it (the `reorder_stages` class, Decision #84). It has no application caller: its
+-- 🚨 `projects.release_ticket_to_backlog` is SECURITY DEFINER, settles a ticket's held escrow (a refund,
+-- or its Fair Exit at the floor: PM-WP4b) and resets the ticket to New — and it carried the default
+-- PUBLIC EXECUTE with NO caller check of its own, so any signed-in caller who knew a ticket id could
+-- move its escrow and un-claim it (the `reorder_stages` class, Decision #84). It has no application caller: its
 -- one reachable door is `projects.remove_project_member` (00001130), a DEFINER function whose
 -- owner still executes it after this revoke, and which checks project ownership first.
 REVOKE ALL ON FUNCTION projects.release_ticket_to_backlog (uuid)
@@ -1672,6 +1672,25 @@ REVOKE ALL ON FUNCTION projects.fn_ticket_fair_exit_settle (uuid, integer, text)
 REVOKE ALL ON FUNCTION projects.fn_settle_fair_exit_ticket (uuid, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_stage_deadline (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_stamp_stage_started () FROM PUBLIC, anon, authenticated, service_role;
+
+-- Removal and deletion follow the work (PM-WP4b; Decision #338, ruling P2). The removal preview checks
+-- its caller as remove_project_member does (projects.fn_member_removal_target); the history predicate,
+-- the exit plan, the settle-and-close body, the ticket and stage archives and the target check are the
+-- doors' alone (delete_ticket, delete_stage, remove_project_member). The fundable-payment test is pure
+-- and is called by fn_enforce_ticket_checkout_desc, an INVOKER trigger a client's write fires, so the
+-- writers hold it.
+REVOKE ALL ON FUNCTION projects.preview_remove_project_member (uuid, uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION projects.preview_remove_project_member (uuid, uuid, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.ticket_deletability (uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION projects.ticket_deletability (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.fn_member_removal_target (uuid, uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_ticket_has_history (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_ticket_exit_plan (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_archive_ticket (uuid, uuid, jsonb) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_ticket_close_with_history (uuid, text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_archive_stage (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_payment_status_fundable (public.payment_status) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.fn_payment_status_fundable (public.payment_status) TO authenticated, service_role;
 
 -- Cancelling an engagement (Decisions #456, #467): the previews and the doors check review authority
 -- themselves; the settle-first helper, the held-ticket read and the blocked read are theirs alone, and

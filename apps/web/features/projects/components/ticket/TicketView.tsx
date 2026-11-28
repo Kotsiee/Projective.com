@@ -101,6 +101,7 @@ import { TicketFairExitLine } from "./TicketFairExitLine.tsx";
 import { FairExitContestDialog } from "../FairExitContestDialog.tsx";
 import { useTicketShortcuts } from "../../hooks/useTicketShortcuts.ts";
 import { useFairExitWindow } from "../../hooks/useFairExitWindow.ts";
+import { ticketDeleteLabel, type TicketDeleteMode } from "../../core/ticket-delete-model.ts";
 
 /**
  * TicketView — the ONE ticket surface. Creating, reading and editing a ticket are the same modal.
@@ -156,6 +157,13 @@ export interface TicketViewProps {
 	isFreelancer: boolean;
 	/** Whether the viewer acts on the client side — gates attachment upload + the owner selector. */
 	isClient: boolean;
+	/**
+	 * Delete or Archive this ticket from its menu (PM-WP4b): the host's confirmation opens. Absent where
+	 * the host offers none (the timeline, a standalone ticket).
+	 */
+	onDelete?: (card: BoardCard) => void;
+	/** What Delete does to this ticket (`ticketDeleteMode`); absent reads as `archive`. */
+	deleteMode?: TicketDeleteMode;
 	/** Which workspace owns the buying side — decides whether the owner selector exists at all. */
 	workspaceKind: ContextType;
 	workspaceLabel: string;
@@ -901,6 +909,13 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 											projectId={props.projectId}
 											hasBoard={props.hasBoard ?? false}
 											onEndTicket={exitOffered ? openEndTicket : undefined}
+											onDelete={isClient && !creating && props.onDelete
+												? () => {
+													menuOpen.value = false;
+													props.onDelete?.(server);
+												}
+												: undefined}
+											deleteMode={props.deleteMode}
 										/>
 									</Popover>
 								)
@@ -1235,8 +1250,17 @@ export function TicketView(props: TicketViewProps): JSX.Element {
  * (Fair Exit, Decision #338 ruling P2 (a)), last and in the danger tone, which opens its confirmation.
  */
 function TicketMenu(
-	props: { ticketSlug: string; projectId: string; hasBoard: boolean; onEndTicket?: () => void },
+	props: {
+		ticketSlug: string;
+		projectId: string;
+		hasBoard: boolean;
+		onEndTicket?: () => void;
+		/** Delete or Archive the ticket (PM-WP4b) — the board's confirmation opens; absent off the board. */
+		onDelete?: () => void;
+		deleteMode?: TicketDeleteMode;
+	},
 ): JSX.Element {
+	const deleteMode = props.deleteMode ?? "archive";
 	const href = ticketShareHref({
 		current: typeof location === "undefined" ? null : location.pathname + location.search,
 		projectSlug: props.projectId,
@@ -1269,6 +1293,22 @@ function TicketMenu(
 					>
 						<Icon name="logout" size="xs" class="ui-menu-item__icon" />
 						End this ticket
+					</button>
+				)
+				: null}
+			{props.onDelete
+				? (
+					<button
+						type="button"
+						class="ui-menu-item ui-menu-item--danger tkv-menu__item"
+						onClick={props.onDelete}
+					>
+						<Icon
+							name={deleteMode === "delete" ? "trash" : "archive-box"}
+							size="xs"
+							class="ui-menu-item__icon"
+						/>
+						{ticketDeleteLabel(deleteMode)}
 					</button>
 				)
 				: null}

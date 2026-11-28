@@ -325,16 +325,19 @@ BEGIN
     -- #endregion
 
     -- #region 8. Deleting refunds what the ticket never reached
+    -- A funded ticket has history, so Delete archives it (PM-WP4b): the prepaid stage comes back and the
+    -- ticket and its refunded escrow row are both kept.
     v_out := projects.fund_ticket(v_project, v_p3, ARRAY[v_sb]);
     SELECT id INTO v_escrow FROM finance.escrows WHERE ticket_id = v_p3 AND status = 'reserved';
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
-    DELETE FROM projects.tickets WHERE id = v_p3;
+    PERFORM projects.delete_ticket(v_p3);
     SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
     SELECT e.status, e.ticket_id INTO v_row FROM finance.escrows e WHERE e.id = v_escrow;
-    IF v_after - v_before <> 60000 OR v_row.status <> 'refunded' OR v_row.ticket_id IS NOT NULL THEN
+    IF v_after - v_before <> 60000 OR v_row.status <> 'refunded' OR v_row.ticket_id IS DISTINCT FROM v_p3
+       OR NOT EXISTS (SELECT 1 FROM projects.tickets WHERE id = v_p3 AND archived_at IS NOT NULL) THEN
         RAISE EXCEPTION 'FAIL 8: deleting returned % / %', v_after - v_before, row_to_json(v_row);
     END IF;
-    RAISE NOTICE 'PASS 8 a deleted ticket returned its prepaid B (60000); the refunded row outlives it';
+    RAISE NOTICE 'PASS 8 a deleted (archived) ticket returned its prepaid B (60000); it and its refunded row are kept';
     -- #endregion
 
     -- #region 9. The TTL sweep returns the prepaid stages with the expired hold

@@ -9,11 +9,11 @@ import {
 	type CreateSubmission,
 	cumulativeStageCents,
 	DEFAULT_STAGE_SETUP,
+	type DeleteStageResult,
 	FIELD_LOCKED_POST_ONBOARDING,
 	NEW_LANE_REFUSAL_MESSAGE,
 	SERVICE_STAGE_REFUSAL_MESSAGE,
 	STAGE_NOT_INCLUDED_MESSAGE,
-	STAGE_REMOVAL_LOCKED_MESSAGE,
 	STALE_MOVE_MESSAGE,
 	STALE_SETUP_MESSAGE,
 	STALE_SETUP_WRITE,
@@ -934,30 +934,47 @@ async function fetchRemovableStages(
 }
 
 /**
- * Delete one saved stage from the setup form, through `projects.delete_stage` (PROJECTS ST2).
+ * Remove one saved stage from the setup form, through `projects.delete_stage` (PROJECTS ST2; PM-WP4b).
  *
  * The door decides and nothing here pre-checks it: `delete_stage` hard-deletes a stage nobody
- * claimed, funded or submitted against, and refuses any other with
- * {@link STAGE_REMOVAL_LOCKED_MESSAGE} before anything moves (a 409 `stage_has_history`). `null`
- * when the project, or a live stage with that slug on it, is not visible to the caller (a 404).
+ * claimed, funded or submitted against, and ARCHIVES any other after settling each ticket on it
+ * (refunded before work started, its Fair Exit floor after), answering which. `null` when the project,
+ * or a live stage with that slug on it, is not visible to the caller (a 404).
  */
 export async function deleteSetupStage(
 	actor: ReadActor & { accessToken: string },
 	projectSlug: string,
 	stageSlug: string,
-): Promise<WriteOutcome<{ stageId: string }>> {
+): Promise<WriteOutcome<DeleteStageResult>> {
 	const row = await fetchSetupProject(actor, projectSlug);
 	if (!row) return null;
 	const db = projectsDb(actor);
 	const { data: stage } = await db.from("project_stages").select("id")
 		.eq("project_id", row.id).eq("slug", stageSlug).is("archived_at", null).maybeSingle();
 	if (!stage) return null;
-	const { error } = await db.rpc("delete_stage", {
+	const { data, error } = await db.rpc("delete_stage", {
 		p_project_id: row.id,
 		p_stage_id: (stage as { id: string }).id,
 	});
 	if (error) return { refusal: refusalFrom(error.message ?? "", "stage") };
-	return { data: { stageId: stageSlug } };
+	const out = (data ?? {}) as {
+		outcome?: string;
+		tickets_closed?: number | string;
+		refunded_cents?: number | string;
+		paid_cents?: number | string;
+		currency?: string | null;
+	};
+	const int = (v: number | string | undefined) => Math.max(0, Math.trunc(Number(v ?? 0)) || 0);
+	return {
+		data: {
+			stageId: stageSlug,
+			outcome: out.outcome === "archived" ? "archived" : "deleted",
+			ticketsClosed: int(out.tickets_closed),
+			refundedMinor: int(out.refunded_cents),
+			paidMinor: int(out.paid_cents),
+			currency: out.currency ? out.currency.toUpperCase().slice(0, 3) : null,
+		},
+	};
 }
 
 /**
@@ -1061,16 +1078,6 @@ export function refusalFrom(message: string, field?: string, detail?: string | n
 				"This project still holds escrow. Cancel it, which settles it first.",
 			),
 			errors: field ? { [field]: "settle_first" } : undefined,
-		};
-	}
-
-	// A stage with work or money on it (PROJECTS ST2): `delete_stage` refuses it 55000 before anything
-	// moves. A conflict the owner resolves by archiving once PM-WP4b ships it, not a rule they broke.
-	if (message.includes(STAGE_REMOVAL_LOCKED_MESSAGE)) {
-		return {
-			status: 409,
-			message: STAGE_REMOVAL_LOCKED_MESSAGE,
-			errors: field ? { [field]: "stage_has_history" } : undefined,
 		};
 	}
 

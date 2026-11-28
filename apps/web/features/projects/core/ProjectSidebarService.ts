@@ -5,6 +5,7 @@ import type {
 	ArchiveProject,
 	CreatedProject,
 	CreateProject,
+	DeleteStageResult,
 	ProjectDetail,
 	ProjectFeedPayload,
 	ProjectSetup,
@@ -114,15 +115,15 @@ export const ProjectSidebarService = {
 
 	/**
 	 * Remove one SAVED stage (PROJECTS ST2): `DELETE /api/projects/:slug/stages/:stageSlug`. The door
-	 * deletes a stage nobody claimed, funded or submitted against and refuses any other `409
-	 * stage_has_history`; a stage that exists only in the draft never reaches this.
+	 * deletes a stage nobody claimed, funded or submitted against and archives any other after settling
+	 * its tickets (PM-WP4b), answering which; a stage that exists only in the draft never reaches this.
 	 */
 	deleteStage(
 		slug: string,
 		stageSlug: string,
 		sim?: string,
-	): Promise<ProjectsResult<{ stageId: string }>> {
-		return deleteProjects<{ stageId: string }>(
+	): Promise<ProjectsResult<DeleteStageResult>> {
+		return deleteProjects<DeleteStageResult>(
 			withSim(
 				`/api/projects/${encodeURIComponent(slug)}/stages/${encodeURIComponent(stageSlug)}`,
 				sim,

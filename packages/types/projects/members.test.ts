@@ -100,27 +100,29 @@ Deno.test("a member with no work under way is stated as a free removal — posit
 	assertEquals(removalNotices(null), notices);
 });
 
-Deno.test("a claimed ticket releases its escrow to the freelancer and returns to New", () => {
+Deno.test("a claimed ticket follows the work and returns to New (PM-WP4b)", () => {
 	const impact = { claimedTickets: 1, submittedTickets: 0, startedStages: 0 };
 	const notices = removalNotices(impact);
 	assertEquals(notices.length, 1);
-	assert(notices[0].startsWith("1 claimed ticket is under way"));
-	assert(notices[0].includes("released to them in full"));
+	assert(notices[0].startsWith("1 claimed ticket is theirs"));
+	assert(notices[0].includes("refunded to you in full"));
+	assert(notices[0].includes("Fair Exit floor"));
+	assert(!notices[0].includes("released to them in full"));
 	assert(notices[0].includes("ticket returns to New"));
 	assert(removalTouchesMoney(impact));
 });
 
 Deno.test("plurals agree with their counts", () => {
 	const [line] = removalNotices({ claimedTickets: 3, submittedTickets: 0, startedStages: 0 });
-	assert(line.startsWith("3 claimed tickets are under way"));
+	assert(line.startsWith("3 claimed tickets are theirs"));
 	assert(line.includes("tickets return to New"));
 });
 
-Deno.test("a submitted ticket is still held work — paid out, and its files stay", () => {
+Deno.test("a submitted ticket settles at its Fair Exit floor, and its files stay", () => {
 	const impact = { claimedTickets: 0, submittedTickets: 2, startedStages: 0 };
 	const [line] = removalNotices(impact);
 	assert(line.startsWith("2 submitted tickets are awaiting your review"));
-	assert(line.includes("escrow releases to them in full"));
+	assert(line.includes("Each settles at its Fair Exit floor"));
 	assert(line.includes("submitted files stay on the project"));
 	assert(removalTouchesMoney(impact));
 });

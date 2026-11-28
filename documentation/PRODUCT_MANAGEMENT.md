@@ -531,7 +531,7 @@ In review ──(14 days, no verdict: ghosting auto-approve)──────�
 
 Funded · In progress · In review ──(claim TTL expiry · cancellation · dispute refund ·
                                     fair exit's refund share)───► Refunded   (terminal per escrow)
-Funded ──(payee removed or ticket deleted before work starts)──► Refunded   (not built yet)
+Funded ──(payee removed or ticket deleted before work starts)──► Refunded   (Decision #605)
 Funded, prepaid ──(nobody claims it: 5 days a service, 7 days a project)──► Refunded   (Decision #428)
 Refunded ──(client re-pools the ticket)────────────────────────► Draft
 
@@ -570,7 +570,7 @@ quote, and nothing leaves `Needs funding`. A prepaid escrow nobody claimed is re
 its window refunds it too (Decision #428): the hold stamps `finance.escrows.expires_at`
 (`finance.fn_prepaid_escrow_ttl_hours`: 120h a productised service, 168h a client project), the bind
 clears it, and `finance.fn_sweep_expired_prepaid_escrows` (every 15 minutes) returns an expired one to
-the payer's wallet, the ticket reading Draft (`unpaid`) where it stands. A ticket funded from **New**
+the payer's wallet, the ticket reading Draft (`refunded`, fundable again) where it stands. A ticket funded from **New**
 (`backlog`) moves to Ready (`todo`) in the same act, placed first in the first stage it runs through
 when it sat in the stage-less lane (`projects.fn_ticket_funding_stage`). A ticket that runs through
 several stages is bought stage by stage (Decision #430, `projects.fund_ticket`'s `p_stage_ids`, one
@@ -663,7 +663,7 @@ entry (`auto_fund_*`).
 | **In progress** | Work under way against held money. | **Payee**: deliver, submit, or file a workload report — the ticket is suspended (`reported_hidden`) with its escrow still held, and nothing moves until the client answers (rule 7). A dispute waits for the submission (Decision #548 ruling 2). | Submit → **In review**. Cancellation / fair exit → **Refunded** (the refund share) and **Released** (the payee's share); a fair exit also closes the ticket as `cancelled` (Decision #198). | `ticket_status = 'in_progress'` |
 | **In review** | Delivered; awaiting the client's verdict. A **paid revision** (#167) bought here adds its own held escrow to the ticket, at the stage's frozen extra-round price, only after the free rounds are used (§3.7). | **Client side** (review authority): accept, request changes, buy a paid revision. **Payee**: wait / respond. **Either side**: raise a dispute on the held money (`finance.open_ticket_dispute`, Decision #548); while it stands the ticket neither moves nor is claimed (Decision #549), and an accepted offer or a ruling settles it. | Submission accepted → **Released**: the ticket moves to `completed` through the guarded status path and its held escrow is released (Decision #194); approving the stage does the same for every ticket still held. Changes requested → **In progress** (escrow stays held). Dispute settled: a release → **Released** (the submission accepted, the ticket waiting for the client to move it on); a refund → **Refunded**, a split → **Released** (the share) and **Refunded** (the rest), either ending the ticket `cancelled`. | `ticket_status = 'in_review'` |
 | **Released** | Escrow paid to the payee less the platform fee; the payee's money then follows the §3.5 Fund state (`locked → pending → available`). Terminal for this escrow. A Pipeline approval locks the escrow for the ticket's NEXT required stage (the Chain Reaction, Decision #210), which starts **that** escrow's lifecycle — Funded, Needs funding, or Draft when the next stage's Fund on arrival is off. | Nobody (terminal). | — | `escrows.status = 'released'`; `payment_status` `released` (a completed ticket — every acceptance and stage approval completes the ticket first, #194) / `partially_released` (an earlier installment of a multi-stage ticket, or a payee removed mid-work) |
-| **Refunded** | The held amount (or the fair exit's refund share) is back in the payer wallet; no fee is charged on a refund. Terminal for this escrow. | Nobody (terminal). The client may re-pool the ticket. | A re-pooled ticket starts again at **Draft**. | `escrows.status = 'refunded'`; `payment_status = 'refunded'` (Decision #338, ruling P2 (c) — **Not built yet**: no refund path writes it today) |
+| **Refunded** | The held amount (or the fair exit's refund share) is back in the payer wallet; no fee is charged on a refund. Terminal for this escrow. | Nobody (terminal). The client may re-pool the ticket. | A re-pooled ticket starts again at **Draft**: every funding door funds a ticket that holds nothing, whatever its payment history (`projects.fn_payment_status_fundable`). | `escrows.status = 'refunded'`; `payment_status = 'refunded'` (Decision #338, ruling P2 (c); written by every refund path since Decision #605) |
 
 **Rules.** (1) A claim never succeeds on an unheld ticket: `fn_hold_ticket_escrow` refuses with
 `PF402` (`needs_funding` + reason + amount), and no path enters `claimed` / `in_progress` /
@@ -716,8 +716,10 @@ stage (`required_stages[].due_at`, whose latest date IS its due date — Decisio
 its other terms by the claim (Decision #291), so its dates do not move at all. (12) **Removing the payee, or deleting the
 ticket, before `in_progress` refunds the client in full**, as the claim TTL does; from
 `in_progress`, the Fair Exit split applies to that ticket alone (ruling P2 (a)), through the
-ticket-level door PM-WP4a built (`projects.fn_ticket_fair_exit_settle`, `repool` for a removal) —
-removal and deletion through it are **Not built yet** (PM-WP4b): today both pay the payee 100%.
+ticket-level door PM-WP4a built (`projects.fn_ticket_fair_exit_settle`, `repool` for a removal,
+`archive` for a deletion), at the ticket's floor after its contest window (Decision #605). Every door
+settles before it clears the assignee, so a write that would clear it over a bound, held escrow no
+Fair Exit window owns is refused `55000` (`fn_ticket_escrow_sync`): nothing pays the payee 100 %.
 
 **How it is built (#165).** One pure derivation, `deriveFundingState(ticket, escrow, inboundPayment)`
 (`packages/backend/services/finance/funding-state.ts`, schema `FundingStatusSchema` in
@@ -1005,25 +1007,23 @@ One owner-approved carve-out: a stage or project room retired by a type switch t
 is hard-deleted only when it carries no history at all, and is otherwise archived (`archived_at`) —
 Decision #163 (§3.5 row "Stage / project room retirement").
 
-**The carve-out, extended to tickets and stages** (Decision #338, ruling P2 (b)) — **Not built
-yet**. A ticket or stage that was never claimed, funded or submitted against may be hard-deleted;
-anything else archives, tickets through a new `tickets.archived_at`. A project is never hard-deleted
-(`archived` is its soft delete, so its DELETE policy and the stage hard-DELETE go), and calendar
-events archive too. Today `delete_ticket` and the project DELETE policy hard-delete, and
-`ticket_history` and `ticket_workload_reports` cascade away with a ticket. `delete_stage` already
-refuses a stage with history (`fn_stage_has_history`) before anything moves, and hard-deletes only
-an untouched one; the setup form's Remove reaches it for a saved stage and explains a refusal. A
-touched stage waits for its archive, and a direct DELETE through the stages policy still
-hard-deletes until PM-WP4b step 6 (PROJECTS ST2, Decision #553).
+**The carve-out, extended to tickets and stages** (Decision #338, ruling P2 (b); Decision #605). A
+ticket or stage that was never claimed, funded or submitted against may be hard-deleted
+(`projects.fn_ticket_has_history`, `fn_stage_has_history`); anything else archives: a ticket through
+`tickets.archived_at` (cancelled, or completed, and terminal — `ck_tickets_archived_terminal`), a
+stage through `project_stages.archived_at` with every ticket on it archived. Both settle their money
+first, as §3.6 rule 12 says. A project is never hard-deleted (`archived` is its soft delete: it has no
+DELETE policy), no client statement deletes a stage, a ticket or a calendar event (their policies are
+SELECT, INSERT and UPDATE), and a calendar event is removed by cancelling and archiving it. The
+backstops (`fn_ticket_delete_protocol`, `fn_stage_delete_cascade`) refuse a DELETE of anything with
+history for every role. `ticket_history`, `ticket_workload_reports` and submissions stay with an
+archived ticket, and every board reader leaves it out.
 
-**The product offers only the pristine half** (Decision #409): the board's right-click **Delete
-ticket** is enabled only while `ticketDeletable` holds — never claimed (`claimed`, `claimed_at`),
-never funded (no hold, no payment, `payment_scope = 'unpaid'`, not paid ahead, no purchase in
-flight), never submitted against, not `completed` — and `ProjectBackendService.deleteTicket` refuses
-anything else `409 not_deletable` before it calls `projects.delete_ticket`. Any other ticket shows
-the row disabled with its reason, because its archive is the part not built. **Not built yet:** the
-door itself still deletes a claimed ticket (releasing its escrow to the assignee) when called
-directly through PostgREST.
+**Both entry points read the server's answer:** the board's right-click menu and the ticket view's
+menu offer **Delete ticket** where the card's `deletable` flag is set (`projects.ticket_deletability`,
+the TS mirror `ticketHasHistory` on the stub) and **Archive ticket** everywhere else; the door asks
+the database again either way. The setup form's Remove asks the client to confirm an archive of a
+touched stage before `projects.delete_stage` archives it.
 
 ### 5.5 Refinement cadence
 

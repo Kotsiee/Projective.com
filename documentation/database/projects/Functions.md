@@ -743,23 +743,41 @@ position actually changes are written. `project_stages_project_sort_order_key` i
 loop's intermediate collisions are judged at commit. `trg_stage_reorder_lock` (below) raises if any
 stage whose position actually changes has already started.
 
-### `projects.delete_stage(p_project_id uuid, p_stage_id uuid) → void`
+### `projects.delete_stage(p_project_id uuid, p_stage_id uuid) → jsonb`
 
-`00001130` (PROJECTS ST2, Decision #553; the setup form's Remove reaches it through
-`DELETE /api/projects/:id/stages/:stageId`). Hard-deletes a stage nobody claimed, funded or submitted
-against, and **refuses every other stage before anything moves** (Decision #338 P2 (b)):
-`fn_stage_has_history(p_stage_id)` is asked first, and a touched stage raises
-`object_not_in_prerequisite_state` (`55000`) "This stage has work or money on it. It can be archived
-once archiving ships." Its tickets, escrow and history stay exactly as they were. Until 2026-11-24 it
-released held escrow to the freelancers, detached the stage's tickets and only then raised on escrow
-history, so a touched stage without escrow was hard-deleted with its tickets cut loose. A pristine
-stage takes its own definition with it, as the sanitizer's delete does: its empty rooms (participants
-first), its staffing roles and budget rules; the siblings that waited for it are re-pointed by
-`trg_stage_delete_cascade` (Decision #593). PM-WP4b replaces the refusal with an archive.
+`00001130` (PROJECTS ST2, Decision #553; PM-WP4b, Decision #605; the setup form's Remove reaches it
+through `DELETE /api/projects/:id/stages/:stageId`). Hard-deletes a stage nobody claimed, funded or
+submitted against (`outcome: 'deleted'`), and **archives every other one** (Decision #338 P2 (b)):
+`fn_stage_has_history(p_stage_id)` is asked first, and a touched stage goes to
+`projects.fn_archive_stage` (below), which settles every ticket on it and stamps `archived_at`
+(`outcome: 'archived'`). Until 2026-11-24 it released held escrow to the freelancers, detached the
+stage's tickets and only then raised on escrow history; from then until PM-WP4b it refused a touched
+stage `55000`. A pristine stage takes its own definition with it, as the sanitizer's delete does: its
+empty rooms (participants first), its staffing roles and budget rules; the siblings that waited for it
+are re-pointed by `trg_stage_delete_cascade` (Decision #593). Returns `{stage_id, outcome,
+tickets_closed, refunded_cents, paid_cents, currency}` (and `windows_opened`, `contest_hours` for an
+archive).
 
 `SECURITY DEFINER`, `search_path = ''`; `EXECUTE`: `authenticated` (`00002510`). Guard, in order:
 `auth.uid() IS NULL` → `42501`; not `can_edit_project_details(p_project_id)` → `42501`; stage not in
-the project → `check_violation` (`23514`); stage has history → `55000`. Probe `stage_removal.sql`.
+the project → `check_violation` (`23514`); then the archive's own (money on it → review authority and
+`hire`; a live dispute → `PD409`; already archived → `55000`). Probes `stage_removal.sql`,
+`ticket_archive_and_removal.sql` (G).
+
+### `projects.fn_archive_stage(p_project_id uuid, p_stage_id uuid) → jsonb`
+
+`00001130` (PM-WP4b, Decision #605; PRODUCT_SPEC §Stage Deletion). The archive `delete_stage` gives a
+stage with history. Locks the stage, then: every live ticket on it settles and is archived
+(`projects.fn_ticket_close_with_history(ticket, 'archive')`: refunded before work started, its Fair
+Exit at its floor after, nothing moved for a finished one); a ticket still in New holding escrow funded
+for this stage gets it back and stays fundable; the stage id leaves every other live ticket's
+`required_stages` ("Dangling Requirements"; a prepayment for it comes back through
+`fn_ticket_prepay_sync`, `stage_removed`); the stages that waited for it wait for what it waited for,
+or start with the project, as a deleted stage's dependants do (an archived stage never completes); its
+rooms get `archived_at`, then the stage does. Its submissions, seats and history stay. Money on the
+stage (a held or reserved escrow on its tickets, or funded for it) needs review authority
+(`can_review_project`, `42501`) and `fn_assert_business_actor(project, 'hire')`. Internal (`EXECUTE`
+owner only, `00002510`).
 
 ### `projects.sanitize_single_room_topology(p_project_id uuid) → jsonb`
 
@@ -791,6 +809,20 @@ configuration, not history. `LANGUAGE sql`, `STABLE`, `SECURITY DEFINER`, `searc
 so only the definers that re-ask authority call them, as their owner: the sanitizer, `delete_stage`
 and `stage_removability`.
 
+### `projects.fn_ticket_has_history(p_ticket uuid) → boolean`
+
+`00001130` (Decision #338 ruling P2 (b); PM-WP4b, Decision #605). Whether a ticket was ever claimed,
+funded or submitted against: `claimed_at` set, a `finance.escrows` row in any status, a
+`stage_submissions` row, a `ticket_workload_reports` row, a `ticket_history` row whose `new_status` is
+`claimed`, `in_progress`, `in_review` or `completed` (a client's move between New and Ready does not
+count), or a `finance.basket_items`, `finance.order_lines` or `finance.inbound_payments` row naming it.
+Only a ticket without history is deleted; every other one archives. Stricter for a stage:
+`fn_stage_has_history` counts any ticket at all. Its TS mirror is `ticketHasHistory`
+(`packages/types/projects/board.ts`), pinned to the same truth table by `ticket-history.test.ts`, which
+reads it from `ticket_archive_and_removal.sql`'s parity block. `LANGUAGE sql`, `STABLE`, `SECURITY
+DEFINER`, `search_path = ''`; **`EXECUTE`: owner only** (`00002510`): `delete_ticket`,
+`fn_ticket_delete_protocol` and `ticket_deletability` ask it.
+
 ### `projects.stage_removability(p_project_id uuid) → TABLE (stage_id uuid, removable boolean)`
 
 `00001130` (PROJECTS ST2, Decision #553). One row per live (unarchived) stage of the project:
@@ -810,18 +842,20 @@ ticket outside `backlog`, or has any `stage_assignments` row at all. `SECURITY I
 
 ### `projects.fn_stage_delete_cascade() → trigger`
 
-`trg_stage_delete_cascade` — `BEFORE DELETE ON projects.project_stages` (`00001850`). Calls
-`finance.fn_release_ticket_escrow` for every ticket whose `current_stage_id` is the stage, strips
-the stage from every ticket's `required_stages`, then re-points every sibling stage that waited on it
+`trg_stage_delete_cascade` — `BEFORE DELETE ON projects.project_stages` (`00001850`). **Refuses**
+(`42501`, DETAIL `{reason: 'has_history'}`) the DELETE of a stage with history
+(`fn_stage_has_history`) for every role, the table owner included: such a stage is archived by
+`delete_stage`, never deleted, and nothing here moves money or strands a ticket (audit X16, S5;
+PM-WP4b, Decision #605). Otherwise it strips the stage from every ticket's `required_stages`, then
+re-points every sibling stage that waited on it
 (audit C4) at what the deleted stage itself waited for, so a chain closes over the gap; a dependant
 left with nothing to wait for starts with the project, which keeps
 `ck_project_stages_dependency_trigger` true (Decision #593). So a direct `DELETE` of a depended-on
 stage no longer fails on `project_stages_start_dependency_stage_id_fkey`, and `delete_stage` and
 `sanitize_single_room_topology` rely on it rather than detaching dependants themselves. `SECURITY
 DEFINER`, `search_path = public, projects, finance, org, auth`; no caller check (a trigger),
-`EXECUTE` moot. Reached through `delete_stage` (which has already detached the tickets, so the
-release loop finds none) or a direct `DELETE` under the review-authority _Users can manage stages of
-own projects_ policy, where it **does** release the stage's escrow.
+`EXECUTE` moot. Reached through `delete_stage`'s pristine branch and the sanitizer's no-history delete:
+no stages policy admits a client DELETE any more (`00002011`).
 
 ### `projects.fn_guard_stage_dependency() → trigger`
 
@@ -1196,10 +1230,14 @@ claim (assignee set from `NULL`, or status into `claimed`); on an assignee being
 
 `trg_ticket_escrow_sync` — `AFTER UPDATE OF current_assignee_id, status`. Claim with an assignee →
 `finance.fn_hold_ticket_escrow`, whose refusal (`PF402`) aborts the claim; status into `completed` →
-`finance.fn_release_ticket_escrow`; assignee cleared while a bound escrow is held →
-`fn_release_ticket_escrow` (paid to the removed freelancer). An escrow the removing door left unbound
-stays held on its prepaid clock: the claim TTL re-arms a lapsed claim on a prepaid escrow that way
-(Decision #516), and every other door settles before it clears the assignee. **The work-start gate (Decision #165):** entering `claimed` / `in_progress` / `in_review`
+`finance.fn_release_ticket_escrow`, unless a live Fair Exit window owns it (#594); **assignee cleared
+while a bound escrow no live window owns is still held → `55000`** "Settle this ticket first: remove
+its freelancer or end it under Fair Exit" (DETAIL `{reason: 'settle_first'}`): nothing pays a removed
+freelancer in full (PM-WP4b, Decision #605). Every door settles before it clears the assignee — a
+removal and a deletion through `fn_ticket_close_with_history`, the claim TTL by refunding or
+re-arming — so only a write that skipped them (an owner's direct UPDATE) meets the refusal. An escrow
+the removing door left unbound stays held on its prepaid clock (Decision #516), and one a live window
+owns is the window's. **The work-start gate (Decision #165):** entering `claimed` / `in_progress` / `in_review`
 from any other status without a `held` escrow raises `PF402` "Needs funding — …" (`DETAIL`
 `{state: 'needs_funding', reason: 'not_held'}`). **The claim gate (Decision #466):** the same entry
 with no assignee raises `PF402` "A freelancer starts this ticket by claiming it." (`DETAIL`
@@ -1252,12 +1290,12 @@ there. A personal project is skipped. `SECURITY DEFINER`,
 
 ### `projects.fn_ticket_delete_protocol() → trigger`
 
-`trg_ticket_delete_protocol` — `BEFORE DELETE`. Refunds the stages the ticket prepaid
-(`finance.fn_refund_ticket_reservations`, reason `ticket_deleted`, Decision #430), then releases escrow
-(`fn_release_ticket_escrow`) when the ticket has an assignee or a `held` escrow, then lets the delete
-proceed. `SECURITY DEFINER`,
-`search_path = public, projects, finance, org, auth`; gated on the table path by
-`trg_ticket_authority_guard`.
+`trg_ticket_delete_protocol` — `BEFORE DELETE`. The backstop behind `delete_ticket` (PM-WP4b, Decision
+#605): a DELETE of a ticket with history (`fn_ticket_has_history`) raises `42501` "…archive it instead
+(delete_ticket)" for every role, the table owner and the service role included; a ticket without history
+holds no escrow row of any kind, so its delete moves nothing. Nothing here pays anyone any more. The
+seeds load with `session_replication_role = replica`, where no trigger fires. `SECURITY DEFINER`,
+`search_path = ''`; the tickets policies carry no DELETE, so only a definer reaches it.
 
 ### `projects.fn_ticket_review_submission() → trigger`
 
@@ -1288,7 +1326,7 @@ Grants are in `00002510` ("escrow settlement doors").
 | Function                                                                         | Defined    | Settles                                                        | `EXECUTE`                        | Body guard                                                   |
 | :------------------------------------------------------------------------------- | :--------- | :------------------------------------------------------------- | :------------------------------- | :----------------------------------------------------------- |
 | `projects.complete_ticket(p_ticket_id uuid) → void`                              | `00001120` | Ticket → `completed`; releases all its held escrow             | `authenticated`                  | signed in + `can_review_project`                             |
-| `projects.delete_ticket(p_ticket_id uuid) → void`                                | `00001120` | Releases a claimed ticket's escrow, then hard-deletes the row. Product caller: the board's Delete ticket (`/api/projects/ticket/delete`, Decision #409), which only sends a pristine ticket (`ticketDeletable`) | `authenticated`                  | signed in + `can_review_project`                             |
+| `projects.delete_ticket(p_ticket_id uuid) → jsonb`                               | `00001120` | Hard-deletes a ticket without history (no money moves); **archives** every other after settling it (`fn_ticket_close_with_history(…, 'archive')`: refunded before work started, its Fair Exit floor after). Returns `{outcome: deleted \| archived, settlement, refunded_cents, paid_cents, currency, floor_tier, ends_at}`. Product caller: the board's and the ticket view's Delete / Archive (`/api/projects/ticket/delete`, Decision #605) | `authenticated`                  | signed in + `can_review_project`; `hire` when money moves; a live dispute `PD409`; already archived `55000` |
 | `projects.force_complete_stage(p_ticket_id uuid) → uuid`                         | `00001130` | Releases the current installment, advances to the next live stage of the ticket's project and holds it (the Chain Reaction, when the next stage's `chain_reaction` is on); a freelancer with no live seat or no room there leaves it unassigned and claimable (Decision #593) | `authenticated`                  | signed in + `can_review_project`                             |
 | `projects.approve_stage(p_project_id uuid, p_stage_id uuid) → jsonb`             | `00001150` | Completes every hired ticket still holding escrow on the stage (via `fn_settle_ticket_stage`), releasing it; refunds a still-unclaimed prepaid ticket without completing it; stage → `paid` (#194, #213); the last one lifts the handover and completes the engagement (`fn_complete_project`, #546). Returns `released_count` / `refunded_count` (tickets), `total_paid_cents`, `fee_cents`, `refunded_cents`, `splits` | `authenticated`                  | signed in + `can_review_project`; stage ∈ project; stage row locked and unsettled (#188) |
 | `projects.cancel_stage_fair_exit(p_project_id uuid, p_stage_id uuid, p_tier integer) → jsonb` | `00001150` | Ends the stage at the higher of the tier (0/25/50/75/100 %) and each ticket's floor (`fn_fair_exit_floor`): each held escrow waits out its contest window, then settles (`fn_settle_fair_exit_windows`); a prepaid escrow nobody claimed back whole at once; stage → `cancelled`; the tickets left on it → `cancelled`; both sides notified (#198, PM-WP4a, #594) | `authenticated`        | signed in + `can_review_project` + `hire`; stage ∈ project; stage row locked and unsettled (#188) |
@@ -1296,10 +1334,10 @@ Grants are in `00002510` ("escrow settlement doors").
 | `projects.cancel_project(p_project_id uuid, p_tiers jsonb, p_reason text) → jsonb` (and its bought-service wrapper `cancel_service`) | `00001150` | Any engagement, through `fn_settle_project_escrow`: unclaimed escrow back whole, each stage holding claimed work through `fn_fair_exit_end_stage` at the higher of its tier and each floor, held in contest windows (#594 ruling 2), reservations refunded, project → `cancelled`; an open dispute refuses it (`PD409`) (#456, #467; § Cancelling an engagement) | `authenticated`        | signed in + `can_review_project`; project row locked; not blocked (no open dispute, no sitting escrow, no stage mid-payment); a tier for every stage holding claimed work |
 | `projects.fn_settle_fair_exit_windows(p_now timestamptz DEFAULT now(), p_limit integer DEFAULT 200) → integer` | `00001150` | **Settles** every ticket whose Fair Exit windows closed uncontested, at their tier (a refund at 0) | **`service_role`** only | none — a cron job (`projects-settle-fair-exit-windows`, every 15 min) |
 | `projects.move_ticket(…)` (→ `completed`)                                        | `00001120` | Via `trg_ticket_escrow_sync`                                   | `authenticated`, `service_role`  | `has_project_access`, plus `can_review_project` for Done; a claimed ticket from `claimed` / `in_progress` not even then (#94, `fn_assert_ticket_move`, #293) |
-| `projects.delete_stage(p_project_id uuid, p_stage_id uuid) → void`               | `00001130` | Deletes a pristine stage; refuses a touched one `55000` first  | `authenticated`                  | signed in + `can_edit_project_details` (ST2, Decision #553)  |
+| `projects.delete_stage(p_project_id uuid, p_stage_id uuid) → jsonb`              | `00001130` | Deletes a pristine stage; **archives** a touched one, settling every ticket on it (`fn_archive_stage`, Decision #605) | `authenticated`                  | signed in + `can_edit_project_details` (ST2, Decision #553); money on it → `can_review_project` + `hire` |
 | `projects.stage_removability(p_project_id uuid) → TABLE (stage_id, removable)`   | `00001130` | Reads which stages `delete_stage` would delete                 | `authenticated`                  | `can_edit_project_details`, else no rows (ST2)              |
-| `projects.remove_project_member(…)`                                              | `00001130` | Via `release_ticket_to_backlog`                                | `authenticated`, `service_role`  | project owner                                                |
-| `projects.release_ticket_to_backlog(p_ticket_id uuid) → void`                    | `00001120` | Releases a ticket's escrow, resets it to New                   | **none** (owner-only, internal)  | none — reachable only through `remove_project_member`        |
+| `projects.remove_project_member(…)`                                              | `00001130` | Via `release_ticket_to_backlog`: each held ticket refunded before work started or ended at its Fair Exit floor after, then back to New (Decision #605) | `authenticated`, `service_role`  | project owner (`fn_member_removal_target`); `hire` when money moves |
+| `projects.release_ticket_to_backlog(p_ticket_id uuid) → jsonb`                   | `00001120` | `fn_ticket_close_with_history(p_ticket_id, 'repool')`         | **none** (owner-only, internal)  | none — reachable only through `remove_project_member`        |
 | `projects.fn_release_expired_claims(p_now timestamptz DEFAULT now(), p_limit integer DEFAULT 200) → integer` | `00001140` | **Refunds** or **re-arms** every claim older than the TTL | **`service_role`** only | none — a cron job |
 
 **The claim TTL (Decision #516, PM-WP1).** `fn_release_expired_claims` releases every ticket still
@@ -1315,7 +1353,7 @@ finance.fn_prepaid_escrow_ttl_hours(project)` (120h service, 168h client project
 later stages kept, the ticket back to `todo`, still `escrow_funded`, for the next claim, and the
 client told (`ticket.claim_expired`). **Otherwise**: `finance.fn_refund_ticket_escrow` then
 `finance.fn_refund_ticket_reservations(ticket, NULL, 'claim_ttl_expired')`, the ticket back to
-`backlog` / `unpaid`, and the client told (`escrow.refunded`). The escrow is settled before the
+`backlog` / `refunded` (fundable again, Decision #605), and the client told (`escrow.refunded`). The escrow is settled before the
 assignee is cleared (`fn_ticket_escrow_sync`'s removal branch releases only a still-bound escrow).
 Each release writes one `ticket_history` row — `action_type` `claim_expired`, `previous_status`
 `claimed`, `new_status` `backlog` or `todo`, the stage on both sides, `actor_id` the lapsed claimant,
@@ -1376,7 +1414,8 @@ completed or cancelled, on no stage, already windowed or holding nothing, ends i
 `fn_fair_exit_open_ticket`, cancels its paid rounds `awaiting_payment`, writes a `fair_exit` history row
 (the client person standing in for the platform), then closes it as `p_then` says: `cancel` → `cancelled`,
 assignee kept; `repool` → back to the backlog, unassigned (for a removal, PM-WP4b; the window keeps the
-escrow sync from paying it); `archive` → `22023` until PM-WP4b builds `tickets.archived_at`. It returns
+escrow sync from refusing it); `archive` → cancelled and archived (`projects.fn_archive_ticket`, for a
+deletion or a stage's archive, Decision #605), the window still settling its money. It returns
 the window's figures plus `paid_cents` and `refunded_cents`. `projects.cancel_ticket_fair_exit(p_ticket_id
 uuid, p_tier integer) → jsonb` (`authenticated`; review authority + `hire`) runs it with `cancel` and tells
 the payee and the assignee (`ticket.fair_exit`), the owner and the reviewer.
@@ -2609,15 +2648,72 @@ The client removes a hired freelancer from ONE stage (`p_stage_id`) or from the 
 side). Applies `PRODUCT_SPEC.md` §Freelancer Removal Mid-Ticket: every ticket the person holds within
 the scope — `claimed`, `in_progress`, `in_review`, or `reported_hidden` (suspended by their workload
 report, still theirs and still held — Decision #290) — goes through `projects.release_ticket_to_backlog`
-(escrow released to them in full, ticket back to New), their held `stage_assignments` in scope become
+(Decision #605: refunded to the client in full if its work had not started, ended under its own Fair
+Exit at its floor if it had, then back to New; nothing pays the freelancer in full; a live dispute on
+any of them refuses the removal `PD409`, and settling a business's money needs `hire`), their held `stage_assignments` in scope become
 `released`, the accepted invitations the removal undoes gain `dismissed_at` (their acceptance kept as
 history), and a whole-project removal deletes the `project_participants` row — which the
 participant arms of `has_project_access` read with no status test, so deleting it is what withdraws
 access. (The released assignments stopped granting access on their own on 2026-09-28; a
 stage-scoped removal leaves the participant row, and with it project access.) Logs
 `member_removed` / `member_unassigned`. Returns the counts it APPLIED (`claimed_tickets`,
-`submitted_tickets`, `started_stages`) so the confirmation the client saw can be read back against
-what happened. `EXECUTE`: `authenticated`, `service_role`.
+`submitted_tickets`, `started_stages`), each ticket's outcome (`tickets`, the shape the preview reads)
+and the totals (`refunded_cents`, `paid_cents`), so the confirmation the client saw can be read back
+against what happened. Its authority is `fn_member_removal_target`'s. `EXECUTE`: `authenticated`,
+`service_role`.
+
+### `projects.preview_remove_project_member(p_project_id uuid, p_participant_id uuid, p_stage_id uuid DEFAULT NULL) → jsonb`
+
+`00001130` (PM-WP4b, Decision #605). What the removal would do, read before the client confirms
+(RemoveMemberDialog): `{participant_id, removed_from, tickets: [{slug, title, ticket_id, outcome,
+status, floor_tier, basis, held_cents, refunded_cents, paid_cents, prepaid_cents, currency, …}],
+refunded_cents, paid_cents, currency, contest_hours, blocked}`, each ticket's row being
+`fn_ticket_exit_plan`'s; `blocked` when one is in a dispute. Same authority as the door
+(`projects.fn_member_removal_target`, an internal `STABLE` check returning the person and the stages in
+scope, with the door's refusals). `STABLE`, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE`:
+`authenticated` (`00002510`).
+
+## Removal and deletion follow the work (`00001120`, PM-WP4b, Decision #605)
+
+One plan for every way a ticket leaves its freelancer or the board (Decision #338, ruling P2 (a)), so a
+removal, a deletion and a stage's archive cannot settle the same ticket two ways.
+
+- **`projects.fn_ticket_exit_plan(p_ticket_id uuid) → jsonb`** (`STABLE`, internal): what leaving would
+  do to the ticket's money, without moving anything. `outcome` is `dispute` (a live dispute), `settled`
+  (completed or cancelled), `window_open` (a live Fair Exit window owns its money), `nothing_held`,
+  `refund` (`backlog` · `todo` · `claimed`, or no stage: every held escrow back in full) or `fair_exit`
+  (`in_progress` · `in_review` · `reported_hidden`: the ticket's own Fair Exit at its floor, from
+  `fn_fair_exit_floor` and `fn_fair_exit_quote_for(stage, ticket, 0, false)`), with `held_cents`,
+  `refunded_cents`, `paid_cents`, `prepaid_cents` (reserved later stages), `floor_tier`, `basis`,
+  `currency` and `contest_hours`. The removal preview and every door read it.
+- **`projects.fn_ticket_close_with_history(p_ticket uuid, p_then text) → jsonb`** (internal): locks the
+  ticket, refuses an archived one (`55000`) or a live dispute (`PD409`), then applies the plan: a
+  `fair_exit` ticket through `projects.fn_ticket_fair_exit_settle(ticket, 0, p_then)` (tier 0 raised to
+  the floor; its 48-hour window, #594); a `refund` or `nothing_held` one through
+  `finance.fn_refund_ticket_escrow` and `finance.fn_refund_ticket_reservations` (reason
+  `ticket_archived` or `member_removed`); then `p_then`: `archive` → `projects.fn_archive_ticket`;
+  `repool` → the assignee cleared (`trg_ticket_claim_before` sends it to New) and a `member_removed`
+  history row. Returns the plan with what moved.
+- **`projects.fn_archive_ticket(p_ticket uuid, p_actor uuid, p_changes jsonb DEFAULT '{}') → void`**
+  (internal, idempotent): `cancelled` (a completed ticket stays `completed`), `hidden_until` cleared,
+  `archived_at = now()`, one `archived` history row. Moves no money itself; entering `cancelled` gives
+  back the later stages it prepaid (`fn_ticket_prepay_sync`). The one writer of `archived_at`.
+- **`projects.ticket_deletability(p_project_id uuid) → TABLE (ticket_id uuid, deletable boolean)`**: one
+  row per live ticket, `deletable = NOT fn_ticket_has_history(ticket)`, for a project the caller reviews
+  (`can_review_project`), else no rows. The live board stamps `BoardCard.deletable` from it, and both
+  menus read Delete or Archive from that flag. `plpgsql` (it calls a function defined in `00001130`),
+  `STABLE`, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE`: `authenticated`.
+- **`projects.fn_payment_status_fundable(p_status public.payment_status) → boolean`** (`00001110`,
+  `IMMUTABLE`): `unpaid`, `needs_funding`, `refunded` or `partially_released` (S13, ruling P2 (c)). Every
+  funding door (`fn_stage_funding_need`, `fund_stage`'s lock set, `fn_ticket_stage_fundable`,
+  `get_stage_finance`) and `fn_enforce_ticket_checkout_desc` ask it beside "no held escrow", so a
+  re-pooled ticket is funded again whatever its payment history; only `escrow_funded` and `released` are
+  not. `EXECUTE`: `authenticated`, `service_role` (an INVOKER trigger calls it).
+
+`fn_ticket_immutability_guard` refuses (`42501`) any client statement that writes `archived_at` or
+touches an archived ticket. `finance.fn_refund_ticket_escrow` now writes `payment_status = 'refunded'`
+when it refunded something and nothing stays held (it used to write `unpaid`), as the lost-chargeback
+branch of `finance.record_dispute_closed` does (S13). Probe `ticket_archive_and_removal.sql`.
 
 ## Applications (`00001130` §6b / §11, Decision #128)
 

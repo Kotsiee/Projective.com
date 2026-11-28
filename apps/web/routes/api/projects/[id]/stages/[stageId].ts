@@ -9,7 +9,7 @@ import { ProjectBackendService } from "@server/services/projects/ProjectBackendS
  * `:id` is the project's `prj-…` slug and `:stageId` the stage's `stg-…` slug; a uuid is refused
  * 422 (Decision #88). Delegates to the fat {@link ProjectBackendService.deleteStage}, whose door,
  * `projects.delete_stage`, hard-deletes a stage nobody claimed, funded or submitted against and
- * refuses any other `409 stage_has_history` before anything moves.
+ * archives any other after settling each ticket on it (PM-WP4b), answering which (`DeleteStageResult`).
  *
  * **No capability guard** (Decision #53(b)): the door's `can_edit_project_details` check is the gate.
  * The 401 below only establishes who the removal belongs to. The DEV-ONLY `sim` rides the query

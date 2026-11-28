@@ -100,8 +100,37 @@ Deno.test("Funded → In progress → In review ⇄ In progress → Released", (
 Deno.test("→ Refunded is terminal per escrow; a re-pooled ticket reads Draft again", () => {
 	assertEquals(stateOf(ticket({ status: "cancelled", paymentStatus: "refunded" })), "refunded");
 	assertEquals(stateOf(ticket({ status: "cancelled" }), escrow("refunded")), "refunded");
-	// fn_release_expired_claims refunds, clears the assignee and resets the ticket to backlog / unpaid.
+	// fn_release_expired_claims refunds, clears the assignee and resets the ticket to backlog / refunded.
 	assertEquals(stateOf(ticket({ status: "backlog" }), escrow("refunded")), "draft");
+});
+
+Deno.test("a refunded ticket that is open again is a Draft its client funds again (PM-WP4b, S13)", () => {
+	// A removal before work started refunds and re-pools the ticket: payment_status reads 'refunded'.
+	const repooled = deriveFundingState(ticket({ status: "backlog", paymentStatus: "refunded" }));
+	assertEquals([repooled.state, repooled.nextAction], ["draft", "fund"]);
+	assertEquals(stateOf(ticket({ status: "todo", paymentStatus: "refunded" })), "draft");
+	// Re-pooled after its Fair Exit window paid part of it out, with nothing held on its stage.
+	assertEquals(
+		deriveFundingState(ticket({ status: "backlog", paymentStatus: "partially_released" }))
+			.nextAction,
+		"fund",
+	);
+	// Funded again, it reads Funded.
+	assertEquals(stateOf(ticket({ status: "todo", paymentStatus: "escrow_funded" })), "funded");
+});
+
+Deno.test("a cancelled or archived ticket that was refunded reads Refunded (PM-WP4b)", () => {
+	// Deleting a ticket with history archives it cancelled; its refund is its last word.
+	const archived = deriveFundingState(ticket({ status: "cancelled", paymentStatus: "refunded" }));
+	assertEquals([archived.state, archived.nextAction, archived.canStart], [
+		"refunded",
+		"none",
+		false,
+	]);
+	assertEquals(
+		stateOf(ticket({ status: "cancelled", paymentStatus: "partially_released" })),
+		"draft",
+	);
 });
 
 Deno.test("Work without a held escrow (predates the gate) needs funding", () => {

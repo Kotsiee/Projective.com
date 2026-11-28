@@ -111,9 +111,10 @@ const row = (rows: MenuItem[], key: string) => rows.find((r) => r.key === key);
 // #endregion
 
 Deno.test("a client's menu on a pristine ticket: open, copy link, move, delete", () => {
-	const rows = ticketMenuModel(facts(), noop);
+	const rows = ticketMenuModel(facts({ deleteMode: "delete" }), noop);
 	assertEquals(keys(rows), ["ticket-open", "ticket-copy", "ticket-move", "ticket-delete"]);
-	assertEquals(row(rows, "ticket-delete")?.disabled, false);
+	assertEquals(row(rows, "ticket-delete")?.label, "Delete ticket");
+	assertEquals(row(rows, "ticket-delete")?.disabled, undefined);
 	assertEquals(row(rows, "ticket-delete")?.danger, true);
 	assertEquals(row(rows, "ticket-open")?.url, undefined);
 });
@@ -136,10 +137,16 @@ Deno.test("a locked destination stays listed, disabled with its reason", () => {
 	assertEquals([target?.disabled, target?.disabledReason], [true, lock]);
 });
 
-Deno.test("a claimed ticket cannot be deleted: the row says why", () => {
-	const rows = ticketMenuModel(facts({ card: card({ claimed: true }), canMove: false }), noop);
-	assertEquals(row(rows, "ticket-delete")?.disabled, true);
+Deno.test("a claimed ticket is archived, never deleted: the row says Archive (PM-WP4b)", () => {
+	const rows = ticketMenuModel(
+		facts({ card: card({ claimed: true }), canMove: false, deleteMode: "archive" }),
+		noop,
+	);
+	assertEquals(row(rows, "ticket-delete")?.label, "Archive ticket");
+	assertEquals(row(rows, "ticket-delete")?.disabled, undefined);
 	assertEquals(keys(rows).includes("ticket-move"), false);
+	// Without the server's answer the row errs to Archive, the side that destroys nothing.
+	assertEquals(row(ticketMenuModel(facts(), noop), "ticket-delete")?.label, "Archive ticket");
 });
 
 Deno.test("a provider gets Claim when eligible, and never Delete or Fund", () => {

@@ -1823,15 +1823,15 @@ BEGIN
         'currency', p.currency,
         'updated_at', p.updated_at,
         'stage_count', (SELECT count(*) FROM projects.project_stages ps WHERE ps.project_id = p.id),
-        -- Live Kanban column distribution.
+        -- Live Kanban column distribution. An archived ticket left the board (PM-WP4b) and counts nowhere.
         'tickets', jsonb_build_object(
-            'total',       (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id),
-            'backlog',     (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.status = 'backlog'),
-            'todo',        (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.status = 'todo'),
-            'in_progress', (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.status IN ('claimed','in_progress')),
-            'in_review',   (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.status = 'in_review'),
-            'completed',   (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.status = 'completed'),
-            'active',      (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.status NOT IN ('completed','cancelled'))
+            'total',       (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.archived_at IS NULL),
+            'backlog',     (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.archived_at IS NULL AND t.status = 'backlog'),
+            'todo',        (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.archived_at IS NULL AND t.status = 'todo'),
+            'in_progress', (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.archived_at IS NULL AND t.status IN ('claimed','in_progress')),
+            'in_review',   (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.archived_at IS NULL AND t.status = 'in_review'),
+            'completed',   (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.archived_at IS NULL AND t.status = 'completed'),
+            'active',      (SELECT count(*) FROM projects.tickets t WHERE t.project_id = p.id AND t.archived_at IS NULL AND t.status NOT IN ('completed','cancelled'))
         ),
         -- Pending-submission warning: deliverables awaiting client review across the project.
         'pending_submissions', (
@@ -2155,6 +2155,8 @@ AS $$
                        t.payment_status = 'needs_funding'::public.payment_status AS unfunded
                   FROM projects.tickets t
                  WHERE t.current_stage_id = ps.id
+                   -- A deleted ticket is archived (PM-WP4b): it is no longer the stage's work.
+                   AND t.archived_at IS NULL
                 UNION
                 SELECT t.id, 'completed'::public.ticket_status, false
                   FROM finance.escrows e

@@ -1,8 +1,8 @@
 -- =============================================================================================
 -- Probe: the setup form's Remove reaches projects.delete_stage, which hard-deletes only a stage
--- nobody claimed, funded or submitted against and refuses every other stage before anything moves
--- (Decision #338 P2 (b); PROJECTS ST2, Decision #553). projects.stage_removability tells the form
--- which is which, for the configuring side only.
+-- nobody claimed, funded or submitted against and ARCHIVES every other stage after settling its tickets
+-- (Decision #338 P2 (b); PROJECTS ST2, Decision #553; PM-WP4b). projects.stage_removability tells the
+-- form which is which, for the configuring side only.
 --
 -- THE DEFECT (2026-11-24): delete_stage released the held escrow of every claimed ticket on the
 -- stage, detached its tickets and only then raised on escrow history, so a touched stage with no
@@ -13,11 +13,11 @@
 -- What is asserted, as the project's owner unless named:
 --   1. A stage just created (with a staffing role, and a sibling waiting for it) reads removable;
 --      delete_stage removes it, its room and its role, and frees the sibling's start dependency.
---   2. A stage holding a ticket reads not removable; delete_stage refuses it 55000 with the setup
---      form's sentence, and the ticket still sits on the stage.
---   3. A stage holding escrow reads not removable; delete_stage refuses it, and every escrow row on it
---      keeps its status.
---   4. The same refusal comes back through apply_write_batch's delete_stage op (the PUT path).
+--   2. A stage holding a ticket reads not removable; delete_stage, through apply_write_batch's
+--      delete_stage op (the PUT path), archives it, and its ticket is archived with it, kept as history.
+--   3. A stage holding escrow reads not removable; delete_stage archives it, and no escrow held on it is
+--      paid out in full: each is refunded or waits out its Fair Exit window (PM-WP4b).
+--   4. An archived stage is no longer listed.
 --   5. Anyone who cannot configure the project reads no rows and is refused 42501.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
@@ -134,24 +134,30 @@ SELECT pg_temp.ok(pg_temp.removable(pg_temp.id('pristine')), 'a stage just creat
 SELECT pg_temp.ok(NOT pg_temp.removable(pg_temp.id('touched')), 'a stage holding a ticket reads not removable');
 SELECT pg_temp.ok(NOT pg_temp.removable(pg_temp.id('funded')), 'a stage holding escrow reads not removable');
 
+SELECT pg_temp.ok(pg_temp.try_batch_delete(pg_temp.id('touched')) = 'ok',
+    'the write batch''s delete_stage op takes a touched stage');
 SELECT pg_temp.ok(
-    pg_temp.try_delete(pg_temp.id('touched'))
-        = '55000 This stage has work or money on it. It can be archived once archiving ships.',
-    'a touched stage is refused 55000 with the setup form''s sentence');
+    (SELECT archived_at IS NOT NULL FROM projects.project_stages WHERE id = pg_temp.id('touched')),
+    'a touched stage is archived, not deleted');
 SELECT pg_temp.ok(
-    (SELECT count(*) FROM projects.tickets WHERE current_stage_id = pg_temp.id('touched')) = 1,
-    'its ticket still sits on it: nothing moved');
+    (SELECT count(*) FROM projects.tickets WHERE current_stage_id = pg_temp.id('touched')
+        AND archived_at IS NOT NULL AND status = 'cancelled') = 1,
+    'its ticket is archived with it, kept as history');
+SELECT pg_temp.ok(pg_temp.removable(pg_temp.id('touched')) IS NULL, 'an archived stage is no longer listed');
 
-SELECT pg_temp.ok(pg_temp.try_delete(pg_temp.id('funded')) LIKE '55000 %', 'a funded stage is refused 55000');
+SELECT pg_temp.ok(pg_temp.try_delete(pg_temp.id('funded')) = 'ok', 'a funded stage is taken');
 SELECT pg_temp.ok(
-    NOT EXISTS (
-        SELECT 1 FROM probe_escrows b JOIN finance.escrows e ON e.id = b.id WHERE e.status <> b.status)
+    (SELECT archived_at IS NOT NULL FROM projects.project_stages WHERE id = pg_temp.id('funded'))
     AND (SELECT count(*) FROM finance.escrows WHERE project_stage_id = pg_temp.id('funded'))
         = (SELECT count(*) FROM probe_escrows),
-    'every escrow on it keeps its status');
-
-SELECT pg_temp.ok(pg_temp.try_batch_delete(pg_temp.id('touched')) LIKE '55000 This stage has work or money on it.%',
-    'the write batch''s delete_stage op is refused the same way');
+    'it is archived, and every escrow row on it is kept');
+SELECT pg_temp.ok(
+    NOT EXISTS (
+        SELECT 1 FROM probe_escrows b JOIN finance.escrows e ON e.id = b.id
+         WHERE b.status = 'held'
+           AND (e.status = 'released'
+                OR (e.status = 'held' AND NOT projects.fn_escrow_in_fair_exit_window(e.id)))),
+    'no escrow held on it is paid out in full: each is refunded or waits out its Fair Exit window');
 
 SELECT pg_temp.ok(pg_temp.try_delete(pg_temp.id('pristine')) = 'ok', 'the pristine stage is deleted');
 SELECT pg_temp.ok(

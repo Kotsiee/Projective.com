@@ -22,9 +22,12 @@ CREATE INDEX IF NOT EXISTS idx_stage_submissions_ticket  ON projects.stage_submi
 -- hand, so it reads (project_id, sort_order). The existing ticket indexes are all
 -- led by current_stage_id or current_assignee_id, which serve a stage's tickets
 -- and a person's tickets — neither answers "this project's board", the query the
--- board issues on every open.
-CREATE INDEX IF NOT EXISTS idx_tickets_project_status ON projects.tickets (project_id, status);
-CREATE INDEX IF NOT EXISTS idx_tickets_project_sort ON projects.tickets (project_id, sort_order);
+-- board issues on every open. Both are partial: the board, the overview and the timeline read only live
+-- tickets (`archived_at IS NULL`, PM-WP4b), and an archived ticket is never on a column again.
+CREATE INDEX IF NOT EXISTS idx_tickets_project_status ON projects.tickets (project_id, status)
+    WHERE archived_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_tickets_project_sort ON projects.tickets (project_id, sort_order)
+    WHERE archived_at IS NULL;
 
 -- The submission → files fan-out. Every submission render joins here, and without
 -- it the join is a sequential scan of every attachment link on the platform.

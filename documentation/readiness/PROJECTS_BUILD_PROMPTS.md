@@ -89,7 +89,7 @@ PJ-74 are ⏸ (§0.4).
 | Row   | Now · Crit · Gate | Work order                   | The row flips (or its note clears) when                                                                         |
 | :---- | :---------------- | :--------------------------- | :-------------------------------------------------------------------------------------------------------------- |
 | PJ-07 | ✅ · High · MVP   | PM-WP5a step 1               | `categoryWeight` is gone; $W_i$ reads intensity alone (note clears)                                             |
-| PJ-09 | 🟡 · High · UAT   | PM-WP4b steps 4, 6 (ST2 landed, #553) | ✅ after WP4b (a touched stage archives and settles) |
+| PJ-09 | ✅ · High · UAT   | PM-WP4b ✅ (#605; ST2, #553)          | ✅: a touched stage archives and settles             |
 | PJ-10 | 🟡 · High · UAT   | PM-D7b (PM-D7a ✅ #593)      | 🟡 since D7a (no loops, no cross-project routes); ✅ after D7b (a waiting stage opens)                          |
 
 **Hiring & members** (83%)
@@ -98,7 +98,7 @@ PJ-74 are ⏸ (§0.4).
 | :---- | :---------------- | :-------------------------------- | :---------------------------------------------------------------------------- |
 | PJ-15 | ✅ · Crit · MVP   | PJZ (stale note); NO1 ✅ (#566) | The note says what is true: push is built locally, the hosted send is CD2's   |
 | PJ-17 | 🟡 · Crit · MVP   | NO1 ✅ (#566) + counsel (⚖️) + CD2 | Counsel's answer lets `project_invite_mail_enabled` go on; a hosted send is recorded |
-| PJ-21 | 🟡 · Crit · UAT   | PM-WP4b step 3 (WP4a ✅, #602)          | A removal refunds or splits the held escrow by the state of the work          |
+| PJ-21 | ✅ · Crit · UAT   | PM-WP4b ✅ (#605; WP4a ✅, #602)        | A removal refunds or splits the held escrow by the state of the work          |
 
 **Tickets & delivery** (77%)
 
@@ -113,7 +113,7 @@ PJ-74 are ⏸ (§0.4).
 | PJ-31 | ✅ · Crit · UAT   | PM-GH1 ✅ #599            | A silent client's delivery auto-approves on its timer                                                        |
 | PJ-32 | ❌ · Normal · UAT | PM-WP6 step 6 (#596)      | A stage's date moves only by an accepted proposal                                                            |
 | PJ-33 | ❌ · High · UAT   | PM-WP5a (ruled, #597)     | A freelancer files a report and the resolver job acts on it                                                  |
-| PJ-34 | 🟡 · High · UAT   | PM-WP4b                   | A touched ticket archives and settles; the SQL door enforces what the product's gate says                    |
+| PJ-34 | ✅ · High · UAT   | PM-WP4b ✅ (#605)         | A touched ticket archives and settles; the SQL door enforces what the product's gate says                    |
 | PJ-35 | ✅ · Normal · UAT | PM-WP8 (#601, `52bbb3b3`)             | Flipped: Copy link and Open in a new tab give `?tkv=tkt-…`                                                   |
 | PJ-36 | ✅ · High · MVP   | PM-WP8 (#601, `52bbb3b3`)             | Flipped: the view is the URL; `/board` and stage `tasks` turn away a type without one                        |
 | PJ-37 | ✅ · Normal · UAT | PM-WP8 (#601, `52bbb3b3`)             | The note cleared: the timeline API 404s a Task (`view_absent`)                                               |
@@ -185,9 +185,9 @@ after PM-WP1. The paths follow §0.2's order:
 | Section                        | Today | Path                                                                                                              |
 | :----------------------------- | ----: | :---------------------------------------------------------------------------------------------------------------- |
 | Project setup                  |  100% | ✅ (ST1, ST6)                                                                                                      |
-| Stages                         |   81% | D7a 88% → WP4b 94% → D7b 100%                                                                                     |
-| Hiring & members               |   83% | WP4b 92% → CD2 + counsel 100% (NO1 ✅, #566)                                                                               |
-| Tickets & delivery             |   73% | WP8 ✅ (#601), GH1 ✅ (#599) → P6 77% → S3 80% → WP9 ✅ (#604) 87% → WP4b 89% → WP5a 94% → WP6 100% (TK2 ✅, #557)               |
+| Stages                         |   81% | D7a 88% → WP4b ✅ (#605) 94% → D7b 100%                                                                                     |
+| Hiring & members               |   83% | WP4b ✅ (#605) 92% → CD2 + counsel 100% (NO1 ✅, #566)                                                                               |
+| Tickets & delivery             |   73% | WP8 ✅ (#601), GH1 ✅ (#599) → P6 77% → S3 80% → WP9 ✅ (#604) 87% → WP4b ✅ (#605) 89% → WP5a 94% → WP6 100% (TK2 ✅, #557)               |
 | Completion & exit              |   85% | WP4a ✅ (#602) 100% (EX1 ✅, #569)                                                                                  |
 | Disputes                       |   75% | WP4a ✅ (#602) 81% → EX4 88% → LP1 100% (EX2 ✅, #548; EX3 ✅, #558)                                               |
 | Messaging                      |   61% | MS5 ✅ (#595) → P2d 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 74% → CH4 ✅ (#559) + SN1 78% → SN3 85% → T&S P-chain + SN6 91% → R2 100% |
@@ -200,7 +200,7 @@ after PM-WP1. The paths follow §0.2's order:
 + counsel (NO1 ✅, #566), and the chat chain (P2d, SN3, the T&S P-chain; CH1 ✅, #562; MS3 ✅,
 #591; MS5 ✅, #595).
 
-**What UAT adds:** PJ-21 (WP4b) and PJ-60 (CD2; NO2 ✅, #565) (PJ-31 ✅, GH1, #599; PJ-39 ✅, WP4a, #602; PJ-43 ✅, EX2 + EX3).
+**What UAT adds:** PJ-60 (CD2; NO2 ✅, #565) (PJ-21 ✅, WP4b, #605; PJ-31 ✅, GH1, #599; PJ-39 ✅, WP4a, #602; PJ-43 ✅, EX2 + EX3).
 Those are the Critical · UAT rows. Below them come the High · UAT rows: WP5a,
 CFG2 and LP1 (FL4 ✅, #570; FL3 ✅, #563, PJ-66 waits on #570's dialog note).
 
@@ -226,7 +226,7 @@ lane's coordinator before taking one.
 1. ✅ **PM-GH1** (PJ-31, #599). The lane ran DB6 first (#532).
 2. FBP **DB6** ✅ (#532): WP4a, WP4b and EX2 no longer wait for it.
 3. **EX2** ✅ (#548, #549): the ticket escrow on DB21's dispute subject; PM-WP4a step 6 reuses it.
-4. ✅ **PM-WP4a** (PJ-39, PJ-46's half, #602), then **PM-WP4b** (PJ-09, PJ-21, PJ-34), whose waits
+4. ✅ **PM-WP4a** (PJ-39, PJ-46's half, #602), then ✅ **PM-WP4b** (PJ-09, PJ-21, PJ-34, #605), whose waits
    are met. It runs on the money lane's turn, never beside DB21, which touches `00001200`.
 5. **EX3** ✅ (#558): PJ-43 → ✅.
 

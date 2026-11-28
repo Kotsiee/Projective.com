@@ -794,6 +794,13 @@ export const BoardCardSchema = z.object({
 	/** Whether escrow is currently held for this ticket (moving it into Done releases it). */
 	escrowHeld: z.boolean(),
 	/**
+	 * Whether Delete deletes this ticket (`true`: nothing has happened to it) or archives it (`false`):
+	 * the server's answer (PM-WP4b). Live, `projects.fn_ticket_has_history` through
+	 * `projects.ticket_deletability`; stub, its mirror {@link ticketHasHistory} over the card's facts.
+	 * Absent reads as archive. The door asks the database again either way.
+	 */
+	deletable: z.boolean().optional(),
+	/**
 	 * How the client has paid for this ticket — see {@link TicketPaymentScope}. Whether it counts as
 	 * paid in the lane it currently sits in is DERIVED, by {@link ticketPaidHere}, never stored: a
 	 * stored flag is one a drag could leave stale, and this is the fact that decides whether a
@@ -1620,20 +1627,95 @@ export const ClaimTicketSchema = z.object({
 });
 export type ClaimTicket = z.infer<typeof ClaimTicketSchema>;
 
-/** Delete one ticket (`projects.delete_ticket`) — offered only while {@link ticketDeletable} holds. */
+/**
+ * Delete one ticket (`projects.delete_ticket`) — PRODUCT_SPEC §Deletion Protocol. The door decides what
+ * Delete does: it deletes a ticket nothing has happened to and ARCHIVES every other one after settling
+ * its money (PM-WP4b), so a client cannot send anything that hard-deletes history.
+ */
 export const DeleteTicketSchema = z.object({
 	projectId: z.string().min(1).max(120),
 	ticketId: z.string().min(1).max(120),
 });
 export type DeleteTicket = z.infer<typeof DeleteTicketSchema>;
 
+/** What Delete did: `deleted` (nothing had happened to it) or `archived` (it had history). */
+export const DeleteTicketOutcome = z.enum(["deleted", "archived"]);
+export type DeleteTicketOutcome = z.infer<typeof DeleteTicketOutcome>;
+
 /**
- * Whether a ticket may be DELETED — PRODUCT_SPEC §Deletion Protocol: only while nothing has happened
- * to it. Never claimed, never funded (no hold, no payment, not paid ahead, no purchase in flight),
- * never submitted against, and not completed. Anything else is archived, never deleted, so its history
- * and the evidence the Reliability Index reads survive.
+ * How an archived ticket's money settled (`projects.fn_ticket_exit_plan`'s outcome): `refund` (work had
+ * not started: the client got it all back), `fair_exit` (in progress: split at its floor after its
+ * contest window), or nothing to move (`window_open`, `nothing_held`, `settled`).
  */
-export function ticketDeletable(
+export const TicketExitOutcome = z.enum([
+	"refund",
+	"fair_exit",
+	"window_open",
+	"nothing_held",
+	"settled",
+	"dispute",
+]);
+export type TicketExitOutcome = z.infer<typeof TicketExitOutcome>;
+
+/** The door's answer to Delete — the figures in the held escrow's currency, minor units. */
+export const DeleteTicketResultSchema = z.object({
+	ticketId: z.string().min(1).max(120),
+	outcome: DeleteTicketOutcome,
+	/** How the money settled when it was archived; `null` when it was deleted. */
+	settlement: TicketExitOutcome.nullable(),
+	refundedMinor: z.number().int().min(0),
+	paidMinor: z.number().int().min(0),
+	currency: z.string().length(3).nullable(),
+	/** The floor a Fair Exit settled at, when it did. */
+	floorTier: z.number().int().min(0).max(100).nullable(),
+	/** When the Fair Exit contest window closes, when one opened. */
+	endsAt: z.string().max(40).nullable(),
+});
+export type DeleteTicketResult = z.infer<typeof DeleteTicketResultSchema>;
+
+/**
+ * The statuses a ticket_history row must have ENTERED for the ticket to count as touched — claimed,
+ * in progress, in review or completed. A client's move between New and Ready does not count.
+ */
+export const TICKET_WORK_HISTORY: ReadonlySet<TicketStatus> = new Set<TicketStatus>([
+	"claimed",
+	"in_progress",
+	"in_review",
+	"completed",
+]);
+
+/**
+ * The facts `projects.fn_ticket_has_history` reads, one each: a claim stamp, an escrow row in any
+ * status, a submission, a workload report, the statuses its history rows entered, and a basket line,
+ * order line or inbound payment that names it.
+ */
+export interface TicketHistoryFacts {
+	claimed: boolean;
+	escrow: boolean;
+	submission: boolean;
+	report: boolean;
+	enteredStatuses: readonly TicketStatus[];
+	commerce: boolean;
+}
+
+/**
+ * Whether a ticket was ever claimed, funded or submitted against — the TS mirror of
+ * `projects.fn_ticket_has_history` (Decision #338, ruling P2 (b); PM-WP4b), pinned to the same truth
+ * table by `ticket-history.test.ts`, which reads it from `supabase/probes/ticket_archive_and_removal.sql`.
+ * Only a ticket without history is ever deleted; every other one is archived. Pure.
+ */
+export function ticketHasHistory(facts: TicketHistoryFacts): boolean {
+	return facts.claimed || facts.escrow || facts.submission || facts.report || facts.commerce ||
+		facts.enteredStatuses.some((s) => TICKET_WORK_HISTORY.has(s));
+}
+
+/**
+ * A board card's own facts in {@link TicketHistoryFacts} form — how the stub stamps {@link BoardCard}
+ * `deletable` from the corpus. Money is touched by a hold, a payment scope, a payment row, or a funding
+ * state past Draft / Needs funding (paid ahead, a purchase in flight); a frozen card carries a report;
+ * the card's own status is one its history entered.
+ */
+export function cardHistoryFacts(
 	card: Pick<
 		BoardCard,
 		| "claimed"
@@ -1646,16 +1728,27 @@ export function ticketDeletable(
 		| "frozen"
 		| "funding"
 	>,
-): boolean {
-	if (card.frozen || card.claimed || card.claimedAt !== null || card.escrowHeld) return false;
-	if (card.status === "completed" || card.paymentScope !== "unpaid" || card.payments.length > 0) {
-		return false;
-	}
-	if (card.submissions.length > 0) return false;
+): TicketHistoryFacts {
 	const f = card.funding;
-	if (!f) return true;
-	if (f.state === "needs_funding") return true;
-	return f.state === "draft" && f.nextAction !== "none";
+	const fundingTouched = f !== null &&
+		!(f.state === "needs_funding" || (f.state === "draft" && f.nextAction !== "none"));
+	return {
+		claimed: card.claimed || card.claimedAt !== null,
+		escrow: card.escrowHeld || card.paymentScope !== "unpaid" || fundingTouched,
+		submission: card.submissions.length > 0,
+		report: card.frozen,
+		enteredStatuses: [card.status],
+		commerce: card.payments.length > 0,
+	};
+}
+
+/**
+ * Whether Delete on this card DELETES it (`true`) or ARCHIVES it (`false`) — the server's
+ * {@link BoardCard} `deletable` flag, never a client rule. Absent (an optimistic row) reads as
+ * archive, the side that destroys nothing.
+ */
+export function ticketDeletable(card: Pick<BoardCard, "deletable">): boolean {
+	return card.deletable === true;
 }
 
 /**

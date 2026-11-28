@@ -66,6 +66,22 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SET search_path = '';
 
+-- Whether a ticket's payment mirror lets it be funded (again): never funded (`unpaid`), a refused hold
+-- (`needs_funding`), refunded (`refunded`: a removal, a deletion's TTL-parity refund, a lost chargeback),
+-- or partly paid out with nothing held on its current stage (`partially_released`: a re-pooled ticket
+-- after its Fair Exit window settled). Decision #338, ruling P2 (c); PM-WP4b. Only `escrow_funded` (held)
+-- and `released` (finished) are not. Every funding door asks this AND that no escrow is held, so the
+-- payment history never decides alone. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_payment_status_fundable(p_status public.payment_status)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT p_status IN ('unpaid'::public.payment_status, 'needs_funding'::public.payment_status,
+                        'refunded'::public.payment_status, 'partially_released'::public.payment_status);
+$$;
+
 -- Creation with only a title is allowed; a purchase/checkout transition requires a description.
 CREATE OR REPLACE FUNCTION projects.fn_enforce_ticket_checkout_desc()
 RETURNS TRIGGER AS $$
@@ -74,7 +90,7 @@ DECLARE
 BEGIN
     v_entering_checkout :=
         (NEW.payment_status = 'escrow_funded'::public.payment_status
-            AND OLD.payment_status IN ('unpaid'::public.payment_status, 'needs_funding'::public.payment_status))
+            AND projects.fn_payment_status_fundable(OLD.payment_status))
         OR (NEW.status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status)
             AND OLD.status NOT IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status));
 
@@ -258,6 +274,23 @@ BEGIN
                 ERRCODE = '42501',
                 MESSAGE = 'A ticket''s payment state is kept by its escrow and cannot be written '
                     || 'directly.';
+        END IF;
+
+        -- An archive settles money first (PM-WP4b), so only its doors stamp it (delete_ticket, the stage's
+        -- archive, through projects.fn_archive_ticket), and an archived ticket is history: no client
+        -- statement edits, moves or restores it.
+        IF TG_OP = 'INSERT' AND NEW.archived_at IS NOT NULL THEN
+            RAISE EXCEPTION USING
+                ERRCODE = '42501',
+                MESSAGE = 'A new ticket starts on the board; a ticket is archived by deleting it.';
+        ELSIF TG_OP = 'UPDATE' AND OLD.archived_at IS NOT NULL THEN
+            RAISE EXCEPTION USING
+                ERRCODE = '42501',
+                MESSAGE = 'This ticket is archived; its history is kept as it was.';
+        ELSIF TG_OP = 'UPDATE' AND NEW.archived_at IS DISTINCT FROM OLD.archived_at THEN
+            RAISE EXCEPTION USING
+                ERRCODE = '42501',
+                MESSAGE = 'A ticket is archived by deleting it, which settles its escrow first.';
         END IF;
 
         -- Work is handed to somebody only through the doors that ask for the stage seat, the caps,
@@ -466,16 +499,23 @@ BEGIN
         PERFORM finance.fn_release_ticket_escrow(NEW.id);
     END IF;
 
-    -- Freelancer removed mid-work -> release held escrow to the removed freelancer. An escrow the
-    -- removing door left unbound is prepaid again and stays held for the next claim, on its prepaid
-    -- clock: the claim TTL re-arms a lapsed claim on a prepaid escrow that way (Decision #516). Every
-    -- other door settles before it clears the assignee, and an assigned ticket's escrow is always bound
-    -- (finance.fn_ticket_payee), so only a re-arm reaches here with an unbound one.
+    -- Freelancer removed -> the money follows the work, and nothing here pays it (Decision #338, ruling
+    -- P2 (a); PM-WP4b). Every door settles BEFORE it clears the assignee: a removal or a deletion refunds
+    -- unstarted work in full and ends started work under its own Fair Exit (projects.
+    -- fn_ticket_close_with_history), and the claim TTL refunds or re-arms first (Decision #516). So a bound
+    -- escrow still held when the assignee goes is a write that skipped them — an owner's direct UPDATE
+    -- under "Manage tickets" among them — and it is refused rather than paid out 100 %. Two held escrows
+    -- are settled already: one the removing door left unbound (prepaid again, held for the next claim on
+    -- its prepaid clock), and one a live Fair Exit window owns (PM-WP4a, Decision #594), which only its
+    -- window or its dispute settles.
     IF OLD.current_assignee_id IS NOT NULL AND NEW.current_assignee_id IS NULL
         AND EXISTS (SELECT 1 FROM finance.escrows e
-                     WHERE e.ticket_id = NEW.id AND e.status = 'held' AND e.payee_id IS NOT NULL)
-        AND NOT projects.fn_ticket_has_live_fair_exit_window(NEW.id) THEN
-        PERFORM finance.fn_release_ticket_escrow(NEW.id);
+                     WHERE e.ticket_id = NEW.id AND e.status = 'held' AND e.payee_id IS NOT NULL
+                       AND NOT projects.fn_escrow_in_fair_exit_window(e.id)) THEN
+        RAISE EXCEPTION USING
+            ERRCODE = '55000',
+            MESSAGE = 'Settle this ticket first: remove its freelancer or end it under Fair Exit',
+            DETAIL = jsonb_build_object('reason', 'settle_first', 'ticket_id', NEW.id)::text;
     END IF;
 
     RETURN NULL;
@@ -590,32 +630,32 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance, org, auth;
 
--- Deletion protocol: unclaimed -> delete freely; claimed -> release escrowed funds first, then delete
--- (prevents further client charges). Releasing before the row is removed keeps the ledger intact. The
--- stages the client prepaid ahead go back to them first (Decision #430): nobody worked them.
+-- Deletion protocol: the backstop behind projects.delete_ticket (Decision #338, ruling P2 (b); PM-WP4b).
+-- Only a ticket nothing has happened to is ever deleted — never claimed, funded or submitted against
+-- (projects.fn_ticket_has_history) — and such a ticket holds no escrow row of any kind, so deleting it
+-- moves no money. A DELETE of any other ticket is refused for EVERY role, the service role and the
+-- table owner included: delete_ticket archives it instead, after settling its money, so its history, its
+-- workload reports and the ledger's references survive. The seeds load with session_replication_role =
+-- replica, where no trigger fires. Nothing here pays anyone any more.
 CREATE OR REPLACE FUNCTION projects.fn_ticket_delete_protocol()
 RETURNS TRIGGER AS $$
 BEGIN
-    IF projects.fn_is_personal_project(OLD.project_id) THEN
-        RETURN OLD;
-    END IF;
-    PERFORM finance.fn_refund_ticket_reservations(OLD.id, NULL, 'ticket_deleted');
-    IF OLD.current_assignee_id IS NOT NULL
-        OR EXISTS (
-            SELECT 1 FROM finance.escrows e
-            WHERE e.ticket_id = OLD.id AND e.status = 'held'
-        ) THEN
-        PERFORM finance.fn_release_ticket_escrow(OLD.id);
+    IF projects.fn_ticket_has_history(OLD.id) THEN
+        RAISE EXCEPTION USING
+            ERRCODE = '42501',
+            MESSAGE = 'This ticket was claimed, funded or submitted against, so it is not deleted: archive it instead (delete_ticket).',
+            DETAIL = jsonb_build_object('reason', 'has_history', 'ticket_id', OLD.id)::text;
     END IF;
     RETURN OLD;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance, org, auth;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '';
 
--- Settlement authority on the TABLE path. The two triggers above pay escrow out on entering
--- `completed` and on delete, and the "Manage tickets" policy lets the ASSIGNEE update and delete their
--- own ticket — so without this a freelancer could skip every guarded RPC (move_ticket,
--- complete_ticket, delete_ticket) and release their own escrow with one PATCH or DELETE. Only review
--- authority (owner / active client-business member) may complete or delete a ticket. A NULL
+-- Settlement authority on the TABLE path. The escrow sync pays escrow out on entering `completed`, and
+-- the "Manage tickets" policies let the ASSIGNEE update their own ticket — so without this a freelancer
+-- could skip every guarded RPC (move_ticket, complete_ticket) and release their own escrow with one
+-- PATCH. Only review authority (owner / active client-business member) may complete a ticket, or delete
+-- one through a definer. No client statement deletes a ticket at all (no DELETE policy, PM-WP4b), and a
+-- deletion moves no money: only a ticket with no history is deleted (fn_ticket_delete_protocol). A NULL
 -- auth.uid() is the service role, cron or a migration, which act as the platform and are not gated.
 CREATE OR REPLACE FUNCTION projects.fn_ticket_settlement_guard()
 RETURNS TRIGGER AS $$
@@ -627,12 +667,6 @@ BEGIN
     IF TG_OP = 'DELETE' THEN
         IF NOT projects.can_review_project(OLD.project_id) THEN
             RAISE EXCEPTION 'Only the client/owner may delete a ticket.' USING ERRCODE = '42501';
-        END IF;
-        -- Deleting a claimed or funded ticket pays its escrow out (fn_ticket_delete_protocol), which on
-        -- a business project is a `hire` decision (BB2). An unclaimed, unfunded ticket moves no money.
-        IF OLD.current_assignee_id IS NOT NULL
-            OR EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = OLD.id AND e.status = 'held') THEN
-            PERFORM projects.fn_assert_business_actor(OLD.project_id, 'hire');
         END IF;
         RETURN OLD;
     END IF;

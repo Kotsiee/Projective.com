@@ -84,9 +84,9 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 
 | T prompt | Waits for                                               | Why                                                                                                                                                                                                                                                       |
 | :------- | :------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P2a      | ⏳ PM-WP4b                                              | `projects.projects` copy and its trigger file belong to the projects track while WP4b runs (WP4 split into WP4a → WP4b).                                                                                                                                  |
-| P2b      | ⏳ PM-WP4b                                              | A cancelled project's cooling-off reads WP4b's lifecycle.                                                                                                                                                                                                 |
-| P2c      | ⏳ PM-WP4b, SCH-WP10                                    | Ticket and submission text (`00000015`, `00001850`) and scheduling event text (`00001860`). SCH-WP10 is built as `8851d4dc` on `claude/sch-wp10-calendar`, which is not on main (SCHEDULING §0). Reactions are out: COMMS MS5 pinned them to one emoji set (#595). |
+| P2a      | ✅ PM-WP4b (#605)                                       | `projects.projects` copy and its trigger file belong to the projects track while WP4b runs (WP4 split into WP4a → WP4b).                                                                                                                                  |
+| P2b      | ✅ PM-WP4b (#605)                                       | A cancelled project's cooling-off reads WP4b's lifecycle.                                                                                                                                                                                                 |
+| P2c      | ✅ PM-WP4b (#605), SCH-WP10                             | Ticket and submission text (`00000015`, `00001850`) and scheduling event text (`00001860`). SCH-WP10 is built as `8851d4dc` on `claude/sch-wp10-calendar`, which is not on main (SCHEDULING §0). Reactions are out: COMMS MS5 pinned them to one emoji set (#595). |
 | P2d      | PROJECTS CH1 landed (#562)                          | CH1 removed the room UPDATE policy and every client UPDATE on the message tables; its doors refuse an archived room (PM423), so G5 is the INSERT gate only. COMMS SR1 pins `fn_nearest` / `fn_nearest_to_entity` (G18's function half), so P2d does only the sync triggers. |
 | P1d      | I's erasure chain (coordinate)                          | `ops.refusal_counts` is personal data, as are R1's `ops.reports` and `evidence` copies (landed, so ERA1 adds their arm). The arm lives in `00001060` (identity's hot file) and is classified in identity ERA1's `account_erasure_scope.sql`: whichever lands second adds it. |
 | R2       | M·MS3 (#591), M·MS5 (#595) landed                       | The message menus live in the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
@@ -484,7 +484,7 @@ PROMPT P2a: Public copy is refused at the database floor
 
 ROLE: Postgres engineer. SEC §2.5, P-5 (the leakage half), Z6 (the leakage half); #340 (c);
 Decision #147 §1.B (Decision #340, ruling T2 (a)).
-DEPENDS: P1d (comms.fn_pii_categories). WAITS: ⏳ PM-WP4b (projects.projects and its trigger
+DEPENDS: P1d (comms.fn_pii_categories). WAITS: ✅ PM-WP4b (#605; projects.projects and its trigger
 file).
 ALSO PUBLIC COPY: reviews.entity_reviews.title, comment and reply_comment, written by MARKETPLACE
 RV1's doors (00001670, #487). Refuse them at the floor like the surfaces below.
@@ -547,7 +547,7 @@ PROMPT P2b: Marketplace conversations and ended engagements stay protected for t
 
 ROLE: Postgres + messaging engineer. SEC L4 (b), (d), §2.6; #340 (b) (Decision #340, ruling T1;
 PRODUCT_SPEC §Messaging 1 "The Protected Phase").
-DEPENDS: P1d (comms.fn_send_is_protected). WAITS: ⏳ PM-WP4b (project cancellation). M·MS1 and
+DEPENDS: P1d (comms.fn_send_is_protected). WAITS: ✅ PM-WP4b (#605; project cancellation). M·MS1 and
 M·MS2 (the openers behind the one door) have landed.
 
 🧑 DECISION — STOP and put both to me before step 2:
@@ -624,7 +624,7 @@ PROMPT P2c: Every counterparty-visible text in the protected phase is masked
 ROLE: Postgres engineer. SEC L7 (Decision #340, ruling T2; Decision #147). Reactions are out of
 scope: COMMS MS5 pinned comms.message_reactions to one emoji set (#595). org.profile_links is a public
 surface and waits on P2a's decision.
-DEPENDS: P2b. WAITS: ⏳ PM-WP4b (ticket and submission text), ⏳ SCH-WP10 (event text; built on
+DEPENDS: P2b. WAITS: ✅ PM-WP4b (#605; ticket and submission text), ⏳ SCH-WP10 (event text; built on
 an unmerged branch, §0.1).
 
 FILES:

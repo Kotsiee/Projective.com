@@ -32,6 +32,7 @@ import {
 	fetchSentInvitations,
 	forceInviteDecision,
 	insertInvitations,
+	previewRemoveMemberRow,
 	removeMemberRow,
 } from "./live-invites.ts";
 import { serverEnv } from "../../core/env.ts";
@@ -207,8 +208,11 @@ import {
 	type ClaimTicket,
 	composeWorkspace,
 	type DeclineTicketPin,
+	cardHistoryFacts,
 	type DeleteStage,
+	type DeleteStageResult,
 	type DeleteTicket,
+	type DeleteTicketResult,
 	isPinnable,
 	isSelfClaimable,
 	NEW_LANE_REFUSAL_MESSAGE,
@@ -216,11 +220,10 @@ import {
 	SERVICE_STAGE_REFUSAL_MESSAGE,
 	type SetStageAssignmentMode,
 	STAGE_NOT_INCLUDED_MESSAGE,
-	STAGE_REMOVAL_LOCKED_MESSAGE,
 	STALE_MOVE_MESSAGE,
 	TICKET_MANAGER_ROLES,
-	ticketDeletable,
 	ticketDueFromStages,
+	ticketHasHistory,
 	ticketIncludesStage,
 	ticketLeavesStage,
 	ticketTermsLocked,
@@ -359,6 +362,7 @@ import type {
 	ProjectSetup,
 	ProjectSummary,
 	RemoveMemberInput,
+	RemovalPreview,
 	RemoveMemberResult,
 	SendProjectMessage,
 	SentInvitesPage,
@@ -773,6 +777,53 @@ function timelineAbsent<T>(): ServiceResult<T> {
 }
 
 const WORK_STATUSES: ReadonlySet<string> = new Set(["claimed", "in_progress", "in_review"]);
+
+// #region Delete or archive (PM-WP4b)
+/**
+ * A stub card stamped with the server's Delete / Archive answer: `projects.fn_ticket_has_history`'s TS
+ * mirror over the card's own facts. The live read stamps it from `projects.ticket_deletability`.
+ */
+function withCardDeletability(card: BoardCard): BoardCard {
+	return { ...card, deletable: !ticketHasHistory(cardHistoryFacts(card)) };
+}
+
+/** Every card of a stub board page stamped by {@link withCardDeletability}. */
+function withStubDeletability<P extends { cards: BoardCard[] }>(page: P): P {
+	return { ...page, cards: page.cards.map(withCardDeletability) };
+}
+
+/**
+ * What the stub's Delete reports — the door's shape. A stub card carries no escrow ledger, so an
+ * archive reports no figures; the board names the rule instead (DeleteTicketDialog).
+ */
+function stubDeleteResult(ticketId: string, card: BoardCard): DeleteTicketResult {
+	const deleted = card.deletable === true;
+	return {
+		ticketId,
+		outcome: deleted ? "deleted" : "archived",
+		settlement: deleted
+			? null
+			: card.escrowHeld
+			? (WORK_STATUSES.has(card.status) && card.status !== "claimed" ? "fair_exit" : "refund")
+			: "nothing_held",
+		refundedMinor: 0,
+		paidMinor: 0,
+		currency: deleted ? null : card.currency,
+		floorTier: null,
+		endsAt: null,
+	};
+}
+
+/** The toast after Delete: what happened to the ticket, and to its money. */
+function deleteTicketMessage(result: DeleteTicketResult): string {
+	if (result.outcome === "deleted") return "Ticket deleted.";
+	if (result.settlement === "refund") return "Ticket archived. Its escrow is back in your wallet.";
+	if (result.settlement === "fair_exit") {
+		return "Ticket archived. Its escrow settles at its Fair Exit floor when the contest window closes.";
+	}
+	return "Ticket archived. Its history is kept.";
+}
+// #endregion
 
 /**
  * The no-hold-no-work gate (`trg_ticket_escrow_sync`, Decision #165), mirrored so the stub refuses
@@ -1539,7 +1590,7 @@ export class ProjectBackendService {
 		// Scoped AFTER the overlay: the fixture read already withheld what a provider may not see, but
 		// the overlay can add stub-written cards, and those go through the same rule. Idempotent, so a
 		// second pass over an already-filtered page costs nothing and hides nothing extra.
-		const scoped = providerScopedPage(overlayBoardPage(page, actor));
+		const scoped = withStubDeletability(providerScopedPage(overlayBoardPage(page, actor)));
 		// The same overlaid rule the ticket commit refuses a due date by, so the modal never offers one
 		// the save would turn down.
 		const base = findProjectSetup(params.projectId);
@@ -1892,6 +1943,46 @@ export class ProjectBackendService {
 			},
 			{ message },
 		);
+	}
+
+	/**
+	 * What removing a participant would do to each ticket they hold in scope, read before the client
+	 * confirms (RemoveMemberDialog; PRODUCT_SPEC §Freelancer Removal Mid-Ticket; PM-WP4b). Live, the one
+	 * plan the door applies (`projects.preview_remove_project_member` over `fn_ticket_exit_plan`), under
+	 * the caller's JWT and the door's own authority. The stub carries no escrow ledger, so it answers
+	 * with no tickets and the dialog states the rule from the roster's counts. Moves nothing.
+	 */
+	static async previewRemoveMember(
+		input: RemoveMemberInput,
+		actor: ReadActor,
+	): Promise<ServiceResult<RemovalPreview>> {
+		const denied = requireIdentity<RemovalPreview>(actor, "manage members");
+		if (denied) return denied;
+		const live = await liveWrite(
+			"previewRemoveMember",
+			actor,
+			input.memberId,
+			"",
+			(a) => previewRemoveMemberRow(a, input),
+			"member",
+			null,
+		);
+		if (live !== undefined) return live;
+
+		const page = this.stubRoster(input.projectId, actor);
+		if (!page) return noSuchProject(input.projectId);
+		const row = page.members.find((m) => m.id === input.memberId);
+		if (!row) return notFound("member", input.memberId);
+		return ok({
+			memberId: row.id,
+			removedFrom: input.stageId ? "stage" : "project",
+			tickets: [],
+			refundedMinor: 0,
+			paidMinor: 0,
+			currency: null,
+			contestHours: 48,
+			blocked: false,
+		});
 	}
 
 	/**
@@ -3211,16 +3302,19 @@ export class ProjectBackendService {
 		actor: ReadActor,
 		/** The DEV-ONLY simulation the setup read took, so the stub refuses what the form drew locked. */
 		sim?: string | null,
-	): Promise<ServiceResult<{ stageId: string }>> {
-		const denied = requireIdentity<{ stageId: string }>(actor, "remove a stage");
+	): Promise<ServiceResult<DeleteStageResult>> {
+		const denied = requireIdentity<DeleteStageResult>(actor, "remove a stage");
 		if (denied) return denied;
-		const message = "Stage removed.";
+		const messageOf = (r: DeleteStageResult) =>
+			r.outcome === "archived"
+				? "Stage archived. Its tickets are settled and its history is kept."
+				: "Stage removed.";
 
-		const live = await liveWrite<{ stageId: string }>(
+		const live = await liveWrite<DeleteStageResult>(
 			"deleteStage",
 			actor,
 			input.projectId,
-			message,
+			messageOf,
 			(a) => deleteSetupStage(a, input.projectId, input.stageId),
 		);
 		if (live) return live;
@@ -3235,12 +3329,8 @@ export class ProjectBackendService {
 		if (!stored.viewerIsClient) {
 			return fail(403, { message: "Only the side that configures this project may delete a stage." });
 		}
-		if (!stage.removable) {
-			return fail(409, {
-				message: STAGE_REMOVAL_LOCKED_MESSAGE,
-				errors: { stage: "stage_has_history" },
-			});
-		}
+		// A touched stage is archived rather than deleted (PM-WP4b); either way it leaves the setup. The
+		// stub carries no escrow ledger, so an archive reports no figures.
 		mergeSetupPatch(owner, base, {
 			stages: stored.stages.filter((s) => s.id !== stage.id).map((s, order) => ({
 				...s,
@@ -3249,7 +3339,15 @@ export class ProjectBackendService {
 			})),
 		});
 		invalidateProjects(actor);
-		return ok({ stageId: input.stageId }, { message });
+		const result: DeleteStageResult = {
+			stageId: input.stageId,
+			outcome: stage.removable ? "deleted" : "archived",
+			ticketsClosed: 0,
+			refundedMinor: 0,
+			paidMinor: 0,
+			currency: null,
+		};
+		return ok(result, { message: messageOf(result) });
 	}
 
 	/**
@@ -3728,37 +3826,38 @@ export class ProjectBackendService {
 	// #endregion
 
 	/**
-	 * Delete one ticket from the board — PRODUCT_SPEC §Deletion Protocol.
+	 * Delete one ticket from the board — PRODUCT_SPEC §Deletion Protocol (PM-WP4b).
 	 *
-	 * Refused unless the ticket is pristine ({@link ticketDeletable}): a claimed, funded or
-	 * submitted-against ticket is archived, never deleted, and that archive is not built yet, so it is
-	 * refused rather than routed through the door's post-claim escrow release. The card is read first
-	 * on both paths for exactly that check; the board's client seat (`viewerIsClient`) is checked on
-	 * both, and live the door re-checks review authority (`can_review_project`) under the caller's JWT.
+	 * The door decides what Delete does: a ticket nothing has happened to is deleted; any other one is
+	 * ARCHIVED after its money settles (refunded before work started, ended under its own Fair Exit at
+	 * its floor after), so its history and the evidence the Reliability Index reads survive. Nothing
+	 * here pre-judges that — the card is read only to confirm the board's client seat
+	 * (`viewerIsClient`), and live the door re-checks review authority and asks
+	 * `projects.fn_ticket_has_history` under the caller's JWT. The stub applies the same rule through
+	 * the card's server-stamped `deletable` flag ({@link ticketHasHistory}'s mirror).
 	 */
 	static async deleteTicket(
 		input: DeleteTicket,
 		actor: ReadActor,
-	): Promise<ServiceResult<{ ticketId: string }>> {
-		const denied = requireIdentity<{ ticketId: string }>(actor, "delete a ticket");
+	): Promise<ServiceResult<DeleteTicketResult>> {
+		const denied = requireIdentity<DeleteTicketResult>(actor, "delete a ticket");
 		if (denied) return denied;
 
-		const live = await liveWrite<{ ticketId: string }>(
+		const live = await liveWrite<DeleteTicketResult>(
 			"deleteTicket",
 			actor,
 			input.ticketId,
-			"Ticket deleted.",
+			deleteTicketMessage,
 			async (a) => {
 				const page = await fetchBoardPage(a, { projectId: input.projectId, view: "stages" });
 				const card = page?.cards.find((c) => c.id === input.ticketId);
 				if (!page || !card) return null;
 				if (!page.viewerIsClient) return { refusal: DELETE_REFUSAL.notPermitted };
-				if (!ticketDeletable(card)) return { refusal: DELETE_REFUSAL.notPristine };
 				const outcome = await deleteTicketRow(a, input);
 				if (outcome === null || "refusal" in outcome) return outcome;
 				invalidateProjects(a);
 				await touchProjects([input.projectId]);
-				return { data: { ticketId: outcome.data } };
+				return { data: outcome.data };
 			},
 			"ticket",
 			input.projectId,
@@ -3773,11 +3872,12 @@ export class ProjectBackendService {
 			page.cards.find((card) => card.id === input.ticketId);
 		if (!current) return fail(404, { message: "That ticket is no longer on this board." });
 		if (!page.viewerIsClient) return refused(DELETE_REFUSAL.notPermitted);
-		if (!ticketDeletable(current)) return refused(DELETE_REFUSAL.notPristine);
 
+		// The stub archives by the same rule the door deletes by; either way the card leaves the board.
+		const result = stubDeleteResult(input.ticketId, withCardDeletability(current));
 		recordTicketDeletion(owner, input.projectId, input.ticketId);
 		invalidateProjects(actor);
-		return ok({ ticketId: input.ticketId }, { message: "Ticket deleted." });
+		return ok(result, { message: deleteTicketMessage(result) });
 	}
 
 	/**

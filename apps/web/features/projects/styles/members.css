@@ -854,3 +854,26 @@ a.mem-person__name:focus-visible {
 :root[data-motion="reduced"] .mem-iconbtn:active {
 	transform: none;
 }
+
+/* Each ticket a removal touches (RemoveMemberDialog, PM-WP4b): its title, then what its money does. */
+.mem-remove__ticket {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.mem-remove__ticket-title {
+	color: var(--on-surface);
+	font-weight: var(--fw-medium);
+}
+
+.mem-remove__ticket-detail {
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.mem-remove__recourse {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}

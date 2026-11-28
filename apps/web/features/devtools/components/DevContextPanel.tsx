@@ -27,6 +27,7 @@ import {
 	DEV_SESSION_CANCEL_WINDOWS,
 	DEV_TICKET_DISPUTES,
 	DEV_FAIR_EXIT_FLOORS,
+	DEV_TICKET_HISTORIES,
 	DEV_FAIR_EXIT_WINDOWS,
 	DEV_CHAT_EDITS,
 	DEV_CONTEXT_RANKING,
@@ -1015,6 +1016,20 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.fairExitWindow}
 						disabled={!o.enabled}
 						onChange={(fairExitWindow) => patchDevContext({ fairExitWindow })}
+					/>
+				</Field>
+
+				{
+					/* A ticket's history (PM-WP4b): make every ticket's menu offer Delete (untouched) or Archive
+				    (has history). The door still asks the database, and archives anything with history. */
+				}
+				<Field label="Ticket history" hint="Delete or Archive in the ticket menus">
+					<Segment
+						name="Ticket history"
+						options={DEV_TICKET_HISTORIES}
+						value={o.ticketHistory}
+						disabled={!o.enabled}
+						onChange={(ticketHistory) => patchDevContext({ ticketHistory })}
 					/>
 				</Field>
 

@@ -85,10 +85,10 @@ otherwise discard the table.
 | _Participants can view their…_         | `SELECT` | `projects.has_project_access(id) AND session_kind <> 'consultation'`       |
 | _Users can create projects_            | `INSERT` | `auth.uid() = owner_user_id`                                               |
 | _Reviewers can update their projects_  | `UPDATE` | `USING` **and** `WITH CHECK` both `projects.can_edit_project_details(id)` — review authority, except on a seller-owned service, whose provider alone configures it and whose client only reads it (Decision #427) |
-| _Users can delete own projects_        | `DELETE` | `auth.uid() = owner_user_id`                                               |
-
 _Participants can view their projects_ and _Reviewers can view their projects_ are `TO
-authenticated`; the other five are `TO public`.
+authenticated`; the other four are `TO public`. **No DELETE policy** (Decision #338 ruling P2 (b);
+Decision #605): a project is never deleted; `status = 'archived'` is its soft delete, so a client
+DELETE matches no row.
 
 A host's **Consultations** engagement (`session_kind = 'consultation'`, SCH-WP6) is no one's project:
 none of the three owner, reviewer or participant arms admits it, and it is never `public`, so it is in
@@ -147,28 +147,38 @@ scope on involvement itself rather than leaning on RLS (Decision #82).
 ### `projects.project_stages`
 
 `SELECT` for the owner, for a publicly-visible active project, or via
-`projects.has_project_access(project_id)`. `FOR ALL` management for review authority (the owner, or an
-active member of the paying client business; owner only before Decision #163).
+`projects.has_project_access(project_id)`. `SELECT`, `INSERT` and `UPDATE` for the configuring side
+(the owner, or an active member of the paying client business; owner only before Decision #163) — no
+`DELETE` (Decision #605): a stage leaves through `projects.delete_stage`, which deletes an untouched one
+and archives every other after settling its tickets.
 
 | Policy                                      | Command  | Rule                                                              |
 | :------------------------------------------ | :------- | :---------------------------------------------------------------- |
 | _Users can view stages of visible projects_ | `SELECT` | Project owner, or project `status = 'active' AND visibility = 'public'`. |
 | _Participants can view stages_              | `SELECT` | `projects.has_project_access(project_stages.project_id)`          |
-| _Users can manage stages of own projects_   | `ALL`    | `projects.can_edit_project_details(project_id)` (`USING` only; reused as the check). A service's client reads its stages and writes none (Decision #427). It never reaches `status`: see below. |
+| _Users can view stages of own projects_     | `SELECT` | `projects.can_edit_project_details(project_id)`. A service's client reads its stages through the two above and writes none (Decision #427). |
+| _Users can add stages to own projects_      | `INSERT` | `WITH CHECK` `projects.can_edit_project_details(project_id)`. |
+| _Users can edit stages of own projects_     | `UPDATE` | `projects.can_edit_project_details(project_id)` (`USING`, reused as the check). It never reaches `status`: see below. |
+
+These three were one _Users can manage stages of own projects_ `FOR ALL` policy until Decision #605
+took its `DELETE` away (a direct DELETE ran `fn_stage_delete_cascade`'s 100 % release, audit X16); a
+stage with history is refused even to the table owner (`trg_stage_delete_cascade`, `42501`).
 
 An archived stage (`archived_at`, Decision #163) is still readable under these policies — it is
 history; the product reads filter it ([Tables.md](Tables.md)).
 
-**The `status` column is not the policy's to grant** (PM-S3; audit X19). The FOR ALL policy keeps
-every other column, but a stage's stored status is the money doors' settlement record:
+**The `status` column is not the policy's to grant** (PM-S3; audit X19). The INSERT and UPDATE policies
+keep every other column, but a stage's stored status is the money doors' settlement record:
 `trg_guard_stage_status` (`projects.fn_guard_stage_status`, [Functions.md](Functions.md)) refuses
 `42501` a client statement that changes it or inserts a stage past `open`, and only the SECURITY
 DEFINER doors that staff, fund, settle and cancel a stage write it. What a stage shows is derived from
 its work (`projects.get_stage_display_statuses`), which answers only for the stages these SELECT
 policies let the caller read.
 
-A direct `DELETE` under the third policy fires `trg_stage_delete_cascade`, which releases the escrow of
-every ticket still in the stage ([Functions.md](Functions.md#projectsfn_stage_delete_cascade--trigger)).
+No policy admits a direct `DELETE` (Decision #605): a stage leaves through `projects.delete_stage`,
+which deletes one without history and archives any other after settling its tickets. Its trigger
+`trg_stage_delete_cascade` moves no money and refuses a stage with history
+([Functions.md](Functions.md#projectsfn_stage_delete_cascade--trigger)).
 
 ---
 
@@ -179,13 +189,18 @@ every ticket still in the stage ([Functions.md](Functions.md#projectsfn_stage_de
 | Policy           | Command  | Rule                                                                                         |
 | :--------------- | :------- | :------------------------------------------------------------------------------------------- |
 | _View tickets_   | `SELECT` | Assignee · owner · project access or public-active — the latter two minus `reported_hidden`. |
-| _Manage tickets_ | `ALL`    | `current_assignee_id = auth.uid()` or the project's client person (`COALESCE(client_user_id, owner_user_id)` — a seller-owned service's buyer, never its seller, Decision #427), on **both** arms. |
+| _Manage tickets_ | `SELECT` | `current_assignee_id = auth.uid()` or the project's client person (`COALESCE(client_user_id, owner_user_id)` — a seller-owned service's buyer, never its seller, Decision #427). |
+| _Create tickets_ | `INSERT` | The same, as `WITH CHECK`. |
+| _Edit tickets_   | `UPDATE` | The same, on **both** arms. |
 | _Ticket managers compose tickets_ | `INSERT` (`authenticated`) | `projects.is_ticket_manager(project_id)` (Decision #294). |
 | _Ticket managers edit tickets_ | `UPDATE` (`authenticated`) | `projects.is_ticket_manager(project_id)`, on **both** arms. |
 
 The two _Ticket managers_ policies admit a delegated project manager the business client explicitly
-let manage tickets (`projects.set_ticket_manager`). There is no DELETE policy for them: a delete can
-settle a ticket's escrow and stays the client's. `fn_ticket_immutability_guard` narrows what such a
+let manage tickets (`projects.set_ticket_manager`). **No tickets policy carries DELETE** (Decision #605;
+the three above were one _Manage tickets_ `FOR ALL` policy until then): a ticket leaves the board only
+through `projects.delete_ticket`, which deletes one without history and archives every other after
+settling its money, and `trg_ticket_delete_protocol` refuses (`42501`) a DELETE of a ticket with history
+for every role. `fn_ticket_immutability_guard` narrows what such a
 statement may change — the composer's columns of an unclaimed ticket, an INSERT unclaimed in
 `backlog` — so the policy grants the row, not the act.
 

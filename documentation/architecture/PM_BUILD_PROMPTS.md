@@ -9,8 +9,8 @@
 > owner's rulings on Decision #338 (#337 for the ghosting auto-approve). The USER_FLOWS PJ rows they
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 4 partly done, 13 done (§0 ledger).
-> Runnable now: PM-P6 and PM-WP4b (the money lane's next turn, now PM-WP4a has landed).
+> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 3 partly done, 14 done (§0 ledger).
+> Runnable now: PM-P6 and PM-WP5a (PM-WP4b has landed, #605).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -39,6 +39,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-WP2  | Seat lock guard, `fn_holds_live_seat`, capacity counts `reported_hidden` (X4, X8, W7); D12 is PM-WP6's | `3fcf2d54`                | `667bfc41` |
 | PM-WP3  | W_i CHECK, unique submission number, stage delete detaches dependants; the D7 guard is PM-D7a's        | `3fcf2d54`                | `667bfc41` |
 | PM-WP4a | Fair Exit pays at least the work's floor (stage clock), per stage, ticket or cancel; 48 h to contest   | `4d00df2d` (#602)         | `ed5ed72c` |
+| PM-WP4b | Removal and deletion follow the work: refund before work, the Fair Exit floor after; history archives, never deletes | `(this change)` (#605)    | `e3e3bd37` |
 | PM-WP7  | `apply_write_batch` one-transaction writes; `move_ticket(…, p_expected_updated_at)`; S3 is PM-S3's     | `3fcf2d54`                | `667bfc41` |
 | PM-WP8  | Type-absent views 303 from one table; the board's view is its URL; Copy link is `?tkv=tkt-…`           | `52bbb3b3` (#601)          | `df998764` |
 | PM-WP9  | A draft is its submitter's and their team's (RLS, realtime, explorer); numbered at insert; `stg-`·handle·number | `17279158` (#604)        | `9f7c3e8b` |
@@ -60,7 +61,7 @@ the rows its session updates (§1's readiness duty).
 | Phase                                              | Prompts                          | Why this order                                                                                                                                                                                                                                                                                                                                                                             |
 | :------------------------------------------------- | :------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — Guards**                                     | D7a ✅ (#593)                    | The DL §2 cycle guard, which both answers to D7 needed, and the Chain Reaction's capacity and seat check. Landed; S3 and D7b no longer wait on it.                                                                                                                                                                                                                                                                 |
-| **2 — Money exits (the money lane)**               | GH1 ✅ (#599) → WP4a ✅ (#602) → WP4b (partly) | They take turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that holds `00001200` or `00001240`. GH1 and WP4a have landed (#599, #602; DB6 ran first, #532), so WP4b's waits are met; it calls WP4a's ticket-level door (`projects.fn_ticket_fair_exit_settle`). Serial: each shares a migration file with the next (§0.4). |
+| **2 — Money exits (the money lane)**               | GH1 ✅ (#599) → WP4a ✅ (#602) → WP4b ✅ (#605) | They took turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that held `00001200` or `00001240`. All three have landed (#599, #602, #605; DB6 ran first, #532): WP4b settles a removal or a deletion through WP4a's ticket-level door. |
 | **3 — Workload & reliability**                     | WP5a → WP5b                      | WP5a closes a report on the settlements WP4 built (W4). WP5b measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and WP4a's stage clock.                                                                                                                                                                                                                                                           |
 | **4 — Price, stage state & the dependency engine** | P6 (partly); S3 ✅ (#603) → D7b  | P6 no longer edits `00001200`, so it left the money lane for the second SQL slot. S3 landed (#603): a stage's display status derives from its work. D7b follows D7a (the guard, landed), P6 (each stage's own price) and GH1 (`00001150`, landed: #599).                                                                                                                                                                     |
 | **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9 ✅ (#604); WP6 (partly) | WP8 and WP9 have landed (#601, #604): a view a type does not answer is a 303, and a submission's address is its stage, handle and number. WP6 follows WP5a (`00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
@@ -70,25 +71,21 @@ the rows its session updates (§1's readiness duty).
 
 | Prompt                                      | Waits for                                | Why                                                                                                                                                                                                                                                                                                                                |
 | :------------------------------------------ | :--------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WP4b                                        | F·DB6 merged ✅ (#532)                    | DB6 freezes a payee's pending rows on a dispute. (DB3 landed in `44382c08`: `finance.fn_assert_no_open_dispute` makes the release and Fair Exit doors refuse an open dispute.) While these run they hold `00001200` and `00001240`; F's later serial money prompts on those files go before them or after them, never beside them. |
-| WP4b                                        | PROJECTS ST2 ✅ (#553)                    | ST2 wired setup's Remove to `delete_stage`, which deletes a pristine stage and refuses a touched one first; WP4b turns that refusal into the archive.                                                                                                                                                                                                          |
 | O·WP5b, O·WP6                               | WP6                                      | WP6 owns the move matrix end to end (RED L-03): the SQL rule, its TS mirror in `board.ts` with the parity test, and the board's `canMove` flag. O·WP5b (`fn_is_work_status`, `00001110` / `00001140`) and O·WP6 (claimable, the funding rollup, walletCovers) share its files and reuse its rule.                                  |
 | M·search (the load and reliability weights) | WP5b                                     | finance-model §16.7's "Load and reliability" row needs the efficiency terms; ranking reads them as one 0–1 composite at this track's Standing weights and baseline (#587)                                                                                                                                                          |
-| T·P2 hardening triggers                     | WP4b                                     | they touch ticket text (B.3)                                                                                                                                                                                                                                                                                                       |
+| T·P2 hardening triggers                     | WP4b ✅ (#605)                            | they touch ticket text (B.3); WP4b has landed, so the wait is met                                                                                                                                                                                                                                                                  |
 | I·IW-M13                                    | every SQL prompt here                    | it touches the project readers (B.3)                                                                                                                                                                                                                                                                                               |
 | F·N4 (the deadline bonus, ruling M7)        | WP6                                      | the bonus keys on a ticket's due date, which after WP6 changes only by agreement. A Fair Exit already refunds a held bonus fee-free when its escrow settles (DB13's `finance.tg_escrow_bonus_exit`, #602 (f)).                                                                                                                     |
-| WP4b step 8 (the events policy)             | any SCHEDULING prompt holding `00002015` | one writer for that file                                                                                                                                                                                                                                                                                                           |
 
 ### 0.4 These cannot run in parallel (same files)
 
 The §B.0 hot files:
 
-- `00001240` (finance money): WP4b, beside FBP DB1–DB8 and F's later money prompts. `00001200`
-  likewise: WP4b, beside FBP DB21 and F·N4.
+- `00001240` (finance money) and `00001200`: no open prompt here (WP4b landed, #605).
 - `00005060` (jobs): WP5a and D7b. Each owns it only while it runs,
   and never beside an F, M, C, T, OPS or PROJECTS prompt that adds a job.
-- `00002510` (grants): WP4b, WP5a, WP6 and D7b. One writer at a time across every track.
-- `features/devtools` + `apps/web/utils/dev-seam.ts`: WP4b, WP5a, WP5b, WP6 and D7b,
+- `00002510` (grants): WP5a, WP6 and D7b. One writer at a time across every track.
+- `features/devtools` + `apps/web/utils/dev-seam.ts`: WP5a, WP5b, WP6 and D7b,
   beside FBP SV4 and UI3, SBP S4 and S6, and IDG F6.
 - `00001155` (sessions), `00001020` (workspaces), `00001060` (erasure), `00001300` (comms),
   `stripe-webhook.ts` + `00001230`, and `live-wallet.ts` / `wallet-scope.ts`: no prompt here touches
@@ -96,23 +93,23 @@ The §B.0 hot files:
 
 Shared beyond §B.0: `00005001` platform params (WP5a, WP5b); `00005010` notification catalogue
 (WP5a, WP6, D7b; M's notify engine);
-`packages/backend/services/finance/funding-state.ts` (WP4b; the finance track). PROJECTS §0.2's
+`packages/backend/services/finance/funding-state.ts` (the finance track). PROJECTS §0.2's
 hot-file table lists that file's writers of the same files.
 
 Inside this track:
 
-- `00000015`: WP4b, WP5b, D7b, WP6.
-- `00001150`: WP4b, P6's callers, D7b.
-- `00001130`: WP4b, D7b.
-- `00001120`: WP4b, P6, D7b, WP6.
-- `00001110`: WP4b, WP5a, WP6.
+- `00000015`: WP5b, D7b, WP6.
+- `00001150`: P6's callers, D7b.
+- `00001130`: D7b.
+- `00001120`: P6, D7b, WP6.
+- `00001110`: WP5a, WP6.
 - `00001140`: WP5a, D7b.
-- `00002011`: WP4b, WP5a.
+- `00002011`: WP5a.
 - `00001100`: D7b. `00001850`: WP5a, WP5b.
 - The board files (`packages/types/projects/board.ts`, `live-board.ts`, `ProjectBoard.island.tsx`,
-  `board-state.ts`): WP4b, P6, WP5a, D7b and WP6; O·WP6 follows WP6. `00001110` and
+  `board-state.ts`): P6, WP5a, D7b and WP6; O·WP6 follows WP6. `00001110` and
   `00001140` are also O·WP5b's, which follows WP6 too.
-- `ProjectBackendService.ts`: WP4b, WP5a and WP6. `live-writes.ts`: WP4b, P6, WP5a and D7b.
+- `ProjectBackendService.ts`: WP5a and WP6. `live-writes.ts`: P6, WP5a and D7b.
 
 ### 0.5 Open decisions (🧑)
 
@@ -295,175 +292,6 @@ PM-D7a landed (§0.0 ledger, Decision #593); nothing in this phase is open.
 
 PM-WP4a landed (§0.0 ledger, Decision #602).
 
-### PM-WP4b — Removal and deletion follow the work; nothing with history is destroyed
-
-> **Status 2026-11-23:** the product half of steps 3 and 7 landed in `8a3fd595` (#409 (F): Delete
-> ticket only on a pristine ticket, through `ticketDeletable`, `DeleteTicketSchema`,
-> `POST /api/projects/ticket/delete` and `DeleteTicketDialog`), and step 8's column and readers in
-> `a80ce2f5` (#328 (a)), and step 4's first half in PROJECTS ST2 (#553): `delete_stage` refuses a
-> stage with history `55000` before anything moves and hard-deletes an untouched one, so what is left
-> of step 4 is the archive-and-settle branch in place of that refusal. Every other SQL step (1–3, 5, 6,
-> 7's readers and server flag, 8's policy, 9) is open. Its waits are met: PM-WP4a (#602), F·DB6
-> (#532) and ST2 (#553) have landed. PM-WP4a's door, `projects.fn_ticket_fair_exit_settle(ticket,
-> tier, then)`, opens a 48-hour contest window instead of settling at once, and refuses `archive`
-> (22023) until this prompt's `tickets.archived_at` lands. A window's escrow stays `held` until the
-> window settles, so step 3's 55000 guard must skip escrow a live window owns
-> (`projects.fn_ticket_has_live_fair_exit_window`), as the sync's release branches already do.
-
-```text
-PROMPT PM-WP4b: Removal and deletion follow the work; nothing with history is destroyed
-
-ROLE: Postgres + backend engineer.
-
-CONTEXT: Audit X15, X16; DL D3, D4, S5, S13; PMA S13; #338 flags (c) and (d); #163 (Decision #338,
-rulings P2 (a), (b), (c)); root CLAUDE.md §5; PRODUCT_MANAGEMENT §5.4. Today removing a freelancer
-(remove_project_member → release_ticket_to_backlog, 00001120:255-267) or deleting a ticket
-(delete_ticket :221-247; fn_ticket_delete_protocol, 00001110:492-507) pays the freelancer 100 % even
-when the work never started, while the claim TTL refunds the same parked claim to the client in
-full. The payment is fn_ticket_escrow_sync's removal branch (00001110:432-435): clearing
-current_assignee_id releases every held escrow to the freelancer, on every path, an owner's direct
-write under "Manage tickets" included. delete_ticket hard-deletes, and ticket_history and
-ticket_workload_reports cascade away with the row; a ticket with a submission cannot be deleted at
-all (23503). delete_stage (00001130) refuses a stage with history first (55000, PROJECTS ST2,
-#553), so it no longer releases escrow or strands a ticket; but a direct DELETE still runs
-fn_stage_delete_cascade, which releases every held escrow on the stage to the freelancer and can
-leave a ticket in_progress with no stage (X16, S5). The project DELETE policy (00002011:176) and
-the stages FOR ALL policy (:287) hard-delete. A refund writes payment_status 'unpaid'
-(fn_refund_ticket_escrow, 00001200:1649, 'unpaid' at :1670; the lost chargeback, 00001240:131); the
-documented 'refunded' is never written (S13). delete_ticket is granted to authenticated
-(00002510:1387-1388), so a PostgREST call bypasses the product's ticketDeletable gate. The setup
-form's Remove reaches delete_stage through DELETE /api/projects/:id/stages/:stageId (PROJECTS ST2,
-#553); a touched stage's Remove opens StageLockedDialog, and this prompt makes that control archive
-it instead (setup-stage-removal.ts's `locked` branch). Depends on PM-WP4a (the ticket-level door, landed in #602). It edits 00001200 and 00001240, so it
-runs in the money lane (PM_BUILD_PROMPTS §0.2); F·DB6 has landed (#532). DB19 (#511, 3041e5ef) made
-fn_refund_ticket_escrow call fn_record_order_line_refund: keep that call and its line states.
-
-FILES:
-  - supabase/migrations/00000015_tables_projects.sql (tickets.archived_at, and a CHECK in the
-    ck_projects_archived_at idiom: an archived ticket is completed or cancelled)
-  - supabase/migrations/00001130_functions_projects_stages.sql (fn_ticket_has_history new, beside
-    fn_stage_has_history :681; delete_stage :589-662; remove_project_member :2606-2731)
-  - supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql (delete_ticket :221-247;
-    release_ticket_to_backlog :255-267)
-  - supabase/migrations/00001110_functions_projects_ticket_guards.sql
-    (fn_enforce_ticket_checkout_desc :62; the payment_status rules of fn_ticket_immutability_guard;
-    fn_ticket_escrow_sync :384, its removal branch :432-435; fn_ticket_delete_protocol :492-507;
-    fn_ticket_settlement_guard :516)
-  - supabase/migrations/00001200_functions_finance_core.sql (fn_refund_ticket_escrow :1649; the
-    stale comment at :945, which says a hold binds "to the stage's team seat": since MR1 nothing
-    binds until a claim)
-  - supabase/migrations/00001240_functions_finance_money_movement.sql (the lost-chargeback branch
-    :131)
-  - supabase/migrations/00001150_functions_projects_stage_funding_submissions.sql (the funding
-    doors' payment_status filters :728, :845, :969, :1364)
-  - supabase/migrations/00002011_policies_projects.sql (:176 dropped; :287 and :362 lose DELETE)
-  - supabase/migrations/00002510_permissions_function_grants.sql (the removal preview →
-    authenticated)
-  - supabase/migrations/00004003_indexes_projects.sql (partial indexes WHERE archived_at IS NULL
-    where the board reads need them)
-  - step 8 only: 00002015_policies_scheduling_integrations.sql (:236 loses DELETE)
-  - packages/backend/services/finance/funding-state.ts (:122-126) + funding-state.test.ts
-  - packages/types/projects/rows.ts (archivedAt), board.ts (ticketDeletable, which becomes the TS
-    mirror of fn_ticket_has_history under a parity test, never a second deletable rule),
-    settlement.ts (the removal preview)
-  - packages/backend/services/projects/{ProjectBackendService.ts, live-writes.ts, live-invites.ts,
-    live-board.ts, and every reader that lists tickets} + tests
-  - apps/web/features/projects/components/RemoveMemberDialog.tsx; DeleteTicketDialog and its two
-    entry points, the board context menu (board-menus.ts:134) and TicketMenu
-    (TicketView.tsx:1038-1063, which offers no Delete yet);
-    apps/web/features/devtools/*, apps/web/utils/dev-seam.ts (ticketHistory axis)
-  - supabase/probes/ticket_archive_and_removal.sql (new); every probe that hard-deletes a ticket or
-    expects 'unpaid' after a refund (PM-WP1's claim_ttl_sweep.sql among them)
-
-STEPS:
-  1. Reproduce D3: remove a freelancer who holds a claimed, unstarted ticket; today they are paid
-     100 %. Reproduce D4: delete a funded ticket and its ticket_history is gone; delete one with a
-     submission and get 23503.
-  2. projects.fn_ticket_has_history(p_ticket), STABLE SECURITY DEFINER, means "claimed, funded or
-     submitted against": claimed_at IS NOT NULL; a finance.escrows row for the ticket in any
-     status; a stage_submissions row; a ticket_workload_reports row; a ticket_history row whose
-     new_status is claimed, in_progress, in_review or completed (a client's column move does not
-     count); a basket line, order line or inbound payment naming the ticket. A stage keeps
-     fn_stage_has_history (#163's predicate). It is stricter, so a stage errs towards archiving.
-  3. The money follows the work (ruling P2 (a)), settled at the floor. Before in_progress (backlog,
-     todo, claimed), any held escrow is refunded in full (fn_refund_ticket_escrow, TTL parity).
-     From in_progress (in_progress, in_review, reported_hidden), the ticket settles through
-     PM-WP4a's fn_ticket_fair_exit_settle at its floor. A client who wants to pay more ends the
-     ticket through its own Fair Exit first, and the dialogs say so.
-       - fn_ticket_escrow_sync's removal branch stops paying. When an assignee is cleared while an
-         escrow is still held, it raises 55000 ('Settle this ticket first: remove its freelancer or
-         end it under Fair Exit'). Every door settles before it clears the assignee (PM-WP1's
-         sweep refunds first), so the branch only ever meets settled tickets, and an owner's
-         direct write can no longer pay out 100 %.
-       - remove_project_member: each held ticket in scope is refunded and reset to the backlog, or
-         split with p_then 'repool', so it goes back to New for another freelancer (PRODUCT_SPEC
-         §Freelancer Removal 2). RemoveMemberDialog shows each ticket's outcome from a new read,
-         preview_remove_project_member, before the client confirms. On a bought service the
-         owner's (seller's) side removes (PRODUCT_SPEC.md:2333-2335, not a 🧑); the dialog's
-         client-facing copy names the client's recourse, Cancel (#479) or a dispute (PROJECTS EX2).
-       - delete_ticket: a ticket with no history is hard-deleted, and no money moves. A ticket with
-         history settles as above and closes with p_then 'archive': status cancelled, archived_at
-         now(), a ticket_history 'archived' row. It returns {outcome: 'deleted' | 'archived',
-         refunded_cents, paid_cents}. The door enforces fn_ticket_has_history itself, so a direct
-         PostgREST call on a ticket with history cannot hard-delete it; prove that in the probe.
-  4. delete_stage refuses first (the X16 raise moves ahead of any money). A stage with no history
-     is hard-deleted. Otherwise every ticket on it settles as in step 3 and closes cancelled (never
-     in_progress with no stage, S5), the stage gets archived_at, and its id leaves other tickets'
-     required_stages (PRODUCT_SPEC §Stage Deletion, "Dangling Requirements").
-  5. payment_status 'refunded' (S13, ruling P2 (c)): fn_refund_ticket_escrow and the
-     lost-chargeback branch write 'refunded' when no held escrow remains. A re-pooled ticket stays
-     fundable: every funding door, fn_enforce_ticket_checkout_desc and the claim hold accept a
-     ticket that holds no escrow, whatever its payment_status history (unpaid, needs_funding,
-     refunded, or partially_released with nothing held on its current stage). deriveFundingState
-     reads a refunded ticket that is open again (backlog or todo) as Draft, and a cancelled or
-     archived one as Refunded.
-  6. Policies: drop "Users can delete own projects" ('archived' is the project's soft delete). The
-     stages and "Manage tickets" FOR ALL policies lose DELETE (split each into SELECT, INSERT and
-     UPDATE), so delete_ticket and delete_stage are the only doors. fn_ticket_delete_protocol
-     becomes the backstop: a DELETE of a ticket with history raises 42501 ('archive it instead')
-     for every role, outside session_replication_role = replica (the seeds).
-  7. Every reader filters archived tickets out: the board, the overview, the timeline, the
-     submissions tree and search. An archived ticket is terminal, so check_ticket_capacity already
-     skips it; prove that with a probe line. The ticket DTO's deletable flag (8a3fd595's
-     ticketDeletable) comes from the server, mirroring fn_ticket_has_history under a parity test,
-     and both entry points read Delete or Archive from it.
-  8. Calendar events archive too (ruling P2 (b)). scheduling.events.archived_at and its
-     archive-aware readers exist (a80ce2f5, #328 (a)); what is left is the "Manage scheduling
-     events" FOR ALL policy's DELETE (00002015:236), so an owner's delete can only archive. If a
-     SCHEDULING prompt now owns that policy, skip this step and name it in your commit.
-  9. Dev Context Switcher: ticketHistory (auto · untouched · has_history) forces the deletable flag.
-     DevOverrides + DEV_DEFAULTS, DevOption list, DevContextPanel control, reflect() set AND delete.
-
-SAME CHANGE: archived_at → rows.ts + Tables.md; Functions.md and Policies.md (projects, and
-scheduling for step 8). PRODUCT_SPEC.md §Deletion Protocol (:2409-2423), §Freelancer Removal
-(:2425-2434) and §Stage Deletion (:2557-2566) lose their **Not built yet**, and
-PRODUCT_SPEC.md:2309-2311 (a 100 % removal release, with no marker) is reconciled with §Freelancer
-Removal (:2944-2952). The stale comment at 00001200:945 is corrected. PRODUCT_MANAGEMENT.md
-§3.6 loses :448's "(not built yet)", rule (12)'s marker and the Refunded row's (:512); its Funded
-row's TTL reset now writes 'refunded'; §5.4 loses its marker (:747-753). finance-model.md §3 "One
-ticket, not the whole stage" (:169-172) loses its marker.
-
-DB LANE: one local DB. At most 2 SQL sessions run at once, on disjoint migration files; announce
-each `deno task db:reset`. Run probes with `deno task test:probes` while you iterate, and finish
-with your own clean `deno task test:probes:fresh`.
-
-ACCEPTANCE:
-  - ticket_archive_and_removal.sql (ROLLBACK): removing a freelancer from a claimed, unstarted
-    ticket refunds 100 % and resets it to the backlog with payment_status 'refunded', and
-    fund_ticket can fund it again; removal from an in_progress ticket splits at its floor and
-    re-pools it; deleting an untouched ticket hard-deletes it; deleting a funded one archives it
-    with its ticket_history and workload-report rows intact; deleting one with a submission
-    archives it (no 23503); delete_stage on a stage holding escrow archives it and settles every
-    ticket on it; an owner's direct UPDATE clearing the assignee of a ticket that still holds
-    escrow → 55000; an owner's DELETE on projects.projects affects nothing; a stage DELETE through
-    PostgREST is refused.
-  - finance_invariants.sql, fair_exit_floor.sql and claim_ttl_sweep.sql (now expecting
-    'refunded') pass; funding-state.test.ts covers a re-pooled ticket and a cancelled one.
-
-READINESS: PJ-09 → ✅ (with ST2: a touched stage archives and settles); PJ-21 → ✅; PJ-34 → ✅;
-PRD-B6.
-```
-
 ### PM-P6 — Every stage holds escrow at its own price
 
 > **Status 2026-11-28:** step 1 is reproduced (rolled back, Decision #598 (1)) and the 🧑 is ruled
@@ -556,7 +384,7 @@ READINESS: PJ-29 → ✅ (PM-D7a's half landed, #593); PJ-22's note clears.
 > **Status 2026-11-23:** step 3g and the sweep-time half of 3d landed in OPS3 (`fd0c91aa`, #519: the
 > expiry sweep locks, closes a settled ticket's lapsed report `acknowledged`, and runs every 15
 > minutes, idle until 3a). Steps 1, 2, 3a–3c, 3d's settle-time trigger, 3e, 3f and 4–6 below are
-> open. Its 🧑 was ruled on 2026-11-28 (#597 (A)), and it waits for PM-WP4b (#597 (d)).
+> open. Its 🧑 was ruled on 2026-11-28 (#597 (A)); its wait on PM-WP4b (#597 (d)) is met (#605).
 
 ```text
 PROMPT PM-WP5a: Workload reporting reaches the product and treats both sides fairly
@@ -572,7 +400,9 @@ p_limit) locks the ticket before its report (SKIP LOCKED), re-checks it open, an
 report whose ticket has left reported_hidden, or carries a later report, 'acknowledged' with no
 penalty; projects-resolve-workload-reports runs at :06/:21/:36/:51. Keep all of that. W_i's
 multipliers are 0.5 / 1 / 2 (board.ts:116-120, #414), and create_category is a label that weighs
-nothing (#416, #417). It follows PM-WP4b, whose settlements must close a report (W4).
+nothing (#416, #417). It follows PM-WP4b (landed, #605), whose settlements must close a report (W4):
+fn_ticket_close_with_history is the one settle-and-close body a removal, a deletion and a stage's
+archive run.
 
 RULED — the penalty sizes (Decision #597 (A), 2026-11-28; was PM §0.5 #5). On
 security.penalties' 0-10 scale: client non-response 2 (trust_score, client_no_adjust_penalty);

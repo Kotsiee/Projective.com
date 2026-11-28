@@ -4,16 +4,21 @@ import { getServiceClient } from "../../core/supabase.ts";
 import { clamp, clampOr, orgDb, projectsDb, resolveProjectRef, UUID_RE } from "./live-support.ts";
 import { fetchInvitations } from "./live-members.ts";
 import { refusalFrom, type WriteOutcome, type WriteRefusal } from "./live-writes.ts";
-import type {
-	HireInvitation,
-	HireOffer,
-	InviteActionInput,
-	InviteDecisionInput,
-	MemberInvite,
-	RemovalImpact,
-	RemoveMemberInput,
-	RemoveMemberResult,
-	SentInvitesPage,
+import {
+	FairExitFloorBasis,
+	type HireInvitation,
+	type HireOffer,
+	type InviteActionInput,
+	type InviteDecisionInput,
+	type MemberInvite,
+	type RemovalImpact,
+	type RemovalPreview,
+	type RemovalTicketOutcome,
+	type RemoveMemberInput,
+	type RemoveMemberResult,
+	type SentInvitesPage,
+	TicketExitOutcome,
+	TicketStatus,
 } from "@projective/types/projects";
 
 /**
@@ -73,6 +78,20 @@ interface InviteKeyRow {
 const INVITE_KEY_COLUMNS =
 	"id, project_id, project_stage_id, target_user_id, inviter_user_id, status, dismissed_at";
 
+/** One ticket's plan or applied outcome, as `projects.fn_ticket_exit_plan` shapes it. */
+interface RemovalTicketRpcRow {
+	ticket_id: string;
+	slug?: string | null;
+	title?: string | null;
+	status?: string | null;
+	outcome?: string | null;
+	floor_tier?: number | string | null;
+	basis?: string | null;
+	refunded_cents?: number | string | null;
+	paid_cents?: number | string | null;
+	currency?: string | null;
+}
+
 /** What `projects.remove_project_member` returns. */
 interface RemoveMemberRpcRow {
 	participant_id: string;
@@ -80,6 +99,49 @@ interface RemoveMemberRpcRow {
 	claimed_tickets: number;
 	submitted_tickets: number;
 	started_stages: number;
+	tickets?: RemovalTicketRpcRow[];
+	refunded_cents?: number | string | null;
+	paid_cents?: number | string | null;
+}
+
+/** What `projects.preview_remove_project_member` returns. */
+interface RemovalPreviewRpcRow {
+	participant_id: string;
+	removed_from: "project" | "stage";
+	tickets?: RemovalTicketRpcRow[];
+	refunded_cents?: number | string | null;
+	paid_cents?: number | string | null;
+	currency?: string | null;
+	contest_hours?: number | string | null;
+	blocked?: boolean | null;
+}
+
+/** A Postgres numeric (a number, or a string through PostgREST) as a non-negative integer. */
+function minor(value: number | string | null | undefined): number {
+	const n = typeof value === "string" ? Number(value) : value;
+	return typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
+}
+
+/** One ticket row onto {@link RemovalTicketOutcome}. */
+export function removalTicketOf(row: RemovalTicketRpcRow): RemovalTicketOutcome {
+	const status = TicketStatus.safeParse(row.status);
+	const outcome = TicketExitOutcome.safeParse(row.outcome);
+	const basis = FairExitFloorBasis.safeParse(row.basis);
+	const floor = row.floor_tier === null || row.floor_tier === undefined
+		? null
+		: minor(row.floor_tier);
+	return {
+		ticketId: row.ticket_id,
+		slug: row.slug ?? null,
+		title: clamp(row.title ?? "Untitled ticket", 200),
+		status: status.success ? status.data : "claimed",
+		outcome: outcome.success ? outcome.data : "nothing_held",
+		floorTier: floor === 0 || floor === 50 || floor === 100 ? floor : null,
+		basis: basis.success ? basis.data : null,
+		refundedMinor: minor(row.refunded_cents),
+		paidMinor: minor(row.paid_cents),
+		currency: row.currency ? row.currency.toUpperCase().slice(0, 3) : null,
+	};
 }
 
 // #endregion
@@ -482,6 +544,52 @@ export async function removeMemberRow(
 			memberId: clamp(row.participant_id ?? input.memberId, 120),
 			removedFrom: row.removed_from === "stage" ? "stage" : "project",
 			impact,
+			tickets: (row.tickets ?? []).map(removalTicketOf),
+			refundedMinor: minor(row.refunded_cents),
+			paidMinor: minor(row.paid_cents),
+		},
+	};
+}
+
+/**
+ * What removing a participant would do to each ticket they hold in scope —
+ * `projects.preview_remove_project_member`, which checks the caller as the door does and reads every
+ * ticket's plan without moving anything (PM-WP4b). `null` when the member or project is not one the
+ * caller can address.
+ */
+export async function previewRemoveMemberRow(
+	actor: ReadActor & { accessToken: string },
+	input: RemoveMemberInput,
+): Promise<WriteOutcome<RemovalPreview>> {
+	const project = await resolveProject(actor, input.projectId);
+	if (!project) return null;
+	if (!UUID_RE.test(input.memberId)) return null;
+	if (input.stageId !== null && !UUID_RE.test(input.stageId)) {
+		return { refusal: refusalFrom("That stage is not part of this project.", "stageId") };
+	}
+	const { data, error } = await projectsDb(actor).rpc("preview_remove_project_member", {
+		p_project_id: project.id,
+		p_participant_id: input.memberId,
+		p_stage_id: input.stageId,
+	});
+	if (error) {
+		if (error.message.includes("not on this project")) return null;
+		return { refusal: refusalFrom(error.message, "memberId") };
+	}
+	const row = data as unknown as RemovalPreviewRpcRow | null;
+	if (!row) {
+		return { refusal: refusalFrom("preview_remove_project_member returned nothing", "memberId") };
+	}
+	return {
+		data: {
+			memberId: clamp(row.participant_id ?? input.memberId, 120),
+			removedFrom: row.removed_from === "stage" ? "stage" : "project",
+			tickets: (row.tickets ?? []).map(removalTicketOf),
+			refundedMinor: minor(row.refunded_cents),
+			paidMinor: minor(row.paid_cents),
+			currency: row.currency ? row.currency.toUpperCase().slice(0, 3) : null,
+			contestHours: Math.max(1, minor(row.contest_hours) || 48),
+			blocked: row.blocked === true,
 		},
 	};
 }

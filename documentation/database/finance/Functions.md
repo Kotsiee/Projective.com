@@ -252,7 +252,7 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   claim binding it concurrently either wins or is skipped this run), the escrow is re-read under the
   lock, a ticket somebody holds is left to the claim TTL (which re-arms a lapsed claim on a prepaid
   escrow with a fresh `expires_at`, Decision #516), and `fn_refund_ticket_escrow` returns it
-  whole to the payer's wallet (no fee; `payment_status = 'unpaid'`; the ticket keeps its column). One
+  whole to the payer's wallet (no fee; `payment_status = 'refunded'`, Decision #605; the ticket keeps its column). One
   `ticket_history` row `prepaid_ttl_expired` (actor the client person,
   `COALESCE(client_user_id, owner_user_id)`; `changes` = escrow, stage, amount, currency, the deadline,
   `prepaid_stages_refunded`) and one mandatory `escrow.refunded` to the client person with a `?tkv=`
@@ -318,8 +318,12 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   `projects.cancel_cohort_membership`; a dispute's own ruling pays through the seat primitives,
   which do not ask.
 - **`finance.fn_refund_ticket_escrow(ticket_id)`** (`0310`) — refunds held escrow to the payer (used
-  by claim-TTL "parking" auto-release); no fee is applied to a refund. Locked and guarded as
-  `fn_release_ticket_escrow` (#188): a refund racing a release, or a second refund, returns nothing.
+  by claim-TTL "parking" auto-release, and by a removal, a deletion or a stage's archive before work
+  started, PM-WP4b); no fee is applied to a refund. Locked and guarded as `fn_release_ticket_escrow`
+  (#188): a refund racing a release, or a second refund, returns nothing. Once it has refunded
+  something and nothing stays held, the ticket reads `payment_status = 'refunded'` (S13, Decision #605;
+  it wrote `unpaid` before), which every funding door still funds; a call that refunded nothing leaves
+  the mirror alone. The lost-chargeback branch of `finance.record_dispute_closed` writes `refunded` too.
 - **`finance.fn_fair_exit_release(ticket_id, bp)`** (`0305`) — the 25/50/75 fair-exit split: pays
   the payee `bp` basis-points of the principal (net of fee), refunds the remainder to the client.
   Locked and guarded as `fn_release_ticket_escrow` (#188), and refused the same way while a dispute

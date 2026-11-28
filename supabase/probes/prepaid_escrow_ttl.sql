@@ -214,7 +214,7 @@ BEGIN
         RAISE EXCEPTION 'FAIL 6: swept %, wallet moved %', v_n, v_after - v_before;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_t2 AND status = 'refunded')
-       OR (SELECT payment_status::text FROM projects.tickets WHERE id = v_t2) <> 'unpaid' THEN
+       OR (SELECT payment_status::text FROM projects.tickets WHERE id = v_t2) <> 'refunded' THEN
         RAISE EXCEPTION 'FAIL 6: escrow or ticket not reset';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = v_t1 AND status = 'held') THEN
@@ -228,7 +228,7 @@ BEGIN
                     AND n.entity_id = v_t2) THEN
         RAISE EXCEPTION 'FAIL 6: the payer was not told';
     END IF;
-    RAISE NOTICE 'PASS 6 sweep: unexpired kept, expired refunded 40000 (no fee), ticket unpaid, logged, payer told, bound untouched';
+    RAISE NOTICE 'PASS 6 sweep: unexpired kept, expired refunded 40000 (no fee), ticket refunded (S13), logged, payer told, bound untouched';
     -- #endregion
 
     -- #region 7. The Chain Reaction's next hold is bound: no prepaid clock in the next stage

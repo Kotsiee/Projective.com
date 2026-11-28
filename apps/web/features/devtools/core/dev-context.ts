@@ -82,6 +82,7 @@ import {
 	type DevTicketDispute,
 	type DevFairExitFloor,
 	type DevFairExitWindow,
+	type DevTicketHistory,
 	type DevChatEdits,
 	type DevEmailConfirmation,
 	type DevContextRanking,
@@ -525,6 +526,11 @@ export interface DevOverrides {
 	 * `contested` · `settled`. A window needs an exit, a contest or 48 hours to reach.
 	 */
 	fairExitWindow: DevFairExitWindow;
+	/**
+	 * Whether every ticket reads as having history (PM-WP4b): `auto` · `untouched` (Delete) ·
+	 * `has_history` (Archive). History needs a claim, a hold or a submission to reach.
+	 */
+	ticketHistory: DevTicketHistory;
 	/** A chat's edit rules (PROJECTS CH1): `auto` · `open` · `archived` · `dispute`. */
 	chatEdits: DevChatEdits;
 	/**
@@ -791,6 +797,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	ticketDispute: "auto",
 	fairExitFloor: "auto",
 	fairExitWindow: "auto",
+	ticketHistory: "auto",
 	chatEdits: "auto",
 	notifications: "auto",
 	notificationDelivery: "auto",
@@ -1367,6 +1374,13 @@ export const DEV_FAIR_EXIT_WINDOWS: ReadonlyArray<DevOption<DevFairExitWindow>> 
 	{ value: "settled", label: "Settled" },
 ];
 
+/** Ticket history options (PM-WP4b): what the ticket menus' Delete does. */
+export const DEV_TICKET_HISTORIES: ReadonlyArray<DevOption<DevTicketHistory>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "untouched", label: "Untouched" },
+	{ value: "has_history", label: "Has history" },
+];
+
 /** Chat edit-rule options (PROJECTS CH1). */
 export const DEV_CHAT_EDITS: ReadonlyArray<DevOption<DevChatEdits>> = [
 	{ value: "auto", label: "Auto" },
@@ -1686,6 +1700,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devFairExitFloor;
 		if (next.fairExitWindow !== "auto") root.dataset.devFairExitWindow = next.fairExitWindow;
 		else delete root.dataset.devFairExitWindow;
+		if (next.ticketHistory !== "auto") root.dataset.devTicketHistory = next.ticketHistory;
+		else delete root.dataset.devTicketHistory;
 		if (next.chatEdits !== "auto") root.dataset.devChatEdits = next.chatEdits;
 		else delete root.dataset.devChatEdits;
 		if (next.notifications !== "auto") root.dataset.devNotifications = next.notifications;
@@ -1816,6 +1832,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devTicketDispute;
 		delete root.dataset.devFairExitFloor;
 		delete root.dataset.devFairExitWindow;
+		delete root.dataset.devTicketHistory;
 		delete root.dataset.devChatEdits;
 		delete root.dataset.devNotifications;
 		delete root.dataset.devNotificationDelivery;

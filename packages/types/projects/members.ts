@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ProjectFormat, ProjectPartySchema } from "./summary.ts";
 import { ChannelKind } from "./detail.ts";
 import { classifyInviteToken, InviteRecipientsSchema } from "../invites/recipients.ts";
+import { RemovalTicketOutcomeSchema } from "./settlement.ts";
 
 /**
  * projects.members — the Zod SSOT for the Members roster read (`/projects/[projectId]/members` and the
@@ -170,12 +171,12 @@ function plural(n: number, noun: string): string {
 /**
  * The consequences of removing a participant, as the confirmation dialog states them.
  *
- * ONE implementation of `PRODUCT_SPEC.md` §"Freelancer Removal Mid-Ticket": a freelancer removed from
- * a stage or project while actively holding a claimed ticket has that ticket's escrow released to
- * them in full and the ticket returned to New. A ticket already SUBMITTED for review is still held
- * work under that rule — it releases the same way, and the submitted files stay with the project
- * (the client keeps drafts, as the Fair Exit logic in `finance-model.md` §3 also holds). A stage
- * merely under way with nothing claimed is a seat opening up, not a payout.
+ * ONE implementation of `PRODUCT_SPEC.md` §"Freelancer Removal Mid-Ticket" (Decision #338, ruling P2 (a);
+ * PM-WP4b): the money follows the work. A ticket whose work had not started (claimed) is refunded to
+ * the client in full; one in progress or submitted ends under its own Fair Exit at its floor, after the
+ * contest window; either way the ticket returns to New. The submitted files stay with the project. A
+ * stage merely under way with nothing claimed is a seat opening up, not a payout. The per-ticket outcome
+ * and its figures come from the server's preview (`RemovalPreview`); these sentences state the rule.
  *
  * Returned as sentences rather than flags so the dialog cannot phrase the rule a second way, and so
  * the empty case is stated positively — "no financial consequence" is information, not the absence
@@ -187,9 +188,9 @@ export function removalNotices(impact: RemovalImpact | undefined | null): string
 	if (facts.claimedTickets > 0) {
 		const n = facts.claimedTickets;
 		notices.push(
-			`${plural(n, "claimed ticket")} ${n === 1 ? "is" : "are"} under way. The escrow held for ${
-				n === 1 ? "it" : "each"
-			} is released to them in full, and the ${
+			`${plural(n, "claimed ticket")} ${
+				n === 1 ? "is" : "are"
+			} theirs. Work not yet started is refunded to you in full; work in progress settles at its Fair Exit floor. The ${
 				n === 1 ? "ticket returns" : "tickets return"
 			} to New for someone else to claim.`,
 		);
@@ -197,9 +198,9 @@ export function removalNotices(impact: RemovalImpact | undefined | null): string
 	if (facts.submittedTickets > 0) {
 		const n = facts.submittedTickets;
 		notices.push(
-			`${plural(n, "submitted ticket")} ${
-				n === 1 ? "is" : "are"
-			} awaiting your review. Held work is paid out: the escrow releases to them in full, the ${
+			`${plural(n, "submitted ticket")} ${n === 1 ? "is" : "are"} awaiting your review. ${
+				n === 1 ? "It settles" : "Each settles"
+			} at its Fair Exit floor, the ${
 				n === 1 ? "ticket returns" : "tickets return"
 			} to New, and the submitted files stay on the project.`,
 		);
@@ -668,6 +669,11 @@ export const RemoveMemberResultSchema = z.object({
 	/** `stage` when only a seat was released, `project` when the person left the engagement. */
 	removedFrom: z.enum(["project", "stage"]),
 	impact: RemovalImpactSchema,
+	/** What became of each ticket's money (PM-WP4b), as the door applied it. Empty on the stub path. */
+	tickets: z.array(RemovalTicketOutcomeSchema).optional(),
+	/** The totals refunded to the client and owed to the freelancer, in minor units. */
+	refundedMinor: z.number().int().min(0).optional(),
+	paidMinor: z.number().int().min(0).optional(),
 });
 export type RemoveMemberResult = z.infer<typeof RemoveMemberResultSchema>;
 

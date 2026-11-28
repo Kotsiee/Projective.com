@@ -18,6 +18,7 @@ import type {
 	MemberStagePicture,
 	MemberStageRef,
 	ProjectMemberRow,
+	RemovalPreview,
 } from "../types/projects-types.ts";
 import {
 	AssignableMemberRole,
@@ -174,6 +175,8 @@ export default function MemberRoster(props: MemberRosterProps): JSX.Element {
 	const removeMember = useSignal<ProjectMemberRow | null>(null);
 	/** The stage a pending removal is scoped to — an accepted stage invitation unassigns; a kebab removes. */
 	const removeStage = useSignal<{ id: string; name: string } | null>(null);
+	/** What the pending removal would do to each ticket (the server's preview, PM-WP4b), once it arrives. */
+	const removePreview = useSignal<RemovalPreview | null>(null);
 	const removing = useRef(false);
 	/** Mounted only once there is something to say, and never beside a stack another island put up. */
 	const toastMounted = useSignal(false);
@@ -489,7 +492,26 @@ export default function MemberRoster(props: MemberRosterProps): JSX.Element {
 		previewOpen.value = false;
 		removeMember.value = m;
 		removeStage.value = stage;
+		removePreview.value = null;
 		removeOpen.value = true;
+		void loadRemovalPreview(m, stage);
+	}
+
+	/**
+	 * Read what the removal would do to each ticket. Until it lands, and if it fails, the dialog states the
+	 * rule from the row's counts; a stale answer for another member is dropped.
+	 */
+	async function loadRemovalPreview(
+		m: ProjectMemberRow,
+		stage: MemberStageRef | null,
+	): Promise<void> {
+		const res = await MembersService.previewRemoval({
+			projectId,
+			memberId: m.id,
+			stageId: stage?.id ?? null,
+		});
+		if (removeMember.peek()?.id !== m.id || removeStage.peek()?.id !== stage?.id) return;
+		removePreview.value = res.ok && res.data ? res.data : null;
 	}
 
 	/**
@@ -805,10 +827,12 @@ export default function MemberRoster(props: MemberRosterProps): JSX.Element {
 				visible={removeOpen}
 				member={removeMember.value}
 				stageName={removeStage.value?.name ?? null}
+				preview={removePreview.value}
 				onAccept={() => void confirmRemove()}
 				onReject={() => {
 					removeMember.value = null;
 					removeStage.value = null;
+					removePreview.value = null;
 				}}
 			/>
 			{toastMounted.value ? <Toast position="bottom-center" /> : null}

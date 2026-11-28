@@ -1335,6 +1335,11 @@ interface CardContext {
 	viewerId: string;
 	/** Tickets with a live dispute the viewer can see (PROJECTS EX2) — the Disputed tag. */
 	disputed?: ReadonlySet<string>;
+	/**
+	 * Tickets Delete would hard-delete (`projects.ticket_deletability`, PM-WP4b) — read for review
+	 * authority only; every other card reads as Archive ({@link BoardCard.deletable}).
+	 */
+	deletable?: ReadonlySet<string>;
 }
 
 /**
@@ -1406,6 +1411,7 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 		claimed: ticket.claimed_at !== null || assignee !== null,
 		claimedAt: ticket.claimed_at,
 		escrowHeld: escrowHeldOf(ticket.payment_status),
+		deletable: ctx.deletable?.has(ticket.id) ?? false,
 		...fundingOf(ticket.payment_status, ticket.current_stage_id),
 		personal: ctx.personal,
 		funding: ctx.personal ? null : withBillingFacts(
@@ -1642,10 +1648,27 @@ async function fetchTickets(db: SupabaseClient, projectId: string): Promise<Tick
 		.from("tickets")
 		.select(TICKET_COLUMNS)
 		.eq("project_id", projectId)
+		// An archived ticket left the board when it was deleted (PM-WP4b): it is history, never a card.
+		.is("archived_at", null)
 		.order("updated_at", { ascending: false })
 		.limit(TICKET_ROW_CAP);
 	if (error) throw new Error(`projects.tickets read failed: ${error.message}`);
 	return (data ?? []) as unknown as TicketRow[];
+}
+
+/**
+ * The tickets Delete would hard-delete — `projects.ticket_deletability`, which answers
+ * `projects.fn_ticket_has_history` for a project the caller reviews and returns no rows for anyone else
+ * (PM-WP4b). Degrades to empty: a card read as Archive destroys nothing, and the door asks again.
+ */
+async function fetchDeletableTickets(db: SupabaseClient, projectId: string): Promise<Set<string>> {
+	const { data, error } = await db.rpc("ticket_deletability", { p_project_id: projectId });
+	if (error) return new Set();
+	return new Set(
+		((data ?? []) as { ticket_id: string; deletable: boolean }[]).filter((r) => r.deletable).map((
+			r,
+		) => r.ticket_id),
+	);
 }
 
 /**
@@ -1837,7 +1860,7 @@ export async function fetchBoardPage(
 	const ticketIds = ticketRows.map((t) => t.id);
 
 	// Wave 3 — everything keyed on the ids wave 2 returned.
-	const [historyRows, participantRows, assignmentRows, lockPayments, billing, disputed] =
+	const [historyRows, participantRows, assignmentRows, lockPayments, billing, disputed, deletable] =
 		await Promise.all([
 			fetchHistoryRows(db, ticketIds),
 			fetchParticipants(db, summary.id),
@@ -1851,6 +1874,7 @@ export async function fetchBoardPage(
 				new Date(nowMs),
 			),
 			liveDisputedTicketIds(actor.accessToken, ticketIds),
+			viewerIsClient ? fetchDeletableTickets(db, summary.id) : Promise.resolve(new Set<string>()),
 		]);
 
 	// Wave 4 — one party lookup for every person named anywhere on the page.
@@ -1926,6 +1950,7 @@ export async function fetchBoardPage(
 		personal,
 		viewerId: actor.userId,
 		disputed,
+		deletable,
 	};
 
 	const allCards = ticketRows.map((ticket) => toCard(ticket, cardContext));

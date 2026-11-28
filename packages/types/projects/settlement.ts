@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { SubmissionStatus } from "./submissions.ts";
 import { EngagementKind } from "./summary.ts";
+import { TicketExitOutcome, TicketStatus } from "./board.ts";
 import {
 	FairExitFloorBasis,
 	FairExitFloorTier,
@@ -551,4 +552,46 @@ export const ProjectReopenedSchema = z.object({
 	kind: EngagementKind,
 });
 export type ProjectReopened = z.infer<typeof ProjectReopenedSchema>;
+// #endregion
+
+// #region Removing a freelancer (PM-WP4b; Decision #338, ruling P2 (a))
+/**
+ * One ticket a removal would touch, as `projects.preview_remove_project_member` reads it (and as
+ * `projects.remove_project_member` reports it applied): its plan's `outcome` — `refund` (work had not
+ * started: the client gets it all back), `fair_exit` (in progress: split at its floor after the contest
+ * window), `window_open`, `nothing_held` or `dispute` (a live dispute refuses the removal) — with the
+ * floor and the figures, in the held escrow's currency, minor units.
+ */
+export const RemovalTicketOutcomeSchema = z.object({
+	ticketId: z.string().min(1).max(120),
+	slug: z.string().max(80).nullable(),
+	title: z.string().max(200),
+	status: TicketStatus,
+	outcome: TicketExitOutcome,
+	floorTier: FairExitFloorTier.nullable(),
+	basis: FairExitFloorBasis.nullable(),
+	refundedMinor: z.number().int().min(0),
+	paidMinor: z.number().int().min(0),
+	currency: z.string().length(3).nullable(),
+});
+export type RemovalTicketOutcome = z.infer<typeof RemovalTicketOutcomeSchema>;
+
+/**
+ * What removing a participant (from the project, or from one stage) would do to the money, read before
+ * the client confirms (RemoveMemberDialog). `blocked` when a ticket in scope is in a dispute, which the
+ * door refuses. The stub path has no escrow ledger and answers with no tickets; the dialog then states
+ * the rule from the roster's counts (`removalNotices`).
+ */
+export const RemovalPreviewSchema = z.object({
+	memberId: z.string().min(1).max(120),
+	removedFrom: z.enum(["project", "stage"]),
+	tickets: z.array(RemovalTicketOutcomeSchema).max(200),
+	refundedMinor: z.number().int().min(0),
+	paidMinor: z.number().int().min(0),
+	currency: z.string().length(3).nullable(),
+	/** How long a Fair Exit's payee may contest it, in hours (`fair_exit_contest_hours`). */
+	contestHours: z.number().int().min(1),
+	blocked: z.boolean(),
+});
+export type RemovalPreview = z.infer<typeof RemovalPreviewSchema>;
 // #endregion

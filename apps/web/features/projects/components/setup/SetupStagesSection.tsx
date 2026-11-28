@@ -25,7 +25,7 @@ import {
 import type { ProjectSetup, StageCapacity, StageSetup } from "../../types/projects-types.ts";
 import { staffingSectionLabel } from "../../core/setup-sections.ts";
 import { patchSetup, setupReveal } from "../../core/setup-state.ts";
-import { removeSetupStage } from "../../core/setup-stage-removal.ts";
+import { archiveSetupStage, removeSetupStage } from "../../core/setup-stage-removal.ts";
 import { StageLockedDialog } from "./StageLockedDialog.tsx";
 import {
 	arrayMove,
@@ -239,23 +239,36 @@ export function StageListSection(
 
 	/*
 	 * Remove reaches the server for a saved stage (PROJECTS ST2): a PATCH never removes one, so dropping
-	 * it from the draft alone brought it back on the next save. A stage with work or money on it is
-	 * refused by the door and explained here; PM-WP4b turns that branch into an archive.
+	 * it from the draft alone brought it back on the next save. A stage with work or money on it asks
+	 * for its archive's confirmation first, and is then archived with its tickets settled (PM-WP4b).
 	 */
 	const removing = useSignal<string | null>(null);
 	const locked = useSignal(false);
 	const lockedName = useSignal("");
+	const lockedId = useSignal<string | null>(null);
+	const settle = (stageId: string, outcome: string) => {
+		if (outcome !== "failed" && open.value === stageId) open.value = null;
+	};
 	const remove = async (stage: StageSetup) => {
 		if (removing.value) return;
 		removing.value = stage.id;
 		const outcome = await removeSetupStage(stage.id);
 		removing.value = null;
-		if (outcome === "locked") {
+		if (outcome === "confirm") {
 			lockedName.value = stage.name || `This ${itemLabel}`;
+			lockedId.value = stage.id;
 			locked.value = true;
-		} else if (outcome !== "failed" && open.value === stage.id) {
-			open.value = null;
-		}
+		} else settle(stage.id, outcome);
+	};
+	const archive = async () => {
+		const stageId = lockedId.peek();
+		if (!stageId || removing.value) return;
+		removing.value = stageId;
+		const outcome = await archiveSetupStage(stageId);
+		removing.value = null;
+		locked.value = false;
+		lockedId.value = null;
+		settle(stageId, outcome);
 	};
 
 	const reorder = (activeId: string | null, overId: string | null) => {
@@ -327,7 +340,12 @@ export function StageListSection(
 						Add {itemLabel}
 					</button>
 				)}
-			<StageLockedDialog visible={locked} name={lockedName.value} />
+			<StageLockedDialog
+				visible={locked}
+				name={lockedName.value}
+				busy={removing.value !== null}
+				onArchive={() => void archive()}
+			/>
 		</Section>
 	);
 }
