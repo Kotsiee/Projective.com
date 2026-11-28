@@ -127,8 +127,7 @@ Why this order:
   MR8a. `00001150`: MR8b. `00001510`: MR8b.
 - `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR5 and MR8b each add a section, one
   at a time (MR3's Unledgered payments landed, #589).
-- `wallet-actions.ts`: DB18. The checkout services (`CheckoutBackendService.ts`,
-  `live-basket.ts`, `checkout-refusal.ts`, `commerce-*.ts`): SV5.
+- `wallet-actions.ts`: DB18.
 - The wallet stylesheets: UI1 with every UI prompt. `WalletDialogs.tsx`, `WalletHome.island.tsx`:
   UI2, UI3, UI5, DB18.
 - `apps/web/features/checkout/**`: UI5, UI6. Check `git status` for the Decision #243 peers
