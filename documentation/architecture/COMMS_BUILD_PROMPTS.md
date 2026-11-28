@@ -7,8 +7,8 @@
 > `S*`, `D*`) and the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md)
 > §E (§0.1), under the owner's rulings on **Decision #339** (N1–N4 and the P3 rows).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 5 open, 0 partly done, 12 done (§0 ledger).
-> Runnable now: MS5, NT5.
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 0 partly done, 13 done (§0 ledger).
+> Runnable now: NT5.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -43,6 +43,7 @@ text is in `documentation/readiness/COMMS_DELIVERY_BUILD_PROMPTS.md`.
 | MS2 | One send door `sendMessage(actor, ref)`; `cht-` the only routed form; the project's DM group     | `4958c708` (#508; readiness `c33aef1f`)                   | `f2e25929` |
 | MS3 | ETag long-poll on the chat's KV version: new messages, edits and deletes reach an open chat; comms out of Realtime; inbox reads keyed by the viewer's version (#591) | `9be8fbbc` | `b9f37ba8` |
 | MS4 | `message.new` / `message.mention` from `comms.tg_notify_message`; a muted thread is quiet; each notice links its conversation (#590) | `a2e952db` | `df5c518b` |
+| MS5 | Mute and delete-for-me are server state (`comms.set_dm_muted`, `comms.set_dm_deleted`; a one-to-one conversation back with the other person's next message, a group only when added back, a channel never); reactions written as the reader's own row, one of `REACTION_EMOJI`, telling the author (`message.reaction`); Read receipts and Typing hidden; the pop-out composer solid (#595) | this commit | `8d7611a2` |
 | NT1 | The engine obeys quiet hours, escalation, digests and collapse; `notify_engine.sql`              | `2f9a9bb6`                                                | `f2e25929` |
 | NT2 | Fresh dispatch route on a Vault bearer, claimed deliveries, retry sweep (#344 (a))               | `ee275e93` (digest mail left as PRD-E15)                  | `f2e25929` |
 | NT3 | Resend email transport, signed bounce webhook; a hard bounce blocks the address                  | `153f20d9` (transport `527b4cd6`)                         | `f2e25929` |
@@ -64,19 +65,19 @@ preference page counts; the owner's question), and the §E rows in §0.1's last 
 | PRD-E6  | UAT  | Critical | CD2        | ✅ on CD2 (AU5 built it, #448; EPI §8.5 setup 4's hosted runbook, step 5)        |
 | PRD-E7  | PROD | High     | CD2        | ✅ on CD2 (built locally: NT4)                                                   |
 | PRD-E8  | PROD | Normal   | NT5 → CD2  | 🟡 on placeholders + callback tests · ✅ on CD2, once you hold the Twilio tokens |
-| PRD-E9  | UAT  | High     | MS4 → MS5  | 🟡 on MS4 (`message.*` emitted) · ✅ on MS5 (mute, delete, reactions persist)    |
 | PRD-E10 | PROD | High     | CD2        | ✅ on CD2 (built locally: NT3)                                                   |
 | PRD-E11 | PROD | Normal   | CD2        | ✅ on CD2 (built locally: CD1)                                                   |
 | PRD-E14 | PROD | Normal   | CD2        | ✅ on CD2, once `news.<domain>` is verified and `newsletter_mail_from` is set    |
 
-**The flip rule.** A row that needs only the app and the database (E9) is ✅ when its prompt's
-acceptance passes locally. A row that needs a provider account or hosted configuration (E4–E8, E10,
+**The flip rule.** A row that needs only the app and the database (E3, E9: both closed, #591, #595)
+is ✅ when its prompt's acceptance passes locally. A row that needs a provider account or hosted configuration (E4–E8, E10,
 E11, E14) is 🟡 when it is built and proved locally, and ✅ only when CD2 proves it on a hosted
 project. PRD-E6, PRD-C15 and PRD-M3 set that precedent.
 
-**What each tier needs from §E.** MVP's row closed with MS3 (PRD-E3 ✅, #591). UAT needs MS5 and
-CD2's E4–E6 cases. Rows with no work order here: E15 (PROJECTS NO2 ✅, #565), E18 (PROJECTS NO3 ✅,
-#567), E16 and E19 (none yet; MS4 found E19, #590); PRD-E13 and E17 closed with PROJECTS CH3 (#560).
+**What each tier needs from §E.** MVP's row closed with MS3 (PRD-E3 ✅, #591), and UAT's E9 with MS5
+(✅, #595). UAT now needs only CD2's E4–E6 cases. Rows with no work order here: E15 (PROJECTS NO2 ✅,
+#565), E18 (PROJECTS NO3 ✅, #567), E16, E19, E20 and E21 (none yet; MS4 found E19, #590; MS5 found E20
+and E21, #595); PRD-E13 and E17 closed with PROJECTS CH3 (#560).
 
 ### 0.2 Run order
 
@@ -84,7 +85,7 @@ CD2's E4–E6 cases. Rows with no work order here: E15 (PROJECTS NO2 ✅, #565),
 | :-------------------------- | :------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **2 — Live**                | ✅ MS3 landed (#591) | Landed: the long-poll addresses a chat by MS2's `cht-` refs, and every door bumps its version (ruling N2).                                                                          |
 | **3 — Notifications**       | NT5 → CD2            | CAS §2.5's order ends with SMS (ruling N3). CD2 then proves every outbound channel on a hosted project.                                                                             |
-| **3b — Chat on the engine** | MS4 → MS5            | MS4 emits `message.*` into the fixed engine, with `cht-` links. MS5 makes every chat control persist, mute first (ruling N3 (d)).                                                   |
+| **3b — Chat on the engine** | ✅ MS4 → ✅ MS5       | Landed: MS4 emits `message.*` into the fixed engine, with `cht-` links (#590); MS5 made every chat control persist, mute first (ruling N3 (d); #595).                                |
 | **4 — Search**              | ✅ SR3 (#585); SR4   | SR3 landed (#585). SR4 waits for the projects track's efficiency measure; its coefficients are now ruled (Decisions #338 P4, #587). |
 | **Last**                    | Z1                   | Docs sweep, the end-to-end encryption roadmap marker and the CAS status column.                                                                                                     |
 
@@ -94,7 +95,6 @@ track.
 
 | Prompt | Migration files it edits (in place)                              |
 | :----- | :--------------------------------------------------------------- |
-| MS5    | `00000016`, `00001300`, `00002510` (and `00001840` if a trigger) |
 | NT5    | `00005010`                                                       |
 | SR4    | `00005050`                                                       |
 
@@ -103,24 +103,25 @@ track.
 | Wave | SQL slot A                                   | SQL slot B                                   | App lane               | Starts when                                                                                   | §E rows that flip       |
 | :--- | :------------------------------------------- | :------------------------------------------- | :--------------------- | :-------------------------------------------------------------------------------------------- | :---------------------- |
 | 1    | ✅ MS4 (#590)                                 | ✅ MS3 (#591)                                | —                      | —                                                                                             | E3 ✅ (#591) · E9 🟡    |
-| 2    | **NT5** (`00005010`)                         | **MS5** (`00000016`, `00001300`, `00002510`) | —                      | now (MS3 and MS4 have landed)                                                            | E8 🟡 · E9 ✅           |
+| 2    | **NT5** (`00005010`)                         | ✅ MS5 (#595)                                 | —                      | now (MS3 and MS4 have landed)                                                            | E8 🟡 · E9 ✅ (#595)    |
 | 3    | ✅ SR3 (#585)                                 | —                                            | **CD2** (no migration) | CD2: NT5 merged and §0.3's hosted prerequisites | E4–E8, E10, E11, E14 ✅ |
 | 4    | **SR4** (#587)                               | —                                            | —                      | PM-WP5b merged                                                                                | —                       |
 | Last | —                                            | —                                            | **Z1** (docs)          | every prompt above merged                                                                     | —                       |
 
-MS4 (#590) and MS3 (#591) have landed, so NT5 and MS5 may run now. Until MS5 step 1, nothing on
-`/messages` writes `is_muted`, so MS4's quiet muted threads hold only for mutes made elsewhere.
+MS3 (#591), MS4 (#590) and MS5 (#595) have landed, so NT5 may run now; every mute, wherever it is
+made, now writes `is_muted`, so MS4's quiet muted threads hold for all of them.
 
 These cannot run in parallel because they edit the same files:
 
-- None since SR3 landed (#585): MS5, NT5 and SR4 edit disjoint migration files.
+- None: NT5 and SR4 edit disjoint migration files (SR3 landed, #585; MS5, #595).
 
 **Cross-track file conflicts** (the §B.0 hot files first):
 
-- **`00001300` (comms).** The trust track's P2 hardening (SEC L7 masking, L8 categories) never runs
-  beside MS5. MS5 closes L7's reaction half by construction, so the trust track's L7 prompt
-  skips `comms.message_reactions`.
-- **`00002510` (grants).** One writer at a time across all tracks. Here: MS5 (SR3 landed, #585).
+- **`00001300` (comms).** No prompt here edits it any more (MS5 landed, #595). MS5 closed SEC L7's
+  reaction half by construction (`message_reactions_emoji_set`: one of six emoji, never text), so the
+  trust track's L7 prompt skips `comms.message_reactions`.
+- **`00002510` (grants).** One writer at a time across all tracks. No prompt here edits it any more
+  (SR3 landed, #585; MS5, #595).
 - **`features/devtools` + `dev-seam.ts`.** NT5 here, only if it edits the axis (SR3's
   `contextRanking` landed, #585); other tracks' axis-adding steps elsewhere.
 - **`00005010` (the notification catalog).** Several tracks add rows to it (C·WP3 notices, F·DB4's
@@ -130,13 +131,13 @@ These cannot run in parallel because they edit the same files:
   and added `watchCacheVersion` beside them (#591); SR3 used `cachedGlobal(key, ttlMs, fetch)` (#585) from
   the same file (`packages/backend/core/kv.ts`). No prompt here edits `core/cache.ts`.
 - **`MessagingBackendService.ts`, `conversations-ssr.ts`, `live-queries.ts`,
-  `ChatFeed.island.tsx`.** MS5 here; T&S R2 elsewhere (one at a time; MS3 landed, #591; PROJECTS CH4
+  `ChatFeed.island.tsx`.** No prompt here (MS5 landed, #595); T&S R2 elsewhere (MS3 landed, #591; PROJECTS CH4
   landed, #559; CH3 landed, #560; CH1 landed, #562).
 - **`00001400`, `00002510` and the `search` schema.** The identity track's erasure (SEC G16, CAS
   S17) and the trust track's search grants and policies (SEC G13–G15, T&S P2d step 5) no longer wait on
   SR3 (#585); SR4 edits only `00005050`.
-- **`00000016` (`comms.dm_threads`).** The trust track's P2b adds `marketplace_window_until`, and
-  never runs beside MS5.
+- **`00000016` (`comms.dm_threads`).** The trust track's P2b adds `marketplace_window_until`; MS5
+  landed (#595), so nothing here holds the file.
 - **`services/explore/live-view.ts`.** The "Similar" rail's cache (RED D-17) is the optimisation
   track's; SR3 did not touch it (#585).
 - **`packages/backend/core/env.ts`, `env-manifest.ts`, `.env.example` and SYSTEM_ARCHITECTURE's
@@ -194,8 +195,8 @@ No agent types, pastes or echoes a secret, and no agent changes a hosted setting
   because a JavaScript timestamp loses the microsecond precision the keyset needs (`live-queries.ts`
   §Cursors). Record it as declined, not as owned.
 - A reading applied, not a stop: a one-to-one conversation deleted for oneself returns with the next
-  incoming message, while a group or an entity channel never does (MS5, which writes the rule into
-  PRODUCT_SPEC).
+  incoming message, while a group or an entity channel never does (MS5 wrote the rule into
+  PRODUCT_SPEC §Messaging E, #595).
 - Not written here, because they are outside §B.3's track M row: CAS M11 (edit or delete one's own
   message, with a re-mask), M18 (voice-memo drift), M21 (Zod on the messaging GET routes), N4/N5
   (payload hygiene and legacy keys: #336 (e), #57 (a)), N7 beyond `message.*`, S21 (lexical
@@ -344,96 +345,9 @@ commit as the work:
 
 ## 2. Messaging
 
-### MS5 — Chat actions persist: mute everywhere, delete for me, reactions; dead switches go
-
-> **Status 2026-11-28:** open and runnable now: MS3 (#591) and MS4 (#590) have landed. Step 1's star
-> half landed outside this prompt (star is server state through the saved system, Decision #180), so
-> step 1 is mute only. Nothing writes `dm_participants.deleted_at`, `set_dm_deleted` does not exist,
-> and reactions are read (`projects/live-messages.ts`) but written nowhere (`ChatFeed.island.tsx`).
-
-```text
-PROMPT MS5: Chat actions persist — mute everywhere, delete for me, reactions; dead switches go
-
-ROLE: Full-stack engineer (comms doors and islands). Depends on MS3 (landed, #591: the same islands
-and service; a reaction written through a door should bump the chat as edits do, `bumpAfterChange`)
-and MS4 (landed, #590: the reaction notice reuses comms.fn_message_notice). MS2's ref-addressed doors have landed.
-
-CONTEXT:
-  - Ruling: chat mute persists server-side (Decision #339, ruling N3 (d)); Decision #308 flag (a)
-    (/messages still mutes in localStorage).
-  - Findings: CAS M12 (Delete is localStorage only, and dm_participants.deleted_at has no writer);
-    M13 (mute and delete are local-storage prefs on /messages, LocalKeys.CONVERSATION_PREFS through
-    readStored/writeStored: ConversationHeader.island.tsx:66-77 and :128-143, InboxView.island.tsx
-    :186 and :304-329, MessagesSidebar.island.tsx:104-106, :261, :323-329 and :395-415); M16 (reactions are optimistic and local,
-    and comms.message_reactions is never written); D1 and D2 (§3.11: controls that do nothing); D3
-    (a literal backdrop-filter: blur(12px) on the desktop pop-out composer,
-    features/messaging/styles/chat-popout.css:156-157).
-  - SEC L7 lists the reaction `emoji` as 16 characters of unmasked free text. Pinning reactions to
-    one emoji set closes that half by construction; tell the trust track's L7 prompt that it can
-    skip comms.message_reactions.
-
-FILES:
-  - supabase/migrations/00000016_tables_comms.sql (comms.message_reactions.emoji CHECK, :432-455)
-  - supabase/migrations/00001300_functions_comms_channels.sql (comms.set_dm_deleted, the twin of
-    set_dm_muted; the reaction notice, in the MS4 emitter or a sibling trigger function)
-  - supabase/migrations/00001840_triggers_comms.sql (only if the reaction notice is a trigger)
-  - supabase/migrations/00002510_permissions_function_grants.sql (set_dm_deleted → authenticated)
-  - packages/types/messaging/{folders.ts, conversations.ts} (REACTION_EMOJI) + a contract test
-  - packages/backend/services/messaging/{MessagingBackendService.ts, live-folders.ts,
-    live-message-marks.ts}
-  - apps/web/routes/api/messaging/conversations/[id]/delete.ts (new) and a reaction route beside
-    apps/web/routes/api/messages/[id]/pin.ts (new)
-  - apps/web/features/messaging/islands/{ConversationHeader,InboxView,MessagesSidebar}.island.tsx,
-    apps/web/features/projects/islands/ChatFeed.island.tsx, apps/web/features/messaging/core/
-    MessagingService.ts, apps/web/features/messaging/styles/chat-popout.css
-  - apps/web/features/settings/components/sections/MessagingSection.tsx (the Read receipts and Typing indicator switches, :106-121)
-  - supabase/probes/chat_actions.sql (new)
-  - documentation/database/comms/*; ROUTING.md (the new routes); PRODUCT_SPEC.md §Messaging E (the
-    delete rule)
-
-STEPS:
-  1. Mute: the /messages header, the inbox rows and the sidebar call MessagingService.setMuted (the
-     existing door: comms.set_dm_muted). Delete the CONVERSATION_PREFS mute and delete overlays in
-     all three islands; the rows read muted from the server projection (live-queries.ts).
-  2. Delete for me: comms.set_dm_deleted(p_thread uuid, p_deleted boolean) writes exactly the
-     caller's own participant deleted_at (now() or NULL), like set_dm_muted, and refuses an entity
-     channel (22023: leaving a channel means leaving the entity, #306). deleted_at also ends access
-     (it is how a departed member loses a channel), so restoring is narrow: the next incoming
-     message restores a deleted ONE-TO-ONE thread (kind dm or service_inquiry) by clearing the
-     recipient's deleted_at in MS1's summary trigger; a group returns only when its member is added
-     back (PRODUCT_SPEC:1198); a channel never. Archive stays a separate folder. Nothing is
-     hard-deleted. Write the rule into PRODUCT_SPEC §Messaging E.
-  3. Reactions: REACTION_EMOJI (the reaction bubble's set) in @projective/types/messaging, and a
-     CHECK emoji = ANY (…) on comms.message_reactions, pinned to the TS list by a contract test.
-     Toggle through the existing RLS policies (react_as_self_on_readable_messages and
-     remove_own_reaction, 00002012:322-330) from the service, under the caller's JWT. The feed reads
-     the reaction counts with the page. A reaction to someone else's message notifies them with
-     message.reaction (in-app, collapsed), through comms.fn_message_notice (MS4, #590).
-  4. Settings → Messaging: hide "Read receipts" and "Typing indicator" until presence exists (an
-     SSE stream is Planned, ruling N2), because nothing reads them (CAS D1). Keep the stored
-     columns. Sound works since MS3; New messages, Mentions and Group activity work since MS4.
-  5. chat-popout.css: a solid --surface-2 panel instead of the literal blur (CAS D3; root §3.9
-     does not license backdrop-filter on a desktop floating panel).
-  6. Remove the "optimistic, persisted to localStorage" JSDoc claims.
-
-SAME CHANGE: migrations edited in place + Zod + database/comms docs; ROUTING for the new routes;
-PRODUCT_SPEC (the delete rule); DESIGN_SYSTEM §C.1 only if a ui component changes.
-
-SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
-local DB, on disjoint migration files, each announcing its resets; finish with your own clean
-`deno task test:probes:fresh`. Never beside MS1, MS4 or the trust track's 00001300 work.
-
-ACCEPTANCE:
-  - chat_actions.sql: set_dm_deleted touches only the caller's row; a non-participant → 42501; an
-    entity channel → 22023; a reaction outside REACTION_EMOJI → 23514; a reaction by someone who
-    cannot read the message → refused by RLS; a new message from the other side of a DM clears the
-    deleted_at, while a message in a channel never restores a departed member.
-  - Mute in one browser, then sign in as the same persona in a second browser: still muted.
-  - grep -rn "localStorage\|CONVERSATION_PREFS" apps/web/features/messaging finds no mute or
-    delete state.
-  - Screenshots: the Messaging settings section without the two hidden switches, and the pop-out
-    composer, at 1440 and 390.
-```
+Every messaging prompt has landed (MS1–MS5, §0.0). What they left open has no prompt here: PRD-E19
+(seeded notices, found by MS4, #590), PRD-E20 (a reaction reaches an open chat only on the next load)
+and PRD-E21 (two chat headers still offer Pop out chat on a phone), both found by MS5, #595.
 
 ---
 

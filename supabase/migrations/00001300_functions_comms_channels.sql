@@ -81,6 +81,11 @@ BEGIN
                SET subject_listing_id = p_subject_listing
              WHERE t.id = v_thread_id AND t.kind = 'service_inquiry' AND t.subject_listing_id IS NULL;
         END IF;
+        -- Opening the pair's conversation again brings it back for the opener only, if they had deleted it
+        -- for themselves (comms.set_dm_deleted, COMMS MS5); the other person's copy is theirs to keep.
+        UPDATE comms.dm_participants p
+           SET deleted_at = NULL
+         WHERE p.thread_id = v_thread_id AND p.user_id = v_current_user_id AND p.deleted_at IS NOT NULL;
         RETURN jsonb_build_object('thread_id', v_thread_id, 'thread_ref', v_ref);
     END IF;
 
@@ -1619,6 +1624,70 @@ $$;
 COMMENT ON FUNCTION comms.set_dm_muted(uuid, boolean) IS
 'Set the caller''s own mute on a thread they are an undeleted participant of (Decision #308). SECURITY DEFINER because dm_participants carries no client UPDATE policy.';
 
+-- Delete a conversation for the caller only, or take that back (COMMS MS5; CAS M12): the participant
+-- row's `deleted_at`, the twin of set_dm_muted. Nothing is hard-deleted and nobody else's copy changes.
+-- `deleted_at` also ends access (it is how a departed member loses a channel), so coming back is narrow
+-- (PRODUCT_SPEC §Messaging E):
+--   * a one-to-one conversation (dm, service_inquiry) comes back with the other person's next message
+--     (comms.tg_dm_thread_summary), when its deleter opens it again (comms.get_or_create_dm_thread), or
+--     through p_deleted = false;
+--   * a group comes back only when a member adds its member back (comms.add_dm_thread_members), so
+--     p_deleted = false on a group is refused (22023);
+--   * an entity channel is never deleted or restored here (22023): leaving a channel means leaving its
+--     team or business (Decision #306), and its membership is comms.fn_sync_channel_member's alone.
+-- Idempotent: deleting twice keeps the first deletion's time. Answers whether the conversation is now
+-- deleted for the caller. A caller with no participant row in the thread, deleted or not, is refused
+-- (42501), as the other folder doors refuse.
+CREATE OR REPLACE FUNCTION comms.set_dm_deleted(
+    p_thread_id uuid,
+    p_deleted boolean
+) RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_me uuid := auth.uid();
+    v_kind comms.conversation_kind;
+BEGIN
+    IF v_me IS NULL THEN
+        RAISE EXCEPTION 'set_dm_deleted: no acting user' USING ERRCODE = '42501';
+    END IF;
+    IF p_deleted IS NULL THEN
+        RAISE EXCEPTION 'deleted: required' USING ERRCODE = '22023';
+    END IF;
+
+    SELECT t.kind INTO v_kind
+      FROM comms.dm_threads t
+      JOIN comms.dm_participants p ON p.thread_id = t.id AND p.user_id = v_me
+     WHERE t.id = p_thread_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Not a participant of this conversation' USING ERRCODE = '42501';
+    END IF;
+    IF v_kind = 'entity_channel'::comms.conversation_kind THEN
+        RAISE EXCEPTION 'A channel is left by leaving its team or business, not deleted.' USING ERRCODE = '22023';
+    END IF;
+
+    IF p_deleted THEN
+        UPDATE comms.dm_participants p
+           SET deleted_at = pg_catalog.now()
+         WHERE p.thread_id = p_thread_id AND p.user_id = v_me AND p.deleted_at IS NULL;
+        RETURN true;
+    END IF;
+
+    IF v_kind = 'group'::comms.conversation_kind THEN
+        RAISE EXCEPTION 'A group comes back when one of its members adds you back.' USING ERRCODE = '22023';
+    END IF;
+    UPDATE comms.dm_participants p
+       SET deleted_at = NULL
+     WHERE p.thread_id = p_thread_id AND p.user_id = v_me AND p.deleted_at IS NOT NULL;
+    RETURN false;
+END;
+$$;
+
+COMMENT ON FUNCTION comms.set_dm_deleted(uuid, boolean) IS
+'Delete a conversation for the caller only (true: their own participant deleted_at = now(), idempotent) or restore a one-to-one one (false: NULL). Refuses an entity channel and restoring a group (22023: a group comes back only through comms.add_dm_thread_members), and a caller with no participant row (42501). COMMS MS5. SECURITY DEFINER because dm_participants carries no client UPDATE policy.';
+
 -- Mark a conversation read for the caller only (CAS M10): the participant row's `last_read_at`, the
 -- watermark the inbox compares the latest message against. Before this door the column had no writer,
 -- so every live thread with a message in it was unread forever. The watermark moves only when there is
@@ -2740,13 +2809,29 @@ BEGIN
          WHERE t.id = NEW.thread_id
            AND (t.last_message_at IS NULL
                 OR (NEW.created_at, NEW.id) > (t.last_message_at, t.last_message_id));
+
+        -- A one-to-one conversation deleted for oneself comes back with the next message the other person
+        -- sends (comms.set_dm_deleted, COMMS MS5; PRODUCT_SPEC §Messaging E). Never a group (a member
+        -- comes back by being added back) nor an entity channel (deleted_at is how a departed member
+        -- loses it), and never for a backdated message: a seed or an import of history is not something
+        -- said now. This trigger sorts before trg_dm_messages_zz_notify, so the restored person is told.
+        IF NEW.created_at >= pg_catalog.now() THEN
+            UPDATE comms.dm_participants p
+               SET deleted_at = NULL
+              FROM comms.dm_threads t
+             WHERE t.id = NEW.thread_id
+               AND t.kind IN ('dm'::comms.conversation_kind, 'service_inquiry'::comms.conversation_kind)
+               AND p.thread_id = NEW.thread_id
+               AND p.user_id <> NEW.sender_user_id
+               AND p.deleted_at IS NOT NULL;
+        END IF;
     END IF;
     RETURN NULL;
 END;
 $$;
 
 COMMENT ON FUNCTION comms.tg_dm_thread_summary() IS
-'AFTER INSERT trigger on comms.dm_messages: advances comms.dm_threads.last_message_at / last_message_id to the new message when (created_at, id) is newer than the recorded pair, never backwards. Skips a message inserted already deleted.';
+'AFTER INSERT trigger on comms.dm_messages: advances comms.dm_threads.last_message_at / last_message_id to the new message when (created_at, id) is newer than the recorded pair, never backwards, and restores the other participants of a dm or service_inquiry who had deleted it for themselves (a group and an entity channel never; a backdated message never). Skips a message inserted already deleted.';
 
 -- BEFORE INSERT on comms.dm_messages: the project a DM is about, so the project's Private Messages
 -- group draws the same thread the inbox opens (CAS M1). A supplied project_id is kept only when the
@@ -3265,6 +3350,59 @@ $$;
 COMMENT ON FUNCTION comms.fn_message_notice(uuid, text, text, uuid, text, uuid, text, uuid, text, text) IS
 'Writes one message-born notice through comms.fn_notify with an empty body and an empty payload, so no message text reaches any transport (EPI §3.5 rule 4); the caller supplies the type, the title, the conversation''s link and the collapse key. Never raises. No client grant.';
 
+-- Where a notice about a conversation or a project room points (ROUTING.md §Conversations), and what it
+-- is about: a thread's `cht-` ref is its chat key, and it links /messages/{cht-} about the conversation;
+-- an entity channel links its console channel (/teams/{slug}/channels/{name}, the business twin) about
+-- its team or business; a room's id is its chat key, and it links comms.fn_room_chat_path about its
+-- project. NULLs for a conversation that does not exist. Shared by the message notices
+-- (comms.tg_notify_message) and the reaction notice (comms.tg_notify_reaction, COMMS MS5), so every
+-- message-born notice links the same address. No client grant.
+CREATE OR REPLACE FUNCTION comms.fn_chat_notice_route(
+    p_conversation_table text,
+    p_conversation uuid,
+    OUT chat_key text,
+    OUT context_type text,
+    OUT context_id uuid,
+    OUT action_url text
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_thread comms.dm_threads;
+BEGIN
+    IF p_conversation_table = 'comms.dm_threads' THEN
+        SELECT * INTO v_thread FROM comms.dm_threads t WHERE t.id = p_conversation;
+        IF NOT FOUND THEN
+            RETURN;
+        END IF;
+        chat_key := v_thread.ref;
+        IF v_thread.kind = 'entity_channel' THEN
+            context_type := v_thread.owner_type;
+            context_id := v_thread.owner_entity_id;
+            action_url := CASE v_thread.owner_type
+                WHEN 'team' THEN (SELECT '/teams/' || tm.slug FROM org.teams tm WHERE tm.id = v_thread.owner_entity_id)
+                ELSE (SELECT '/businesses/' || b.slug FROM org.business_profiles b WHERE b.id = v_thread.owner_entity_id)
+            END || '/channels/' || v_thread.slug;
+        ELSE
+            context_type := 'conversation';
+            context_id := v_thread.id;
+            action_url := '/messages/' || v_thread.ref;
+        END IF;
+    ELSIF p_conversation_table = 'comms.project_channels' THEN
+        chat_key := p_conversation::text;
+        context_type := 'project';
+        SELECT c.project_id INTO context_id FROM comms.project_channels c WHERE c.id = p_conversation;
+        action_url := comms.fn_room_chat_path(p_conversation);
+    END IF;
+END;
+$$;
+
+COMMENT ON FUNCTION comms.fn_chat_notice_route(text, uuid) IS
+'The chat key, context and link of a message-born notice about a conversation (comms.dm_threads: its cht- ref, /messages/{cht-} or an entity channel''s console address) or a project room (comms.project_channels: its id, comms.fn_room_chat_path). Read by comms.tg_notify_message and comms.tg_notify_reaction. No client grant.';
+
 -- AFTER INSERT on comms.dm_messages and comms.project_messages. Who is told:
 --   * a conversation (DM, group, service inquiry, entity channel): its undeleted participants but the
 --     sender, minus anyone who muted it (dm_participants.is_muted, ruling N3 (d));
@@ -3288,10 +3426,10 @@ SET search_path = ''
 AS $$
 DECLARE
     v_name text;
-    v_thread comms.dm_threads;
     v_table text := 'comms.' || TG_TABLE_NAME;
     v_conversation_table text;
     v_conversation uuid;
+    v_route record;
     v_context_type text;
     v_context_id uuid;
     v_group text;
@@ -3313,30 +3451,17 @@ BEGIN
             IF NEW.quote_event_id IS NOT NULL THEN
                 RETURN NULL;
             END IF;
-            SELECT * INTO v_thread FROM comms.dm_threads t WHERE t.id = NEW.thread_id;
             v_conversation_table := 'comms.dm_threads';
-            v_conversation := v_thread.id;
-            v_group := 'chat:' || v_thread.ref;
-            IF v_thread.kind = 'entity_channel' THEN
-                v_context_type := v_thread.owner_type;
-                v_context_id := v_thread.owner_entity_id;
-                v_url := CASE v_thread.owner_type
-                    WHEN 'team' THEN (SELECT '/teams/' || tm.slug FROM org.teams tm WHERE tm.id = v_thread.owner_entity_id)
-                    ELSE (SELECT '/businesses/' || b.slug FROM org.business_profiles b WHERE b.id = v_thread.owner_entity_id)
-                END || '/channels/' || v_thread.slug;
-            ELSE
-                v_context_type := 'conversation';
-                v_context_id := v_thread.id;
-                v_url := '/messages/' || v_thread.ref;
-            END IF;
+            v_conversation := NEW.thread_id;
         ELSE
             v_conversation_table := 'comms.project_channels';
             v_conversation := NEW.channel_id;
-            v_group := 'chat:' || NEW.channel_id;
-            v_context_type := 'project';
-            SELECT c.project_id INTO v_context_id FROM comms.project_channels c WHERE c.id = NEW.channel_id;
-            v_url := comms.fn_room_chat_path(NEW.channel_id);
         END IF;
+        SELECT * INTO v_route FROM comms.fn_chat_notice_route(v_conversation_table, v_conversation);
+        v_group := 'chat:' || v_route.chat_key;
+        v_context_type := v_route.context_type;
+        v_context_id := v_route.context_id;
+        v_url := v_route.action_url;
 
         FOR r IN
             SELECT u.user_id, u.username
@@ -3377,5 +3502,76 @@ END;
 $$;
 
 COMMENT ON FUNCTION comms.tg_notify_message() IS
-'AFTER INSERT trigger on comms.dm_messages and comms.project_messages (COMMS MS4): tells each reader but the sender — a conversation''s undeleted, unmuted participants, a room''s comms.fn_channel_reader_ids — with message.new collapsed per conversation (group key chat:{ref | room id}), or message.mention for a recipient whose @handle the body names as a whole token. Title only, empty body and payload, the conversation''s own address as the link (comms.fn_message_notice). Skips a quote card, a message inserted deleted and a backdated one. Never raises.';
+'AFTER INSERT trigger on comms.dm_messages and comms.project_messages (COMMS MS4): tells each reader but the sender — a conversation''s undeleted, unmuted participants, a room''s comms.fn_channel_reader_ids — with message.new collapsed per conversation (group key chat:{ref | room id}), or message.mention for a recipient whose @handle the body names as a whole token. Title only, empty body and payload, the conversation''s own address as the link (comms.fn_chat_notice_route, comms.fn_message_notice). Skips a quote card, a message inserted deleted and a backdated one. Never raises.';
+
+-- AFTER INSERT on comms.message_reactions (COMMS MS5; CAS M16): tells the message's author that someone
+-- reacted, with `message.reaction` — in-app only, collapsed per message (group key `reaction:` and the
+-- message id, inside the catalog's 15-minute window). The title names the reactor and the emoji, one of
+-- REACTION_EMOJI (message_reactions_emoji_set) and never anything typed; the body and payload stay empty
+-- (EPI §3.5 rule 4), and the link is the conversation's own (comms.fn_chat_notice_route). Not told: the
+-- reactor about their own message, an author who can no longer read the conversation (deleted it for
+-- themselves, left the room), an author who muted it (ruling N3 (d)), a deleted or system message, and a
+-- backdated reaction (a seed). Never raises: one handler logs a WARNING and the reaction stands.
+CREATE OR REPLACE FUNCTION comms.tg_notify_reaction()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_author uuid;
+    v_conversation_table text;
+    v_conversation uuid;
+    v_route record;
+    v_name text;
+BEGIN
+    IF NEW.created_at < pg_catalog.now() THEN
+        RETURN NULL;
+    END IF;
+
+    BEGIN
+        IF NEW.message_table = 'comms.dm_messages' THEN
+            SELECT m.sender_user_id, m.thread_id INTO v_author, v_conversation
+              FROM comms.dm_messages m
+             WHERE m.id = NEW.message_id AND m.deleted_at IS NULL;
+            v_conversation_table := 'comms.dm_threads';
+            IF v_author IS NULL OR v_author = NEW.user_id OR NOT EXISTS (
+                SELECT 1 FROM comms.dm_participants p
+                 WHERE p.thread_id = v_conversation AND p.user_id = v_author
+                   AND p.deleted_at IS NULL AND NOT p.is_muted
+            ) THEN
+                RETURN NULL;
+            END IF;
+        ELSE
+            SELECT m.sender_user_id, m.channel_id INTO v_author, v_conversation
+              FROM comms.project_messages m
+             WHERE m.id = NEW.message_id AND m.deleted_at IS NULL;
+            v_conversation_table := 'comms.project_channels';
+            IF v_author IS NULL OR v_author = NEW.user_id OR NOT EXISTS (
+                SELECT 1 FROM comms.fn_channel_reader_ids(v_conversation) x WHERE x.user_id = v_author
+            ) THEN
+                RETURN NULL;
+            END IF;
+        END IF;
+
+        SELECT COALESCE(NULLIF(pg_catalog.btrim(pg_catalog.concat_ws(' ', u.first_name, u.last_name)), ''), u.username)
+          INTO v_name
+          FROM org.users_public u
+         WHERE u.user_id = NEW.user_id;
+        SELECT * INTO v_route FROM comms.fn_chat_notice_route(v_conversation_table, v_conversation);
+
+        PERFORM comms.fn_message_notice(
+            v_author, 'message.reaction', v_name || ' reacted ' || NEW.emoji || ' to your message', NEW.user_id,
+            NEW.message_table, NEW.message_id, v_route.context_type, v_route.context_id,
+            'reaction:' || NEW.message_id, v_route.action_url
+        );
+    EXCEPTION WHEN OTHERS THEN
+        RAISE WARNING 'comms.tg_notify_reaction: reaction % not told (SQLSTATE %)', NEW.id, SQLSTATE;
+    END;
+    RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION comms.tg_notify_reaction() IS
+'AFTER INSERT trigger on comms.message_reactions (COMMS MS5): tells the message''s author with message.reaction (in-app, collapsed per message by group key reaction:{message id}), titled with the reactor and the emoji, an empty body and payload, linked to the conversation (comms.fn_chat_notice_route). Not for one''s own message, an author who cannot read or muted the conversation, a deleted or system message, or a backdated reaction. Never raises.';
 -- #endregion

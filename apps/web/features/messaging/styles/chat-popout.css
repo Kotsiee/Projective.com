@@ -146,15 +146,15 @@
 	position: relative;
 	isolation: isolate;
 }
+/* A solid panel (CAS D3): a desktop floating panel is not one of the three places root CLAUDE.md
+   §3.9 allows `backdrop-filter`, and a region background is a solid ramp tone, never translucent. */
 .pop-chat__composer .chat-composer__bar::before {
 	content: "";
 	position: absolute;
 	inset: 0;
 	z-index: -1;
 	border-radius: inherit;
-	background: color-mix(in srgb, var(--surface-1) var(--glass-veil-chrome), transparent);
-	backdrop-filter: blur(12px);
-	-webkit-backdrop-filter: blur(12px);
+	background: var(--surface-2);
 	pointer-events: none;
 }
 .pop-chat__composer .chat-composer__bar:focus-within {

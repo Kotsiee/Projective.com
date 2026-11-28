@@ -195,7 +195,7 @@ Added by Decisions #82/#83; summarised here so this file is not read as the whol
 | `comms.dm_thread_projects`       | `comms.is_dm_participant(thread_id)` | — (and no write privilege, `00002520`): `comms.bring_dm_into_project` / `take_dm_out_of_project` only (Decision #560) |
 | `comms.dm_threads`               | `comms.is_dm_participant(id)`        | — (and no `INSERT` / `UPDATE` privilege, `00002520`)      |
 | `comms.dm_messages`          | `created_at >= comms.dm_readable_from(thread_id)` (PRD-C33) | `INSERT` as self into a thread one is a member of.        |
-| `comms.message_reactions`        | `comms.can_read_message(...)`        | `INSERT` as self on a readable message; `DELETE` own row. |
+| `comms.message_reactions`        | `comms.can_read_message(...)`        | `INSERT` as self on a readable message, one of `REACTION_EMOJI` (the table's CHECK; COMMS MS5, #595); `DELETE` own row. Written by `MessagingBackendService.setReaction` under the caller's JWT. |
 | `comms.message_pins`             | `comms.can_read_message(...)`        | `INSERT` as self; `DELETE` by anyone who can read it.     |
 | `comms.message_favorites`        | Own row only.                        | `INSERT` as self on a readable message; `DELETE` own row. |
 | `comms.auto_responses`           | Own row only.                        | Four separate policies so `UPDATE` carries both arms.     |

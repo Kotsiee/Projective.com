@@ -29,6 +29,9 @@ import type { PopoutState } from "../core/popout-state.ts";
 import { offlineOr } from "@web/utils/use-offline-stall.ts";
 import { toggleSaved } from "@features/saved/core/saved-state.ts";
 import { toggleMessagePin } from "../core/message-pins.ts";
+import { hasMyReaction, toggleMessageReaction, withMyReaction } from "../core/message-reactions.ts";
+import type { MessageChat } from "../core/message-edits.ts";
+import { isReactionEmoji } from "@projective/types/messaging";
 
 /**
  * PopoutChat — the message stream + composer inside the floating "Pop Out Chat" popover (task §1).
@@ -79,6 +82,9 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 	const scope: ChatFeedScope = state.scope === "conversation"
 		? { kind: "conversation", projectId: conversation, channelId: conversation }
 		: { kind: "project", projectId: state.projectId, channelId: state.channelId };
+	const chat: MessageChat = state.scope === "conversation"
+		? { conversationId: conversation }
+		: { projectId: state.projectId, channelId: state.channelId };
 
 	const rootRef = useRef<HTMLDivElement>(null);
 	const scrollRef = useRef<HTMLDivElement>(null);
@@ -240,26 +246,21 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 		const out = await toggleMessagePin(id, !m.pinned, (v) => updateMessage(id, (x) => ({ ...x, pinned: v })));
 		if (out.message) sel.status.value = out.message;
 	}
-	function react(id: string, emoji: string): void {
-		updateMessage(id, (m) => {
-			const existing = m.reactions.find((r) => r.emoji === emoji);
-			if (!existing) return { ...m, reactions: [...m.reactions, { emoji, count: 1, mine: true }] };
-			if (existing.mine) {
-				const reactions = existing.count <= 1
-					? m.reactions.filter((r) => r.emoji !== emoji)
-					: m.reactions.map((r) =>
-						r.emoji === emoji ? { ...r, count: r.count - 1, mine: false } : r
-					);
-				return { ...m, reactions };
-			}
-			return {
-				...m,
-				reactions: m.reactions.map((r) =>
-					r.emoji === emoji ? { ...r, count: r.count + 1, mine: true } : r
-				),
-			};
-		});
+	/** Add or take back the viewer's reaction (`/api/messages/[id]/reactions`), optimistic with rollback. */
+	async function react(id: string, emoji: string): Promise<void> {
+		const m = messages.value.find((x) => x.id === id);
 		done();
+		if (!m || !isReactionEmoji(emoji)) return;
+		const next = !hasMyReaction(m.reactions, emoji);
+		const out = await toggleMessageReaction(
+			id,
+			chat,
+			emoji,
+			next,
+			(mine) =>
+				updateMessage(id, (x) => ({ ...x, reactions: withMyReaction(x.reactions, emoji, mine) })),
+		);
+		if (out.message) sel.status.value = out.message;
 	}
 	function reply(id: string): void {
 		const m = messages.value.find((x) => x.id === id);
@@ -429,7 +430,7 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 				<ReactionBubble
 					messageId={reactFor}
 					rootRef={rootRef}
-					onReact={(emoji) => react(reactFor, emoji)}
+					onReact={(emoji) => void react(reactFor, emoji)}
 					onDismiss={() => (sel.reactFor.value = null)}
 				/>
 			)}

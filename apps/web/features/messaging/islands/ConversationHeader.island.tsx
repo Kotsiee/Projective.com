@@ -1,5 +1,5 @@
 import type { JSX, RefObject } from "preact";
-import { useSignal } from "@preact/signals";
+import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 // Reuse the project channel-header chrome (`.chan-*`) verbatim for a byte-identical look; the island
 // import bundles it onto `/messages` routes (where the projects ChannelHeader island isn't mounted).
@@ -10,6 +10,7 @@ import { Popover, Toast, Tooltip, useToast } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { MediaCropPicker } from "@web/features/files/components/media-crop/MediaCropPicker.tsx";
 import { TabStrip, useMediaQuery } from "@projective/ui/navigation";
+import { useIsMobile } from "@projective/ui/hooks";
 import { MessagingIcon } from "../components/messaging-glyphs.tsx";
 import {
 	CONVERSATION_TABS,
@@ -25,7 +26,7 @@ import {
 	contextPanelDocked,
 	toggleContextPanel,
 } from "@web/features/shell/core/context-panel-state.ts";
-import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
+import { muteOverrides, setConversationMuted } from "../core/conversation-overlays.ts";
 import { toggleSaved } from "@features/saved/core/saved-state.ts";
 import { ChatFindButton } from "@web/features/projects/components/ChatFindButton.tsx";
 import type { ConversationDetail, GroupPhotoInput } from "../types/messaging-types.ts";
@@ -37,7 +38,9 @@ import type { ConversationDetail, GroupPhotoInput } from "../types/messaging-typ
  * ONLY the Chat · Files · Members tabs (task §2C). Its right-side actions (task §1 / §2): Star · a
  * **Pop Out Chat** button (opens the floating draggable popover) · a kebab (Mute · Add members ·
  * Copy link). On a one-to-one conversation's Chat tab a Details toggle opens the context panel.
- * Dumb island: star/mute persist optimistically to `localStorage`.
+ * Dumb island: the star (the saved system, Decision #180) and the mute (`comms.set_dm_muted`, ruling
+ * N3 (d)) are server state, drawn at once and rolled back with the server's reason when refused; the mute
+ * reads the same overlay the inbox rows do (`conversation-overlays`), so the two never disagree.
  */
 
 // #region Tab icons
@@ -56,32 +59,10 @@ export interface ConversationHeaderProps {
 	activeTab: string;
 }
 
-// #region Per-conversation preference persistence (shared key with the sidebar)
-interface ConvPref {
-	archived?: boolean;
-	muted?: boolean;
-	deleted?: boolean;
-}
-function readPrefs(): Record<string, ConvPref> {
-	const raw = readStored("local", LocalKeys.CONVERSATION_PREFS);
-	if (!raw) return {};
-	try {
-		return JSON.parse(raw) as Record<string, ConvPref>;
-	} catch {
-		return {};
-	}
-}
-function writePref(id: string, patch: ConvPref): void {
-	const all = readPrefs();
-	all[id] = { ...all[id], ...patch };
-	writeStored("local", LocalKeys.CONVERSATION_PREFS, JSON.stringify(all));
-}
-// #endregion
-
 export default function ConversationHeader(props: ConversationHeaderProps): JSX.Element {
 	const { detail, base, activeTab } = props;
 	const isStarred = useSignal(detail.starred);
-	const isMuted = useSignal(detail.muted);
+	const isMuted = useComputed(() => muteOverrides.value[detail.id] ?? detail.muted);
 	const menuOpen = useSignal(false);
 	const copied = useSignal(false);
 	const photoOpen = useSignal(false);
@@ -91,6 +72,7 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 	const isGroup = detail.kind === "group";
 	const hasDetails = detail.kind !== "group" && activeTab === "chat";
 	const docked = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
+	const phone = useIsMobile();
 	const detailsOpen = docked ? contextPanelDocked.value : contextDrawerOpen.value;
 
 	// The one-shot `?notice=group-photo-failed` a just-created group opens with: say it once, then strip
@@ -125,12 +107,6 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 		return null;
 	}
 
-	// Layer the persisted mute preference on after hydration (the star is server state, Decision #180).
-	useEffect(() => {
-		const pref = readPrefs()[detail.id];
-		if (pref?.muted !== undefined) isMuted.value = pref.muted;
-	}, [detail.id]);
-
 	/** Star or unstar the conversation through the saved system, optimistic with rollback. */
 	async function toggleStar(): Promise<void> {
 		const out = await toggleSaved("conversation", detail.id, !isStarred.value, (v) => (isStarred.value = v));
@@ -138,9 +114,15 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 		if (!document.querySelector(".ui-toast")) toastMounted.value = true;
 		toast.show({ severity: out.ok ? "success" : "danger", summary: out.message, life: out.ok ? 3000 : 6000 });
 	}
-	function toggleMute(): void {
-		isMuted.value = !isMuted.value;
-		writePref(detail.id, { muted: isMuted.value });
+	/** Mute or unmute for the viewer on every device, optimistic with rollback. */
+	async function toggleMute(): Promise<void> {
+		const out = await setConversationMuted(detail.id, !isMuted.value);
+		if (!document.querySelector(".ui-toast")) toastMounted.value = true;
+		toast.show({
+			severity: out.ok ? "success" : "danger",
+			summary: out.message,
+			life: out.ok ? 3000 : 6000,
+		});
 	}
 	function copyLink(): void {
 		try {
@@ -223,16 +205,19 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 					</Tooltip>
 				)}
 
-				<Tooltip content="Pop out chat" placement="bottom">
-					<button
-						type="button"
-						class="chan-action"
-						aria-label="Pop out chat"
-						onClick={popOut}
-					>
-						<MessagingIcon name="popout" />
-					</button>
-				</Tooltip>
+				{/* No pop-out on a phone: the host draws none there (ChatPopoutHost), so the control would do nothing (§3.11). */}
+				{!phone && (
+					<Tooltip content="Pop out chat" placement="bottom">
+						<button
+							type="button"
+							class="chan-action"
+							aria-label="Pop out chat"
+							onClick={popOut}
+						>
+							<MessagingIcon name="popout" />
+						</button>
+					</Tooltip>
+				)}
 
 				<Popover
 					open={menuOpen}
@@ -261,7 +246,7 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 							aria-checked={isMuted.value}
 							class="ui-menu-item chan-menu__item"
 							onClick={() => {
-								toggleMute();
+								void toggleMute();
 								menuOpen.value = false;
 							}}
 						>

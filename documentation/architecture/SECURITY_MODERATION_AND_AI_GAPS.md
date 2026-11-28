@@ -432,7 +432,7 @@ priority is kept. Fix text stays in the finding rows. The Wave 0 status note tha
 | Tier 1 (§2.3); L8                                                         | P1       | T·P1d                                         | Open → P1d                                                    |
 | (R1 done) R4 → R5 → R3 → R2                                                    | P1       | T·R4, R5, R3, R2 (R1 done)                          | Ruled T4 · Open                                               |
 | Safety node: ClamAV (§4.3) → NudeNet gate (§3.2) → Presidio Tier 3 (§2.4) | P2       | T·SN1 → SN2 → SN3 → SN4 → SN5; SN6            | Ruled T5 · Open (node N1–N4 first, #345)                      |
-| L7                                                                        | P2       | T·P2c; COMMS MS5 (reactions)                  | Open                                                          |
+| L7                                                                        | P2       | T·P2c; COMMS MS5 (reactions)                  | Partly fixed (reactions: one of six emoji by a CHECK, MS5 #595) · Open → T·P2c |
 | §2.5 public-copy triggers                                                 | P2       | T·P2a                                         | Ruled T2 (a) · Open                                           |
 | G5, G6, G13, G14                                                          | P2       | T·P2d; SAC2 (G13); SAC1 (G14)             | G13 Fixed (#462), G14 Fixed (#477); G5, G6 Open              |
 | G15                                                                       | P2       | T·R5                                          | Ruled T4 · Open                                               |

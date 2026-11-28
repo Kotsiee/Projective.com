@@ -521,8 +521,8 @@ CREATE TABLE comms.message_reactions (
     ),
     message_id uuid NOT NULL,
     user_id uuid NOT NULL,
-    -- The grapheme itself, not a shortcode: the feed renders exactly what was picked, and a
-    -- shortcode table would have to be kept in step with whatever emoji set the client ships.
+    -- The grapheme itself, not a shortcode: the feed renders exactly what was picked. One of the set
+    -- every picker offers (message_reactions_emoji_set below), never free text.
     emoji text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT message_reactions_pkey PRIMARY KEY (id),
@@ -532,8 +532,12 @@ CREATE TABLE comms.message_reactions (
     -- viewer mine flag is whether their own row exists, so a duplicate would inflate a number the
     -- reader interprets as "how many people".
     CONSTRAINT message_reactions_unique UNIQUE (message_table, message_id, user_id, emoji),
-    -- A bound, so this column cannot quietly become a second message body.
-    CONSTRAINT message_reactions_emoji_length CHECK (char_length(emoji) BETWEEN 1 AND 16)
+    -- One of the six reactions on offer, so this column can never carry words: free text here would be
+    -- a second message body that no mask reads (COMMS MS5; SEC L7). The TS twin is REACTION_EMOJI
+    -- (@projective/types/messaging reactions.ts), pinned in order by reactions.contract.test.ts.
+    CONSTRAINT message_reactions_emoji_set CHECK (
+        emoji = ANY (ARRAY['👍', '❤️', '😂', '🎉', '👀', '✅']::text[])
+    )
 );
 
 CREATE TABLE comms.message_pins (

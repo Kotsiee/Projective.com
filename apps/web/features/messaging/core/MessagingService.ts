@@ -10,6 +10,7 @@ import type {
 	ChatSince,
 	ContactList,
 	ConversationContext,
+	ConversationDeleted,
 	ConversationDetail,
 	ConversationFolderSet,
 	ConversationListPage,
@@ -217,11 +218,25 @@ export const MessagingService = {
 		return signalMessaging(`/api/messaging/conversations/${encodeURIComponent(id)}/read`);
 	},
 
-	/** Mute or unmute a conversation for the viewer only (Decision #308). */
+	/**
+	 * Mute or unmute a conversation for the viewer only (Decision #308; ruling N3 (d)): one row on the
+	 * server, so it holds on every device and a muted thread sends no message notice.
+	 */
 	setMuted(id: string, muted: boolean): Promise<MessagingResult<{ muted: boolean }>> {
 		return postMessaging<{ muted: boolean }>(
 			`/api/messaging/conversations/${encodeURIComponent(id)}/mute`,
 			{ muted },
+		);
+	},
+
+	/**
+	 * Delete a conversation for the viewer only (`POST /api/messaging/conversations/[id]/delete`, COMMS
+	 * MS5). It leaves the viewer's inbox on every device; nobody else's copy changes.
+	 */
+	deleteConversation(id: string): Promise<MessagingResult<ConversationDeleted>> {
+		return postMessaging<ConversationDeleted>(
+			`/api/messaging/conversations/${encodeURIComponent(id)}/delete`,
+			{},
 		);
 	},
 

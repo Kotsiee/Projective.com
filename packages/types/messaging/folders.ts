@@ -42,6 +42,19 @@ export const SetConversationMutedSchema = z.object({ muted: z.boolean() });
 export type SetConversationMuted = z.infer<typeof SetConversationMutedSchema>;
 
 /**
+ * The answer to `POST /api/messaging/conversations/[id]/delete`: the conversation is deleted for the
+ * caller only (`comms.set_dm_deleted`, COMMS MS5). Nothing is hard-deleted: the caller's own participant
+ * row is stamped `deleted_at`, which also ends their access. A one-to-one conversation returns with the
+ * other person's next message, or when the caller opens it again; a group only when a member adds them
+ * back; an entity channel is never deleted this way (leaving it means leaving its team or business,
+ * Decision #306).
+ */
+export interface ConversationDeleted {
+	id: string;
+	deleted: true;
+}
+
+/**
  * The answer to marking a conversation read for the caller (`comms.mark_dm_read`, CAS M10): whether
  * the caller's own `comms.dm_participants.last_read_at` watermark moved. `false` means nothing was
  * unread, or the fixture backend, which keeps its corpus's own flags.

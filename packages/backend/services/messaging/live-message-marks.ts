@@ -1,13 +1,15 @@
+import type { MessageReactionSet, ReactionEmoji } from "@projective/types/messaging";
 import type { ReadActor } from "../read-actor.ts";
 import type { WriteOutcome } from "../projects/live-writes.ts";
 import { UUID_RE } from "../projects/live-support.ts";
 import { commsClient } from "./live-queries.ts";
 
 /**
- * live-message-marks — the two per-message marks a reader sets: a PIN (`comms.message_pins`, shared by
- * everyone in the room) and a FAVOURITE (`comms.message_favorites`, the caller's own, listed on
- * `/saved`). Both tables are polymorphic over the two message tables, so a write first finds which
- * one holds the id — as the caller, so a message they cannot read is a miss (`null`, a 404).
+ * live-message-marks — the per-message marks a reader sets: a PIN (`comms.message_pins`, shared by
+ * everyone in the room), a REACTION (`comms.message_reactions`, the caller's own, seen by every reader)
+ * and a FAVOURITE (`comms.message_favorites`, the caller's own, listed on `/saved`). The tables are
+ * polymorphic over the two message tables, so a write first finds which one holds the id — as the
+ * caller, so a message they cannot read is a miss (`null`, a 404).
  */
 
 // #region Message lookup
@@ -83,6 +85,41 @@ export async function setMessagePin(
 		throw new Error(`comms.message_pins write failed: ${error.message}`);
 	}
 	return { data: { pinned } };
+}
+
+/**
+ * Add or take back the caller's own reaction (COMMS MS5; CAS M16), under their JWT through the table's
+ * own policies: `react_as_self_on_readable_messages` admits a row only as the caller on a message they
+ * can read, and `remove_own_reaction` deletes only their own. The emoji is one of `REACTION_EMOJI`,
+ * which `message_reactions_emoji_set` holds the table to (23514 otherwise). Idempotent both ways. A
+ * reaction to someone else's message tells them (`comms.tg_notify_reaction`).
+ */
+export async function setMessageReaction(
+	actor: ReadActor & { accessToken: string },
+	messageId: string,
+	emoji: ReactionEmoji,
+	reacted: boolean,
+): Promise<WriteOutcome<MessageReactionSet>> {
+	const table = await messageTableOf(actor, messageId);
+	if (!table) return null;
+	const reactions = commsClient(actor).from("message_reactions");
+	const { error } = reacted
+		? await reactions.upsert(
+			{ message_table: table, message_id: messageId, user_id: actor.userId, emoji },
+			{ onConflict: "message_table,message_id,user_id,emoji", ignoreDuplicates: true },
+		)
+		: await reactions.delete().eq("message_table", table).eq("message_id", messageId)
+			.eq("user_id", actor.userId).eq("emoji", emoji);
+	if (error) {
+		if (error.code === "42501") {
+			return { refusal: { status: 403, message: "You can't react to this message." } };
+		}
+		if (error.code === "23514") {
+			return { refusal: { status: 422, message: "Pick one of the reactions on offer." } };
+		}
+		throw new Error(`comms.message_reactions write failed: ${error.message}`);
+	}
+	return { data: { emoji, reacted } };
 }
 
 /** Favourite or un-favourite a message for the caller only. Idempotent both ways. */

@@ -4,6 +4,7 @@ import { useEffect, useRef } from "preact/hooks";
 import "../styles/inbox.css";
 import { Button } from "@projective/ui/fields";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
+import { DeleteConversationDialog } from "../components/DeleteConversationDialog.tsx";
 import { MessagingIcon } from "../components/messaging-glyphs.tsx";
 import { InboxRow } from "../components/InboxRow.tsx";
 import {
@@ -16,11 +17,11 @@ import { conversationHref } from "../core/conversation-model.ts";
 import { groupByDay } from "../core/inbox-model.ts";
 import { openNewConversation } from "../core/messaging-state.ts";
 import { moveConversation } from "../core/folder-moves.ts";
+import { deleteConversationForMe, setConversationMuted } from "../core/conversation-overlays.ts";
 import { liveMessagingRole, readDevSeam, subscribeDevSeam } from "../core/messaging-view.ts";
 import {
 	clearInboxFilters,
 	commitInbox,
-	type ConvPref,
 	inboxAll,
 	inboxCommit,
 	inboxDensity,
@@ -31,7 +32,6 @@ import {
 	inboxLoading,
 	inboxMerged,
 	inboxNarrowed,
-	inboxPrefs,
 	inboxStars,
 	inboxQuery,
 	inboxRelation,
@@ -52,6 +52,7 @@ import {
 } from "../core/conversation-filters.ts";
 import {
 	type ConversationListPage,
+	type ConversationSummary,
 	InboxFolder,
 	type MessagingRole,
 } from "../types/messaging-types.ts";
@@ -71,8 +72,9 @@ import { toggleSaved } from "@features/saved/core/saved-state.ts";
  * so there is one request path and no region can drift from the data it is describing.
  *
  * THIN: first paint comes from SSR props; every refine goes through `/api/messaging/conversations`.
- * Star · mute · soft-delete are optimistic overlays persisted to `localStorage`; a folder move is
- * optimistic and confirmed by the server (`folder-moves`), so either lands instantly.
+ * Star · mute · delete-for-me · a folder move are all server state, drawn at once through optimistic
+ * overlays that the server confirms or rolls back (the saved system, `conversation-overlays`,
+ * `folder-moves`). Deleting asks first ({@link DeleteConversationDialog}): it ends the viewer's access.
  */
 
 // #region Props
@@ -181,15 +183,8 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 	}
 	// #endregion
 
-	// #region Hydrate: prefs, saved query, density, dev-seam role, and the commit seam
+	// #region Hydrate: saved query, density, dev-seam role, and the commit seam
 	useEffect(() => {
-		const rawPrefs = readStored("local", LocalKeys.CONVERSATION_PREFS);
-		if (rawPrefs) {
-			try {
-				inboxPrefs.value = JSON.parse(rawPrefs) as Record<string, ConvPref>;
-			} catch { /* corrupt — ignore */ }
-		}
-
 		const rawDensity = readStored("local", LocalKeys.MESSAGES_DENSITY);
 		if (rawDensity === "compact" || rawDensity === "comfortable") inboxDensity.value = rawDensity;
 
@@ -297,18 +292,10 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 	});
 	// #endregion
 
-	// #region Optimistic per-conversation actions
-	function updatePref(id: string, patch: ConvPref): void {
-		const next = { ...inboxPrefs.value, [id]: { ...inboxPrefs.value[id], ...patch } };
-		inboxPrefs.value = next;
-		writeStored("local", LocalKeys.CONVERSATION_PREFS, JSON.stringify(next));
-	}
-	function flag(id: string, key: keyof ConvPref, base: boolean): boolean {
-		return inboxPrefs.value[id]?.[key] ?? base;
-	}
-	function find(id: string) {
-		return inboxAll.value.find((x) => x.id === id);
-	}
+	// #region Optimistic per-conversation actions (server state)
+	/** The conversation a confirmed Delete deletes for the viewer (kept while its dialog closes). */
+	const deleting = useSignal<ConversationSummary | null>(null);
+	const deleteOpen = useSignal(false);
 	/** Star or unstar through the saved system (Decision #180), optimistic with rollback. */
 	const toggleStar = async (id: string) => {
 		const c = inboxMerged.value.find((x) => x.id === id);
@@ -325,9 +312,30 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 		const refused = await moveConversation(id, from, to);
 		if (refused) inboxError.value = refused;
 	};
-	const toggleMute = (id: string) =>
-		updatePref(id, { muted: !flag(id, "muted", find(id)?.muted ?? false) });
-	const del = (id: string) => updatePref(id, { deleted: true });
+	/** Mute or unmute for the viewer on every device (ruling N3 (d)), optimistic with rollback. */
+	const toggleMute = async (id: string) => {
+		const c = inboxMerged.value.find((x) => x.id === id);
+		if (!c) return;
+		const out = await setConversationMuted(id, !c.muted);
+		if (out.ok) said.value = out.message;
+		else inboxError.value = out.message;
+	};
+	/** Ask, then delete for the viewer only (COMMS MS5); leave the conversation if it was open. */
+	const del = (id: string) => {
+		const c = inboxMerged.value.find((x) => x.id === id);
+		if (!c) return;
+		deleting.value = c;
+		deleteOpen.value = true;
+	};
+	async function confirmDelete(c: ConversationSummary): Promise<void> {
+		const refused = await deleteConversationForMe(c.id);
+		if (refused) {
+			inboxError.value = refused;
+			return;
+		}
+		said.value = "Conversation deleted.";
+		if (activeId === c.id) globalThis.location.assign("/messages");
+	}
 	// #endregion
 
 	const emptyCopy = emptyStateFor(inboxFolder.value, inboxView.value, inboxNarrowed.value);
@@ -442,6 +450,12 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 					)}
 				</div>
 			)}
+
+			<DeleteConversationDialog
+				open={deleteOpen}
+				conversation={deleting.value}
+				onAccept={(c) => void confirmDelete(c)}
+			/>
 		</section>
 	);
 }

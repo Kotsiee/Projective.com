@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MessageDeltaSchema, messageDeltaText } from "../projects/message-rich.ts";
 import type { ChatMessage, MessageEditRules } from "../projects/messages.ts";
 import { type ChatRef, projectChatRef, threadChatRef } from "./send.ts";
+import { ReactionEmojiSchema } from "./reactions.ts";
 
 /**
  * messaging.message-edits — editing and deleting a sent message (PROJECTS CH1; CAS M11). The owner's
@@ -173,6 +174,15 @@ export type EditMessage = z.infer<typeof EditMessageSchema>;
 /** `DELETE /api/messages/[id]` — delete for everyone. */
 export const DeleteMessageSchema = z.object(chatFields).refine(namesOneChat, ONE_CHAT);
 export type DeleteMessage = z.infer<typeof DeleteMessageSchema>;
+
+/**
+ * `POST|DELETE /api/messages/[id]/reactions` — add or take back the caller's own reaction (COMMS
+ * MS5). The emoji is one of `REACTION_EMOJI` (`reactions.ts`); the chat is named as an edit names it, so the
+ * right caches are dropped and the right polls wake.
+ */
+export const ReactToMessageSchema = z.object({ ...chatFields, emoji: ReactionEmojiSchema })
+	.refine(namesOneChat, ONE_CHAT);
+export type ReactToMessage = z.infer<typeof ReactToMessageSchema>;
 
 /** What either door answers: the message's changeable state after the write. */
 export const MessageChangeSchema = z.object({

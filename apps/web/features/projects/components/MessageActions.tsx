@@ -7,6 +7,7 @@ import { KebabIcon, StarIcon, TrashIcon } from "./glyphs.tsx";
 import { PinIcon } from "./channel-glyphs.tsx";
 import { CopyIcon, EditIcon, ReactIcon, ReplyIcon } from "./chat-glyphs.tsx";
 import { makeId } from "../core/composer-model.ts";
+import { REACTION_EMOJI } from "@projective/types/messaging";
 import { MESSAGE_MENU_OPEN_EVENT, type MessageMenuOpenDetail } from "@web/utils/lane-events.ts";
 
 /**
@@ -52,8 +53,11 @@ export interface MessageActionsProps {
 	onOpenChange: (open: boolean) => void;
 }
 
-/** The quick reactions offered everywhere a message can be reacted to. */
-export const QUICK_EMOJI = ["👍", "❤️", "😂", "🎉", "👀", "✅"] as const;
+/**
+ * The quick reactions offered everywhere a message can be reacted to: exactly `REACTION_EMOJI`, the
+ * set `comms.message_reactions` admits (COMMS MS5), so a picker can never offer one the server refuses.
+ */
+export const QUICK_EMOJI = REACTION_EMOJI;
 
 export function MessageActions(props: MessageActionsProps): JSX.Element {
 	const {

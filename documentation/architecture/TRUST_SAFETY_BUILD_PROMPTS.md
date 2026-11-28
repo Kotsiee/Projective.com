@@ -86,10 +86,10 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 | :------- | :------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P2a      | ⏳ PM-WP4b                                              | `projects.projects` copy and its trigger file belong to the projects track while WP4b runs (WP4 split into WP4a → WP4b).                                                                                                                                  |
 | P2b      | ⏳ PM-WP4b                                              | A cancelled project's cooling-off reads WP4b's lifecycle.                                                                                                                                                                                                 |
-| P2c      | ⏳ PM-WP4b, SCH-WP10                                    | Ticket and submission text (`00000015`, `00001850`) and scheduling event text (`00001860`). SCH-WP10 is built as `8851d4dc` on `claude/sch-wp10-calendar`, which is not on main (SCHEDULING §0). Reactions are out: COMMS MS5 pins them to one emoji set. |
+| P2c      | ⏳ PM-WP4b, SCH-WP10                                    | Ticket and submission text (`00000015`, `00001850`) and scheduling event text (`00001860`). SCH-WP10 is built as `8851d4dc` on `claude/sch-wp10-calendar`, which is not on main (SCHEDULING §0). Reactions are out: COMMS MS5 pinned them to one emoji set (#595). |
 | P2d      | PROJECTS CH1 landed (#562)                          | CH1 removed the room UPDATE policy and every client UPDATE on the message tables; its doors refuse an archived room (PM423), so G5 is the INSERT gate only. COMMS SR1 pins `fn_nearest` / `fn_nearest_to_entity` (G18's function half), so P2d does only the sync triggers. |
 | P1d      | I's erasure chain (coordinate)                          | `ops.refusal_counts` is personal data, as are R1's `ops.reports` and `evidence` copies (landed, so ERA1 adds their arm). The arm lives in `00001060` (identity's hot file) and is classified in identity ERA1's `account_erasure_scope.sql`: whichever lands second adds it. |
-| R2       | M·MS3 landed (#591)                                     | The message menus live in the islands MS3 reworked; MS5 edits them too, so one at a time.                                                                                                                                                                 |
+| R2       | M·MS3 (#591), M·MS5 (#595) landed                       | The message menus live in the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
 | R4       | not beside identity HK1                                 | Both edit `00000012_tables_security.sql` (HK1 is identity's Q0.2 (b) drops).                                                                                                                                                                              |
 | R5       | not beside O's read-path work                           | `services/explore/live-catalog.ts` and `00002520`.                                                                                                                                                                                                        |
 | SN4      | ⏳ P2a and the owners of the public-copy write services | The text screen runs in the same doors.                                                                                                                                                                                                                   |
@@ -104,7 +104,7 @@ workload-verdict appeal on R1's sink (landed), R3 and R4.
 | :------------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------- |
 | `00005060` (jobs)                                       | SN1, SN2, R5, SN6                      | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
 | `00001060` (erasure)                                    | none (R1's and P1d's arms go to I)     | I (ERA1), SEC G16                                                 |
-| `00001300` (comms)                                      | P1d, P2b, P2c, P2d, SN6                | COMMS MS5 (MS4 ✅, #590); every CAS messaging step            |
+| `00001300` (comms)                                      | P1d, P2b, P2c, P2d, SN6                | COMMS MS5 ✅ (#595); every CAS messaging step                 |
 | `00002510` (grants)                                     | P1d, P2d, R3, R4, SN6                  | many                                                              |
 | `00002012` (comms policies)                             | P2d                                    | —                                                                |
 | `features/devtools` + `dev-seam.ts`                     | SN1, SN3, R3                           | identity SSO1, MFA1, MIN1; PROJECTS and PM (PROJECTS §0.2's list) |
@@ -116,7 +116,7 @@ workload-verdict appeal on R1's sink (landed), R3 and R4.
 | `00001840` (comms triggers)                             | P2c, P2d, SN6                          | COMMS                                                             |
 | `00005001` (platform params)                            | P2b, P2d, R4, SN1, SN2, SN3, SN4, SN6  | F (FX margin and dials)                                           |
 | `00005010` (notification catalog)                       | R3, SN3                                | COMMS NT1–NT5                                                     |
-| `MessagingBackendService.ts`, `projects/live-writes.ts` | P1d, R2                                | COMMS MS5 (MS3 landed); O D-06 / SC-9          |
+| `MessagingBackendService.ts`, `projects/live-writes.ts` | P1d, R2                                | COMMS MS5 ✅ (#595); O D-06 / SC-9             |
 | `services/files/*`, `services/links/*`                  | LK1, SN1, SN2, SN3, H1                 | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
 
 ### 0.3 These cannot run in parallel inside T
@@ -622,7 +622,7 @@ SQL SESSION: at most two SQL sessions at once, on disjoint migration files; anno
 PROMPT P2c: Every counterparty-visible text in the protected phase is masked
 
 ROLE: Postgres engineer. SEC L7 (Decision #340, ruling T2; Decision #147). Reactions are out of
-scope: COMMS MS5 pins comms.message_reactions to one emoji set. org.profile_links is a public
+scope: COMMS MS5 pinned comms.message_reactions to one emoji set (#595). org.profile_links is a public
 surface and waits on P2a's decision.
 DEPENDS: P2b. WAITS: ⏳ PM-WP4b (ticket and submission text), ⏳ SCH-WP10 (event text; built on
 an unmerged branch, §0.1).
@@ -863,8 +863,8 @@ PROMPT R2: People can report — the route and the entry points
 ROLE: Full-stack engineer. SEC R2; Decision #140 (the removed stub); root CLAUDE.md §3.11
 (Decision #340, ruling T4).
 DEPENDS: R3: the button never renders before a reviewer can act on it. WAITS: none from comms:
-M·MS3 (#591) and MS2 have landed; the message menus live in islands MS5 also edits (one at a
-time). MARKETPLACE SC8 waits for this prompt (#496; R1 has landed).
+M·MS3 (#591), MS5 (#595) and MS2 have landed; the message menus live in islands MS5 wired to the
+server (mute, delete-for-me, reactions). MARKETPLACE SC8 waits for this prompt (#496; R1 has landed).
 ENTRY POINTS ADDED SINCE: the listing's entry point is USER_FLOWS MK-47's report half, and reviews
 on /view and /:handle/reviews carry a Report action too (#487 (d)). hide_review needs R3's
 operator UI.

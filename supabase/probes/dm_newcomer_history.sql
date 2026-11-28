@@ -311,7 +311,7 @@ INSERT INTO probe_json SELECT 'c_reply_original', jsonb_build_object(
 DO $$
 BEGIN
     INSERT INTO comms.message_reactions (message_table, message_id, user_id, emoji)
-    VALUES ('comms.dm_messages', current_setting('probe.m3')::uuid, current_setting('probe.c')::uuid, '🙌');
+    VALUES ('comms.dm_messages', current_setting('probe.m3')::uuid, current_setting('probe.c')::uuid, '🎉');
     INSERT INTO probe_json VALUES ('c_react_m3', '"allowed"');
 EXCEPTION WHEN OTHERS THEN
     INSERT INTO probe_json VALUES ('c_react_m3', to_jsonb(SQLSTATE));

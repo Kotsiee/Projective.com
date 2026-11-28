@@ -33,10 +33,17 @@ import {
 import { MessagesFilterPanel } from "../components/MessagesFilterPanel.tsx";
 import { MessagesRail } from "../components/MessagesRail.tsx";
 import { NewConversationModal } from "../components/NewConversationModal.tsx";
+import { DeleteConversationDialog } from "../components/DeleteConversationDialog.tsx";
 import { MessagingService } from "../core/MessagingService.ts";
 import { pollOutcomeOf, startLivePoll } from "../core/live-poll.ts";
 import { conversationHref } from "../core/conversation-model.ts";
 import { folderOverrides, moveConversation, withFolder } from "../core/folder-moves.ts";
+import {
+	deleteConversationForMe,
+	deletedConversations,
+	muteOverrides,
+	withMute,
+} from "../core/conversation-overlays.ts";
 import { readMarks, withRead } from "../core/read-marks.ts";
 import { openNewConversation } from "../core/messaging-state.ts";
 import { openSettings } from "@features/settings/core/settings-bridge.ts";
@@ -88,8 +95,9 @@ import { toggleSaved } from "@features/saved/core/saved-state.ts";
  * The folder tabs (Primary · Requests · Archived) partition the loaded set client-side; a folder move
  * is optimistic and confirmed by the server (`folder-moves`). The open thread's read mark is the chat
  * island's POST, sent after paint, so its dot clears through the same kind of overlay (`read-marks`).
- * Favourite · Mute · Soft-delete stay a persisted per-conversation preference overlay. The
- * advanced-filter SET is role-specific and live-updates from the Dev Context Switcher's
+ * Favourite, Mute and Delete-for-me are server state too (the saved system; `comms.set_dm_muted` and
+ * `comms.set_dm_deleted` through `conversation-overlays`, COMMS MS5), drawn at once and confirmed or
+ * rolled back by the server; Delete asks first. The advanced-filter SET is role-specific and live-updates from the Dev Context Switcher's
  * `messagingRole` axis.
  *
  * LIVE: while the tab is visible the lane re-reads its list every {@link INBOX_REFRESH_MS} with
@@ -105,12 +113,6 @@ export interface MessagesSidebarProps {
 	role: MessagingRole;
 	/** SSR pathname — seeds the active conversation highlight. */
 	path: string;
-}
-
-/** Local per-conversation state overrides (the star is server state, Decision #180). */
-interface ConvPref {
-	muted?: boolean;
-	deleted?: boolean;
 }
 // #endregion
 
@@ -165,7 +167,6 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	const serverList = useSignal<ConversationSummary[]>(props.initial.conversations);
 	// The unfiltered full set — the source for the advanced-filter option lists (services/products/…).
 	const optionSource = useSignal<ConversationSummary[]>(props.initial.conversations);
-	const prefs = useSignal<Record<string, ConvPref>>({});
 	/** Optimistic stars over the server rows, until the next read carries them. */
 	const stars = useSignal<Record<string, boolean>>({});
 	/** The last star outcome, for the polite live region. */
@@ -316,15 +317,8 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	}, []);
 	// #endregion
 
-	// #region Hydrate: prefs, saved filters, dev-seam role, lane density
+	// #region Hydrate: saved filters, dev-seam role, lane density
 	useEffect(() => {
-		// Per-conversation prefs.
-		const rawPrefs = readStored("local", LocalKeys.CONVERSATION_PREFS);
-		if (rawPrefs) {
-			try {
-				prefs.value = JSON.parse(rawPrefs) as Record<string, ConvPref>;
-			} catch { /* corrupt — ignore */ }
-		}
 		// Saved filter continuity.
 		const rawFilters = readStored("local", LocalKeys.MESSAGES_FILTERS);
 		if (rawFilters) {
@@ -374,21 +368,18 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	}, []);
 	// #endregion
 
-	// #region Derived (merge prefs + folder moves → folder → view → quick filters)
+	// #region Derived (overlays + folder moves → folder → view → quick filters)
 	const merged = useComputed<ConversationSummary[]>(() => {
-		const p = prefs.value;
 		const s = stars.value;
+		const mutes = muteOverrides.value;
+		const gone = deletedConversations.value;
 		const moved = folderOverrides.value;
 		const read = readMarks.value;
 		return serverList.value
-			.filter((c) => !p[c.id]?.deleted)
+			.filter((c) => !gone.has(c.id))
 			.map((c) =>
 				withRead(
-					withFolder({
-						...c,
-						starred: s[c.id] ?? c.starred,
-						muted: p[c.id]?.muted ?? c.muted,
-					}, moved),
+					withFolder(withMute({ ...c, starred: s[c.id] ?? c.starred }, mutes), moved),
 					read,
 				)
 			);
@@ -452,12 +443,10 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	});
 	// #endregion
 
-	// #region Conversation-state actions (optimistic, persisted locally)
-	function updatePref(id: string, patch: ConvPref): void {
-		const next = { ...prefs.value, [id]: { ...prefs.value[id], ...patch } };
-		prefs.value = next;
-		writeStored("local", LocalKeys.CONVERSATION_PREFS, JSON.stringify(next));
-	}
+	// #region Conversation-state actions (server state, optimistic with rollback)
+	/** The conversation a confirmed Delete deletes for the viewer (kept while its dialog closes). */
+	const deleting = useSignal<ConversationSummary | null>(null);
+	const deleteOpen = useSignal(false);
 	/** Star or unstar through the saved system (Decision #180), optimistic with rollback. */
 	async function toggleStar(id: string): Promise<void> {
 		const c = merged.value.find((x) => x.id === id);
@@ -472,8 +461,22 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 		const refused = await moveConversation(id, from, to);
 		if (refused) error.value = refused;
 	}
+	/** Ask, then delete for the viewer only (COMMS MS5). */
 	function del(id: string): void {
-		updatePref(id, { deleted: true });
+		const c = merged.value.find((x) => x.id === id);
+		if (!c) return;
+		deleting.value = c;
+		deleteOpen.value = true;
+	}
+	/** Delete once confirmed; leave the conversation when it was the one open. */
+	async function confirmDelete(c: ConversationSummary): Promise<void> {
+		const refused = await deleteConversationForMe(c.id);
+		if (refused) {
+			error.value = refused;
+			return;
+		}
+		said.value = "Conversation deleted.";
+		if (activeId === c.id) globalThis.location.assign("/messages");
 	}
 
 	/** Toggle the Unread quick filter — a server facet, so it refetches. */
@@ -653,6 +656,11 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 
 			{/* The new-conversation modal (driven by the shared messaging-state signal). Message settings open in the contextual Settings modal (Decision #150). */}
 			<NewConversationModal />
+			<DeleteConversationDialog
+				open={deleteOpen}
+				conversation={deleting.value}
+				onAccept={(c) => void confirmDelete(c)}
+			/>
 		</div>
 	);
 }

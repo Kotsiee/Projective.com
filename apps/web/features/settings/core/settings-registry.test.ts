@@ -114,7 +114,7 @@ Deno.test("search — a section-name hit keeps the whole section", () => {
 
 Deno.test("search — case, accents and punctuation are ignored; prefixes match", () => {
 	assertEquals(searchSettings("OUT-OF-OFFICE", person())[0].section.key, "messaging");
-	assertEquals(searchSettings("réad receipt", person())[0].entries[0].anchor, "message-privacy");
+	assertEquals(searchSettings("óut-of óffice", person())[0].entries[0].anchor, "auto-responses");
 	assertEquals(searchSettings("passw", person())[0].entries[0].anchor, "password");
 });
 

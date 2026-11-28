@@ -136,7 +136,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
 	{
 		key: "messaging",
 		label: "Messaging",
-		description: "Read receipts, typing, sounds and away replies",
+		description: "Message alerts, sounds and away replies",
 		icon: "message",
 		keywords: ["chat", "inbox", "dm"],
 		surface: "modal",
@@ -536,17 +536,8 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryEntry[] = [
 		surface: "modal",
 		anchor: "snooze",
 	},
-	// Messaging
-	{
-		key: "messaging.privacy",
-		section: "messaging",
-		label: "Read receipts & typing",
-		description: "What others see while you read and write",
-		icon: "eye",
-		keywords: ["read receipts", "seen", "typing indicator", "message privacy"],
-		surface: "modal",
-		anchor: "message-privacy",
-	},
+	// Messaging. Read receipts and the typing indicator are not offered until presence exists (an SSE
+	// stream is Planned, Decision #339 ruling N2): nothing reads them yet (CAS D1, COMMS MS5).
 	{
 		key: "messaging.alerts",
 		section: "messaging",

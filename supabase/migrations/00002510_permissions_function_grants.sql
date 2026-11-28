@@ -1490,6 +1490,12 @@ REVOKE ALL ON FUNCTION comms.set_dm_muted(uuid, boolean) FROM public, anon;
 
 GRANT EXECUTE ON FUNCTION comms.set_dm_muted(uuid, boolean) TO authenticated;
 
+-- Delete-for-me (COMMS MS5): writes only the caller's own participant row. Its helpers
+-- comms.fn_chat_notice_route and comms.tg_notify_reaction run as their owner and carry no client grant.
+REVOKE ALL ON FUNCTION comms.set_dm_deleted(uuid, boolean) FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION comms.set_dm_deleted(uuid, boolean) TO authenticated;
+
 GRANT EXECUTE ON FUNCTION comms.mark_dm_read(uuid) TO authenticated;
 
 -- Room read marks and the project's Private Messages (PROJECTS CH3): the room twin of mark_dm_read,

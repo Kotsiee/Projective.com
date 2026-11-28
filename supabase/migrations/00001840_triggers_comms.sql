@@ -165,3 +165,12 @@ CREATE TRIGGER trg_project_messages_zz_notify
     FOR EACH ROW
     EXECUTE FUNCTION comms.tg_notify_message();
 -- #endregion
+
+-- #region Reaction notices (COMMS MS5, 00001300)
+-- A reaction to someone else's message tells its author (comms.tg_notify_reaction). A toggle that
+-- re-adds an existing reaction inserts nothing (ON CONFLICT DO NOTHING), so it tells nobody again.
+CREATE TRIGGER trg_message_reactions_notify
+    AFTER INSERT ON comms.message_reactions
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_notify_reaction();
+-- #endregion

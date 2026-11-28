@@ -50,6 +50,12 @@ import { messageAnchorOf, withoutMessageAnchor } from "../core/chat-context.ts";
 import { toggleSaved } from "@features/saved/core/saved-state.ts";
 import { toggleMessagePin } from "@features/messaging/core/message-pins.ts";
 import {
+	hasMyReaction,
+	toggleMessageReaction,
+	withMyReaction,
+} from "@features/messaging/core/message-reactions.ts";
+import { isReactionEmoji } from "@projective/types/messaging";
+import {
 	deleteMessage,
 	editMessage,
 	type MessageChat,
@@ -95,8 +101,9 @@ import { DeleteMessageDialog } from "../components/DeleteMessageDialog.tsx";
  * ({@link ChatAttachmentPreview}), whose "Go to message" jumps to the message here.
  *
  * THIN: first paint is the SSR-resolved latest page; the island owns view state (loaded window, pins,
- * reactions/favourites) and paginates via the API. Pins/reactions are optimistic — persistence lands
- * with the messaging backend behind `PROJECTS_BACKEND_LIVE`.
+ * reactions/favourites) and paginates via the API. A pin, a reaction and a favourite are server writes
+ * (`/api/messages/[id]/pin`, `/api/messages/[id]/reactions`, the saved system), drawn at once and rolled
+ * back with the server's reason when refused.
  *
  * LIVE: while the tab is visible it holds one long-poll of `GET /api/messaging/since` open (Decision
  * #339, ruling N2; CAS M6), so a message someone else sends appears without a reload, and an edit or a
@@ -519,26 +526,24 @@ export default function ChatFeed(
 		const out = await toggleMessagePin(id, !m.pinned, (v) => updateMessage(id, (x) => ({ ...x, pinned: v })));
 		if (out.message) sel.status.value = out.message;
 	}
-	function react(id: string, emoji: string): void {
-		updateMessage(id, (m) => {
-			const existing = m.reactions.find((r) => r.emoji === emoji);
-			if (!existing) return { ...m, reactions: [...m.reactions, { emoji, count: 1, mine: true }] };
-			if (existing.mine) {
-				const reactions = existing.count <= 1
-					? m.reactions.filter((r) => r.emoji !== emoji)
-					: m.reactions.map((
-						r,
-					) => (r.emoji === emoji ? { ...r, count: r.count - 1, mine: false } : r));
-				return { ...m, reactions };
-			}
-			return {
-				...m,
-				reactions: m.reactions.map((r) =>
-					r.emoji === emoji ? { ...r, count: r.count + 1, mine: true } : r
-				),
-			};
-		});
+	/**
+	 * Add or take back the viewer's reaction (`/api/messages/[id]/reactions`, COMMS MS5), optimistic
+	 * with rollback; every reader sees it on their next read of the chat.
+	 */
+	async function react(id: string, emoji: string): Promise<void> {
+		const m = messages.value.find((x) => x.id === id);
 		done();
+		if (!m || !isReactionEmoji(emoji)) return;
+		const next = !hasMyReaction(m.reactions, emoji);
+		const out = await toggleMessageReaction(
+			id,
+			chat,
+			emoji,
+			next,
+			(mine) =>
+				updateMessage(id, (x) => ({ ...x, reactions: withMyReaction(x.reactions, emoji, mine) })),
+		);
+		if (out.message) sel.status.value = out.message;
 	}
 	function reply(id: string): void {
 		const m = messages.value.find((x) => x.id === id);
@@ -848,7 +853,7 @@ export default function ChatFeed(
 				<ReactionBubble
 					messageId={reactFor}
 					rootRef={rootRef}
-					onReact={(emoji) => react(reactFor, emoji)}
+					onReact={(emoji) => void react(reactFor, emoji)}
 					onDismiss={() => (sel.reactFor.value = null)}
 				/>
 			)}

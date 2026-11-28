@@ -379,8 +379,8 @@ star, mute and file it independently.
 | `starred_at`   | timestamptz | When the star was set; NULL while unstarred. `comms.set_dm_starred` keeps it with `is_starred` (a repeat star keeps its time). Orders starred conversations newest-first on `/saved` and in the rail's Messages preview (Decision #370). |
 | `inbox_folder` | text        | `'primary'` (default) · `'requests'` · `'archived'` — `dm_participants_inbox_folder_check`. A hiring request files the recipient's row in `requests` (`comms.send_request_message`); their own reply moves it to `primary` (`comms.fn_promote_thread_on_reply`); the participant's moves go through `comms.set_dm_inbox_folder` (no client `UPDATE` policy). |
 | `is_archived`  | boolean     | **GENERATED** `(inbox_folder = 'archived') STORED` — the folder and the flag cannot disagree. |
-| `is_muted`     | boolean     | Written only by `comms.set_dm_muted`. A muted conversation sends this participant no message notice (`comms.tg_notify_message`, Decision #339 ruling N3 (d)). |
-| `deleted_at`   | timestamptz | Soft delete for this participant only; separate from Archive on purpose. A deleted participant is sent no message notice. |
+| `is_muted`     | boolean     | Written only by `comms.set_dm_muted`, from the `/messages` header and inbox rows and the entity channel header (COMMS MS5: nothing keeps a mute in the browser). A muted conversation sends this participant no message or reaction notice (`comms.tg_notify_message`, `comms.tg_notify_reaction`, Decision #339 ruling N3 (d)). |
+| `deleted_at`   | timestamptz | Delete-for-me: this participant only; separate from Archive on purpose. Written by `comms.set_dm_deleted` (COMMS MS5, Decision #595) and, for an entity channel, `comms.fn_sync_channel_member` (leaving the workspace). It ends access, so a deleted participant reads nothing and is sent no notice. Cleared for a dm or service inquiry by the other person's next message (`comms.tg_dm_thread_summary`) or the deleter opening it again (`comms.get_or_create_dm_thread`, `send_request_message`); for a group only by `comms.add_dm_thread_members`; for a channel only by rejoining the workspace. |
 
 Constraint `dm_participants_thread_user_key UNIQUE (thread_id, user_id)` (`00000016`, CAS M5): one row
 per person per thread — every door that adds a person already skips or restores an existing row, so
@@ -679,6 +679,29 @@ grant. Zod: `ProjectChannelReadRowSchema` (`@projective/types/messaging` `read-m
 | `last_read_at` | timestamptz | When they last read the room. **No row = never opened**: `comms.unread_rooms` then counts from the reader's first lane mark on the engagement (`projects.view_reads`, the `projects.get_nav_activity` baseline), so a person arriving on a project is not shown every room's history as news. |
 
 ---
+
+### `comms.message_reactions`
+
+One reader's reaction to one message, in a conversation (`comms.dm_messages`) or a project room
+(`comms.project_messages`) — polymorphic on `(message_table, message_id)`, so there is no FK on
+`message_id` and the `message_table` CHECK keeps the discriminator honest. A toggle, not a record:
+taking a reaction back deletes its row (no user-authored content is lost).
+
+| Column          | Type        | Notes |
+| :-------------- | :---------- | :---- |
+| `id`            | uuid        | PK. |
+| `message_table` | text        | `'comms.project_messages'` · `'comms.dm_messages'`. |
+| `message_id`    | uuid        | The message reacted to. |
+| `user_id`       | uuid        | FK → `org.users_public.user_id` `ON DELETE CASCADE`. The reactor; the policies admit only the caller. |
+| `emoji`         | text        | One of six — 👍 ❤️ 😂 🎉 👀 ✅ — by `message_reactions_emoji_set CHECK (emoji = ANY (ARRAY[…]::text[]))` (COMMS MS5, Decision #595; SEC L7's reaction half): never free text, so the column cannot carry words past the mask. TS twin `REACTION_EMOJI` (`@projective/types/messaging` `reactions.ts`), pinned in order by `reactions.contract.test.ts`. |
+| `created_at`    | timestamptz | |
+
+`message_reactions_unique UNIQUE (message_table, message_id, user_id, emoji)`: one person, one of each
+emoji, so a chip's count is a fold over rows and means "how many people". Written only by
+`MessagingBackendService.setReaction` (`/api/messages/[id]/reactions`) under the caller's JWT, through
+the policies in [Policies.md](Policies.md); read with each page of messages (`live-queries.ts`,
+`projects/live-messages.ts`). `trg_message_reactions_notify` tells the message's author
+(`comms.tg_notify_reaction`, [Functions.md](Functions.md)). Probe: `supabase/probes/chat_actions.sql`.
 
 ## 📎 Attachments & Shared Files
 

@@ -8,6 +8,7 @@ import type {
 	MessagingRole,
 } from "../types/messaging-types.ts";
 import { folderOverrides, withFolder } from "./folder-moves.ts";
+import { deletedConversations, muteOverrides, withMute } from "./conversation-overlays.ts";
 import {
 	type ConversationSort,
 	type ConversationSortDir,
@@ -30,9 +31,10 @@ import {
  * use. **The body is the single fetch owner**: every other region writes intent here and the body
  * reacts, so there is exactly one request path and no region can desynchronise from the data.
  *
- * Local per-conversation state (star · mute · soft-delete) also lives here, because both the body rows
- * and the lane counts must reflect an optimistic toggle instantly. Folder moves are server-backed and
- * layered on from `folder-moves`.
+ * The merged set the body rows and the lane counts both read lives here, because both must reflect a
+ * toggle instantly. Every toggle is server state, drawn through an optimistic overlay the server
+ * confirms or rolls back: the star (here), the mute and delete-for-me (`conversation-overlays`, COMMS
+ * MS5) and the folder (`folder-moves`). None is persisted in the browser.
  */
 
 // #region Query intent (written by lane + header, read by body)
@@ -99,41 +101,33 @@ export const inboxHasMore = signal(false);
 export const inboxTotal = signal(0);
 // #endregion
 
-// #region Local per-conversation preferences (optimistic, persisted by the body)
-/** Viewer-local overrides layered over the server row (the star is server state, Decision #180). */
-export interface ConvPref {
-	muted?: boolean;
-	deleted?: boolean;
-}
-
-export const inboxPrefs = signal<Record<string, ConvPref>>({});
-
-/** Optimistic stars over the server rows, until the next read carries them. Never persisted. */
+// #region Optimistic overlays over the server rows (never persisted)
+/**
+ * Optimistic stars over the server rows, until the next read carries them. The star is server state
+ * (Decision #180), as the mute and the deletion are (`conversation-overlays`, COMMS MS5).
+ */
 export const inboxStars = signal<Record<string, boolean>>({});
 
-/** Apply the local preference overlay and the optimistic star to a server row. */
-export function mergePref(
+/** Apply the optimistic star to a server row. */
+export function withStar(
 	c: ConversationSummary,
-	prefs: Record<string, ConvPref>,
-	stars: Record<string, boolean> = {},
+	stars: Record<string, boolean>,
 ): ConversationSummary {
-	const p = prefs[c.id];
 	const starred = stars[c.id];
-	if (!p && starred === undefined) return c;
-	return {
-		...c,
-		starred: starred ?? c.starred,
-		muted: p?.muted ?? c.muted,
-	};
+	return starred === undefined || starred === c.starred ? c : { ...c, starred };
 }
 
-/** The pref-merged, folder-moved, non-deleted set — the basis for every count and every partition. */
+/**
+ * The overlaid set — this tab's stars, mutes and folder moves applied, its deletions dropped — the basis
+ * for every count and every partition.
+ */
 export const inboxMerged = computed<ConversationSummary[]>(() => {
-	const prefs = inboxPrefs.value;
 	const stars = inboxStars.value;
+	const mutes = muteOverrides.value;
+	const gone = deletedConversations.value;
 	const moved = folderOverrides.value;
-	return inboxAll.value.filter((c) => !prefs[c.id]?.deleted).map((c) =>
-		withFolder(mergePref(c, prefs, stars), moved)
+	return inboxAll.value.filter((c) => !gone.has(c.id)).map((c) =>
+		withFolder(withMute(withStar(c, stars), mutes), moved)
 	);
 });
 // #endregion

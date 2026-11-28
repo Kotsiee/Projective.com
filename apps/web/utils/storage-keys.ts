@@ -301,13 +301,6 @@ export const LocalKeys = {
 	 * project, stage and conversation rosters: they are one surface over three scopes.
 	 */
 	MEMBERS_ZOOM: "pj.local.members.zoom",
-	/**
-	 * The Kanban board's view mode (`kanban` | `list`) — shared cross-island (the footer View Control
-	 * Rig ↔ the board body), so the board reopens in the last-used surface.
-	 */
-	BOARD_VIEW: "pj.local.board.view",
-	/** The project board's column grouping (`stages` | `statuses`), remembered across sessions. */
-	BOARD_GROUPING: "pj.local.board.grouping",
 	/** The project timeline's zoom, in px per day (the Gantt footer rig + the `Ctrl`+wheel gesture). */
 	TIMELINE_ZOOM: "pj.local.timeline.zoom",
 	/**
@@ -383,13 +376,6 @@ export const LocalKeys = {
 	 * (the Continuity rule). Read after hydration only, so it never diverges from the SSR baseline.
 	 */
 	MESSAGES_FILTERS: "pj.local.messages.filters",
-	/**
-	 * Per-conversation preference map for the sidebar conversation-state actions (task §2A) — a JSON
-	 * `Record<conversationId, { starred?: boolean; archived?: boolean; muted?: boolean; deleted?: boolean }>`.
-	 * The Star / Archive / Mute / soft-Delete actions persist here optimistically until the live backend
-	 * (`messages.conversation_prefs`, behind `MESSAGING_BACKEND_LIVE`) owns them.
-	 */
-	CONVERSATION_PREFS: "pj.local.messages.conversationPrefs",
 	/**
 	 * The `/messages` body inbox row density — `"comfortable"` (default, two-line rows with the
 	 * engagement context) or `"compact"`. Owned by the footer band's density control, read by the body.

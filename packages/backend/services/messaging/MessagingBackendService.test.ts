@@ -873,3 +873,120 @@ Deno.test("since (live): a thread the viewer is not in is a 404, and a uuid asks
 	});
 });
 // #endregion
+
+// #region Chat actions (COMMS MS5)
+Deno.test("chat actions: a guest is a 401 and the fixture backend a 503 — never a stub write", async () => {
+	const ref = { kind: "thread" as const, ref: REF };
+	assertEquals((await MessagingBackendService.deleteConversation(REF, GUEST)).status, 401);
+	assertEquals(
+		(await MessagingBackendService.setReaction("m-1", ref, "👍", true, GUEST)).status,
+		401,
+	);
+	await withEnv(OFF, async () => {
+		const me = liveActor("00000000-0000-4000-8000-0000000000e1");
+		assertEquals((await MessagingBackendService.deleteConversation(REF, me)).status, 503);
+		assertEquals(
+			(await MessagingBackendService.setReaction("m-1", ref, "👍", true, me)).status,
+			503,
+		);
+		assertEquals((await MessagingBackendService.setMuted(REF, true, me)).status, 503);
+	});
+});
+
+Deno.test("chat actions: delete-for-me is the door's own write, and the viewer's inbox version moves", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000e2");
+	const { kv, writes } = recordingKv();
+	await withKv(kv, async () => {
+		await withEnv(FAKE_LIVE, async () => {
+			await withPostgrest(threadRoutes([me.userId, OTHER], OTHER), async (calls) => {
+				const done = await MessagingBackendService.deleteConversation(REF, me);
+				assert(done.ok, done.message);
+				assertEquals(done.data, { id: REF, deleted: true });
+				const rpc = callsTo(calls, "comms.rpc.set_dm_deleted");
+				assertEquals(rpc.map((c) => c.body), [{ p_thread_id: THREAD, p_deleted: true }]);
+				assertEquals(callsTo(calls, "comms.dm_participants").filter((c) => c.method !== "GET"), []);
+			});
+		});
+	});
+	assertEquals(writes.map((key) => key.join("/")), [`cache/v/messaging/${me.userId}`]);
+});
+
+Deno.test("chat actions: a mute bumps the viewer's inbox version, so another device reads it", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000e3");
+	const { kv, writes } = recordingKv();
+	await withKv(kv, async () => {
+		await withEnv(FAKE_LIVE, async () => {
+			await withPostgrest(threadRoutes([me.userId, OTHER], OTHER), async (calls) => {
+				const done = await MessagingBackendService.setMuted(REF, true, me);
+				assert(done.ok, done.message);
+				assertEquals(callsTo(calls, "comms.rpc.set_dm_muted").map((c) => c.body), [{
+					p_thread_id: THREAD,
+					p_muted: true,
+				}]);
+			});
+		});
+	});
+	assertEquals(writes.map((key) => key.join("/")), [`cache/v/messaging/${me.userId}`]);
+});
+
+Deno.test("chat actions: a reaction is the viewer's own row, and the chat's polls wake", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000e4");
+	const message = storedDm(OTHER, "hi").id;
+	const { kv, writes } = recordingKv();
+	await withKv(kv, async () => {
+		await withEnv(FAKE_LIVE, async () => {
+			await withPostgrest({
+				...threadRoutes([me.userId, OTHER], OTHER),
+				"comms.dm_messages": [{ id: message }],
+				"comms.message_reactions": [],
+			}, async (calls) => {
+				const ref = { kind: "thread" as const, ref: REF };
+				const added = await MessagingBackendService.setReaction(message, ref, "🎉", true, me);
+				assert(added.ok, added.message);
+				assertEquals(added.data, { emoji: "🎉", reacted: true });
+				const removed = await MessagingBackendService.setReaction(message, ref, "🎉", false, me);
+				assert(removed.ok, removed.message);
+
+				const [insert, remove] = callsTo(calls, "comms.message_reactions");
+				assertEquals(insert.method, "POST");
+				assertEquals(insert.query.get("on_conflict"), "message_table,message_id,user_id,emoji");
+				assertEquals(insert.body, {
+					message_table: "comms.dm_messages",
+					message_id: message,
+					user_id: me.userId,
+					emoji: "🎉",
+				});
+				assertEquals(remove.method, "DELETE");
+				assertEquals(remove.query.get("user_id"), `eq.${me.userId}`);
+				assertEquals(remove.query.get("emoji"), "eq.🎉");
+			});
+		});
+	});
+	const bumped = new Set(writes.map((key) => key.join("/")));
+	assert(bumped.has(`cache/v/thread/${REF}`), "the chat's own scope is bumped");
+	assert(bumped.has(`cache/v/messaging/${OTHER}`), "the author's inbox scope is bumped");
+});
+
+Deno.test("chat actions: a message the viewer cannot read is a 404 and nothing is written", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000e5");
+	await withKv(null, async () => {
+		await withEnv(FAKE_LIVE, async () => {
+			await withPostgrest({
+				...threadRoutes([me.userId, OTHER], OTHER),
+				"comms.dm_messages": [],
+				"comms.project_messages": [],
+			}, async (calls) => {
+				const miss = await MessagingBackendService.setReaction(
+					"00000000-0000-4000-8000-00000000dead",
+					{ kind: "thread", ref: REF },
+					"👍",
+					true,
+					me,
+				);
+				assertEquals(miss.status, 404);
+				assertEquals(callsTo(calls, "comms.message_reactions"), []);
+			});
+		});
+	});
+});
+// #endregion

@@ -289,6 +289,7 @@ zone degrades to UTC instead of aborting the run for every other user.
 | `trg_dm_messages_thread_summary` (AFTER)     | `comms.dm_messages`      | `comms.tg_dm_thread_summary()`                                            |
 | `trg_dm_messages_zz_notify` (AFTER)          | `comms.dm_messages`      | `comms.tg_notify_message()`                                               |
 | `trg_project_messages_zz_notify` (AFTER)     | `comms.project_messages` | `comms.tg_notify_message()`                                               |
+| `trg_message_reactions_notify` (AFTER)       | `comms.message_reactions` | `comms.tg_notify_reaction()`                                             |
 | `trg_dm_threads_derived`                     | `comms.dm_threads`       | `security.fn_guard_derived_columns('last_message_at', 'last_message_id')` |
 | `trg_dm_threads_ref` (`00001890`)            | `comms.dm_threads`       | `security.fn_ref_guard('cht')`                                            |
 
@@ -454,7 +455,7 @@ Probe: `supabase/probes/email_bounce.sql` (rolled back).
 | `comms.open_private_rooms(p_stage_id uuid) → void` | CH2 | `SECURITY DEFINER`, `search_path = ''`, no caller grant (#477). Opens one `team_private` room per team holding an `assigned` / `accepted` seat on the stage and, when the project's client is a business, one `business_private` room, `INSERT … ON CONFLICT DO NOTHING` on `uq_project_channels_private_room`. Nothing for an archived stage, a Session or a Task. Decision #561. |
 | `comms.trg_open_private_rooms()` | CH2 | The trigger body (00001820): `trg_stage_assignments_open_rooms` (AFTER INSERT OR UPDATE OF status, a team seat going live), `trg_project_stages_open_rooms` (AFTER INSERT), `trg_projects_open_business_rooms` (AFTER UPDATE OF `client_business_id` to a business), each calling `open_private_rooms` in the same transaction. Probe: `supabase/probes/private_rooms.sql`. |
 | `comms.get_or_create_project_channel(...)` | 0112      | Idempotent project-channel provisioning.  |
-| `comms.get_or_create_dm_thread(target_user_id, p_subject_listing DEFAULT NULL)` | 0113      | Idempotent DM-thread provisioning. Excludes `group` threads since Decision #102 — a group holding both people is not their DM. With `p_subject_listing` (Decision #217(g)) the listing must be PUBLISHED and owned by the recipient (`22023` otherwise); a thread this call opens is a `service_inquiry` with that `subject_listing_id`, an existing inquiry without a subject gains it, and a thread already under way keeps its kind (one record per pair). Takes the pair lock (`comms.fn_lock_dm_pair`, CAS M5) before the lookup, so two first messages racing each other find one thread instead of minting two; refuses `42501` with no acting user and `22023 recipient: invalid` for oneself (a self-DM would be one participant row twice, which `dm_participants_thread_user_key` refuses). **Returns `jsonb` `{ thread_id, thread_ref }`** (Decision #339, ruling N1): the thread and its `cht-` address, so a caller builds the conversation's URL without a second read. Zod: `OpenedDmThreadSchema`; the backend reads it through `openedThreadId` (`services/messaging/live-writes.ts`). |
+| `comms.get_or_create_dm_thread(target_user_id, p_subject_listing DEFAULT NULL)` | 0113      | Idempotent DM-thread provisioning. Excludes `group` threads since Decision #102 — a group holding both people is not their DM. With `p_subject_listing` (Decision #217(g)) the listing must be PUBLISHED and owned by the recipient (`22023` otherwise); a thread this call opens is a `service_inquiry` with that `subject_listing_id`, an existing inquiry without a subject gains it, and a thread already under way keeps its kind (one record per pair). Takes the pair lock (`comms.fn_lock_dm_pair`, CAS M5) before the lookup, so two first messages racing each other find one thread instead of minting two; refuses `42501` with no acting user and `22023 recipient: invalid` for oneself (a self-DM would be one participant row twice, which `dm_participants_thread_user_key` refuses). An existing thread the caller had deleted for themselves (`comms.set_dm_deleted`) comes back for the caller only: opening it again is their own act (COMMS MS5, Decision #595). **Returns `jsonb` `{ thread_id, thread_ref }`** (Decision #339, ruling N1): the thread and its `cht-` address, so a caller builds the conversation's URL without a second read. Zod: `OpenedDmThreadSchema`; the backend reads it through `openedThreadId` (`services/messaging/live-writes.ts`). |
 
 ## Who reads which DM messages (`00001300`, PRD-C33, Decision #509)
 
@@ -870,8 +871,9 @@ message left it.
   (so `x@handle.io` is an address, not a mention), and nothing after the handle that continues it
   (a handle character, or a `.` followed by one).
 - **The link.** `/messages/{cht-}` for a conversation; an entity channel's console address,
-  `/teams/{slug}/channels/{name}` or the `/businesses/` twin; a room's `comms.fn_room_chat_path`.
-  The catalog's `message.*` templates are NULL ([Tables.md](Tables.md)).
+  `/teams/{slug}/channels/{name}` or the `/businesses/` twin; a room's `comms.fn_room_chat_path`
+  — all through `comms.fn_chat_notice_route`, which the reaction notice shares. The catalog's
+  `message.*` templates are NULL ([Tables.md](Tables.md)).
 - **A service inquiry**'s first message to its seller is a `message.new` like any other: the catalog
   has no inquiry type. An auto-reply notifies like any message.
 - **Not told:** a quote card (its `quote.*` notice went with it, `00001177`), a message inserted
@@ -879,17 +881,41 @@ message left it.
   import of history, not something said now (every send takes the default).
 - **Never raises.** One handler logs `RAISE WARNING` with the message id and SQLSTATE, and the insert
   stands; `comms.fn_notify` never raises either.
-- **Mutes made on `/messages`** reach `is_muted` only from COMMS MS5 step 1 on. Until then the
-  `/messages` header, inbox rows and sidebar keep mute in local storage
-  (`ConversationHeader.island.tsx`, `InboxView.island.tsx`, `MessagesSidebar.island.tsx`), so a mute
-  made there silences nothing; the entity channel header's mute (`comms.set_dm_muted`) already holds.
+- **Every mute is honoured.** Since COMMS MS5 (Decision #595) the `/messages` header and inbox rows
+  write `is_muted` through `comms.set_dm_muted`, as the entity channel header already did; nothing
+  keeps a mute in the browser.
 
 ### `comms.fn_message_notice(p_user_id, p_type, p_title, p_actor_user_id, p_entity_table, p_entity_id, p_context_type, p_context_id, p_group_key, p_action_url) → uuid`
 
 `comms.fn_notify` with the message kept out of it: an empty body and `{}` payload, the caller's type,
-title, link and collapse key. Every message-born notice goes through it (a reaction notice may reuse
-it), and `catalog.contract.test.ts` reads its calls as emitters. PL/pgSQL because `comms.fn_notify`
-is created after `00001300`. Never raises. No client grant.
+title, link and collapse key. Every message-born notice goes through it (the message notices and the
+reaction notice), and `catalog.contract.test.ts` reads its calls as emitters. PL/pgSQL because
+`comms.fn_notify` is created after `00001300`. Never raises. No client grant.
+
+### `comms.fn_chat_notice_route(p_conversation_table text, p_conversation uuid, OUT chat_key, OUT context_type, OUT context_id, OUT action_url)`
+
+Where a message-born notice points and what it is about, in one place for every emitter
+(`tg_notify_message`, `tg_notify_reaction`; COMMS MS5). For `comms.dm_threads`: the thread's `cht-`
+ref as the chat key, `/messages/{cht-}` about the `conversation`, or an entity channel's console
+address about its `team`/`business`. For `comms.project_channels`: the room's id as the chat key,
+`comms.fn_room_chat_path` about its `project`. NULLs for a conversation that does not exist.
+PL/pgSQL, `STABLE`, `SECURITY DEFINER`, `search_path = ''`. No client grant.
+
+### `comms.tg_notify_reaction()` — trigger
+
+`AFTER INSERT ON comms.message_reactions` (`trg_message_reactions_notify`, `00001840`; COMMS MS5,
+Decision #595); `SECURITY DEFINER`, `search_path = ''`. A reaction to someone else's message tells
+its author with `message.reaction` — in-app only by the catalog, collapsed per message (group key
+`reaction:` and the message id, inside the catalog's 15-minute window) — titled "{name} reacted {emoji}
+to your message", with an empty body and payload (EPI §3.5 rule 4). The emoji is one of
+`REACTION_EMOJI` (`message_reactions_emoji_set`), never anything typed. Its entity is the message, its
+context and link the conversation's (`fn_chat_notice_route`). **Not told:** the reactor about their
+own message; an author who can no longer read the conversation (an undeleted participant of the thread,
+or one of the room's `fn_channel_reader_ids`); an author who muted the thread (ruling N3 (d)); a
+deleted message; and a reaction inserted with a past `created_at` (a seed). A toggle that re-adds an
+existing reaction inserts nothing (`ON CONFLICT DO NOTHING`), so it tells nobody again. **Never
+raises:** one handler logs `RAISE WARNING` with the reaction id and SQLSTATE, and the reaction stands.
+Probe: `supabase/probes/chat_actions.sql`.
 
 ### `comms.fn_channel_reader_ids(p_channel uuid) → TABLE (user_id uuid)`
 
@@ -931,8 +957,32 @@ The mute twin of `set_dm_starred` (Decision #308): writes exactly the caller's o
 participant row's `is_muted`. Idempotent. `42501` when there is no acting user or the caller is not
 a participant (the service answers 404); `22023 muted: required` for a `NULL`. Granted to
 `authenticated` only. Called by `MessagingBackendService.setMuted` (`POST
-/api/messaging/conversations/[id]/mute`); the entity channel header is its first caller. A muted
-conversation sends its participant no message notice (`comms.tg_notify_message`, ruling N3 (d)).
+/api/messaging/conversations/[id]/mute`) from the `/messages` header and inbox rows and the entity
+channel header (COMMS MS5: nothing keeps a mute in the browser). A muted conversation sends its
+participant no message or reaction notice (`comms.tg_notify_message`, `comms.tg_notify_reaction`,
+ruling N3 (d)).
+
+### `comms.set_dm_deleted(p_thread_id uuid, p_deleted boolean) → boolean`
+
+Delete-for-me (COMMS MS5, Decision #595; CAS M12): the twin of `set_dm_muted`, writing exactly the
+caller's own participant row's `deleted_at` — `now()` to delete (idempotent: a second delete keeps
+the first time), `NULL` to restore. Nothing is hard-deleted and nobody else's row changes. Because
+`deleted_at` also ends access (it is how a departed member loses a channel), coming back is narrow
+(PRODUCT_SPEC §Messaging E):
+
+- **dm, service_inquiry**: back with the other person's next message (`comms.tg_dm_thread_summary`),
+  when the deleter opens it again (`comms.get_or_create_dm_thread`, or a hiring request through
+  `comms.send_request_message`), or with `p_deleted = false`.
+- **group**: back only when a member adds them back (`comms.add_dm_thread_members`, which keeps
+  `joined_at`, Decision #509); `p_deleted = false` is refused (`22023`).
+- **entity_channel**: never deleted or restored here (`22023`): leaving a channel means leaving its
+  team or business (Decision #306), and its membership is `comms.fn_sync_channel_member`'s alone.
+
+`42501` with no acting user or for a caller with no participant row in the thread, deleted or not;
+`22023 deleted: required` for a `NULL`. `SECURITY DEFINER`, `search_path = ''`; granted to
+`authenticated` only (`00002510`). Called by `MessagingBackendService.deleteConversation` (`POST
+/api/messaging/conversations/[id]/delete`), which only deletes: once deleted the caller can no longer
+resolve the thread under RLS. Probe: `supabase/probes/chat_actions.sql`.
 
 ### `comms.mark_dm_read(p_thread_id uuid) → boolean`
 
@@ -995,6 +1045,13 @@ recorded pair, so seeds and out-of-order inserts never move it back; a message i
 deleted is skipped. `SECURITY DEFINER`, `search_path = ''`: the sender's role holds no `UPDATE` on
 `comms.dm_threads` and `trg_dm_threads_derived` refuses it these columns, and the owner passes both.
 One extra row update per message, on the thread's own row.
+
+It also brings a deleted one-to-one conversation back (COMMS MS5, Decision #595): in a `dm` or a
+`service_inquiry`, every participant but the sender who had deleted it for themselves
+(`comms.set_dm_deleted`) is restored. Never in a group (a member comes back by being added back) or an
+entity channel (`deleted_at` is how a departed member loses it), and never for a message with a past
+`created_at` (a seed or an import of history). The trigger sorts before `trg_dm_messages_zz_notify`,
+so the restored person is told about the message that brought them back.
 
 ### `comms.tg_bind_dm_project()` — trigger
 

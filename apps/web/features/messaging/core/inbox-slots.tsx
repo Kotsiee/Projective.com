@@ -11,7 +11,7 @@ import type { ReadActor } from "@server/services/read-actor.ts";
  * ONE lane for the whole hierarchy. The `/messages` root and `/messages/[conversationId]` both
  * resolve the same {@link MessagesSidebar} — the conversation list with its search, partitions,
  * filters, per-row actions and the New message / Settings controls — so the lane is one component
- * with one persisted state (`LocalKeys.MESSAGES_FILTERS` · `CONVERSATION_PREFS`) wherever the
+ * with one persisted state (`LocalKeys.MESSAGES_FILTERS`) wherever the
  * viewer is in the inbox, and the active-row highlight follows the pathname. The root's body is
  * then an empty state (desktop) or the transferred list (phone) — see `MessagesRoot`.
  *

@@ -20,9 +20,10 @@ import { sectionMeta } from "../../core/settings-registry.ts";
 
 /**
  * Settings → Messaging (Decision #150) — the former inbox "Message settings" modal, now a section of
- * the one Settings engine: read receipts and typing, the message alerts and chat sound, and away
- * replies. Saved together with an explicit Save (`POST /api/messaging/settings`, live), because the
- * auto-reply editor is a form, and its draft survives "Expand to full page".
+ * the one Settings engine: the message alerts and chat sound, and away replies. Saved together with
+ * an explicit Save (`POST /api/messaging/settings`, live), because the auto-reply editor is a form, and
+ * its draft survives "Expand to full page". Read receipts and the typing indicator are stored but not
+ * offered until presence exists (COMMS MS5).
  *
  * Quiet hours and "mute all" are NOT here: both are the platform-wide snooze and quiet window
  * (`comms.notification_prefs`), owned by Notifications. Two editors for one column is how they come to
@@ -104,25 +105,13 @@ export function MessagingSection(props: MessagingSectionProps): JSX.Element {
 		<div class="stg-section">
 			<SectionHead title={meta.label} description={meta.description} />
 
-			<SettingsBlock
-				anchor="message-privacy"
-				title="Read receipts & typing"
-				description="What other people see while you read and write."
-			>
-				<DraftSwitch
-					label="Read receipts"
-					description="Let others see when you've read their message. Turning this off also hides theirs from you."
-					value={s.readReceipts}
-					onChange={(readReceipts) => patch({ readReceipts })}
-				/>
-				<DraftSwitch
-					label="Typing indicator"
-					description="Show others when you're writing a reply."
-					value={s.showTypingIndicator}
-					onChange={(showTypingIndicator) => patch({ showTypingIndicator })}
-				/>
-			</SettingsBlock>
-
+			{
+				/*
+				 * Read receipts and the typing indicator are not offered until presence exists (an SSE stream
+				 * is Planned, Decision #339 ruling N2): nothing reads either yet, so a switch would do nothing
+				 * (CAS D1, root CLAUDE.md §3.11). Their stored columns stay and are sent back as read.
+				 */
+			}
 			<SettingsBlock
 				anchor="message-alerts"
 				title="Message alerts & sounds"

@@ -1,4 +1,5 @@
 import type {
+	ConversationDeleted,
 	ConversationFolderSet,
 	ConversationReadMarked,
 	InboxFolder,
@@ -104,4 +105,31 @@ export async function setLiveMuted(
 		throw new Error(`comms.set_dm_muted failed: ${error.message}`);
 	}
 	return { data: { muted } };
+}
+
+/**
+ * Delete a conversation for the caller only through `comms.set_dm_deleted` (COMMS MS5), which writes
+ * exactly the caller's own `deleted_at`. Delete only: once deleted the caller can no longer resolve the
+ * thread under RLS, and a one-to-one conversation comes back by being opened again or by the other
+ * person's next message. The door's 22023 is a rule, said in its own words: an entity channel is left by
+ * leaving its workspace. A conversation the caller is not in, or that has no thread yet, is a miss.
+ */
+export async function deleteLiveConversation(
+	actor: ReadActor & { accessToken: string },
+	conversationId: string,
+): Promise<WriteOutcome<ConversationDeleted & { threadId: string }>> {
+	const ref = await resolveThreadRef(actor, conversationId);
+	if (!ref || ref.kind === "virtual") return null;
+	const { error } = await commsClient(actor).rpc("set_dm_deleted", {
+		p_thread_id: ref.threadId,
+		p_deleted: true,
+	});
+	if (error) {
+		if (error.code === "42501") return null;
+		if (error.code === "22023") {
+			return { refusal: { status: 409, message: error.message } };
+		}
+		throw new Error(`comms.set_dm_deleted failed: ${error.message}`);
+	}
+	return { data: { id: conversationId, deleted: true, threadId: ref.threadId } };
 }

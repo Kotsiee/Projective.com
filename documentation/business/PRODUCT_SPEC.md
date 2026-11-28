@@ -1771,6 +1771,31 @@ context without "ping fatigue."
   chat hears news. A hidden tab asks nothing until it is shown again. There is no live socket in the
   browser: the page asks the server, which answers the moment something lands. A streamed connection
   (SSE) is **Planned**.
+- **Muting a conversation (Decision #339, ruling N3 (d)).** Muting is the person's own, kept on the
+  server, so it holds on every device and in every tab at once: a muted conversation tells them nothing
+  — no new-message, mention or reaction notice — and still sits in their inbox, marked muted. The other
+  people in it are not told. A project room has no mute; a team's or business's channel does.
+- **Deleting a conversation for yourself (Decision #595).** _Delete conversation_ takes it out of the
+  person's own inbox on every device, after they confirm; nobody else's copy changes, and nothing is
+  ever deleted from the record. Deleting also ends the person's access, so how it comes back depends on
+  the kind of conversation:
+  - **A direct conversation or a service inquiry** comes back, with its history, the next time the other
+    person writes in it, or when the person opens it again themselves (a profile's _Message_, or a
+    hiring request between the two).
+  - **A group** comes back only when one of its members adds the person back; they then read from when
+    they first joined (Decision #509). Nothing written while they were away reaches them until then,
+    and no notice of it either.
+  - **A team's or business's channel** cannot be deleted: leaving it means leaving the team or business
+    (Decision #306).
+  Deleting is not archiving: an archived conversation stays the person's, out of the way in Archived,
+  and a reply into it leaves it there.
+- **Reactions.** Any reader may react to a message with one of six reactions — 👍 ❤️ 😂 🎉 👀 ✅ —
+  and take it back; every reader sees the counts, and whether they are among them. A reaction is never
+  free text, so it cannot carry words past the contact-detail filter. Someone reacting to another
+  person's message tells its author in the notification centre only (never by email, push or text),
+  one entry per message however many react; nobody is told about their own message, or in a
+  conversation they muted. Other readers see a new reaction the next time they load the conversation:
+  the live chat carries messages, edits and deletes, not reaction counts.
 - **Selecting messages.** Readers can select several messages (Ctrl/Shift-click, the arrow keys, or
   a long press on a phone) to copy them together — the copy reads as a transcript with who said
   what and when. Selecting is a reading aid only: it changes nothing anybody else sees.
@@ -4551,8 +4576,9 @@ full **Settings console** (`/settings`), one page per section. One search finds 
   Profile (who can find you, local time and city on your page, photo zoom) · Workspaces (who you are
   acting as; your teams, businesses and enterprises) · Language & region (number and date format,
   display currency, text direction) · Appearance (theme, high contrast, a dyslexia-friendly font, a
-  colour-vision adjustment, reduced motion) · Notifications · Messaging (read receipts, typing,
-  message alerts, away replies) · Scheduling & calls (working hours, discovery calls, courtesy-call
+  colour-vision adjustment, reduced motion) · Notifications · Messaging (message alerts and the chat
+  sound, away replies; read receipts and the typing indicator are stored but not offered until presence
+  exists, **Planned** with the streamed connection) · Scheduling & calls (working hours, discovery calls, courtesy-call
   length, weekly cap and cooldown, buffers and notice) · Billing (the plan, saved cards) ·
   Verification & payouts · Integrations.
 - **Nothing is hidden in the window.** A setting too large for it (the weekly schedule) or one that

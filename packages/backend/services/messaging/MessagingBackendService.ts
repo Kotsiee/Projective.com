@@ -6,6 +6,7 @@ import type {
 	ContactList,
 	ContactSuggestionParams,
 	ConversationContext,
+	ConversationDeleted,
 	ConversationDetail,
 	ConversationFolderSet,
 	ConversationListPage,
@@ -20,10 +21,12 @@ import type {
 	GroupPhotoInput,
 	GroupPhotoSet,
 	InboxFolder,
+	MessageReactionSet,
 	MessagingContact,
 	MessagingRole,
 	MessagingSettings,
 	RankedContactList,
+	ReactionEmoji,
 	SendMessageInput,
 	SentMessage,
 	SetGroupPhoto,
@@ -60,7 +63,7 @@ import {
 	projectsReadCache,
 	tenantPrefix,
 } from "../../core/cache.ts";
-import { watchCacheVersion } from "../../core/kv.ts";
+import { bumpCacheVersion, watchCacheVersion } from "../../core/kv.ts";
 import { canReadLive, type ReadActor, tenantOf } from "../read-actor.ts";
 import { bumpChat, chatScope, inboxScope, inboxVersionTag } from "./chat-versions.ts";
 import {
@@ -161,8 +164,14 @@ import {
 	threadNewestId,
 	virtualSummary,
 } from "./live-threads.ts";
-import { markLiveRead, setLiveFolder, setLiveMuted, setLiveStarred } from "./live-folders.ts";
-import { messageProjectIdOf, setMessagePin } from "./live-message-marks.ts";
+import {
+	deleteLiveConversation,
+	markLiveRead,
+	setLiveFolder,
+	setLiveMuted,
+	setLiveStarred,
+} from "./live-folders.ts";
+import { messageProjectIdOf, setMessagePin, setMessageReaction } from "./live-message-marks.ts";
 import { deleteLiveMessage, editLiveMessage, liveMessageEditRules } from "./live-message-edits.ts";
 import {
 	overlayStubMessageChanges,
@@ -1432,8 +1441,10 @@ export class MessagingBackendService {
 
 	/**
 	 * Mute or unmute a conversation for the viewer (`POST /api/messaging/conversations/[id]/mute`,
-	 * Decision #308). Live only, through `comms.set_dm_muted`, as starring is; a conversation with no
-	 * live thread is a 404 and the fixture backend a 503.
+	 * Decision #308; ruling N3 (d)): one row on the server, so the mute holds on every device and a
+	 * muted thread sends no message notice (MS4). Live only, through `comms.set_dm_muted`, as starring
+	 * is; a conversation with no live thread is a 404 and the fixture backend a 503. The viewer's own
+	 * inbox version is bumped, so their other tabs and devices read the mute on their next look.
 	 */
 	static async setMuted(
 		conversationId: string,
@@ -1448,11 +1459,46 @@ export class MessagingBackendService {
 			if ("refusal" in outcome) {
 				return fail(outcome.refusal.status, { message: outcome.refusal.message });
 			}
-			invalidatePrefix(messagingReadCache, tenantPrefix(tenantOf(actor)));
+			bumpTenant(messagingReadCache, actor);
+			await settleWithin(bumpCacheVersion(inboxScope(actor.userId)), BUMP_WAIT_MS);
 			return ok(outcome.data, { message: muted ? "Muted." : "Unmuted." });
 		} catch (error) {
 			liveFailed("setMuted", error);
 			return fail(502, { message: "That mute could not be saved — please try again." });
+		}
+	}
+
+	/**
+	 * Delete a conversation for the viewer only (`POST /api/messaging/conversations/[id]/delete`, COMMS
+	 * MS5; CAS M12). Live only, through `comms.set_dm_deleted`, as muting is: the viewer's own
+	 * participant row is stamped `deleted_at`, nothing is hard-deleted, and nobody else's copy changes.
+	 * The rule for coming back is PRODUCT_SPEC §Messaging: a one-to-one conversation returns with the
+	 * other person's next message (or when the viewer opens it again), a group only when a member adds
+	 * the viewer back, and an entity channel cannot be deleted (a 409 in the door's words: leaving it
+	 * means leaving its workspace). The viewer's inbox and project reads drop it at once, here and, through
+	 * their inbox version, on every other device.
+	 */
+	static async deleteConversation(
+		conversationId: string,
+		actor: ReadActor,
+	): Promise<ServiceResult<ConversationDeleted>> {
+		if (!canReadLive(actor)) return fail(401, { message: "Sign in to delete conversations." });
+		if (!isMessagingBackendLive()) {
+			return fail(503, { message: "Deleting a conversation needs the live backend." });
+		}
+		try {
+			const outcome = await deleteLiveConversation(actor, conversationId);
+			if (outcome === null) return fail(404, { message: "No such conversation." });
+			if ("refusal" in outcome) {
+				return fail(outcome.refusal.status, { message: outcome.refusal.message });
+			}
+			bumpTenant(messagingReadCache, actor);
+			bumpTenant(projectsReadCache, actor);
+			await settleWithin(bumpCacheVersion(inboxScope(actor.userId)), BUMP_WAIT_MS);
+			return ok({ id: outcome.data.id, deleted: true }, { message: "Conversation deleted." });
+		} catch (error) {
+			liveFailed("deleteConversation", error);
+			return fail(502, { message: "That conversation could not be deleted — please try again." });
 		}
 	}
 
@@ -1616,6 +1662,38 @@ export class MessagingBackendService {
 		} catch (error) {
 			liveFailed("setPinned", error);
 			return fail(502, { message: "That pin could not be saved — please try again." });
+		}
+	}
+
+	/**
+	 * Add or take back the viewer's own reaction (`POST|DELETE /api/messages/[id]/reactions`, COMMS MS5;
+	 * CAS M16), in a conversation or a project room alike. Live only, as pins are, through the door the
+	 * message's own store is gated by (a thread by `MESSAGING_BACKEND_LIVE`, a room by
+	 * `PROJECTS_BACKEND_LIVE`, exactly as an edit is): `comms.message_reactions` under the viewer's JWT,
+	 * whose policies admit only their own reaction on a message they can read, and whose CHECK admits only
+	 * `REACTION_EMOJI`. Once it commits, the chat is bumped as an edit bumps it (`bumpAfterChange`), so
+	 * every participant's next read carries the counts. The message's author is told by the table's own
+	 * trigger (`message.reaction`, in-app, collapsed per message).
+	 */
+	static async setReaction(
+		messageId: string,
+		ref: ChatRef,
+		emoji: ReactionEmoji,
+		reacted: boolean,
+		actor: ReadActor,
+	): Promise<ServiceResult<MessageReactionSet>> {
+		if (!canReadLive(actor)) return fail(401, { message: "Sign in to react to messages." });
+		const live = ref.kind === "thread" ? isMessagingBackendLive() : isProjectsBackendLive();
+		if (!live) return fail(503, { message: "Reactions need the live backend." });
+		try {
+			const outcome = await setMessageReaction(actor, messageId, emoji, reacted);
+			if (outcome === null) return fail(404, { message: "No such message." });
+			if ("refusal" in outcome) return refusedWith(outcome.refusal);
+			await settleWithin(bumpAfterChange(actor, ref), BUMP_WAIT_MS);
+			return ok(outcome.data, { message: reacted ? "Reaction added." : "Reaction removed." });
+		} catch (error) {
+			liveFailed("setReaction", error);
+			return fail(502, { message: "That reaction could not be saved — please try again." });
 		}
 	}
 
