@@ -150,6 +150,7 @@ export const WalletAction = z.enum([
 	"set_payout",
 	"request_spend",
 	"enrol_smoother",
+	"convert",
 ]);
 export type WalletAction = z.infer<typeof WalletAction>;
 
@@ -179,12 +180,15 @@ export type PotAction = z.infer<typeof PotAction>;
  * Why an automation control is locked until its engine runs (Decision #337, ruling M6), in the order
  * the engines are built after payout schedules (which run, FINANCE_BUILD_PROMPTS DB4):
  * `pots_not_running` every pot control (UI3 lifts it), and `smoother_planned` the Income Smoother's
- * enrolment (it stays until a PRODUCT_SPEC.md entry and an engine exist). A refusal names its lock in
- * `details.reason`.
+ * enrolment (it stays until a PRODUCT_SPEC.md entry and an engine exist); `conversion_not_priced`
+ * converting between one's own wallets (FBP DB18), drawn locked while `fx_checkout_enabled` is off
+ * until counsel answers Decision #435 (a), and offered as an unavailable action rather than a rail
+ * lock. A refusal names its lock in `details.reason`.
  */
 export const WalletLockCode = z.enum([
 	"pots_not_running",
 	"smoother_planned",
+	"conversion_not_priced",
 ]);
 export type WalletLockCode = z.infer<typeof WalletLockCode>;
 // #endregion
@@ -1385,6 +1389,34 @@ export const TransferInputSchema = z.object({
 export type TransferInput = z.infer<typeof TransferInputSchema>;
 
 /**
+ * Convert part of one wallet into the same account's wallet in another settlement currency, at
+ * mid-market less the disclosed margin (FBP DB18). `amountMinor` is sent, in `currency` (the source
+ * wallet's); `expectedReceiveMinor` is what the review step showed arriving in `toCurrency`, and the
+ * database refuses (`rate_changed`) when the rate no longer gives exactly that.
+ */
+export const ConvertInputSchema = z.object({
+	fromScope: WalletScope,
+	fromId: z.string().max(64),
+	currency,
+	toCurrency: currency,
+	amountMinor: minorUnitsPositive,
+	expectedReceiveMinor: minorUnitsPositive,
+	display: currency.optional(),
+	idempotencyKey: attemptKey,
+});
+export type ConvertInput = z.infer<typeof ConvertInputSchema>;
+
+/** `GET /api/wallet/conversion`: price converting `amountMinor` of this wallet's `currency` into `toCurrency`. */
+export const ConversionPreviewQuerySchema = z.object({
+	scope: WalletScope,
+	id: z.string().max(64),
+	currency,
+	toCurrency: currency,
+	amountMinor: z.coerce.number().int().positive(),
+});
+export type ConversionPreviewQuery = z.infer<typeof ConversionPreviewQuerySchema>;
+
+/**
  * Distribute part of a team vault to its members by their agreed stakes. The amount is in the vault's
  * own currency.
  */
@@ -1562,6 +1594,7 @@ export const WalletActionRequestSchema = z.discriminatedUnion("action", [
 	RecurringRuleInputSchema.extend({ action: z.literal("archive_recurring") }),
 	SavePotInputSchema.extend({ action: z.literal("save_pot") }),
 	MovePotInputSchema.extend({ action: z.literal("move_pot") }),
+	ConvertInputSchema.extend({ action: z.literal("convert") }),
 ]);
 export type WalletActionRequest = z.infer<typeof WalletActionRequestSchema>;
 

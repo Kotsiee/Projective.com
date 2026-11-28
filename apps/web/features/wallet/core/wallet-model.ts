@@ -482,6 +482,7 @@ export const ACTION_LABEL: Readonly<Record<WalletAction, string>> = {
 	set_payout: "Payout schedule",
 	request_spend: "Request spend",
 	enrol_smoother: "Smooth my income",
+	convert: "Convert",
 };
 // #endregion
 

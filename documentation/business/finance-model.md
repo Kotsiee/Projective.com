@@ -638,8 +638,26 @@ The abstract intent ("price and be paid in your own currency; see prices in your
     escrow⌉, never above what was paid — a whole refund returns exactly the charge, margin included —
     credited to the wallet that paid, in the payer's currency (an `unwind` conversion). The platform
     carries any rate drift.
-  - **Never converts**: an automatic hold (a claim, the Chain Reaction, the auto-fund queue), a
-    payout, or a free-standing balance — conversion exists only inside a purchase the payer confirms.
+  - **Never converts**: an automatic hold (a claim, the Chain Reaction, the auto-fund queue) or a
+    payout. A balance converts only when its holder asks, below.
+- **Converting between one's own wallets** (rulings M5 (c), (d); FBP DB18) — **built, switched off**
+  behind the same `fx_checkout_enabled` until counsel answers #435 (a). A wallet holder sends an
+  amount of Available money (the balance less active pots) and receives the other currency in their
+  own wallet. The numbers:
+  - **Pairs**: the nine settlement currencies only (`settlement_currencies`, Decision #423).
+  - **Rate**: the newest GBP-pivot rates, refused when older than `fx_rate_max_age_hours` (24) market
+    hours: never on a stale rate. No quote is locked: the figure is priced as the conversion runs and
+    must still equal the amount received the holder was shown, else it is refused (`rate_changed`).
+  - **Margin** = `fx_spread_bp` (the higher of the two currencies', `{"default": 150}`), paid by whoever
+    converts, out of the amount sent: margin = ⌊sent × bp ÷ (10 000 + bp)⌋, so it is never more than bp
+    of what is converted (Decision #187).
+  - **Received** = ⌊(sent − margin) × r_to × 10^e_to ÷ (r_from × 10^e_from)⌋, floored in the target's
+    minor units; `ownConversionMinor` mirrors it exactly. Example: £100.00 at 1 GBP = 1.17 EUR sends
+    £1.47 margin and £98.53 at mid-market, and €115.28 arrives.
+  - **Who**: the owner of a personal wallet; on a shared wallet a member who may `distribute`; a
+    business passes the spend gate (active, KYB-verified, its envelope and approval threshold).
+  - **Treasury**: money in each currency moves between the platform's Stripe balances only by an ops
+    act; `finance.v_fx_own_conversion_net` is its per-currency read.
 
 ---
 

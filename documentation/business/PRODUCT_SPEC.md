@@ -2258,9 +2258,15 @@ Projective is currency-global by design.
   settles in the currency it was earned in (ruling M5 (a)). A payout the balance in its currency
   cannot cover is returned to the wallet and alerts an operator. Each balance needs a human to enable
   it, with its bank account, at the processor before live payouts in it.
-- **Converting a balance is disclosed.** A wallet holder may convert a balance into another of the
-  twelve currencies at the mid-market rate plus a disclosed margin, paid by whoever converts; the
-  margin is shown before the conversion is confirmed (rulings M5 (c), (d)).
+- **Converting a balance is disclosed.** A wallet holder may convert Available money into their own
+  wallet in another of the nine settlement currencies (Decision #423 (B): nothing is held in the other
+  three) at the mid-market rate plus a disclosed margin, paid by whoever converts; the rate, its date,
+  the margin and the exact amount received are shown before the conversion is confirmed, and a figure
+  the rate no longer gives is refused, never silently changed (rulings M5 (c), (d)). Money set aside
+  in pots does not convert, and a stale rate refuses. On a shared wallet only a member who may
+  distribute converts, and a business must be verified. **Built, switched off** (FBP DB18): it stays
+  locked while `fx_checkout_enabled` is off, until counsel answers whether converting held client
+  money is a regulated service (Decision #435 (a)).
 - **Rates are fresh, and say so.** Rates come from an hourly feed, and every converted figure carries
   a mark when its rate is stale (ruling M5 (f)). A rate's age counts market hours only: the weekly
   closure, Friday 22:00 to Sunday 22:00 UTC, does not count, so Friday's rate is not stale on Monday

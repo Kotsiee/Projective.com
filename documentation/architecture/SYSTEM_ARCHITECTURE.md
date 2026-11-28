@@ -1479,7 +1479,7 @@ database. Feature history: Decisions #53 and #217.
 (`/wallet` — one command-centre page and its action dialogs) — the 14th thin/fat read and the finance domain's first
 WRITE surface, over the finance Zod SSOT (`@projective/types/finance`). Thin `WalletService` (client) →
 `apiFetch` → `/api/wallet/{overview,switcher,transactions,activity,payouts,funding,methods,invoices,
-access,action}` (thin routes = HTTP + Zod + guard, NO server capability gate) → the fat service →
+access,conversion,action}` (thin routes = HTTP + Zod + guard, NO server capability gate) → the fat service →
 `ServiceResult<T>`. **All money math is the server's** (`live-wallet.ts` and the database doors): the
 three-state balance projection, the 5%-fee→vault-cut→template→remainder-to-vault team split
 (finance-model §5), FX conversion + `Intl` formatting into the viewer's display currency, the KYC gate

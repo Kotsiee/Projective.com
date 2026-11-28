@@ -3,6 +3,8 @@ import type {
 	ActivityRange,
 	ActivityView,
 	AddMethodInput,
+	ConversionPreviewQuery,
+	ConvertInput,
 	DepositRuleInput,
 	DistributeInput,
 	FundEscrowInput,
@@ -11,6 +13,7 @@ import type {
 	InvoicesView,
 	MethodsView,
 	MovePotInput,
+	OwnConversionPreview,
 	PayoutScheduleInput,
 	PayoutsView,
 	SavePotInput,
@@ -293,6 +296,26 @@ export class WalletBackendService {
 		return write("pot-move", () => actions.movePot(input, query, actor));
 	}
 
+	static convert(input: ConvertInput, query: WalletQuery, actor: ReadActor) {
+		return write("convert", () => actions.convert(input, query, actor));
+	}
+
+	/** What converting would give now (`GET /api/wallet/conversion`, FBP DB18): a read, moving nothing. */
+	static async previewConversion(
+		input: ConversionPreviewQuery,
+		query: WalletQuery,
+		actor: ReadActor,
+	): Promise<Result<{ preview: OwnConversionPreview }>> {
+		try {
+			return await actions.previewConversion(input, query, actor);
+		} catch (error) {
+			console.error("[wallet:convert-preview]", error instanceof Error ? error.message : error);
+			return fail(503, {
+				message: "We couldn't price that conversion just now. Try again in a moment.",
+			});
+		}
+	}
+
 	/** Perform one validated {@link WalletActionRequest} — the single dispatch behind `POST /api/wallet/action`. */
 	static perform(
 		input: WalletActionRequest,
@@ -331,6 +354,8 @@ export class WalletBackendService {
 				return WalletBackendService.savePot(input, query, actor);
 			case "move_pot":
 				return WalletBackendService.movePot(input, query, actor);
+			case "convert":
+				return WalletBackendService.convert(input, query, actor);
 		}
 	}
 	// #endregion

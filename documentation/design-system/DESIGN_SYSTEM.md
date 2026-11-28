@@ -1660,8 +1660,9 @@ other commits in tier 2 — was Decision #157 flag (j), and the owner ruled it t
 - the basket summary's **Proceed to Checkout** link (`bsk-summary__cta`) — the act that starts the
   checkout flow;
 - the wallet movement dialog (`WalletDialogs.tsx` `MoveDialog`): its **Continue** and its review
-  commit — _Fund escrow €X_, _Withdraw €X_, _Transfer €X_, _Split €X_, _Continue to payment_; its
-  review body is `CommitReviewBody` (§C.1, Decision #247). The `/wallet` hero's Top up · Transfer ·
+  commit — _Fund escrow €X_, _Withdraw €X_, _Transfer €X_, _Split €X_, _Convert £X_ (FBP DB18: the
+  margin, rate and rate date are stated in the review before it, every figure a `MoneyView`),
+  _Continue to payment_; its review body is `CommitReviewBody` (§C.1, Decision #247). The `/wallet` hero's Top up · Transfer ·
   Withdraw · More pills that open it stay glass under the scoped Wallet exception (#122; ruling E3
   D-13): since Decision #438 they are the one home of every wallet money action and the lane carries
   none, so the dialog's commit is each flow's one tier-1 control (Decision #584);

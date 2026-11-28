@@ -136,11 +136,15 @@ CREATE TABLE finance.fx_quotes (
 -- `unwind` returns a refunded share of the escrow a purchase funded (`ref_table` = 'escrows') to the
 -- purchase's source wallet at its pinned figure, margin included and never charged again: `from_minor`
 -- is the escrow currency refunded and `to_minor` what the payer gets back; no wallet is debited, because
--- the money comes out of the escrow. `rate_base` and `mid_rate` state the pair the purchase's way round
--- (one `rate_base` bought `mid_rate` of the other currency) on both kinds.
+-- the money comes out of the escrow. An `own_wallet` conversion (FBP DB18, Decision #337 ruling M5 (c))
+-- is one account converting its own Available money into its own wallet in another currency, with no
+-- quote row: finance.convert_between_own_wallets prices `from_minor` as it executes, and its legs are a
+-- purchase's (`fx_conversion` + `fx_spread` out of `from_wallet_id`, `fx_conversion` into
+-- `to_wallet_id`, both the account's). `rate_base` and `mid_rate` state the pair the purchase's way
+-- round (one `rate_base` bought `mid_rate` of the other currency) on every kind.
 CREATE TABLE finance.fx_conversions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    kind text NOT NULL CHECK (kind IN ('purchase', 'unwind')),
+    kind text NOT NULL CHECK (kind IN ('purchase', 'unwind', 'own_wallet')),
     quote_id uuid REFERENCES finance.fx_quotes (id) ON DELETE RESTRICT,
     parent_id uuid REFERENCES finance.fx_conversions (id) ON DELETE RESTRICT,
     owner_type text NOT NULL CHECK (owner_type IN ('user', 'freelancer', 'team', 'business', 'enterprise')),
@@ -167,6 +171,8 @@ CREATE TABLE finance.fx_conversions (
         (kind = 'purchase' AND quote_id IS NOT NULL AND parent_id IS NULL AND from_wallet_id IS NOT NULL)
         OR (kind = 'unwind' AND quote_id IS NULL AND parent_id IS NOT NULL AND from_wallet_id IS NULL
             AND spread_bp = 0 AND spread_minor = 0 AND ref_table = 'escrows' AND ref_id IS NOT NULL)
+        OR (kind = 'own_wallet' AND quote_id IS NULL AND parent_id IS NULL AND from_wallet_id IS NOT NULL
+            AND from_wallet_id <> to_wallet_id AND rate_base = from_currency)
     )
 );
 -- #endregion

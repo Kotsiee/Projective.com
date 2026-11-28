@@ -51,7 +51,12 @@ import type {
 	WalletSwitcher,
 } from "../types/wallet-types.ts";
 import type { WalletResult } from "../types/results.ts";
-import { type DepositInterval, unpricedTicketsSentence } from "@projective/types/finance";
+import {
+	type DepositInterval,
+	type OwnConversionPreview,
+	SETTLEMENT_CURRENCIES,
+	unpricedTicketsSentence,
+} from "@projective/types/finance";
 import {
 	type CardOwnerScope,
 	incomeSmootherFeeMinor,
@@ -242,6 +247,7 @@ interface Locked {
 const LOCK_TITLE: Readonly<Record<WalletLockCode, string>> = {
 	pots_not_running: "Pots",
 	smoother_planned: "Income Smoother",
+	conversion_not_priced: "Convert",
 };
 
 function LockedDialog(
@@ -288,7 +294,28 @@ const CONSEQUENCE: Readonly<Partial<Record<WalletAction, string>>> = {
 		"The money leaves Projective for your payout account, which pays it to your bank. This can't be reversed.",
 	transfer: "The money moves between your wallets straight away. This can't be reversed.",
 	top_up: "You'll enter a card next. The amount is added to this wallet once the payment clears.",
+	convert:
+		"The amount leaves this wallet and the converted amount arrives in your wallet in the other currency straight away. This can't be reversed.",
 };
+
+/** A figure in its own currency, exactly, as a {@link MoneyView} value: converting is never an estimate. */
+function exactValue(minor: number, currency: string) {
+	return { minor, currency, display: formatMoney(minor, currency), origin: null };
+}
+
+/** "1 GBP = 1.17 EUR": the mid-market rate a conversion used, stated the way it was applied. */
+function rateText(preview: OwnConversionPreview): string {
+	const rate = Number(preview.midRate).toLocaleString("en-GB", { maximumFractionDigits: 6 });
+	return `1 ${preview.fromCurrency} = ${rate} ${preview.toCurrency}`;
+}
+
+/** When the rate a conversion used was observed, in the viewer's locale. */
+function rateDate(iso: string): string {
+	const at = new Date(iso);
+	return Number.isNaN(at.getTime())
+		? iso
+		: at.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+}
 
 function MoveDialog(
 	props: WalletDialogData & {
@@ -309,6 +336,10 @@ function MoveDialog(
 	const stageId = useSignal(props.stageId ?? "");
 	const payBy = useSignal<"wallet" | "card">("wallet");
 	const note = useSignal("");
+	/** Convert (FBP DB18): the currency it buys, and what the database priced it at for the review step. */
+	const toCurrency = useSignal("");
+	const preview = useSignal<OwnConversionPreview | null>(null);
+	const pricing = useSignal(false);
 	const problems = useSignal<Problems<"amount" | "to" | "stage">>({});
 	const outcome = useSignal<string | null>(null);
 	const handoff = useSignal<WalletCardHandoff["payment"] | null>(null);
@@ -339,7 +370,10 @@ function MoveDialog(
 	);
 	const members = overview.team?.members ?? [];
 
-	const toLabel = action === "transfer"
+	const targets = SETTLEMENT_CURRENCIES.filter((c) => c !== held.currency);
+	const toLabel = action === "convert"
+		? `Your ${toCurrency.value || "other"} wallet`
+		: action === "transfer"
 		? accounts.find((a) => refKey(a.scope, a.id) === destination.value)?.name ?? "another wallet"
 		: action === "withdraw"
 		? props.destinations.find((d) => d.id === method.value)?.label ?? "your default payout account"
@@ -350,8 +384,35 @@ function MoveDialog(
 		: walletName;
 	const fromLabel = action === "top_up" || byCard ? "A card you enter next" : walletName;
 
-	const review = () => {
+	/**
+	 * Price the conversion for the review step (`finance.preview_own_wallet_conversion`): the rate and its
+	 * date, the margin and the amount received are the database's, never computed here.
+	 */
+	const price = async (): Promise<boolean> => {
+		pricing.value = true;
+		const res = await WalletService.previewConversion({
+			scope: source.scope,
+			id: source.id,
+			currency,
+			toCurrency: toCurrency.value,
+			amountMinor: minor,
+		}).catch(() => null);
+		pricing.value = false;
+		if (res?.ok && res.data) {
+			preview.value = res.data.preview;
+			return true;
+		}
+		problems.value = { amount: res?.message ?? "That conversion couldn't be priced. Try again." };
+		refuse(problems.value, formRef.current);
+		return false;
+	};
+
+	const review = async () => {
 		const found: Problems<"amount" | "to" | "stage"> = {};
+		if (action === "convert" && !toCurrency.value) {
+			found.to = "Choose the currency to convert into.";
+		}
+		if (action === "convert") outcome.value = null;
 		if (action === "fund_escrow" && !stage) found.stage = "Choose a stage to fund.";
 		else if (action === "fund_escrow" && stage && stage.unpricedCount > 0) {
 			found.stage = unpricedTicketsSentence(stage.unpricedCount);
@@ -363,6 +424,7 @@ function MoveDialog(
 		}
 		problems.value = found;
 		if (refuse(found, formRef.current)) return;
+		if (action === "convert" && !(await price())) return;
 		attempt.current = newAttemptKey();
 		step.value = "review";
 	};
@@ -391,6 +453,17 @@ function MoveDialog(
 					...target,
 					amountMinor: minor,
 					currency,
+					idempotencyKey: attempt.current,
+				});
+			case "convert":
+				return WalletService.convert({
+					fromScope: source.scope,
+					fromId: source.id,
+					currency,
+					toCurrency: toCurrency.value,
+					amountMinor: minor,
+					expectedReceiveMinor: preview.value?.toMinor ?? 0,
+					display,
 					idempotencyKey: attempt.current,
 				});
 			case "fund_escrow":
@@ -452,6 +525,17 @@ function MoveDialog(
 		}
 		const res = await send(legalAcceptance).catch(() => null);
 		if (!res?.ok && asked(res?.details)) return;
+		// The rate moved between the review and the press: re-price, so the holder confirms the new amount.
+		if (
+			!res?.ok && action === "convert" &&
+			(res?.details as { reason?: string } | undefined)?.reason === "rate_changed"
+		) {
+			const repriced = await price();
+			attempt.current = newAttemptKey();
+			outcome.value = res?.message ?? null;
+			step.value = repriced ? "review" : "compose";
+			return;
+		}
 		if (res?.ok && action === "top_up" && res.data?.result?.payment) {
 			// Nothing has been charged yet: the card is entered in Stripe's Element next.
 			handoff.value = res.data.result.payment;
@@ -505,7 +589,15 @@ function MoveDialog(
 		? (
 			<>
 				<Button variant="text" label="Cancel" onClick={closing.close} />
-				<Button variant="filled" severity="accent" rounded label="Continue" onClick={review} />
+				<Button
+					variant="filled"
+					severity="accent"
+					rounded
+					label="Continue"
+					loading={pricing.value}
+					disabled={pricing.value}
+					onClick={() => void review()}
+				/>
 			</>
 		)
 		: step.value === "done"
@@ -567,6 +659,29 @@ function MoveDialog(
 							</dd>
 						</div>
 					</dl>
+
+					{action === "convert" && (
+						<FormControl
+							label="Into"
+							error={errorFor("to")}
+							status={errorFor("to") ? "invalid" : "default"}
+						>
+							{({ id, describedBy, status }) => (
+								<Select
+									id={id}
+									aria-describedby={describedBy}
+									status={status}
+									options={targets.map((c) => ({ label: c, value: c }))}
+									value={toCurrency.value}
+									placeholder="Choose a currency"
+									fluid
+									onValueChange={(v) => {
+										toCurrency.value = v;
+									}}
+								/>
+							)}
+						</FormControl>
+					)}
 
 					{action === "transfer" && (
 						<FormControl
@@ -729,7 +844,67 @@ function MoveDialog(
 				</div>
 			)}
 
-			{(step.value === "review" || step.value === "sending" || step.value === "error") && (
+			{action === "convert" && preview.value &&
+				(step.value === "review" || step.value === "sending" || step.value === "error") && (
+				<div class="wlt-review">
+					<dl class="wlt-dlg__facts">
+						<div class="wlt-dlg__fact">
+							<dt>You send</dt>
+							<dd>
+								<MoneyView
+									value={exactValue(preview.value.fromMinor, preview.value.fromCurrency)}
+									exact
+									size="figure"
+								/>
+							</dd>
+						</div>
+						<div class="wlt-dlg__fact">
+							<dt>Conversion margin</dt>
+							<dd>
+								<MoneyView
+									value={exactValue(preview.value.spreadMinor, preview.value.fromCurrency)}
+									exact
+									size="micro"
+								/>
+							</dd>
+						</div>
+						<div class="wlt-dlg__fact">
+							<dt>You receive</dt>
+							<dd>
+								<MoneyView
+									value={exactValue(preview.value.toMinor, preview.value.toCurrency)}
+									exact
+									size="figure"
+								/>
+							</dd>
+						</div>
+					</dl>
+					<CommitReviewBody
+						rows={[
+							{ label: "From", value: fromLabel },
+							{ label: "Into", value: toLabel },
+							{ label: "Rate", value: rateText(preview.value), tabular: true },
+							{ label: "Rate as of", value: rateDate(preview.value.rateAsOf), tabular: true },
+							{
+								label: "Margin",
+								value: `${
+									(preview.value.spreadBp / 100).toLocaleString("en-GB")
+								}% of the amount converted`,
+								tabular: true,
+							},
+						]}
+						consequence={CONSEQUENCE.convert}
+						notice={(step.value === "error" || outcome.value) && (
+							<Alert severity={step.value === "error" ? "danger" : "warning"}>
+								{outcome.value}
+							</Alert>
+						)}
+					/>
+				</div>
+			)}
+
+			{action !== "convert" &&
+				(step.value === "review" || step.value === "sending" || step.value === "error") && (
 				<CommitReviewBody
 					total={figure}
 					rows={[

@@ -3,6 +3,7 @@ import type { MoneyProjector } from "./commerce-money.ts";
 import { MONEY_LOCKED } from "./money-gate.ts";
 import {
 	actionsFor,
+	conversionPricedOf,
 	decidableBy,
 	LOCK_REASON,
 	payoutRunLabel,
@@ -156,6 +157,80 @@ Deno.test("actionsFor: with the money switch off, every offered action is drawn 
 		undefined,
 		"a vault that holds money with an agreed split distributes",
 	);
+});
+
+Deno.test("actionsFor: Convert is offered to an owner or a distribute holder, locked until conversion is priced (FBP DB18)", () => {
+	const off = moneySwitch(
+		true,
+		() => actionsFor("personal", SELLER, [SELLER], null, [], true, false),
+	);
+	assert(off.offered.includes("convert"), "a personal wallet's owner is offered Convert");
+	assertEquals(
+		off.unavailable.find((u) => u.action === "convert")?.reason,
+		LOCK_REASON.conversion_not_priced,
+		"switched off, it opens LockedDialog with the lock's sentence",
+	);
+	const on = moneySwitch(
+		true,
+		() => actionsFor("personal", SELLER, [SELLER], null, [], true, false, true),
+	);
+	assertEquals(
+		on.unavailable.find((u) => u.action === "convert"),
+		undefined,
+		"priced, a wallet that holds money converts",
+	);
+	const member = moneySwitch(
+		true,
+		() =>
+			actionsFor(
+				"team",
+				account("team", ["view", "withdraw"]),
+				[SELLER],
+				null,
+				[],
+				true,
+				true,
+				true,
+			),
+	);
+	assertFalse(
+		member.offered.includes("convert"),
+		"a vault member without distribute is not offered it",
+	);
+	const holder = moneySwitch(
+		true,
+		() =>
+			actionsFor(
+				"team",
+				account("team", ["view", "distribute"]),
+				[SELLER],
+				null,
+				[],
+				true,
+				true,
+				true,
+			),
+	);
+	assert(holder.offered.includes("convert"), "a distribute holder is");
+	assertFalse(
+		off.locks.some((l) => l.code === "conversion_not_priced"),
+		"it is an unavailable action, not a rail lock",
+	);
+});
+
+Deno.test("conversionPricedOf reads fx_checkout_enabled as finance.fn_fx_checkout_enabled does", () => {
+	const off = [{ key: "fx_checkout_enabled", value: false }];
+	const on = [{ key: "fx_checkout_enabled", value: true }];
+	const honoured = [{ key: "fx_checkout_enabled", value: false }, {
+		key: "dev_overrides_honoured",
+		value: true,
+	}];
+	assertFalse(conversionPricedOf(off, undefined));
+	assert(conversionPricedOf(on, undefined));
+	assertFalse(conversionPricedOf(on, "off"), "a development off always wins");
+	assertFalse(conversionPricedOf(off, "on"), "on counts only where the database honours overrides");
+	assert(conversionPricedOf(honoured, "on"));
+	assertFalse(conversionPricedOf([], undefined), "unset is off");
 });
 
 Deno.test("actionsFor: a holder is offered every automation, locked with its reason, never dropped", () => {

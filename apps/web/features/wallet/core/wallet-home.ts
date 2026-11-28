@@ -114,6 +114,7 @@ export const MOVEMENTS: ReadonlySet<WalletAction> = new Set([
 	"transfer",
 	"distribute",
 	"fund_escrow",
+	"convert",
 ]);
 // #endregion
 

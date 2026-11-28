@@ -314,8 +314,8 @@ One executed conversion, append-only for every role (`trg_fx_conversions_append_
 
 | Column                           | Type                  | Notes |
 | :------------------------------- | :-------------------- | :---- |
-| `kind`                           | text                  | `purchase` (executes a quote) or `unwind` (returns a refunded share of escrow a purchase funded). |
-| `quote_id`                       | uuid                  | FK → `finance.fx_quotes` (RESTRICT), UNIQUE: a quote executes once. Purchases only. |
+| `kind`                           | text                  | `purchase` (executes a quote), `unwind` (returns a refunded share of escrow a purchase funded) or `own_wallet` (an account converts its own Available money into its own wallet in another currency, FBP DB18). |
+| `quote_id`                       | uuid                  | FK → `finance.fx_quotes` (RESTRICT), UNIQUE: a quote executes once. Purchases only; an `own_wallet` conversion is priced as it executes and has none. |
 | `parent_id`                      | uuid                  | FK → `finance.fx_conversions` (RESTRICT): the purchase an unwind reverses. |
 | `owner_type`,`owner_id`          | text,uuid             | The account converting. |
 | `from_wallet_id`                 | uuid                  | FK → `finance.wallets` (RESTRICT). The source wallet; `NULL` on an unwind, whose money comes out of the refunded escrow. |
@@ -328,12 +328,17 @@ One executed conversion, append-only for every role (`trg_fx_conversions_append_
 | `created_at`                     | timestamptz           | `clock_timestamp()`. |
 
 `ck_fx_conversions_kind` holds each kind to its shape. For the per-currency conservation identity
-(DB16, not built): a purchase's `principal_minor` is external-out of `from_currency`, its
-`spread_minor` revenue, its `to_minor` external-in to `to_currency`; an unwind's `from_minor` is
-external-out of the escrow's currency and its `to_minor` external-in to the payer's.
+(`finance.v_conservation_identity`, DB16): a purchase's or an own-wallet conversion's `principal_minor`
+is external-out of `from_currency`, its `spread_minor` revenue, its `to_minor` external-in to
+`to_currency`; an unwind's `from_minor` is external-out of the escrow's currency and its `to_minor`
+external-in to the payer's. An `own_wallet` row has no quote and no parent, a source wallet that is not
+its target, and `rate_base = from_currency` (`ck_fx_conversions_kind`).
 `finance.v_fx_conversion_reconciliation` (`00003004`) lists every conversion whose ledger legs or
-funded escrows do not add up, and `finance.v_fx_exposure` the open converted escrow per currency pair
-(both service role only).
+funded escrows do not add up (an own-wallet conversion's three legs included), `finance.v_fx_exposure`
+the open converted escrow per currency pair, and `finance.v_fx_own_conversion_net` (FBP DB18 step 4) what
+accounts converted between their own wallets per currency: `converted_in_minor`, `converted_out_minor`,
+`margin_minor` and `net_minor` (in − out − margin), the treasury's read for rebalancing the Stripe
+balances, an ops act (all service role only).
 
 ---
 

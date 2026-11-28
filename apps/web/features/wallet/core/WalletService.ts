@@ -8,6 +8,8 @@ import type {
 	ActivityRange,
 	ActivityView,
 	AddMethodInput,
+	ConversionPreviewQuery,
+	ConvertInput,
 	DepositRuleInput,
 	DistributeInput,
 	FundEscrowInput,
@@ -15,6 +17,7 @@ import type {
 	IncomeSmootherEnrolInput,
 	InvoicesView,
 	MethodsView,
+	OwnConversionPreview,
 	PayoutScheduleInput,
 	PayoutsView,
 	SpendDecisionInput,
@@ -200,6 +203,23 @@ export const WalletService = {
 	},
 	transfer(input: TransferInput): Promise<WalletResult<{ result: WalletActionResult }>> {
 		return postWallet("/api/wallet/action", { action: "transfer", ...input });
+	},
+	/** Convert part of a wallet into the account's own wallet in another currency (FBP DB18). */
+	convert(input: ConvertInput): Promise<WalletResult<{ result: WalletActionResult }>> {
+		return postWallet("/api/wallet/action", { action: "convert", ...input });
+	},
+	/** What converting would give now: the rate and its date, the margin and the amount received. */
+	previewConversion(
+		input: ConversionPreviewQuery,
+	): Promise<WalletResult<{ preview: OwnConversionPreview }>> {
+		const params = new URLSearchParams({
+			scope: input.scope,
+			id: input.id,
+			currency: input.currency,
+			toCurrency: input.toCurrency,
+			amountMinor: String(input.amountMinor),
+		});
+		return getWallet(`/api/wallet/conversion?${params}`);
 	},
 	distribute(input: DistributeInput): Promise<WalletResult<{ result: WalletActionResult }>> {
 		return postWallet("/api/wallet/action", { action: "distribute", ...input });

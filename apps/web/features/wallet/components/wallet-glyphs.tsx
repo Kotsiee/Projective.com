@@ -57,6 +57,7 @@ const ACTION_GLYPH: Readonly<Record<WalletAction, GlyphRef>> = {
 	set_payout: { registry: "history" },
 	request_spend: { registry: "hourglass" },
 	enrol_smoother: { wallet: "smooth" },
+	convert: { registry: "switch" },
 };
 
 const CATEGORY_GLYPH: Readonly<Record<TxnCategory, GlyphRef>> = {

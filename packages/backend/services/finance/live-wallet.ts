@@ -150,6 +150,8 @@ export const LOCK_REASON: Readonly<Record<WalletLockCode, string>> = {
 	pots_not_running: "Pots set money aside as income clears, but they can't be changed here yet.",
 	smoother_planned:
 		"The Income Smoother is planned but doesn't run yet, so you can't enrol for now.",
+	conversion_not_priced:
+		"Converting between your wallets isn't available yet. Your money stays in the currency it's held in.",
 };
 
 const DAY = 86_400_000;
@@ -414,6 +416,7 @@ export function actionsFor(
 	fundable: readonly FundableStage[],
 	vaultHolds: boolean,
 	splitAgreed: boolean,
+	conversionPriced = false,
 ): OfferedActions {
 	const caps = account.capabilities;
 	const offered: WalletAction[] = [];
@@ -431,6 +434,9 @@ export function actionsFor(
 	if (personal || caps.includes("manage_billing")) offered.push("add_method");
 	if (caps.includes("withdraw")) offered.push("set_payout");
 	if (smoother?.status === "eligible") offered.push("enrol_smoother");
+	// `finance.convert_between_own_wallets` (FBP DB18): a personal wallet's owner, or a `distribute` holder
+	// on a vault. Offered locked while conversion is not priced (`fx_checkout_enabled`, Decision #435 (a)).
+	if (personal || caps.includes("distribute")) offered.push("convert");
 	// No free-form "Request spend": a request binds to the one thing it approves (a basket at checkout,
 	// a ticket or stage to fund — BUSINESSES_AUDIT §4.3), so it is filed from that surface, never here.
 
@@ -452,6 +458,13 @@ export function actionsFor(
 		}
 		if (action === "enrol_smoother") {
 			unavailable.push({ action, reason: LOCK_REASON.smoother_planned });
+		}
+		if (action === "convert") {
+			if (!conversionPriced) {
+				unavailable.push({ action, reason: LOCK_REASON.conversion_not_priced });
+			} else if (!account.rows.some((r) => r.balance_cents > 0)) {
+				unavailable.push({ action, reason: "This wallet has nothing to convert." });
+			}
 		}
 		if (action === "distribute") {
 			if (!splitAgreed) unavailable.push({ action, reason: "Agree how this team splits its income first." });
@@ -524,6 +537,37 @@ export function walletParamsOf(rows: readonly { key: string; value: unknown }[])
 		smootherFeeBp: param("income_smoother_fee_bp"),
 		smootherMinMonths: param("income_smoother_min_months"),
 	};
+}
+
+/**
+ * Whether converting between one's own wallets is priced for this request (FBP DB18): the database's
+ * `fx_checkout_enabled`, unless the Dev Context Switcher's `fxCheckout` says otherwise, read as
+ * `finance.fn_fx_checkout_enabled` reads it: `off` always wins, `on` counts only where the database
+ * honours development overrides (`dev_overrides_honoured`, a local database). The doors decide again.
+ */
+export function conversionPricedOf(
+	rows: readonly { key: string; value: unknown }[],
+	override: "on" | "off" | undefined,
+): boolean {
+	const flag = (key: string) => {
+		const raw = rows.find((r) => r.key === key)?.value;
+		return raw === true || raw === "true";
+	};
+	if (override === "off") return false;
+	if (override === "on" && flag("dev_overrides_honoured")) return true;
+	return flag("fx_checkout_enabled");
+}
+
+async function conversionPriced(ctx: WalletContext): Promise<boolean> {
+	const { data, error } = await getUserClient(ctx.actor.accessToken).schema("security")
+		.from("platform_params")
+		.select("key, value")
+		.in("key", ["fx_checkout_enabled", "dev_overrides_honoured"]);
+	if (error) throw new Error(`security.platform_params read failed: ${error.message}`);
+	return conversionPricedOf(
+		(data ?? []) as { key: string; value: unknown }[],
+		ctx.actor.fxCheckoutOverride,
+	);
 }
 
 /**
@@ -1202,6 +1246,7 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 		business?.fundable ?? personal?.fundable ?? [],
 		vaultHolds,
 		splitAgreed,
+		await conversionPriced(ctx),
 	);
 	const standing = seller
 		? await standingFor(

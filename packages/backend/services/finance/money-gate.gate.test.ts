@@ -70,6 +70,7 @@ const KNOWN_WRITES = [
 	"distribute_vault",
 	"fund_stage",
 	"fund_with_conversion",
+	"convert_between_own_wallets",
 	"save_payout_schedule",
 	"decide_spend_approval",
 	"save_wallet_pot",

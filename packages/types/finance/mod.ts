@@ -10,6 +10,7 @@
 export * from "./common.ts";
 export * from "./ledger.ts";
 export * from "./fx.ts";
+export * from "./conversion.ts";
 export * from "./verification.ts";
 export * from "./payout-gate.ts";
 export * from "./plan-gate.ts";

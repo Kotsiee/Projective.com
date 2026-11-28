@@ -26,7 +26,8 @@ GROUP BY w.id, w.owner_type, w.owner_id, w.currency, w.balance_cents;
 -- Every FX conversion whose ledger legs, or whose funded escrows, do not add up (Decision #435): one row
 -- per problem, empty while every conversion was written through its doors. A purchase debits its source
 -- `principal_minor` (`fx_conversion`) and `spread_minor` (`fx_spread`) and credits its target `to_minor`
--- (`fx_conversion`), every leg naming it, and the escrows it stamped never cost more than it charged. An
+-- (`fx_conversion`), every leg naming it, and the escrows it stamped never cost more than it charged; an
+-- own-wallet conversion (FBP DB18) has the same three legs and is checked with it. An
 -- escrow's unwinds are credited to their target, naming the escrow, exactly as recorded. Read by
 -- finance.fn_reconcile_wallets; service role only.
 CREATE OR REPLACE VIEW finance.v_fx_conversion_reconciliation AS
@@ -40,7 +41,7 @@ WITH purchase_legs AS (
                                                   AND t.reason = 'fx_conversion'), 0)::bigint AS credit_ledger
       FROM finance.fx_conversions c
       LEFT JOIN finance.transactions t ON t.ref_table = 'fx_conversions' AND t.ref_id = c.id
-     WHERE c.kind = 'purchase'
+     WHERE c.kind IN ('purchase', 'own_wallet')
      GROUP BY c.id, c.kind, c.principal_minor, c.spread_minor, c.to_minor, c.from_minor
 ), purchase_escrows AS (
     SELECT e.fx_conversion_id AS conversion_id, SUM(e.fx_source_minor)::bigint AS shares
@@ -87,6 +88,29 @@ SELECT e.fx_base AS paid_currency,
  WHERE e.fx_conversion_id IS NOT NULL AND e.status IN ('held', 'reserved', 'disputed')
  GROUP BY e.fx_base, e.currency;
 
+-- What accounts converted between their own wallets, per currency (FBP DB18 step 4): `converted_in_minor`
+-- arrived in wallets in this currency, `converted_out_minor` (the mid-market principal) and `margin_minor`
+-- left them, and `net_minor` is in − out − margin, so a positive figure is money the platform's Stripe
+-- balance in this currency now owes wallets that it did not take in as this currency. Rebalancing the
+-- Stripe balances is an ops act, never a money path; this is its read. Service role only.
+CREATE OR REPLACE VIEW finance.v_fx_own_conversion_net AS
+WITH legs (currency, in_minor, out_minor, margin_minor, as_of) AS (
+    SELECT c.to_currency::text, c.to_minor, 0::bigint, 0::bigint, c.created_at
+      FROM finance.fx_conversions c WHERE c.kind = 'own_wallet'
+    UNION ALL
+    SELECT c.from_currency::text, 0::bigint, c.principal_minor, c.spread_minor, c.created_at
+      FROM finance.fx_conversions c WHERE c.kind = 'own_wallet'
+)
+SELECT l.currency,
+       pg_catalog.count(*) AS legs,
+       SUM(l.in_minor)::bigint AS converted_in_minor,
+       SUM(l.out_minor)::bigint AS converted_out_minor,
+       SUM(l.margin_minor)::bigint AS margin_minor,
+       (SUM(l.in_minor) - SUM(l.out_minor) - SUM(l.margin_minor))::bigint AS net_minor,
+       MAX(l.as_of) AS last_converted_at
+  FROM legs l
+ GROUP BY l.currency;
+
 -- Every wallet whose cached balance differs from the SUM of its signed ledger rows or from its newest
 -- row's balance_after_cents, or whose pots drift from their movements or earmark more than it holds
 -- (FINANCE_AUDIT L7). Empty while every movement went through finance.fn_wallet_credit / fn_wallet_debit
@@ -124,11 +148,13 @@ SELECT r.wallet_id, r.owner_type, r.owner_id, r.currency, r.balance_cents, r.led
 --   in      settled card payments (`amount_received_cents`, `settled_unapplied` included, #200) ·
 --           on-account receivables (an `invoiced` order's credit, in the currency it was credited in:
 --           its conversion's `from_minor`, or its own total) · the target side of every FX conversion
---           (#435: a purchase's `to_minor`, an unwind's payer-currency `to_minor`)
+--           (#435: a purchase's `to_minor`, an unwind's payer-currency `to_minor`; FBP DB18: an own-wallet
+--           conversion's `to_minor`, external-in for the currency it bought)
 --   out     payouts sent or in flight, net of reversals (not `failed` / `cancelled`, which returned the
 --           debit) · card refunds (`refunded_cents`) · lost chargebacks, whole (the bank takes the
 --           disputed amount) · paid invoices' `amount_due_cents` (the on-account receivable settled) ·
---           the source side of every FX conversion (`principal_minor`)
+--           the source side of every FX conversion (`principal_minor`; an own-wallet conversion's is
+--           external-out for the currency it sold)
 --   held    wallet balances (pots are earmarks inside them, DB5) · every escrow not yet released or
 --           refunded (`held`, `reserved` #430, `disputed`, the unused `funded` default) at its
 --           `amount_cents` plus the deadline bonus still held with it (FBP DB13) · pending releases not

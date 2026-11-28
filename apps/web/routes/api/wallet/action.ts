@@ -16,7 +16,12 @@ import { WalletBackendService } from "@server/services/finance/WalletBackendServ
  * themselves, the settings through `finance.*` RLS. This route only parses, validates and forwards —
  * it holds no money logic and no capability guard of its own.
  */
-const AGE_GATED_ACTIONS: ReadonlySet<string> = new Set(["top_up", "withdraw", "fund_escrow"]);
+const AGE_GATED_ACTIONS: ReadonlySet<string> = new Set([
+	"top_up",
+	"withdraw",
+	"fund_escrow",
+	"convert",
+]);
 
 export const handler = define.handlers({
 	async POST(ctx) {

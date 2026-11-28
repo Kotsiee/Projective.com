@@ -41,7 +41,8 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   available_minor}`. **Involuntary** (`chargeback`, `refund`): it debits as before and, if the pots
   now earmark more than the wallet holds, shrinks them newest first (`created_at DESC, id DESC`) by the
   excess, each by a `recovery` `finance.pot_movements` row keyed to the debit (`transactions`). A new
-  money flow that debits (DB18's conversion, for one) adds its reason to one list.
+  money flow that debits adds its reason to one list. DB18's own-wallet conversion reuses #435's
+  `fx_conversion` and `fx_spread`, both voluntary, so it never reaches earmarked money.
 - **`finance.fn_check_spending_limit(wallet_id, member, amount)`** → boolean — enforces a member's
   `finance.spending_limits` envelope and counts the spend against it, **atomically** (rewritten
   2026-09-28, signed off by the product owner): the row is locked `FOR UPDATE`, the period is rolled
@@ -2789,6 +2790,54 @@ its use once (`PL403`).
 
 Probes: `fx_rounding_parity`, `fx_quote_guards`, `fx_checkout_conversion`, `fx_card_settlement`,
 `fx_refund_pinning`, `fx_invoice_billing_currency` (each asserts both reconciliation views are clean).
+
+### Converting between one's own wallets (`00001240`, FBP DB18; Decision #337 ruling M5 (c), (d))
+
+An account converts its own Available money into its own wallet in another currency, at mid-market
+less the disclosed margin (#435 (C): `fx_spread_bp`, the higher of the two currencies'), paid by whoever
+converts. Behind the same switch as #435's purchases, `finance.fn_fx_checkout_enabled()`, so it stays
+off until counsel answers #435 (a), and the Dev Context Switcher's `fxCheckout` axis reaches it.
+
+- **`finance.fn_fx_own_conversion_minor(p_from_minor, p_from_currency, p_to_currency, p_from_rate,
+  p_to_rate, p_spread_bp, OUT spread_minor, OUT principal_minor, OUT to_minor)`** (IMMUTABLE, internal):
+  the sell-side mirror of `fn_fx_quote_minor`. Margin = `⌊from × bp ÷ (10000 + bp)⌋` (out of the amount
+  sent, so never more than `bp` of the principal; Decision #187), principal = from − margin, received =
+  `⌊principal × r_to × 10^e_to ÷ (r_from × 10^e_from)⌋`. Mirrored by `ownConversionMinor`
+  (`packages/types/finance/conversion.ts`), pinned to the probe's vectors.
+- **`finance.fn_price_own_wallet_conversion(p_from_wallet, p_to_currency, p_amount)` → jsonb** (STABLE,
+  internal): the one pricing both doors use. The caller must own a personal wallet or hold `distribute`
+  on a team, business or enterprise vault (`42501`); a business or enterprise must be verified
+  (`PK403 kyb_required`). Refusals: `PX503 conversion_not_priced` (switched off), `PX422
+  currency_not_settled`, `PX500 fx_spread_not_configured`, `PX503 fx_rate_unavailable`, `PX503
+  fx_rate_stale` (older than `fx_rate_max_age_hours` market hours; never convert on a stale rate),
+  `22023` (no amount, the same currency, too small to convert), `P0002` (no such wallet). Answers
+  `{from_wallet_id, owner_type, owner_id, from_currency, to_currency, from_minor, principal_minor,
+  spread_bp, spread_minor, to_minor, mid_rate, rate_as_of, rate_provider, available_minor}`
+  (`available_minor` = `fn_available_cents`, the balance less active pots).
+- **`finance.preview_own_wallet_conversion(p_from_wallet, p_to_currency, p_amount)` → jsonb** (user
+  door, `authenticated`): that answer, writing nothing, so the dialog states the margin, rate, rate date
+  and amount received before the commit.
+- **`finance.convert_between_own_wallets(p_from_wallet, p_to_currency, p_amount,
+  p_expected_receive_minor, p_idempotency_key)` → jsonb** (user door, `authenticated`): prices again
+  under both wallets' locks (taken in id order; the target is `fn_ensure_wallet`'d for the same owner),
+  then refuses `PC409 rate_changed` (DETAIL `{to_minor, to_currency, from_minor, from_currency,
+  mid_rate, rate_as_of}`) when the amount received is no longer `p_expected_receive_minor`. A business or
+  enterprise vault passes `fn_assert_business_spend` (active, KYB, the mover's envelope and the approval
+  threshold, bound to the target wallet); a team or enterprise vault the member's spending limit (`PA403`);
+  `PF402` when the balance does not cover it, and `fn_wallet_debit_fx`'s `PF402 earmarked` when it would
+  reach pot money. One transaction: one `own_wallet` row in `finance.fx_conversions`, the principal
+  (`fx_conversion`) and the margin (`fx_spread`) debited from the source and `to_minor` (`fx_conversion`)
+  credited to the target, every leg stamped `fx_base` (the source currency) · `fx_rate` (`mid_rate`) ·
+  `fx_as_of`; a vault also gets a `ledger_audit` `transfer` row. Idempotent on the attempt key (8–120
+  characters, scope `fx_convert:<uid>`): a replay answers the first result with `replayed: true` and
+  moves nothing; the key reused for another request refuses `22023`. Answers `{conversion_id,
+  from_wallet_id, to_wallet_id, from_currency, to_currency, from_minor, principal_minor, spread_bp,
+  spread_minor, to_minor, mid_rate, rate_as_of, replayed}`.
+
+The conservation identity needs no new term: its FX terms read every `fx_conversions` row (`out_fx`,
+`fees_fx`, `in_fx`). `v_fx_conversion_reconciliation` checks the three legs, and
+`finance.v_fx_own_conversion_net` (Tables.md) is the treasury's per-currency read. Probe
+`wallet_conversion.sql`.
 
 ### The daily rate feed (`00001200`, Decision #337, ruling M5 (f); Decision #471; FBP DB17)
 

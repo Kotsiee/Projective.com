@@ -1340,6 +1340,14 @@ GRANT EXECUTE ON FUNCTION finance.fund_with_conversion (uuid, uuid, uuid, uuid, 
 REVOKE ALL ON FUNCTION finance.fn_execute_fx_quote (uuid, uuid, text, uuid, boolean) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_stamp_escrow_fx (uuid, uuid[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_refund_escrow_to_payer (uuid, bigint, text) FROM PUBLIC, anon, authenticated;
+-- Converting between one's own wallets (FBP DB18): the preview and the conversion are the account's own
+-- doors and check their caller inside; the pricing and its arithmetic are reached only from them.
+REVOKE ALL ON FUNCTION finance.preview_own_wallet_conversion (uuid, text, bigint) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.preview_own_wallet_conversion (uuid, text, bigint) TO authenticated;
+REVOKE ALL ON FUNCTION finance.convert_between_own_wallets (uuid, text, bigint, bigint, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.convert_between_own_wallets (uuid, text, bigint, bigint, text) TO authenticated;
+REVOKE ALL ON FUNCTION finance.fn_fx_own_conversion_minor (bigint, text, text, numeric, numeric, integer) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION finance.fn_price_own_wallet_conversion (uuid, text, bigint) FROM PUBLIC, anon, authenticated;
 -- The deadline bonus held with the escrow (00001200, FBP DB13): reached only through the hold, bind and
 -- release doors and the escrow exit trigger.
 REVOKE ALL ON FUNCTION finance.fn_stamp_bonus_deadline (uuid) FROM PUBLIC, anon, authenticated;

@@ -1,5 +1,7 @@
 import type {
 	AddMethodInput,
+	ConversionPreviewQuery,
+	ConvertInput,
 	DepositRuleInput,
 	DistributeInput,
 	FundEscrowInput,
@@ -19,6 +21,12 @@ import type {
 	WalletQuery,
 	WithdrawInput,
 } from "@projective/types/finance";
+import {
+	type OwnConversionPreview,
+	ownConversionPreviewOf,
+	ownConversionResultOf,
+	rateChangedDetailOf,
+} from "@projective/types/finance";
 import { AGE_RESTRICTED, isAgeRestricted } from "../../core/age-gate.ts";
 import { businessAuthorityRefusal } from "../../core/business-authority.ts";
 import { businessNotActiveRefusal } from "../../core/business-lifecycle.ts";
@@ -33,6 +41,7 @@ import { readStageFundingQuote } from "./stage-funding.ts";
 import { touchProjectsOf } from "../projects/freshness.ts";
 import { projectsDb } from "../projects/live-support.ts";
 import { createDepositRule, refusalOf, setIncomeSmoother } from "./live-payments.ts";
+import { fxCheckoutHeaders } from "./fx-quotes.ts";
 import { moneyWritesLive, moneyWritesOff, refuseUnlessMoneyLive } from "./money-gate.ts";
 import { PaymentBackendService } from "./PaymentBackendService.ts";
 import { resolveWalletContext, type WalletAccount, type WalletContext, type WalletRow } from "./wallet-scope.ts";
@@ -901,6 +910,107 @@ export async function movePot(
 		actor,
 		account.key,
 		input.direction === "in" ? "Money set aside in the pot." : "Money moved back to Available.",
+	);
+}
+// #endregion
+
+// #region Conversion (FBP DB18)
+const RATE_STALE =
+	"Today's exchange rate isn't in yet, so nothing can be converted right now. Try again later.";
+const PAIR_NOT_SETTLED = "Projective can't convert between these two currencies.";
+
+/**
+ * A refusal of `finance.preview_own_wallet_conversion` / `convert_between_own_wallets`: switched off is
+ * the `conversion_not_priced` lock; a moved rate is a 409 naming the new amount received, so the dialog
+ * re-shows it for the holder to confirm; a stale rate or an unsettled pair is said plainly; the rest are
+ * the money refusals every movement shares (earmarked, the spend gate, authority).
+ */
+function conversionRefusal(
+	error: { code?: string; message: string; details?: string | null },
+): Result {
+	if (error.code === "PX503" && error.message.startsWith("conversion_not_priced")) {
+		return locked("conversion_not_priced");
+	}
+	if (error.code === "PC409" && error.message.startsWith("rate_changed")) {
+		const detail = rateChangedDetailOf(error.details);
+		return fail(409, {
+			message: "The exchange rate changed. Review what you'll receive, then convert.",
+			details: { reason: "rate_changed", ...(detail ? { toMinor: detail.toMinor } : {}) },
+		}) as Result;
+	}
+	if (error.code === "PX503" && error.message.startsWith("fx_rate")) return refuse(503, RATE_STALE);
+	if (error.code === "PX422") return refuse(422, PAIR_NOT_SETTLED);
+	if (error.code === "22023" && error.message.startsWith("amountMinor:")) {
+		return fail(422, {
+			message: messageFor(error).replace(/^amountMinor:\s*/, ""),
+			errors: { amountMinor: "invalid" },
+		}) as Result;
+	}
+	return moneyRefusal(error);
+}
+
+/**
+ * What converting `amountMinor` of this wallet's `currency` into `toCurrency` would give now: the rate
+ * and its date, the margin and the amount received (`finance.preview_own_wallet_conversion`, as the
+ * caller, with the Dev Context Switcher's FX position). Writes nothing; refused as the conversion is.
+ */
+export async function previewConversion(
+	input: ConversionPreviewQuery,
+	query: WalletQuery,
+	actor: ReadActor,
+): Promise<ServiceResult<{ preview: OwnConversionPreview }>> {
+	const resolved = await contextFor(query, actor, keyOf(input.scope, input.id));
+	if (isResult(resolved)) {
+		return resolved as unknown as ServiceResult<{ preview: OwnConversionPreview }>;
+	}
+	const { ctx, account } = resolved;
+	const row = rowIn(account, input.currency);
+	if (!row) return fail(409, { message: `This wallet holds no ${input.currency.toUpperCase()}.` });
+	const { data, error } = await getUserClient(ctx.actor.accessToken, fxCheckoutHeaders(actor))
+		.schema("finance")
+		.rpc("preview_own_wallet_conversion", {
+			p_from_wallet: row.id,
+			p_to_currency: input.toCurrency.toUpperCase(),
+			p_amount: input.amountMinor,
+		});
+	if (error) {
+		return conversionRefusal(error) as unknown as ServiceResult<{ preview: OwnConversionPreview }>;
+	}
+	return ok({ preview: ownConversionPreviewOf(data as Record<string, unknown>) });
+}
+
+/**
+ * Convert part of this wallet into the account's own wallet in another settlement currency, at
+ * mid-market less the disclosed margin (`finance.convert_between_own_wallets`, FBP DB18). The database
+ * prices it again and refuses `rate_changed` unless it still gives `expectedReceiveMinor`, so nobody
+ * converts at a figure they were not shown; a replay of the attempt key moves nothing.
+ */
+export async function convert(
+	input: ConvertInput,
+	query: WalletQuery,
+	actor: ReadActor,
+): Promise<Result> {
+	const resolved = await contextFor(query, actor, keyOf(input.fromScope, input.fromId));
+	if (isResult(resolved)) return resolved;
+	const { ctx, account } = resolved;
+	const row = rowIn(account, input.currency);
+	if (!row) return refuse(409, `This wallet holds no ${input.currency.toUpperCase()}.`);
+	const { data, error } = await getUserClient(ctx.actor.accessToken, fxCheckoutHeaders(actor))
+		.schema("finance")
+		.rpc("convert_between_own_wallets", {
+			p_from_wallet: row.id,
+			p_to_currency: input.toCurrency.toUpperCase(),
+			p_amount: input.amountMinor,
+			p_expected_receive_minor: input.expectedReceiveMinor,
+			p_idempotency_key: input.idempotencyKey,
+		});
+	if (error) return conversionRefusal(error);
+	const done = ownConversionResultOf(data as Record<string, unknown>);
+	return after(
+		query,
+		actor,
+		account.key,
+		`Converted. ${formatMoney(done.toMinor, done.toCurrency)} arrived.`,
 	);
 }
 // #endregion

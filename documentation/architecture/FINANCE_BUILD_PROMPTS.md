@@ -94,7 +94,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
 | 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → **MR5** (F8)                           | ✅ UI2 (#584) → **UI6** · **UI4** (UI1, their wait, is done) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
-| Later   | **DB18** (after its 🧑) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
+| Later   | **DB18 step 4** (after MR5) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
 **SBP ✅ S1 → S2 → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
@@ -113,42 +113,40 @@ Why this order:
   routing, and a `fees_escrows` netting row in the conservation identity for the fee a pending-window
   ruling gives back.
 - **Currency follows ruling M5:** the CHECKs and the exponent list (DB8, done: #538), settlement and
-  entity currency (DB9), fresh rates (DB17, done: #539, #573), then the own-wallet conversion, if it is wanted (DB18).
+  entity currency (DB9), fresh rates (DB17, done: #539, #573), then the own-wallet conversion (DB18: built, locked, #586; step 4 left).
 - **External reconciliation (MR5) runs after MR3 (✅ #589):** it reuses DB16's terms and DB9's
   (landed) settlement currencies, and it has to recognise MR3's refunds (`finance.card_refunds`).
 - **The journal runs last and alone:** it touches every money definer.
 
 ### 0.2 Prompts in this file that may not run in parallel
 
-- `00001240`: DB18, MR8b.
-- `00001210`: MR8b. `00001200`: MR8a.
-- `00000017`: DB18, MR5, MR8a.
+- `00001240`: MR8b.
+- `00001210`: MR8b. `00001200`: MR8a, DB18 step 4.
+- `00000017`: MR5, MR8a.
 - `00001230` + `stripe-webhook.ts`: MR5, MR8b.
-- `00002510`: DB18, MR5.
-- `00005060`: MR5. `00005001`: DB18. `00001830`: DB18, MR8a. `00003004`: DB18, MR5,
-  MR8a. `00001150`: MR8b. `00001510`: MR8b.
-- `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR5 and MR8b each add a section, one
-  at a time (MR3's Unledgered payments landed, #589).
-- `wallet-actions.ts`: DB18.
+- `00002510`: MR5.
+- `00005060`: MR5. `00001830`: MR8a. `00003004`: MR5, MR8a. `00001150`: MR8b. `00001510`: MR8b.
+- `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR5, MR8b and DB18 step 4 each add a
+  section, one at a time (MR3's Unledgered payments landed, #589).
 - The wallet stylesheets: any two UI prompts that write the same sheet (UI1, which wrote them all, is
-  done). `WalletDialogs.tsx`, `WalletHome.island.tsx`: UI3, UI5, DB18.
+  done). `WalletDialogs.tsx`, `WalletHome.island.tsx`: UI3, UI5.
 - `apps/web/features/checkout/**`: UI5, UI6. Check `git status` for the Decision #243 peers
   before any UI prompt.
-- `packages/ui` and `DESIGN_SYSTEM.md`: UI4, UI5, UI6, DB18. Pull before each edit.
+- `packages/ui` and `DESIGN_SYSTEM.md`: UI4, UI5, UI6. Pull before each edit.
 
 ### 0.3 Hot files shared with other tracks (§B.0)
 
 | Hot file                             | Finance prompts that write it                            | Other writers (never at the same time)                             |
 | :----------------------------------- | :------------------------------------------------------- | :----------------------------------------------------------------- |
-| `00001240` (finance money)           | DB18, MR8b                                               | PM-WP4, LEGAL_COMPLIANCE LG4                                       |
+| `00001240` (finance money)           | MR8b                                                     | PM-WP4, LEGAL_COMPLIANCE LG4                                       |
 | `00005060` (jobs)                    | MR5                                                      | PM-GH1; comms, PM, scheduling and security packages that add a job |
 | `00001150` (stage funding)           | MR8b                                                     | PM-GH1 and every P-track SQL step on it                            |
 | `00001155` (sessions)                | MR8b                                                     | every SCH work package                                             |
 | `00001510` (scheduling)              | MR8b                                                     | every SCH work package                                             |
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
-| `00002510` (grants)                  | DB18, MR5                                                | many                                                               |
+| `00002510` (grants)                  | MR5                                                      | many                                                               |
 | `stripe-webhook.ts` + `00001230`     | MR5, MR8b                                                | SBP S4                                                             |
-| `live-wallet.ts` / `wallet-scope.ts` | SV8, DB18                                                | RED WP2                                                            |
+| `live-wallet.ts` / `wallet-scope.ts` | SV8                                                      | RED WP2                                                            |
 | `features/devtools` + `dev-seam.ts`  | UI3                                                      | SBP S4, S6; IDG F6                                                 |
 
 ### 0.4 Cross-track waits
@@ -182,13 +180,10 @@ Why this order:
 
 ### 0.5 Open decisions
 
-**🧑 stops in this file.** Each prompt runs up to its stop.
+**🧑 stops in this file.** None is open: DB18's (whether to offer an own-wallet Convert at all) was
+ruled build it, locked (#586).
 
-| Prompt | Question                                                                                                                                                                    | Recommendation                                     |
-| :----- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------- |
-| DB18   | Whether to offer a free-standing own-wallet Convert at all: #435 built conversion only inside a purchase the payer confirms, and ruling M5 (c) asked for the own-wallet one | None yet: counsel's answer to #435 (a) comes first |
-
-**Ruled, and written into their prompts as steps:** DB18's margin (#435 (C)), MR5 (#460) and MR8a
+**Ruled, and written into their prompts as steps:** DB18's margin (#435 (C)) and its Convert (#586), MR5 (#460) and MR8a
 (#463); MR3's (#464) is built (#589).
 
 **⚖️ ruled, pending counsel** (build behind a flag that stays off; never switch it on). One brief
@@ -199,7 +194,7 @@ holds all three: `FOUNDER_QUESTIONNAIRE.md` Part D (#473, MR7).
 - **M9:** a failed bank payout stays in the connected account's Stripe balance, as built (#202 (a)).
   SV8 only tells the right people and changes no money path, so it needs no flag.
 - **#435 (a):** whether converting a held balance is a regulated service. `fx_checkout_enabled`
-  stays off (PRD-F18), and DB18 waits.
+  stays off (PRD-F18), and DB18's own-wallet Convert is built behind it, locked (#586).
 
 **Open, and not this track's:** whether `project_stages.create_category` stays a label (#338 P4,
 PM); and #472's business plan gates, off for UAT since SBP
@@ -422,83 +417,44 @@ commit as the work:
 
 ## 3. Phase 1 — Database RPCs, ledger gaps & webhook hardening
 
-### DB18 — Conversion between one's own wallets at a disclosed margin (M5 (c), (d)) — 🧑 whether
+### DB18 — Conversion between one's own wallets at a disclosed margin (M5 (c), (d)) — step 4 open
 
-> **Status 2026-11-23:** the engine landed in `1d8fc3e6` for purchases only (Decision #435: locked
-> quotes in `finance.fx_quotes` through `finance.quote_fx_conversion` / `fn_execute_fx_quote`, the
-> append-only `finance.fx_conversions`, `fx_conversion` / `fx_spread` legs stamped with `fx_*`,
-> pinned refunds and reconciliation views; `database/finance/Functions.md` §Paying in one's own
-> currency), and the margin is ruled (#435 (C)). The free-standing Convert below is open and stops
-> on its 🧑 (§0.5): a conversion exists only inside a purchase the payer confirms. Reuse #435's
-> table, quote door and legs; FILES' "new" objects mostly exist.
-
-> **Input from DB5 (2026-11-12):** `finance.fn_wallet_debit` raises `22023` for a debit reason in
-> neither of its lists. The conversion's debit reason joins the voluntary list, so a conversion
-> never reaches earmarked money ("an earmarked amount refuses" in the acceptance below is that
-> rule).
+> **Status 2026-11-28:** steps 1–3 landed in `DB18_SHA` (Decision #586: the owner ruled "build it,
+> locked"). `finance.preview_own_wallet_conversion` and `finance.convert_between_own_wallets`
+> (`00001240`) price at mid-market less `fx_spread_bp` out of the amount sent, refuse a stale rate,
+> earmarked money and a moved rate (`PC409 rate_changed`), write one `own_wallet` row in
+> `finance.fx_conversions` and #435's `fx_conversion` / `fx_spread` legs with `fx_*`, and replay on
+> the attempt key; the wallet's Convert step (`MoveDialog`, `GET /api/wallet/conversion`) states the
+> rate, its date, the margin and the amount received before its tier-1 commit, locked
+> (`conversion_not_priced`) while `fx_checkout_enabled` is off. Probe `wallet_conversion.sql`.
+> Step 4's read is built (`finance.v_fx_own_conversion_net`, service role); what is left is showing
+> it on `/admin/ledger`. The full prompt is at `DB18_SHA^`.
 
 ```text
-PROMPT DB18: Convert between your own wallets at a disclosed margin
+PROMPT DB18 (step 4): The operator's ledger page shows what accounts converted, per currency
 
-ROLE: Ledger engineer, plus one dialog.
+ROLE: Ledger engineer.
 
-CONTEXT: FA C4 (FCA: balances are stranded per currency; there is no own-wallet conversion); FDD
-D-8 (c), (d). Decision #337, ruling M5 (c): the owner chose to build the disclosed-spread conversion
-now. Ruling M5 (d): mid-market plus a disclosed margin, paid by whoever converts; the margin is a
-platform_params dial (ruled: Decision #435 (C), fx_spread_bp, a per-currency map seeded
-{"default": 150} and switched off by fx_checkout_enabled until counsel answers #435 (a)). This
-prompt writes the transactions' fx_* columns, as #435's purchase conversions do. DB5 (earmarks) and
-DB9's settlement currencies are in place; DB17's fresh rates are built (#539, #573).
-
-🧑 DECISION (before step 1): whether to offer a free-standing own-wallet Convert at all. #435 built
-conversion only inside a purchase the payer confirms. Put it to me only after counsel has answered
-#435 (a) (is converting held client money a regulated currency-exchange service?); build nothing
-before the answer. If built, it stays locked ('conversion_not_priced') while fx_checkout_enabled is
-off.
+CONTEXT: Decision #586; FBP DB18 steps 1–3 (`DB18_SHA`). Converting between one's own wallets moves
+money between the platform's per-currency Stripe balances without moving it at Stripe, so the
+treasury needs the net per currency to rebalance them (an ops act, never code).
+finance.v_fx_own_conversion_net (00003004, service role) already answers it: converted_in_minor,
+converted_out_minor, margin_minor and net_minor per currency.
 
 FILES:
-  - supabase/migrations/00000017_tables_finance.sql (finance.fx_conversions exists, #435: add only
-    what an own-wallet conversion needs, in place) + 00001830_triggers_finance.sql (append-only)
-  - supabase/migrations/00001240_functions_finance_money_movement.sql
-    (finance.convert_between_own_wallets, on top of finance.quote_fx_conversion) + 00002510
-  - supabase/migrations/00005001_seed_platform_params.sql (fx_spread_bp and fx_checkout_enabled
-    exist: read them)
-  - supabase/migrations/00003004 (finance.v_conservation_identity's conversion terms: out of X is
-    external-out for X, into Y is external-in for Y, the margin is revenue)
-  - packages/types/finance/{wallet.ts, fx.ts}; packages/backend/services/finance/{wallet-actions.ts,
-    live-wallet.ts (actionsFor)}; apps/web/features/wallet/components/WalletDialogs.tsx (a Convert
-    step in MoveDialog; CommitReviewBody shows the rate, the margin, the rate's date and the amount
-    received)
-  - supabase/probes/wallet_conversion.sql (new)
-  - documentation/database/finance/*, finance-model.md §11 and PRODUCT_SPEC.md §6 (the M5 (c), (d)
-    markers), DESIGN_SYSTEM.md "Where tier 1 renders today" (the Convert commit)
+  - supabase/migrations/00001200_functions_finance_core.sql (finance.get_ledger_health: one
+    `conversions_net` key read from finance.v_fx_own_conversion_net)
+  - packages/types/finance/ledger-health.ts; packages/backend/services/finance/LedgerHealthService.ts;
+    apps/web/features/admin/routes/LedgerHealthScreen.tsx (one section, MoneyView per figure)
+  - documentation/database/finance/Functions.md (get_ledger_health)
 
 STEPS:
-  1. The quote: mid-market from the newest fx_rates row, refused when it is older than 24 h (never
-     convert on a stale rate); the margin; the amount received, floored in the target's minor units.
-  2. convert(p_from_wallet, p_to_currency, p_amount_minor, p_expected_receive_minor,
-     p_idempotency_key): the owner of a personal wallet, or `distribute` on a shared one (an active,
-     KYB-verified business, as the spend gate requires); Available minus earmarks only
-     (fn_available_cents); PC409 'rate_changed' when the expected amount no longer matches. One
-     transaction: debit 'fx_conversion_out', credit 'fx_conversion_in' (both with fx_rate, fx_base
-     and fx_as_of) and one fx_conversions row. A replay returns the first result.
-  3. The dialog: one tier-1 accent commit ("Convert £X"), the margin stated before it, a MoneyView
-     for every figure; locked while fx_checkout_enabled is off.
-  4. Treasury: the ops reader (DB16) shows the net converted amount per currency. Rebalancing the
-     Stripe balances is an ops act, not code.
+  4. The ops reader (DB16) shows the net converted amount per currency. Rebalancing the Stripe
+     balances is an ops act, not code.
 
-ACCEPTANCE: wallet_conversion.sql: with fx_checkout_enabled off → refused; with it on inside the probe,
-GBP → EUR moves the quoted amounts, writes both fx columns and one conversion row; a stale rate
-refuses; an earmarked amount refuses; a replay changes nothing; conservation_identity.sql balances
-in both currencies. Screenshots of the Convert step at 390 and 1440.
-
-SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
-local DB, on disjoint migration files, each reset announced first; finish with your own clean
-`deno task test:probes:fresh`.
-SAME CHANGE: migrations edited in place; Zod + documentation/database/finance/* with the table and
-the doors; the M5 (c), (d) markers removed only for what runs (the switch stays off); the
-DESIGN_SYSTEM.md tier-1 list.
-HOT: 00001240, 00002510, live-wallet.ts, WalletDialogs.tsx (never beside UI3 or UI5).
+ACCEPTANCE: ledger_health probe (or its section of an existing one) reads the key; a converted
+amount in the fixture shows in both currencies; the section renders at 1440 and 390.
+HOT: /admin/ledger, after MR5's and MR8b's sections (one at a time).
 ```
 
 ### MR5 — The Stripe balance matches the ledger (PRD-F8)
@@ -780,7 +736,7 @@ ACCEPTANCE: each axis value renders the matching lock or none; screenshots of th
 (bottom sheet) and 1440; one filled button per dialog footer.
 
 SAME CHANGE: the Dev Context Switcher axes in full; the finance-model.md §13 pots marker removed.
-HOT: WalletDialogs.tsx (never beside UI5 or DB18), features/devtools + dev-seam.ts (SBP S4, S6;
+HOT: WalletDialogs.tsx (never beside UI5), features/devtools + dev-seam.ts (SBP S4, S6;
 IDG F6). RED WP4 waits for this prompt.
 ```
 
@@ -859,7 +815,7 @@ an excluded currency and a stale rate, at 390 and 1440, in light, dark and high 
 Readiness: completes PRD-F20 and PRD-F21.
 
 SAME CHANGE: DESIGN_SYSTEM.md §C.1 with the MoneyView change; the M5 (f) marker removed.
-HOT: WalletDialogs.tsx (never beside DB18 or UI3), apps/web/features/checkout/**, packages/ui. RED
+HOT: WalletDialogs.tsx (never beside UI3), apps/web/features/checkout/**, packages/ui. RED
 WP4 and WP7 wait for this prompt.
 ```
 

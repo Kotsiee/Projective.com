@@ -152,7 +152,7 @@ export interface LockOptions {
 }
 
 /** The PostgREST headers that carry a development FX override to `finance.fn_dev_fx_checkout`, or none. */
-function fxCheckoutHeaders(actor: ReadActor): Record<string, string> {
+export function fxCheckoutHeaders(actor: ReadActor): Record<string, string> {
 	return actor.fxCheckoutOverride
 		? { [FX_CHECKOUT_OVERRIDE_HEADER]: actor.fxCheckoutOverride }
 		: {};

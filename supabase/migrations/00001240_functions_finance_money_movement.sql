@@ -3064,6 +3064,330 @@ END;
 $$;
 -- #endregion
 
+-- #region Converting between one's own wallets (FBP DB18; Decision #337 ruling M5 (c), (d); Decision #435 (C))
+-- What `p_from_minor` of `p_from_currency` buys of `p_to_currency` when an account converts its own money:
+-- the disclosed margin of `p_spread_bp` on the mid-market principal comes out of the amount sent,
+-- truncated (Decision #187), so the principal is `p_from_minor` less the margin and never pays more than
+-- `p_spread_bp` of itself; what arrives is the principal at mid-market, floored in the target's minor
+-- units. The sell-side mirror of finance.fn_fx_quote_minor, on the same exact integer arithmetic over the
+-- rates' ten decimal places; `ownConversionMinor` (packages/types/finance/fx.ts) is its parity-pinned
+-- mirror. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_fx_own_conversion_minor(
+    p_from_minor bigint,
+    p_from_currency text,
+    p_to_currency text,
+    p_from_rate numeric,
+    p_to_rate numeric,
+    p_spread_bp integer,
+    OUT spread_minor bigint,
+    OUT principal_minor bigint,
+    OUT to_minor bigint
+)
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT s.spread, p_from_minor - s.spread,
+           pg_catalog.div(
+               (p_from_minor - s.spread)::numeric
+                   * pg_catalog.round(p_to_rate * 10000000000)
+                   * pg_catalog.power(10::numeric, finance.fn_currency_exponent(p_to_currency)),
+               pg_catalog.round(p_from_rate * 10000000000)
+                   * pg_catalog.power(10::numeric, finance.fn_currency_exponent(p_from_currency))
+           )::bigint
+      FROM (SELECT pg_catalog.div(
+                p_from_minor::numeric * GREATEST(COALESCE(p_spread_bp, 0), 0),
+                10000 + GREATEST(COALESCE(p_spread_bp, 0), 0)
+            )::bigint AS spread) s;
+$$;
+
+-- Price converting `p_amount` of the wallet `p_from_wallet` into the same account's `p_to_currency`, for
+-- the caller, writing nothing: the one pricing finance.preview_own_wallet_conversion shows and
+-- finance.convert_between_own_wallets executes. The caller must be a personal wallet's owner, or hold
+-- `distribute` on a team, business or enterprise vault; a business or enterprise must be verified (KYB).
+-- Refused while conversion is switched off (PX503 `conversion_not_priced`, the same switch as #435's
+-- purchases, `fx_checkout_enabled`, so the dev `fxCheckout` axis reaches it), with no margin set (PX500
+-- `fx_spread_not_configured`), outside `settlement_currencies` (PX422 `currency_not_settled`), with no
+-- rate (PX503 `fx_rate_unavailable`) or on a rate older than `fx_rate_max_age_hours` market hours (PX503
+-- `fx_rate_stale`: never convert on a stale rate). The margin is the higher of the two currencies'
+-- `fx_spread_bp`. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_price_own_wallet_conversion(
+    p_from_wallet uuid,
+    p_to_currency text,
+    p_amount bigint
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_to text := pg_catalog.upper(pg_catalog.btrim(COALESCE(p_to_currency, '')));
+    w finance.wallets;
+    v_settle jsonb;
+    v_spread bigint;
+    v_base text;
+    v_from_rate numeric;
+    v_from_as_of timestamptz;
+    v_from_provider text;
+    v_to_rate numeric;
+    v_to_as_of timestamptz;
+    v_to_provider text;
+    v_as_of timestamptz;
+    v_max_age integer;
+    m record;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'auth: sign in to convert' USING ERRCODE = '42501';
+    END IF;
+    IF p_amount IS NULL OR p_amount <= 0 THEN
+        RAISE EXCEPTION 'amountMinor: enter an amount to convert' USING ERRCODE = '22023';
+    END IF;
+    IF v_to !~ '^[A-Z]{3}$' THEN
+        RAISE EXCEPTION 'toCurrency: expected a three-letter currency code' USING ERRCODE = '22023';
+    END IF;
+    SELECT * INTO w FROM finance.wallets x WHERE x.id = p_from_wallet;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'walletId: that wallet does not exist' USING ERRCODE = 'P0002';
+    END IF;
+    IF NOT (
+        (w.owner_type IN ('user', 'freelancer') AND w.owner_id = v_uid)
+        OR (w.owner_type IN ('team', 'business', 'enterprise')
+            AND finance.fn_has_vault_capability(w.id, v_uid, 'distribute'::finance.vault_capability))
+    ) THEN
+        RAISE EXCEPTION 'auth: you can''t convert money in that wallet' USING ERRCODE = '42501';
+    END IF;
+    IF w.currency = v_to THEN
+        RAISE EXCEPTION 'toCurrency: this wallet already holds %', v_to USING ERRCODE = '22023';
+    END IF;
+    IF w.owner_type IN ('business', 'enterprise') AND finance.fn_kyb_missing(w.owner_type, w.owner_id) THEN
+        RAISE EXCEPTION USING
+            ERRCODE = 'PK403',
+            MESSAGE = 'kyb_required: complete business verification (KYB) before spending from this account',
+            DETAIL = pg_catalog.jsonb_build_object('wallet_id', w.id, w.owner_type || '_id', w.owner_id)::text;
+    END IF;
+
+    IF NOT finance.fn_fx_checkout_enabled() THEN
+        RAISE EXCEPTION 'conversion_not_priced: converting between your wallets is not available yet'
+            USING ERRCODE = 'PX503';
+    END IF;
+    SELECT pp.value INTO v_settle FROM security.platform_params pp WHERE pp.key = 'settlement_currencies';
+    IF v_settle IS NULL OR pg_catalog.jsonb_typeof(v_settle) <> 'array'
+       OR NOT (v_settle ? w.currency) OR NOT (v_settle ? v_to) THEN
+        RAISE EXCEPTION 'currency_not_settled: % to % is not a pair Projective converts', w.currency, v_to
+            USING ERRCODE = 'PX422';
+    END IF;
+    v_spread := GREATEST(finance.fn_param_minor('fx_spread_bp', w.currency), finance.fn_param_minor('fx_spread_bp', v_to));
+    IF v_spread IS NULL OR v_spread < 0 OR v_spread > 2000 THEN
+        RAISE EXCEPTION 'fx_spread_not_configured: the conversion margin is not set' USING ERRCODE = 'PX500';
+    END IF;
+
+    v_base := COALESCE((SELECT pp.value #>> '{}' FROM security.platform_params pp WHERE pp.key = 'base_currency'), 'GBP');
+    IF w.currency = v_base THEN
+        v_from_rate := 1;
+    ELSE
+        SELECT r.rate, r.as_of, r.provider INTO v_from_rate, v_from_as_of, v_from_provider
+          FROM finance.fx_rates r WHERE r.base = v_base AND r.quote = w.currency
+         ORDER BY r.as_of DESC, r.created_at DESC LIMIT 1;
+    END IF;
+    IF v_to = v_base THEN
+        v_to_rate := 1;
+    ELSE
+        SELECT r.rate, r.as_of, r.provider INTO v_to_rate, v_to_as_of, v_to_provider
+          FROM finance.fx_rates r WHERE r.base = v_base AND r.quote = v_to
+         ORDER BY r.as_of DESC, r.created_at DESC LIMIT 1;
+    END IF;
+    v_as_of := LEAST(v_from_as_of, v_to_as_of);
+    IF v_from_rate IS NULL OR v_to_rate IS NULL OR v_as_of IS NULL THEN
+        RAISE EXCEPTION 'fx_rate_unavailable: no exchange rate is recorded for % to %', w.currency, v_to
+            USING ERRCODE = 'PX503';
+    END IF;
+    v_max_age := COALESCE((SELECT (pp.value #>> '{}')::integer FROM security.platform_params pp
+                            WHERE pp.key = 'fx_rate_max_age_hours'), 24);
+    -- As finance.quote_fx_conversion: a development `on` (Decision #436) prices on the newest recorded
+    -- rate whatever its age, only where the database honours it (a local database has no feed).
+    IF finance.fn_fx_market_hours(v_as_of, pg_catalog.now()) > v_max_age
+       AND NOT (finance.fn_dev_fx_checkout() IS NOT DISTINCT FROM 'on' AND finance.fn_dev_overrides_honoured()) THEN
+        RAISE EXCEPTION 'fx_rate_stale: the exchange rate for % to % is out of date', w.currency, v_to
+            USING ERRCODE = 'PX503';
+    END IF;
+
+    SELECT * INTO m FROM finance.fn_fx_own_conversion_minor(p_amount, w.currency, v_to, v_from_rate, v_to_rate,
+        v_spread::integer);
+    IF m.principal_minor IS NULL OR m.principal_minor <= 0 OR m.to_minor IS NULL OR m.to_minor <= 0 THEN
+        RAISE EXCEPTION 'amountMinor: % % is too small to convert', finance.fn_minor_units_text(p_amount, w.currency), w.currency
+            USING ERRCODE = '22023';
+    END IF;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'from_wallet_id', w.id,
+        'owner_type', w.owner_type,
+        'owner_id', w.owner_id,
+        'from_currency', w.currency,
+        'to_currency', v_to,
+        'from_minor', p_amount,
+        'principal_minor', m.principal_minor,
+        'spread_bp', v_spread,
+        'spread_minor', m.spread_minor,
+        'to_minor', m.to_minor,
+        'mid_rate', pg_catalog.round(v_to_rate / v_from_rate, 10),
+        'rate_as_of', v_as_of,
+        'rate_provider', COALESCE(pg_catalog.concat_ws('/', v_from_provider, NULLIF(v_to_provider, v_from_provider)), 'base'),
+        'available_minor', GREATEST(COALESCE(finance.fn_available_cents(w.id), 0), 0)
+    );
+END;
+$$;
+
+-- What converting `p_amount` of this wallet into `p_to_currency` would give, right now (user door): the
+-- rate, its date, the margin and the amount received, and what the wallet has Available, so the dialog
+-- states the margin before the commit. Writes nothing; refused as finance.fn_price_own_wallet_conversion
+-- refuses.
+CREATE OR REPLACE FUNCTION finance.preview_own_wallet_conversion(
+    p_from_wallet uuid,
+    p_to_currency text,
+    p_amount bigint
+)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT finance.fn_price_own_wallet_conversion(p_from_wallet, p_to_currency, p_amount);
+$$;
+
+-- Convert `p_amount` of the wallet `p_from_wallet` into the same account's wallet in `p_to_currency`
+-- (user door, FBP DB18). Priced by finance.fn_price_own_wallet_conversion as it executes; refused PC409
+-- `rate_changed` (DETAIL the new figures) when that no longer gives `p_expected_receive_minor`, the
+-- amount the caller was shown, so nobody converts at a figure they did not see. Money leaving a business
+-- or enterprise vault passes the spend gate (finance.fn_assert_business_spend: an active, KYB-verified
+-- business, the mover's envelope and the approval threshold) and a team or enterprise vault the member's
+-- spending limit. Only Available money converts: the debit refuses PF402 `earmarked` before it reaches
+-- money set aside in pots. One transaction: one `own_wallet` row in finance.fx_conversions, the principal
+-- (`fx_conversion`) and the margin (`fx_spread`) debited from the source and `to_minor` (`fx_conversion`)
+-- credited to the account's target wallet (created if missing), every leg stamped `fx_base` · `fx_rate` ·
+-- `fx_as_of`. Idempotent on `p_idempotency_key`: a replay answers with the first result and moves nothing.
+CREATE OR REPLACE FUNCTION finance.convert_between_own_wallets(
+    p_from_wallet uuid,
+    p_to_currency text,
+    p_amount bigint,
+    p_expected_receive_minor bigint,
+    p_idempotency_key text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_to text := pg_catalog.upper(pg_catalog.btrim(COALESCE(p_to_currency, '')));
+    v_scope text;
+    v_hash text;
+    v_prior finance.idempotency_keys;
+    w finance.wallets;
+    v_to_wallet uuid;
+    p jsonb;
+    c finance.fx_conversions;
+    v_result jsonb;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'auth: sign in to convert' USING ERRCODE = '42501';
+    END IF;
+    IF p_idempotency_key IS NULL OR pg_catalog.length(p_idempotency_key) < 8
+       OR pg_catalog.length(p_idempotency_key) > 120 THEN
+        RAISE EXCEPTION 'idempotencyKey: a conversion needs an attempt key between 8 and 120 characters'
+            USING ERRCODE = '22023';
+    END IF;
+    IF p_expected_receive_minor IS NULL OR p_expected_receive_minor <= 0 THEN
+        RAISE EXCEPTION 'expectedReceiveMinor: review the amount you will receive first' USING ERRCODE = '22023';
+    END IF;
+
+    v_scope := 'fx_convert:' || v_uid::text;
+    v_hash := pg_catalog.md5(pg_catalog.concat_ws('|', p_from_wallet, v_to, p_amount, p_expected_receive_minor));
+    SELECT * INTO v_prior FROM finance.idempotency_keys k WHERE k.key = p_idempotency_key;
+    IF FOUND THEN
+        IF v_prior.scope <> v_scope OR v_prior.request_hash <> v_hash THEN
+            RAISE EXCEPTION 'idempotencyKey: that attempt key was used for a different request'
+                USING ERRCODE = '22023';
+        END IF;
+        RETURN v_prior.response || pg_catalog.jsonb_build_object('replayed', true);
+    END IF;
+
+    -- The caller's authority and the price first, so nothing is created for a caller who may not convert.
+    p := finance.fn_price_own_wallet_conversion(p_from_wallet, v_to, p_amount);
+    SELECT * INTO w FROM finance.wallets x WHERE x.id = p_from_wallet;
+    v_to_wallet := finance.fn_ensure_wallet(w.owner_type, w.owner_id, v_to);
+    -- Both rows locked in id order, so two conversions crossing each other cannot deadlock; then priced
+    -- again under the lock, on the balance and pots this conversion will move.
+    PERFORM 1 FROM finance.wallets x WHERE x.id IN (p_from_wallet, v_to_wallet) ORDER BY x.id FOR UPDATE;
+    p := finance.fn_price_own_wallet_conversion(p_from_wallet, v_to, p_amount);
+    SELECT * INTO w FROM finance.wallets x WHERE x.id = p_from_wallet;
+
+    IF (p ->> 'to_minor')::bigint <> p_expected_receive_minor THEN
+        RAISE EXCEPTION USING
+            ERRCODE = 'PC409',
+            MESSAGE = 'rate_changed: the exchange rate changed — review what you will receive and try again',
+            DETAIL = pg_catalog.jsonb_build_object(
+                'to_minor', (p ->> 'to_minor')::bigint, 'to_currency', v_to,
+                'from_minor', p_amount, 'from_currency', w.currency,
+                'mid_rate', p -> 'mid_rate', 'rate_as_of', p -> 'rate_as_of'
+            )::text;
+    END IF;
+    IF w.owner_type IN ('business', 'enterprise') THEN
+        PERFORM finance.fn_assert_business_spend(w.id, v_uid, p_amount, 'wallets', v_to_wallet);
+    END IF;
+    IF w.owner_type IN ('team', 'enterprise') AND NOT finance.fn_check_spending_limit(w.id, v_uid, p_amount) THEN
+        RAISE EXCEPTION 'That is over your spending limit on this account' USING ERRCODE = 'PA403';
+    END IF;
+    IF w.balance_cents < p_amount THEN
+        RAISE EXCEPTION 'amountMinor: that is more than this wallet holds' USING ERRCODE = 'PF402';
+    END IF;
+
+    INSERT INTO finance.fx_conversions (
+        kind, owner_type, owner_id, from_wallet_id, to_wallet_id, from_currency, to_currency,
+        from_minor, principal_minor, spread_bp, spread_minor, to_minor, rate_base, mid_rate, rate_as_of,
+        ref_table, ref_id
+    ) VALUES (
+        'own_wallet', w.owner_type, w.owner_id, w.id, v_to_wallet, w.currency, v_to,
+        p_amount, (p ->> 'principal_minor')::bigint, (p ->> 'spread_bp')::integer, (p ->> 'spread_minor')::bigint,
+        (p ->> 'to_minor')::bigint, w.currency, (p ->> 'mid_rate')::numeric, (p ->> 'rate_as_of')::timestamptz,
+        NULL, NULL
+    )
+    RETURNING * INTO c;
+
+    PERFORM finance.fn_wallet_debit_fx(w.owner_id, w.owner_type, w.currency, c.principal_minor, 'fx_conversion',
+        'fx_conversions', c.id, c.from_currency, c.mid_rate, c.rate_as_of);
+    PERFORM finance.fn_wallet_debit_fx(w.owner_id, w.owner_type, w.currency, c.spread_minor, 'fx_spread',
+        'fx_conversions', c.id, c.from_currency, c.mid_rate, c.rate_as_of);
+    PERFORM finance.fn_wallet_credit_fx(w.owner_id, w.owner_type, v_to, c.to_minor, 'fx_conversion',
+        'fx_conversions', c.id, c.from_currency, c.mid_rate, c.rate_as_of);
+
+    IF w.owner_type IN ('team', 'business', 'enterprise') THEN
+        INSERT INTO finance.ledger_audit (wallet_id, actor_user_id, action, amount_cents, currency, ref_table, ref_id, metadata)
+        VALUES (w.id, v_uid, 'transfer', p_amount, w.currency, 'fx_conversions', c.id,
+                pg_catalog.jsonb_build_object('kind', 'fx_conversion', 'to_currency', v_to, 'to_minor', c.to_minor,
+                                              'spread_minor', c.spread_minor));
+    END IF;
+
+    v_result := pg_catalog.jsonb_build_object(
+        'conversion_id', c.id,
+        'from_wallet_id', c.from_wallet_id, 'to_wallet_id', c.to_wallet_id,
+        'from_currency', c.from_currency, 'to_currency', c.to_currency,
+        'from_minor', c.from_minor, 'principal_minor', c.principal_minor,
+        'spread_bp', c.spread_bp, 'spread_minor', c.spread_minor, 'to_minor', c.to_minor,
+        'mid_rate', c.mid_rate, 'rate_as_of', c.rate_as_of, 'replayed', false
+    );
+    INSERT INTO finance.idempotency_keys (key, scope, request_hash, status, response, expires_at)
+    VALUES (p_idempotency_key, v_scope, v_hash, 'succeeded', v_result, pg_catalog.now() + interval '7 days');
+    RETURN v_result;
+END;
+$$;
+-- #endregion
+
 -- #region 7. The pending window (Decision #191)
 -- Earned money clears a safety window before it is Available (finance-model.md §7): an escrow release,
 -- each team share / finder fee / vault cut of one, a fair-exit payout, a seat release and a product sale
