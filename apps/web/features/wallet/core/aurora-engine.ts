@@ -482,14 +482,41 @@ export function maxGroundLuminance(pairs: readonly InkPair[], ratio: number): nu
 	return lo;
 }
 
+/** The hero's inks and the glass fills they sit on, as the contrast ceiling is solved from them. */
+export interface HeroInks {
+	/** The solid hero ink (`--wlt-hero-ink`). */
+	ink: Rgba;
+	/** The soft ink of labels, meta and the ruler's cells (`--wlt-hero-ink-soft`). */
+	softInk: Rgba;
+	/** The resting glass fill under the hero's controls, when the cascade defines it. */
+	glassFill: Rgba | null;
+	/** The glass fill of a hovered, open or current control, when the cascade defines it. */
+	glassHover: Rgba | null;
+}
+
 /**
- * The luminance ceiling the shader clamps to, from the hero's resolved inks: the solid ink and the
- * translucent soft ink straight on the aurora, and — when the glass fill resolves — the solid ink on a
- * resting glass control (the action pills, the scope pill, the corner tools).
+ * The default inks of `wallet-tokens.css`: white `--on-scrim`, the soft ink at 90%, the glass at 12% and,
+ * hovered, 16%. A caller with no cascade to read — a team's or a business's tint (`hero-tint.ts`) — is
+ * solved against these; `core/wallet-contrast.test.ts` fails if the token sheet drifts from them.
  */
-export function auroraCeiling(ink: Rgba, softInk: Rgba, glassFill: Rgba | null): number {
-	const pairs: InkPair[] = [{ ink }, { ink: softInk }];
-	if (glassFill) pairs.push({ ink, veil: glassFill });
+export const HERO_INKS: HeroInks = {
+	ink: [1, 1, 1, 1],
+	softInk: [1, 1, 1, 0.9],
+	glassFill: [1, 1, 1, 0.12],
+	glassHover: [1, 1, 1, 0.16],
+};
+
+/**
+ * The luminance ceiling the shader clamps to, from the hero's resolved inks: every ink the hero sets —
+ * the solid and the soft — straight on the aurora and on each glass fill that resolves, resting and
+ * hovered (the action pills, the scope pill, the corner tools, the currency tabs, the ruler). The static
+ * gradient is held to the same six pairs (`core/wallet-contrast.test.ts`).
+ */
+export function auroraCeiling(inks: HeroInks): number {
+	const pairs: InkPair[] = [{ ink: inks.ink }, { ink: inks.softInk }];
+	for (const veil of [inks.glassFill, inks.glassHover]) {
+		if (veil) pairs.push({ ink: inks.ink, veil }, { ink: inks.softInk, veil });
+	}
 	return maxGroundLuminance(pairs, AURORA_CONTRAST_TARGET + AURORA_CONTRAST_MARGIN);
 }
 // #endregion
@@ -509,6 +536,7 @@ export const AURORA_INK_TOKENS = {
 	ink: "--wlt-hero-ink",
 	soft: "--wlt-hero-ink-soft",
 	glass: "--wlt-glass-fill",
+	glassHover: "--wlt-glass-fill-hover",
 } as const;
 
 /** The aurora's five colours, gamma-encoded sRGB (alpha dropped: the palette tokens are opaque). */

@@ -3,6 +3,7 @@ import {
 	AURORA_CONTRAST_TARGET,
 	compositeOver,
 	contrastRatio,
+	HERO_INKS,
 	relativeLuminance,
 	type Rgb,
 } from "./aurora-engine.ts";
@@ -29,14 +30,20 @@ Deno.test("heroPaletteFrom: every stop, under every ink, clears 4.5:1 whatever t
 			const ground = rgbOf(hex);
 			const lum = relativeLuminance(ground);
 			assert(lum <= TINT_CEILING + 1e-3, `${name}.${role} ${hex} is over the ceiling`);
-			const solid = contrastRatio(1, lum);
-			const soft = contrastRatio(relativeLuminance(compositeOver([1, 1, 1, 0.84], ground)), lum);
-			const glass = contrastRatio(1, relativeLuminance(compositeOver([1, 1, 1, 0.12], ground)));
-			for (const ratio of [solid, soft, glass]) {
-				assert(
-					ratio >= AURORA_CONTRAST_TARGET,
-					`${name}.${role} ${hex} gives ${ratio.toFixed(2)}:1`,
-				);
+			for (const veil of [null, HERO_INKS.glassFill, HERO_INKS.glassHover]) {
+				const under = veil ? compositeOver(veil, ground) : ground;
+				for (const ink of [HERO_INKS.ink, HERO_INKS.softInk]) {
+					const ratio = contrastRatio(
+						relativeLuminance(compositeOver(ink, under)),
+						relativeLuminance(under),
+					);
+					assert(
+						ratio >= AURORA_CONTRAST_TARGET,
+						`${name}.${role} ${hex}: ink ${ink[3]} on glass ${veil?.[3] ?? 0} gives ${
+							ratio.toFixed(2)
+						}:1`,
+					);
+				}
 			}
 		}
 	}

@@ -155,9 +155,9 @@ export function createAuroraRuntime(options: AuroraRuntimeOptions): AuroraRuntim
 
 	/** The ceiling for a set of inks, solved once per distinct set (a theme flip rarely changes them). */
 	function ceilingFor(colors: AuroraColors): number {
-		const inks = JSON.stringify([colors.ink, colors.softInk, colors.glassFill]);
+		const inks = JSON.stringify([colors.ink, colors.softInk, colors.glassFill, colors.glassHover]);
 		if (inks !== solvedFor) {
-			solved = auroraCeiling(colors.ink, colors.softInk, colors.glassFill);
+			solved = auroraCeiling(colors);
 			solvedFor = inks;
 		}
 		return solved;

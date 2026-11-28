@@ -191,8 +191,11 @@
 /*
  * The live aurora (HeroAurora.tsx, wallet-hero.css). It samples its colours at runtime from the
  * `--wlt-aurora-*` palette above and solves its brightness ceiling from `--wlt-hero-ink`,
- * `--wlt-hero-ink-soft` and `--wlt-glass-fill`, so it declares no colour of its own — only the fade
- * that hands the hero from the static gradient to the canvas on its first drawn frame.
+ * `--wlt-hero-ink-soft`, `--wlt-glass-fill` and `--wlt-glass-fill-hover` — both inks, bare and on
+ * either glass (Decision #592) — so it declares no colour of its own, only the fade that hands the
+ * hero from the static gradient to the canvas on its first drawn frame. `HERO_INKS`
+ * (core/aurora-engine.ts) mirrors this sheet's default inks for a team's or a business's tint, and
+ * core/wallet-contrast.test.ts fails if the two drift apart.
  */
 :root {
 	--wlt-aurora-fade: calc(var(--dur-slow) * 2);

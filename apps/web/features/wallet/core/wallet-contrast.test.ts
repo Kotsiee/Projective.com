@@ -14,14 +14,19 @@
  *   - **No blur (FA D4).** The opaque glass keeps the hero's inks at 4.5:1.
  *   - **Reserved funds (FA D3, Decision #337 ruling E3 FA (l)).** The aurora violet itself in light and
  *     dark, 3:1 against its regions in all four states; every fund mark is held to the same floor.
+ *   - **Tints and the live aurora.** A team's or a business's tint (`hero-tint.ts`) keeps the same
+ *     floors on its own static ground, and `HERO_INKS` — the inks the live aurora's ceiling and the
+ *     tint are solved for when there is no cascade to read — are the token sheet's own.
  *   - **Credit and attention (FA D8).** Each ink keeps 4.5:1 where it sets words, and 3:1 where it
  *     only inks a glyph on its own tint.
  */
 import { assert, assertEquals } from "@std/assert";
 import { buildScheme } from "@ui/system/core/theme-engine.ts";
 import {
+	AURORA_PALETTE_TOKENS,
 	compositeOver,
 	contrastRatio,
+	HERO_INKS,
 	linearToSrgb,
 	parseCssColor,
 	relativeLuminance,
@@ -29,6 +34,7 @@ import {
 	type Rgba,
 	srgbToLinear,
 } from "./aurora-engine.ts";
+import { heroPaletteFrom } from "./hero-tint.ts";
 
 // #region Sheets
 const WALLET_TOKENS = await Deno.readTextFile(
@@ -324,21 +330,28 @@ const GLOWS: Glow[] = [
 const WASH_DEG = 155;
 const WASH_END = 0.75;
 
-/** The opaque colour of the static ground at (`px`, `py`) in a `w` × `h` hero. */
-function groundAt(state: State, w: number, h: number, px: number, py: number): Rgb {
+/** Aurora stops written on the hero itself (a tint), keyed by their `--wlt-aurora-*` token. */
+type Stops = Readonly<Record<string, Rgb>>;
+
+/**
+ * The opaque colour of the static ground at (`px`, `py`) in a `w` × `h` hero, painted from the
+ * token sheet's palette or, given `stops`, from a tint's.
+ */
+function groundAt(state: State, w: number, h: number, px: number, py: number, stops?: Stops): Rgb {
 	const tokens = TOKENS[state];
-	let ground = opaque(token(state, "--wlt-aurora-base"));
+	const stop = (name: string): Rgb => stops?.[name] ?? opaque(token(state, name));
+	let ground = stop("--wlt-aurora-base");
 	const angle = (WASH_DEG * Math.PI) / 180;
 	const [dx, dy] = [Math.sin(angle), -Math.cos(angle)];
 	const line = Math.abs(w * dx) + Math.abs(h * dy);
 	const along = ((px - w / 2) * dx + (py - h / 2) * dy) / line + 0.5;
-	const deep = token(state, "--wlt-hero-deep");
+	const deep = stops?.["--wlt-aurora-indigo-deep"] ?? opaque(token(state, "--wlt-hero-deep"));
 	ground = compositeOver(
 		[deep[0], deep[1], deep[2], Math.min(Math.max(along / WASH_END, 0), 1)],
 		ground,
 	);
 	for (const glow of GLOWS) {
-		const hue = token(state, glow.hue);
+		const hue = stop(glow.hue);
 		const share = percent(substitute(tokens, tokens[glow.share]));
 		assert(share !== null, `${glow.share} is not a percentage`);
 		const t = Math.hypot((px / w - glow.cx) / glow.rx, (py / h - glow.cy) / glow.ry);
@@ -391,7 +404,7 @@ function heroBoxes(state: State): HeroBox[] {
 const STEPS = 40;
 
 /** The worst ratio any ink keeps over any glass state, anywhere in the box the hero's content can take. */
-function worstOnGround(state: State): { ratio: number; where: string } {
+function worstOnGround(state: State, stops?: Stops): { ratio: number; where: string } {
 	const inks = [token(state, "--wlt-hero-ink"), token(state, "--wlt-hero-ink-soft")];
 	const veils = [null, token(state, "--wlt-glass-fill"), token(state, "--wlt-glass-fill-hover")];
 	let worst = { ratio: Infinity, where: "" };
@@ -400,7 +413,7 @@ function worstOnGround(state: State): { ratio: number; where: string } {
 			for (let i = 0; i <= STEPS; i++) {
 				const x = (box.w * i) / STEPS;
 				const y = box.top + ((box.bottom - box.top) * j) / STEPS;
-				const ground = groundAt(state, box.w, box.h, x, y);
+				const ground = groundAt(state, box.w, box.h, x, y, stops);
 				for (const veil of veils) {
 					const under = veil ? compositeOver(veil, ground) : ground;
 					for (const ink of inks) {
@@ -467,6 +480,60 @@ for (const state of STATES) {
 		}
 	});
 }
+
+/** Pictures at the edges of what a tint can be given: no hue, neon, near-black, a brand red. */
+const TINT_SOURCES: Record<string, Rgb> = {
+	black: [0, 0, 0],
+	white: [1, 1, 1],
+	neonYellow: [1, 1, 0],
+	neonCyan: [0, 1, 1],
+	nearBlackNavy: [0.02, 0.02, 0.08],
+	brandRed: [0.86, 0.15, 0.2],
+};
+
+function tintStops(source: Rgb): Stops {
+	const palette = heroPaletteFrom(source);
+	return Object.fromEntries(
+		(Object.keys(palette) as (keyof typeof palette)[]).map((role) => {
+			const n = parseInt(palette[role].slice(1), 16);
+			return [AURORA_PALETTE_TOKENS[role], [
+				((n >> 16) & 255) / 255,
+				((n >> 8) & 255) / 255,
+				(n & 255) / 255,
+			]];
+		}),
+	);
+}
+
+for (const state of STATES) {
+	const floor = isHigh(state) ? 7 : 4.5;
+	Deno.test(`a tinted hero's static ground keeps every hero ink at ${floor}:1 — ${state}`, () => {
+		for (const [name, source] of Object.entries(TINT_SOURCES)) {
+			const worst = worstOnGround(state, tintStops(source));
+			assert(worst.ratio >= floor, `${name}: ${worst.ratio.toFixed(2)}:1 at ${worst.where}`);
+		}
+	});
+}
+
+Deno.test("HERO_INKS are the token sheet's default inks", () => {
+	const pairs: [keyof typeof HERO_INKS, string][] = [
+		["ink", "--wlt-hero-ink"],
+		["softInk", "--wlt-hero-ink-soft"],
+		["glassFill", "--wlt-glass-fill"],
+		["glassHover", "--wlt-glass-fill-hover"],
+	];
+	for (const state of ["light", "dark"] as const) {
+		for (const [key, name] of pairs) {
+			const expected = HERO_INKS[key];
+			assert(expected, `HERO_INKS.${key} is null`);
+			const actual = token(state, name);
+			assert(
+				actual.every((c, i) => Math.abs(c - expected[i]) < 1e-6),
+				`${name} in ${state} is ${actual.join(" ")}, HERO_INKS.${key} is ${expected.join(" ")}`,
+			);
+		}
+	}
+});
 
 Deno.test("light and dark keep the aurora violet itself for reserved funds (ruling E3 FA (l))", () => {
 	for (const state of ["light", "dark"] as const) {

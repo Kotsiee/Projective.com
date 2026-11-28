@@ -19,6 +19,7 @@ import {
 	type AuroraPalette,
 	type AuroraRendererKind,
 	cpuResolution,
+	type HeroInks,
 	parseCssColor,
 	type Rgb,
 	type Rgba,
@@ -324,12 +325,8 @@ export function readTokenColors(host: HTMLElement, tokens: readonly string[]): (
 }
 
 /** The aurora's palette and the hero's inks, as the cascade currently resolves them. */
-export interface AuroraColors {
+export interface AuroraColors extends HeroInks {
 	palette: AuroraPalette;
-	ink: Rgba;
-	softInk: Rgba;
-	/** The resting glass fill under the hero's controls, when the cascade defines it. */
-	glassFill: Rgba | null;
 }
 
 /** Read {@link AuroraColors} from `host`, or `null` when a palette colour or an ink does not resolve. */
@@ -340,8 +337,9 @@ export function readAuroraColors(host: HTMLElement): AuroraColors | null {
 		AURORA_INK_TOKENS.ink,
 		AURORA_INK_TOKENS.soft,
 		AURORA_INK_TOKENS.glass,
+		AURORA_INK_TOKENS.glassHover,
 	]);
-	const [ink, softInk, glassFill] = resolved.slice(roles.length);
+	const [ink, softInk, glassFill, glassHover] = resolved.slice(roles.length);
 	if (!ink || !softInk || resolved.slice(0, roles.length).some((c) => !c)) return null;
 	const palette = Object.fromEntries(
 		roles.map((role, i) => {
@@ -349,6 +347,6 @@ export function readAuroraColors(host: HTMLElement): AuroraColors | null {
 			return [role, [c[0], c[1], c[2]] as Rgb];
 		}),
 	) as unknown as AuroraPalette;
-	return { palette, ink, softInk, glassFill };
+	return { palette, ink, softInk, glassFill, glassHover };
 }
 // #endregion

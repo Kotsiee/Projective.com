@@ -3,6 +3,7 @@ import {
 	AURORA_PALETTE_TOKENS,
 	auroraCeiling,
 	clampLuminance,
+	HERO_INKS,
 	linearToSrgb,
 	type Rgb,
 	srgbToLinear,
@@ -12,10 +13,11 @@ import {
 export type HeroPalette = Record<keyof typeof AURORA_PALETTE_TOKENS, string>;
 
 /**
- * The brightest a tinted stop may be: solved for the hero's inks — `--on-scrim` (white) solid, its 84%
- * soft twin, and white on the 12% glass fill (wallet-tokens.css) — at 4.5:1 plus the aurora's margin.
+ * The brightest a tinted stop may be: the live aurora's own ceiling, solved for the token sheet's
+ * default inks ({@link HERO_INKS}) — the solid and the soft white, bare and on resting and hovered glass
+ * — at 4.5:1 plus the aurora's margin.
  */
-export const TINT_CEILING = auroraCeiling([1, 1, 1, 1], [1, 1, 1, 0.84], [1, 1, 1, 0.12]);
+export const TINT_CEILING = auroraCeiling(HERO_INKS);
 
 /** Below this chroma (max − min channel) a source has no hue worth keeping: black, white, greys. */
 const NEUTRAL_CHROMA = 0.08;

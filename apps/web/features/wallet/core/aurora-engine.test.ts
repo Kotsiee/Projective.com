@@ -16,6 +16,8 @@ import {
 	cpuResolution,
 	decideAurora,
 	FrameSampler,
+	HERO_INKS,
+	type HeroInks,
 	isFrameStalled,
 	LUMA,
 	maxGroundLuminance,
@@ -57,8 +59,14 @@ function rgba(value: string): Rgba {
 
 /** The default dark tokens, in the computed forms the browser reports them in. */
 const INK = rgba("rgb(255, 255, 255)");
-const SOFT_INK = rgba("color(srgb 1 1 1 / 0.84)");
+const SOFT_INK = rgba("color(srgb 1 1 1 / 0.9)");
 const GLASS = rgba("color(srgb 1 1 1 / 0.12)");
+const GLASS_HOVER = rgba("color(srgb 1 1 1 / 0.16)");
+const INKS: HeroInks = { ink: INK, softInk: SOFT_INK, glassFill: GLASS, glassHover: GLASS_HOVER };
+/** Every pair the ceiling is solved for: both inks, bare and on each glass fill. */
+const PAIRS = [INK, SOFT_INK].flatMap((
+	ink,
+) => [{ ink }, { ink, veil: GLASS }, { ink, veil: GLASS_HOVER }]);
 const PALETTE: AuroraPalette = {
 	base: rgb("rgb(11, 7, 20)"),
 	deep: rgb("rgb(30, 17, 69)"),
@@ -350,21 +358,26 @@ Deno.test("maxGroundLuminance: 0 when nothing satisfies, 1 when everything does"
 });
 
 Deno.test("auroraCeiling: the default dark tokens", () => {
-	const ceiling = auroraCeiling(INK, SOFT_INK, GLASS);
-	assertAlmostEquals(ceiling, 0.1149, 5e-4);
-	assertEquals(ceiling, auroraCeiling(INK, SOFT_INK, null), "the soft ink binds, not the glass");
+	const ceiling = auroraCeiling(INKS);
+	assertAlmostEquals(ceiling, 0.0772, 5e-4);
+	assertEquals(ceiling, auroraCeiling(HERO_INKS), "the fixtures are the token sheet's defaults");
+	assert(ceiling < auroraCeiling({ ...INKS, glassHover: null }), "the hovered glass binds");
+	assert(
+		auroraCeiling({ ...INKS, glassHover: null }) <
+			auroraCeiling({ ...INKS, glassFill: null, glassHover: null }),
+		"the soft ink on resting glass binds before the bare inks",
+	);
 });
 
 Deno.test("auroraCeiling: any ground at the ceiling keeps every ink at ≥ 4.5:1 (property)", () => {
-	const ceiling = auroraCeiling(INK, SOFT_INK, GLASS);
-	const pairs = [{ ink: INK }, { ink: SOFT_INK }, { ink: INK, veil: GLASS }];
+	const ceiling = auroraCeiling(INKS);
 	const random = prng(7);
 	for (let i = 0; i < 4000; i++) {
 		const lin = clampLuminance([random(), random(), random()], ceiling);
 		const ground: Rgb = [lin[0], lin[1], lin[2]].map((c) =>
 			c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055
 		) as unknown as Rgb;
-		const worst = worstContrast(pairs, ground);
+		const worst = worstContrast(PAIRS, ground);
 		assert(
 			worst >= AURORA_CONTRAST_TARGET + AURORA_CONTRAST_MARGIN - 0.05,
 			`${ground.join(",")} → ${worst}`,
@@ -373,14 +386,14 @@ Deno.test("auroraCeiling: any ground at the ceiling keeps every ink at ≥ 4.5:1
 });
 
 Deno.test("auroraCeiling: one 8-bit step of quantisation cannot cross 4.5:1", () => {
-	const ceiling = auroraCeiling(INK, SOFT_INK, GLASS);
+	const ceiling = auroraCeiling(INKS);
 	const random = prng(11);
 	for (let i = 0; i < 2000; i++) {
 		const lin = clampLuminance([random(), random(), random()], ceiling);
 		const ground = lin.map((c) =>
 			Math.min(1, (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) + 1 / 255)
 		) as unknown as Rgb;
-		assert(worstContrast([{ ink: INK }, { ink: SOFT_INK }], ground) >= AURORA_CONTRAST_TARGET);
+		assert(worstContrast(PAIRS, ground) >= AURORA_CONTRAST_TARGET);
 	}
 });
 // #endregion
@@ -406,7 +419,7 @@ Deno.test("snoise3: bounded, deterministic, continuous, and not flat", () => {
 });
 
 Deno.test("shadeAurora: in gamut and under the ceiling everywhere", () => {
-	const ceiling = auroraCeiling(INK, SOFT_INK, GLASS);
+	const ceiling = auroraCeiling(INKS);
 	const random = prng(5);
 	const out = [0, 0, 0];
 	for (let i = 0; i < 3000; i++) {
@@ -417,7 +430,7 @@ Deno.test("shadeAurora: in gamut and under the ceiling everywhere", () => {
 });
 
 Deno.test("WarpLattice: the CPU path's interpolated field stays close to the exact field", () => {
-	const ceiling = auroraCeiling(INK, SOFT_INK, GLASS);
+	const ceiling = auroraCeiling(INKS);
 	const lattice = new WarpLattice();
 	const warp = [0, 0, 0];
 	for (const [w, h, aspect] of [[96, 54, 16 / 9], [66, 79, 0.83], [96, 41, 2.33]]) {
@@ -443,7 +456,7 @@ Deno.test("WarpLattice: the CPU path's interpolated field stays close to the exa
 });
 
 Deno.test("shadeAurora: neighbouring pixels at the CPU resolution stay smooth (no marbling)", () => {
-	const ceiling = auroraCeiling(INK, SOFT_INK, GLASS);
+	const ceiling = auroraCeiling(INKS);
 	const steps: number[] = [];
 	for (const time of [0, 40]) {
 		for (let y = 0; y < 54; y++) {

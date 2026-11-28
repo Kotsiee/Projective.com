@@ -33,7 +33,8 @@ bounces.**
 > inks keep 4.5:1 on the resting gradient, and 7:1 under high contrast (§B.4.3). Since Decision #327 a
 > team's or a business's hero takes its five stops from the vault's picture (`hero-tint.ts`): the dominant
 > colour's hue only, each stop's lightness the palette's own, every stop clamped in linear light to the
-> ceiling the hero's white inks need (≥ 4.5:1 solid, soft and on glass — pinned in `hero-tint.test.ts`),
+> ceiling the hero's white inks need (≥ 4.5:1 solid and soft, bare and on resting and hovered glass —
+> Decision #592; pinned in `hero-tint.test.ts` and, over the whole tinted ground, `wallet-contrast.test.ts`),
 > written on the hero element and eased in through registered colour properties; the hero's DOM is
 > unchanged and a picture that cannot be read leaves the default aurora. Since Decision #438 the hero
 > is the ONE home of the scope and of every money action on every `/wallet*` page: a glass scope
@@ -1181,9 +1182,9 @@ containing block for the overlays it renders.
 > first drawn frame through `opacity` only; it never mounts under either reduced-motion channel, high
 > contrast or forced colours (above), Save-Data, `deviceMemory < 4` or `hardwareConcurrency ≤ 4`, and
 > pauses while hidden or off-screen; every pixel's luminance is clamped (hue kept) to a ceiling solved
-> from the host's own inks so text above it keeps ≥ 4.5:1 — solved today for the solid and soft inks
-> bare and the solid ink on resting glass, not yet for the soft ink on glass or for hovered glass,
-> which the static ground above already holds; and a watchdog (the p95 of the first 90 frames after
+> from the host's own inks so text above it keeps ≥ 4.5:1 — every ink, solid and soft, bare and on
+> resting and hovered glass, the same six pairs the static ground keeps (Decision #592: the cap is
+> 0.0772 relative luminance with the default inks); and a watchdog (the p95 of the first 90 frames after
 > the page settles > 22 ms, or rAF silent > 1 s) restores the static background for the rest of the
 > page view. State is reflected on `data-aurora` / `data-aurora-reason`; the Dev Context Switcher's
 > `walletAurora` axis forces either path.
