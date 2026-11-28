@@ -765,8 +765,10 @@ $$;
 -- (finance.fn_escrow_has_open_dispute) is left to the dispute, logged once a day; one whose acceptance a
 -- door refuses (PD409 a dispute opened meanwhile, PF402, anything else) has its work rolled back alone and
 -- is logged. Every skip writes an ops.log_entries row; the sweep never raises. After each acceptance the
--- engagement completes if nothing is left to settle (projects.fn_complete_project, EX1, Decision #569),
--- which an acceptance alone never achieves, since it does not settle the stage (#569 (a)). Every argument
+-- engagement completes if nothing is left to settle (projects.fn_complete_project, EX1, Decision #569).
+-- An acceptance alone does not settle its stage (#569 (a)), so the sweep then settles the stage itself once
+-- nobody's work is left on it (projects.fn_settle_stage_if_finished, #599 flag (a), owner ruling): that is
+-- what completes a ghosted engagement, its handover and reviews included. Every argument
 -- has a default (the job calls it bare); p_now is injectable for probes. Returns how many it approved; a
 -- second run returns 0. Job `projects-auto-approve-submissions` (00005060), hourly.
 CREATE OR REPLACE FUNCTION projects.fn_auto_approve_stale_submissions(
@@ -839,6 +841,19 @@ BEGIN
 
             PERFORM projects.fn_accept_submission(r.id, true);
             v_count := v_count + 1;
+            -- Its stage settles once nobody's work is left on it (#599 flag (a)); a refusal there is
+            -- logged and leaves the acceptance standing.
+            BEGIN
+                PERFORM projects.fn_settle_stage_if_finished(r.stage_id);
+            EXCEPTION WHEN OTHERS THEN
+                GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+                PERFORM ops.fn_log_scheduler_event(
+                    c_job, 'stage_settle_failed', 'error',
+                    pg_catalog.format('stage %s was not settled after submission %s was approved (%s): %s',
+                        r.stage_id, r.id, v_state, v_msg),
+                    pg_catalog.jsonb_build_object('submission_id', r.id, 'stage_id', r.stage_id, 'sqlstate', v_state)
+                );
+            END;
             PERFORM projects.fn_complete_project(r.project_id, NULL, 'Approved automatically');
         EXCEPTION WHEN OTHERS THEN
             GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
@@ -2847,12 +2862,29 @@ $$;
 -- on which nobody was ever hired (no bound escrow, held or released) is refused, and on a stage that
 -- did hire, a still-unclaimed ticket is refunded to its payer and left where it stands, not completed.
 -- released_count and refunded_count report tickets this call paid and refunded (Decision #213).
-CREATE OR REPLACE FUNCTION projects.approve_stage(p_project_id uuid, p_stage_id uuid)
-RETURNS jsonb AS $$
+--
+-- The body is projects.fn_settle_stage(p_project_id, p_stage_id, p_actor, p_auto), shared by the door
+-- and by the ghosting auto-approve (PM-GH1, Decision #599 flag (a)), which settles a stage once the
+-- last open ticket on it was approved automatically and nothing on it is held or reserved
+-- (projects.fn_settle_stage_if_finished). It checks no authority: the door has, or the caller is the
+-- platform. `p_actor` is who settled it (NULL for the platform, the client person standing in where a
+-- row needs an actor); `p_auto` words the client's notice as automatic and records a `stage_settled`
+-- activity row. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_settle_stage(
+    p_project_id uuid,
+    p_stage_id uuid,
+    p_actor uuid,
+    p_auto boolean DEFAULT false
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
     v_currency text;
     v_stage_name text;
-    v_stage_status stage_status;
+    v_stage_status public.stage_status;
     t record;
     a record;
     v_released int := 0;
@@ -2869,15 +2901,6 @@ DECLARE
     v_slug text;
     v_owner uuid;
 BEGIN
-    -- 🚨 Releases every held escrow on the stage, so the guard is review authority, not
-    -- `has_project_access`: the assignee has project access and must not approve their own stage.
-    IF auth.uid() IS NULL THEN
-        RAISE EXCEPTION 'Sign in to approve a stage.' USING ERRCODE = '42501';
-    END IF;
-    IF NOT projects.can_review_project(p_project_id) THEN
-        RAISE EXCEPTION 'Only the client/owner may approve this stage.' USING ERRCODE = '42501';
-    END IF;
-    PERFORM projects.fn_assert_business_actor(p_project_id, 'hire');
 
     SELECT ps.name, ps.status, p.currency INTO v_stage_name, v_stage_status, v_currency
     FROM projects.project_stages ps
@@ -2888,8 +2911,8 @@ BEGIN
     IF v_stage_name IS NULL THEN
         RAISE EXCEPTION 'Stage not found for this project.' USING ERRCODE = 'no_data_found';
     END IF;
-    IF v_stage_status NOT IN ('open'::stage_status, 'assigned'::stage_status, 'in_progress'::stage_status,
-                              'submitted'::stage_status, 'revisions'::stage_status, 'approved'::stage_status) THEN
+    IF v_stage_status NOT IN ('open'::public.stage_status, 'assigned'::public.stage_status, 'in_progress'::public.stage_status,
+                              'submitted'::public.stage_status, 'revisions'::public.stage_status, 'approved'::public.stage_status) THEN
         RAISE EXCEPTION 'This stage is already % — only an unsettled stage can be approved.', v_stage_status
             USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
@@ -2964,7 +2987,7 @@ BEGIN
     WHERE psp.escrow_id = ANY (v_ids);
 
     UPDATE projects.project_stages
-    SET status = 'paid'::stage_status, completed_at = now()
+    SET status = 'paid'::public.stage_status, completed_at = now()
     WHERE id = p_stage_id;
 
     SELECT p.slug, COALESCE(p.client_user_id, p.owner_user_id) INTO v_slug, v_owner FROM projects.projects p WHERE p.id = p_project_id;
@@ -2983,11 +3006,13 @@ BEGIN
 
     -- The client side: the project owner and, when another client member approved, that approver.
     FOR a IN
-        SELECT DISTINCT u AS uid FROM unnest(ARRAY[v_owner, auth.uid()]) AS u WHERE u IS NOT NULL
+        SELECT DISTINCT u AS uid FROM unnest(ARRAY[v_owner, p_actor]) AS u WHERE u IS NOT NULL
     LOOP
         PERFORM comms.fn_notify(
             a.uid, 'stage_approved', 'Stage settled',
-            CASE WHEN v_released > 0
+            CASE WHEN p_auto
+                 THEN pg_catalog.format('"%s" was settled automatically: every ticket on it was approved and nothing on it is held.', v_stage_name)
+                 WHEN v_released > 0
                  THEN format('"%s" is settled — held escrow on %s ticket(s) was released to the freelancers.',
                              v_stage_name, v_released)
                  ELSE format('"%s" is settled — every ticket on it was already paid on acceptance.', v_stage_name) END
@@ -2998,9 +3023,19 @@ BEGIN
             jsonb_build_object('released_count', v_released, 'total_paid_cents', v_paid, 'fee_cents', v_fee,
                                'refunded_count', v_refunded, 'refunded_cents', v_refunded_cents,
                                'currency', upper(COALESCE(v_currency, 'USD'))),
-            auth.uid(), 'project', p_project_id, NULL, '/projects/' || v_slug
+            p_actor, 'project', p_project_id, NULL, '/projects/' || v_slug
         );
     END LOOP;
+
+    IF p_auto THEN
+        INSERT INTO projects.project_activity (project_id, actor_user_id, kind, payload, entity_table, entity_id)
+        VALUES (
+            p_project_id, COALESCE(p_actor, v_owner), 'stage_settled',
+            pg_catalog.jsonb_build_object('stage_id', p_stage_id, 'automatic', true, 'reason', 'auto_approve',
+                'released_count', v_released, 'refunded_count', v_refunded),
+            'projects.project_stages', p_stage_id
+        );
+    END IF;
 
     -- ── Projective Unlock (E7 handover) ──────────────────────────────────────────────────────────
     -- If no stage remains unsettled, the final escrow has just been released: lift the protected phase
@@ -3010,7 +3045,7 @@ BEGIN
         SELECT 1 FROM projects.project_stages
         WHERE project_id = p_project_id
             AND archived_at IS NULL
-            AND status NOT IN ('paid'::stage_status, 'cancelled'::stage_status)
+            AND status NOT IN ('paid'::public.stage_status, 'cancelled'::public.stage_status)
     ) THEN
         UPDATE projects.projects
         SET handover_unlocked_at = now()
@@ -3054,7 +3089,9 @@ BEGIN
         -- The last money has settled, so the engagement completes when its tickets have all ended (EX1,
         -- Decision #546). Quiet when the handover notice above has just told everyone; a reopened one,
         -- whose handover was already lifted, says `project.completed` instead.
-        PERFORM projects.fn_complete_project(p_project_id, auth.uid(), 'Every stage approved and paid', NOT v_unlocked);
+        PERFORM projects.fn_complete_project(p_project_id, p_actor,
+            CASE WHEN p_auto THEN 'Every stage settled automatically' ELSE 'Every stage approved and paid' END,
+            NOT v_unlocked);
     END IF;
 
     RETURN jsonb_build_object(
@@ -3068,4 +3105,69 @@ BEGIN
         'handover_unlocked', v_unlocked
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance, comms, security, org;
+$$;
+
+CREATE OR REPLACE FUNCTION projects.approve_stage(p_project_id uuid, p_stage_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    -- 🚨 Releases every held escrow on the stage, so the guard is review authority, not
+    -- `has_project_access`: the assignee has project access and must not approve their own stage.
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Sign in to approve a stage.' USING ERRCODE = '42501';
+    END IF;
+    IF NOT projects.can_review_project(p_project_id) THEN
+        RAISE EXCEPTION 'Only the client/owner may approve this stage.' USING ERRCODE = '42501';
+    END IF;
+    PERFORM projects.fn_assert_business_actor(p_project_id, 'hire');
+    RETURN projects.fn_settle_stage(p_project_id, p_stage_id, auth.uid(), false);
+END;
+$$;
+
+-- Settles a stage the ghosting auto-approve has just finished (Decision #599 flag (a)): once nobody's
+-- work is left on it, as if its client had approved it. Finished means the stage is live and unsettled;
+-- no open ticket stands on it or is routed through it (`required_stages`); nothing on it is held or
+-- reserved; and someone was hired and paid on it (a bound escrow released), which approve_stage's body
+-- demands anyway. Any work left, and it does nothing, so a client's decision is never pre-empted while
+-- anything is still to come. The stage row is locked first. Returns whether it settled. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_settle_stage_if_finished(p_stage_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_project uuid;
+    v_status public.stage_status;
+BEGIN
+    SELECT ps.project_id, ps.status INTO v_project, v_status
+      FROM projects.project_stages ps
+     WHERE ps.id = p_stage_id AND ps.archived_at IS NULL
+       FOR UPDATE;
+    IF v_project IS NULL OR v_status IN ('paid'::public.stage_status, 'cancelled'::public.stage_status) THEN
+        RETURN false;
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM projects.tickets t
+         WHERE t.project_id = v_project
+           AND t.status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status)
+           AND (t.current_stage_id = p_stage_id
+                OR EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(COALESCE(t.required_stages, '[]'::jsonb)) e
+                            WHERE pg_catalog.lower(e ->> 'stage_id') = p_stage_id::text))
+    ) OR EXISTS (
+        SELECT 1 FROM finance.escrows e
+         WHERE e.project_stage_id = p_stage_id AND e.status IN ('held', 'reserved')
+    ) OR NOT EXISTS (
+        SELECT 1 FROM finance.escrows e
+         WHERE e.project_stage_id = p_stage_id AND e.ticket_id IS NOT NULL AND e.payee_id IS NOT NULL
+           AND e.status = 'released'
+    ) THEN
+        RETURN false;
+    END IF;
+    PERFORM projects.fn_settle_stage(v_project, p_stage_id, NULL, true);
+    RETURN true;
+END;
+$$;

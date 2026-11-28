@@ -1695,6 +1695,8 @@ REVOKE ALL ON FUNCTION projects.fn_auto_approve_stale_submissions (timestamptz, 
 GRANT EXECUTE ON FUNCTION projects.fn_auto_approve_stale_submissions (timestamptz, integer) TO service_role;
 REVOKE ALL ON FUNCTION projects.fn_accept_submission (uuid, boolean, jsonb) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_complete_ticket_stage (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_settle_stage (uuid, uuid, uuid, boolean) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_settle_stage_if_finished (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_arm_submission_reminders (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_submission_approvers (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.tg_submission_review_clock () FROM PUBLIC, anon, authenticated, service_role;

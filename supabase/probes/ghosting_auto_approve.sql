@@ -16,9 +16,13 @@
 --   5. The sweep, as the platform: the submission sent 15 days ago is accepted with no reviewer, its
 --      escrow released into the 7-day pending window, its ticket completed, a ticket_history
 --      `auto_approved` row written, both sides told `submission.auto_approved`, its reminders
---      cancelled, money conserved; the engagement stays `active` because its stage is unsettled
---      (Decision #569 (a)). The one sent 13 days ago is untouched; the one under an open dispute is
---      skipped and logged; nothing raises.
+--      cancelled, money conserved. Its stage settles only once nobody's work is left on it (#599 flag
+--      (a), ruled): while another ticket on it is open, or anything on it is held or reserved, it stays
+--      as it was. The one sent 13 days ago is untouched; the one under an open dispute is skipped and
+--      logged; nothing raises.
+--   5b. A Pipeline ticket is chained to its next stage, as a reviewer's Accept would chain it.
+--   5c. The last open ticket of a one-stage engagement is approved automatically: its stage is settled
+--      `paid` through approve_stage's own body, the handover unlocks and the engagement completes.
 --   6. A second run releases nothing.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
@@ -90,6 +94,20 @@ $$;
 CREATE FUNCTION pg_temp.queued(p_submission uuid) RETURNS integer LANGUAGE sql AS $$
     SELECT count(*)::integer FROM comms.notification_queue q
      WHERE q.entity_table = 'projects.stage_submissions' AND q.entity_id = p_submission AND q.status = 'scheduled';
+$$;
+
+-- Whether work other than p_ticket's is still on p_stage: an open ticket standing on it or routed
+-- through it, or escrow held or reserved on it. The sweep settles a stage only when there is none.
+CREATE FUNCTION pg_temp.busy(p_stage uuid, p_ticket uuid) RETURNS boolean LANGUAGE sql AS $$
+    SELECT EXISTS (SELECT 1 FROM projects.tickets t
+                    WHERE t.id <> p_ticket
+                      AND t.status NOT IN ('completed', 'cancelled')
+                      AND (t.current_stage_id = p_stage
+                           OR EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(t.required_stages, '[]')) e
+                                       WHERE lower(e ->> 'stage_id') = p_stage::text)))
+        OR EXISTS (SELECT 1 FROM finance.escrows e
+                    WHERE e.project_stage_id = p_stage AND e.status IN ('held', 'reserved')
+                      AND e.ticket_id IS DISTINCT FROM p_ticket);
 $$;
 
 GRANT EXECUTE ON FUNCTION pg_temp.s(text), pg_temp.ok(boolean, text), pg_temp.refused(text, text, text)
@@ -275,6 +293,9 @@ INSERT INTO finance.disputes (subject_kind, escrow_id, ticket_id, stage_id, clai
 VALUES ('ticket_escrow', pg_temp.s('c_escrow')::uuid, pg_temp.s('c_ticket')::uuid, pg_temp.s('c_stage')::uuid,
         'payer', pg_temp.s('c_client')::uuid, 'GH1 probe: the work in review is disputed');
 SELECT pg_catalog.set_config('probe.before', pg_temp.imbalances()::text, true);
+SELECT pg_catalog.set_config('probe.a_busy', pg_temp.busy(pg_temp.s('a_stage')::uuid, pg_temp.s('a_ticket')::uuid)::text, true);
+SELECT pg_catalog.set_config('probe.a_stage_status', (SELECT status::text FROM projects.project_stages
+    WHERE id = pg_temp.s('a_stage')::uuid), true);
 SELECT pg_catalog.set_config('probe.a_amount', (SELECT amount_cents FROM finance.escrows
     WHERE id = pg_temp.s('a_escrow')::uuid)::text, true);
 
@@ -316,8 +337,15 @@ BEGIN
         FROM unnest(v_who) u), '5 the client side (the client person and every hire holder) is told submission.auto_approved');
     PERFORM pg_temp.ok(pg_temp.queued(v_sub.id) = 0, '5 its reminders are cancelled');
     PERFORM pg_temp.ok(pg_temp.imbalances() = pg_temp.s('before')::jsonb, '5 money is conserved in every currency');
-    PERFORM pg_temp.ok((SELECT status = 'active' FROM projects.projects WHERE id = pg_temp.s('a_project')::uuid),
-        '5 the engagement stays active: an acceptance never settles its stage (#569 (a))');
+    IF pg_temp.s('a_busy')::boolean THEN
+        PERFORM pg_temp.ok((SELECT status::text = pg_temp.s('a_stage_status') FROM projects.project_stages
+            WHERE id = pg_temp.s('a_stage')::uuid)
+            AND (SELECT status = 'active' FROM projects.projects WHERE id = pg_temp.s('a_project')::uuid),
+            '5 other work is on its stage, so the stage is left as it was and the engagement stays active');
+    ELSE
+        PERFORM pg_temp.ok((SELECT status = 'paid' FROM projects.project_stages WHERE id = pg_temp.s('a_stage')::uuid),
+            '5 nothing else is on its stage, so the stage is settled');
+    END IF;
 
     PERFORM pg_temp.ok((SELECT status = 'pending_review' FROM projects.stage_submissions WHERE id = pg_temp.s('b_sub')::uuid)
         AND (SELECT status = 'held' FROM finance.escrows WHERE id = pg_temp.s('b_escrow')::uuid)
@@ -385,6 +413,52 @@ BEGIN
         '5b the next stage''s escrow is held at once');
 END $$;
 ROLLBACK TO SAVEPOINT chain;
+-- #endregion
+
+-- #region 5c. The last open ticket of a one-stage engagement: the stage settles, the engagement completes
+SAVEPOINT settle;
+SELECT pg_temp.act(pg_temp.s('d_assignee')); SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('probe.d_sub2', (projects.submit_deliverable(
+    pg_temp.s('d_ticket')::uuid, pg_temp.s('d_stage')::uuid, 'GH1 probe: the last ticket') ->> 'id'), true);
+RESET ROLE;
+SELECT pg_temp.act(NULL);
+DO $$
+DECLARE
+    v_project uuid := (SELECT project_id FROM projects.tickets WHERE id = pg_temp.s('d_ticket')::uuid);
+    v_before jsonb := pg_temp.imbalances();
+BEGIN
+    IF pg_temp.busy(pg_temp.s('d_stage')::uuid, pg_temp.s('d_ticket')::uuid)
+       OR EXISTS (SELECT 1 FROM projects.project_stages s WHERE s.project_id = v_project
+                   AND s.id <> pg_temp.s('d_stage')::uuid AND s.archived_at IS NULL
+                   AND s.status NOT IN ('paid', 'cancelled'))
+       OR EXISTS (SELECT 1 FROM projects.tickets t WHERE t.project_id = v_project
+                   AND t.id <> pg_temp.s('d_ticket')::uuid AND t.status NOT IN ('completed', 'cancelled')) THEN
+        RAISE EXCEPTION 'PROBE FAIL: 5c fixture: D''s engagement has more than its one ticket and stage left';
+    END IF;
+    UPDATE projects.stage_submissions SET sent_at = now() - interval '15 days' WHERE id = pg_temp.s('d_sub2')::uuid;
+
+    PERFORM pg_temp.ok(projects.fn_auto_approve_stale_submissions() = 1, '5c the sweep approves the last open ticket''s submission');
+    PERFORM pg_temp.ok((SELECT status = 'completed' FROM projects.tickets WHERE id = pg_temp.s('d_ticket')::uuid),
+        '5c its ticket is completed');
+    PERFORM pg_temp.ok((SELECT status = 'paid' AND completed_at IS NOT NULL FROM projects.project_stages
+        WHERE id = pg_temp.s('d_stage')::uuid), '5c its stage is settled paid: nobody''s work is left on it');
+    PERFORM pg_temp.ok(EXISTS (SELECT 1 FROM projects.project_activity a
+        WHERE a.project_id = v_project AND a.kind = 'stage_settled'
+          AND a.payload ->> 'stage_id' = pg_temp.s('d_stage') AND (a.payload ->> 'automatic')::boolean
+          AND a.actor_user_id = pg_temp.s('d_owner')::uuid),
+        '5c a stage_settled activity row records it as automatic, the client person standing in');
+    PERFORM pg_temp.ok(EXISTS (SELECT 1 FROM comms.notifications n
+        WHERE n.user_id = pg_temp.s('d_owner')::uuid AND n.type = 'stage.approved'
+          AND n.entity_id = pg_temp.s('d_stage')::uuid AND n.body LIKE '%settled automatically%'),
+        '5c the client is told the stage was settled automatically');
+    PERFORM pg_temp.ok((SELECT status = 'completed' AND handover_unlocked_at IS NOT NULL FROM projects.projects
+        WHERE id = v_project), '5c the engagement completes and its handover unlocks');
+    PERFORM pg_temp.ok(EXISTS (SELECT 1 FROM projects.project_status_history h
+        WHERE h.project_id = v_project AND h.to_status = 'completed'),
+        '5c the completion is in the status history');
+    PERFORM pg_temp.ok(pg_temp.imbalances() = v_before, '5c money is conserved: settling the stage moved nothing more');
+END $$;
+ROLLBACK TO SAVEPOINT settle;
 -- #endregion
 
 -- #region 6. A second run releases nothing

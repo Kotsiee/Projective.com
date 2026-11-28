@@ -2250,8 +2250,10 @@ Money enters and leaves the platform through two deliberately asymmetric paths:
   disputes is approved automatically 14 days after it was sent, through the normal release, with
   reminders at 7 and 13 days to the client and, on a business project, to every member who may
   approve it (`finance-model.md` §8; Decision #337, ruling P3; built, Decision #599). An escrow under
-  an open dispute is left to the dispute. The approval releases the ticket but does not settle its
-  stage, so a client who stays silent still never completes the engagement (Decision #599 flag (a)).
+  an open dispute is left to the dispute. Once the last open ticket on a stage is approved this way
+  and nothing on that stage is held or reserved, the stage is settled as if its client had approved
+  it, so a silent client's engagement completes too, its handover and reviews included (Decision
+  #599 (a), owner ruling).
 - **Instant payouts are Planned,** with their fee unset until they are priced (Decision #337, ruling
   P3).
 - **Business owners verify to operate the pool.** Wallet verification (KYB) is required to _operate_

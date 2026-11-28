@@ -1374,9 +1374,22 @@ owner, the client person and every live or completed seat holder, team members i
 `project_handover`, and then calls `projects.fn_complete_project` (EX1, Decision #546), which
 completes the engagement when every ticket has ended too: quietly when the handover notice has just
 gone out, with `project.completed` for a reopened engagement whose handover was already lifted. An
-acceptance (`review_submission`, or the ghosting auto-approve, which calls `fn_complete_project` after
-each one) never completes one, because the stage it settles stays unsettled until it is approved
-(Decision #569 (a), #599 flag (a)).
+acceptance alone (`review_submission`) never completes one, because the stage it settles stays
+unsettled until it is approved (Decision #569 (a)). The ghosting auto-approve settles the stage itself
+once nobody's work is left on it, through the same body, which is what completes a ghosted engagement
+(Decision #599 (a)).
+
+**The door and its body (Decision #599 (a)).** `approve_stage` is a door over
+`projects.fn_settle_stage(p_project_id uuid, p_stage_id uuid, p_actor uuid, p_auto boolean DEFAULT
+false) → jsonb` (`00001150`, `SECURITY DEFINER`, `search_path = ''`, internal). The door keeps every
+guard (signed in, `can_review_project`, `fn_assert_business_actor(…, 'hire')`) and passes
+`auth.uid()`; the body checks none and uses `p_actor` wherever the door used the caller (the client
+side's notice, `fn_complete_project`'s actor). With `p_auto` the client's notice says the stage was
+settled automatically and a `stage_settled` activity row (`automatic`, the client person standing in)
+records it. `projects.fn_settle_stage_if_finished(p_stage_id uuid) → boolean` (internal) locks the
+stage and settles it through the body only when it is live and unsettled, no open ticket stands on it
+or is routed through it (`required_stages`), nothing on it is held or reserved, and a bound escrow on it
+was released; otherwise it does nothing.
 
 **Refusals** — authority refusals are `42501` (`insufficient_privilege`); the rest carry a specific
 `SQLSTATE` so the fat service can map them to an HTTP status rather than a generic 502:
@@ -1879,7 +1892,9 @@ PRODUCT_SPEC §Escrow, the No Forever-Escrow Guarantee). All in `00001150`; `SEC
   (`finance.fn_escrow_has_open_dispute`) is left to the dispute and logged once a day
   (`open_dispute:<id>`); the rest go through `fn_accept_submission(…, true)` as the platform (no
   `auth.uid()`, which `fn_assert_business_actor` and the ticket guards treat as the platform), then
-  `fn_complete_project(<project>, NULL, 'Approved automatically')`. A refusal inside rolls that row back
+  `fn_settle_stage_if_finished(<stage>)` (its own subtransaction: a failure there is logged
+  `stage_settle_failed` and leaves the acceptance standing) and `fn_complete_project(<project>, NULL,
+  'Approved automatically')`. A refusal inside rolls that row back
   alone and is logged (`PD409` / `PF402` `warn`, anything else `error`), every log an `ops.log_entries`
   row through `ops.fn_log_scheduler_event`; the sweep never raises. Returns how many it approved; a
   second run returns 0. `EXECUTE`: `service_role` only (`p_now` is caller-supplied, so a client grant
@@ -2202,8 +2217,8 @@ Probe: `supabase/probes/project_completion.sql`.
   excepted. Callers: `projects.approve_stage` once no stage is unsettled (quiet, `p_notify` false,
   because its `project_handover` notice already says the engagement is complete), `complete_project`,
   `set_project_status(…, 'completed')`, and the ghosting auto-approve after each acceptance (`p_actor`
-  NULL, reason "Approved automatically"; Decision #599), which completes nothing while the accepted
-  ticket's stage stays unsettled (#569 (a)). `SECURITY DEFINER`, `search_path = ''`.
+  NULL, reason "Approved automatically"; Decision #599), which completes it once the stage it just
+  settled was the last (`fn_settle_stage_if_finished`, #599 (a)). `SECURITY DEFINER`, `search_path = ''`.
 - `projects.can_complete_project(p_project_id uuid) → boolean` — `authenticated`. Signed in,
   `can_review_project`, and `fn_project_complete_blocked` NULL: the project detail read's
   `viewerCanComplete`, so the lane offers Complete only when the door would take it. `STABLE`,
