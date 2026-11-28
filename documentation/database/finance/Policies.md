@@ -61,7 +61,12 @@ server-side), `finance.ratings` (nothing reads it), `finance.idempotency_keys` (
 grant to the service role either; written by `begin_payout` and the escrow trigger, read only through
 the operator door `read_aml_signals`), `finance.card_refunds` (every card refund, FBP MR3: written by
 `begin_card_refund`, `record_card_refund_attempt`, `record_refund_event` and the `charge.refunded`
-door, read by an operator only through `quote_card_refund` / `read_unledgered_payments`), and the
+door, read by an operator only through `quote_card_refund` / `read_unledgered_payments`),
+`finance.stripe_reconciliation_runs`, `finance.stripe_balance_snapshots` and
+`finance.stripe_reconciliation_items` (the external reconciliation, FBP MR5: written by
+`record_stripe_reconciliation`, read and resolved by an operator only through
+`read_stripe_reconciliation` / `resolve_stripe_reconciliation_item`), the service-role
+`finance.v_stripe_expected_balance` view, and the
 `finance.v_wallet_reconciliation` view (service role only), as is the
 `finance.v_ops_unledgered_payments` ops view (Decision #200).
 

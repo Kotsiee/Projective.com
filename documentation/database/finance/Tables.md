@@ -988,6 +988,64 @@ applied figures only grow; a refund is given back once. **Index** `idx_card_refu
 holds the table); an operator reads it through `finance.quote_card_refund` /
 `finance.read_unledgered_payments`. Zod `CardRefundSchema` (`finance-tables.contract.test.ts`).
 
+### Stripe reconciliation (FBP MR5; Decision #460) — `00000017`
+
+The external check (FINANCE_AUDIT L6): what the platform's Stripe balance holds, matched line by
+line and in total against what the ledger says it should hold (`StripeReconciliationService`).
+Facts of what a run saw; no money moves on these tables, and nothing here is ever corrected.
+**Access:** RLS on, no policy and no client grant (the service role holds them); written by
+`finance.record_stripe_reconciliation`, read by an operator through
+`finance.read_stripe_reconciliation`. **Guard** `fn_stripe_reconciliation_guard` (00001830): a run
+and a snapshot are never rewritten or deleted; an item is never deleted or truncated and changes
+once, by its resolution. Zod `StripeReconciliationRunSchema`, `StripeBalanceSnapshotSchema`,
+`StripeReconciliationItemSchema` (`stripe-reconciliation.ts`, `finance-tables.contract.test.ts`).
+
+#### `finance.stripe_reconciliation_runs` — one window of one mode, reconciled once
+
+| Column | Type | Notes |
+| :-- | :-- | :-- |
+| `id` | uuid | PK. |
+| `livemode` | boolean | The Stripe mode the key belongs to; a test key reconciles test mode only. |
+| `window_start` · `window_end` | timestamptz | `[start, end)` of the balance activity; CHECK end > start; UNIQUE `(livemode, window_start)`, so a retry or a concurrent run replays the first. A window starts where the mode's last one ended (the first at the epoch); the record door refuses a gap or an overlap. |
+| `status` | text | CHECK `clean` / `items` / `gaps` (PRODUCT_MANAGEMENT §3.5), consistent with the counts (`ck_stripe_reconciliation_runs_status`). |
+| `activity_count` · `matched_count` · `item_count` · `gap_count` | integer | Lines listed, lines matched to a ledger fact (≤ listed), items written, balance currencies whose identity did not hold. |
+| `identities` | jsonb | Array: per balance currency, both identities and every term (`StripeReconciliationIdentitySchema`). |
+| `positions` | jsonb | Object: the cumulative figures the next run starts from (Stripe's balance at the window's end, fees, own payouts, adjustments, settled pairs and rates). |
+| `created_at` | timestamptz | |
+
+#### `finance.stripe_balance_snapshots` — what Stripe said a balance held
+
+| Column | Type | Notes |
+| :-- | :-- | :-- |
+| `id` | uuid | PK. |
+| `run_id` | uuid | → `stripe_reconciliation_runs` ON DELETE RESTRICT; UNIQUE NULLS NOT DISTINCT `(run_id, account, currency)`. |
+| `as_of` · `livemode` | timestamptz · boolean | When `balance.retrieve` answered, in which mode. |
+| `account` | text | NULL for the platform; `acct_…` for a connected account the run checked. |
+| `currency` | char(3) | ISO, upper-cased. |
+| `available_minor` · `pending_minor` | bigint | Stripe's figures, in minor units. |
+| `in_transit_minor` | bigint | A connected account's own bank payouts pending or in transit; 0 for the platform. |
+| `tail_net_minor` | bigint | The platform's net activity after the window ended, so the balance at the window's end is available + pending − tail; 0 for an account. |
+| `created_at` | timestamptz | |
+
+#### `finance.stripe_reconciliation_items` — one line a run could not account for
+
+| Column | Type | Notes |
+| :-- | :-- | :-- |
+| `id` | uuid | PK. |
+| `run_id` | uuid | → `stripe_reconciliation_runs` ON DELETE RESTRICT. UNIQUE NULLS NOT DISTINCT `(run_id, kind, stripe_object_id, ledger_id, balance_transaction_id)`. |
+| `kind` | text | CHECK `stripe_only` (Stripe moved money the ledger has no fact for: a lost webhook) / `ledger_only` (a ledger fact Stripe does not have) / `amount_mismatch` / `unclassified` (a balance transaction type Projective never expects; never skipped). |
+| `detail` | text | The machine reason (`no_ledger_payment`, `no_stripe_transfer`, `connected_account`, …). |
+| `stripe_object_id` · `balance_transaction_id` · `stripe_type` | text | The Stripe object (`ch_` `py_` `re_` `du_` `tr_` `trr_` `pi_` `acct_` …), its `txn_…` and its type. |
+| `ledger_table` · `ledger_id` | text · uuid | CHECK `inbound_payments` / `card_refunds` / `chargebacks` / `payouts`, both or neither. |
+| `stripe_amount_minor` · `stripe_currency` · `ledger_amount_minor` · `ledger_currency` | bigint · char(3) | What each side says, signed as the balance moved; each amount with its currency or neither. |
+| `exchange_rate` | numeric | Stripe's own rate when the balance transaction converted. |
+| `note` · `resolved_at` · `resolved_by` | text · timestamptz · uuid | The operator's resolution, all three or none (`ck_stripe_reconciliation_items_resolved`); `resolved_by` → `auth.users` ON DELETE RESTRICT. |
+| `created_at` | timestamptz | |
+
+**Indexes** (`00004005`): `idx_stripe_reconciliation_items_open` (`created_at DESC` WHERE open),
+`idx_stripe_reconciliation_items_run` (`run_id`), `idx_stripe_reconciliation_runs_mode_end`
+(`livemode, window_end DESC`).
+
 > **Individual clients lock escrow by card too.** `finance.escrows.payer_business_id` is nullable
 > (Decision #126) and `ck_escrows_one_payer` requires exactly one of `payer_business_id` /
 > `payer_user_id` (Decision #165 (D)), so `finance.begin_card_payment` takes an `escrow_lock` on a

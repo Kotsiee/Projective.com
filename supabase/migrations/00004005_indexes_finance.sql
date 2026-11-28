@@ -129,6 +129,10 @@ CREATE INDEX IF NOT EXISTS idx_statements_owner ON finance.statements (owner_typ
 CREATE INDEX IF NOT EXISTS idx_chargebacks_wallet ON finance.chargebacks (wallet_id, status);
 CREATE INDEX IF NOT EXISTS idx_chargebacks_payment_intent ON finance.chargebacks (payment_intent, status) WHERE payment_intent IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_card_refunds_payment ON finance.card_refunds (payment_id, requested_at);
+-- Stripe reconciliation (FBP MR5): the open items the operator reads, a run's items and snapshots.
+CREATE INDEX IF NOT EXISTS idx_stripe_reconciliation_items_open ON finance.stripe_reconciliation_items (created_at DESC) WHERE resolved_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_stripe_reconciliation_items_run ON finance.stripe_reconciliation_items (run_id);
+CREATE INDEX IF NOT EXISTS idx_stripe_reconciliation_runs_mode_end ON finance.stripe_reconciliation_runs (livemode, window_end DESC);
 CREATE INDEX IF NOT EXISTS idx_idempotency_keys_expiry ON finance.idempotency_keys (expires_at);
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_plans_default_per_audience

@@ -5,7 +5,8 @@
  * account → Transfer → transfer.created) and its lifecycle after the transfer (Decision #202: the
  * minimum, a named destination, transfer.reversed, a connected account's payout.failed / payout.paid
  * and the stale-payout sweep's claim and Stripe lookups), an operator's card refund (FBP MR3: the
- * Refund under the row's key, and the refund.* event read into its plan), then reconciliation.
+ * Refund under the row's key, and the refund.* event read into its plan), the external reconciliation's
+ * read-only port (FBP MR5: every retrieve and list it makes), then reconciliation.
  *
  * Needs the local Supabase stack (`deno task db:reset` seed) and stripe-mock:
  *   docker run -d -p 12111:12111 stripe/stripe-mock
@@ -26,6 +27,7 @@ import {
 	createTransfer,
 	findPayoutTransfer,
 	payoutTransferGroup,
+	stripeReadPort,
 	transferParams,
 } from "@server/services/finance/stripe-rails.ts";
 import { PaymentBackendService } from "@server/services/finance/PaymentBackendService.ts";
@@ -178,6 +180,66 @@ check(
 		refundPlan.status === "failed" && refundPlan.currency === "USD",
 	"webhook: refund.failed is read into a refund plan bound to its card_refunds row",
 	refundPlan,
+);
+
+// FBP MR5: the external reconciliation's READ-ONLY port. Every call it makes is a retrieve or a list,
+// on the platform and with the Stripe-Account header; stripe-mock validates each against Stripe's spec.
+// stripe-mock is stateless, so this proves the calls, never an identity (StripeReconciliationService.test.ts
+// proves those on a fixture account whose figures agree).
+const reads = stripeReadPort(stripe);
+check(
+	JSON.stringify(Object.keys(reads).sort()) ===
+		JSON.stringify(["balance", "balanceTransactions", "counterpart", "payoutsInTransit"]),
+	"reconciliation: the Stripe port has only read methods",
+	Object.keys(reads),
+);
+const platformBalance = await reads.balance().catch((e) => e);
+check(
+	Array.isArray(platformBalance?.available) && typeof platformBalance?.livemode === "boolean",
+	"reconciliation: balance.retrieve on the platform",
+	platformBalance,
+);
+const listed: unknown[] = [];
+try {
+	for await (
+		const t of reads.balanceTransactions({
+			createdGte: 0,
+			createdLt: Math.floor(Date.now() / 1000),
+		})
+	) {
+		listed.push(t);
+		if (listed.length >= 5) break;
+	}
+} catch (e) {
+	listed.push(e);
+}
+check(
+	listed.length > 0 &&
+		listed.every((t) =>
+			typeof (t as { id?: unknown }).id === "string" && /^txn_/.test((t as { id: string }).id)
+		),
+	"reconciliation: balanceTransactions.list over a window, sources expanded, every page",
+	listed,
+);
+for (const id of [intent.id, refund?.id ?? "re_smoke", transfer.id, "du_smoke"]) {
+	const got = await reads.counterpart(id).catch((e) => e);
+	check(
+		typeof got?.found === "boolean",
+		`reconciliation: the counterpart of ${id.slice(0, 3)}… is retrieved`,
+		got,
+	);
+}
+const connectedBalance = await reads.balance("acct_smoke").catch((e) => e);
+check(
+	Array.isArray(connectedBalance?.available),
+	"reconciliation: balance.retrieve on a connected account",
+	connectedBalance,
+);
+const inTransit = await reads.payoutsInTransit("acct_smoke").catch((e) => e);
+check(
+	Array.isArray(inTransit),
+	"reconciliation: a connected account's bank payouts in flight are listed",
+	inTransit,
 );
 // #endregion
 

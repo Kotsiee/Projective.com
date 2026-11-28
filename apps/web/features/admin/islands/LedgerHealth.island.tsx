@@ -11,16 +11,22 @@ import type {
 	EscrowAgeRow,
 	LedgerConservation,
 	LedgerDrift,
+	StripeBalanceSnapshotView,
+	StripeReconciliationIdentity,
+	StripeReconciliationItem,
+	StripeReconciliationRead,
+	StripeReconciliationRunView,
 	UnledgeredPayment,
 	UnledgeredPaymentsRead,
 	WalletDrift,
 } from "@projective/types/finance";
 import type { AlertDeliveryView, AlertsRead } from "@projective/types/ops";
-import { type DataColumn, DataTable, MetaLine } from "@projective/ui/display";
+import { type DataColumn, DataTable, MetaLine, Tag } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
 import { Message } from "@projective/ui/feedback";
 import { Button, InputText } from "@projective/ui/fields";
 import { CardRefundDialog } from "../components/CardRefundDialog.tsx";
+import { ResolveItemDialog } from "../components/ResolveItemDialog.tsx";
 import {
 	alertChannelLabel,
 	alertGroup,
@@ -33,9 +39,14 @@ import {
 	conservationStatus,
 	daysText,
 	ESCROW_AGE_KIND_COPY,
+	identityStatus,
 	imbalancedNights,
 	LEDGER_SECTION_COPY,
 	type LedgerSectionResult,
+	RECONCILIATION_KIND_LABEL,
+	reconciliationDetail,
+	reconciliationIds,
+	reconciliationStatus,
 	shortId,
 	unledgeredProblem,
 	walletLabel,
@@ -497,6 +508,343 @@ function UnledgeredPaymentsSection({ data }: { data: UnledgeredPaymentsRead }): 
 }
 // #endregion
 
+// #region Stripe reconciliation (MR5, Decision #460)
+const IDENTITY_COLUMNS: readonly DataColumn<StripeReconciliationIdentity>[] = [
+	{ id: "currency", header: "Currency", type: "text", width: 88, value: (r) => r.currency },
+	{ id: "status", header: "Status", type: "status", width: 144, value: (r) => identityStatus(r) },
+	money("now", "Stripe holds", (r) => ({ minor: r.stripeNowMinor, currency: r.currency }), true, 3),
+	money("expected", "Expected", (r) => ({ minor: r.expectedMinor, currency: r.currency }), true, 2),
+	money(
+		"completeness",
+		"Unlisted activity",
+		(r) => ({ minor: r.completenessGapMinor, currency: r.currency }),
+		true,
+		1,
+	),
+	// The one figure that must stay in view: it takes the width the hidden columns leave.
+	{
+		...money("gap", "Gap", (r) => ({ minor: r.expectedGapMinor, currency: r.currency }), true),
+		width: undefined,
+		fill: true,
+		minWidth: 120,
+	},
+];
+
+const RUN_COLUMNS: readonly DataColumn<StripeReconciliationRunView>[] = [
+	{
+		id: "window",
+		header: "Window ended",
+		type: "date",
+		format: "datetime",
+		fill: true,
+		minWidth: 144,
+		value: (r) => r.windowEnd,
+	},
+	{
+		id: "mode",
+		header: "Mode",
+		type: "text",
+		width: 72,
+		value: (r) => (r.livemode ? "live" : "test"),
+	},
+	{
+		id: "status",
+		header: "Status",
+		type: "status",
+		width: 144,
+		value: (r) => reconciliationStatus(r.status),
+	},
+	figure("activity", "Lines", (r) => r.activityCount.toLocaleString("en-GB"), 88, 1),
+	figure("items", "Itemised", (r) => r.itemCount.toLocaleString("en-GB"), 96),
+];
+
+const CONNECTED_COLUMNS: readonly DataColumn<StripeBalanceSnapshotView>[] = [
+	{
+		id: "account",
+		header: "Account",
+		type: "text",
+		fill: true,
+		minWidth: 160,
+		value: (r) => r.account ?? "",
+	},
+	money("available", "Available", (r) => ({ minor: r.availableMinor, currency: r.currency })),
+	money("pending", "Pending", (r) => ({ minor: r.pendingMinor, currency: r.currency }), false, 1),
+	money(
+		"transit",
+		"Paying out",
+		(r) => ({ minor: r.inTransitMinor, currency: r.currency }),
+		false,
+		1,
+	),
+];
+
+/** The open lines' columns; the last one opens the resolve dialog for its row. */
+function itemColumns(
+	openResolve: (item: StripeReconciliationItem) => void,
+): DataColumn<StripeReconciliationItem>[] {
+	const side = (minor: number | null, currency: string | null) =>
+		minor !== null && currency
+			? <Money minor={minor} currency={currency} signed />
+			: <span class="ledger-section__empty">—</span>;
+	return [
+		{
+			id: "line",
+			header: "Line",
+			type: "text",
+			fill: true,
+			minWidth: 200,
+			value: (r) => RECONCILIATION_KIND_LABEL[r.kind],
+			secondary: (r) =>
+				[reconciliationDetail(r.detail), reconciliationIds(r)].filter(Boolean).join(" · "),
+		},
+		{
+			id: "stripe",
+			header: "Stripe says",
+			type: "custom",
+			align: "end",
+			width: 152,
+			priority: 2,
+			render: (r) => side(r.stripeAmountMinor, r.stripeCurrency),
+		},
+		{
+			id: "ledger",
+			header: "The ledger says",
+			type: "custom",
+			align: "end",
+			width: 152,
+			priority: 1,
+			render: (r) => side(r.ledgerAmountMinor, r.ledgerCurrency),
+		},
+		{
+			id: "action",
+			header: "",
+			type: "custom",
+			width: 120,
+			align: "end",
+			render: (r) => (
+				<Button
+					label="Resolve"
+					severity="neutral"
+					variant="outlined"
+					size="sm"
+					onClick={() => openResolve(r)}
+				/>
+			),
+		},
+	];
+}
+
+/**
+ * Stripe: the latest external reconciliation per balance currency (what Stripe holds against what the
+ * ledger says it should), every open line, the connected accounts it checked and the last 30 runs. An
+ * operator resolves a line with a note; nothing here moves money. One resolve dialog at a time,
+ * replaced in place.
+ */
+function StripeSection({ data }: { data: StripeReconciliationRead }): JSX.Element {
+	const items = useSignal(data.items);
+	const open = useSignal(false);
+	const target = useSignal<StripeReconciliationItem | null>(null);
+	const notice = useSignal<string | null>(null);
+	const latest = data.latest;
+	const connected = data.snapshots.filter((s) => s.account !== null);
+	const openResolve = (item: StripeReconciliationItem) => {
+		notice.value = null;
+		target.value = item;
+		open.value = true;
+	};
+	const status = latest ? reconciliationStatus(latest.status) : null;
+	return (
+		<>
+			{latest && status
+				? (
+					<div class="ledger-stripe__head">
+						<Tag value={status.label} severity={status.tone} variant="subtle" rounded />
+						<MetaLine
+							items={[
+								{ text: `${latest.livemode ? "Live" : "Test"} mode` },
+								{
+									text: `to ${
+										new Date(latest.windowEnd).toLocaleString("en-GB", { timeZone: "UTC" })
+									} UTC`,
+									tabular: true,
+								},
+								{ text: plural(latest.activityCount, "line", "lines") + " listed", tabular: true },
+								{
+									text: `${plural(latest.matchedCount, "line", "lines")} matched to the ledger`,
+									tabular: true,
+								},
+								{ text: `${plural(data.openCount, "line", "lines")} open`, tabular: true },
+							]}
+						/>
+					</div>
+				)
+				: <p class="ledger-section__empty">No reconciliation has run yet.</p>}
+			{notice.value
+				? (
+					<Message
+						severity="success"
+						variant="subtle"
+						size="sm"
+						closable
+						onClose={() => (notice.value = null)}
+					>
+						{notice.value}
+					</Message>
+				)
+				: null}
+			{latest && latest.identities.length > 0
+				? (
+					<>
+						<DataTable
+							rows={latest.identities}
+							rowKey={(r) => r.currency}
+							columns={IDENTITY_COLUMNS}
+							aria-label="What Stripe holds against what the ledger says, per balance currency"
+							virtualize={false}
+							columnChooser={false}
+							reorderable={false}
+						/>
+						<ul class="ledger-terms" aria-label="Each balance currency's terms">
+							{latest.identities.map((c) => (
+								<li key={c.currency} class="ledger-terms__currency">
+									<p class="ledger-terms__name">{c.currency}</p>
+									<div class="ledger-terms__row">
+										<span class="ledger-terms__label">Terms</span>
+										<MetaLine
+											as="span"
+											items={[
+												{
+													text: `Stripe holds ${c.stripeNowMinor}`,
+													node: (
+														<span>
+															Stripe holds <Money minor={c.stripeNowMinor} currency={c.currency} />
+														</span>
+													),
+												},
+												{
+													text: `expected ${c.expectedMinor}`,
+													node: (
+														<span>
+															expected{" "}
+															<Money minor={c.expectedMinor} currency={c.currency} signed />
+														</span>
+													),
+												},
+												{
+													text: `ledger cash ${c.ledgerMinor}`,
+													node: (
+														<span>
+															ledger cash <Money minor={c.ledgerMinor} currency={c.currency} />
+														</span>
+													),
+												},
+												{
+													text: `Stripe fees ${c.feesMinor}`,
+													node: (
+														<span>
+															Stripe fees <Money minor={c.feesMinor} currency={c.currency} signed />
+														</span>
+													),
+												},
+												{
+													text: `own payouts ${c.ownPayoutsMinor}`,
+													node: (
+														<span>
+															own payouts{" "}
+															<Money minor={c.ownPayoutsMinor} currency={c.currency} signed />
+														</span>
+													),
+												},
+												{
+													text: `adjustments ${c.adjustmentsMinor}`,
+													node: (
+														<span>
+															adjustments{" "}
+															<Money minor={c.adjustmentsMinor} currency={c.currency} signed />
+														</span>
+													),
+												},
+												...c.rates.map((r) => ({
+													text: `${r.from} settled at ${r.rate}`,
+													tabular: true,
+												})),
+												...c.unconverted.map((u) => ({
+													text: `${u.currency} ${u.minor} at no rate yet`,
+													node: (
+														<span>
+															<Money minor={u.minor} currency={u.currency} /> at no rate yet
+														</span>
+													),
+												})),
+											]}
+										/>
+									</div>
+								</li>
+							))}
+						</ul>
+					</>
+				)
+				: null}
+			<h3 class="ledger-section__subhead">Open lines</h3>
+			{items.value.length === 0
+				? <p class="ledger-section__empty">Every line of every run is accounted for or resolved.</p>
+				: (
+					<DataTable
+						rows={items.value}
+						rowKey={(r) => r.id}
+						columns={itemColumns(openResolve)}
+						aria-label="Reconciliation lines no ledger fact explains, newest first"
+						virtualize={false}
+						columnChooser={false}
+						reorderable={false}
+					/>
+				)}
+			{connected.length > 0
+				? (
+					<>
+						<h3 class="ledger-section__subhead">Connected accounts checked</h3>
+						<DataTable
+							rows={connected}
+							rowKey={(r) => `${r.account}:${r.currency}`}
+							columns={CONNECTED_COLUMNS}
+							aria-label="Connected accounts with money waiting, as Stripe holds it"
+							virtualize={false}
+							columnChooser={false}
+							reorderable={false}
+						/>
+					</>
+				)
+				: null}
+			{data.runs.length > 0
+				? (
+					<>
+						<h3 class="ledger-section__subhead">The last 30 runs</h3>
+						<DataTable
+							rows={data.runs}
+							rowKey={(r) => r.id}
+							columns={RUN_COLUMNS}
+							aria-label="Reconciliation runs, newest first"
+							virtualize={false}
+							columnChooser={false}
+							reorderable={false}
+						/>
+					</>
+				)
+				: null}
+			<ResolveItemDialog
+				open={open}
+				item={target.value}
+				onResolved={(resolved, message) => {
+					open.value = false;
+					items.value = items.value.filter((i) => i.id !== resolved.id);
+					notice.value = message;
+				}}
+			/>
+		</>
+	);
+}
+// #endregion
+
 // #region Sections
 function ConservationSection({ data }: { data: LedgerConservation }): JSX.Element {
 	const bad = data.currencies.filter((c) => c.imbalanceMinor !== 0).length;
@@ -750,6 +1098,8 @@ function SectionBody({ section }: { section: LedgerSectionResult }): JSX.Element
 			return <AmlSignalsSection data={section.data} />;
 		case "unledgered_payments":
 			return <UnledgeredPaymentsSection data={section.data} />;
+		case "stripe":
+			return <StripeSection data={section.data} />;
 	}
 }
 // #endregion
@@ -760,7 +1110,8 @@ function SectionBody({ section }: { section: LedgerSectionResult }): JSX.Element
  * Wallet drift (what disagrees with its ledger now), Escrow age (MR7, Decision #473), Alerts (MR4,
  * Decision #461: what was raised, and whether it was sent) and AML signals (LG7, Decision #529: what
  * the money doors recorded, with no action to take) and Unledgered payments (MR3, Decision #464: each
- * refundable to card, the one money act on the page). A list of
+ * refundable to card, the one money act on the page) and Stripe (MR5, Decision #460: the platform's
+ * Stripe balance against the ledger, each open line resolved with a note, which moves no money). A list of
  * sections, each filled by one `LedgerHealthService` read in the controller; a section whose read
  * failed says so in place and the rest still render. Every figure is exact in its own currency
  * (`MoneyView exact`) and `tabular-nums`; kinds and terms are inline meta text, statuses one Tag. Its

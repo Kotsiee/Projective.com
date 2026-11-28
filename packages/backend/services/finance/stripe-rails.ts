@@ -99,6 +99,19 @@ export function toStripeAmount(minor: number, currency: string): number {
 	if (currencyExponent(code) === 3) return minor - (minor % 10);
 	return minor;
 }
+
+/**
+ * The minor units a Stripe `amount` of `currency` is, the inverse of {@link toStripeAmount} for what
+ * Stripe reports (a balance transaction, a charge, a balance): ISK and UGX arrive ×100, so they are
+ * divided back (truncated toward zero; their last two digits are always 00); every other currency is
+ * already in the ISO-4217 exponent the ledger stores. Signed amounts keep their sign.
+ */
+export function fromStripeAmount(amount: number, currency: string): number {
+	if (!Number.isSafeInteger(amount)) throw new RangeError(`Not a Stripe amount: ${amount}`);
+	return TWO_DECIMAL_IN_STRIPE.has(currency.trim().toUpperCase())
+		? Math.trunc(amount / 100)
+		: amount;
+}
 // #endregion
 
 // #region PaymentIntents (money in)
@@ -194,7 +207,10 @@ export async function createRefund(
 // #endregion
 
 /** The Customer a saved PaymentMethod is attached to — `null` when it is attached to none. */
-export async function customerOfPaymentMethod(stripe: Stripe, paymentMethodId: string): Promise<string | null> {
+export async function customerOfPaymentMethod(
+	stripe: Stripe,
+	paymentMethodId: string,
+): Promise<string | null> {
 	const method = await stripe.paymentMethods.retrieve(paymentMethodId);
 	const customer = method.customer;
 	return typeof customer === "string" ? customer : customer?.id ?? null;
@@ -622,7 +638,10 @@ export function transferParams(payout: PayoutTransfer): TransferCreateParams {
 }
 
 /** Create the Transfer for a withdrawal. Idempotent on the payout id. */
-export async function createTransfer(stripe: Stripe, payout: PayoutTransfer): Promise<{ id: string }> {
+export async function createTransfer(
+	stripe: Stripe,
+	payout: PayoutTransfer,
+): Promise<{ id: string }> {
 	const transfer = await stripe.transfers.create(transferParams(payout), {
 		idempotencyKey: stripeIdempotencyKey("payout_transfer", payout.payoutId),
 	});
@@ -826,10 +845,15 @@ export function confirmedCardOf(intent: unknown): ConfirmedCard {
 		metadata?: Record<string, string> | null;
 	};
 	const pm = i.payment_method && typeof i.payment_method === "object"
-		? i.payment_method as { id?: string; card?: { brand?: string; last4?: string; exp_month?: number; exp_year?: number } }
+		? i.payment_method as {
+			id?: string;
+			card?: { brand?: string; last4?: string; exp_month?: number; exp_year?: number };
+		}
 		: null;
 	const idOf = (ref: unknown): string | null =>
-		typeof ref === "string" ? ref : ref && typeof ref === "object" && typeof (ref as { id?: unknown }).id === "string"
+		typeof ref === "string"
+			? ref
+			: ref && typeof ref === "object" && typeof (ref as { id?: unknown }).id === "string"
 			? (ref as { id: string }).id
 			: null;
 	return {
@@ -848,7 +872,10 @@ export function confirmedCardOf(intent: unknown): ConfirmedCard {
 }
 
 /** Re-read a SetupIntent with its payment method expanded — the fact the browser's word is checked against. */
-export async function retrieveConfirmedCard(stripe: Stripe, setupIntentId: string): Promise<ConfirmedCard> {
+export async function retrieveConfirmedCard(
+	stripe: Stripe,
+	setupIntentId: string,
+): Promise<ConfirmedCard> {
 	const intent = await stripe.setupIntents.retrieve(setupIntentId, { expand: ["payment_method"] });
 	return confirmedCardOf(intent);
 }
@@ -873,5 +900,226 @@ export async function createOffSessionPaymentIntent(
 		description: "Projective recurring deposit",
 	}, { idempotencyKey: stripeIdempotencyKey("scheduled_deposit", payment.id) });
 	return { id: intent.id, clientSecret: intent.client_secret, status: intent.status };
+}
+// #endregion
+
+// #region Reconciliation reads (FBP MR5, Decision #460; READ-ONLY)
+/** An amount in one currency, in that currency's minor units, the currency upper-cased. */
+export interface BalanceAmount {
+	currency: string;
+	minor: number;
+}
+
+/** What `balance.retrieve` says a balance holds (the payments balance), per currency. */
+export interface StripeBalanceRead {
+	livemode: boolean;
+	available: BalanceAmount[];
+	pending: BalanceAmount[];
+}
+
+/**
+ * A balance transaction's source, reduced to what the matcher needs: its id and object kind, its own
+ * amount and currency (a charge's, a refund's, a dispute's, a transfer's), and the ids it names (the
+ * PaymentIntent of a charge, refund or dispute; the charge of a refund or dispute; the transfer of a
+ * reversal).
+ */
+export interface StripeSourceRead {
+	id: string;
+	object: string;
+	amountMinor: number | null;
+	currency: string | null;
+	paymentIntent: string | null;
+	charge: string | null;
+	transfer: string | null;
+}
+
+/** One balance transaction (`txn_…`), in minor units of its own `currency`. */
+export interface BalanceTxnRead {
+	id: string;
+	type: string;
+	reportingCategory: string | null;
+	/** `payments` for the payments balance; NULL when Stripe does not say (treated as payments). */
+	balanceType: string | null;
+	amountMinor: number;
+	feeMinor: number;
+	netMinor: number;
+	currency: string;
+	/** Source amount × rate = this amount, both in their smallest units; NULL when nothing converted. */
+	exchangeRate: number | null;
+	/** Unix seconds. */
+	created: number;
+	source: StripeSourceRead | null;
+}
+
+/** Whether a Stripe object the ledger names exists, and the balance transaction it moved, if any. */
+export interface StripeCounterpart {
+	found: boolean;
+	balanceTransactionId: string | null;
+}
+
+/**
+ * The reconciliation's view of Stripe: READ-ONLY by construction. It has no method that creates,
+ * updates or deletes anything, so the external check can never move money or change an account.
+ * {@link stripeReadPort} is the SDK adapter; tests and the smoke use a fixture adapter.
+ */
+export interface StripeReadPort {
+	/** `balance.retrieve`, on the platform or (with `account`) on a connected account. */
+	balance(account?: string): Promise<StripeBalanceRead>;
+	/** `balanceTransactions.list` over `[createdGte, createdLt)` (Unix seconds), every page, sources expanded. */
+	balanceTransactions(
+		range: { createdGte: number; createdLt?: number },
+	): AsyncIterable<BalanceTxnRead>;
+	/** Retrieve the object a ledger fact names (`pi_`, `re_`, `du_`, `tr_`) and the balance transaction it moved. */
+	counterpart(objectId: string): Promise<StripeCounterpart>;
+	/** A connected account's own bank payouts still pending or in transit, per currency. */
+	payoutsInTransit(account: string): Promise<BalanceAmount[]>;
+}
+
+type Raw = Record<string, unknown>;
+const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const idOf = (v: unknown): string | null =>
+	typeof v === "string" ? v : v && typeof v === "object" ? str((v as Raw).id) : null;
+const upper = (v: unknown): string | null => (typeof v === "string" ? v.toUpperCase() : null);
+
+/** `balance.retrieve`'s answer, reduced (pure; pinned by `stripe-reconcile.test.ts`). */
+export function balanceReadOf(raw: unknown): StripeBalanceRead {
+	const b = (raw ?? {}) as Raw;
+	const amounts = (rows: unknown): BalanceAmount[] =>
+		(Array.isArray(rows) ? rows : []).map((r) => {
+			const row = r as Raw;
+			const currency = upper(row.currency) ?? "";
+			return { currency, minor: fromStripeAmount(Number(row.amount ?? 0), currency) };
+		});
+	return {
+		livemode: b.livemode === true,
+		available: amounts(b.available),
+		pending: amounts(b.pending),
+	};
+}
+
+/** A balance transaction with its source expanded, reduced (pure; pinned by `stripe-reconcile.test.ts`). */
+export function balanceTxnOf(raw: unknown): BalanceTxnRead {
+	const t = (raw ?? {}) as Raw;
+	const currency = upper(t.currency) ?? "";
+	const s = t.source && typeof t.source === "object" ? (t.source as Raw) : null;
+	const sourceCurrency = s ? upper(s.currency) : null;
+	const source: StripeSourceRead | null = s
+		? {
+			id: str(s.id) ?? "",
+			object: str(s.object) ?? "",
+			amountMinor: typeof s.amount === "number" && sourceCurrency
+				? fromStripeAmount(s.amount, sourceCurrency)
+				: null,
+			currency: sourceCurrency,
+			paymentIntent: idOf(s.payment_intent),
+			charge: idOf(s.charge),
+			transfer: idOf(s.transfer),
+		}
+		: typeof t.source === "string"
+		? {
+			id: t.source,
+			object: "",
+			amountMinor: null,
+			currency: null,
+			paymentIntent: null,
+			charge: null,
+			transfer: null,
+		}
+		: null;
+	return {
+		id: str(t.id) ?? "",
+		type: str(t.type) ?? "",
+		reportingCategory: str(t.reporting_category),
+		balanceType: str(t.balance_type),
+		amountMinor: fromStripeAmount(Number(t.amount ?? 0), currency),
+		feeMinor: fromStripeAmount(Number(t.fee ?? 0), currency),
+		netMinor: fromStripeAmount(Number(t.net ?? 0), currency),
+		currency,
+		exchangeRate: typeof t.exchange_rate === "number" ? t.exchange_rate : null,
+		created: Number(t.created ?? 0),
+		source,
+	};
+}
+
+/** A Stripe "no such object" (404) is an answer here, not a failure. */
+function isMissing(error: unknown): boolean {
+	const e = (error ?? {}) as { statusCode?: unknown; code?: unknown };
+	return e.statusCode === 404 || e.code === "resource_missing";
+}
+
+/**
+ * The SDK adapter of {@link StripeReadPort}: only `retrieve` and `list` calls, on the platform or with
+ * the `Stripe-Account` header for a connected account. The SDK's auto-pagination walks every page.
+ */
+export function stripeReadPort(stripe: Stripe): StripeReadPort {
+	return {
+		async balance(account) {
+			const raw = await stripe.balance.retrieve(
+				undefined,
+				account ? { stripeAccount: account } : undefined,
+			);
+			return balanceReadOf(raw);
+		},
+		async *balanceTransactions(range) {
+			const created: { gte: number; lt?: number } = { gte: range.createdGte };
+			if (range.createdLt !== undefined) created.lt = range.createdLt;
+			for await (
+				const txn of stripe.balanceTransactions.list({
+					created,
+					limit: 100,
+					expand: ["data.source"],
+				})
+			) {
+				yield balanceTxnOf(txn);
+			}
+		},
+		async counterpart(objectId) {
+			try {
+				if (objectId.startsWith("pi_")) {
+					const pi = await stripe.paymentIntents.retrieve(objectId, { expand: ["latest_charge"] });
+					const charge = pi.latest_charge as unknown;
+					const txn = charge && typeof charge === "object"
+						? idOf((charge as Raw).balance_transaction)
+						: null;
+					return { found: txn !== null, balanceTransactionId: txn };
+				}
+				if (objectId.startsWith("re_")) {
+					const refund = await stripe.refunds.retrieve(objectId);
+					const txn = idOf(refund.balance_transaction);
+					return { found: txn !== null, balanceTransactionId: txn };
+				}
+				if (objectId.startsWith("du_")) {
+					const dispute = await stripe.disputes.retrieve(objectId);
+					const txn = idOf(dispute.balance_transactions?.[0]);
+					return { found: txn !== null, balanceTransactionId: txn };
+				}
+				if (objectId.startsWith("tr_")) {
+					const transfer = await stripe.transfers.retrieve(objectId);
+					const txn = idOf(transfer.balance_transaction);
+					return { found: txn !== null, balanceTransactionId: txn };
+				}
+				return { found: false, balanceTransactionId: null };
+			} catch (error) {
+				if (isMissing(error)) return { found: false, balanceTransactionId: null };
+				throw error;
+			}
+		},
+		async payoutsInTransit(account) {
+			// The list filters by pending, paid, failed or canceled only, so the last 30 days are read and
+			// each payout's own status decides (a bank payout settles in days, never weeks).
+			const out = new Map<string, number>();
+			const since = Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60;
+			for await (
+				const p of stripe.payouts.list({ created: { gte: since }, limit: 100 }, {
+					stripeAccount: account,
+				})
+			) {
+				if (p.status !== "pending" && p.status !== "in_transit") continue;
+				const currency = p.currency.toUpperCase();
+				out.set(currency, (out.get(currency) ?? 0) + fromStripeAmount(p.amount, currency));
+			}
+			return [...out].map(([currency, minor]) => ({ currency, minor }));
+		},
+	};
 }
 // #endregion

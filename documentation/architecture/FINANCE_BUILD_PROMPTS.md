@@ -8,8 +8,8 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 11 open, 4 partly done, 37 done or superseded
-> (§0 ledger). Runnable now: MR5 (SQL lane, one at a time); UI3, UI4
+> **Verified against code 2026-11-23 at `f2e25929`.** 10 open, 4 partly done, 38 done or superseded
+> (§0 ledger). Runnable now: UI3, UI4
 > and UI6 (app lane, §0.2 for which may overlap); SV8 step 3.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -73,6 +73,7 @@
 | MR2  | A brief settles its escrow before it cancels; nothing archives while money is held (#479)                 | `18f0ed13`             | `f2e25929` |
 | MR3  | An operator refunds a card payment from `/admin/ledger`, recorded first (`finance.card_refunds`); the money moves only in `charge.refunded`, and `refund.failed` gives it back (#589) | `6a4e8be1`             | `6a4e8be1^` |
 | MR4  | Money alerts by webhook and email digest, with a dead-man check (#507); OPS5 extended the pipeline        | `322c4dc9`, `c93f6a18` | `f2e25929` |
+| MR5  | The platform's Stripe balance reconciled with the ledger daily, line by line and in total, read-only and never correcting: `finance.stripe_reconciliation_*`, `StripeReconciliationService`, `/admin/ledger` Stripe (#600) | (this change)          | (this change)^ |
 | MR6  | A read-only `deno task stripe:preflight` and the SA §Stripe 1.4 go-live runbook (#476)                    | `cb01469d`, `e9e36f8d` | `f2e25929` |
 | MR7  | One counsel brief (`FOUNDER_QUESTIONNAIRE.md` Part D, #473) and the Escrow age reader                     | `14f36cb0`             | `f2e25929` |
 
@@ -92,14 +93,14 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · ✅ UI1                                                                        |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → **MR5** (F8)                           | ✅ UI2 (#584) → **UI6** · **UI4** (UI1, their wait, is done) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
+| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → **UI6** · **UI4** (UI1, their wait, is done) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
-| Later   | **DB18 step 4** (after MR5) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
+| Later   | **DB18 step 4** (MR5 done, #600) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
 **SBP ✅ S1 → S2 → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
 another track: before each starts, check that its FILES are disjoint from the SQL-lane prompt
-running then. S4 never runs beside MR5 (`00001230` + `stripe-webhook.ts`).
+running then. S4 never runs beside MR8b (`00001230` + `stripe-webhook.ts`).
 
 Why this order:
 
@@ -114,19 +115,18 @@ Why this order:
   ruling gives back.
 - **Currency follows ruling M5:** the CHECKs and the exponent list (DB8, done: #538), settlement and
   entity currency (DB9), fresh rates (DB17, done: #539, #573), then the own-wallet conversion (DB18: built, locked, #586; step 4 left).
-- **External reconciliation (MR5) runs after MR3 (✅ #589):** it reuses DB16's terms and DB9's
-  (landed) settlement currencies, and it has to recognise MR3's refunds (`finance.card_refunds`).
+- **External reconciliation (MR5) ✅ (#600):** built after MR3, on DB16's terms and DB9's settlement
+  currencies; it recognises MR3's refunds (`finance.card_refunds`).
 - **The journal runs last and alone:** it touches every money definer.
 
 ### 0.2 Prompts in this file that may not run in parallel
 
 - `00001240`: MR8b.
 - `00001210`: MR8b. `00001200`: MR8a, DB18 step 4.
-- `00000017`: MR5, MR8a.
-- `00001230` + `stripe-webhook.ts`: MR5, MR8b.
-- `00002510`: MR5.
-- `00005060`: MR5. `00001830`: MR8a. `00003004`: MR5, MR8a. `00001150`: MR8b. `00001510`: MR8b.
-- `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR5, MR8b and DB18 step 4 each add a
+- `00000017`: MR8a.
+- `00001230` + `stripe-webhook.ts`: MR8b.
+- `00001830`: MR8a. `00003004`: MR8a. `00001150`: MR8b. `00001510`: MR8b.
+- `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR8b and DB18 step 4 each add a
   section, one at a time (MR3's Unledgered payments landed, #589).
 - The wallet stylesheets: any two UI prompts that write the same sheet (UI1, which wrote them all, is
   done). `WalletDialogs.tsx`, `WalletHome.island.tsx`: UI3, UI5.
@@ -139,13 +139,13 @@ Why this order:
 | Hot file                             | Finance prompts that write it                            | Other writers (never at the same time)                             |
 | :----------------------------------- | :------------------------------------------------------- | :----------------------------------------------------------------- |
 | `00001240` (finance money)           | MR8b                                                     | PM-WP4, LEGAL_COMPLIANCE LG4                                       |
-| `00005060` (jobs)                    | MR5                                                      | PM-GH1; comms, PM, scheduling and security packages that add a job |
+| `00005060` (jobs)                    | —                                                        | PM-GH1; comms, PM, scheduling and security packages that add a job |
 | `00001150` (stage funding)           | MR8b                                                     | PM-GH1 and every P-track SQL step on it                            |
 | `00001155` (sessions)                | MR8b                                                     | every SCH work package                                             |
 | `00001510` (scheduling)              | MR8b                                                     | every SCH work package                                             |
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
-| `00002510` (grants)                  | MR5                                                      | many                                                               |
-| `stripe-webhook.ts` + `00001230`     | MR5, MR8b                                                | SBP S4                                                             |
+| `00002510` (grants)                  | —                                                        | many                                                               |
+| `stripe-webhook.ts` + `00001230`     | MR8b                                                     | SBP S4                                                             |
 | `live-wallet.ts` / `wallet-scope.ts` | SV8                                                      | RED WP2                                                            |
 | `features/devtools` + `dev-seam.ts`  | UI3                                                      | SBP S4, S6; IDG F6                                                 |
 
@@ -161,7 +161,7 @@ Why this order:
   writes the escrow's `bonus_deadline_at` (#572 (c)).
 - **DB13** (done) changed the project setup copy (`apps/web/features/projects/components/setup/*`):
   the deadline bonus toggle now shows on One-Offs and Pipelines (#578).
-- **SBP S4** never runs beside MR5 (`stripe-webhook.ts`, `00001230`).
+- **SBP S4** never runs beside MR8b (`stripe-webhook.ts`, `00001230`).
 - **RED WP2 / WP11** (the wallet read path, SQL aggregates) no longer wait: SV5 landed (#588; its
   flag (a) asks WP11 for a `DISTINCT ON` view of the newest rate per quote). **RED WP4** (keyboard on
   money paths) waits for UI3 and UI5. **RED WP7** (the money sweep and its lint ban) waits for
@@ -183,8 +183,8 @@ Why this order:
 **🧑 stops in this file.** None is open: DB18's (whether to offer an own-wallet Convert at all) was
 ruled build it, locked (#586).
 
-**Ruled, and written into their prompts as steps:** DB18's margin (#435 (C)) and its Convert (#586), MR5 (#460) and MR8a
-(#463); MR3's (#464) is built (#589).
+**Ruled, and written into their prompts as steps:** DB18's margin (#435 (C)) and its Convert (#586) and MR8a
+(#463); MR3's (#464) and MR5's (#460) are built (#589, #600).
 
 **⚖️ ruled, pending counsel** (build behind a flag that stays off; never switch it on). One brief
 holds all three: `FOUNDER_QUESTIONNAIRE.md` Part D (#473, MR7).
@@ -221,7 +221,7 @@ S1 (`6e76132c`) and back on in S4.
 - **Planned, no prompt:** the Income Smoother engine (ruling M6: a `PRODUCT_SPEC.md` entry first),
   instant payouts and maintenance cycles (ruling P3), and the wallet-plus-card split payment (CO17).
   The Stripe-balance reconciliation (FA L6) and the shadow journal (ruling M2 B) have left Planned:
-  MR5 (#460) and MR8a → MR8b (#463).
+  MR5 (#460, built: #600) and MR8a → MR8b (#463).
 
 ### 0.7 PRODUCTION_READINESS §F row map
 
@@ -236,7 +236,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F5    | Critical · UAT          | ✅  | DB6 done (#532; the freeze and the payee clawback)                      | —                               |
 | PRD-F6    | High · UAT              | ✅  | DB14 done (#574); DB15 done (`9329d713`)                                 | —                               |
 | PRD-F7    | High · PROD             | 🟡  | No prompt: DB16, DB8 and DB9 done; a human enables the non-GBP settlement currencies | human Dashboard act (#423 (B))  |
-| PRD-F8    | Critical · PROD         | ❌  | **MR5** (MR3 done, #589; DB9 done)                                       | ruled (#460)                    |
+| PRD-F8    | Critical · PROD         | ✅  | MR5 done (#600; test mode proven, the live run is F17's)                 | —                               |
 | PRD-F9    | High · PROD             | 🟡  | No prompt: a hosted send on both channels (DB16 done, MR4 done; PRD-G6) | ruled (#507 (E)(3))             |
 | PRD-F10   | High · PROD             | ✅  | DB8 done (#538; N24)                                                    | —                               |
 | PRD-F11   | High · PROD             | 🟡  | **SV8** step 3 (steps 1–2 done: who is told, the link)                  | ⚖️ M9 as built (no flag needed) |
@@ -454,103 +454,7 @@ STEPS:
 
 ACCEPTANCE: ledger_health probe (or its section of an existing one) reads the key; a converted
 amount in the fixture shows in both currencies; the section renders at 1440 and 390.
-HOT: /admin/ledger, after MR5's and MR8b's sections (one at a time).
-```
-
-### MR5 — The Stripe balance matches the ledger (PRD-F8)
-
-```text
-PROMPT MR5: An external reconciliation: what Stripe holds, matched line by line and in total
-against what the ledger says it should hold
-
-ROLE: Payments architect + ledger engineer.
-
-CONTEXT: FA L6; SYSTEM_ARCHITECTURE.md §Stripe says no reconciliation against the Stripe balance
-is built; finance-model.md §15 calls it an ops job. Why it can't wait for PROD: every internal check
-(fn_reconcile_wallets, DB16's identity) compares the ledger with itself. A missed or mis-applied
-webhook, where Stripe holds money the ledger never recorded or the reverse, is invisible to all of
-them. Only an external check sees it.
-Facts the design must respect:
-  - The platform is GB, with default gbp (#423 (B)). Until a human adds a currency's settlement
-    bank account, Stripe converts a charge in that currency into GBP at settlement, and its
-    balance transaction carries the exchange_rate.
-  - Stripe's fees come out of the platform balance and are never ledgered.
-  - Under Separate Charges & Transfers, money leaves the platform balance at the transfer
-    (begin_payout → transfers.create). It then sits in the connected account until that account's
-    automatic bank payout (bankPayoutContents assumes automatic payouts). A failed bank payout
-    stays there (M9).
-  - stripe-mock is stateless, so it can prove the calls but never the identity.
-DB16's terms have landed (85e7d4e4). DB9 (the settlement currencies) has landed, and so has MR3 (card
-refunds, #589: `finance.card_refunds` is the register of every refund to recognise).
-
-Taking L6 out of Planned (ruled: Decision #460, A): build it now, read-only and independent of the
-journal (MR8). It needs only the Stripe API and DB16's terms, and it is the one check that catches
-a lost webhook. The owner also ruled that MR5 waits for DB9 and MR3 (both landed): re-verify each at HEAD before
-you build, and stop if one has not landed.
-
-FILES:
-  - 00000017: finance.stripe_balance_snapshots (as_of, livemode, currency, available, pending);
-    finance.stripe_reconciliation_runs (window, livemode, status, counts; unique on window +
-    livemode); finance.stripe_reconciliation_items (run, kind stripe_only | ledger_only |
-    amount_mismatch | unclassified, Stripe object id, ledger ref, amounts, currency,
-    resolved_at/by, note). RLS on, no client policy.
-  - 00001230: service-role record doors; an operator resolve door (it writes a note and never
-    moves money); 00002510
-  - 00003004: finance.v_stripe_expected_balance per settlement currency, built from DB16's terms
-  - 00005060: http job 'finance-stripe-reconcile', daily, after 'finance-conservation-check'
-  - apps/web/routes/api/finance/cron/stripe-reconcile.ts (FINANCE_CRON_SECRET, 404 otherwise)
-  - packages/backend/services/finance/StripeReconciliationService.ts + tests, over a READ-ONLY
-    Stripe port (balance.retrieve, balanceTransactions.list, the retrieves it needs; the port has
-    no write method) with a fixture adapter; stripe-rails.ts helpers
-  - LedgerHealthService + /admin/ledger: a "Stripe" section
-  - supabase/probes/stripe_reconciliation.sql (new); scripts/stripe-smoke.ts (a leg that proves the
-    calls)
-  - finance-model.md §15, SYSTEM_ARCHITECTURE.md §Stripe (replace "not built"), this file's §0.6,
-    FA L6's status, documentation/database/finance/*, Zod row schemas
-
-STEPS:
-  0. The ruling (above): nothing to ask.
-  1. Snapshot: balance.retrieve on the platform → one row per currency.
-  2. Activity: list the window's balance transactions [last run's end, now − 1 h), auto-paginated,
-     with the source expanded. Match each one to a ledger fact by id: a charge or payment to
-     inbound_payments.provider_ref (via the charge's payment_intent); a refund to the payment's
-     refund or to card_refunds; a dispute adjustment to chargebacks.provider_ref; a transfer or
-     its reversal to payouts.provider_ref; a fee to the fee total. A payout to the platform's own
-     bank is revenue leaving, with no ledger counterpart expected. Enumerate every type from the
-     docs. An unknown type is an 'unclassified' item and is never skipped. Ledger facts in the
-     window with no Stripe counterpart become ledger_only items.
-  3. The two identities, per settlement currency:
-     (a) Completeness: the previous snapshot plus the window's net activity equals this snapshot.
-         This proves the activity list is whole.
-     (b) Expected: Stripe (available + pending) equals the ledger's held side (DB16), less what was
-         already transferred out to connected accounts, less Stripe's fees, less the platform's
-         own payouts, plus adjustments. Read each balance transaction's own currency and amount,
-         so a USD charge settled as GBP reconciles in GBP, with its rate recorded.
-     A non-zero gap writes one ops.log_entries error (scope finance.stripe_reconciliation); MR4's
-     finance.* error rule already routes it (#507).
-  4. Connected accounts, bounded: only accounts with a payout in flight or a failed bank payout.
-     Compare balance.retrieve (stripeAccount) with what the ledger says sits there (M9).
-  5. Nothing is ever corrected. An operator resolves an item with a note.
-  6. A run records livemode. A test key reconciles test mode only (core/stripe.ts already refuses a
-     live key outside production).
-  7. Prove it against the real TEST-mode account, read-only, with the .env.local test key. Attach
-     the run's figures.
-
-ACCEPTANCE: unit tests with the fixture port prove:
-  - a complete window balances both identities;
-  - a charge Stripe has and the ledger lacks (a lost payment_intent.succeeded) gives one
-    stripe_only item and an error;
-  - a payout whose transfer Stripe lacks gives a ledger_only item;
-  - a USD charge settled as GBP reconciles in GBP;
-  - fees are accounted;
-  - re-running a window adds nothing.
-stripe_reconciliation.sql covers the doors and the view. The smoke leg passes on stripe-mock. One
-test-mode run is recorded. A wrong bearer gets a 404.
-
-SAME CHANGE: PRD-F8 ❌ → ✅ (test mode proven; the live run belongs to F17's runbook); USER_FLOWS
-MW-62; both scoreboards; one Score history line.
-HOT: 00000017, 00001230 (never beside SBP S4), 00003004, 00005060, 00002510,
-stripe-rails.ts.
+HOT: /admin/ledger, after MR8b's section (one at a time); MR5's landed (#600).
 ```
 
 ### MR8a / MR8b — The shadow double-entry journal (PRD-F16)
@@ -565,7 +469,7 @@ CONTEXT: The ledger is single-entry with materialised balances (00001200:44, :14
 "shadow double-entry written by every money definer once live money passes a pilot, an enterprise
 asks for an audit trail, or an auditor or regulator does." System wallets are not materialised
 (ruling M2; DB8 removed 'system' from WalletOwnerType, #538), so system accounts live in the journal,
-never in finance.wallets. It needs MR5, a hard WAIT (#463 (a)); DB16 has landed. MR8b follows it.
+never in finance.wallets. Its hard WAIT on MR5 (#463 (a)) is met: MR5 landed (#600), and DB16 has too. MR8b follows it.
 
 Ruled (Decision #463, owner, 2026-11-18: A · A): a public launch IS "live money past a pilot", so
 the journal is built before PROD (a journal added after live volume must be rebuilt from

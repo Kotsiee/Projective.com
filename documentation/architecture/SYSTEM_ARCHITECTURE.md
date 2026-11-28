@@ -3940,9 +3940,20 @@ It is a satellite of this section: where they differ, this section wins, and its
   made at Stripe, and gives back a refund that failed (`supabase/probes/card_refund.sql`); the
   deprecated `charge.refund.updated` is not subscribed. Not handled, because they move no
   money: `transfer.updated`, `identity.verification_session.processing` and
-  `v2.core.account[requirements].updated`. **No reconciliation against the Stripe balance is built**
-  (FDD X14, L6): `finance.fn_reconcile_wallets`, `finance.v_wallet_reconciliation` and the
-  conservation identity (below) check the ledger against itself only (MR5 is the external check).
+  `v2.core.account[requirements].updated`. **The reconciliation against the Stripe balance is built**
+  (FDD X14, FA L6; FBP MR5, Decisions #460, #600). `finance.fn_reconcile_wallets`,
+  `finance.v_wallet_reconciliation` and the conservation identity (below) check the ledger against
+  itself only; `StripeReconciliationService` checks it against Stripe. Daily at 04:05 UTC (job
+  `finance-stripe-reconcile`, `POST /api/finance/cron/stripe-reconcile` on `FINANCE_CRON_SECRET`,
+  404 otherwise) it reads `balance.retrieve` and `balanceTransactions.list` (sources expanded,
+  every page) through `StripeReadPort` (`stripe-rails.ts`: retrieves and lists only, no write
+  method), matches every balance transaction since the last run to its ledger fact by id, checks
+  completeness and the expected balance (`finance.v_stripe_expected_balance`, plus Stripe's fees
+  and the platform's own payouts) per balance currency, compares each connected account with a
+  bank payout in flight or failed (M9), and records the run (`finance.stripe_reconciliation_runs`,
+  `_items`, `finance.stripe_balance_snapshots`). A gap is one `ops.log_entries` error (scope
+  `finance.stripe_reconciliation`, routed by MR4); an operator resolves each item with a note on
+  `/admin/ledger`. A test key reconciles test mode only; proven on the test-mode account 2026-11-28.
 - **Ledger integrity (Decision #186):** `finance.transactions` is the record and is **append-only
   for every role**: a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` (`PL403`) even for the
   table owner and the service role (which holds only `SELECT` + `INSERT`), `wallet_id` is
@@ -4267,9 +4278,10 @@ spec,
    secrets. It must exit 0. Rehearse on the hosted staging sandbox first: a local run fails the
    destination checks by design, because `stripe listen` forwards events without creating a
    destination.
-7. **Run MR5's reconciliation once on live**, with a small real top-up and its refund
-   (`FINANCE_BUILD_PROMPTS.md` MR5, Decision #460). Until MR5 lands, compare the ledger with the
-   Stripe balance by hand.
+7. **Run the Stripe reconciliation once on live**, after a small real top-up and its refund
+   (`POST /api/finance/cron/stripe-reconcile` with the production `FINANCE_CRON_SECRET`; FBP MR5,
+   Decisions #460, #600). Its run must read `clean`, or every item must be resolved with a note on
+   `/admin/ledger`. A live key reconciles live mode only.
 8. **Record the date in PRD-F17** (`readiness/PRODUCTION_READINESS.md`), with the preflight's
    output. That run flips the row to ✅.
 

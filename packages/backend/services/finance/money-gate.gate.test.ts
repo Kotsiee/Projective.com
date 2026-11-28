@@ -54,6 +54,10 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
 		"Service role: records what Stripe Tax answered for a checkout preview (finance.tax_calculations) and moves no money; the order door that charges the tax is behind the switch (Decision #490, CK4).",
 	"checkout-tax.ts#record_tax_transaction":
 		"Service role: records the Stripe tax transaction of an order already placed and moves no money; reached after a placement behind the switch, or by the FINANCE_CRON_SECRET tax sweep, which refuses while the switch is off (Decision #490, CK4).",
+	"StripeReconciliationService.ts#record_stripe_reconciliation":
+		"Service role: records what the external reconciliation found (finance.stripe_reconciliation_*) and moves no money; reached only by the FINANCE_CRON_SECRET cron, which refuses while payments are not live (FBP MR5, #460).",
+	"StripeReconciliationService.ts#resolve_stripe_reconciliation_item":
+		"An operator writes a note on a reconciliation line (who, when, why); the door refuses anyone but security.is_admin() and moves no money (FBP MR5, #460).",
 	"checkout-tax.ts#record_tax_reversal":
 		"Service role: records the Stripe reversal of a refunded line's tax and moves no money; reached only by the FINANCE_CRON_SECRET tax sweep, which refuses while the switch is off (Decision #490, CK4).",
 };

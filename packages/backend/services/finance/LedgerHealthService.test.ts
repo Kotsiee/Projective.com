@@ -160,7 +160,7 @@ Deno.test("toLedgerHealth of nothing is an empty, valid read", () => {
 	assertEquals(health.drift.lastLoggedAt, null);
 });
 
-Deno.test("the page's sections are conservation, drift, escrow age, alerts, AML signals and unledgered payments, in that order", () => {
+Deno.test("the page's sections are conservation, drift, escrow age, alerts, AML signals, unledgered payments and Stripe, in that order", () => {
 	assertEquals(LedgerSectionId.options, [
 		"conservation",
 		"drift",
@@ -168,5 +168,6 @@ Deno.test("the page's sections are conservation, drift, escrow age, alerts, AML 
 		"alerts",
 		"aml_signals",
 		"unledgered_payments",
+		"stripe",
 	]);
 });

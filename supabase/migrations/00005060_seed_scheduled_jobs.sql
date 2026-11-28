@@ -134,6 +134,19 @@ SELECT 'finance-fx-hourly', 'http', '23 * * * *', NULL, '/api/finance/cron/fx', 
  WHERE pg_catalog.to_regprocedure('finance.record_fx_rates(text,timestamp with time zone,jsonb,text)') IS NOT NULL
 ON CONFLICT (name) DO NOTHING;
 
+-- The external reconciliation (FBP MR5, Decision #460) reads the platform's Stripe balance and its
+-- balance transactions through a read-only port and records what it matched, so an http job on the money
+-- crons' secret, daily at 04:05 UTC: after 'finance-conservation-check' (03:50), whose identity it
+-- builds on. Registered only where its record door exists, beside its route
+-- (`POST /api/finance/cron/stripe-reconcile`). A run reconciles the window from where the last one
+-- ended to an hour ago; a retry of the same window replays and writes nothing.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description)
+SELECT 'finance-stripe-reconcile', 'http', '5 4 * * *', NULL, '/api/finance/cron/stripe-reconcile',
+       'FINANCE_CRON_SECRET',
+       'Reconciles the platform''s Stripe balance with the ledger: every balance transaction since the last run matched to its ledger fact, both identities checked per settlement currency, an error for any gap; nothing is corrected (StripeReconciliationService.reconcile).'
+ WHERE pg_catalog.to_regprocedure('finance.record_stripe_reconciliation(jsonb)') IS NOT NULL
+ON CONFLICT (name) DO NOTHING;
+
 -- 1-1 sessions (Decision #211). The handshake sweep reminds a provider once, a day before their block's
 -- earliest scheduling deadline, and lapses every set-session scheduling round still open at its
 -- deadline, so the pencilled-in time stands. Offset from the quarter hours the escrow sweep runs on.

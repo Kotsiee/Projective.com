@@ -247,6 +247,21 @@ CREATE TRIGGER trg_card_refunds_no_truncate
     EXECUTE FUNCTION finance.fn_card_refunds_guard ();
 -- #endregion
 
+-- #region Stripe reconciliation — what a run saw, never rewritten (00001230, FBP MR5)
+CREATE OR REPLACE TRIGGER trg_stripe_reconciliation_runs_guard
+    BEFORE UPDATE OR DELETE ON finance.stripe_reconciliation_runs
+    FOR EACH ROW EXECUTE FUNCTION finance.fn_stripe_reconciliation_guard();
+CREATE OR REPLACE TRIGGER trg_stripe_balance_snapshots_guard
+    BEFORE UPDATE OR DELETE ON finance.stripe_balance_snapshots
+    FOR EACH ROW EXECUTE FUNCTION finance.fn_stripe_reconciliation_guard();
+CREATE OR REPLACE TRIGGER trg_stripe_reconciliation_items_guard
+    BEFORE UPDATE OR DELETE ON finance.stripe_reconciliation_items
+    FOR EACH ROW EXECUTE FUNCTION finance.fn_stripe_reconciliation_guard();
+CREATE OR REPLACE TRIGGER trg_stripe_reconciliation_items_no_truncate
+    BEFORE TRUNCATE ON finance.stripe_reconciliation_items
+    FOR EACH STATEMENT EXECUTE FUNCTION finance.fn_stripe_reconciliation_guard();
+-- #endregion
+
 -- #region Deadline bonuses (00001200, FBP DB13; Decision #337, ruling M7 (A))
 -- An escrow leaving `held` (released or refunded, by any door) with its deadline bonus still held gives
 -- the bonus back to its payer, fee-free; a met release has already marked it paid.

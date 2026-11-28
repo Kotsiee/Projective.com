@@ -2820,3 +2820,441 @@ BEGIN
 END;
 $$;
 -- #endregion
+
+-- #region 9. Stripe reconciliation (FBP MR5; Decision #460)
+-- The external check (FINANCE_AUDIT L6): StripeReconciliationService reads the platform's Stripe balance
+-- and its balance transactions through a read-only port, asks these doors what the ledger says, matches
+-- the two line by line and in total, and records the result here. Nothing in this region moves money or
+-- corrects anything. The three service doors are service role only; the read and the resolve refuse
+-- anyone but a platform operator (security.is_admin()) with 42501.
+
+-- Where the next window of a mode starts: the end of its last run, or the epoch for the first (the
+-- account's whole history, from an opening balance of zero), and the cumulative positions that run
+-- left. Service role only.
+CREATE OR REPLACE FUNCTION finance.stripe_reconciliation_window(p_livemode boolean)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT pg_catalog.jsonb_build_object(
+                   'run_id', r.id,
+                   'window_start', r.window_start,
+                   'window_end', r.window_end,
+                   'positions', r.positions)
+          FROM finance.stripe_reconciliation_runs r
+         WHERE r.livemode = p_livemode
+         ORDER BY r.window_end DESC
+         LIMIT 1
+    ), pg_catalog.jsonb_build_object('run_id', NULL, 'window_end', pg_catalog.to_timestamp(0), 'positions', NULL));
+$$;
+
+-- What the ledger says about one window, for the matcher: the ledger facts for the Stripe ids the
+-- window's activity named (`p_refs`: `payment_intents`, `refunds`, `disputes`, `transfers`, arrays of
+-- ids), the ledger's own Stripe facts recorded inside `[p_window_start, p_window_end)` (each must have
+-- a Stripe counterpart), finance.v_stripe_expected_balance, and the connected accounts worth checking
+-- (a bank payout still to be paid, or one that failed or was canceled: Decision #337 ruling M9, the
+-- money waits there). Ids, integer minor units and states only. Service role only.
+CREATE OR REPLACE FUNCTION finance.stripe_reconciliation_ledger(
+    p_livemode boolean,
+    p_window_start timestamptz,
+    p_window_end timestamptz,
+    p_refs jsonb DEFAULT '{}'::jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_pi text[] := ARRAY(SELECT pg_catalog.jsonb_array_elements_text(COALESCE(p_refs -> 'payment_intents', '[]'::jsonb)));
+    v_re text[] := ARRAY(SELECT pg_catalog.jsonb_array_elements_text(COALESCE(p_refs -> 'refunds', '[]'::jsonb)));
+    v_du text[] := ARRAY(SELECT pg_catalog.jsonb_array_elements_text(COALESCE(p_refs -> 'disputes', '[]'::jsonb)));
+    v_tr text[] := ARRAY(SELECT pg_catalog.jsonb_array_elements_text(COALESCE(p_refs -> 'transfers', '[]'::jsonb)));
+BEGIN
+    IF p_window_end <= p_window_start THEN
+        RAISE EXCEPTION 'stripe reconciliation: the window must end after it starts' USING ERRCODE = '22023';
+    END IF;
+    RETURN pg_catalog.jsonb_build_object(
+        'payments', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                       'id', p.id, 'provider_ref', p.provider_ref, 'status', p.status,
+                       'currency', p.currency, 'amount_minor', p.amount_cents,
+                       'received_minor', p.amount_received_cents,
+                       'credited', p.transaction_id IS NOT NULL,
+                       'refunded_minor', p.refunded_cents,
+                       'refunded_unledgered_minor', p.refunded_unledgered_cents,
+                       'livemode', p.livemode,
+                       'succeeded_at', p.succeeded_at) ORDER BY p.provider_ref)
+              FROM finance.inbound_payments p
+             WHERE p.provider = 'stripe' AND p.provider_ref = ANY (v_pi)
+        ), '[]'::jsonb),
+        'refunds', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                       'id', r.id, 'provider_ref', r.provider_ref, 'payment_id', r.payment_id,
+                       'payment_intent', p.provider_ref, 'amount_minor', r.amount_minor,
+                       'currency', r.currency, 'status', r.status,
+                       'reversed', r.reversed_at IS NOT NULL,
+                       'payment_credited', p.transaction_id IS NOT NULL) ORDER BY r.provider_ref)
+              FROM finance.card_refunds r
+              JOIN finance.inbound_payments p ON p.id = r.payment_id
+             WHERE r.provider_ref = ANY (v_re)
+        ), '[]'::jsonb),
+        'disputes', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                       'id', c.id, 'provider_ref', c.provider_ref, 'amount_minor', c.amount_cents,
+                       'currency', c.currency, 'status', c.status,
+                       'withdrawn', c.funds_withdrawn_at IS NOT NULL,
+                       'reinstated', c.funds_reinstated_at IS NOT NULL) ORDER BY c.provider_ref)
+              FROM finance.chargebacks c
+             WHERE c.provider_ref = ANY (v_du)
+        ), '[]'::jsonb),
+        'payouts', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                       'id', po.id, 'provider_ref', po.provider_ref, 'amount_minor', po.amount_cents,
+                       'currency', po.currency, 'status', po.status,
+                       'reversed_minor', po.reversed_cents,
+                       'destination_account', po.destination_account) ORDER BY po.provider_ref)
+              FROM finance.payouts po
+             WHERE po.provider = 'stripe' AND po.provider_ref = ANY (v_tr)
+        ), '[]'::jsonb),
+        -- The ledger's own Stripe facts in the window. A payment by the instant it settled, a refund by
+        -- when it succeeded, a chargeback by when Stripe withdrew its funds, a payout by when it began.
+        'window_facts', COALESCE((
+            SELECT pg_catalog.jsonb_agg(f.fact ORDER BY f.at, f.ref)
+              FROM (
+                SELECT p.succeeded_at AS at, p.provider_ref AS ref, pg_catalog.jsonb_build_object(
+                           'table', 'inbound_payments', 'id', p.id, 'ref', p.provider_ref,
+                           'amount_minor', COALESCE(p.amount_received_cents, 0), 'currency', p.currency,
+                           'at', p.succeeded_at) AS fact
+                  FROM finance.inbound_payments p
+                 WHERE p.provider = 'stripe' AND p.provider_ref IS NOT NULL
+                   AND p.status IN ('succeeded', 'settled_unapplied')
+                   AND (p.livemode IS NULL OR p.livemode = p_livemode)
+                   AND p.succeeded_at >= p_window_start AND p.succeeded_at < p_window_end
+                UNION ALL
+                SELECT r.settled_at, r.provider_ref, pg_catalog.jsonb_build_object(
+                           'table', 'card_refunds', 'id', r.id, 'ref', r.provider_ref,
+                           'amount_minor', -r.amount_minor, 'currency', r.currency, 'at', r.settled_at)
+                  FROM finance.card_refunds r
+                 WHERE r.provider_ref IS NOT NULL AND r.status = 'succeeded'
+                   AND r.settled_at >= p_window_start AND r.settled_at < p_window_end
+                UNION ALL
+                SELECT c.funds_withdrawn_at, c.provider_ref, pg_catalog.jsonb_build_object(
+                           'table', 'chargebacks', 'id', c.id, 'ref', c.provider_ref,
+                           'amount_minor', -c.amount_cents, 'currency', c.currency,
+                           'at', c.funds_withdrawn_at)
+                  FROM finance.chargebacks c
+                 WHERE c.provider_ref IS NOT NULL
+                   AND c.funds_withdrawn_at >= p_window_start AND c.funds_withdrawn_at < p_window_end
+                UNION ALL
+                SELECT po.initiated_at, po.provider_ref, pg_catalog.jsonb_build_object(
+                           'table', 'payouts', 'id', po.id, 'ref', po.provider_ref,
+                           'amount_minor', -po.amount_cents, 'currency', po.currency,
+                           'at', po.initiated_at)
+                  FROM finance.payouts po
+                 WHERE po.provider = 'stripe' AND po.provider_ref IS NOT NULL
+                   AND po.status NOT IN ('failed', 'cancelled')
+                   AND po.initiated_at >= p_window_start AND po.initiated_at < p_window_end
+              ) f
+        ), '[]'::jsonb),
+        'expected', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.to_jsonb(e) ORDER BY e.currency)
+              FROM finance.v_stripe_expected_balance e
+        ), '[]'::jsonb),
+        -- What the ledger says sits in a connected account: every transfer to it that its bank has not
+        -- been paid (no bank payout yet, or one that failed or was canceled), less what was reversed.
+        -- Bounded to the 50 accounts most recently paid that have one.
+        'connected', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                       'account', a.account, 'currency', a.currency,
+                       'expected_minor', a.expected_minor, 'payouts', a.payouts) ORDER BY a.account, a.currency)
+              FROM (
+                SELECT po.destination_account AS account, po.currency::text AS currency,
+                       SUM(po.amount_cents - po.reversed_cents)::bigint AS expected_minor,
+                       pg_catalog.count(*)::integer AS payouts
+                  FROM finance.payouts po
+                 WHERE po.destination_account IS NOT NULL AND po.status = 'paid'
+                   AND po.bank_status IS DISTINCT FROM 'paid'
+                   AND po.destination_account IN (
+                        SELECT q.destination_account
+                          FROM finance.payouts q
+                         WHERE q.destination_account IS NOT NULL AND q.status = 'paid'
+                           AND q.bank_status IS DISTINCT FROM 'paid'
+                         GROUP BY q.destination_account
+                         ORDER BY pg_catalog.max(q.settled_at) DESC NULLS LAST
+                         LIMIT 50)
+                 GROUP BY 1, 2
+              ) a
+        ), '[]'::jsonb)
+    );
+END;
+$$;
+
+-- Record one run, all of it or none: the run, its snapshots, its items, and one ops.log_entries row per
+-- balance currency whose identity does not hold (scope finance.stripe_reconciliation, level error,
+-- routed by MR4's finance.* rule, #507), plus one metric row per run as its heartbeat. The same
+-- (livemode, window_start) records once: a retried or concurrent run gets the first back with
+-- `replayed` and writes nothing. A new window must start where the mode's last one ended (`window_gap`
+-- otherwise), so no activity is counted twice or skipped. A connected account's mismatch that is
+-- already open with the same figures is not itemised again. Moves no money. Service role only.
+CREATE OR REPLACE FUNCTION finance.record_stripe_reconciliation(p_run jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_livemode boolean := (p_run ->> 'livemode')::boolean;
+    v_start timestamptz := (p_run ->> 'window_start')::timestamptz;
+    v_end timestamptz := (p_run ->> 'window_end')::timestamptz;
+    v_identities jsonb := COALESCE(p_run -> 'identities', '[]'::jsonb);
+    v_last timestamptz;
+    v_run uuid;
+    v_existing finance.stripe_reconciliation_runs;
+    v_items integer;
+    v_gaps integer;
+    v_status text;
+    v_lines jsonb;
+BEGIN
+    IF v_livemode IS NULL OR v_start IS NULL OR v_end IS NULL OR v_end <= v_start THEN
+        RAISE EXCEPTION 'stripe reconciliation: livemode and a window that ends after it starts are required'
+            USING ERRCODE = '22023';
+    END IF;
+    IF pg_catalog.jsonb_typeof(v_identities) <> 'array'
+       OR pg_catalog.jsonb_typeof(COALESCE(p_run -> 'items', '[]'::jsonb)) <> 'array'
+       OR pg_catalog.jsonb_typeof(COALESCE(p_run -> 'snapshots', '[]'::jsonb)) <> 'array'
+       OR pg_catalog.jsonb_typeof(COALESCE(p_run -> 'positions', '{}'::jsonb)) <> 'object' THEN
+        RAISE EXCEPTION 'stripe reconciliation: identities, items and snapshots are arrays, positions an object'
+            USING ERRCODE = '22023';
+    END IF;
+
+    SELECT * INTO v_existing FROM finance.stripe_reconciliation_runs
+     WHERE livemode = v_livemode AND window_start = v_start;
+    IF FOUND THEN
+        RETURN pg_catalog.jsonb_build_object('run_id', v_existing.id, 'replayed', true,
+            'status', v_existing.status, 'item_count', v_existing.item_count, 'gap_count', v_existing.gap_count);
+    END IF;
+
+    -- Chain the windows: one transaction lock per mode, then the start must be the last end.
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('finance.stripe_reconciliation:' || v_livemode::text));
+    SELECT pg_catalog.max(window_end) INTO v_last FROM finance.stripe_reconciliation_runs WHERE livemode = v_livemode;
+    IF v_last IS NOT NULL AND v_start <> v_last THEN
+        SELECT * INTO v_existing FROM finance.stripe_reconciliation_runs
+         WHERE livemode = v_livemode AND window_start = v_start;
+        IF FOUND THEN
+            RETURN pg_catalog.jsonb_build_object('run_id', v_existing.id, 'replayed', true,
+                'status', v_existing.status, 'item_count', v_existing.item_count, 'gap_count', v_existing.gap_count);
+        END IF;
+        RAISE EXCEPTION 'window_gap: a % run must start at %', CASE WHEN v_livemode THEN 'live' ELSE 'test' END, v_last
+            USING ERRCODE = 'P0001', DETAIL = v_last::text;
+    END IF;
+
+    SELECT pg_catalog.count(*)::integer INTO v_gaps
+      FROM pg_catalog.jsonb_array_elements(v_identities) i
+     WHERE NOT COALESCE((i ->> 'balanced')::boolean, false);
+
+    -- The lines to write: one per (kind, Stripe object, ledger row, balance transaction), less a
+    -- connected account's mismatch already open with the same figures.
+    SELECT COALESCE(pg_catalog.jsonb_agg(d.i), '[]'::jsonb) INTO v_lines
+      FROM (
+        SELECT DISTINCT ON (i ->> 'kind', i ->> 'stripe_object_id', i ->> 'ledger_id', i ->> 'balance_transaction_id') i
+          FROM pg_catalog.jsonb_array_elements(COALESCE(p_run -> 'items', '[]'::jsonb)) i
+         WHERE NOT (i ->> 'detail' = 'connected_account' AND EXISTS (
+                SELECT 1 FROM finance.stripe_reconciliation_items o
+                 WHERE o.resolved_at IS NULL AND o.detail = 'connected_account'
+                   AND o.stripe_object_id = i ->> 'stripe_object_id'
+                   AND o.stripe_currency IS NOT DISTINCT FROM pg_catalog.upper(i ->> 'stripe_currency')
+                   AND o.stripe_amount_minor IS NOT DISTINCT FROM (i ->> 'stripe_amount_minor')::bigint
+                   AND o.ledger_amount_minor IS NOT DISTINCT FROM (i ->> 'ledger_amount_minor')::bigint))
+         ORDER BY i ->> 'kind', i ->> 'stripe_object_id', i ->> 'ledger_id', i ->> 'balance_transaction_id'
+      ) d;
+    v_items := pg_catalog.jsonb_array_length(v_lines);
+    v_status := CASE WHEN v_gaps > 0 THEN 'gaps' WHEN v_items > 0 THEN 'items' ELSE 'clean' END;
+
+    INSERT INTO finance.stripe_reconciliation_runs (
+        livemode, window_start, window_end, status, activity_count, matched_count, item_count, gap_count,
+        identities, positions)
+    VALUES (v_livemode, v_start, v_end, v_status, COALESCE((p_run ->> 'activity_count')::integer, 0),
+            COALESCE((p_run ->> 'matched_count')::integer, 0), v_items, v_gaps, v_identities,
+            COALESCE(p_run -> 'positions', '{}'::jsonb))
+    RETURNING id INTO v_run;
+
+    INSERT INTO finance.stripe_balance_snapshots (
+        run_id, as_of, livemode, account, currency, available_minor, pending_minor, in_transit_minor, tail_net_minor)
+    SELECT v_run, (s ->> 'as_of')::timestamptz, v_livemode, NULLIF(s ->> 'account', ''),
+           pg_catalog.upper(s ->> 'currency'), (s ->> 'available_minor')::bigint, (s ->> 'pending_minor')::bigint,
+           COALESCE((s ->> 'in_transit_minor')::bigint, 0), COALESCE((s ->> 'tail_net_minor')::bigint, 0)
+      FROM pg_catalog.jsonb_array_elements(COALESCE(p_run -> 'snapshots', '[]'::jsonb)) s;
+
+    INSERT INTO finance.stripe_reconciliation_items (
+        run_id, kind, detail, stripe_object_id, balance_transaction_id, stripe_type, ledger_table, ledger_id,
+        stripe_amount_minor, stripe_currency, ledger_amount_minor, ledger_currency, exchange_rate)
+    SELECT v_run, i ->> 'kind', i ->> 'detail', i ->> 'stripe_object_id', i ->> 'balance_transaction_id',
+           i ->> 'stripe_type', i ->> 'ledger_table', (i ->> 'ledger_id')::uuid,
+           (i ->> 'stripe_amount_minor')::bigint, pg_catalog.upper(i ->> 'stripe_currency'),
+           (i ->> 'ledger_amount_minor')::bigint, pg_catalog.upper(i ->> 'ledger_currency'),
+           (i ->> 'exchange_rate')::numeric
+      FROM pg_catalog.jsonb_array_elements(v_lines) i;
+
+    INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
+    SELECT 'stripe-reconcile:' || v_run::text, 'error',
+           pg_catalog.format('%s Stripe balance does not reconcile (%s mode, %s to %s): completeness gap %s, expected gap %s',
+               i ->> 'currency', CASE WHEN v_livemode THEN 'live' ELSE 'test' END, v_start, v_end,
+               COALESCE(i ->> 'completeness_gap_minor', '0'), COALESCE(i ->> 'expected_gap_minor', '0')),
+           pg_catalog.now(), 'server', 'finance.stripe_reconciliation',
+           i || pg_catalog.jsonb_build_object('run_id', v_run, 'livemode', v_livemode,
+                    'window_start', v_start, 'window_end', v_end)
+      FROM pg_catalog.jsonb_array_elements(v_identities) i
+     WHERE NOT COALESCE((i ->> 'balanced')::boolean, false);
+
+    INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
+    VALUES ('stripe-reconcile:' || v_run::text, 'metric',
+            pg_catalog.format('Stripe reconciliation %s (%s mode): %s currencies out, %s items',
+                v_status, CASE WHEN v_livemode THEN 'live' ELSE 'test' END, v_gaps, v_items),
+            pg_catalog.now(), 'server', 'finance.stripe_reconciliation',
+            pg_catalog.jsonb_build_object('run_id', v_run, 'livemode', v_livemode, 'window_start', v_start,
+                'window_end', v_end, 'status', v_status, 'gap_count', v_gaps, 'item_count', v_items,
+                'activity_count', COALESCE((p_run ->> 'activity_count')::integer, 0)));
+
+    IF v_gaps > 0 THEN
+        RAISE WARNING 'finance.record_stripe_reconciliation: % currency(ies) do not reconcile (run %)', v_gaps, v_run;
+    END IF;
+    RETURN pg_catalog.jsonb_build_object('run_id', v_run, 'replayed', false, 'status', v_status,
+        'item_count', v_items, 'gap_count', v_gaps);
+END;
+$$;
+
+-- One item as the operator reads it.
+CREATE OR REPLACE FUNCTION finance.fn_stripe_reconciliation_item_json(i finance.stripe_reconciliation_items)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT pg_catalog.jsonb_build_object(
+        'id', i.id, 'run_id', i.run_id, 'kind', i.kind, 'detail', i.detail,
+        'stripe_object_id', i.stripe_object_id, 'balance_transaction_id', i.balance_transaction_id,
+        'stripe_type', i.stripe_type, 'ledger_table', i.ledger_table, 'ledger_id', i.ledger_id,
+        'stripe_amount_minor', i.stripe_amount_minor, 'stripe_currency', i.stripe_currency,
+        'ledger_amount_minor', i.ledger_amount_minor, 'ledger_currency', i.ledger_currency,
+        'exchange_rate', i.exchange_rate, 'note', i.note, 'resolved_at', i.resolved_at,
+        'resolved_by', i.resolved_by, 'created_at', i.created_at);
+$$;
+
+-- Resolve an item with a note (operator door). Writes the note, who and when, and nothing else: no
+-- money moves and no ledger row changes; correcting the books, if they need it, is a separate act
+-- through the doors that move money. Refuses anyone but a platform operator (42501), an unknown item
+-- (P0002), a note that is empty or over 1 000 characters (22023) and an item already resolved
+-- (`already_resolved`, P0001).
+CREATE OR REPLACE FUNCTION finance.resolve_stripe_reconciliation_item(p_item_id uuid, p_note text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_note text := pg_catalog.btrim(COALESCE(p_note, ''));
+    v_item finance.stripe_reconciliation_items;
+BEGIN
+    IF auth.uid() IS NULL OR NOT security.is_admin() THEN
+        RAISE EXCEPTION 'auth: only a platform operator can resolve a reconciliation item' USING ERRCODE = '42501';
+    END IF;
+    IF pg_catalog.char_length(v_note) NOT BETWEEN 1 AND 1000 THEN
+        RAISE EXCEPTION 'note_required: say how this line was resolved, in under 1000 characters' USING ERRCODE = '22023';
+    END IF;
+    SELECT * INTO v_item FROM finance.stripe_reconciliation_items WHERE id = p_item_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'not_found: no reconciliation item %', p_item_id USING ERRCODE = 'P0002';
+    END IF;
+    IF v_item.resolved_at IS NOT NULL THEN
+        RAISE EXCEPTION 'already_resolved: this item was resolved at %', v_item.resolved_at USING ERRCODE = 'P0001';
+    END IF;
+    UPDATE finance.stripe_reconciliation_items
+       SET note = v_note, resolved_at = pg_catalog.now(), resolved_by = auth.uid()
+     WHERE id = p_item_id
+    RETURNING * INTO v_item;
+    RETURN finance.fn_stripe_reconciliation_item_json(v_item);
+END;
+$$;
+
+-- The operator read behind /admin/ledger's Stripe section: the latest run per mode with its identities,
+-- the last 30 runs, the latest run's snapshots, and every open item, newest first (`p_limit`, at most
+-- 500), with how many are open and resolved. security.is_admin() only (42501 otherwise). Reads only.
+CREATE OR REPLACE FUNCTION finance.read_stripe_reconciliation(p_limit integer DEFAULT 200)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_latest finance.stripe_reconciliation_runs;
+BEGIN
+    IF auth.uid() IS NULL OR NOT security.is_admin() THEN
+        RAISE EXCEPTION 'auth: only a platform operator can read the Stripe reconciliation' USING ERRCODE = '42501';
+    END IF;
+    SELECT * INTO v_latest FROM finance.stripe_reconciliation_runs ORDER BY created_at DESC, window_end DESC LIMIT 1;
+    RETURN pg_catalog.jsonb_build_object(
+        'as_of', pg_catalog.now(),
+        'latest', CASE WHEN v_latest.id IS NULL THEN NULL ELSE pg_catalog.jsonb_build_object(
+            'id', v_latest.id, 'livemode', v_latest.livemode, 'window_start', v_latest.window_start,
+            'window_end', v_latest.window_end, 'status', v_latest.status,
+            'activity_count', v_latest.activity_count, 'matched_count', v_latest.matched_count,
+            'item_count', v_latest.item_count, 'gap_count', v_latest.gap_count,
+            'identities', v_latest.identities, 'created_at', v_latest.created_at) END,
+        'runs', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                       'id', r.id, 'livemode', r.livemode, 'window_start', r.window_start,
+                       'window_end', r.window_end, 'status', r.status, 'activity_count', r.activity_count,
+                       'matched_count', r.matched_count, 'item_count', r.item_count, 'gap_count', r.gap_count,
+                       'created_at', r.created_at) ORDER BY r.created_at DESC)
+              FROM (SELECT * FROM finance.stripe_reconciliation_runs ORDER BY created_at DESC LIMIT 30) r
+        ), '[]'::jsonb),
+        'snapshots', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                       'account', s.account, 'currency', s.currency, 'as_of', s.as_of,
+                       'available_minor', s.available_minor, 'pending_minor', s.pending_minor,
+                       'in_transit_minor', s.in_transit_minor, 'tail_net_minor', s.tail_net_minor)
+                       ORDER BY s.account NULLS FIRST, s.currency)
+              FROM finance.stripe_balance_snapshots s
+             WHERE s.run_id = v_latest.id
+        ), '[]'::jsonb),
+        'items', COALESCE((
+            SELECT pg_catalog.jsonb_agg(finance.fn_stripe_reconciliation_item_json(i) ORDER BY i.created_at DESC, i.id)
+              FROM (SELECT * FROM finance.stripe_reconciliation_items
+                     WHERE resolved_at IS NULL
+                     ORDER BY created_at DESC, id
+                     LIMIT GREATEST(LEAST(COALESCE(p_limit, 200), 500), 1)) i
+        ), '[]'::jsonb),
+        'open_count', (SELECT pg_catalog.count(*) FROM finance.stripe_reconciliation_items WHERE resolved_at IS NULL),
+        'resolved_count', (SELECT pg_catalog.count(*) FROM finance.stripe_reconciliation_items WHERE resolved_at IS NOT NULL)
+    );
+END;
+$$;
+-- Runs and snapshots are facts of what was seen: never rewritten or deleted. An item is never deleted,
+-- and changes once, by its resolution (note, who, when), and in nothing else. 55000 otherwise.
+CREATE OR REPLACE FUNCTION finance.fn_stripe_reconciliation_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    IF TG_OP IN ('DELETE', 'TRUNCATE') OR TG_TABLE_NAME <> 'stripe_reconciliation_items' THEN
+        RAISE EXCEPTION '% rows are never rewritten or deleted', TG_TABLE_NAME USING ERRCODE = '55000';
+    END IF;
+    IF OLD.resolved_at IS NOT NULL OR NEW.resolved_at IS NULL
+       OR (pg_catalog.to_jsonb(NEW) - ARRAY['note', 'resolved_at', 'resolved_by'])
+          IS DISTINCT FROM (pg_catalog.to_jsonb(OLD) - ARRAY['note', 'resolved_at', 'resolved_by']) THEN
+        RAISE EXCEPTION 'a reconciliation item changes only once, by its resolution' USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+-- #endregion
+

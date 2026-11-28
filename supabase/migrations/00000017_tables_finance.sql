@@ -1952,3 +1952,106 @@ COMMENT ON TABLE finance.aml_signals IS
 money-path definers. Append-only, never visible to the subject, read by operators through
 finance.read_aml_signals. Kept for the AML period; HOLD under erasure.';
 -- #endregion
+
+-- #region Stripe reconciliation (FBP MR5; Decision #460)
+-- The external check (FINANCE_AUDIT L6): what the platform's Stripe balance holds, matched line by line
+-- and in total against what the ledger says it should hold. Every internal check
+-- (finance.fn_reconcile_wallets, finance.v_conservation_identity) compares the ledger with itself, so a
+-- lost or mis-applied webhook is invisible to them; this is the one that sees it. Read-only towards
+-- money: a run records what it found and never corrects anything; an operator resolves an item with a
+-- note (finance.resolve_stripe_reconciliation_item). RLS on with no client policy and no client grant:
+-- written by the service-role record door, read by operators through
+-- finance.read_stripe_reconciliation.
+
+-- One reconciliation of one window of the platform's balance activity, `[window_start, window_end)`,
+-- in one Stripe mode. Windows chain: each starts where the mode's last one ended (the first at the
+-- epoch, so its opening balance is zero), and one start is taken once, so a retried or concurrent run
+-- replays the first instead of counting the window twice. `identities` is the result per balance
+-- currency (completeness and expected, every term); `positions` the cumulative figures the next run
+-- starts from. `status`: `clean` (both identities hold in every currency and nothing was itemised),
+-- `items` (they hold, but lines need a human), `gaps` (an identity does not hold somewhere).
+CREATE TABLE finance.stripe_reconciliation_runs (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    livemode boolean NOT NULL,
+    window_start timestamptz NOT NULL,
+    window_end timestamptz NOT NULL,
+    status text NOT NULL CHECK (status IN ('clean', 'items', 'gaps')),
+    -- How many balance transactions the window listed, how many matched a ledger fact, how many items
+    -- the run wrote, and in how many currencies an identity did not hold.
+    activity_count integer NOT NULL CHECK (activity_count >= 0),
+    matched_count integer NOT NULL CHECK (matched_count >= 0 AND matched_count <= activity_count),
+    item_count integer NOT NULL CHECK (item_count >= 0),
+    gap_count integer NOT NULL CHECK (gap_count >= 0),
+    identities jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(identities) = 'array'),
+    positions jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(positions) = 'object'),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_stripe_reconciliation_runs_window CHECK (window_end > window_start),
+    CONSTRAINT ck_stripe_reconciliation_runs_status CHECK (
+        (status = 'gaps') = (gap_count > 0) AND (status = 'clean') = (gap_count = 0 AND item_count = 0)
+    ),
+    CONSTRAINT uq_stripe_reconciliation_runs_window UNIQUE (livemode, window_start)
+);
+
+-- What Stripe said a balance held when a run asked (`balance.retrieve`): one row per currency of the
+-- platform (`account` NULL) and of each connected account the run checked (`acct_…`). `tail_net_minor`
+-- is the net of the platform's activity after the run's window ended and before `as_of`, so the
+-- balance AT the window's end is available + pending − tail. Integer minor units of `currency`.
+CREATE TABLE finance.stripe_balance_snapshots (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    run_id uuid NOT NULL REFERENCES finance.stripe_reconciliation_runs (id) ON DELETE RESTRICT,
+    as_of timestamptz NOT NULL,
+    livemode boolean NOT NULL,
+    account text CHECK (account IS NULL OR account ~ '^acct_[A-Za-z0-9]{1,250}$'),
+    currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    available_minor bigint NOT NULL,
+    pending_minor bigint NOT NULL,
+    -- For a connected account: what its own bank payouts have in flight (pending / in transit), which
+    -- has left its balance but not yet the ledger's view of it. 0 for the platform.
+    in_transit_minor bigint NOT NULL DEFAULT 0 CHECK (in_transit_minor >= 0),
+    tail_net_minor bigint NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_stripe_balance_snapshots_tail CHECK (account IS NULL OR tail_net_minor = 0),
+    CONSTRAINT ck_stripe_balance_snapshots_transit CHECK (account IS NOT NULL OR in_transit_minor = 0),
+    CONSTRAINT uq_stripe_balance_snapshots_run UNIQUE NULLS NOT DISTINCT (run_id, account, currency)
+);
+
+-- One line a run could not account for. `stripe_only`: Stripe moved money the ledger has no fact for
+-- (a lost `payment_intent.succeeded`). `ledger_only`: the ledger recorded a Stripe fact Stripe does not
+-- have. `amount_mismatch`: both have it, in different amounts or currencies (or a connected account
+-- holds other than the ledger says). `unclassified`: a balance transaction of a type Projective never
+-- expects; never skipped. `detail` is the machine reason; `note` the operator's, written once with the
+-- resolution, which moves no money.
+CREATE TABLE finance.stripe_reconciliation_items (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    run_id uuid NOT NULL REFERENCES finance.stripe_reconciliation_runs (id) ON DELETE RESTRICT,
+    kind text NOT NULL CHECK (kind IN ('stripe_only', 'ledger_only', 'amount_mismatch', 'unclassified')),
+    detail text NOT NULL CHECK (detail ~ '^[a-z][a-z0-9_]{0,63}$'),
+    -- The Stripe object (`ch_`, `py_`, `re_`, `du_`, `tr_`, `trr_`, `pi_`, `acct_`, …) and the balance
+    -- transaction (`txn_…`) that carried it, when there is one.
+    stripe_object_id text CHECK (stripe_object_id IS NULL OR stripe_object_id ~ '^[a-z]{2,8}_[A-Za-z0-9_]{1,250}$'),
+    balance_transaction_id text CHECK (balance_transaction_id IS NULL OR balance_transaction_id ~ '^txn_[A-Za-z0-9_]{1,250}$'),
+    stripe_type text CHECK (stripe_type IS NULL OR stripe_type ~ '^[a-z][a-z0-9_]{0,63}$'),
+    ledger_table text CHECK (ledger_table IN ('inbound_payments', 'card_refunds', 'chargebacks', 'payouts')),
+    ledger_id uuid,
+    -- What each side says, each in its own currency's minor units; signed as the balance moves.
+    stripe_amount_minor bigint,
+    stripe_currency char(3) CHECK (stripe_currency ~ '^[A-Z]{3}$'),
+    ledger_amount_minor bigint,
+    ledger_currency char(3) CHECK (ledger_currency ~ '^[A-Z]{3}$'),
+    -- Stripe's own rate when the balance transaction converted (source amount × rate = its amount).
+    exchange_rate numeric CHECK (exchange_rate IS NULL OR exchange_rate > 0),
+    note text CHECK (note IS NULL OR char_length(note) BETWEEN 1 AND 1000),
+    resolved_at timestamptz,
+    resolved_by uuid REFERENCES auth.users (id) ON DELETE RESTRICT,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_stripe_reconciliation_items_side CHECK (stripe_object_id IS NOT NULL OR ledger_id IS NOT NULL),
+    CONSTRAINT ck_stripe_reconciliation_items_ledger CHECK ((ledger_table IS NULL) = (ledger_id IS NULL)),
+    CONSTRAINT ck_stripe_reconciliation_items_stripe_amount CHECK ((stripe_amount_minor IS NULL) = (stripe_currency IS NULL)),
+    CONSTRAINT ck_stripe_reconciliation_items_ledger_amount CHECK ((ledger_amount_minor IS NULL) = (ledger_currency IS NULL)),
+    -- A resolution says who and why, and nothing else carries a note.
+    CONSTRAINT ck_stripe_reconciliation_items_resolved CHECK (
+        (resolved_at IS NULL) = (resolved_by IS NULL) AND (resolved_at IS NULL) = (note IS NULL)
+    ),
+    CONSTRAINT uq_stripe_reconciliation_items_line UNIQUE NULLS NOT DISTINCT (run_id, kind, stripe_object_id, ledger_id, balance_transaction_id)
+);
+-- #endregion

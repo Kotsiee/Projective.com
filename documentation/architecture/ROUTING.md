@@ -1352,10 +1352,16 @@ Its one control is the Unledgered payments section's **Refund to card** (and a l
 `pi_…` for a top-up support agrees to return), which opens `CardRefundDialog`: it reads
 `GET /api/finance/payments/[id]/refund` and commits `POST` to it (an operator door; 404 for anyone
 else, a caller with no session included). The dialog is never a URL: a refund is a commit, not a
-place (Decision #88). MR5 and MR8b add their sections here.
+place (Decision #88). **Stripe** (`finance.read_stripe_reconciliation()`, MR5, Decision #460) is
+the latest external reconciliation per balance currency and its open lines; each line's **Resolve**
+opens `ResolveItemDialog`, which commits a note to
+`POST /api/finance/reconciliation/items/[id]/resolve` (an operator door; 404 for anyone else) and
+moves no money. MR8b adds its section here.
 
 | Path | Method / body | Delegates to |
 | :-- | :-- | :-- |
+| `/api/finance/cron/stripe-reconcile` | `POST` (`?window_start=&window_end=`, both or neither) | The external reconciliation (job `finance-stripe-reconcile`, daily 04:05 UTC; FBP MR5, #460): `StripeReconciliationService.reconcile` reads the Stripe balance and its balance transactions (read-only), matches them to the ledger and records the run; an explicit window that was recorded replays and adds nothing (409 for one that does not chain). Bearer `FINANCE_CRON_SECRET`; **404** otherwise. |
+| `/api/finance/reconciliation/items/[id]/resolve` | `POST` `{ note }` | `StripeReconciliationService.resolveItem` → `finance.resolve_stripe_reconciliation_item`: an operator resolves one reconciliation line with a note (who, when, why); moves no money. **404** to anyone but an operator, a caller with no session and an unknown item; 409 once resolved; 422 without a note. |
 | `/api/finance/plans` (**Planned**, #252) | `GET · HEAD` | `PricingBackendService.catalogue` → `finance.get_public_plan_catalogue()` (a definer granted to `anon`, since both plan policies are `authenticated`-only today); adds the caller's `current` plan when signed in. Public cache for a guest, private otherwise |
 | `/api/finance/subscriptions/checkout` (**Planned**, #252 (f)) | `POST` `{ planCode, cycle, subject }` | `SubscriptionBackendService.startCheckout` → a Stripe Billing Checkout URL; 402 `PK402` · 403 cannot bill this subject · 409 already on it |
 | `/api/finance/disputes` | `GET` `?status=open\|awaiting_response\|under_review` (optional) | `DisputeBackendService.queue` → `finance.list_disputes_for_review` (operator only, else 403) |

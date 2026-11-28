@@ -12,6 +12,11 @@ import type {
 	LedgerConservation,
 	LedgerDrift,
 	LedgerSectionId,
+	StripeReconciliationIdentity,
+	StripeReconciliationItem,
+	StripeReconciliationItemKind,
+	StripeReconciliationRead,
+	StripeReconciliationStatus,
 	UnledgeredPayment,
 	UnledgeredPaymentsRead,
 } from "@projective/types/finance";
@@ -33,6 +38,7 @@ export type LedgerSectionResult =
 	| { id: "alerts"; ok: true; data: AlertsRead }
 	| { id: "aml_signals"; ok: true; data: AmlSignalsRead }
 	| { id: "unledgered_payments"; ok: true; data: UnledgeredPaymentsRead }
+	| { id: "stripe"; ok: true; data: StripeReconciliationRead }
 	| { id: LedgerSectionId; ok: false; message: string };
 
 /** Each section's heading and the one sentence that says what it is for. */
@@ -66,6 +72,11 @@ export const LEDGER_SECTION_COPY: Record<LedgerSectionId, { title: string; lede:
 		title: "Unledgered payments",
 		lede:
 			"Card payments that settled without the ledger credit they should be: no credit at all, a credit that does not match, a settlement in another amount or currency, or one for a business archived before it landed. Each one goes back to the card from here. A top-up support agrees to return is found by its payment id.",
+	},
+	stripe: {
+		title: "Stripe",
+		lede:
+			"What the platform's Stripe balance holds, matched line by line and in total against what the ledger says it should hold. Every other check here compares the ledger with itself; this one sees a lost or misapplied webhook. Checked every day; nothing is corrected, and each line is resolved here with a note.",
 	},
 };
 // #endregion
@@ -329,6 +340,92 @@ export function canRefund(
 	row: Pick<UnledgeredPayment, "refundCase" | "chargebackOpen" | "refundableMinor">,
 ): boolean {
 	return row.refundCase !== null && !row.chargebackOpen && row.refundableMinor > 0;
+}
+// #endregion
+
+// #region Stripe reconciliation (MR5, Decision #460)
+/** A run's lifecycle status, as one toned Tag. */
+export function reconciliationStatus(
+	status: StripeReconciliationStatus,
+): { label: string; tone: "success" | "warning" | "danger" } {
+	switch (status) {
+		case "clean":
+			return { label: "Reconciled", tone: "success" };
+		case "items":
+			return { label: "Lines to read", tone: "warning" };
+		case "gaps":
+			return { label: "Out of balance", tone: "danger" };
+	}
+}
+
+/** A balance currency's status, as one toned Tag. */
+export function identityStatus(row: Pick<StripeReconciliationIdentity, "balanced">): {
+	label: string;
+	tone: "success" | "danger";
+} {
+	return row.balanced
+		? { label: "Balanced", tone: "success" }
+		: { label: "Out of balance", tone: "danger" };
+}
+
+/** What each kind of line is, in a reader's words. */
+export const RECONCILIATION_KIND_LABEL: Record<StripeReconciliationItemKind, string> = {
+	stripe_only: "At Stripe, not in the ledger",
+	ledger_only: "In the ledger, not at Stripe",
+	amount_mismatch: "The two disagree",
+	unclassified: "A type Projective never expects",
+};
+
+/** Why a line was itemised, in a reader's words; an unknown reason is shown as it is. */
+const RECONCILIATION_DETAIL_LABEL: Record<string, string> = {
+	no_ledger_payment: "a charge with no payment in the ledger",
+	no_ledger_refund: "a refund the ledger has no record of",
+	refund_failure_unrecorded: "a failed refund the ledger has not given back",
+	no_ledger_dispute: "a dispute with no chargeback in the ledger",
+	no_ledger_payout: "a transfer with no payout in the ledger",
+	payment_not_credited: "a payment the ledger never credited",
+	payment_amount: "a payment in another amount or currency",
+	refund_amount: "a refund in another amount or currency",
+	dispute_amount: "a dispute in another amount or currency",
+	payout_amount: "a transfer in another amount or currency",
+	transfer_returned: "a transfer Stripe returned that the ledger still counts as sent",
+	reversal_unrecorded: "a transfer reversal the ledger has not recorded",
+	no_stripe_payment: "a payment Stripe has no record of",
+	no_stripe_refund: "a refund Stripe has no record of",
+	no_stripe_dispute: "a dispute Stripe has no record of",
+	no_stripe_transfer: "a transfer Stripe has no record of",
+	connected_account: "a connected account holding other than the ledger says",
+	connected_unreadable: "a connected account Stripe would not show",
+	unexpected_type: "a balance transaction of an unexpected type",
+	other_balance: "a movement on a balance other than payments",
+};
+
+/** An item's reason as text. */
+export function reconciliationDetail(detail: string): string {
+	return RECONCILIATION_DETAIL_LABEL[detail] ?? detail.replaceAll("_", " ");
+}
+
+/** The Stripe type and the ids an item names, for its row's second line. */
+export function reconciliationIds(
+	row: Pick<
+		StripeReconciliationItem,
+		"stripeType" | "stripeObjectId" | "balanceTransactionId" | "ledgerTable" | "ledgerId"
+	>,
+): string {
+	return [
+		row.stripeType,
+		row.stripeObjectId,
+		row.balanceTransactionId,
+		row.ledgerTable && row.ledgerId ? `${row.ledgerTable} ${shortId(row.ledgerId)}` : null,
+	].filter((v): v is string => !!v).join(" · ");
+}
+
+/** Why the resolve dialog cannot commit, or `null` when it can (the door refuses the same). */
+export function resolveProblem(note: string): string | null {
+	const n = note.trim();
+	if (!n) return "Say how this line was resolved.";
+	if (n.length > 1000) return "Keep the note under 1000 characters.";
+	return null;
 }
 // #endregion
 

@@ -511,6 +511,16 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   `product_sale`); the simulator's `simulated_*` get none (#423 (A)). A new money flow adds its terms
   here in the same change (FBP §1). One statement, so a movement committing mid-read is seen whole.
   `service_role`-only (`00003005`). Probe: `conservation_identity.sql`.
+- **`finance.v_stripe_expected_balance`** (`00003004`, FBP MR5; Decision #460) — one row per LEDGER
+  currency: what the platform's Stripe balance should hold, from `v_conservation_identity`'s terms.
+  `expected_minor` = `in_cash_minor` − `out_card_refunds_minor` − `out_chargebacks_minor` −
+  (`out_payouts_minor` − `payouts_unsent_minor`) − `disputes_withdrawn_minor`: a withdrawal begun
+  with no transfer id yet is still in the balance (`payouts_unsent_minor`), and the funds Stripe
+  withdrew from an open dispute are not (`disputes_withdrawn_minor`: `funds_withdrawn_at` set, not
+  reinstated, not `won` / `lost` / `refunded`). Fees, invoices, conversions and losses move nothing
+  at Stripe; `held_minor` (wallets + escrow + pending + tax to remit) is beside it for the operator.
+  Stripe's own fees and the platform's own bank payouts are read from the balance activity, never
+  ledgered. `service_role`-only (`00003005`). Probe: `stripe_reconciliation.sql`.
 
 ### Ledger integrity (Decision #186)
 
@@ -2217,6 +2227,20 @@ Probes: `stripe_event_order.sql`, `card_refund.sql`.
 | `finance.record_card_refund_attempt(p_card_refund_id, p_provider_ref, p_failure)` → jsonb | operator door, definer (`authenticated`) | What `refunds.create` answered: binds the `re_…` once (another id for a bound row: PC409), or, when Stripe refused outright and created nothing, closes the row `failed` with the reason. The status is otherwise the webhook's. |
 | `finance.record_refund_event(p_event_id, p_event_type, p_refund_ref, p_payment_intent, p_amount, p_currency, p_status, p_failure_reason, p_card_refund_id, p_livemode)` → jsonb | processor door (`service_role`) | `refund.created` / `.updated` / `.failed`: finds the refund by its id, else by the row its metadata names (binding it), else records it (`origin = 'stripe'`); moves its status forward (`fn_move_card_refund`); a newly failed or canceled one gives back what it took (`fn_reverse_card_refund`); attributes any refunded total that arrived before it. Claims `stripe:<evt_id>` in the same transaction; a replay changes nothing. |
 | `finance.fn_card_refund_facts(uuid)`, `fn_card_refund_json(finance.card_refunds)`, `fn_attribute_card_refunds(uuid, uuid)`, `fn_move_card_refund(uuid, text, text)`, `fn_reverse_card_refund(uuid, text)`, `fn_card_refunds_guard()` | internal (no grant) | The shared facts and row shape; the attribution of a refunded total to its refunds (the wallet's share first; nothing on a payment never credited); the forward-only status move; the once-only give-back (`card_refund_reversal` credit to the wallet, the loss lifted, the payment's refunded total lowered, an ops `error` row asking a human to return the money another way); the table guard. |
+
+#### Stripe reconciliation (FBP MR5; Decision #460) — `00001230` region 9
+
+`StripeReconciliationService` reads Stripe through a read-only port and records here what it
+matched; nothing in this region moves money or corrects anything. Probe: `stripe_reconciliation.sql`.
+
+| Function | Kind | What it does |
+| :-- | :-- | :-- |
+| `finance.stripe_reconciliation_window(p_livemode boolean)` → jsonb | service read, STABLE (`service_role`) | Where the mode's next window starts (its last run's `window_end`, or the epoch) and the `positions` that run left. |
+| `finance.stripe_reconciliation_ledger(p_livemode, p_window_start, p_window_end, p_refs jsonb DEFAULT '{}')` → jsonb | service read, STABLE (`service_role`) | What the ledger says about one window: the payments, card refunds, chargebacks and payouts the activity named (`p_refs`: `payment_intents`, `refunds`, `disputes`, `transfers`), the ledger's own Stripe facts inside the window (a payment by `succeeded_at`, a refund by `settled_at`, a chargeback by `funds_withdrawn_at`, a payout by `initiated_at`; signed as the balance moves), `v_stripe_expected_balance`, and up to 50 connected accounts with a transfer whose bank payout is not `paid`, with what the ledger says sits there. 22023 for a window that does not move forward. |
+| `finance.record_stripe_reconciliation(p_run jsonb)` → jsonb | record door, definer (`service_role`) | Records a run, its snapshots and items, all or none, and one `ops.log_entries` error per balance currency whose identity does not hold (scope `finance.stripe_reconciliation`) plus one `metric` heartbeat. The same `(livemode, window_start)` replays (`replayed`) and writes nothing; a new window must start at the mode's last end (`window_gap`, P0001; an advisory lock per mode); a connected account's mismatch already open with the same figures is not itemised again. Moves no money. |
+| `finance.read_stripe_reconciliation(p_limit integer DEFAULT 200)` → jsonb | operator read, STABLE (`authenticated`) | `/admin/ledger`'s Stripe section: the latest run with its identities, the last 30 runs, the latest run's snapshots, the open items (≤ 500) and the open / resolved counts. 42501 for anyone but `security.is_admin()`. |
+| `finance.resolve_stripe_reconciliation_item(p_item_id uuid, p_note text)` → jsonb | operator door, definer (`authenticated`) | Writes the note (trimmed, 1–1000), who and when on one open item, and nothing else. 42501 not an operator · 22023 no note · P0002 unknown item · P0001 `already_resolved`. |
+| `finance.fn_stripe_reconciliation_item_json(finance.stripe_reconciliation_items)`, `fn_stripe_reconciliation_guard()` | internal (no grant) | One item as the operator reads it; the guard behind `trg_stripe_reconciliation_*` (00001830). |
 
 | SQLSTATE | Meaning (Stripe doors)                                                          |
 | :------- | :------------------------------------------------------------------------------ |

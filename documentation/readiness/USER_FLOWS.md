@@ -35,7 +35,7 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **85%** |            61 | 45 |  15 |  1 |              13 |
 | **UAT**          | **77%** |           193 | 115 |  70 |  8 |              22 |
-| **Production**   | **70%** |           253 | 123 | 101 | 29 |              33 |
+| **Production**   | **70%** |           253 | 124 | 100 | 29 |              32 |
 
 Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -46,13 +46,13 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 42 | 28 |  6 |  2 |   74% |
-| MW — Money, workspaces, legal & operator         |    64 | 21 | 27 | 13 |  3 |   61% |
+| MW — Money, workspaces, legal & operator         |    64 | 22 | 26 | 13 |  3 |   62% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
 - **MVP:** ID-31 ❌ · PJ-17, 26, 27, 29, 30, 47, 49, 57 · MW-01, 15, 33, 38
 - **UAT:** ID-16, 20 · MK-29 · PJ-21, 31 ❌, 39, 60 · MW-14, 59
-- **PROD:** ID-11, 15, 24 ❌, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌, 62
+- **PROD:** ID-11, 15, 24 ❌, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌
 
 ## What breaks the most flows
 
@@ -494,7 +494,7 @@ Request to Sell and shared IP are MK-46.
 | MW-59 | Dispute desk queue and rulings        | Operator | `/admin/disputes`, `/api/finance/disputes/[id]/{resolve,escalate}` | 🟡     | Critical | UAT  | Release, refund and split rulings work; release refuses an open dispute (DB3); no deadline on `under_review` (#212 (c)); freeze unbuilt (DB6); parties told in-app only |
 | MW-60 | Contact request triage                | Operator | —                                                                  | ❌     | High     | UAT  | Intake works (#276); no operator inbox; nothing calls `ops.set_contact_request_status` (PRD-A7)                                                                         |
 | MW-61 | Moderation queue, reports, penalties  | Operator | —                                                                  | ❌     | Critical | PROD | R1–R5 not started (PRD-D9)                                                                                                                                              |
-| MW-62 | Reconciliation and conservation views | Operator | `/admin/ledger`                                                    | 🟡     | Critical | PROD | `/admin/ledger` (#483) shows an operator the conservation identity per currency, its last 30 nightly checks and the open wallet drift, and its Alerts section what was raised and sent (#507); Stripe-balance reconciliation (PRD-F8, MR5) open |
+| MW-62 | Reconciliation and conservation views | Operator | `/admin/ledger`                                                    | ✅     | Critical | PROD | `/admin/ledger` (#483) shows an operator the conservation identity per currency, its last 30 nightly checks and the open wallet drift, and its Alerts section what was raised and sent (#507); its Stripe section (#600, MR5) what the platform's Stripe balance holds against the ledger per balance currency, every line no ledger fact explains resolved with a note |
 | MW-63 | Operator metrics and provisioning     | Operator | —                                                                  | ❌     | Normal   | PROD | No operator dashboard; `ops.admin_users` filled by seed or SQL only                                                                                                     |
 
 ---
@@ -616,3 +616,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-28 | COMMS MS5 (#595): PJ-52 🟡 → ✅ (mute and delete-for-me are server state and hold on every device: a deleted one-to-one conversation comes back with the other person's next message, a group only when a member adds them back); PJ-47 narrowed (a reaction is the reader's own row, one of six emoji, and tells the author; other readers see it on their next load, PRD-E20) | 85% | 77% |  69% |
 | 2026-11-28 | PM-D7a (#593, `eac7c0c2`): PJ-10 ❌ → 🟡 (a dependency never loops or names another project's stage on any path, and a ticket's route stays in its project; the engine is PM-D7b's); PJ-29 narrowed (the next stage is validated, and its freelancer's seat and capacity are checked there; the per-stage price is PM-P6's), still 🟡 | 85% | 77% |  70% |
 | 2026-11-28 | PM-WP8 (#601, `52bbb3b3`): PJ-35 🟡 → ✅ (Copy link and Open in a new tab give `?tkv=tkt-…`), PJ-36 🟡 → ✅ (the board's view is its URL, and `/board` and stage `tasks` answer 303 for a type without them); PJ-37's note clears (the timeline API 404s a Task) | 85% | 77% | 70% |
+| 2026-11-28 | FBP MR5 (#600): MW-62 🟡 → ✅ (`/admin/ledger`'s Stripe section shows what the platform's Stripe balance holds against the ledger, and an operator resolves each line it cannot account for with a note) | 85% | 77% | 70% |

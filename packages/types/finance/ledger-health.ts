@@ -12,8 +12,8 @@ import { currency, minorUnits, minorUnitsNonNeg, timestamp, uuid } from "./commo
 // #region Sections
 /**
  * The `/admin/ledger` sections, in page order. Each is one `LedgerHealthService` read; `alerts` is
- * MR4's (Decision #461), `aml_signals` LG7's (Decision #529), and MR3, MR5 and MR8b each add theirs
- * here (FINANCE_BUILD_PROMPTS.md §0).
+ * MR4's (Decision #461), `aml_signals` LG7's (Decision #529), `unledgered_payments` MR3's (Decision
+ * #464), `stripe` MR5's (Decision #460), and MR8b adds its own (FINANCE_BUILD_PROMPTS.md §0).
  */
 export const LedgerSectionId = z.enum([
 	"conservation",
@@ -22,6 +22,7 @@ export const LedgerSectionId = z.enum([
 	"alerts",
 	"aml_signals",
 	"unledgered_payments",
+	"stripe",
 ]);
 export type LedgerSectionId = z.infer<typeof LedgerSectionId>;
 // #endregion

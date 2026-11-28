@@ -366,6 +366,50 @@ WHERE k.scope = 'stripe.webhook'
   AND NOT (p.refunded_unledgered_cents > 0
            AND p.refunded_unledgered_cents >= COALESCE((k.response ->> 'amount_received_cents')::bigint, 0));
 
+-- What the platform's Stripe balance should hold in each LEDGER currency, built from DB16's terms
+-- (finance.v_conservation_identity) for the external reconciliation (FBP MR5, Decision #460). Card money
+-- in (`in_cash`), less the card refunds and lost chargebacks that went back out, less what was
+-- transferred to connected accounts (`out_payouts`, Separate Charges & Transfers: the money leaves the
+-- platform balance at the transfer). Two timing terms the identity does not need and Stripe does: a
+-- withdrawal begun but not yet sent (no transfer id) is still in the balance, and the disputed funds
+-- Stripe withdrew from an open case are not. Fees, invoices, conversions and losses move nothing at
+-- Stripe, so they are not here; `held_minor` (wallets, escrow, pending, tax to remit) is shown beside
+-- it for the operator. Stripe's own fees and the platform's own bank payouts are not ledgered: the run
+-- reads them from the balance activity. Service role only.
+CREATE OR REPLACE VIEW finance.v_stripe_expected_balance AS
+WITH timing (currency, term, minor) AS (
+    SELECT po.currency::text, 'payouts_unsent', po.amount_cents - po.reversed_cents
+      FROM finance.payouts po
+     WHERE po.status NOT IN ('failed', 'cancelled') AND po.provider_ref IS NULL
+    UNION ALL
+    SELECT cb.currency::text, 'disputes_withdrawn', cb.amount_cents
+      FROM finance.chargebacks cb
+     WHERE cb.funds_withdrawn_at IS NOT NULL AND cb.funds_reinstated_at IS NULL
+       AND cb.status NOT IN ('won', 'lost', 'refunded')
+), timed AS (
+    SELECT pg_catalog.upper(pg_catalog.btrim(t.currency)) AS currency,
+           COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'payouts_unsent'), 0)::bigint AS payouts_unsent_minor,
+           COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'disputes_withdrawn'), 0)::bigint AS disputes_withdrawn_minor
+      FROM timing t
+     GROUP BY 1
+), joined AS (
+    SELECT COALESCE(c.currency, t.currency) AS currency,
+           COALESCE(c.in_cash_minor, 0) AS in_cash_minor,
+           COALESCE(c.out_card_refunds_minor, 0) AS out_card_refunds_minor,
+           COALESCE(c.out_chargebacks_minor, 0) AS out_chargebacks_minor,
+           COALESCE(c.out_payouts_minor, 0) AS out_payouts_minor,
+           COALESCE(t.payouts_unsent_minor, 0) AS payouts_unsent_minor,
+           COALESCE(t.disputes_withdrawn_minor, 0) AS disputes_withdrawn_minor,
+           COALESCE(c.held_wallets_minor + c.held_escrows_minor + c.held_pending_minor + c.tax_payable_minor, 0)
+               AS held_minor
+      FROM finance.v_conservation_identity c
+      FULL JOIN timed t ON t.currency = c.currency
+)
+SELECT j.*,
+       (j.in_cash_minor - j.out_card_refunds_minor - j.out_chargebacks_minor
+         - (j.out_payouts_minor - j.payouts_unsent_minor) - j.disputes_withdrawn_minor)::bigint AS expected_minor
+  FROM joined j;
+
 -- The ONLY connection shape a client sees: a definer view (runs as owner, reads the un-policied
 -- base table) filtered to the caller. It cannot project a token — the token vault
 -- (integrations.connection_secrets) is a separate table this view never joins.

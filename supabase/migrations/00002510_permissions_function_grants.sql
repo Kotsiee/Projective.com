@@ -1244,6 +1244,20 @@ REVOKE ALL ON FUNCTION finance.fn_attribute_card_refunds (uuid, uuid) FROM PUBLI
 REVOKE ALL ON FUNCTION finance.fn_reverse_card_refund (uuid, text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION finance.fn_move_card_refund (uuid, text, text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION finance.fn_card_refunds_guard () FROM PUBLIC, anon, authenticated, service_role;
+-- FBP MR5 (Decision #460): the Stripe reconciliation. The window, ledger and record doors are the
+-- service's; the read and the resolve are OPERATOR doors that refuse anyone but security.is_admin().
+REVOKE ALL ON FUNCTION finance.stripe_reconciliation_window (boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.stripe_reconciliation_window (boolean) TO service_role;
+REVOKE ALL ON FUNCTION finance.stripe_reconciliation_ledger (boolean, timestamptz, timestamptz, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.stripe_reconciliation_ledger (boolean, timestamptz, timestamptz, jsonb) TO service_role;
+REVOKE ALL ON FUNCTION finance.record_stripe_reconciliation (jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.record_stripe_reconciliation (jsonb) TO service_role;
+REVOKE ALL ON FUNCTION finance.read_stripe_reconciliation (integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.read_stripe_reconciliation (integer) TO authenticated;
+REVOKE ALL ON FUNCTION finance.resolve_stripe_reconciliation_item (uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.resolve_stripe_reconciliation_item (uuid, text) TO authenticated;
+REVOKE ALL ON FUNCTION finance.fn_stripe_reconciliation_item_json (finance.stripe_reconciliation_items) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_stripe_reconciliation_guard () FROM PUBLIC, anon, authenticated, service_role;
 
 -- Internal helpers: called only from inside the doors above, never over the API.
 REVOKE ALL ON FUNCTION finance.fn_open_chargeback (text, text, bigint, text, text, boolean) FROM PUBLIC, anon, authenticated, service_role;

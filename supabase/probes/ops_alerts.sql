@@ -142,10 +142,11 @@ BEGIN
         (SELECT count(*) FROM ops.alert_rules r WHERE r.kind = 'level' AND r.scope_pattern = 'finance.%'
             AND r.min_level = 'error' AND r.channel IN ('webhook', 'email', 'in_app')) = 3
         AND (SELECT count(*) FROM ops.alert_rules r WHERE r.kind = 'silence'
-            AND r.scope_pattern IN ('finance.reconcile_wallets', 'finance.conservation')) = 6
+            AND r.scope_pattern IN ('finance.reconcile_wallets', 'finance.conservation',
+                                    'finance.stripe_reconciliation')) = 9
         AND (SELECT count(*) FROM ops.alert_rules r WHERE r.scope_pattern = 'ops.scheduler' AND r.min_level = 'warn'
             AND r.dedupe_window = interval '1 hour') = 3,
-        '1 the seeded rules: money errors and every scheduler row on all three channels, two dead-man scopes');
+        '1 the seeded rules: money errors and every scheduler row on all three channels, three dead-man scopes (the Stripe reconciliation, FBP MR5)');
 END $$;
 -- #endregion
 

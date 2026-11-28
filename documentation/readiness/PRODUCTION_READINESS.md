@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **82%** |           14 | 11 |  0 |  3 |           1 |
 | **UAT**          | **75%** |           73 | 47 |  9 | 17 |           3 |
-| **Production**   | **55%** |          162 | 68 | 32 | 62 |          13 |
+| **Production**   | **56%** |          162 | 69 | 32 | 61 |          12 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -56,7 +56,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | C. Security & access control       |   36 | 19 |  4 | 13 |   62% |
 | D. Trust, safety & moderation      |   14 |  3 |  1 | 10 |   25% |
 | E. Communications & delivery       |   21 |  9 |  7 |  5 |   64% |
-| F. Money, ledger & reconciliation  |   25 | 13 |  6 |  6 |   63% |
+| F. Money, ledger & reconciliation  |   25 | 14 |  6 |  5 |   68% |
 | G. Scheduled jobs & operations     |   10 |  5 |  2 |  3 |   63% |
 | H. Secrets & configuration         |    5 |  2 |  1 |  2 |   61% |
 | I. Data contract                   |    5 |  2 |  1 |  2 |   61% |
@@ -72,7 +72,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
   SMTP: built, a hosted send to prove) → PRD-F23 (ghosting timer; the claim sweep runs, #516) → PRD-G6
   (hosted cron secrets: the tool and check are built, #514, and OPS7 runs them).
 - **PROD:** PRD-C17 (MFA + step-up) · PRD-C19 (erasure) · PRD-D9 / D10 / D14 (moderation loop,
-  publication gate, CSAM hashing) · PRD-F8 (Stripe ↔ ledger reconciliation) · PRD-F15 (holding
+  publication gate, CSAM hashing) · PRD-F15 (holding
   period) · PRD-F17 (live Stripe run; #476) · PRD-G8 (deployment) · PRD-K4 (CI) · PRD-M1
   (counsel-reviewed terms; sign-up acceptance itself landed, PRD-M2).
 
@@ -218,7 +218,7 @@ Work orders for every open row, with the run order:
 | PRD-F5  | Release refuses an open dispute; the dispute freeze                           | ✅     | Critical | UAT  | DB3 (`44382c08`): `fn_assert_no_open_dispute` guards the release doors. DB6 (`daae69b1`, #532): a card dispute freezes the payee's still-clearing rows the payment funded (`fn_open_chargeback`, `on_hold` + `hold_chargeback_id`); a lost one recovers from them first, then the payer, then a loss; a won one restores each row's date. `supabase/probes/dispute_window.sql` | DB6 ✅           |
 | PRD-F6  | Ticket-funding and payout-ready gates                                         | ✅     | High     | UAT  | DB14 (#574): no ticket is born in work (`trg_ticket_insert_work_gate`, PF402) and `fund_stage` holds only the figure the payer confirmed (PC409 `price_changed`); DB15 (`9329d713`)                                              | —                |
 | PRD-F7  | Conservation identity → reason CHECKs → the nine settlement currencies        | 🟡     | High     | PROD | DB16 built (#483): `finance.v_conservation_identity` per currency, checked nightly by `finance.fn_check_conservation` (`finance-conservation-check`, 03:50 UTC, one `ops.log_entries` row per currency); operators read it on `/admin/ledger`; the seed conserves (`conservation_identity.sql`). DB8 (the reason, status and currency CHECKs) done (#538). DB9 done (`1af8eabb`): nothing is priced outside the nine `settlement_currencies` (`org.trg_settlement_currency` on projects, listings, products and blueprints); an entity's currency is its owner's confirmed country's (`org.fn_currency_for_country`, `org.user_preferences.country` confirmed at sign-up), never the display currency or USD; a Transfer refused `balance_insufficient` returns the money and raises a `finance.settlement_balance` money alert (`entity_currency.sql`). **Left (human, #507 (E)(3)):** enable the eight non-GBP settlement currencies and add their bank accounts in the Stripe Dashboard (#423 (B), MR6's runbook) | DB16 ✅ → DB8 ✅ → DB9 ✅ → a human's Dashboard act |
-| PRD-F8  | Stripe balance ↔ ledger reconciliation                                        | ❌     | Critical | PROD | Nothing calls `balance.retrieve`; FINANCE_AUDIT L5, L6                                                                                                                                                                           | MR5 |
+| PRD-F8  | Stripe balance ↔ ledger reconciliation                                        | ✅     | Critical | PROD | MR5 (#600): `StripeReconciliationService` reconciles the platform's Stripe balance with the ledger daily, line by line (`finance.stripe_reconciliation_items`) and in total per balance currency, read-only; proven on the test-mode account 2026-11-28 (completeness exact, every expected gap itemised); the live run is PRD-F17's runbook step 7 | MR5 ✅ |
 | PRD-F9  | Ledger drift surfaced and alerted                                             | 🟡     | High     | PROD | Surfaced and alerted (#483, #507): `/admin/ledger` shows the open drift and the last 30 nightly conservation checks; every `finance.*` error and a nightly check silent for 26 hours alert by webhook and email digest (`ops.fn_claim_alerts`, `OpsAlertService`, `ops_alerts.sql`; a webhook post proven end to end locally). Left: a hosted send on both channels, once `OPS_CRON_SECRET` is in the hosted Vault (PRD-G6) and `OPS_ALERT_WEBHOOK_URL` / `OPS_ALERT_EMAIL` are set | DB16 ✅ + MR4 ✅; hosted send |
 | PRD-F10 | DB CHECKs on `escrows.status` and `wallets.owner_type`                        | ✅     | High     | PROD | DB8 (#538): `escrows.status` (five values, DEFAULT `held`), `wallets.owner_type` (five) and `transactions.reason` (29 codes) CHECKed in `00000017`, pinned to Zod by `ledger-reasons.contract.test.ts`                           | DB8 ✅ |
 | PRD-F11 | Failed payouts handled                                                        | 🟡     | High     | PROD | A failed bank payout stays in Stripe (M9, ⚖️) and tells whoever can act: a person's owner, or a team's, business's or enterprise's owner and every member who may withdraw, once each, linking to the payout details (FBP SV8 steps 1–2, `payout_lifecycle.sql` §3c); open: the wallet's notice until it is re-paid (SV8 step 3)  | SV8              |
@@ -519,3 +519,4 @@ Work orders for every open row, with the run order:
 | 2026-11-28 | SCH-WP6 walked (#581): PRD-F19 🟡 → ✅ (a seeded client booked Maris's £75 paid consultation from her profile, paid at checkout with a test card, the fee held on her Consultations engagement; she confirmed, and the call is on both calendars and in neither project list) | 82% | 75% |  55% |
 | 2026-11-28 | COMMS MS5 (#595): PRD-E9 🟡 → ✅ (every chat control persists on the server: a mute made on `/messages` holds on every device, delete-for-me comes back with the other person's next message in a one-to-one conversation and only by being added back to a group, and a reaction is one of six emoji, written as the reactor's own row and told to its author); PRD-E20 opened ❌ (a reaction reaches other readers only on their next load: the long-poll carries messages, edits and deletes, not reaction counts); PRD-E21 opened ❌ (the project room and channel headers still render Pop out chat on a phone, where it does nothing; MS5 hid it in the `/messages` header) | 82% | 75% |  55% |
 | 2026-11-28 | PM-WP8 (#601, `52bbb3b3`): PRD-J5 ❌ → 🟡 (the board's view is its URL; the inbox and roster filters are still signals) | 82% | 75% | 55% |
+| 2026-11-28 | FBP MR5 (#600): PRD-F8 ❌ → ✅ (the platform's Stripe balance is reconciled with the ledger every day, line by line and in total per balance currency, read-only and never correcting; proven on the test-mode account, the live run is PRD-F17's) | 82% | 75% | 56% |

@@ -428,6 +428,12 @@ ALTER TABLE finance.chargebacks ENABLE ROW LEVEL SECURITY;
 -- Card refunds (FBP MR3): no client policy; an operator reads them through finance.quote_card_refund.
 ALTER TABLE finance.card_refunds ENABLE ROW LEVEL SECURITY;
 
+-- Stripe reconciliation (FBP MR5, Decision #460): no client policy; the record door writes them and an
+-- operator reads them through finance.read_stripe_reconciliation.
+ALTER TABLE finance.stripe_reconciliation_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE finance.stripe_balance_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE finance.stripe_reconciliation_items ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE finance.idempotency_keys ENABLE ROW LEVEL SECURITY;
 
 

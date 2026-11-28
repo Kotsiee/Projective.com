@@ -948,13 +948,24 @@ Governs shared wallets (Business / Team / Enterprise).
 - **Reconciliation:** internal self-consistency via `finance.v_wallet_reconciliation` (materialised
   balance vs ledger sum → `drift_cents` must be 0), checked nightly with the running balance by
   `finance.fn_reconcile_wallets`, which reports drift to ops and never corrects it; the ledger
-  itself is append-only (Decision #186); external Stripe-balance-vs-escrow-pool reconciliation is an
-  ops job (`SYSTEM_ARCHITECTURE.md` §Integration Blueprints). After it runs the per-currency
+  itself is append-only (Decision #186). After it runs the per-currency
   conservation identity (§6; Decision #337, ruling M2 (A); `finance.fn_check_conservation`, one
   `ops.log_entries` row per currency per night, `error` for any imbalance), which also never
   corrects; operators read both, and the escrow-age figures (MR7), on `/admin/ledger`. An `error`
   row from either, or a night with no row at all, alerts a person by webhook and email within minutes
-  (MR4, Decision #461). A conversion
+  (MR4, Decision #461). **The external reconciliation** (FBP MR5, Decisions #460, #600) runs once a
+  day after both, because both compare the ledger with itself and cannot see a lost or misapplied
+  webhook. It reads the platform's Stripe balance and every balance transaction since its last run
+  through a port with no write method, matches each line to its ledger fact by id (a charge to its
+  payment, a refund to `finance.card_refunds`, a dispute to its chargeback, a transfer to its payout)
+  and checks, per balance currency: (a) the last run's balance plus the window's activity is
+  Stripe's balance at the window's end, so the list is whole; (b) Stripe's balance now is
+  `finance.v_stripe_expected_balance` (card money in, less refunds, lost chargebacks and transfers;
+  a withdrawal not yet sent still counts, the funds of an open dispute do not), a ledger currency
+  carried at the rate Stripe settled it at, plus Stripe's fees, the platform's own bank payouts and
+  its adjustments, none of which is ledgered. A gap writes one `finance.stripe_reconciliation`
+  error, which MR4 routes; a line it cannot account for is an item an operator resolves with a note
+  on `/admin/ledger`. Nothing is corrected. A conversion
   (§11, Decision #435) is reconciled on its own too: `finance.v_fx_conversion_reconciliation` sets
   each `finance.fx_conversions` row against its ledger legs (principal, margin and credit; every
   drift must be 0), and `finance.v_fx_exposure` totals the platform's net position per currency
