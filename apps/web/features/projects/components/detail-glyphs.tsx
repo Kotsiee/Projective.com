@@ -9,6 +9,7 @@ import { IconShell } from "@projective/ui/icons";
 import { ChatIcon, FilesIcon } from "./channel-glyphs.tsx";
 import { discussionLinkOf } from "../core/chat-context.ts";
 import { type ProjectViewStatus, viewStatusOf } from "../core/nav-activity-model.ts";
+import { laneHasView } from "../core/view-sets.ts";
 
 /**
  * Project Details sidebar glyphs — minimal 1em `currentColor` stroke icons for the deep single-project
@@ -271,7 +272,8 @@ export interface ProjectViewLink {
  * **Overview** leads every set (Decision #144): the engagement's root, `/projects/{slug}`, is its
  * command center for the owner and every participant — except on the owner's DRAFT, whose root
  * forwards to the configuration, so the link is left out rather than pointing back at it. Then, per
- * archetype:
+ * archetype (`LANE_VIEW_MATRIX` in `core/view-sets.ts`, which the `/board` and Submissions routes
+ * also answer from):
  *
  *   - **Task** — Discussion · Files · Submissions · Members. No Board and no Timeline: one ticket on
  *     one stage has nothing to lay out (Decision #121).
@@ -324,7 +326,7 @@ export function projectViewLinks(
 			status: viewStatusOf("discussion", activity),
 		});
 	}
-	if (archetype === "pipeline") {
+	if (laneHasView(archetype, "board")) {
 		links.push({
 			key: "board",
 			label: "Board",
@@ -333,7 +335,7 @@ export function projectViewLinks(
 			status: viewStatusOf("board", activity),
 		});
 	}
-	if (archetype === "one_off") {
+	if (laneHasView(archetype, "timeline")) {
 		links.push({
 			key: "timeline",
 			label: "Timeline",
@@ -342,7 +344,7 @@ export function projectViewLinks(
 			status: viewStatusOf("timeline", activity),
 		});
 	}
-	if (archetype === "session") {
+	if (laneHasView(archetype, "calendar")) {
 		links.push({
 			key: "calendar",
 			label: "Calendar",
@@ -358,7 +360,7 @@ export function projectViewLinks(
 		seg: "files",
 		status: viewStatusOf("files", activity),
 	});
-	if (archetype !== "session") {
+	if (laneHasView(archetype, "submissions")) {
 		links.push({
 			key: "submissions",
 			label: "Submissions",

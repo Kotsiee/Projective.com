@@ -57,6 +57,32 @@ export function withTicketParam(href: string, slug: string | null): string {
 	const search = params.toString();
 	return `${pathname}${search ? `?${search}` : ""}${hash}`;
 }
+
+/**
+ * The address a ticket's Copy link and Open in a new tab give out: the page the reader is on, when
+ * it is one of this engagement's own (the board in its current view, the timeline, the Overview), so
+ * the link reopens the ticket where it was shared from; otherwise (a basket, the inbox) the
+ * engagement's board where its type has one, and the engagement itself where it does not. Always with
+ * `?tkv=<slug>` (Decision #95), never the retired `?ticket=<uuid>` (Decision #338, ruling P7).
+ */
+export function ticketShareHref(input: {
+	/** `pathname + search` of the page the modal is open on; `null` off the browser. */
+	current: string | null;
+	projectSlug: string;
+	/** Whether the engagement's type has a project board (`boardHasBoard`). */
+	hasBoard: boolean;
+	ticketSlug: string;
+}): string {
+	const project = `/projects/${encodeURIComponent(input.projectSlug)}`;
+	const path = input.current?.split(/[?#]/, 1)[0] ?? "";
+	const inside = path === project || path.startsWith(`${project}/`);
+	const base = input.current !== null && inside
+		? input.current
+		: input.hasBoard
+		? `${project}/board`
+		: project;
+	return withTicketParam(base, input.ticketSlug);
+}
 // #endregion
 
 // #region Where the link may open

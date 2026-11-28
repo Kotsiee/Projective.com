@@ -34,6 +34,7 @@ import {
 	ticketDueMode,
 } from "../core/ticket-model.ts";
 import {
+	boardHasBoard,
 	pushTicketBuy,
 	registerTicketFileHost,
 	type TicketMode,
@@ -555,6 +556,7 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 						clientMembers={board.value?.clientMembers ?? []}
 						projectId={props.projectId}
 						now={nowMs.value}
+						hasBoard={board.value ? boardHasBoard(board.value) : false}
 						dueDates={board.value?.dueDatesEnabled ?? true}
 						onClose={() => {
 							composing.value = null;

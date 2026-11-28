@@ -114,9 +114,9 @@ PJ-74 are ⏸ (§0.4).
 | PJ-32 | ❌ · Normal · UAT | PM-WP6 step 6 (#596)      | A stage's date moves only by an accepted proposal                                                            |
 | PJ-33 | ❌ · High · UAT   | PM-WP5a (ruled, #597)     | A freelancer files a report and the resolver job acts on it                                                  |
 | PJ-34 | 🟡 · High · UAT   | PM-WP4b                   | A touched ticket archives and settles; the SQL door enforces what the product's gate says                    |
-| PJ-35 | 🟡 · Normal · UAT | PM-WP8 step 3             | `TicketMenu` copies `?tkv=tkt-…`                                                                             |
-| PJ-36 | 🟡 · High · MVP   | PM-WP8 steps 1–2          | View state lives in the URL; `/board` and stage `tasks` turn away a type without one                         |
-| PJ-37 | ✅ · Normal · UAT | PM-WP8 step 1             | The timeline API 404s for a Task (note clears)                                                               |
+| PJ-35 | ✅ · Normal · UAT | PM-WP8 (#601)             | Flipped: Copy link and Open in a new tab give `?tkv=tkt-…`                                                   |
+| PJ-36 | ✅ · High · MVP   | PM-WP8 (#601)             | Flipped: the view is the URL; `/board` and stage `tasks` turn away a type without one                        |
+| PJ-37 | ✅ · Normal · UAT | PM-WP8 (#601)             | The note cleared: the timeline API 404s a Task (`view_absent`)                                               |
 | PJ-38 | 🟡 · High · UAT   | PM-WP9                    | Slug segments, Zod, and an honest 404 instead of a shorter chain                                             |
 
 **Completion & exit** (85%)
@@ -187,7 +187,7 @@ after PM-WP1. The paths follow §0.2's order:
 | Project setup                  |  100% | ✅ (ST1, ST6)                                                                                                      |
 | Stages                         |   81% | D7a 88% → WP4b 94% → D7b 100%                                                                                     |
 | Hiring & members               |   83% | WP4b 92% → CD2 + counsel 100% (NO1 ✅, #566)                                                                               |
-| Tickets & delivery             |   59% | WP8 62% → P6 70% → GH1 77% → S3 80% → WP9 87% → WP4b 89% → WP5a 94% → WP6 100% (TK2 ✅, #557)               |
+| Tickets & delivery             |   59% | WP8 ✅ (#601) → P6 70% → GH1 77% → S3 80% → WP9 87% → WP4b 89% → WP5a 94% → WP6 100% (TK2 ✅, #557)               |
 | Completion & exit              |   85% | WP4a 100% (EX1 ✅, #569)                                                                                           |
 | Disputes                       |   75% | WP4a 81% → EX4 88% → LP1 100% (EX2 ✅, #548; EX3 ✅, #558)                                                        |
 | Messaging                      |   61% | MS5 ✅ (#595) → P2d 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 74% → CH4 ✅ (#559) + SN1 78% → SN3 85% → T&S P-chain + SN6 91% → R2 100% |
@@ -217,8 +217,8 @@ The global rules hold:
 The order below is priority and dependency (⏳). The file locks decide what may overlap. Before
 every SQL prompt, compare its files with what is running: check `git status`, this file's §0, FBP
 §0.1's lane, and PM §0.4. Nothing was in flight on these files at `f2e25929`. COMMS MS3 has landed
-(#591; its 2026-11-19 branch `claude/ms3-live-chat` was ported, not merged). An uncommitted PM-WP8
-attempt sits in the worktree `.claude/worktrees/wave2-p-wp8-c305ac` (PM-WP8's status line).
+(#591; its 2026-11-19 branch `claude/ms3-live-chat` was ported, not merged). PM-WP8 has landed
+(#601); the 2026-10-31 attempt's worktree was gone by then, so nothing of it was used.
 
 **Queue M — the money lane** (FBP §0.1, serial). This file adds four turns to that lane; ask the
 lane's coordinator before taking one.
@@ -239,7 +239,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: G
 3. **ST5** ✅ (#554): seats and participants are written only through their doors.
 4. **COMMS MS4** ✅ (#590): PJ-62. **COMMS MS3** ✅ (#591): PJ-47 and PJ-49's live delivery.
 5. **PM-P6** (no longer a money-lane prompt). Then **PM-S3** (D7a ✅).
-6. **PM-WP9** (★00001150, ⏳ PM-WP8 step 4): PJ-27, PJ-38.
+6. **PM-WP9** (★00001150; PM-WP8's step 4 ✅, #601): PJ-27, PJ-38.
 7. **COMMS MS5** ✅ (#595): PJ-52 flipped. CH1 ✅ (#562) ran ahead of MS3 by your ruling; MS3's live
    delivery carries its edits and deletes.
 8. **EX1** ✅ (#569, §0.0): PJ-40.
@@ -250,7 +250,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: G
 
 **App lane** (up to three at once, file-disjoint):
 
-- **PM-WP8** now.
+- **PM-WP8** ✅ (#601).
 - **FL2** step 5, with you (steps 1–4 landed, #568).
 - **PJZ** last.
 
@@ -288,7 +288,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: G
 | `00002500` / `00002510` / `00002520` (grants)            | every SQL prompt here                                        | every SQL prompt everywhere: one at a time, by name               |
 | `features/devtools/**` + `apps/web/utils/dev-seam.ts`    | PM WP4a, WP4b, WP5a, WP5b, WP6, D7b, GH1           | COMMS NT5; T&S R3                                                 |
 | `ChatFeed.island.tsx`, `MessagingBackendService.ts`      | —                                                            | COMMS MS5 ✅ (#595); T&S R2                                       |
-| `ProjectBoard.island.tsx`, `board.ts`, `live-board.ts`   | PM WP4b, P6, WP5a, S3, D7b, WP6, WP8                         | O·WP6                                                             |
+| `ProjectBoard.island.tsx`, `board.ts`, `live-board.ts`   | PM WP4b, P6, WP5a, S3, D7b, WP6                              | O·WP6                                                             |
 | `USER_FLOWS.md`, `PRODUCTION_READINESS.md`               | every prompt                                                 | every readiness track: edit your rows and the computed lines only |
 
 ### 0.3 Human stops on this path

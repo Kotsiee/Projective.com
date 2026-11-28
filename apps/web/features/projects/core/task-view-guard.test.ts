@@ -1,10 +1,11 @@
 import { assert, assertEquals } from "@std/assert";
 import { GUEST_CONTEXT, PERSONAL_MEMBER_CONTEXT } from "@projective/types/auth";
 import type { SessionContext } from "@web/utils/api-session.ts";
-import { taskAbsentViewRedirect } from "./task-view-guard.ts";
+import { taskAbsentViewRedirect, typeAbsentViewRedirect } from "./task-view-guard.ts";
 
 /**
- * The guard behind `/timeline` and `/calendar` (project- and channel-level), pinned against the
+ * The guards behind the views a type does not answer, pinned against the fixture corpus. First the
+ * Task guard behind `/timeline` and `/calendar` (project- and channel-level), pinned against the
  * fixture corpus. A Task has neither view, so a typed address or an old bookmark is sent — `303`,
  * never cached as permanent — to the page the view would have been a view of; every other archetype
  * renders the view; a slug that resolves to nothing is left to the route's own miss.
@@ -16,6 +17,9 @@ import { taskAbsentViewRedirect } from "./task-view-guard.ts";
  * No request here carries an access token and `PROJECTS_BACKEND_LIVE` keeps its default (off), so
  * the read takes the fixture corpus — the guard is exercised end to end with no database. (With the
  * gate on, a tokenless read is a `401`, never the corpus: PRD-B1.)
+ *
+ * Then `typeAbsentViewRedirect`, the guard driven by `view-sets.ts` (Decision #338, ruling P7): every
+ * absent view's `303` target on the corpus's four types.
  */
 
 // #region Fixtures
@@ -92,5 +96,94 @@ Deno.test("every viewer gets the same answer — the guard reads the type, not t
 		assertEquals(task?.status, 303, who);
 		assertEquals(await taskAbsentViewRedirect(c, PIPELINE, `/projects/${PIPELINE}`), null, who);
 	}
+});
+// #endregion
+
+// #region A ticket link rides along
+Deno.test("a well-formed ?tkv= survives the redirect; anything else is dropped with the view", async () => {
+	const at = (search: string): SessionContext => ({
+		req: new Request(`http://localhost/projects/${TASK}/timeline${search}`),
+		state: {},
+	});
+	const kept = await taskAbsentViewRedirect(
+		at("?tkv=tkt-abcdefgh23&zoom=4"),
+		TASK,
+		`/projects/${TASK}`,
+	);
+	assertEquals(kept?.headers.get("location"), `/projects/${TASK}?tkv=tkt-abcdefgh23`);
+	const bad = await taskAbsentViewRedirect(at("?tkv=not-a-ticket"), TASK, `/projects/${TASK}`);
+	assertEquals(bad?.headers.get("location"), `/projects/${TASK}`);
+});
+// #endregion
+
+// #region typeAbsentViewRedirect — a view the type does not answer
+/** A pipeline stage, a one-off stage and a session stage in the corpus. */
+const PIPELINE_STAGE = "stg-ucpv5tnt6o";
+const ONE_OFF_STAGE = "stg-zmtpkf6c56";
+const SESSION_STAGE = "stg-a49n92n7z6";
+
+Deno.test("/board answers 303 to the engagement on a Task, a one-off and a session", async () => {
+	for (const slug of [TASK, ONE_OFF, SESSION]) {
+		const res = await typeAbsentViewRedirect(ctx(), slug, "board", "project");
+		assertEquals(res?.status, 303, slug);
+		assertEquals(res?.headers.get("location"), `/projects/${slug}`, slug);
+	}
+	assertEquals(await typeAbsentViewRedirect(ctx(), PIPELINE, "board", "project"), null);
+});
+
+Deno.test("a room's tasks answers 303 to the room in a Task's discussion and on a one-off stage", async () => {
+	const task = await typeAbsentViewRedirect(ctx(), TASK, "tasks", { channelId: "discussion" });
+	assertEquals(task?.headers.get("location"), `/projects/${TASK}/discussion`);
+	const oneOff = await typeAbsentViewRedirect(ctx(), ONE_OFF, "tasks", {
+		channelId: ONE_OFF_STAGE,
+	});
+	assertEquals(oneOff?.headers.get("location"), `/projects/${ONE_OFF}/${ONE_OFF_STAGE}`);
+	assertEquals(
+		await typeAbsentViewRedirect(ctx(), PIPELINE, "tasks", { channelId: PIPELINE_STAGE }),
+		null,
+	);
+	const general = await typeAbsentViewRedirect(ctx(), PIPELINE, "tasks", {
+		channelId: "discussion",
+	});
+	assertEquals(general?.headers.get("location"), `/projects/${PIPELINE}/discussion`);
+});
+
+Deno.test("a room's calendar answers 303 to the room on every type: no tab set carries it", async () => {
+	for (
+		const [slug, room] of [
+			[TASK, "discussion"],
+			[PIPELINE, PIPELINE_STAGE],
+			[ONE_OFF, ONE_OFF_STAGE],
+			[SESSION, SESSION_STAGE],
+			[SESSION, "discussion"],
+		] as const
+	) {
+		const res = await typeAbsentViewRedirect(ctx(), slug, "calendar", { channelId: room });
+		assertEquals(res?.headers.get("location"), `/projects/${slug}/${room}`, `${slug}/${room}`);
+	}
+});
+
+Deno.test("both Submissions routes answer 303 on a session, and render on a staged engagement", async () => {
+	const project = await typeAbsentViewRedirect(ctx(), SESSION, "submissions", "project");
+	assertEquals(project?.headers.get("location"), `/projects/${SESSION}`);
+	const room = await typeAbsentViewRedirect(ctx(), SESSION, "submissions", {
+		channelId: SESSION_STAGE,
+	});
+	assertEquals(room?.headers.get("location"), `/projects/${SESSION}/${SESSION_STAGE}`);
+	for (const slug of [TASK, ONE_OFF, PIPELINE]) {
+		assertEquals(await typeAbsentViewRedirect(ctx(), slug, "submissions", "project"), null, slug);
+	}
+	assertEquals(
+		await typeAbsentViewRedirect(ctx(), ONE_OFF, "submissions", { channelId: ONE_OFF_STAGE }),
+		null,
+	);
+});
+
+Deno.test("the type guard reads the type, not the seat, and leaves a miss to the route", async () => {
+	for (const [who, c] of VIEWERS) {
+		const res = await typeAbsentViewRedirect(c, TASK, "board", "project");
+		assertEquals(res?.headers.get("location"), `/projects/${TASK}`, who);
+	}
+	assertEquals(await typeAbsentViewRedirect(ctx(), "prj-doesnotexist", "board", "project"), null);
 });
 // #endregion

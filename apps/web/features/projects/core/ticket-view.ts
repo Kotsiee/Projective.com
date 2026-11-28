@@ -11,7 +11,9 @@ import type {
 	SubmissionTreeNode,
 	TicketStageRef,
 } from "../types/projects-types.ts";
+import { laneHasView } from "./view-sets.ts";
 import {
+	engagementArchetype,
 	executionBands,
 	formatTicketMoney,
 	isTaskProject,
@@ -335,6 +337,15 @@ export function boardHasTimeline(page: Pick<BoardPage, "format" | "structure">):
 }
 
 /**
+ * Whether the engagement a board came from has a project board (`/board`) — a pipeline only
+ * (`LANE_VIEW_MATRIX`). The ticket's Copy link points there from off the engagement, and at the
+ * engagement itself where this is false.
+ */
+export function boardHasBoard(page: Pick<BoardPage, "format" | "structure">): boolean {
+	return laneHasView(engagementArchetype(page.format, page.structure), "board");
+}
+
+/**
  * Whether a tab hosts a side panel, and what that panel is for.
  *
  * On a saved ticket only two do, and they answer different questions: Details is being READ, so the
@@ -462,6 +473,23 @@ export const REVIEW_PARAM = "?review=1";
 /** Whether a location's search string carries the review marker. */
 export function wantsReview(search: string): boolean {
 	return new URLSearchParams(search).get("review") === "1";
+}
+
+/**
+ * `href` (`pathname + search [+ hash]`) without the review marker, every other parameter (`tkv`
+ * included) and the hash kept as they were — what the explorer writes once it has opened the review
+ * the marker asked for.
+ */
+export function withoutReviewParam(href: string): string {
+	const hashAt = href.indexOf("#");
+	const hash = hashAt >= 0 ? href.slice(hashAt) : "";
+	const beforeHash = hashAt >= 0 ? href.slice(0, hashAt) : href;
+	const queryAt = beforeHash.indexOf("?");
+	if (queryAt < 0) return href;
+	const params = new URLSearchParams(beforeHash.slice(queryAt + 1));
+	params.delete("review");
+	const search = params.toString();
+	return `${beforeHash.slice(0, queryAt)}${search ? `?${search}` : ""}${hash}`;
 }
 
 /**

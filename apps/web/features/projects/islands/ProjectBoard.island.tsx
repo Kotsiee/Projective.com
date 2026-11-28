@@ -48,13 +48,19 @@ import {
 	viewerCanClaim,
 } from "../core/board-model.ts";
 import {
-	boardGrouping,
-	boardViewMode,
 	checkoutOpen,
 	createTicketOpen,
+	groupingOf,
 	publishBoardCaps,
 	resetBoardState,
+	viewModeOf,
 } from "../core/board-state.ts";
+import {
+	BOARD_SEARCH_MAX,
+	type BoardQuery,
+	boardQuerySearch,
+	BoardSortKey,
+} from "@projective/types/projects";
 import { BoardService } from "../core/BoardService.ts";
 import { ProjectSkeleton, useSkeletonDelay } from "../components/ProjectSkeletons.tsx";
 import { SearchIcon } from "../components/file-glyphs.tsx";
@@ -86,6 +92,7 @@ import type {
 } from "../types/projects-types.ts";
 import { newTicketCard, reconcileCard, ticketCommitPayload } from "../core/ticket-model.ts";
 import {
+	boardHasBoard,
 	boardHasTimeline,
 	filesAtPath,
 	firstUnitUnder,
@@ -140,7 +147,10 @@ import { useNewTicketShortcut } from "../hooks/useTicketShortcuts.ts";
  *
  * THIN: first paint is the SSR-resolved board; the island owns view state and refines client-side (the
  * full card set is loaded — search/priority/assignee filter + Stages⁄Status grouping rebuild locally via
- * the shared column builder). Moves are OPTIMISTIC (persistence lands behind `PROJECTS_BACKEND_LIVE`);
+ * the shared column builder). The view (surface · grouping · search · sort) is the ADDRESS
+ * (`?view=&group=&q=&sort=&dir=`, Decision #338 ruling P7): seeded from the server's parse and written
+ * back on every change with `replaceState`, never a reload; the priority and assignee filters stay
+ * signals. Moves are OPTIMISTIC (persistence lands behind `PROJECTS_BACKEND_LIVE`);
  * the board is controlled, so a consequential move is committed only after its confirmation modal.
  *
  * Every card and column carries a right-click menu (`ActionMenu` on the package's card/column root,
@@ -154,6 +164,12 @@ export interface ProjectBoardProps {
 	projectId: string;
 	channelId?: string;
 	initial: BoardPage | null;
+	/**
+	 * The board's address as the server parsed it (`?view=&group=&q=&sort=&dir=`, already canonical:
+	 * the route answers `303` to correct one). The view signals are seeded from it, so the first paint
+	 * is exactly what the URL names, and every change is written back with `history.replaceState`.
+	 */
+	query: BoardQuery;
 }
 
 interface PendingWarning {
@@ -207,6 +223,8 @@ const moveQueues = new Map<string, CardMoveQueue>();
 /** The ticket as the commit endpoint wants it — the card's own fields, never a re-derived total. */
 export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	const { scope, channelId, initial } = props;
+	/** The address the server parsed — what every view signal falls back to until the viewer changes it. */
+	const address = props.query;
 
 	// #region State
 	const cards = useSignal<BoardCard[]>(initial?.cards ?? []);
@@ -231,11 +249,11 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	 */
 	const loadError = useSignal<string | null>(null);
 
-	const query = useSignal("");
+	const query = useSignal(address.q ?? "");
 	const priorityFilter = useSignal<string[]>([]);
 	const assigneeFilter = useSignal<string[]>([]);
-	const sortKey = useSignal<string>("manual");
-	const sortDir = useSignal<"asc" | "desc">("asc");
+	const sortKey = useSignal<string>(address.sort ?? "manual");
+	const sortDir = useSignal<"asc" | "desc">(address.dir ?? "asc");
 
 	/**
 	 * The ticket being composed, if any.
@@ -274,18 +292,57 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	/** Why the last verdict did not land — shown in the review modal's footer. */
 	const reviewError = useSignal<string | null>(null);
 	/**
-	 * The board's own address, captured once. The chain rewrites the URL while a review is open and
-	 * restores this on the way back; reading `location` at restore time would read whatever the chain
-	 * itself last wrote.
+	 * The board's own address: its path, the view it shows NOW, and the params it arrived with that it
+	 * does not name. The chain rewrites the URL while a review is open and restores this on the way
+	 * back; reading `location` at restore time would read whatever the chain itself last wrote.
 	 */
-	// Captured WITHOUT any `?tkv=` the page arrived with: the deep-link host re-adds the parameter for
-	// whichever ticket is on top when the chain returns here, so a stale one baked into this string
-	// would put the wrong address back after a review.
-	const boardUrl = useRef(
-		typeof location === "undefined"
-			? ""
-			: withTicketParam(location.pathname + location.search, null),
+	const boardPath = scope === "channel" && channelId
+		? `/projects/${encodeURIComponent(props.projectId)}/${encodeURIComponent(channelId)}/tasks`
+		: `/projects/${encodeURIComponent(props.projectId)}/board`;
+	// The arrival's other params, WITHOUT any `?tkv=`: the deep-link host re-adds the parameter for
+	// whichever ticket is on top when the chain returns here, so a stale one baked in would put the
+	// wrong address back after a review.
+	const arrival = useRef(
+		new URLSearchParams(
+			typeof location === "undefined" ? "" : withTicketParam(location.search, null),
+		),
 	).current;
+	/** The view as an address — `null` for every default, so an untouched board's URL stays bare. */
+	const viewQuery = useComputed((): BoardQuery => {
+		const sort = BoardSortKey.safeParse(sortKey.value);
+		return {
+			view: viewModeOf(address) === "list" ? "list" : null,
+			group: scope === "project" && groupingOf(address) === "statuses" ? "statuses" : null,
+			q: query.value.trim().slice(0, BOARD_SEARCH_MAX) || null,
+			sort: sort.success ? sort.data : null,
+			dir: sort.success && sortDir.value === "desc" ? "desc" : null,
+		};
+	});
+	const boardHref = useComputed(() => {
+		const search = boardQuerySearch(viewQuery.value, arrival);
+		return `${boardPath}${search ? `?${search}` : ""}`;
+	});
+	/*
+	 * Every view change is written into the address bar — `replaceState`, never a reload and never a
+	 * history entry per keystroke — keeping every param the board does not name as it stands NOW
+	 * (`tkv` is the deep-link host's, a `notice` its host's). Not on mount: the server already
+	 * answered with the canonical address. Not while a review has the URL: the chain owns it then and
+	 * restores {@link boardHref} on the way back.
+	 */
+	const addressArmed = useRef(false);
+	useSignalEffect(() => {
+		const view = viewQuery.value;
+		if (!addressArmed.current) {
+			addressArmed.current = true;
+			return;
+		}
+		if (typeof location === "undefined" || location.pathname !== boardPath) return;
+		const search = boardQuerySearch(view, new URLSearchParams(location.search));
+		const next = `${boardPath}${search ? `?${search}` : ""}${location.hash}`;
+		if (next !== location.pathname + location.search + location.hash) {
+			history.replaceState(history.state, "", next);
+		}
+	});
 	const pending = useSignal<PendingWarning | null>(null);
 	const warningVisible = useSignal(false);
 	/** The card a right-click Delete is confirming, and the dialog that confirms it. */
@@ -338,7 +395,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	// #endregion
 
 	// #region Derived (grouping + columns + filtered cards)
-	const grouping: BoardView = boardKind === "project" ? boardGrouping.value : "statuses";
+	const grouping: BoardView = boardKind === "project" ? groupingOf(address) : "statuses";
 	const sortActive = sortKey.value !== "manual";
 	const laneOf = (c: BoardCard) => boardCardColumn(c, grouping, boardKind);
 
@@ -1080,7 +1137,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 		// put there.
 		const restored = ticketStack.top.peek();
 		const slug = restored?.kind === "ticket" ? restored.input?.slug ?? null : null;
-		setUrl(withTicketParam(boardUrl, slug));
+		setUrl(withTicketParam(boardHref.peek(), slug));
 	}
 
 	/**
@@ -1169,7 +1226,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			currentColumnId: laneOf(c),
 			isClient: access.value.isClient,
 			isFreelancer: access.value.isFreelancer,
-			boardHref: boardUrl,
+			boardHref: boardHref.value,
 			canClaim: viewerCanClaim(c, stages.value, providerStageIds, access.value.isClient),
 			canPin: viewerCanPin(c),
 			canMove: canDrag(c),
@@ -1307,7 +1364,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	}
 	// #endregion
 
-	const viewMode = boardViewMode.value;
+	const viewMode = viewModeOf(address);
 	// The one frame that renders. Resolved by id rather than held by reference, so an in-place edit
 	// re-renders the open modal.
 	const frame = ticketStack.top.value;
@@ -1503,6 +1560,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 						clientMembers={initial?.clientMembers ?? []}
 						projectId={props.projectId}
 						hasTimeline={initial ? boardHasTimeline(initial) : true}
+						hasBoard={initial ? boardHasBoard(initial) : scope === "project"}
 						dueDates={initial?.dueDatesEnabled ?? true}
 						onClose={() => {
 							composing.value = null;

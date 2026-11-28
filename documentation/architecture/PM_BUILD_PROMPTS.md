@@ -9,8 +9,8 @@
 > owner's rulings on Decision #338 (#337 for the ghosting auto-approve). The USER_FLOWS PJ rows they
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 5 partly done, 8 done (§0 ledger).
-> Runnable now: PM-P6, PM-S3, PM-GH1 (on its money-lane turn) and PM-WP8.
+> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 4 partly done, 9 done (§0 ledger).
+> Runnable now: PM-P6, PM-S3, PM-GH1 (on its money-lane turn) and PM-WP9 (once `00001150`, `00001850` and `00002011` are free).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -39,6 +39,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-WP2  | Seat lock guard, `fn_holds_live_seat`, capacity counts `reported_hidden` (X4, X8, W7); D12 is PM-WP6's | `3fcf2d54`                | `667bfc41` |
 | PM-WP3  | W_i CHECK, unique submission number, stage delete detaches dependants; the D7 guard is PM-D7a's        | `3fcf2d54`                | `667bfc41` |
 | PM-WP7  | `apply_write_batch` one-transaction writes; `move_ticket(…, p_expected_updated_at)`; S3 is PM-S3's     | `3fcf2d54`                | `667bfc41` |
+| PM-WP8  | Type-absent views 303 from one table; the board's view is its URL; Copy link is `?tkv=tkt-…`           | this change (#601)        | `df998764` |
 | PM-WP10 | The projects row schemas in `@projective/types`, under the contract test                               | `4c9482a2`                | `667bfc41` |
 | PM-WP11 | The projects design-gate hygiene                                                                       | `e30b4111`                | `667bfc41` |
 | PM-WP13 | `deno task test:probes` and `test:probes:fresh`; no CI, since the repo has none                        | `f9c4fc31`                | `667bfc41` |
@@ -58,7 +59,7 @@ the rows its session updates (§1's readiness duty).
 | **2 — Money exits (the money lane)**               | GH1 → WP4a → WP4b (partly)       | They take turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that holds `00001200` or `00001240`. GH1 runs before FBP DB6, by the lane's order. WP4a and WP4b wait for DB6; WP4a's contest (step 6) waits for PROJECTS EX2, and WP4b calls WP4a's ticket-level door. Serial: each shares a migration file with the next (§0.4). |
 | **3 — Workload & reliability**                     | WP5a → WP5b                      | WP5a closes a report on the settlements WP4 built (W4). WP5b measures delivery from GH1's `submitted_at` and WP4a's stage clock.                                                                                                                                                                                                                                                           |
 | **4 — Price, stage state & the dependency engine** | P6 (partly); S3 → D7b            | P6 no longer edits `00001200`, so it left the money lane for the second SQL slot. S3 followed D7a (both edit `00001100` and `00001850`; D7a landed, #593). D7b follows D7a (the guard, landed), P6 (each stage's own price) and GH1 (`00001150`).                                                                                                                                                                     |
-| **5 — Board & addresses**                          | WP8 (partly) → WP9; WP6 (partly) | WP8 is app-only and may start at once, beside any SQL step that leaves the board files alone. WP9 waits for WP8's step 4, then takes the second SQL slot when nobody holds `00001150`, `00001850` or `00002011`. WP6 follows WP5a (`00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
+| **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9; WP6 (partly) | WP8 landed (#601), which meets WP9's wait on its step 4. WP9 takes the second SQL slot when nobody holds `00001150`, `00001850` or `00002011`. WP6 follows WP5a (`00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
 | **Last**                                           | Z1                               | The docs sweep and the audit's Status column.                                                                                                                                                                                                                                                                                                                                              |
 
 ### 0.3 Cross-track waits
@@ -107,7 +108,7 @@ Inside this track:
 - `00002011`: WP4b, WP5a, WP9.
 - `00001100`: S3, D7b. `00001850`: WP4a, WP5a, WP5b, S3, WP9.
 - The board files (`packages/types/projects/board.ts`, `live-board.ts`, `ProjectBoard.island.tsx`,
-  `board-state.ts`): WP4b, P6, WP5a, S3, D7b, WP6 and WP8; O·WP6 follows WP6. `00001110` and
+  `board-state.ts`): WP4b, P6, WP5a, S3, D7b and WP6; O·WP6 follows WP6. `00001110` and
   `00001140` are also O·WP5b's, which follows WP6 too.
 - `ProjectBackendService.ts`: WP4a, WP4b, WP5a and WP6. `live-writes.ts`: WP4b, P6, WP5a, D7b
   and WP9. `live-submissions.ts`: GH1 and WP9.
@@ -1344,81 +1345,6 @@ READINESS: PJ-26 → ✅ (only the move matrix's roles move a ticket; canMove is
 is corrected (true today only of a ticket with no stage dates).
 ```
 
-### PM-WP8 — Addressable state
-
-> **Status 2026-11-23:** step 3 landed for the board's context menu only (`8a3fd595`:
-> `board-menus.ts:68` copies `?tkv=tkt-…` through `withTicketParam`). Steps 1, 2, 3's `TicketMenu`
-> builder and 4 below are open. An uncommitted attempt from 2026-10-31 sits in the worktree
-> `.claude/worktrees/wave2-p-wp8-c305ac` (branch at `e6c45917`, 28 files): salvage or discard it
-> first.
-
-```text
-PROMPT PM-WP8: A view a type does not have answers 303; the board's view is in the URL; Copy link
-copies the ticket
-
-ROLE: Route + frontend engineer. No SQL.
-
-CONTEXT: DL D11, D13; audit §1.2, §2.1, §2.2 (Copy link), §2.4 (board state), backlog items 6, 7
-and 15; #88, #95, #134, #61 (Decision #338, ruling P7: a 303 to the parent page for a view a type
-does not answer; board ?view=&group=&q=&sort=&dir=). /board (board.tsx) and the stage tasks route
-([channelId]/tasks.tsx) have no handler, so a typed address on a Task or a One-off renders a board
-the header hides. [channelId]/calendar is reachable only by a typed URL (no CHANNEL_TAB_MATRIX
-entry), and channel-view.ts:162-163 claims a route refuses what none does. GET
-/api/projects/timeline (api/projects/timeline.ts:20-35; ProjectBackendService.timeline
-:1487-1516) answers for a Task, which the page already refuses (timeline.tsx:20-23). TicketMenu's
-Copy link builds /projects/{slug}/board?ticket={uuid} (TicketView.tsx:1041-1043), which nothing
-reads. Board view state lives in signals and is restored from storage (board-state.ts:26-44).
-BoardQuerySchema does not exist; FeedbackBoardQuerySchema (types/community/feedback.ts:295) is
-unrelated, so neither reuse nor rename it. WP3's UNIQUE on submission number (the B.3 wait) is
-merged. Not in this prompt: calendar ?view=&date=&zoom=&kind= (the scheduling track) and /files
-sort, search and facets (P7, not assigned to track P).
-
-FILES:
-  - apps/web/features/projects/core/{task-view-guard.ts, channel-view.ts, board-ssr.ts,
-    board-state.ts, ticket-link.ts} + tests
-  - apps/web/routes/(dashboard)/projects/[projectSlug]/{board.tsx, [channelId]/tasks.tsx,
-    [channelId]/calendar.tsx, submissions/[...path].tsx, [channelId]/submissions/[...path].tsx}
-  - apps/web/routes/api/projects/timeline.ts; ProjectBackendService.timeline
-  - apps/web/features/projects/islands/{ProjectBoard.island.tsx,
-    SubmissionExplorer.island.tsx (:974)}; components/ticket/TicketView.tsx (:1041-1043)
-  - packages/types/projects/board.ts (BoardQuerySchema)
-  - documentation/architecture/ROUTING.md
-
-STEPS:
-  1. One helper beside taskAbsentViewRedirect: typeAbsentViewRedirect(ctx, projectSlug, view,
-     scope), reading CHANNEL_TAB_MATRIX and the project lane's set, so the header and the route
-     consult one table. It returns a 303 to the page the view belongs to (the engagement for a
-     project view, the room for a channel view), from define.handlers (#61). Apply it to /board on
-     a Task and a One-off; to [channelId]/tasks in a Task's room and on a One-off stage; to
-     [channelId]/calendar wherever the matrix lacks it; and to both submissions routes on a
-     Session. GET /api/projects/timeline answers 404 {code: 'view_absent'} for a Task. Correct
-     channel-view.ts:162-163 once it is true.
-  2. Board view state (D13): ?view=kanban|list (BoardViewMode), ?group=<a BoardView value>, ?q=,
-     ?sort=<key> and ?dir=asc|desc on /board and the stage tasks route. One BoardQuerySchema whose
-     parse returns {value, corrected} (the WalletPageQuerySchema precedent). board-ssr.ts parses
-     it server-side and answers 303 to the canonical query when corrected. The island seeds its
-     signals from the server value and writes each change with history.replaceState, never a
-     reload. The address replaces the persisted view preference (board-state.ts:26-44): delete
-     it, so the server renders exactly what the URL names. The priority and assignee filters stay
-     in signals (D13 names five keys).
-  3. Copy link and Open in a new tab use withTicketParam(href, slug) (ticket-link.ts:48-59) on the
-     current page with the tkt- slug (?tkv=tkt-…, which TicketDeepLinkHost reads), /board only
-     where the type has one and the engagement otherwise. Delete the ?ticket=<uuid> builder.
-  4. SubmissionExplorer.island.tsx:974 drops review=1 and keeps every other parameter (tkv
-     included).
-
-SAME CHANGE: ROUTING.md gains the board query rule, the type-absent 303 and the ticket link's
-shape; flows/Projects.md follows if it lists the views. No schema change. No Dev axis: the
-projectType axis already drives the type.
-
-ACCEPTANCE: unit tests for every absent view's 303 target, for BoardQuerySchema's corrected cases,
-and for Copy link → …?tkv=tkt-…; a route test: GET /projects/<a Task's slug>/board → 303 to the
-engagement; screenshots of the board in list view, restored from its URL, at 1440 and 390.
-
-READINESS: PJ-35 → ✅ (TicketMenu copies ?tkv=tkt-…; its TicketView.tsx:856 cite becomes
-:1041-1043); PJ-36 → ✅; PJ-37's note clears (the timeline API 404s for a Task); PRD-J5.
-```
-
 ### PM-WP9 — Submissions: private drafts, readable addresses
 
 ```text
@@ -1437,7 +1363,7 @@ and its file links are a second insert (live-writes.ts:2902-2925). The tree's se
 (live-submissions.ts:1134, :1172, :1382). SubmissionListParamsSchema exists
 (types/projects/submissions.ts:207-231) but nothing parses with it. stage_submissions is in the
 realtime publication (00002600:30); realtime applies the SELECT policy, so the RLS change covers it,
-and nobody here edits 00002600 (COMMS MS3 last did, #591). It follows PM-WP8's step 4 (B.3), with SQL on
+and nobody here edits 00002600 (COMMS MS3 last did, #591). It follows PM-WP8's step 4 (landed, #601), with SQL on
 00002011, 00001150 and 00001850 (PM_BUILD_PROMPTS §0).
 
 FILES:
@@ -1473,7 +1399,7 @@ STEPS:
      is an unknown trailing segment, which today shortens the path (update the test that expects
      the shortening).
   6. One parser serves both routes (pathSegmentsAfter), validated at the route with
-     SubmissionListParamsSchema. A Session's tree answers PM-WP8's 303.
+     SubmissionListParamsSchema. A Session's tree already answers PM-WP8's 303 (#601).
 
 SAME CHANGE: Policies.md, Functions.md, Tables.md (numbering at insert). PRODUCT_SPEC.md:57-60 and
 PRODUCT_MANAGEMENT.md:603-605 lose their **Not built yet**. ROUTING.md gains the submissions

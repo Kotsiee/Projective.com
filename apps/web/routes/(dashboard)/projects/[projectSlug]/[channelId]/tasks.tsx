@@ -1,5 +1,6 @@
+import { page } from "fresh";
 import { define } from "@web/utils/state.ts";
-import { resolveBoardPage } from "@web/features/projects/core/board-ssr.ts";
+import { boardRouteAnswer, resolveBoardPage } from "@web/features/projects/core/board-ssr.ts";
 import ProjectBoard from "@web/features/projects/islands/ProjectBoard.island.tsx";
 import { readActor } from "@web/utils/api-session.ts";
 
@@ -9,12 +10,32 @@ import { readActor } from "@web/utils/api-session.ts";
  * the client creates tickets in the New column only. Resolves the stage board server-side (the fat
  * {@link ProjectBackendService.board} scoped by `channelId`) and hands it to the {@link ProjectBoard}
  * island. The channel header (active Tasks tab) + the footer action rig are mounted by the shell.
+ *
+ * A room whose type has no Tasks tab (a Task's discussion, a one-off's stage, any discussion or other
+ * room) is sent to the room; the view is addressed as `?view=&q=&sort=&dir=` (no `group`: the
+ * columns are always the statuses), an address to correct answering `303` to its canonical form
+ * ({@link boardRouteAnswer}, Decision #338 ruling P7).
  */
-export default define.page(async function ChannelTasksPage(ctx) {
+export const handler = define.handlers({
+	async GET(ctx) {
+		const { projectSlug, channelId } = ctx.params;
+		const answer = await boardRouteAnswer(ctx, projectSlug, channelId);
+		return answer instanceof Response ? answer : page(answer);
+	},
+});
+
+export default define.page<typeof handler>(async function ChannelTasksPage(ctx) {
 	const actor = readActor(ctx);
 	const { projectSlug: projectId, channelId } = ctx.params;
-	const { page } = await resolveBoardPage(projectId, actor, channelId);
+	const { query } = ctx.data;
+	const { page: initial } = await resolveBoardPage(projectId, actor, channelId);
 	return (
-		<ProjectBoard scope="channel" projectId={projectId} channelId={channelId} initial={page} />
+		<ProjectBoard
+			scope="channel"
+			projectId={projectId}
+			channelId={channelId}
+			initial={initial}
+			query={query}
+		/>
 	);
 });

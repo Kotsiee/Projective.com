@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **82%** |           14 | 11 |  0 |  3 |           1 |
 | **UAT**          | **75%** |           73 | 47 |  9 | 17 |           3 |
-| **Production**   | **55%** |          162 | 68 | 31 | 63 |          13 |
+| **Production**   | **55%** |          162 | 68 | 32 | 62 |          13 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -60,7 +60,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | G. Scheduled jobs & operations     |   10 |  5 |  2 |  3 |   63% |
 | H. Secrets & configuration         |    5 |  2 |  1 |  2 |   61% |
 | I. Data contract                   |    5 |  2 |  1 |  2 |   61% |
-| J. Routing, URLs & SEO             |    6 |  3 |  1 |  2 |   67% |
+| J. Routing, URLs & SEO             |    6 |  3 |  2 |  1 |   72% |
 | K. Quality gates & testing         |    6 |  2 |  2 |  2 |   46% |
 | L. Design system & accessibility   |    6 |  1 |  2 |  3 |   33% |
 | M. Legal & compliance              |   10 |  1 |  3 |  6 |   28% |
@@ -287,7 +287,7 @@ Work orders for every open row, with the run order:
 | PRD-J2 | Every route type-checks; no dead route          | ✅     | High   | MVP  | `deno task check` exit 0; every route import resolves                                                                                                                                                     | —     |
 | PRD-J3 | robots disallows every app path                 | ✅     | Normal | PROD | `robots.test.ts` pins `APP_PATHS` to the route tree                                                                                                                                                       | —     |
 | PRD-J4 | The sitemap lists listings and profiles         | ✅     | High   | PROD | #452: `/sitemap.xml` is an index; public listings and posts at canonical `/view/:slug`, public profiles at `/@handle`, via `ExploreSitemapService` (anon); `sitemap.test.ts` end to end                  | DS2   |
-| PRD-J5 | Board, inbox and roster filters are addressable | ❌     | Normal | PROD | Signals only (`ProjectBoard.island.tsx:213-217`, `MessagesSidebar.island.tsx:160-164`, `MemberRoster.island.tsx:153`)                                                                                     | —     |
+| PRD-J5 | Board, inbox and roster filters are addressable | 🟡     | Normal | PROD | The board's view is addressable (PM-WP8, #601: `?view=&group=&q=&sort=&dir=`, `BoardQuerySchema`, a 303 to the canonical query); the inbox (`MessagesSidebar.island.tsx`) and roster (`MemberRoster.island.tsx`) filters are still signals | PM-WP8 ✅ (board); — (inbox, roster) |
 | PRD-J6 | An order routes by a prefixed `ord-` slug, not its uuid (#88) | ❌     | Normal | UAT  | Found by CK3 (#517), a PRD-J1 case: `/checkout/confirmation?order=` and every `/checkout/orders` receipt link carry the order's raw uuid (`CheckoutOrderQuerySchema`, `packages/types/finance/checkout.ts:1222`), as do `/api/checkout/order?order=` and `/api/checkout/calendar?order=&line=`. `finance.orders` has no `slug` column and there is no `fn_slug_guard('ord')`; the column is a `00000017` change, so it takes a Queue M turn (MARKETPLACE §0.2) | —     |
 
 ## K. Quality gates & testing
@@ -518,3 +518,4 @@ Work orders for every open row, with the run order:
 | 2026-11-28 | COMMS MS3 (#591): PRD-E3 ❌ → ✅ (an open chat keeps up without a reload: a new message, an edit and a delete for everyone reach it through its long-poll on the chat's KV version; comms left the Realtime publication) | 82% | 75% |  54% |
 | 2026-11-28 | SCH-WP6 walked (#581): PRD-F19 🟡 → ✅ (a seeded client booked Maris's £75 paid consultation from her profile, paid at checkout with a test card, the fee held on her Consultations engagement; she confirmed, and the call is on both calendars and in neither project list) | 82% | 75% |  55% |
 | 2026-11-28 | COMMS MS5 (#595): PRD-E9 🟡 → ✅ (every chat control persists on the server: a mute made on `/messages` holds on every device, delete-for-me comes back with the other person's next message in a one-to-one conversation and only by being added back to a group, and a reaction is one of six emoji, written as the reactor's own row and told to its author); PRD-E20 opened ❌ (a reaction reaches other readers only on their next load: the long-poll carries messages, edits and deletes, not reaction counts); PRD-E21 opened ❌ (the project room and channel headers still render Pop out chat on a phone, where it does nothing; MS5 hid it in the `/messages` header) | 82% | 75% |  55% |
+| 2026-11-28 | PM-WP8 (#601): PRD-J5 ❌ → 🟡 (the board's view is its URL; the inbox and roster filters are still signals) | 82% | 75% | 55% |

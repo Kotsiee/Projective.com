@@ -7,6 +7,7 @@ import {
 } from "@projective/types/projects";
 import { isSession, type SessionKind } from "./session-model.ts";
 import { isTaskDetail } from "./task-project.ts";
+import { CHANNEL_TAB_MATRIX, type ChannelArchetype, roomTabSet } from "./view-sets.ts";
 
 /**
  * channel-view — the pure, DOM-free model behind a project channel/chat view
@@ -65,41 +66,11 @@ export function activeTabOf(pathname: string, base: string): string {
  */
 export const STAGE_GATED_TAB_KEYS = ["submissions", "tasks", "timeline"] as const;
 
-/** Which of the four project types a channel belongs to — the axis the tab matrix is keyed on. */
-export type ChannelArchetype = "task" | "one_off" | "pipeline" | "session";
-
 /**
- * The channel tab sets, by project type and by room — the maximum a viewer can see, before the role
- * gates in {@link visibleChannelTabKeys} narrow it.
- *
- *   - **Task** — Discussion: Chat. No stage channels.
- *   - **One-off** — Discussion: Chat · Files · Members · Details. Stage: Chat · Files · Submissions ·
- *     Members · Details.
- *   - **Pipeline** — Discussion: Chat · Files · Members · Details. Stage: Chat · Files · Submissions ·
- *     Tasks · Timeline · Members · Details.
- *   - **Session** — Discussion: Chat. No stage channels.
- *
- * `stage: null` means the type has no stage channels; a stage room reached by address there shows
- * Chat alone. Every other room (a team room, a DM, a session sub-group) shows Chat · Files · Members.
+ * The tab sets per type and room live in `view-sets.ts`, the one table the route guard
+ * (`typeAbsentViewRedirect`) also reads; re-exported here for the header's readers.
  */
-export const CHANNEL_TAB_MATRIX: Record<
-	ChannelArchetype,
-	{ discussion: readonly string[]; stage: readonly string[] | null }
-> = {
-	task: { discussion: ["chat"], stage: null },
-	one_off: {
-		discussion: ["chat", "files", "members", "details"],
-		stage: ["chat", "files", "submissions", "members", "details"],
-	},
-	pipeline: {
-		discussion: ["chat", "files", "members", "details"],
-		stage: ["chat", "files", "submissions", "tasks", "timeline", "members", "details"],
-	},
-	session: { discussion: ["chat"], stage: null },
-};
-
-/** The tabs of a room that is neither the discussion nor a stage — a team room, a DM, a sub-group. */
-const OTHER_ROOM_TABS: readonly string[] = ["chat", "files", "members"];
+export { CHANNEL_TAB_MATRIX, type ChannelArchetype };
 
 /**
  * The channel's project type: a session archetype (real, or dev-simulated through `sessionKind`) wins,
@@ -143,7 +114,7 @@ export interface ChannelTabAccess {
 	/**
 	 * Whether the engagement is a Task (`isTaskDetail`). A Task has no Timeline and no Calendar
 	 * (`TASK_ABSENT_VIEWS`) — one bar on one lane, and the window of a stage it does not have — so both
-	 * tabs are absent whatever else is true, and the routes behind them refuse on the same set.
+	 * tabs are absent whatever else is true, and the routes behind them answer `303` to the room.
 	 */
 	isTask: boolean;
 	/** The engagement's stored format — what tells a one-off's tab set from a pipeline's. */
@@ -165,16 +136,17 @@ export interface ChannelTabAccess {
  * configuration workspace, a member's dashboard), which every member has.
  *
  * Absence, not refusal, for a gated viewer: a tab rendered and disabled advertises a capability and
- * then withholds it, and the route behind it refuses independently anyway.
+ * then withholds it. Behind the absence, a tab the room's TYPE lacks is refused at its route, which
+ * answers `303` to the room from this same matrix (`typeAbsentViewRedirect`); Details is re-asked by
+ * its route ({@link canConfigureStage}); the stage-seat gate on Submissions · Tasks · Timeline is
+ * the read's, which shows an unseated viewer only what RLS and the participant filter let it.
  */
 export function visibleChannelTabKeys(access: ChannelTabAccess): string[] {
-	const sets = CHANNEL_TAB_MATRIX[channelArchetype(access)];
 	const stageRoom = access.channelKind === "stage" && !access.isDiscussion;
-	const allowed = access.isDiscussion
-		? sets.discussion
-		: stageRoom
-		? sets.stage ?? ["chat"]
-		: OTHER_ROOM_TABS;
+	const allowed = roomTabSet(
+		channelArchetype(access),
+		access.isDiscussion ? "discussion" : stageRoom ? "stage" : "other",
+	);
 	const stageGated = new Set<string>(STAGE_GATED_TAB_KEYS);
 	const seated = access.isReviewer || (access.isFreelancer && access.stageAssigned);
 

@@ -7,6 +7,7 @@ import {
 	registerTicketSurface,
 	resetTicketSurfaces,
 	ticketDeepLinkAllowed,
+	ticketShareHref,
 	withTicketParam,
 } from "./ticket-link.ts";
 
@@ -148,5 +149,64 @@ Deno.test("registration notifies a waiting host, so hydration order does not mat
 	registerTicketSurface({ openBySlug: () => false });
 	assertEquals(notified, 1, "an unsubscribed listener hears nothing");
 	resetTicketSurfaces();
+});
+// #endregion
+
+// #region Copy link (Decision #338, ruling P7)
+Deno.test("Copy link on one of the engagement's own pages reopens the ticket there, as ?tkv=tkt-…", () => {
+	const share = (current: string) =>
+		ticketShareHref({
+			current,
+			projectSlug: "prj-ghnkqoopo4",
+			hasBoard: true,
+			ticketSlug: "tkt-abcdefgh23",
+		});
+	assertEquals(
+		share("/projects/prj-ghnkqoopo4/board?view=list&q=logo"),
+		"/projects/prj-ghnkqoopo4/board?view=list&q=logo&tkv=tkt-abcdefgh23",
+	);
+	assertEquals(
+		share("/projects/prj-ghnkqoopo4/stg-ucpv5tnt6o/tasks?tkv=tkt-zzzzzzzz22"),
+		"/projects/prj-ghnkqoopo4/stg-ucpv5tnt6o/tasks?tkv=tkt-abcdefgh23",
+	);
+	assertEquals(share("/projects/prj-ghnkqoopo4"), "/projects/prj-ghnkqoopo4?tkv=tkt-abcdefgh23");
+});
+
+Deno.test("off the engagement, Copy link names its board where the type has one, else the engagement", () => {
+	for (
+		const current of ["/checkout", "/messages/dm-ivy", "/projects/prj-ghnkqoopo4x/board", null]
+	) {
+		assertEquals(
+			ticketShareHref({
+				current,
+				projectSlug: "prj-ghnkqoopo4",
+				hasBoard: true,
+				ticketSlug: "tkt-abcdefgh23",
+			}),
+			"/projects/prj-ghnkqoopo4/board?tkv=tkt-abcdefgh23",
+			String(current),
+		);
+		assertEquals(
+			ticketShareHref({
+				current,
+				projectSlug: "prj-cujw52gg3p",
+				hasBoard: false,
+				ticketSlug: "tkt-abcdefgh23",
+			}),
+			"/projects/prj-cujw52gg3p?tkv=tkt-abcdefgh23",
+			String(current),
+		);
+	}
+});
+
+Deno.test("Copy link never carries the retired ?ticket=<uuid>", () => {
+	const href = ticketShareHref({
+		current: "/projects/prj-cujw52gg3p",
+		projectSlug: "prj-cujw52gg3p",
+		hasBoard: false,
+		ticketSlug: "tkt-abcdefgh23",
+	});
+	assertFalse(href.includes("ticket="));
+	assert(isTicketSlug(readTicketParam(href.slice(href.indexOf("?"))) ?? ""));
 });
 // #endregion

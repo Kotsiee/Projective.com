@@ -1,6 +1,5 @@
 import { signal } from "@preact/signals";
-import type { BoardView } from "../types/projects-types.ts";
-import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
+import type { BoardQuery, BoardView, BoardViewMode } from "@projective/types/projects";
 
 /**
  * Board view-state — the cross-island bridge between the middle-nav footer band (the
@@ -8,39 +7,42 @@ import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
  * body (the `ProjectBoard` island, which owns the Kanban/List surface + the modals). They are separate
  * hydration boundaries, so — exactly like the File Explorer's footer↔body `zoom` and the Submissions
  * footer↔modal `reviewOpen` — they coordinate through these module-level signals: the footer publishes
- * intents (open a modal, switch a view) and reads the body's published capabilities; the body reacts.
+ * intents (open a modal, switch a view) and reads the body's published capabilities; the body reacts,
+ * and is the one writer of the board's address.
  * Create stage is the exception: its popover stands on the rig's own button and writes through
  * `BoardService`, whose announcement (`stage-events.ts`) is what the body hears. Reset on unmount so a
  * later navigation starts clean.
  */
 
-// #region View toggles (persisted)
-/** Kanban board vs a flat List view. */
-export type BoardViewMode = "kanban" | "list";
+// #region View toggles (addressed: `?view=` · `?group=`)
+export type { BoardViewMode };
 
-/** The active board surface. */
-export const boardViewMode = signal<BoardViewMode>("kanban");
-/** The project board's column grouping — the Stages pipeline vs the ticket-Status lanes. */
-export const boardGrouping = signal<BoardView>("stages");
+/**
+ * The surface the viewer switched to on this page, or `null` until they switch: the address
+ * (`?view=`, parsed by the server into each island's `query` prop) names it until then, so the
+ * first paint, the hydration and the rig all render exactly what the URL says (Decision #338,
+ * ruling P7). Read through {@link viewModeOf}, never directly.
+ */
+export const boardViewMode = signal<BoardViewMode | null>(null);
+/** The project board's column grouping the viewer switched to (`?group=`), or `null` until then. */
+export const boardGrouping = signal<BoardView | null>(null);
 
-let restored = false;
-/** Restore the persisted view + grouping once (client-only, on first island mount) — no hydration flash. */
-export function restoreBoardView(): void {
-	if (restored) return;
-	restored = true;
-	const vm = readStored("local", LocalKeys.BOARD_VIEW);
-	if (vm === "kanban" || vm === "list") boardViewMode.value = vm;
-	const g = readStored("local", LocalKeys.BOARD_GROUPING);
-	if (g === "stages" || g === "statuses") boardGrouping.value = g;
+/** The board surface now: the viewer's switch, else the address, else Kanban. */
+export function viewModeOf(query: BoardQuery): BoardViewMode {
+	return boardViewMode.value ?? query.view ?? "kanban";
+}
+/** The project board's columns now: the viewer's switch, else the address, else the Stages. */
+export function groupingOf(query: BoardQuery): BoardView {
+	return boardGrouping.value ?? query.group ?? "stages";
 }
 
+/** Switch the surface; the board island writes it into the address (`history.replaceState`). */
 export function setBoardViewMode(mode: BoardViewMode): void {
 	boardViewMode.value = mode;
-	writeStored("local", LocalKeys.BOARD_VIEW, mode);
 }
+/** Switch the project board's columns; the board island writes it into the address. */
 export function setBoardGrouping(view: BoardView): void {
 	boardGrouping.value = view;
-	writeStored("local", LocalKeys.BOARD_GROUPING, view);
 }
 // #endregion
 
@@ -112,5 +114,7 @@ export function resetBoardState(): void {
 	createTicketOpen.value = false;
 	checkoutOpen.value = false;
 	boardCaps.value = EMPTY_CAPS;
+	boardViewMode.value = null;
+	boardGrouping.value = null;
 }
 // #endregion

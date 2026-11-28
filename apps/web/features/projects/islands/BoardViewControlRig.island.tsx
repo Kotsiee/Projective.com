@@ -1,17 +1,16 @@
 import type { JSX, RefObject } from "preact";
 import { useSignal } from "@preact/signals";
-import { useEffect } from "preact/hooks";
 import "../styles/board-rig.css";
+import type { BoardQuery } from "@projective/types/projects";
 import { Tooltip } from "@projective/ui/feedback";
 import {
 	boardCaps,
-	boardGrouping,
-	boardViewMode,
+	groupingOf,
 	requestCheckout,
 	requestCreateTicket,
-	restoreBoardView,
 	setBoardGrouping,
 	setBoardViewMode,
+	viewModeOf,
 } from "../core/board-state.ts";
 import { CreateStagePopover } from "../components/CreateStagePopover.tsx";
 import { ListIcon } from "../components/file-glyphs.tsx";
@@ -30,16 +29,20 @@ import {
  * Stages⁄Status grouping switch · the primary actions (the client's Create Ticket · Add to
  * Basket / Checkout, and Create Stage for whoever authors stages here — Decision #421), at the
  * `md` control height. It is a DUMB island — it drives the shared board
- * signals ({@link boardViewMode} / {@link boardGrouping} + the ticket/checkout intents) and reads the
- * body's published capabilities ({@link boardCaps}); the body reacts. Create stage opens its popover on
- * the rig's own button and writes through `BoardService`, as the files rig's New folder does.
+ * signals (the view and grouping switches + the ticket/checkout intents) and reads the body's
+ * published capabilities ({@link boardCaps}); the body reacts, and writes the switch into the address.
+ * Create stage opens its popover on the rig's own button and writes through `BoardService`, as the
+ * files rig's New folder does.
+ *
+ * Its pressed states start from the address the server parsed (`query`, the same one the body is
+ * seeded from — Decision #338, ruling P7), so a board opened at `?view=list` paints its List switch
+ * pressed in the first byte.
  */
-export default function BoardViewControlRig(): JSX.Element {
-	useEffect(() => restoreBoardView(), []);
+export default function BoardViewControlRig(props: { query: BoardQuery }): JSX.Element {
 	const stageOpen = useSignal(false);
 
-	const vm = boardViewMode.value;
-	const grouping = boardGrouping.value;
+	const vm = viewModeOf(props.query);
+	const grouping = groupingOf(props.query);
 	const caps = boardCaps.value;
 	const addsStage = caps.canAddStage && caps.isProjectBoard && caps.hasTickets;
 
@@ -50,7 +53,7 @@ export default function BoardViewControlRig(): JSX.Element {
 					<button
 						type="button"
 						class="brd-rig__icon"
-						aria-pressed={vm === "kanban"}
+						aria-pressed={vm === "kanban" ? "true" : "false"}
 						aria-label="Kanban board"
 						onClick={() => setBoardViewMode("kanban")}
 					>
@@ -61,7 +64,7 @@ export default function BoardViewControlRig(): JSX.Element {
 					<button
 						type="button"
 						class="brd-rig__icon"
-						aria-pressed={vm === "list"}
+						aria-pressed={vm === "list" ? "true" : "false"}
 						aria-label="List view"
 						onClick={() => setBoardViewMode("list")}
 					>
@@ -77,7 +80,7 @@ export default function BoardViewControlRig(): JSX.Element {
 							<button
 								type="button"
 								class="brd-rig__icon"
-								aria-pressed={grouping === "stages"}
+								aria-pressed={grouping === "stages" ? "true" : "false"}
 								aria-label="Group columns by stage"
 								onClick={() => setBoardGrouping("stages")}
 							>
@@ -88,7 +91,7 @@ export default function BoardViewControlRig(): JSX.Element {
 							<button
 								type="button"
 								class="brd-rig__icon"
-								aria-pressed={grouping === "statuses"}
+								aria-pressed={grouping === "statuses" ? "true" : "false"}
 								aria-label="Group columns by status"
 								onClick={() => setBoardGrouping("statuses")}
 							>

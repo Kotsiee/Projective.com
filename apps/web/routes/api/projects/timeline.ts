@@ -11,6 +11,8 @@ import type { TimelinePage } from "@projective/types/projects";
  * its {@link ServiceResult} to the client body via {@link toProjectsBody}. `channelId` selects one
  * stage's timeline; unset → the whole engagement. The Zod SSOT (`TimelineListParamsSchema`) is the
  * shape contract. Islands never reach the backend — they fetch this via the dumb `TimelineService`.
+ * A Task has no timeline: the service answers `404` with `details.code` `view_absent`, the API twin
+ * of the pages' `303` (Decision #338, ruling P7).
  *
  * All three verbs come from {@link defineReadRoute}, which resolves the payload ONCE and derives the
  * responses from it, so `HEAD` cannot drift from `GET` and the `ETag`/`If-None-Match` revalidation

@@ -33,9 +33,9 @@ signed-in person).
 
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
-| **Investor MVP** | **85%** |            61 | 44 |  16 |  1 |              13 |
-| **UAT**          | **77%** |           193 | 113 |  72 |  8 |              22 |
-| **Production**   | **70%** |           253 | 121 | 103 | 29 |              33 |
+| **Investor MVP** | **85%** |            61 | 45 |  15 |  1 |              13 |
+| **UAT**          | **77%** |           193 | 115 |  70 |  8 |              22 |
+| **Production**   | **70%** |           253 | 123 | 101 | 29 |              33 |
 
 Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,7 +45,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 40 | 30 |  6 |  2 |   73% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 42 | 28 |  6 |  2 |   74% |
 | MW — Money, workspaces, legal & operator         |    64 | 21 | 27 | 13 |  3 |   61% |
 
 **Critical flows not yet ✅, by the tier they gate:**
@@ -304,9 +304,9 @@ PRODUCTION_READINESS.md.
 | PJ-32 | Change a due date by agreement                      | Client, Freelancer | ticket modal                                 | ❌     | Normal   | UAT  | Either side edits alone (PM-WP6)                                                                                    |
 | PJ-33 | Report Workload Intensity                           | Freelancer         | —                                            | ❌     | High     | UAT  | SQL engine only: no grant, Zod, route or UI (PM-WP5a); the expiry job runs (OPS3, #519; PRD-G3)                     |
 | PJ-34 | Delete or archive a ticket                          | Client             | `/api/projects/ticket/delete`                | 🟡     | High     | UAT  | Pristine tickets only; no archive or refund/split path (PRD-B6, PM-WP4b)                                            |
-| PJ-35 | Ticket deep link and Copy link                      | Any                | `?tkv=tkt-…`                                 | 🟡     | Normal   | UAT  | `TicketMenu` still builds `?ticket=<uuid>` (`TicketView.tsx:856`, PM-WP8)                                           |
-| PJ-36 | Board views, filters, grouping                      | Any                | `/board`, `[channelId]/tasks`                | 🟡     | High     | MVP  | View state in signals and localStorage, not the URL (PRD-J5); no Task/One-off guard on these routes (PM-WP8)        |
-| PJ-37 | Timeline (Gantt)                                    | Any                | `/timeline`, `/api/projects/timeline`        | ✅     | Normal   | UAT  | The API still answers for a Task (PM-WP8)                                                                           |
+| PJ-35 | Ticket deep link and Copy link                      | Any                | `?tkv=tkt-…`                                 | ✅     | Normal   | UAT  | PM-WP8 (#601): Copy link and Open in a new tab give `?tkv=tkt-…` on the reader's page, else `/board` or the engagement (`ticketShareHref`); the `?ticket=<uuid>` builder (`TicketView.tsx:1120-1125`) is gone |
+| PJ-36 | Board views, filters, grouping                      | Any                | `/board`, `[channelId]/tasks`                | ✅     | High     | MVP  | PM-WP8 (#601): `?view=&group=&q=&sort=&dir=` is the board's state (`BoardQuerySchema`; a 303 to the canonical query; `replaceState`; no `localStorage`), walked live at 1440 and 390; `/board` and stage `tasks` answer 303 for a type without them (PRD-J5's board half) |
+| PJ-37 | Timeline (Gantt)                                    | Any                | `/timeline`, `/api/projects/timeline`        | ✅     | Normal   | UAT  | The API answers a Task `404` with `view_absent` (PM-WP8, #601)                                                      |
 | PJ-38 | Submissions explorer                                | Any                | `/submissions/*`                             | 🟡     | High     | UAT  | uuid segments, silent truncation, no Zod (PM-WP9)                                                                   |
 
 ### Completion & exit
@@ -615,3 +615,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-28 | SCH-WP6 walked (#581): MK-51 🟡 → ✅ (a buyer booked a paid consultation from a profile, paid at checkout, and the host confirmed it; the call is on both calendars) | 85% | 77% | 69% |
 | 2026-11-28 | COMMS MS5 (#595): PJ-52 🟡 → ✅ (mute and delete-for-me are server state and hold on every device: a deleted one-to-one conversation comes back with the other person's next message, a group only when a member adds them back); PJ-47 narrowed (a reaction is the reader's own row, one of six emoji, and tells the author; other readers see it on their next load, PRD-E20) | 85% | 77% |  69% |
 | 2026-11-28 | PM-D7a (#593, `eac7c0c2`): PJ-10 ❌ → 🟡 (a dependency never loops or names another project's stage on any path, and a ticket's route stays in its project; the engine is PM-D7b's); PJ-29 narrowed (the next stage is validated, and its freelancer's seat and capacity are checked there; the per-stage price is PM-P6's), still 🟡 | 85% | 77% |  70% |
+| 2026-11-28 | PM-WP8 (#601): PJ-35 🟡 → ✅ (Copy link and Open in a new tab give `?tkv=tkt-…`), PJ-36 🟡 → ✅ (the board's view is its URL, and `/board` and stage `tasks` answer 303 for a type without them); PJ-37's note clears (the timeline API 404s a Task) | 85% | 77% | 70% |

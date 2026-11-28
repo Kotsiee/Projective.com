@@ -1083,6 +1083,145 @@ export const BoardScope = z.enum(["project", "channel"]);
 export type BoardScope = z.infer<typeof BoardScope>;
 // #endregion
 
+// #region Board address (the view in the URL — Decision #338 ruling P7, audit D13)
+/** The board surface: the Kanban columns, or a flat list of the same cards. */
+export const BoardViewMode = z.enum(["kanban", "list"]);
+export type BoardViewMode = z.infer<typeof BoardViewMode>;
+
+/** What the board's Sort control orders the cards by; absent is the manual (backend) order. */
+export const BoardSortKey = z.enum(["updated", "priority", "title"]);
+export type BoardSortKey = z.infer<typeof BoardSortKey>;
+
+/** The direction of a {@link BoardSortKey}; absent is `asc`. */
+export const BoardSortDirection = z.enum(["asc", "desc"]);
+export type BoardSortDirection = z.infer<typeof BoardSortDirection>;
+
+/** The longest `?q=` the board keeps — the board read's own `query` cap. */
+export const BOARD_SEARCH_MAX = 120;
+
+/**
+ * The canonical query of a board page (`/projects/[projectSlug]/board` and the stage Tasks board
+ * `/projects/[projectSlug]/[channelId]/tasks`). A field is `null` when the address does not carry
+ * it, which means the default: the Kanban surface, Stages columns, no search, the manual order.
+ * The priority and assignee filters are not addressed (D13 names these five keys).
+ */
+export interface BoardQuery {
+	/** `?view=`: the surface. */
+	view: BoardViewMode | null;
+	/** `?group=`: the project board's columns; never on a stage board, whose columns are statuses. */
+	group: BoardView | null;
+	/** `?q=`: the title search, trimmed, at most {@link BOARD_SEARCH_MAX} characters. */
+	q: string | null;
+	/** `?sort=`: the sort key. */
+	sort: BoardSortKey | null;
+	/** `?dir=`: the sort direction; only beside a `sort`. */
+	dir: BoardSortDirection | null;
+}
+
+/** A parsed board query, and whether the address had to change to say it canonically. */
+export interface BoardQueryResult {
+	value: BoardQuery;
+	/**
+	 * `true` when the address carried a value that was dropped or rewritten (an unknown view or sort,
+	 * a padded search, a `dir` with no `sort`, a `group` on a stage board): the route answers `303` to
+	 * {@link boardQuerySearch}(value).
+	 */
+	corrected: boolean;
+}
+
+/** A board query that names nothing — the default board. */
+export const EMPTY_BOARD_QUERY: BoardQuery = {
+	view: null,
+	group: null,
+	q: null,
+	sort: null,
+	dir: null,
+};
+
+const rawBoardParam = z.string().optional();
+
+/**
+ * The board pages' query, parsed from the first value of each param (the `WalletPageQuerySchema`
+ * precedent). Unknown values never throw: each is dropped or normalised, and the result says so
+ * through `corrected`, so a route answers with the canonical address instead of silently rendering a
+ * different one. An explicit default (`?view=kanban`) is canonical. Params it does not name (`tkv`,
+ * a `notice`) are neither read nor judged. Scope-free: {@link parseBoardQuery} drops what a stage
+ * board does not answer.
+ */
+export const BoardQuerySchema = z
+	.object({
+		view: rawBoardParam,
+		group: rawBoardParam,
+		q: rawBoardParam,
+		sort: rawBoardParam,
+		dir: rawBoardParam,
+	})
+	.transform((raw): BoardQueryResult => {
+		let corrected = false;
+		/** One param's canonical value; the address is corrected when its spelling differs from `given`. */
+		function take<T extends string>(given: string | undefined, canonical: T | null): T | null {
+			if (given === undefined) return null;
+			if (canonical !== given) corrected = true;
+			return canonical;
+		}
+		const word = (given: string | undefined) => given?.trim().toLowerCase();
+
+		const view = BoardViewMode.safeParse(word(raw.view));
+		const group = BoardView.safeParse(word(raw.group));
+		const q = raw.q?.trim().slice(0, BOARD_SEARCH_MAX) || null;
+		const sort = BoardSortKey.safeParse(word(raw.sort));
+		const sortValue = take(raw.sort, sort.success ? sort.data : null);
+		const dir = BoardSortDirection.safeParse(word(raw.dir));
+		// A direction with nothing to order is not a state the board can be in, so it is dropped.
+		const dirValue = take(raw.dir, sortValue !== null && dir.success ? dir.data : null);
+
+		const value: BoardQuery = {
+			view: take(raw.view, view.success ? view.data : null),
+			group: take(raw.group, group.success ? group.data : null),
+			q: take(raw.q, q),
+			sort: sortValue,
+			dir: dirValue,
+		};
+		return { value, corrected };
+	});
+
+/**
+ * Parse a board page's query string into `{ value, corrected }` ({@link BoardQuerySchema}). Only the
+ * first value of a repeated param is read, as `URLSearchParams.get` reads it. On a stage board
+ * (`scope: "channel"`) a `group` is dropped and corrected: its columns are always the statuses.
+ */
+export function parseBoardQuery(params: URLSearchParams, scope: BoardScope): BoardQueryResult {
+	const first: Record<string, string> = {};
+	for (const [key, val] of params) if (!(key in first)) first[key] = val;
+	const parsed = BoardQuerySchema.parse(first);
+	if (scope === "channel" && first.group !== undefined) {
+		return { value: { ...parsed.value, group: null }, corrected: true };
+	}
+	return parsed;
+}
+
+/**
+ * The canonical query string of a board query, in a fixed param order with every absent field left
+ * off. The params of `base` the board does not name (`tkv`, …) follow, unchanged and in order.
+ */
+export function boardQuerySearch(value: BoardQuery, base?: URLSearchParams): string {
+	const fields: [string, string | null][] = [
+		["view", value.view],
+		["group", value.group],
+		["q", value.q],
+		["sort", value.sort],
+		["dir", value.sort === null ? null : value.dir],
+	];
+	const out = new URLSearchParams();
+	for (const [key, val] of fields) if (val !== null) out.set(key, val);
+	if (base) {
+		const named = new Set(fields.map(([key]) => key));
+		for (const [key, val] of base) if (!named.has(key)) out.append(key, val);
+	}
+	return out.toString();
+}
+// #endregion
+
 // #region Request params
 /** The board query. `channelId` set → the stage-level Tasks board; unset → the project pipeline board. */
 export const BoardListParamsSchema = z.object({

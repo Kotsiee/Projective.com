@@ -1,4 +1,6 @@
+import { page } from "fresh";
 import { define } from "@web/utils/state.ts";
+import { typeAbsentViewRedirect } from "@web/features/projects/core/task-view-guard.ts";
 import { resolveSubmissionPageOnce } from "@web/features/projects/core/submissions-ssr.ts";
 import { pathSegmentsAfter } from "@web/features/projects/core/explorer-header-slot.tsx";
 import SubmissionExplorer from "@web/features/projects/islands/SubmissionExplorer.island.tsx";
@@ -16,8 +18,23 @@ import { readActor } from "@web/utils/api-session.ts";
  * channel header claims the band: it carries the node's title and the explorer's toolbar
  * (`explorerHeaderFor`, Decision #317); the shell also mounts the Project Details lane + the footer
  * View Control Rig + Review trigger.
+ *
+ * A session has no Submissions (its lane does not link them), so a typed address there is sent to the
+ * engagement ({@link typeAbsentViewRedirect}, Decision #338 ruling P7).
  */
-export default define.page(async function ProjectSubmissionsPage(ctx) {
+export const handler = define.handlers({
+	async GET(ctx) {
+		const away = await typeAbsentViewRedirect(
+			ctx,
+			ctx.params.projectSlug,
+			"submissions",
+			"project",
+		);
+		return away ?? page();
+	},
+});
+
+export default define.page<typeof handler>(async function ProjectSubmissionsPage(ctx) {
 	const actor = readActor(ctx);
 	const { projectSlug: projectId } = ctx.params;
 	const path = pathSegmentsAfter(ctx.url, 3);

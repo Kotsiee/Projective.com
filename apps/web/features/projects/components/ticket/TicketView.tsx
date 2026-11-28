@@ -58,6 +58,7 @@ import {
 	type TicketTab,
 	ticketTabs,
 } from "../../core/ticket-view.ts";
+import { ticketShareHref } from "../../core/ticket-link.ts";
 import { FILE_FRAME_TRIGGER } from "../../core/file-frame.ts";
 import {
 	bandMates,
@@ -167,6 +168,12 @@ export interface TicketViewProps {
 	 * False on a Task, whose one stage would make the tab a single bar. Absent → the tab is offered.
 	 */
 	hasTimeline?: boolean;
+	/**
+	 * Whether the engagement has a project board — `boardHasBoard(page)`. Off the engagement, the
+	 * menu's Copy link points at its board when true and at the engagement itself otherwise. Absent →
+	 * the engagement, which every type has.
+	 */
+	hasBoard?: boolean;
 	/**
 	 * Whether the engagement lets a ticket carry a due date (`BoardPage.dueDatesEnabled`). Off, the
 	 * meta bar's Due and every stage's due date are withdrawn. Absent → offered.
@@ -807,7 +814,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 						</div>
 
 						<div class="tkv__acts">
-							{!creating
+							{!creating && card.slug
 								? (
 									<Popover
 										class="tkv-menu"
@@ -829,7 +836,11 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 											</button>
 										)}
 									>
-										<TicketMenu card={card} projectId={props.projectId} />
+										<TicketMenu
+											ticketSlug={card.slug}
+											projectId={props.projectId}
+											hasBoard={props.hasBoard ?? false}
+										/>
 									</Popover>
 								)
 								: null}
@@ -1110,7 +1121,9 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 // #region Kebab menu
 /**
  * The ticket's secondary actions. Copy-link is first because it is the one a reader reaches for
- * mid-conversation.
+ * mid-conversation. Both links are {@link ticketShareHref}'s `?tkv=tkt-…` address — the page the
+ * reader is on, or the engagement's board or root — so a pasted link reopens this ticket; a ticket not
+ * created yet has no address, and gets no menu.
  *
  * Only actions that do something are offered (root CLAUDE.md §3.11). Following a ticket needs a
  * notification subscription the backend does not have, and the ticket lifecycle has no archived state
@@ -1118,11 +1131,14 @@ export function TicketView(props: TicketViewProps): JSX.Element {
  * until it can be performed.
  */
 function TicketMenu(
-	props: { card: BoardCard; projectId: string },
+	props: { ticketSlug: string; projectId: string; hasBoard: boolean },
 ): JSX.Element {
-	const href = `/projects/${encodeURIComponent(props.projectId)}/board?ticket=${
-		encodeURIComponent(props.card.id)
-	}`;
+	const href = ticketShareHref({
+		current: typeof location === "undefined" ? null : location.pathname + location.search,
+		projectSlug: props.projectId,
+		hasBoard: props.hasBoard,
+		ticketSlug: props.ticketSlug,
+	});
 	return (
 		<div class="tkv-menu__items">
 			<button

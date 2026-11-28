@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import type { UserContext } from "@projective/types/auth";
+import { parseBoardQuery } from "@projective/types/projects";
 import BoardViewControlRig from "../islands/BoardViewControlRig.island.tsx";
 
 /**
@@ -8,7 +9,8 @@ import BoardViewControlRig from "../islands/BoardViewControlRig.island.tsx";
  * them in the `(dashboard)` layout, so exactly one footer wins per URL: the board rig on the project
  * board (`/projects/[id]/board`) or a stage Tasks board (`/projects/[id]/[channel]/tasks`), else `null`.
  * Like the sibling resolvers it needs no project detail — the rig is a dumb island driving the shared
- * board signals — so it stays a pure URL match.
+ * board signals — so it stays a pure URL match, and it reads the board's address from the same URL
+ * (`parseBoardQuery`; the route has already answered `303` to an address it had to correct).
  */
 export function boardFooterFor(url: URL, _context: UserContext): ComponentChildren {
 	const segs = url.pathname.split("/").filter(Boolean); // ["projects", id, ...]
@@ -18,5 +20,9 @@ export function boardFooterFor(url: URL, _context: UserContext): ComponentChildr
 	const isStageTasks = segs.length >= 4 && segs[3] === "tasks";
 	if (!isProjectBoard && !isStageTasks) return null;
 
-	return <BoardViewControlRig />;
+	return (
+		<BoardViewControlRig
+			query={parseBoardQuery(url.searchParams, isProjectBoard ? "project" : "channel").value}
+		/>
+	);
 }

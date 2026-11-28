@@ -4,6 +4,7 @@ import type { AssetItem } from "../types/projects-types.ts";
 import { FILE_FRAME_TRIGGER, fileFrameSeed } from "./file-frame.ts";
 import {
 	addressingFrame,
+	boardHasBoard,
 	multiplierLabel,
 	openTicketFile,
 	panelFor,
@@ -19,6 +20,7 @@ import {
 	ticketMetrics,
 	ticketStack,
 	ticketTabs,
+	withoutReviewParam,
 } from "./ticket-view.ts";
 import { newTicketCard } from "./ticket-model.ts";
 
@@ -204,5 +206,23 @@ Deno.test("the price multiplier prints as arithmetic, two places where it needs 
 	assertEquals(multiplierLabel(0.75), "×0.75");
 	assertEquals(multiplierLabel(1.5), "×1.5");
 	assertEquals(multiplierLabel(1), "×1");
+});
+// #endregion
+
+// #region The review marker and the board (PM-WP8)
+Deno.test("the review marker is stripped alone: every other parameter and the hash stay", () => {
+	assertEquals(
+		withoutReviewParam("/projects/p/submissions/s/u/x?review=1&tkv=tkt-abcdefgh23#f"),
+		"/projects/p/submissions/s/u/x?tkv=tkt-abcdefgh23#f",
+	);
+	assertEquals(withoutReviewParam("/projects/p/submissions?review=1"), "/projects/p/submissions");
+	assertEquals(withoutReviewParam("/projects/p/submissions"), "/projects/p/submissions");
+});
+
+Deno.test("only a pipeline's tickets point at a project board", () => {
+	assert(boardHasBoard({ format: "pipeline", structure: "standard" }));
+	assertFalse(boardHasBoard({ format: "one_off", structure: "single_task" }));
+	assertFalse(boardHasBoard({ format: "one_off", structure: "one_off" }));
+	assertFalse(boardHasBoard({ format: "session", structure: "single_stage" }));
 });
 // #endregion

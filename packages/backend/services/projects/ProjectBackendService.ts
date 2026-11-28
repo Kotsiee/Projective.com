@@ -747,6 +747,17 @@ function noSuchProject<T>(id: string): ServiceResult<T> {
 	return fail<T>(404, { message: `No project found for "${id}".` });
 }
 
+/**
+ * The 404 for a view the engagement's type does not answer — a Task's timeline (Decision #338,
+ * ruling P7). `details.code` is `view_absent`, so a caller can tell it from a project it cannot see.
+ */
+function timelineAbsent<T>(): ServiceResult<T> {
+	return fail<T>(404, {
+		message: "A Task has no timeline.",
+		details: { code: "view_absent" },
+	});
+}
+
 const WORK_STATUSES: ReadonlySet<string> = new Set(["claimed", "in_progress", "in_review"]);
 
 /**
@@ -1586,6 +1597,10 @@ export class ProjectBackendService {
 	 * instant and a "today" rule drawn from the real clock would put every one of them years in the
 	 * past. The display timezone is left `null` for the viewer's own zone to govern — the server has
 	 * no better answer than the browser does.
+	 *
+	 * A Task has no timeline (one bar on one lane; its pages answer `303`), so its read is a `404`
+	 * with `details.code` `view_absent`: the view does not exist on this type, which is a different
+	 * fact from a project that does not exist (Decision #338, ruling P7).
 	 */
 	static async timeline(
 		params: TimelineListParams,
@@ -1610,6 +1625,7 @@ export class ProjectBackendService {
 			if (!live.value) {
 				return fail(404, { message: `No project found for id "${params.projectId}".` });
 			}
+			if (isTaskProject(live.value.format, live.value.structure)) return timelineAbsent();
 			return ok({
 				page: buildProjectTimeline(live.value, { nowMs: Date.now(), timezone: null }),
 			});
@@ -1618,6 +1634,7 @@ export class ProjectBackendService {
 		if (!board) {
 			return fail(404, { message: `No project found for id "${params.projectId}".` });
 		}
+		if (isTaskProject(board.format, board.structure)) return timelineAbsent();
 		const page = buildProjectTimeline(providerScopedPage(overlayBoardPage(board, actor)), {
 			nowMs: BOARD_FIXTURE_NOW,
 			timezone: null,

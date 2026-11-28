@@ -64,7 +64,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | WP10b (FxService step) | F·SV5, which edits `FxService.ts` (FBP DB17's feed landed there, #539) | Met: F·SV5 merged (#588; FxService reads one row per quote, cached only when whole).  |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open.                                                                                 |
 | WP8                    | F·UI1 (the wallet sheets, `wlt-account`)                                      | Met: F·UI1 landed (the sheets; `wlt-account` itself left with #438).                  |
-| WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Open: PM-WP8 partly done, PM-WP9 not started.                                         |
+| WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Open: PM-WP9 not started (PM-WP8 done, #601).                                         |
 
 These cannot run in parallel because they edit the same files:
 
@@ -907,7 +907,7 @@ aria-activedescendant, and one renders duplicate ids (U-10, U-11). SelectButton'
 clears on focus (U-26). Audit SC-1, SC-2; quick-win and structural work needing no ruling.
 
 WAITS: F·UI3 and F·UI5 merged (WalletHero, WalletTools, the dialogs and checkout). Not
-while PM-WP8/WP9 are open on TicketView.tsx or StageInspector.tsx (git log on each file before you
+while PM-WP9 is open on TicketView.tsx or StageInspector.tsx (git log on each file before you
 start it).
 
 FILES (line numbers from the 2026-10-30 tree; re-find them):
@@ -974,7 +974,7 @@ formatMoney and Intl.NumberFormat; strings only in aria and sentences (Decision 
 ADC Q16 A + C).
 
 WAITS: F·UI5 and S·S5 merged (S5 fixes PlanBlock.tsx: leave it); F·UI3 merged
-(WalletDialogs.tsx). Not beside WP4 or WP6, nor while P·WP6/WP8/WP9 are open on the ticket
+(WalletDialogs.tsx). Not beside WP4 or WP6, nor while P·WP6/WP9 are open on the ticket
 components or ProjectBoard.island.tsx.
 
 🧑 DECISION — STOP before step 4 and put this to me. The ticked E2 text says "strings only in aria
@@ -1166,7 +1166,7 @@ surface (checkout summary, project sidebar, the ticket and event modals, explore
 
 ### WP16 — Delete `Overlay`; one `useAppModal()` for the ten app modals
 
-> **Status 2026-11-23:** Open; waits on WP4, WP9 and PM-WP8/WP9. `Overlay` is still exported
+> **Status 2026-11-23:** Open; waits on WP4, WP9 and PM-WP9 (PM-WP8 landed, #601). `Overlay` is still exported
 > (`overlay/mod.ts:26-27`) and no `useAppModal` exists.
 
 ```text
@@ -1179,7 +1179,7 @@ CONTEXT: @projective/ui/overlay exports Overlay, which renders through Portal in
 useFocusTrap, useDismiss and useOverlayStack (G-1). Ruled: delete Overlay and extract useAppModal()
 (Decision #341, ruling E3 Q17; ADC Q17 B; SC-10).
 
-WAITS: WP4 and WP9 merged (TicketView's menu; the split-pane sheets). PM-WP8/WP9 (TicketView,
+WAITS: WP4 and WP9 merged (TicketView's menu; the split-pane sheets). PM-WP9 (TicketView,
 SubmissionReviewModal, PreSubmitModal, PreviewShell, ProjectCreateModal) merged, or not open on
 those files.
 
