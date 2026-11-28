@@ -30,6 +30,7 @@ function tree(): ProjectChannels {
 				name: "Discovery",
 				order: 0,
 				status: "active",
+				display: { status: "in_progress", blocked: false },
 				channel: { ...room("r-s1"), kind: "stage" },
 			},
 			{
@@ -39,6 +40,7 @@ function tree(): ProjectChannels {
 				name: "Delivery",
 				order: 1,
 				status: "active",
+				display: { status: "in_progress", blocked: false },
 				channel: { ...room("r-s2"), kind: "stage" },
 			},
 		],

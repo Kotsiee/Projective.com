@@ -93,6 +93,14 @@ function stage(id: string, status: ProjectStatus, order: number): BoardStageRef 
 		name: `Stage ${id}`,
 		order,
 		status,
+		display: {
+			status: status === "completed"
+				? "completed"
+				: status === "cancelled"
+				? "cancelled"
+				: "in_progress",
+			blocked: false,
+		},
 		locked: false,
 		description: "",
 		unitPriceCents: 10_000,

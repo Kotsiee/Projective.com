@@ -288,6 +288,23 @@ function subRoutes(over: Record<string, Route> = {}): Record<string, Route> {
 	return {
 		"projects.projects": [PROJECT_ROW],
 		"projects.project_stages": STAGES,
+		// What each stage's work says it is (PM-S3): the tree and the review header show it in words.
+		"projects.rpc.get_stage_display_statuses": [
+			{
+				project_id: PROJECT_UUID,
+				stage_id: S1,
+				display_status: "in_progress",
+				blocked: false,
+				revisions_open: true,
+			},
+			{
+				project_id: PROJECT_UUID,
+				stage_id: S2,
+				display_status: "ready",
+				blocked: true,
+				revisions_open: false,
+			},
+		],
 		"projects.stage_submissions": (req: FakeRequest) => {
 			// Honour the isolation filter, as PostgREST would.
 			const only = req.query.get("submitted_by");
@@ -352,8 +369,8 @@ Deno.test("fetchSubmissionPage tree: stages as roots, submitter level only where
 		const page = await fetchSubmissionPage(OWNER, { projectId: SLUG });
 		assert(page);
 		assertEquals(page.tree.map((n) => [n.segment, n.kind, n.label, n.sublabel, n.fileCount]), [
-			[S1, "stage", "Discovery", "active", 2],
-			[S2, "stage", "Delivery", "draft", 0],
+			[S1, "stage", "Discovery", "In progress", 2],
+			[S2, "stage", "Delivery", "Ready · Blocked", 0],
 		]);
 		// S1 has two submitters → a submitter level, newest submitter first.
 		assertEquals(page.tree[0].children.map((n) => [n.segment, n.kind, n.label]), [
@@ -432,7 +449,7 @@ Deno.test("a path to a unit resolves the active unit, its review (with feedback)
 		assert(review);
 		assertEquals([review.stageName, review.stageStatus, review.stageSummary], [
 			"Discovery",
-			"active",
+			"In progress",
 			"Research and mood",
 		]);
 		assertEquals(review.notes.map((n) => [n.text, n.author.name, n.createdAt]), [

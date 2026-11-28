@@ -16,6 +16,7 @@ import {
 	isTaskProject,
 	ProjectFormat,
 	SINGLE_ROOM_NAME,
+	stageDelivered,
 } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import {
@@ -28,7 +29,6 @@ import {
 	clamp,
 	clampOr,
 	commsDb,
-	DELIVERED_STAGE_STATUS,
 	fetchParties,
 	partyOf,
 	type PartyRow,
@@ -37,6 +37,7 @@ import {
 	toProjectStructure,
 	toTicketStatus,
 } from "./live-support.ts";
+import { fetchStageDisplays, stageDisplayFor } from "./stage-display.ts";
 
 /**
  * live-overview — the RLS-scoped read behind the freelancer's `/projects/[projectId]` dashboard.
@@ -477,13 +478,14 @@ export async function fetchProjectOverview(
 	const singleRoom = format.success && isSingleRoomEngagement({ format: format.data, structure });
 	// A Task's one stage IS the Task, so "1 stage" would describe plumbing the reader never sees.
 	const task = format.success && isTaskProject(format.data, structure);
-	const [stages, channels, tickets, activity, owner, singleRoomId] = await Promise.all([
+	const [stages, channels, tickets, activity, owner, singleRoomId, displays] = await Promise.all([
 		fetchStages(actor, project.id),
 		fetchChannels(actor, project.id),
 		fetchAssignments(actor, project.id),
 		fetchActivity(actor, project.id),
 		fetchParties(actor, [project.owner_user_id]),
 		singleRoom ? resolveChannelRef(actor, project.id, DISCUSSION_REF) : Promise.resolve(undefined),
+		fetchStageDisplays(projectsDb(actor), [project.id]),
 	]);
 
 	const actorIds = activity.map((row) => row.actor_user_id);
@@ -492,7 +494,11 @@ export async function fetchProjectOverview(
 	const currency = project.currency?.trim() || "USD";
 
 	const totalStages = stages.length;
-	const completedStages = stages.filter((s) => DELIVERED_STAGE_STATUS.has(s.status)).length;
+	// A stage is delivered when its work says so (PM-S3): its display status, not its settlement. A
+	// stage the display read returned no row for counts only once paid, since the viewer's own
+	// assignments are not the stage's work.
+	const completedStages =
+		stages.filter((s) => stageDelivered(stageDisplayFor(displays, s, []))).length;
 	const stageNames = new Map(stages.map((s) => [s.id, clampOr(s.name, NAME_MAX, "Stage")]));
 
 	// `meta` is pre-formatted server-side for the same reason the feed pre-formats `budgetLabel`: a

@@ -33,6 +33,7 @@ import {
 	toStageProjectStatus,
 } from "./live-support.ts";
 import { fetchProjectBySlug } from "./live-queries.ts";
+import { fetchStageDisplays, type StageDisplayFact, stageDisplayFor } from "./stage-display.ts";
 import { fetchProjectDmThreads, fetchUnreadRoomIds } from "./live-read-marks.ts";
 import {
 	deriveFundingState,
@@ -411,12 +412,17 @@ function partitionChannels(rows: readonly ChannelRow[]): {
  * to the full pipeline rather than to the filtered array, so an omitted stage leaves a gap instead of
  * silently renumbering the ones after it.
  *
- * `activity` carries only what a stage row can prove. `stage_status` has a `revisions` member, which
- * IS the client having asked for changes, so that maps straight onto `revision_requested`. The other
- * two signals do not: `new_ticket` would need a per-stage `projects.tickets` scan and `stage_invite` a
- * per-viewer invitation read, neither of which this projection performs — so they are left `null`
- * rather than approximated from something adjacent. A status glyph is an instruction to act, and an
- * invented one sends the reader somewhere there is nothing to do.
+ * `display` is what the stage says it is (PM-S3): the server's derivation from its work
+ * (`projects.get_stage_display_statuses`), or, for a stage that read returned no row for, the same rule
+ * over the tickets this read saw on it. `status` stays the settlement record and is never shown.
+ *
+ * `activity` carries only what the reads can prove. `revision_requested` is a revision round on the
+ * stage awaiting payment or being worked, which the display read reports (the stored `revisions`
+ * member is reserved and written by nothing, PM-S3). The other two signals do not: `new_ticket` would
+ * need a per-viewer reading of what is new and `stage_invite` a per-viewer invitation read, neither of
+ * which this projection performs — so they are left `null` rather than approximated from something
+ * adjacent. A status glyph is an instruction to act, and an invented one sends the reader somewhere
+ * there is nothing to do.
  *
  * The stage's name is pushed onto its channel rather than the channel's own being kept. That is what
  * `comms.get_stage_channels` writes anyway, but `comms.get_or_create_project_channel` accepts an
@@ -426,6 +432,8 @@ function partitionChannels(rows: readonly ChannelRow[]): {
 function buildStageChannels(
 	stages: readonly StageRow[],
 	stageAll: ReadonlyMap<string, ChannelRow>,
+	displays: ReadonlyMap<string, StageDisplayFact>,
+	tickets: readonly FundingRow[],
 ): StageChannel[] {
 	const out: StageChannel[] = [];
 	stages.forEach((stage, index) => {
@@ -441,7 +449,12 @@ function buildStageChannels(
 			name,
 			order: index,
 			status: toStageProjectStatus(stage.status),
-			activity: stage.status === "revisions" ? "revision_requested" : null,
+			display: stageDisplayFor(
+				displays,
+				stage,
+				tickets.filter((t) => t.current_stage_id === stage.id),
+			),
+			activity: displays.get(stage.id)?.revisionsOpen ? "revision_requested" : null,
 			channel: toProjectChannel({ ...room, name }, "stage", null),
 		});
 	});
@@ -1110,6 +1123,7 @@ export async function fetchProjectDetail(
 		dmRows,
 		viewerCanComplete,
 		unreadRooms,
+		displays,
 	] = await Promise.all([
 		fetchDetailRow(db, slug),
 		fetchStages(db, summary.id),
@@ -1122,6 +1136,7 @@ export async function fetchProjectDetail(
 		fetchProjectDms(actor, summary.id),
 		fetchCanComplete(db, summary.id),
 		fetchUnreadRoomIds(actor, summary.id),
+		fetchStageDisplays(db, [summary.id]),
 	]);
 
 	const { general, stageAll, privateRooms } = partitionChannels(channelRows);
@@ -1215,7 +1230,7 @@ export async function fetchProjectDetail(
 		members: buildMembers(summary, ownerUserId, clientUserId, participants, parties, businesses, marks),
 		channels: withRoomUnread(withChannelStars({
 			general: general.map((row) => toProjectChannel(row, "general", null)),
-			stages: buildStageChannels(stages, stageAll),
+			stages: buildStageChannels(stages, stageAll, displays, fundingRows),
 			teams: buildTeamChannels(hired, privateRooms, stageNames, teamNames, marks),
 			business: buildBusinessChannels(privateRooms, stageNames),
 			// The threads stamped with this project, by their `cht-` refs (see `fetchProjectDms`).

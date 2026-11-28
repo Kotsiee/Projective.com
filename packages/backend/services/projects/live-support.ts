@@ -500,7 +500,12 @@ export function toProjectStructure(raw: string | null | undefined): ProjectStruc
 	return parsed.success ? parsed.data : "standard";
 }
 
-/** The `stage_status` members that mean the work is delivered. See {@link toStageProjectStatus}. */
+/**
+ * The `stage_status` members {@link toStageProjectStatus} projects as `completed`: the settlement side
+ * of "delivered". A surface that shows or counts delivered stages reads the display status instead
+ * (PM-S3, `stageDelivered`), which a stage also reaches when every ticket on it is done; `approved` is
+ * reserved and written by nothing.
+ */
 export const DELIVERED_STAGE_STATUS: ReadonlySet<string> = new Set(["approved", "paid"]);
 
 /**

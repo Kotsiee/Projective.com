@@ -207,7 +207,7 @@ one row, so a stage's kind is implicit in which columns the owner filled (see
 | `description`               | jsonb                            | NOT NULL `DEFAULT '{}'`.                                                                  |
 | `description_text`          | text                             | NOT NULL `DEFAULT ''`.                                                                    |
 | `sort_order`                | integer                          | NOT NULL. Execution order; UNIQUE per project (`project_stages_project_sort_order_key`, archived stages keep their slot). Locked once the stage has started (`trg_stage_reorder_lock`). |
-| `status`                    | stage_status                     | NOT NULL `DEFAULT 'open'`. `open`, `assigned`, `in_progress`, `submitted`, `approved`, `revisions`, `paid`, `cancelled`. |
+| `status`                    | stage_status                     | NOT NULL `DEFAULT 'open'`. `open`, `assigned`, `in_progress`, `submitted`, `approved`, `revisions`, `paid`, `cancelled`. The settlement record, the money doors' alone (PM-S3): only the definer doors that staff, fund, settle and cancel a stage write it (`trg_guard_stage_status`); `submitted`, `approved` and `revisions` are reserved, never written and never dropped. What a stage shows is derived from its work (`projects.get_stage_display_statuses`, [Functions.md](Functions.md)). |
 | `file_upload_required`      | boolean                          | NOT NULL `DEFAULT false`.                                                                 |
 | `allowed_file_kinds`        | text[]                           | NOT NULL `DEFAULT '{}'`. Submittable kinds. **Empty = any.**                              |
 | `default_tasks`             | jsonb                            | NOT NULL `DEFAULT '[]'`. The task TEMPLATE a ticket's `tasks` list is seeded from.        |
@@ -273,7 +273,9 @@ INSERT OR UPDATE OF `start_dependency_stage_id`, `project_id`; `fn_guard_stage_d
 predecessor is a stage of the same project and closes no loop, directly or through other stages, on
 every path, definers included; a per-project transaction lock makes two opposite edges written at
 once commit one; 23514 with DETAIL `dependency_foreign` or `dependency_cycle` — audit C1, C2,
-Decision #593) · `trg_enforce_structure_variation_stages` (BEFORE
+Decision #593) · `trg_guard_stage_status` (BEFORE INSERT OR UPDATE OF `status`;
+`fn_guard_stage_status`: a client statement may neither change a stage's status nor insert one past
+`open`, 42501; the definer doors pass — PM-S3, audit X19) · `trg_enforce_structure_variation_stages` (BEFORE
 INSERT: `single_task`/`single_stage` projects hold one non-archived stage) ·
 `trg_stage_revision_terms` (BEFORE INSERT OR UPDATE OF the two revision terms: copies / freezes the
 seller's allotment on a blueprint engagement) · `trg_stage_intensity_terms` (BEFORE INSERT OR UPDATE

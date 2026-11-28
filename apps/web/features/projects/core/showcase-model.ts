@@ -1,4 +1,4 @@
-import type { ProjectDetail, ProjectStatus, StageChannel } from "../types/projects-types.ts";
+import type { ProjectDetail, StageChannel, StageDisplay } from "../types/projects-types.ts";
 import type {
 	ExploreOwner,
 	ProjectClassification,
@@ -70,11 +70,21 @@ function classificationOf(detail: ProjectDetail): ProjectClassification {
 	return detail.format === "pipeline" ? "pipeline" : "one-off";
 }
 
-/** Map a stage-channel lifecycle status onto the stage-flow visualizer's three-state treatment. */
-function stageStatusOf(status: ProjectStatus): ProjectStageStatus {
-	if (status === "completed") return "completed";
-	if (status === "active") return "active";
-	return "upcoming";
+/**
+ * Map a stage's display status (PM-S3, derived from its work) onto the stage-flow visualizer's
+ * three-state treatment: done, work in flight (a dispute included), or not started.
+ */
+function stageStatusOf(display: StageDisplay): ProjectStageStatus {
+	switch (display.status) {
+		case "completed":
+			return "completed";
+		case "claimed":
+		case "in_progress":
+		case "disputed":
+			return "active";
+		default:
+			return "upcoming";
+	}
 }
 
 /** Map the engagement owner (a thin `ProjectParty`) onto the showcase's `ExploreOwner`. */
@@ -104,7 +114,7 @@ function stagesOf(stages: StageChannel[]): ProjectStage[] {
 			index: i + 1,
 			name: s.name,
 			description: "",
-			status: stageStatusOf(s.status),
+			status: stageStatusOf(s.display),
 			seatKind: "seats",
 			openSeats: 0,
 			seatsTotal: 0,

@@ -13,8 +13,9 @@ import {
 	formatTicketMoney,
 	INTENSITY_PRICE_MULTIPLIER,
 	LOCKED_INTENSITY_HINT,
-	type ProjectStatus,
 	type ShippingAssignmentMode,
+	STAGE_DISPLAY_TONE,
+	stageDisplayLine,
 	stageIntensityLocked,
 	TICKET_INTENSITY_HINT,
 	TICKET_INTENSITY_LABEL,
@@ -194,25 +195,6 @@ function pricingTerms(stage: BoardStageRef, currency: string): string {
 	}
 	return tiers.length > 0 ? `Tiered · ${tiers.join(" · ")}` : "Tiered · 0.75× · 1.0× · 1.5×";
 }
-
-/** A stage's lifecycle reads in the client's words, not the enum's. */
-const STAGE_STATUS_LABEL: Record<ProjectStatus, string> = {
-	draft: "Not started",
-	active: "Active",
-	on_hold: "On hold",
-	completed: "Completed",
-	cancelled: "Cancelled",
-	archived: "Archived",
-};
-
-const STAGE_TONE: Record<ProjectStatus, string> = {
-	draft: "neutral",
-	active: "progress",
-	on_hold: "warning",
-	completed: "success",
-	cancelled: "muted",
-	archived: "muted",
-};
 
 /** One label/value line in the operating-metadata list. */
 function Fact({ label, children }: { label: string; children: JSX.Element | string }): JSX.Element {
@@ -588,9 +570,9 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 											<Fact label="Status">
 												<span
 													class="tkc-tix__status"
-													data-tone={STAGE_TONE[stage.status] ?? "neutral"}
+													data-tone={STAGE_DISPLAY_TONE[stage.display.status]}
 												>
-													{STAGE_STATUS_LABEL[stage.status] ?? stage.status}
+													{stageDisplayLine(stage.display)}
 												</span>
 											</Fact>
 											<Fact label="Ticket rate">

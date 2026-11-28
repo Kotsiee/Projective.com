@@ -122,12 +122,17 @@
 	color: var(--text-secondary);
 }
 
-.brd-colhead__glyph[data-status="active"] {
+.brd-colhead__glyph[data-status="claimed"],
+.brd-colhead__glyph[data-status="in_progress"] {
 	color: var(--primary);
 }
 
 .brd-colhead__glyph[data-status="completed"] {
 	color: var(--success);
+}
+
+.brd-colhead__glyph[data-status="disputed"] {
+	color: var(--warning);
 }
 
 .brd-colhead__dot {

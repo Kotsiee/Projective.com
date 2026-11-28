@@ -39,6 +39,7 @@ function stageChannel(stageId: string, name: string, order: number): StageChanne
 		name,
 		order,
 		status: "active",
+		display: { status: "in_progress", blocked: false },
 		activity: null,
 		channel: {
 			id: `chan-${stageId}`,

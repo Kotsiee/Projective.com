@@ -56,6 +56,7 @@ function stage(id: string, order: number): BoardStageRef {
 		name: `Stage ${id}`,
 		order,
 		status: "active",
+		display: { status: "in_progress", blocked: false },
 		locked: false,
 		description: "",
 		unitPriceCents: 10_000,

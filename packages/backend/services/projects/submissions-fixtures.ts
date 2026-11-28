@@ -5,6 +5,7 @@ import type {
 	FileSortKey,
 	MessageSender,
 	ProjectDetail,
+	StageChannel,
 	SubmissionCrumb,
 	SubmissionListPage,
 	SubmissionListParams,
@@ -24,6 +25,7 @@ import {
 	expandChannelRef,
 	findStageChannel,
 	formatAutoApproveDate,
+	stageDisplayLine,
 	submissionAutoApproveAt,
 } from "@projective/types/projects";
 
@@ -199,6 +201,27 @@ interface FileProvenance {
 	channelName: string;
 	channelKind: FileItem["channelKind"];
 }
+/**
+ * A stage as a fixture unit carries it: its settlement status projected (`status`, which picks the
+ * demonstrated submission states) and its display status in words (`word`, PM-S3), the line the
+ * tree and the review header show.
+ */
+interface FixtureStage {
+	id: string;
+	name: string;
+	status: string;
+	word: string;
+}
+
+function fixtureStage(stage: StageChannel): FixtureStage {
+	return {
+		id: stage.id,
+		name: stage.name,
+		status: stage.status,
+		word: stageDisplayLine(stage.display),
+	};
+}
+
 interface UnitMeta {
 	kind: SubmissionUnitKind;
 	status: SubmissionStatus;
@@ -386,7 +409,7 @@ const DIR_POOL = ["deliverables", "source", "previews", "exports", "documentatio
 /** Build a submission UNIT node (with its directory subtree + files). */
 function buildUnit(
 	submitter: MessageSender,
-	stage: { id: string; name: string; status: string } | null,
+	stage: FixtureStage | null,
 	prov: FileProvenance,
 	index: number,
 	keyBase: string,
@@ -482,7 +505,7 @@ function buildUnit(
 		submitter,
 		stageId: stage?.id ?? null,
 		stageName: stage?.name ?? null,
-		stageStatus: stage?.status ?? null,
+		stageStatus: stage?.word ?? null,
 		ticketId,
 		ticketTitle,
 		createdAt,
@@ -507,7 +530,7 @@ function buildUnit(
 /** Build a submitter node (its units beneath it), or — for the single-freelancer override — its units. */
 function buildSubmitterUnits(
 	submitter: MessageSender,
-	stage: { id: string; name: string; status: string } | null,
+	stage: FixtureStage | null,
 	prov: FileProvenance,
 	keyBase: string,
 ): Node[] {
@@ -522,7 +545,7 @@ function buildSubmitterUnits(
 
 function submitterNode(
 	submitter: MessageSender,
-	stage: { id: string; name: string; status: string } | null,
+	stage: FixtureStage | null,
 	prov: FileProvenance,
 	keyBase: string,
 ): Node {
@@ -571,7 +594,7 @@ function buildRoots(
 		// different identifier and is not interchangeable with it. Null on a general channel, which has
 		// no stage to anchor to.
 		const stage = stageForChannel(detail, channelId);
-		const stageMeta = stage ? { id: stage.id, name: stage.name, status: stage.status } : null;
+		const stageMeta = stage ? fixtureStage(stage) : null;
 		const single = submitters.length === 1;
 		if (single) {
 			return {
@@ -596,7 +619,7 @@ function buildRoots(
 		};
 		// Per-stage submitter subset so the single-freelancer override is demonstrated on some stages.
 		const stageSubs = submitters.slice(0, 1 + (si % submitters.length));
-		const stageMeta = { id: stage.id, name: stage.name, status: stage.status };
+		const stageMeta = fixtureStage(stage);
 		const keyBase = `${detail.slug}:${stage.id}`;
 		const children: Node[] = stageSubs.length === 1
 			? buildSubmitterUnits(stageSubs[0], stageMeta, prov, keyBase)
@@ -605,7 +628,7 @@ function buildRoots(
 			segment: stage.id,
 			kind: "stage" as const,
 			label: stage.name,
-			sublabel: stage.status,
+			sublabel: stageMeta.word,
 			avatar: null,
 			handle: null,
 			status: null,

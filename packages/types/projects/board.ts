@@ -9,6 +9,7 @@ import { StageActivity } from "./detail.ts";
 import { FileItemSchema } from "./files.ts";
 import { LegalCommitStampSchema } from "../legal/acceptance.ts";
 import { SubmissionTreeNodeSchema } from "./submissions.ts";
+import { StageDisplaySchema } from "./stage-status.ts";
 
 /**
  * projects.board — the Zod SSOT for the Kanban board read (`/projects/[projectId]/board`, the
@@ -898,8 +899,17 @@ export const BoardColumnSchema = z.object({
 	status: TicketColumnStatus.nullable(),
 	/** For a `stage` column — the stage id; `null` otherwise. */
 	stageId: z.string().max(80).nullable(),
-	/** For a `stage` column — the stage's lifecycle status; `null` otherwise. */
+	/**
+	 * For a `stage` column — the stage's settlement status, projected; `null` otherwise. It says where
+	 * the stage's MONEY stands (a `completed` stage is paid, so a card dropped on it is a revision); what
+	 * the header shows is {@link stageDisplay}.
+	 */
 	stageStatus: ProjectStatus.nullable(),
+	/**
+	 * For a `stage` column — the stage's display status, derived from its work by the server (PM-S3,
+	 * `projects.get_stage_display_statuses`); `null` otherwise. The header's glyph reads it.
+	 */
+	stageDisplay: StageDisplaySchema.nullable(),
 	order: z.number().int().min(0),
 	/** Whether this column can be dragged to reorder (stage columns only; frozen bookends cannot). */
 	reorderable: z.boolean(),
@@ -975,7 +985,19 @@ export const BoardStageRefSchema = z.object({
 	slug: z.string().min(1).max(80),
 	name: z.string().min(1).max(120),
 	order: z.number().int().min(0),
+	/**
+	 * The stage's settlement status (`project_stages.status`), projected: the money doors' record, which
+	 * the lock, the funding and the revision rules read. Never shown as the stage's status: that is
+	 * {@link display}.
+	 */
 	status: ProjectStatus,
+	/**
+	 * What the stage says it is, derived from its work (PM-S3; PRODUCT_MANAGEMENT §3.4): the board's
+	 * inspector, the timeline and the composer show it. The server reads it
+	 * (`projects.get_stage_display_statuses`), so it counts the tickets that passed through the stage
+	 * and an open dispute on its escrows, neither of which a viewer's own read can see.
+	 */
+	display: StageDisplaySchema,
 	/** Whether reordering/starting this stage is locked (started/claimed). */
 	locked: z.boolean(),
 	/** The stage's own brief (`project_stages.description_text`) — shown truncated on the card. */
@@ -1437,6 +1459,7 @@ export function buildBoardColumns(
 			status: st,
 			stageId: null,
 			stageStatus: null,
+			stageDisplay: null,
 			order: i,
 			reorderable: false,
 			locked: false,
@@ -1453,6 +1476,7 @@ export function buildBoardColumns(
 		status: null,
 		stageId: null,
 		stageStatus: null,
+		stageDisplay: null,
 		order: 0,
 		reorderable: false,
 		locked: false,
@@ -1468,6 +1492,7 @@ export function buildBoardColumns(
 			status: null,
 			stageId: s.id,
 			stageStatus: s.status,
+			stageDisplay: s.display,
 			order: i + 1,
 			reorderable: !s.locked,
 			locked: s.locked,
@@ -1483,6 +1508,7 @@ export function buildBoardColumns(
 		status: null,
 		stageId: null,
 		stageStatus: null,
+		stageDisplay: null,
 		order: stages.length + 1,
 		reorderable: false,
 		locked: false,

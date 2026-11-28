@@ -7,7 +7,7 @@ import { resolveSessionKind } from "./session-model.ts";
 import { resolveProjectDetail } from "./detail-ssr.ts";
 import { isTaskDetail } from "./task-project.ts";
 import { channelStarredIn } from "./channel-stars.ts";
-import { isDiscussionRef } from "@projective/types/projects";
+import { isDiscussionRef, stageDisplayLine } from "@projective/types/projects";
 import type { ChannelMeta } from "./channel-view.ts";
 import type { ProjectDetail, ProjectStatus } from "../types/projects-types.ts";
 import type { ReadActor } from "@server/services/read-actor.ts";
@@ -89,7 +89,8 @@ function buildDetailInfo(detail: ProjectDetail, meta: ChannelMeta): ChannelDetai
 	return {
 		// A Task's stage room is the Task's discussion, and the drawer says what the header says.
 		kindLabel: isTaskDetail(detail) ? "Task" : KIND_LABEL.stage,
-		statusLabel: STATUS_LABEL[status],
+		// The stage's display status (PM-S3), derived from its work; the engagement's own otherwise.
+		statusLabel: stage ? stageDisplayLine(stage.display) : STATUS_LABEL[status],
 		deadlineLabel: status === "completed" ? undefined : DEADLINE_POOL[h % DEADLINE_POOL.length],
 		progress: { done, total },
 		members,

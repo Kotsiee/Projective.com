@@ -2065,3 +2065,119 @@ AS $$
     SELECT a.project_id FROM projects.project_applications a
      WHERE a.applicant_user_id = p_user_id AND a.status IN ('pending', 'accepted');
 $$;
+-- #endregion
+
+-- #region 4. A stage's display status (PM-S3; PRODUCT_MANAGEMENT §3.4)
+-- What a stage says it is, read from its work rather than stored (audit X19, DL S3). The stored
+-- `project_stages.status` is the money doors' settlement record alone (projects.fn_guard_stage_status),
+-- so every surface that shows a stage's status shows this instead.
+--
+-- The rule, pure. A terminal settlement wins: `paid` reads completed and `cancelled` reads cancelled.
+-- Else an open dispute on one of the stage's escrows reads disputed. Else the stage reads the
+-- least-advanced meaningful state of its children (PRODUCT_MANAGEMENT §3.4): completed when every child
+-- is terminal and at least one completed; in_progress when any is in progress, in review or suspended
+-- by a workload report (`reported_hidden`); then claimed, ready (`todo`) and backlog; and draft when
+-- there is no child, or every child was cancelled. `blocked` is set on an unsettled stage while a child
+-- still standing is suspended by a workload report or its hold was refused (`needs_funding`, Decision
+-- #165). The reserved stored values (`submitted`, `approved`, `revisions`) have no writer, and read from
+-- the children like any unsettled stage. `p_children` and `p_unfunded` pair by position.
+--
+-- Mirrored in TypeScript by deriveStageDisplayStatus (packages/types/projects/stage-status.ts; Decision
+-- #338, ruling P5 (e)): supabase/probes/stage_display_status.sql runs one truth table through this
+-- function, and stage-status.test.ts runs the same rows through the mirror. Internal: no client grant.
+CREATE OR REPLACE FUNCTION projects.fn_stage_display_status(
+    p_settlement public.stage_status,
+    p_children public.ticket_status[],
+    p_unfunded boolean[],
+    p_disputed boolean,
+    OUT display_status text,
+    OUT blocked boolean
+)
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT
+        CASE
+            WHEN p_settlement = 'paid'::public.stage_status THEN 'completed'
+            WHEN p_settlement = 'cancelled'::public.stage_status THEN 'cancelled'
+            WHEN COALESCE(p_disputed, false) THEN 'disputed'
+            WHEN pg_catalog.count(c.status) > 0
+                 AND pg_catalog.bool_and(c.status IN ('completed'::public.ticket_status,
+                                                      'cancelled'::public.ticket_status))
+                 AND pg_catalog.bool_or(c.status = 'completed'::public.ticket_status) THEN 'completed'
+            WHEN pg_catalog.bool_or(c.status IN ('in_progress'::public.ticket_status,
+                                                 'in_review'::public.ticket_status,
+                                                 'reported_hidden'::public.ticket_status)) THEN 'in_progress'
+            WHEN pg_catalog.bool_or(c.status = 'claimed'::public.ticket_status) THEN 'claimed'
+            WHEN pg_catalog.bool_or(c.status = 'todo'::public.ticket_status) THEN 'ready'
+            WHEN pg_catalog.bool_or(c.status = 'backlog'::public.ticket_status) THEN 'backlog'
+            ELSE 'draft'
+        END,
+        COALESCE(p_settlement NOT IN ('paid'::public.stage_status, 'cancelled'::public.stage_status), true)
+            AND COALESCE(pg_catalog.bool_or(
+                c.status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status)
+                AND (c.status = 'reported_hidden'::public.ticket_status OR COALESCE(c.unfunded, false))
+            ), false)
+      -- Unqualified: multi-argument unnest is FROM-clause syntax, not a pg_catalog function.
+      FROM unnest(COALESCE(p_children, '{}'), COALESCE(p_unfunded, '{}')) AS c (status, unfunded);
+$$;
+
+-- The display status of every stage of the given projects that the caller can read (PM-S3): what the
+-- board, the lane, the timeline, the overview, the feed and the submissions tree show for a stage. A
+-- definer, because a stage's children reach past what the caller may read: tickets their policies hide,
+-- the escrows that say a ticket passed through (`finance`, which no client role may read), and the
+-- disputes on those escrows. It discloses nothing per child, only one word, one flag and whether a
+-- revision round is open, and only for stages the caller can already read: the stages SELECT policies,
+-- restated (the owner, the configuring side, a participant, or anyone on an active public project).
+--
+-- A stage's children are the tickets on it now, plus the tickets that passed through it: an escrow of
+-- theirs for this stage was released, and they stand elsewhere now, so they count as completed here.
+-- `revisions_open` is the lane's "revision requested" signal: a revision round on the stage awaiting
+-- payment or being worked (Decision #167).
+CREATE OR REPLACE FUNCTION projects.get_stage_display_statuses(p_project_ids uuid[])
+RETURNS TABLE (project_id uuid, stage_id uuid, display_status text, blocked boolean, revisions_open boolean)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT ps.project_id, ps.id, d.display_status, d.blocked,
+           EXISTS (SELECT 1 FROM projects.stage_revision_requests r
+                    WHERE r.project_stage_id = ps.id AND r.status IN ('awaiting_payment', 'open'))
+      FROM projects.project_stages ps
+      JOIN projects.projects p ON p.id = ps.project_id
+      CROSS JOIN LATERAL (
+          SELECT COALESCE(pg_catalog.array_agg(c.status ORDER BY c.ticket_id), '{}') AS statuses,
+                 COALESCE(pg_catalog.array_agg(c.unfunded ORDER BY c.ticket_id), '{}') AS unfunded
+            FROM (
+                SELECT t.id AS ticket_id, t.status,
+                       t.payment_status = 'needs_funding'::public.payment_status AS unfunded
+                  FROM projects.tickets t
+                 WHERE t.current_stage_id = ps.id
+                UNION
+                SELECT t.id, 'completed'::public.ticket_status, false
+                  FROM finance.escrows e
+                  JOIN projects.tickets t ON t.id = e.ticket_id
+                 WHERE e.project_stage_id = ps.id
+                   AND e.status = 'released'
+                   AND t.current_stage_id IS DISTINCT FROM ps.id
+            ) c
+      ) ch
+      CROSS JOIN LATERAL projects.fn_stage_display_status(
+          ps.status, ch.statuses, ch.unfunded,
+          EXISTS (SELECT 1 FROM finance.escrows e
+                    JOIN finance.disputes x ON x.escrow_id = e.id
+                   WHERE e.project_stage_id = ps.id
+                     AND x.status IN ('open'::public.dispute_status, 'awaiting_response'::public.dispute_status,
+                                      'under_review'::public.dispute_status))
+      ) d
+     WHERE ps.project_id = ANY (p_project_ids)
+       AND (
+           p.owner_user_id = auth.uid()
+           OR (p.status = 'active'::public.project_status AND p.visibility = 'public'::public.visibility)
+           OR projects.can_edit_project_details(p.id)
+           OR projects.has_project_access(p.id)
+       );
+$$;
+-- #endregion

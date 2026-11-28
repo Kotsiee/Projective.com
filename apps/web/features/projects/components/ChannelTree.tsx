@@ -173,7 +173,7 @@ function StageRow(
 		<a
 			class="proj-chan proj-chan--stage"
 			href={channelHref(slug, stage.slug)}
-			data-status={stage.status}
+			data-status={stage.display.status}
 			data-active={active ? "true" : undefined}
 			aria-current={active ? "page" : undefined}
 		>

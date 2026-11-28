@@ -12,9 +12,10 @@ import {
 	projectsDb,
 	senderOf,
 	toProjectStructure,
-	toStageProjectStatus,
 	toSubmissionStatus,
 } from "./live-support.ts";
+import { stageDisplayLine } from "@projective/types/projects";
+import { fetchStageDisplays, stageDisplayFor } from "./stage-display.ts";
 import {
 	AssetOwnerType,
 	AssetSource,
@@ -1349,11 +1350,16 @@ function buildUnit(node: Node, path: readonly string[]): SubmissionUnit | null {
  * invent the stage; a live read would be putting words about somebody's money into a panel that reads
  * as the platform's own description of their agreement.
  *
- * `stageStatus` is projected through `toStageProjectStatus` so the review header speaks the same
- * status vocabulary as the tree node above it. The raw `stage_status` member would not: the two enums
- * overlap on `cancelled` and nothing else.
+ * `stageStatus` is the stage's display status in words (PM-S3; "In progress", "Completed"), the same
+ * line as the tree node above it carries, from `stageWords`. The stored `stage_status` is the money
+ * doors' settlement record and is never shown.
  */
-function buildReview(node: Node, unit: SubmissionUnit, currency: string): SubmissionReview | null {
+function buildReview(
+	node: Node,
+	unit: SubmissionUnit,
+	currency: string,
+	stageWords: ReadonlyMap<string, string>,
+): SubmissionReview | null {
 	const ctx = node.unit;
 	if (!ctx) return null;
 	const price = ctx.stage.extra_revision_price_cents === null
@@ -1362,7 +1368,7 @@ function buildReview(node: Node, unit: SubmissionUnit, currency: string): Submis
 	return {
 		unit,
 		stageName: clamp(ctx.stage.name, 120),
-		stageStatus: clamp(toStageProjectStatus(ctx.stage.status), 40),
+		stageStatus: clamp(stageWords.get(ctx.stage.id) ?? "", 40) || null,
 		stageSummary: clamp(ctx.stage.description_text, 1200),
 		ticketTitle: ctx.ticketTitle,
 		ticketSummary: ctx.ticketSummary,
@@ -1421,10 +1427,19 @@ export async function fetchSubmissionPage(
 		.map((row) => row.ticket_id)
 		.filter((id): id is string => !!id);
 
-	// Eight independent lookups over the same page, issued together: none depends on another's result,
-	// and awaiting them in series would add all eight latencies to every navigation.
-	const [filesBySubmission, parties, tickets, channels, providers, rounds, days, autoApproved] = await Promise
-		.all([
+	// Nine independent lookups over the same page, issued together: none depends on another's result,
+	// and awaiting them in series would add all nine latencies to every navigation.
+	const [
+		filesBySubmission,
+		parties,
+		tickets,
+		channels,
+		providers,
+		rounds,
+		days,
+		autoApproved,
+		displays,
+	] = await Promise.all([
 		fetchSubmissionFiles(actor, db, submissionIds),
 		fetchParties(actor, [
 			...submissions.map((row) => row.submitted_by),
@@ -1436,7 +1451,12 @@ export async function fetchSubmissionPage(
 		fetchOpenRounds(db, stageIds),
 		autoApproveDays(actor.accessToken),
 		fetchAutoApproved(db, ticketIds),
+		fetchStageDisplays(db, [project.id]),
 	]);
+	// Each stage's display status in words (PM-S3), for the tree's stage rows and the review header.
+	const stageWords = new Map(
+		stages.map((s) => [s.id, stageDisplayLine(stageDisplayFor(displays, s, []))]),
+	);
 	const viewerTickets = await fetchViewerTickets(
 		db,
 		stageIds,
@@ -1483,7 +1503,7 @@ export async function fetchSubmissionPage(
 				segment: clampOr(stage.id, 120, stage.id),
 				kind: "stage",
 				label: clampOr(stage.name, 200, "Stage"),
-				sublabel: clamp(toStageProjectStatus(stage.status), 200),
+				sublabel: clamp(stageWords.get(stage.id) ?? "", 200) || null,
 				avatar: null,
 				handle: null,
 				status: null,
@@ -1513,7 +1533,7 @@ export async function fetchSubmissionPage(
 		const unit = buildUnit(chain[i], resolvedPath.slice(0, i + 1));
 		if (unit) {
 			activeUnit = unit;
-			review = buildReview(chain[i], unit, currency);
+			review = buildReview(chain[i], unit, currency, stageWords);
 		}
 		break;
 	}

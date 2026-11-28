@@ -12,9 +12,22 @@ import {
 	buildProjectTimeline,
 	buildTicketTimeline,
 	stageAccentFor,
+	stageDisplayAccent,
 	ticketAccentFor,
 	TimelinePageSchema,
 } from "./timeline.ts";
+import type { StageDisplayStatus } from "./stage-status.ts";
+import type { ProjectStatus } from "./summary.ts";
+
+/** The display status a factory stage of a projected status shows by default (PM-S3). */
+const DISPLAY_OF: Record<ProjectStatus, StageDisplayStatus> = {
+	draft: "draft",
+	active: "in_progress",
+	on_hold: "in_progress",
+	completed: "completed",
+	cancelled: "cancelled",
+	archived: "cancelled",
+};
 
 /*
  * Every rule below is a CLAIM the timeline makes about a plan — "this stage runs from here to
@@ -35,6 +48,7 @@ function stage(over: Partial<BoardStageRef> & { id: string; order: number }): Bo
 		slug: `stg-${`${over.id}`.replace(/[^a-z0-9]/g, "").padEnd(10, "x").slice(0, 10)}`,
 		name: `Stage ${over.order + 1}`,
 		status: "active",
+		display: { status: DISPLAY_OF[over.status ?? "active"], blocked: false },
 		locked: false,
 		description: "",
 		unitPriceCents: 10_000,
@@ -263,7 +277,47 @@ Deno.test("overdue is derived from the instant given, and never claimed of finis
 		board({ stages: [stage({ id: "late", order: 0, startAt: at(-9), endAt: at(-1) })], cards: [] }),
 		{ nowMs: NOW - 2 * DAY },
 	);
-	assertEquals(earlier.items[0].status, "Active");
+	assertEquals(earlier.items[0].status, "In progress");
+});
+
+Deno.test("a stage is drawn by its display status, derived from its work (PM-S3)", () => {
+	const page = buildProjectTimeline(
+		board({
+			stages: [
+				stage({
+					id: "done-unpaid",
+					order: 0,
+					display: { status: "completed", blocked: false },
+					startAt: at(-9),
+					endAt: at(-1),
+				}),
+				stage({
+					id: "stuck",
+					order: 1,
+					display: { status: "in_progress", blocked: true },
+					startAt: at(1),
+					endAt: at(9),
+				}),
+				stage({
+					id: "disputed",
+					order: 2,
+					display: { status: "disputed", blocked: false },
+					startAt: at(1),
+					endAt: at(9),
+				}),
+			],
+			cards: [],
+		}),
+		{ nowMs: NOW },
+	);
+	const byId = new Map(page.items.map((i) => [i.id, i]));
+	// Every ticket done, not yet paid: the stage reads completed, and is never overdue.
+	assertEquals(byId.get("stage-item:done-unpaid")?.status, "Completed");
+	assertEquals(byId.get("stage-item:done-unpaid")?.accent, "--success");
+	assertEquals(byId.get("stage-item:stuck")?.status, "In progress · Blocked");
+	assertEquals(byId.get("stage-item:disputed")?.status, "Disputed");
+	assertEquals(byId.get("stage-item:disputed")?.accent, "--warning");
+	assertEquals(page.lanes.find((l) => l.id === "stage:stuck")?.sublabel, "In progress · Blocked");
 });
 
 Deno.test("stage progress is completed tickets over all, and null for a stage with none", () => {
@@ -445,6 +499,18 @@ Deno.test("ticket timeline: a stage the board no longer has keeps its lane from 
 Deno.test("accents are token NAMES, never colours", () => {
 	const all = [
 		...(["draft", "active", "on_hold", "completed", "cancelled"] as const).map(stageAccentFor),
+		...(
+			[
+				"draft",
+				"backlog",
+				"ready",
+				"claimed",
+				"in_progress",
+				"completed",
+				"disputed",
+				"cancelled",
+			] as const
+		).map(stageDisplayAccent),
 		...(
 			[
 				"backlog",

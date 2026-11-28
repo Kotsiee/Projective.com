@@ -1,14 +1,14 @@
 import type { JSX } from "preact";
 import { Tooltip } from "@projective/ui/feedback";
 import type { KanbanColumnRenderCtx } from "@projective/ui/kanban";
-import type { BoardColumn } from "../types/projects-types.ts";
+import { type BoardColumn, stageDisplayLine } from "../types/projects-types.ts";
 import { StatusGlyph } from "./glyphs.tsx";
 import { LockIcon, PlusIcon } from "./board-glyphs.tsx";
 
 /**
  * BoardColumnHeader — the Kanban column header (rendered via `KanbanBoard.renderColumnHeader`). Icon-first
- * (§B.6): a stage column shows its lifecycle {@link StatusGlyph} and, when its order is locked (started/
- * claimed), an icon-only lock with a Tooltip; a client-only ＋ opens the ticket modal pre-seeded to this
+ * (§B.6): a stage column shows its display status (PM-S3, derived from its work) as a {@link StatusGlyph}
+ * named by a Tooltip and, when its order is locked (started/claimed), an icon-only lock with a Tooltip; a client-only ＋ opens the ticket modal pre-seeded to this
  * column (forbidden on Completed / gated by `canCreateTicket` + `viewerIsClient`). The header doubles as
  * the column-reorder drag handle, so the ＋ stops pointer propagation to never start a column drag.
  */
@@ -27,11 +27,18 @@ export function BoardColumnHeader(
 
 	return (
 		<div class="brd-colhead" data-kind={col?.kind}>
-			{isStage && col?.stageStatus
+			{isStage && col?.stageDisplay
 				? (
-					<span class="brd-colhead__glyph" data-status={col.stageStatus} aria-hidden="true">
-						<StatusGlyph status={col.stageStatus} />
-					</span>
+					<Tooltip content={stageDisplayLine(col.stageDisplay)}>
+						<span
+							class="brd-colhead__glyph"
+							data-status={col.stageDisplay.status}
+							role="img"
+							aria-label={`Stage status: ${stageDisplayLine(col.stageDisplay)}`}
+						>
+							<StatusGlyph status={col.stageDisplay.status} />
+						</span>
+					</Tooltip>
 				)
 				: (
 					<span

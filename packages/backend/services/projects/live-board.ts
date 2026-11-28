@@ -52,6 +52,7 @@ import {
 } from "./live-support.ts";
 import { fetchProjectBySlug } from "./live-queries.ts";
 import { STAGE_TERM_COLUMNS, type StageTermRow, stageTermsOf } from "./stage-terms.ts";
+import { fetchStageDisplays, type StageDisplayFact, stageDisplayFor } from "./stage-display.ts";
 import { isSlug } from "@projective/types/slugs";
 import {
 	deriveFundingState,
@@ -624,6 +625,8 @@ interface StageContext {
 	assignmentCounts: Map<string, number>;
 	/** Every stage's resolved scheduled window, from {@link stageWindows}. */
 	windows: Map<string, StageWindow>;
+	/** Every stage's display status, from {@link fetchStageDisplays} (PM-S3). */
+	displays: ReadonlyMap<string, StageDisplayFact>;
 }
 
 /** A stage's resolved scheduled window — the pair {@link BoardStageRef} carries. */
@@ -746,6 +749,7 @@ function toStageRef(stage: StageRow, ctx: StageContext): BoardStageRef {
 		name: clampOr(stage.name, 120, "Untitled stage"),
 		order: Math.max(0, intAtLeastZero(stage.sort_order) ?? 0),
 		status: toStageProjectStatus(stage.status),
+		display: stageDisplayFor(ctx.displays, stage, inStage),
 		locked: stageLocked(stage, inStage, ctx.assignmentCounts.get(stage.id) ?? 0),
 		description: clamp(stage.description_text, 2000),
 		unitPriceCents: intAtLeastZero(stage.unit_price_cents),
@@ -1820,11 +1824,13 @@ export async function fetchBoardPage(
 		stageRows,
 		ticketRows,
 		viewerSeats,
+		displays,
 	] = await Promise.all([
 		fetchProjectFacts(db, summary.id),
 		fetchStages(db, summary.id),
 		fetchTickets(db, summary.id),
 		viewerIsClient ? Promise.resolve<ViewerSeatRow[]>([]) : fetchViewerSeats(db, summary.id),
+		fetchStageDisplays(db, [summary.id]),
 	]);
 
 	const stageIds = stageRows.map((s) => s.id);
@@ -1892,7 +1898,7 @@ export async function fetchBoardPage(
 	// it, `hire` included.
 	const canPin = viewerIsClient && !personal;
 	const stages: BoardStageRef[] = stageRows.map((stage) => ({
-		...toStageRef(stage, { tickets: ticketRows, rosters, assignmentCounts, windows }),
+		...toStageRef(stage, { tickets: ticketRows, rosters, assignmentCounts, windows, displays }),
 		pinnable: canPin ? pinCandidatesOf(stage.id, assignmentRows, ticketRows, parties) : [],
 	}));
 	// #endregion

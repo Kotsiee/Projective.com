@@ -179,7 +179,27 @@ const PROJECT_ROW = {
 
 const STAGES = [
 	{ id: STAGE_1, slug: "stg-discovery1", name: "Discovery", sort_order: 0, status: "in_progress" },
-	{ id: STAGE_2, slug: "stg-delivery01", name: "", sort_order: 1, status: "revisions" },
+	// Stored `in_progress`: `revisions` is reserved and written by nothing (PM-S3). The revision round
+	// open on it is what the display read reports.
+	{ id: STAGE_2, slug: "stg-delivery01", name: "", sort_order: 1, status: "in_progress" },
+];
+
+/** What `projects.get_stage_display_statuses` answers for {@link STAGES} (PM-S3). */
+const STAGE_DISPLAYS = [
+	{
+		project_id: PROJECT_UUID,
+		stage_id: STAGE_1,
+		display_status: "ready",
+		blocked: false,
+		revisions_open: false,
+	},
+	{
+		project_id: PROJECT_UUID,
+		stage_id: STAGE_2,
+		display_status: "in_progress",
+		blocked: true,
+		revisions_open: true,
+	},
 ];
 
 const CHANNELS = [
@@ -269,6 +289,7 @@ function happyRoutes(over: Record<string, Route> = {}): Record<string, Route> {
 			{ team_id: TEAM_ID, project_stage_id: STAGE_1 },
 			{ team_id: TEAM_ID, project_stage_id: STAGE_1 },
 		],
+		"projects.rpc.get_stage_display_statuses": STAGE_DISPLAYS,
 		"comms.project_channels": CHANNELS,
 		"org.teams": [{ id: TEAM_ID, name: " Northwind ", avatar_file_id: null }],
 		"org.business_profiles": [{
@@ -340,10 +361,22 @@ Deno.test("fetchProjectDetail builds the channel tree: general, one shared room 
 		assertEquals(
 			detail.channels.stages.map((
 				s,
-			) => [s.id, s.slug, s.stageId, s.name, s.order, s.status, s.activity]),
+			) => [s.id, s.slug, s.stageId, s.name, s.order, s.status, s.display, s.activity]),
 			[
-				["c-s1", "stg-discovery1", STAGE_1, "Discovery", 0, "active", null],
-				["c-s2", "stg-delivery01", STAGE_2, "Stage 2", 1, "active", "revision_requested"],
+				["c-s1", "stg-discovery1", STAGE_1, "Discovery", 0, "active", {
+					status: "ready",
+					blocked: false,
+				}, null],
+				[
+					"c-s2",
+					"stg-delivery01",
+					STAGE_2,
+					"Stage 2",
+					1,
+					"active",
+					{ status: "in_progress", blocked: true },
+					"revision_requested",
+				],
 			],
 		);
 		assertEquals(detail.channels.stages[0].channel.name, "Discovery");
@@ -368,6 +401,29 @@ Deno.test("fetchProjectDetail builds the channel tree: general, one shared room 
 		]]);
 		assertEquals(detail.channels.dms, []);
 	});
+});
+
+Deno.test("a stage the display read answers nothing for derives from the tickets this read saw (PM-S3)", async () => {
+	await withPostgrest(
+		happyRoutes({
+			"projects.rpc.get_stage_display_statuses": null,
+			"projects.tickets": [
+				{ status: "in_progress", payment_status: "escrow_funded", current_stage_id: STAGE_1 },
+				{ status: "backlog", payment_status: "unpaid", current_stage_id: STAGE_1 },
+			],
+		}),
+		async (calls) => {
+			const detail = await fetchProjectDetail(OWNER, SLUG);
+			assert(detail);
+			ProjectDetailSchema.parse(detail);
+			assertEquals(detail.channels.stages.map((s) => [s.stageId, s.display, s.activity]), [
+				[STAGE_1, { status: "in_progress", blocked: false }, null],
+				[STAGE_2, { status: "draft", blocked: false }, null],
+			]);
+			const asked = calls.find((c) => c.rpc && c.name === "get_stage_display_statuses");
+			assertEquals(asked?.body, { p_project_ids: [PROJECT_UUID] });
+		},
+	);
 });
 // #endregion
 

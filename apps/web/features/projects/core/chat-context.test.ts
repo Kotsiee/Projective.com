@@ -25,6 +25,7 @@ function stage(slug: string, order: number, unread = false): StageChannel {
 		name: "Delivery",
 		order,
 		status: "active",
+		display: { status: "in_progress", blocked: false },
 		activity: null,
 		channel: {
 			id: `room-${slug}`,

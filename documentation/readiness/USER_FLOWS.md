@@ -33,9 +33,9 @@ signed-in person).
 
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
-| **Investor MVP** | **85%** |            61 | 45 |  15 |  1 |              13 |
-| **UAT**          | **79%** |           193 | 117 |  70 |  6 |              20 |
-| **Production**   | **71%** |           253 | 126 | 100 | 27 |              30 |
+| **Investor MVP** | **86%** |            61 | 46 |  14 |  1 |              12 |
+| **UAT**          | **79%** |           193 | 118 |  69 |  6 |              19 |
+| **Production**   | **72%** |           253 | 127 |  99 | 27 |              29 |
 
 Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,12 +45,12 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 44 | 28 |  4 |  2 |   77% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 45 | 27 |  4 |  2 |   78% |
 | MW — Money, workspaces, legal & operator         |    64 | 22 | 26 | 13 |  3 |   62% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
-- **MVP:** ID-31 ❌ · PJ-17, 26, 27, 29, 30, 47, 49, 57 · MW-01, 15, 33, 38
+- **MVP:** ID-31 ❌ · PJ-17, 26, 27, 29, 47, 49, 57 · MW-01, 15, 33, 38
 - **UAT:** ID-16, 20 · MK-29 · PJ-21, 60 · MW-14, 59
 - **PROD:** ID-11, 15, 24 ❌, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌
 
@@ -299,7 +299,7 @@ PRODUCTION_READINESS.md.
 | PJ-27 | Submit a deliverable or a draft                     | Freelancer         | `/api/projects/submissions/create`           | 🟡     | Critical | MVP  | Reviewers see drafts; a submitter can insert an `accepted` or foreign-ticket row; draft + files not atomic (PM-WP9) |
 | PJ-28 | Request a revision or a paid revision               | Client             | `…/submissions/:sid/review`, `paid-revision` | ✅     | Critical | MVP  | —                                                                                                                   |
 | PJ-29 | Accept a submission → release and Chain Reaction    | Client             | `…/review`                                   | 🟡     | Critical | MVP  | A ticket's own price still overrides its later stages' (PM-P6). The next stage is the next live stage of its own project, and a freelancer with no seat or no room there leaves it unassigned and claimable (PM-D7a, #593) |
-| PJ-30 | Approve a stage → release and handover unlock       | Client             | `…/stages/:id/approve`                       | 🟡     | Critical | MVP  | Stage status never shows submitted, approved or revisions (PM-S3)                                                   |
+| PJ-30 | Approve a stage → release and handover unlock       | Client             | `…/stages/:id/approve`                       | ✅     | Critical | MVP  | — (a stage's status is derived from its work: In progress while its tickets are worked or in review, Completed once every ticket is done or it is paid, Disputed and Blocked; the stored status is the money doors' alone: PM-S3, #603) |
 | PJ-31 | A silent client's delivery auto-approves (ghosting) | System             | —                                            | ✅     | Critical | UAT  | Built (PM-GH1, #599, `d40c108e`): approved automatically 14 days after it was sent, through the reviewer's own Accept; the 7- and 13-day reminders ride the in-app engine, their email is PRD-E5's and the hosted send CD2's (PRD-F23) |
 | PJ-32 | Change a due date by agreement                      | Client, Freelancer | ticket modal                                 | ❌     | Normal   | UAT  | Either side edits alone (PM-WP6)                                                                                    |
 | PJ-33 | Report Workload Intensity                           | Freelancer         | —                                            | ❌     | High     | UAT  | SQL engine only: no grant, Zod, route or UI (PM-WP5a); the expiry job runs (OPS3, #519; PRD-G3)                     |
@@ -619,3 +619,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-28 | FBP MR5 (#600, `fabb52fe`): MW-62 🟡 → ✅ (`/admin/ledger`'s Stripe section shows what the platform's Stripe balance holds against the ledger, and an operator resolves each line it cannot account for with a note) | 85% | 77% | 70% |
 | 2026-11-28 | PM-GH1 (#599, `d40c108e`): PJ-31 ❌ → ✅ (a submission the client neither approves nor disputes is approved automatically 14 days after it was sent, through the reviewer's own Accept; the 7- and 13-day reminders ride the in-app engine, their email is PRD-E5's and the hosted send CD2's) | 85% | 78% | 71% |
 | 2026-11-28 | PM-WP4a (#602, `4d00df2d`): PJ-39 🟡 → ✅ (a Fair Exit pays at least what the work has earned: each ticket settles at the higher of the client's tier, now 0–100%, and its floor from the time passed and the work sent in, per stage, per ticket or on a project cancel, after a 48-hour contest window); PJ-46 ❌ → 🟡 (the payee contests a Fair Exit inside its window, opening a ticket dispute; a workload verdict's contest is W8's); PJ-41's note names the floor | 85% | 79% | 71% |
+| 2026-11-28 | PM-S3 (#603): PJ-30 🟡 → ✅ (a stage's status says what its tickets say: the board, the lane, the timeline, the overview, the feed and the submissions tree show a status derived from its work, Disputed and Blocked included, and only the money doors write the stored one) | 86% | 79% | 72% |

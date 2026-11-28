@@ -2454,6 +2454,18 @@ FROM public, anon;
 GRANT
 EXECUTE ON FUNCTION projects.get_viewer_stage_seats (uuid) TO authenticated;
 
+-- --- a stage's display status (00001100 §4: get_stage_display_statuses; PM-S3) ---
+--
+-- One word, one flag and an open-revision yes or no per stage, only for stages the caller can already
+-- read: a guest reads an active public project's stages, as its stage rows are readable, and nothing
+-- else (every other arm of its gate is about auth.uid()). Its pure rule (fn_stage_display_status) and
+-- the status guard (fn_guard_stage_status, a trigger) are internal and keep the deny-by-default above.
+REVOKE ALL ON FUNCTION projects.get_stage_display_statuses (uuid[])
+FROM public;
+
+GRANT
+EXECUTE ON FUNCTION projects.get_stage_display_statuses (uuid[]) TO anon, authenticated;
+
 -- --- the Members tab's Requests section (00001130 §7b: reject_application) ---
 --
 -- The managing side's decline of an applicant. The function checks `can_manage_project_members` itself, so a signed-in

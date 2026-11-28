@@ -9,8 +9,8 @@
 > owner's rulings on Decision #338 (#337 for the ghosting auto-approve). The USER_FLOWS PJ rows they
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 5 open, 4 partly done, 11 done (§0 ledger).
-> Runnable now: PM-P6, PM-S3, PM-WP4b (the money lane's next turn, now PM-WP4a has landed) and PM-WP9 (once `00001150`, `00001850` and `00002011` are free).
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 4 partly done, 12 done (§0 ledger).
+> Runnable now: PM-P6, PM-WP4b (the money lane's next turn, now PM-WP4a has landed) and PM-WP9 (once `00001150`, `00001850` and `00002011` are free).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -45,6 +45,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-WP11 | The projects design-gate hygiene                                                                       | `e30b4111`                | `667bfc41` |
 | PM-WP13 | `deno task test:probes` and `test:probes:fresh`; no CI, since the repo has none                        | `f9c4fc31`                | `667bfc41` |
 | PM-D7a  | Dependency and route guards; "the stage above" stored by id; the Chain Reaction asks seat and capacity | `eac7c0c2`                | `ff2156be` |
+| PM-S3   | A stage's status derives from its work (§3.4 rollup, SQL twin, one truth table); stored one door-only  | this change (#603)        | `5027f684` |
 | PM-GH1  | The 14-day ghosting auto-approve: one Accept body, an hourly sweep, 7/13-day reminders, on `sent_at`   | `d40c108e` (#599)     | `35670a39` |
 
 ### 0.1 Readiness rows
@@ -60,7 +61,7 @@ the rows its session updates (§1's readiness duty).
 | **1 — Guards**                                     | D7a ✅ (#593)                    | The DL §2 cycle guard, which both answers to D7 needed, and the Chain Reaction's capacity and seat check. Landed; S3 and D7b no longer wait on it.                                                                                                                                                                                                                                                                 |
 | **2 — Money exits (the money lane)**               | GH1 ✅ (#599) → WP4a ✅ (#602) → WP4b (partly) | They take turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that holds `00001200` or `00001240`. GH1 and WP4a have landed (#599, #602; DB6 ran first, #532), so WP4b's waits are met; it calls WP4a's ticket-level door (`projects.fn_ticket_fair_exit_settle`). Serial: each shares a migration file with the next (§0.4). |
 | **3 — Workload & reliability**                     | WP5a → WP5b                      | WP5a closes a report on the settlements WP4 built (W4). WP5b measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and WP4a's stage clock.                                                                                                                                                                                                                                                           |
-| **4 — Price, stage state & the dependency engine** | P6 (partly); S3 → D7b            | P6 no longer edits `00001200`, so it left the money lane for the second SQL slot. S3 followed D7a (both edit `00001100` and `00001850`; D7a landed, #593). D7b follows D7a (the guard, landed), P6 (each stage's own price) and GH1 (`00001150`, landed: #599).                                                                                                                                                                     |
+| **4 — Price, stage state & the dependency engine** | P6 (partly); S3 ✅ (#603) → D7b  | P6 no longer edits `00001200`, so it left the money lane for the second SQL slot. S3 landed (#603): a stage's display status derives from its work. D7b follows D7a (the guard, landed), P6 (each stage's own price) and GH1 (`00001150`, landed: #599).                                                                                                                                                                     |
 | **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9; WP6 (partly) | WP8 landed (#601), which meets WP9's wait on its step 4. WP9 takes the second SQL slot when nobody holds `00001150`, `00001850` or `00002011`. WP6 follows WP5a (`00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
 | **Last**                                           | Z1                               | The docs sweep and the audit's Status column.                                                                                                                                                                                                                                                                                                                                              |
 
@@ -101,14 +102,14 @@ Inside this track:
 
 - `00000015`: WP4b, WP5b, D7b, WP6.
 - `00001150`: WP4b, P6's callers, D7b, WP9.
-- `00001130`: WP4b, S3, D7b.
+- `00001130`: WP4b, D7b.
 - `00001120`: WP4b, P6, D7b, WP6.
 - `00001110`: WP4b, WP5a, WP6.
 - `00001140`: WP5a, D7b.
 - `00002011`: WP4b, WP5a, WP9.
-- `00001100`: S3, D7b. `00001850`: WP5a, WP5b, S3, WP9.
+- `00001100`: D7b. `00001850`: WP5a, WP5b, WP9.
 - The board files (`packages/types/projects/board.ts`, `live-board.ts`, `ProjectBoard.island.tsx`,
-  `board-state.ts`): WP4b, P6, WP5a, S3, D7b and WP6; O·WP6 follows WP6. `00001110` and
+  `board-state.ts`): WP4b, P6, WP5a, D7b and WP6; O·WP6 follows WP6. `00001110` and
   `00001140` are also O·WP5b's, which follows WP6 too.
 - `ProjectBackendService.ts`: WP4b, WP5a and WP6. `live-writes.ts`: WP4b, P6, WP5a, D7b
   and WP9. `live-submissions.ts`: WP9.
@@ -786,73 +787,6 @@ READINESS: moves no USER_FLOWS row (PROJECTS_BUILD_PROMPTS.md §0.4).
 
 ## 5. Phase 4 — Stage state & the dependency engine
 
-### PM-S3 — A stage's status says what its tickets say
-
-```text
-PROMPT PM-S3: A stage's status says what its tickets say
-
-ROLE: Full-stack engineer.
-
-CONTEXT: DL S3; audit X19; PRODUCT_MANAGEMENT.md §3.4 (rollup derivation) and §3.5's Stage
-settlement row (:277: "approved, submitted and revisions are written by no function today"). S3
-needs no ruling of its own (#338's rulings unblock it, Part C). Nothing writes submitted, approved
-or revisions; a stage reaches paid (approve_stage, 00001150:2329, paid at :2444) while unfunded or
-backlog tickets stay open on it; and review authority may write any stage status directly under the
-FOR ALL policy (00002011:287). Today's TS reads: stageStatus (board.ts:887) and BoardStageRefSchema
-(:930). The project handover trigger is tg_project_handover_on_complete (00001150:2194); PROJECTS
-EX1 built the project's completion on it, so name `completed` the same way EX1 does. It follows
-PM-D7a (both edit 00001100 and 00001850; D7a landed, #593).
-
-FILES:
-  - packages/types/projects/stage-status.ts (new: the StageDisplayStatus enum and
-    deriveStageDisplayStatus) + stage-status.test.ts, and its mod.ts export
-  - supabase/migrations/00001100_functions_projects_read_access.sql
-    (projects.fn_stage_display_status)
-  - supabase/migrations/00001130_functions_projects_stages.sql (fn_guard_stage_status) +
-    00001850_triggers_projects_tickets.sql (its trigger)
-  - packages/backend/services/projects/{live-board.ts, live-overview.ts, live-detail.ts,
-    live-queries.ts} and the timeline read + tests
-  - apps/web/features/projects/components/StageStatusIcon.tsx and every component that renders a
-    stage's status
-  - supabase/probes/stage_display_status.sql (new; it also prints the matrix the parity test reads)
-
-STEPS:
-  1. One pure rule, deriveStageDisplayStatus, mirrored in SQL as fn_stage_display_status and
-     pinned by a parity test that runs one truth table through both (ruling P5 (e); ADC Q14 A).
-     Inputs: the stored settlement status, whose terminal values win (paid → Complete,
-     cancelled → Cancelled); and the stage's children, which are the tickets on it now plus those
-     that passed through it (a released escrow for this stage). The order is PRODUCT_MANAGEMENT
-     §3.4's: Disputed (an open dispute on one of the stage's escrows) > Complete (every child
-     terminal, at least one completed) > In progress (any in_progress or in_review) > Claimed >
-     Ready (todo) > Backlog > Draft (no children). A blocked flag is set when a non-terminal child
-     is reported_hidden or needs funding.
-  2. Every surface that shows a stage status reads the derived value from its server DTO: the
-     board's BoardStageRef, the overview, the lane, the timeline and the stage details. Grep
-     stage_status, StageStatus and stageStatus across packages/backend/services/projects and
-     apps/web/features/projects.
-  3. Direct writes of project_stages.status stop. fn_guard_stage_status (BEFORE UPDATE OF status)
-     refuses a change made by anon or authenticated (fn_ticket_immutability_guard's current_user
-     idiom). fund_stage, approve_stage and cancel_stage_fair_exit are definers and still write it;
-     the FOR ALL policy keeps the other columns.
-  4. The stored column becomes the money doors' alone: open, assigned, in_progress, paid,
-     cancelled. submitted, approved and revisions stay in the enum, documented as reserved, and are
-     never dropped.
-
-SAME CHANGE: PRODUCT_MANAGEMENT.md §3.4 names the stage display status, and §3.5's Stage
-settlement row says the stored status belongs to the money doors; Functions.md and Policies.md. No
-Dev axis: the display status derives from states the existing axes already drive.
-
-DB LANE: one local DB. At most 2 SQL sessions run at once, on disjoint migration files; announce
-each `deno task db:reset`. Run probes with `deno task test:probes` while you iterate, and finish
-with your own clean `deno task test:probes:fresh`.
-
-ACCEPTANCE: the parity test is green. stage_display_status.sql: an owner's direct UPDATE of status
-is refused; one backlog and one in_progress ticket → In progress; a paid stage → Complete; a stage
-with an open dispute → Disputed; approve_stage still settles.
-
-READINESS: PJ-30 → ✅ (a stage's status shows submitted, approved and revisions).
-```
-
 ### PM-D7b — A waiting stage opens when its predecessor completes
 
 ```text
@@ -868,6 +802,10 @@ cycle guard and priced per ruling P6); PRODUCT_SPEC.md:3037-3041; PRODUCT_MANAGE
 (C3). A stage completes when approve_stage (00001150:2329) marks it paid and stamps completed_at
 (:2444).
 It follows PM-D7a (the guard, landed: #593), PM-P6 (each stage's own price) and PM-GH1 (00001150, landed: #599).
+PM-S3 (landed, #603) derives a stage's display status: projects.fn_stage_display_status and
+get_stage_display_statuses (00001100 §4) say when a stage's work is completed before it is paid, and
+fn_guard_stage_status keeps project_stages.status for the definer doors, so the engine writes it
+from a definer.
 
 🧑 DECISION — two runtime gaps no source covers (PM §0.5 #7). STOP before steps 4 and 5; build
 1-3, 6 and 7 now.

@@ -284,12 +284,19 @@ const STATUS_CANCELLED = (
 	</Svg>
 );
 
-/** The glyph for a lifecycle status in the icon-only Status matrix. */
+/**
+ * The glyph for a lifecycle status in the icon-only Status matrix: a projected status, or a stage's
+ * display status (PM-S3), whose work in flight draws as active and whose dispute, which freezes the
+ * work, as held.
+ */
 export function StatusGlyph({ status }: { status: string }): JSX.Element {
 	switch (status) {
 		case "active":
+		case "claimed":
+		case "in_progress":
 			return STATUS_ACTIVE;
 		case "on_hold":
+		case "disputed":
 			return STATUS_HOLD;
 		case "completed":
 			return STATUS_DONE;

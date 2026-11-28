@@ -74,6 +74,13 @@ CREATE OR REPLACE TRIGGER trg_stage_price_lock
     WHEN (OLD.unit_price_cents IS DISTINCT FROM NEW.unit_price_cents)
     EXECUTE FUNCTION projects.fn_stage_price_lock();
 
+-- A stage's stored status is written only by the money doors (PM-S3); its display status derives from
+-- its work (projects.fn_stage_display_status). Function in 00001130.
+CREATE OR REPLACE TRIGGER trg_guard_stage_status
+    BEFORE INSERT OR UPDATE OF status ON projects.project_stages
+    FOR EACH ROW
+    EXECUTE FUNCTION projects.fn_guard_stage_status();
+
 CREATE OR REPLACE TRIGGER trg_stage_delete_cascade
     BEFORE DELETE ON projects.project_stages
     FOR EACH ROW

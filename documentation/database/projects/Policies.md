@@ -154,10 +154,18 @@ active member of the paying client business; owner only before Decision #163).
 | :------------------------------------------ | :------- | :---------------------------------------------------------------- |
 | _Users can view stages of visible projects_ | `SELECT` | Project owner, or project `status = 'active' AND visibility = 'public'`. |
 | _Participants can view stages_              | `SELECT` | `projects.has_project_access(project_stages.project_id)`          |
-| _Users can manage stages of own projects_   | `ALL`    | `projects.can_edit_project_details(project_id)` (`USING` only; reused as the check). A service's client reads its stages and writes none (Decision #427). |
+| _Users can manage stages of own projects_   | `ALL`    | `projects.can_edit_project_details(project_id)` (`USING` only; reused as the check). A service's client reads its stages and writes none (Decision #427). It never reaches `status`: see below. |
 
 An archived stage (`archived_at`, Decision #163) is still readable under these policies — it is
 history; the product reads filter it ([Tables.md](Tables.md)).
+
+**The `status` column is not the policy's to grant** (PM-S3; audit X19). The FOR ALL policy keeps
+every other column, but a stage's stored status is the money doors' settlement record:
+`trg_guard_stage_status` (`projects.fn_guard_stage_status`, [Functions.md](Functions.md)) refuses
+`42501` a client statement that changes it or inserts a stage past `open`, and only the SECURITY
+DEFINER doors that staff, fund, settle and cancel a stage write it. What a stage shows is derived from
+its work (`projects.get_stage_display_statuses`), which answers only for the stages these SELECT
+policies let the caller read.
 
 A direct `DELETE` under the third policy fires `trg_stage_delete_cascade`, which releases the escrow of
 every ticket still in the stage ([Functions.md](Functions.md#projectsfn_stage_delete_cascade--trigger)).

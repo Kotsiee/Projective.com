@@ -11,6 +11,8 @@ import type {
 	ScopeOption,
 } from "@projective/types/projects";
 import type { ContextType } from "@projective/types/auth";
+import { stageDelivered } from "@projective/types/projects";
+import { fetchStageDisplays, stageDisplayFor } from "./stage-display.ts";
 
 /**
  * live-queries — the RLS-scoped Postgres read path for the `/projects` domain.
@@ -75,21 +77,6 @@ const REPRESENTABLE_STATUS: readonly string[] = [
 	"completed",
 	"cancelled",
 ];
-
-/**
- * The `stage_status` members that mean a stage is DELIVERED, for the feed's progress meter.
- *
- * The enum is `('open','assigned','in_progress','submitted','approved','revisions','paid',
- * 'cancelled')` — there is **no `'completed'`**. Counting against that spelling is not a filter that
- * matches nothing loudly; it makes `completedStages` permanently `0` while `totalStages` stays
- * correct, so a finished five-stage project renders a plausible "0/5" with no error anywhere.
- *
- * `approved` is the client's acceptance and `paid` is the escrow release that follows it. Both mean
- * the work is done; `paid` is included because a stage that has been paid out cannot be anything
- * else, and a project whose stages have all settled must not read as unstarted. `submitted` is
- * deliberately excluded — awaiting review is not delivered — and so is `revisions`.
- */
-const DELIVERED_STAGE_STATUS: ReadonlySet<string> = new Set(["approved", "paid"]);
 
 /**
  * A hard ceiling on rows pulled for the feed.
@@ -176,6 +163,7 @@ export interface ParticipantRow {
 
 /** A stage row reduced to what the feed's progress meter needs. */
 export interface StageCountRow {
+	id: string;
 	project_id: string;
 	status: string;
 }
@@ -693,7 +681,12 @@ async function fetchViewerRoles(
  * `[completed, total]` stage counts per project, for the feed's progress meter.
  *
  * One query over all the projects on the page rather than one per project — the N+1 here would be up
- * to {@link FEED_ROW_CAP} round trips to render a single list.
+ * to {@link FEED_ROW_CAP} round trips to render a single list — and one display read beside it.
+ *
+ * A stage counts as delivered when its work says so (PM-S3): its display status is `completed`, which
+ * a stage reaches once every ticket on it is done or once it is paid. The stored `stage_status` alone
+ * cannot say it: `approved` is reserved and written by nothing, and a stage stays `in_progress` until
+ * the client approves it. A stage the display read returned no row for counts only once paid.
  */
 async function fetchStageCounts(
 	db: SupabaseClient,
@@ -701,17 +694,20 @@ async function fetchStageCounts(
 ): Promise<Map<string, [number, number]>> {
 	const counts = new Map<string, [number, number]>();
 
-	const { data, error } = await db
-		.from("project_stages")
-		.select("project_id, status")
-		.in("project_id", projectIds as string[])
-		.is("archived_at", null);
+	const [{ data, error }, displays] = await Promise.all([
+		db
+			.from("project_stages")
+			.select("id, project_id, status")
+			.in("project_id", projectIds as string[])
+			.is("archived_at", null),
+		fetchStageDisplays(db, projectIds),
+	]);
 
 	if (error) return counts;
 	for (const row of (data ?? []) as StageCountRow[]) {
 		const entry = counts.get(row.project_id) ?? [0, 0];
 		entry[1] += 1;
-		if (DELIVERED_STAGE_STATUS.has(row.status)) entry[0] += 1;
+		if (stageDelivered(stageDisplayFor(displays, row, []))) entry[0] += 1;
 		counts.set(row.project_id, entry);
 	}
 	return counts;

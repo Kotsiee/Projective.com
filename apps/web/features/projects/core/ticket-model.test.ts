@@ -29,6 +29,7 @@ function stageOf(n: number): BoardStageRef {
 		name: `Stage ${n}`,
 		order: n,
 		status: "active",
+		display: { status: "in_progress", blocked: false },
 		locked: false,
 		description: "",
 		unitPriceCents: 10_000 * (n + 1),

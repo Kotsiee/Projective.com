@@ -121,6 +121,7 @@ INSERT INTO probe_anon_allow VALUES
     ('projects.can_manage_project_members(uuid)',             'RLS predicate about auth.uid()'),
     ('projects.can_review_project(uuid)',                     'RLS predicate about auth.uid()'),
     ('projects.get_cohort_offer(uuid)',                       'a listing''s public seat count and curriculum (entity view)'),
+    ('projects.get_stage_display_statuses(uuid[])',           'a stage''s derived status, only for stages the caller can read: an active public project''s for a guest (PM-S3)'),
     ('projects.has_project_access(uuid)',                     'RLS predicate about auth.uid() (projects, storage, scheduling)'),
     ('projects.has_stage_access(uuid)',                       'RLS predicate about auth.uid()'),
     ('projects.is_cohort_member(uuid)',                       'RLS predicate about auth.uid()'),

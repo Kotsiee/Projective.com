@@ -16,6 +16,7 @@ import {
 	type StageAssignmentMode,
 	type StageChannel,
 	stageCostCents,
+	stageDisplayFromTickets,
 	type SubmissionTreeNode,
 	type TicketHistoryEntry,
 	type TicketHistoryKind,
@@ -32,7 +33,7 @@ import {
 import { messageAttachmentFacets } from "@projective/types/files";
 import { PLATFORM_FEE_BP, platformFeeFor } from "@projective/types/finance";
 import type { ContextType } from "@projective/types/auth";
-import { findProjectDetail } from "./detail-fixtures.ts";
+import { findProjectDetail, fixtureStageSettlement } from "./detail-fixtures.ts";
 import { allProjects } from "./fixtures.ts";
 import { mockCover } from "../../mocks/assets.ts";
 import { SLUG_ALPHABET, SLUG_BODY_LENGTH, SLUG_PREFIXES } from "@projective/types/slugs";
@@ -1233,19 +1234,28 @@ export function findBoardPage(params: BoardListParams): BoardPage | null {
 		// worse than one that is simply short.
 		const size = s.status === "draft" ? 0 : 1 + (h % pool.length);
 		const members = Array.from({ length: size }, (_, i) => pool[(h + i) % pool.length]);
+		const onStage = all.filter((c) => c.stageId === s.id);
 		return {
 			id: s.id,
 			slug: s.slug,
 			name: s.name,
 			order: s.order,
 			status: s.status,
+			// The live read's rule over the stub's own cards on the stage (stub parity, PM-S3).
+			display: stageDisplayFromTickets(
+				fixtureStageSettlement(s.status),
+				onStage.map((c) => ({
+					status: c.status,
+					needsFunding: c.funding?.state === "needs_funding",
+				})),
+			),
 			locked: stageLocked(s),
 			description: econ.description,
 			unitPriceCents: econ.unitPriceCents,
 			categoryWeight: econ.categoryWeight,
 			members,
 			pinnable: canPin ? fixturePinCandidates(s.id, members, all) : [],
-			ticketCount: all.filter((c) => c.stageId === s.id).length,
+			ticketCount: onStage.length,
 			// Over what this viewer may see before the list filters narrow the page, like the live board.
 			funding: rollupFundingState(
 				visible.flatMap((c) => (c.stageId === s.id && c.funding ? [c.funding] : [])),

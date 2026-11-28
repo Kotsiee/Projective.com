@@ -363,6 +363,38 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects;
 
+-- A stage's stored status is the money doors' settlement record (PM-S3; audit X19, DL S3): fund_stage
+-- opens the work, the hire doors mark a staffed stage `assigned`, approve_stage (through
+-- fn_settle_stage) and complete_project write `paid`, and the Fair Exit and the project cancel write
+-- `cancelled`. Every one of them is a SECURITY DEFINER door. What a stage SAYS it is derives from its
+-- work (projects.fn_stage_display_status), so no direct statement may write the column: the stages FOR
+-- ALL policy keeps every other column, and a client's statement (a PostgREST role, `anon` or
+-- `authenticated`, fn_ticket_immutability_guard's idiom) may neither change a stage's status nor insert
+-- one born past `open`. INVOKER on purpose: inside a definer door `current_user` is its owner, so the
+-- doors pass. `submitted`, `approved` and `revisions` stay in the enum, reserved: nothing writes them.
+CREATE OR REPLACE FUNCTION projects.fn_guard_stage_status()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    IF current_user IN ('anon', 'authenticated') THEN
+        IF TG_OP = 'INSERT' AND NEW.status IS DISTINCT FROM 'open'::public.stage_status THEN
+            RAISE EXCEPTION USING
+                ERRCODE = '42501',
+                MESSAGE = 'A new stage starts open; its status is kept by the doors that fund, settle and '
+                    || 'cancel it.';
+        ELSIF TG_OP = 'UPDATE' AND NEW.status IS DISTINCT FROM OLD.status THEN
+            RAISE EXCEPTION USING
+                ERRCODE = '42501',
+                MESSAGE = 'A stage''s status is kept by the doors that fund, settle and cancel it, and '
+                    || 'cannot be written directly.';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
 -- Only a Task prices on the project row; on a milestone run `budget_amount_cents` is the rolled-up sum
 -- of stage fees the service rewrites, so locking it there would fight the derivation.
 CREATE OR REPLACE FUNCTION projects.fn_project_price_lock()

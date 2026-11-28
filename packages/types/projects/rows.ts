@@ -34,8 +34,11 @@ const priceCents = z.number().int().min(0);
 
 // #region Enums (mirror the Postgres enum types)
 /**
- * `stage_status`: a stage's own lifecycle. Today only `open`, `assigned`, `in_progress`, `cancelled`
- * and `paid` are written; `submitted`, `approved` and `revisions` have no writer yet (audit X19).
+ * `stage_status`: a stage's SETTLEMENT record, the money doors' alone (PM-S3; audit X19): `open`,
+ * `assigned`, `in_progress`, `paid` and `cancelled` are written by the definer doors that staff, fund,
+ * settle and cancel a stage, and `projects.fn_guard_stage_status` refuses a client's direct write.
+ * `submitted`, `approved` and `revisions` are reserved: kept in the enum, never written, never
+ * dropped. What a stage shows is its display status, derived from its work ({@link ./stage-status.ts}).
  */
 export const StageStatus = z.enum([
 	"open",

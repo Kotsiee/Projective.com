@@ -895,6 +895,8 @@ function draftStageRef(id: string, input: CreateStageInput, order: number): Boar
 		name: input.name,
 		order,
 		status: "draft",
+		// A stage with no work on it yet reads draft (PRODUCT_MANAGEMENT §3.4; PM-S3).
+		display: { status: "draft", blocked: false },
 		locked: false,
 		description: input.description,
 		unitPriceCents: input.unitPriceCents,

@@ -9,6 +9,7 @@ import {
 	type TicketStatus,
 } from "./board.ts";
 import { ProjectFormat, type ProjectStatus } from "./summary.ts";
+import { stageDisplayLine, type StageDisplayStatus } from "./stage-status.ts";
 
 /**
  * projects.timeline — the Zod SSOT for the Timeline / Gantt read (`/projects/[projectId]/timeline`,
@@ -199,6 +200,27 @@ export function stageAccentFor(status: ProjectStatus): string {
 	}
 }
 
+/**
+ * The accent token for a stage by its display status (PM-S3), what the timeline draws a stage in. The
+ * work in flight is primary, done is success, a dispute is a warning and a cancelled stage is danger,
+ * as {@link stageAccentFor} draws the projected statuses; a stage not started yet is tertiary.
+ */
+export function stageDisplayAccent(status: StageDisplayStatus): string {
+	switch (status) {
+		case "claimed":
+		case "in_progress":
+			return "--primary";
+		case "completed":
+			return "--success";
+		case "disputed":
+			return "--warning";
+		case "cancelled":
+			return "--danger";
+		default:
+			return "--tertiary";
+	}
+}
+
 /** The accent token for a ticket by status. */
 export function ticketAccentFor(status: TicketStatus): string {
 	switch (status) {
@@ -266,10 +288,10 @@ function stageItem(
 	const start = msOf(stage.startAt);
 	const end = msOf(stage.endAt);
 	if (start === null && end === null) return null;
-	const overdue = end !== null && end < nowMs && stage.status !== "completed" &&
-		stage.status !== "cancelled";
-	const status = overdue ? "Overdue" : STAGE_STATUS_WORD[stage.status];
-	const accent = overdue ? "--warning" : stageAccentFor(stage.status);
+	const shown = stage.display.status;
+	const overdue = end !== null && end < nowMs && shown !== "completed" && shown !== "cancelled";
+	const status = overdue ? "Overdue" : stageDisplayLine(stage.display);
+	const accent = overdue ? "--warning" : stageDisplayAccent(shown);
 	const dependsOn = stage.dependsOnStageId && knownItemIds.has(STAGE_ITEM(stage.dependsOnStageId))
 		? [STAGE_ITEM(stage.dependsOnStageId)]
 		: [];
@@ -531,9 +553,9 @@ export function buildProjectTimeline(board: BoardPage, opts: TimelineBuildOption
 				id: laneId,
 				kind: "stage",
 				label: stage.name,
-				sublabel: STAGE_STATUS_WORD[stage.status],
+				sublabel: stageDisplayLine(stage.display),
 				meta: metaParts.join(" · "),
-				accent: stageAccentFor(stage.status),
+				accent: stageDisplayAccent(stage.display.status),
 				avatar: null,
 				depth: 0,
 				stageId: stage.id,
@@ -602,9 +624,9 @@ export function buildProjectTimeline(board: BoardPage, opts: TimelineBuildOption
 				id: laneId,
 				kind: "stage",
 				label: stage.name,
-				sublabel: STAGE_STATUS_WORD[stage.status],
+				sublabel: stageDisplayLine(stage.display),
 				meta: plural(board.cards.length, "ticket"),
-				accent: stageAccentFor(stage.status),
+				accent: stageDisplayAccent(stage.display.status),
 				avatar: null,
 				depth: 0,
 				stageId: stage.id,
@@ -705,14 +727,15 @@ export function buildTicketTimeline(
 		for (const ref of band) {
 			const laneId = STAGE_LANE(ref.stageId);
 			const live = byId.get(ref.stageId) ?? null;
-			const status = live?.status ?? ref.status;
 			lanes.push({
 				id: laneId,
 				kind: "stage",
 				label: ref.name,
 				sublabel: `Step ${bandIndex + 1}${band.length > 1 ? " · together" : ""}`,
-				meta: STAGE_STATUS_WORD[status],
-				accent: stageAccentFor(status),
+				// The stage's own display status where the board carries the stage (PM-S3), else the
+				// ticket's own step status.
+				meta: live ? stageDisplayLine(live.display) : STAGE_STATUS_WORD[ref.status],
+				accent: live ? stageDisplayAccent(live.display.status) : stageAccentFor(ref.status),
 				avatar: null,
 				depth: 0,
 				stageId: ref.stageId,

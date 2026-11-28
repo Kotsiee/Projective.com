@@ -6,11 +6,16 @@ import {
 	type ProjectDetail,
 	type ProjectMember,
 	type ProjectParty,
+	type ProjectStatus,
 	type ProjectStructure,
 	type ProjectSummary,
 	type ProjectViewerRole,
 	type StageChannel,
+	type StageDisplay,
+	stageDisplayFromTickets,
+	type StageStatus,
 	type TeamChannel,
+	type TicketStatus,
 } from "@projective/types/projects";
 import { ACTOR_HANDLE, allProjects } from "./fixtures.ts";
 import { matchesProjectKey } from "./project-identity.ts";
@@ -175,6 +180,39 @@ function stageActivityFor(
 }
 
 /**
+ * The settlement a fixture stage's projected status stands for: a completed stage was paid, a
+ * cancelled one cancelled, a running one funded, and a draft one is open. The stub's twin of the
+ * stored `project_stages.status` (PM-S3).
+ */
+export function fixtureStageSettlement(status: ProjectStatus): StageStatus {
+	switch (status) {
+		case "completed":
+			return "paid";
+		case "cancelled":
+			return "cancelled";
+		case "active":
+		case "on_hold":
+			return "in_progress";
+		default:
+			return "open";
+	}
+}
+
+/**
+ * A fixture stage's display status (PM-S3), by the live read's own rule (`deriveStageDisplayStatus`)
+ * over the work the board's fixtures put on a stage of that status: New tickets on a draft stage, Ready
+ * through In review on a running one. The lane and the board's stage refs therefore agree in the stub.
+ */
+export function fixtureStageDisplay(status: ProjectStatus): StageDisplay {
+	const work: TicketStatus[] = status === "draft"
+		? ["backlog"]
+		: status === "active" || status === "on_hold"
+		? ["todo", "claimed", "in_progress", "in_review"]
+		: [];
+	return stageDisplayFromTickets(fixtureStageSettlement(status), work.map((s) => ({ status: s })));
+}
+
+/**
  * One stage + its stage-scoped channel per stage, statuses derived from progress.
  *
  * A Task takes exactly ONE, named "Delivery" — the invariant `fn_enforce_structure_variation` holds a
@@ -206,6 +244,7 @@ function stageChannels(row: ProjectSummary, structure: ProjectStructure): StageC
 			name,
 			order: i,
 			status,
+			display: fixtureStageDisplay(status),
 			activity: stageActivityFor(row, i, status),
 			channel: {
 				id: `stage-${i}`,

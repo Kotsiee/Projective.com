@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import {
 	type BoardCard,
 	type CommitTicket,
+	deriveStageDisplayStatus,
 	NEW_LANE_REFUSAL_MESSAGE,
 	STAGE_NOT_INCLUDED_MESSAGE,
 	STALE_MOVE_MESSAGE,
@@ -9,6 +10,7 @@ import {
 	ticketIncludesStage,
 	ticketLeavesStage,
 } from "@projective/types/projects";
+import { fixtureStageSettlement } from "./detail-fixtures.ts";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { CLAIM_REFUSAL } from "./live-claim.ts";
 import { resetWriteStore } from "./write-store.ts";
@@ -221,5 +223,34 @@ Deno.test("commitTicket (stub): a claimed ticket's terms are locked; an unchange
 	}
 	const same = await ProjectBackendService.commitTicket(commitOf(card), ALICE);
 	assertEquals(same.ok, true, same.message);
+});
+// #endregion
+
+// #region A stage's display status (PM-S3)
+Deno.test("the stub board's stage status is the live rule over the stub's own tickets", async () => {
+	resetWriteStore();
+	const board = await ProjectBackendService.board({ projectId: PROJECT, view: "stages" }, ALICE);
+	const page = board.data?.page;
+	assert(page && page.stages.length > 0, "the stub board has stages");
+	for (const stage of page.stages) {
+		const children = page.cards
+			.filter((c) => c.stageId === stage.id)
+			.map((c) => ({ status: c.status, needsFunding: c.funding?.state === "needs_funding" }));
+		assertEquals(
+			stage.display,
+			deriveStageDisplayStatus({
+				settlement: fixtureStageSettlement(stage.status),
+				children,
+				disputed: false,
+			}),
+			stage.name,
+		);
+		const column = page.columns.find((c) => c.stageId === stage.id);
+		assertEquals(
+			column?.stageDisplay,
+			stage.display,
+			`${stage.name}: the column header shows the same`,
+		);
+	}
 });
 // #endregion

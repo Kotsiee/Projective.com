@@ -10,6 +10,7 @@ import {
 import { isTaskProject, ProjectSessionKind, ProjectStructure } from "./setup.ts";
 import { ProjectAccess } from "./access.ts";
 import { FundingRollupSchema } from "../finance/funding.ts";
+import { StageDisplaySchema } from "./stage-status.ts";
 
 /**
  * projects.detail — the Zod SSOT for the RICH single-engagement projection the Project Details
@@ -107,7 +108,16 @@ export const StageChannelSchema = z.object({
 	name: z.string().min(1).max(120),
 	/** Display order (0-based). */
 	order: z.number().int().min(0),
+	/**
+	 * The stage's settlement status (`project_stages.status`), projected: where its money stands. Never
+	 * shown as the stage's status: that is {@link StageChannelSchema.display}.
+	 */
 	status: ProjectStatus,
+	/**
+	 * What the stage says it is, derived from its work by the server (PM-S3; PRODUCT_MANAGEMENT §3.4,
+	 * `projects.get_stage_display_statuses`). The lane, the channel header and the showcase read it.
+	 */
+	display: StageDisplaySchema,
 	/** The single icon-only status signal on this stage (see {@link StageActivity}). */
 	activity: StageActivity.nullable().optional(),
 	channel: ProjectChannelSchema,

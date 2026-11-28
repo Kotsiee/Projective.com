@@ -3,7 +3,7 @@
 **`EXECUTE` is deny by default (Decision #477).** The first region of `00002510` revokes it from
 `PUBLIC`, `anon` and `authenticated` on every function here and `00002500` closes the default for
 functions created later, so a client role holds only what `00002510` grants by name. `anon` may
-execute only `projects.get_cohort_offer`, the seven RLS predicates (`has_project_access`,
+execute only `projects.get_cohort_offer`, `projects.get_stage_display_statuses` (PM-S3), the seven RLS predicates (`has_project_access`,
 `has_stage_access`, `can_review_project`, `can_edit_project_details`, `can_manage_project_members`,
 `is_cohort_member`, `is_ticket_manager`). The full allowlist, one reason per line, is in
 `supabase/probes/function_grants.sql`.
@@ -224,6 +224,47 @@ Decision #427 (C)) were onboarded to nothing, and a hired freelancer could not r
 (Decision #456). Every row names the caller or a team they belong to. A live (`assigned` /
 `accepted`) team row is exactly a seat `fn_holds_live_seat` lets the caller claim on. Probe:
 `supabase/probes/viewer_stage_seats.sql`.
+
+---
+
+## A stage's display status (`00001100` §4, PM-S3)
+
+What a stage **says** it is, derived from its work (PRODUCT_MANAGEMENT §3.4; audit X19, DL S3). The
+stored `project_stages.status` is the money doors' settlement record, which
+`projects.fn_guard_stage_status` keeps from every direct write, and no surface shows it.
+
+### `projects.fn_stage_display_status(p_settlement stage_status, p_children ticket_status[], p_unfunded boolean[], p_disputed boolean, OUT display_status text, OUT blocked boolean)`
+
+The rule, pure: `LANGUAGE sql`, `IMMUTABLE`, `search_path = ''`; owner only. A terminal settlement
+wins (`paid` → `completed`, `cancelled` → `cancelled`); else `p_disputed` → `disputed`; else the
+children's least-advanced meaningful state: `completed` when every child is `completed` or
+`cancelled` and at least one is `completed`, `in_progress` when any is `in_progress`, `in_review`
+or `reported_hidden`, then `claimed`, `ready` (`todo`), `backlog`, and `draft` (no child, or every
+child cancelled). `blocked` is true on an unsettled stage while a child that is neither `completed`
+nor `cancelled` is `reported_hidden` or flagged in `p_unfunded` (its `payment_status` is
+`needs_funding`). The reserved stored values (`submitted`, `approved`, `revisions`) are unsettled.
+`p_children` and `p_unfunded` pair by position. Mirrored in TypeScript by
+`deriveStageDisplayStatus` (`packages/types/projects/stage-status.ts`; Decision #338, ruling P5 (e)):
+the truth table in `supabase/probes/stage_display_status.sql` runs through this function, and
+`stage-status.test.ts` reads the same rows from that file and runs them through the mirror.
+
+### `projects.get_stage_display_statuses(p_project_ids uuid[]) → TABLE (project_id uuid, stage_id uuid, display_status text, blocked boolean, revisions_open boolean)`
+
+The display status of every stage of the given projects that the caller can read. `SECURITY
+DEFINER`, `STABLE`, `search_path = ''`; `EXECUTE`: `anon`, `authenticated` (`00002510`).
+
+A stage's children are the tickets on it now (`current_stage_id`) and the tickets that passed through
+it, standing elsewhere now, with a `released` escrow for the stage, which count as `completed` (a
+ticket with a base and a revision escrow counts once). `p_disputed` is an open dispute (`open`,
+`awaiting_response`, `under_review`) on any escrow of the stage. `revisions_open` is a revision
+round on the stage that is `awaiting_payment` or `open` (Decision #167): the lane's "revision
+requested" signal. A definer because the children reach past what the caller may read (tickets their
+policies hide, and `finance`, which no client role reads); it discloses one word, one flag and that
+yes or no per stage, and only for stages the caller can already read: the stages SELECT policies
+restated (the owner, `can_edit_project_details`, `has_project_access`, or anyone, a guest included,
+on an `active` `public` project). Read by `packages/backend/services/projects/stage-display.ts`
+(`fetchStageDisplays`), one call per page whatever the number of projects; a stage it returns no row
+for derives by the same rule from the caller's own rows. Probe: `supabase/probes/stage_display_status.sql`.
 
 ---
 
@@ -802,6 +843,21 @@ itself, directly or through another stage." (DETAIL `dependency_cycle`), which t
 `422` under those codes. `SECURITY DEFINER`, `search_path = ''`, so the walk sees every stage of the
 project whatever the caller may read; it binds every path, definers included. A trigger: `EXECUTE`
 moot. Probes: `stage_dependency_guard.sql`, `stage_dependency_race.sql` (commits; `--disposable`).
+
+### `projects.fn_guard_stage_status() → trigger`
+
+`trg_guard_stage_status` — `BEFORE INSERT OR UPDATE OF status ON projects.project_stages`
+(`00001850`; function `00001130`; PM-S3, audit X19). A stage's stored status is the money doors'
+alone: the hire doors write `assigned`, `fund_stage` `in_progress`, `approve_stage` (through
+`fn_settle_stage`) and `complete_project` `paid`, and the Fair Exit and the project cancel
+`cancelled`, every one a `SECURITY DEFINER`. A statement a client role runs (`current_user` `anon`
+or `authenticated`, `fn_ticket_immutability_guard`'s idiom) is refused `42501` when an UPDATE
+changes the status ("A stage's status is kept by the doors that fund, settle and cancel it, and cannot
+be written directly.") or an INSERT names one past `open`; an UPDATE that leaves it as it is passes.
+Before it, review authority could write any status under the stages FOR ALL policy, `paid` with
+escrow still held included, directly or through `apply_write_batch`. INVOKER, `search_path = ''`:
+inside a definer door `current_user` is its owner, so the doors pass; the platform (`postgres`,
+`service_role`) is not judged. A trigger: `EXECUTE` moot. Probe: `stage_display_status.sql`.
 
 ### `projects.fn_enforce_structure_variation() → trigger`
 
