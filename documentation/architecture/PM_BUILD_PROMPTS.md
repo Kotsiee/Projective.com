@@ -490,7 +490,11 @@ STEPS:
      GREATEST(p_tier, floor); cancels a paid revision still awaiting payment; writes a
      ticket_history 'fair_exit' row; then closes the ticket as p_then says: 'cancel' → cancelled,
      terminal, assignee kept; 'repool' → backlog and unassigned (for a removal); 'archive' → as
-     PM-WP4b defines. The public pair preview_ticket_fair_exit(p_ticket_id) and
+     PM-WP4b defines; until then 'archive' is refused 22023 (tickets.archived_at is PM-WP4b's).
+     'repool' clears the assignee only after the settle: PM-WP4b turns fn_ticket_escrow_sync's
+     removal branch into a 55000 guard while an escrow is held. The body returns refunded_cents
+     and paid_cents, which PM-WP4b's delete_ticket reports. The public pair
+     preview_ticket_fair_exit(p_ticket_id) and
      cancel_ticket_fair_exit(p_ticket_id, p_tier) uses 'cancel' and asks for review authority plus
      fn_assert_business_actor(project, 'hire'), as the stage door does. It tells the payee, the
      owner and the acting reviewer (ruling P1) with ticket.fair_exit. A multi-stage ticket ended
