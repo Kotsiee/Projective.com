@@ -36,7 +36,8 @@
 		"./core/turnstile.ts": "./core/turnstile.ts",
 		"./core/data-source.ts": "./core/data-source.ts",
 		"./core/supabase.ts": "./core/supabase.ts",
-		"./core/stripe.ts": "./core/stripe.ts"
+		"./core/stripe.ts": "./core/stripe.ts",
+		"./core/kv.ts": "./core/kv.ts"
 	},
 	"exclude": ["dist", "coverage"]
 }

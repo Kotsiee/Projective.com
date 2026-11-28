@@ -15,7 +15,20 @@ import {
 	rowIndexOfMessage,
 } from "../core/message-model.ts";
 import { MessagesService } from "../core/MessagesService.ts";
-import { MESSAGE_SENT_EVENT, type MessageSentDetail } from "@web/utils/lane-events.ts";
+import {
+	CHAT_ACTIVITY_EVENT,
+	type ChatActivityDetail,
+	MESSAGE_SENT_EVENT,
+	type MessageSentDetail,
+} from "@web/utils/lane-events.ts";
+import { MessagingService } from "@features/messaging/core/MessagingService.ts";
+import {
+	mergeArrivals,
+	pollOutcomeOf,
+	reviseMessages,
+	startLivePoll,
+} from "@features/messaging/core/live-poll.ts";
+import { playChatSound } from "@features/messaging/core/chat-sound.ts";
 import { ChatMessageSchema } from "@projective/types/projects";
 import { ProjectSkeleton, useSkeletonDelay } from "../components/ProjectSkeletons.tsx";
 import { MessageBubble } from "../components/MessageBubble.tsx";
@@ -43,8 +56,10 @@ import {
 } from "@features/messaging/core/message-edits.ts";
 import {
 	applyMessageChange,
+	type MessageChange,
 	messageEditOffer,
 	messageEditRefusalText,
+	messageEtag,
 } from "@projective/types/messaging";
 import type { MessageDelta, MessageEditRules } from "@projective/types/projects";
 import { readDevSeam, subscribeDevSeam } from "@web/utils/dev-seam.ts";
@@ -82,6 +97,11 @@ import { DeleteMessageDialog } from "../components/DeleteMessageDialog.tsx";
  * THIN: first paint is the SSR-resolved latest page; the island owns view state (loaded window, pins,
  * reactions/favourites) and paginates via the API. Pins/reactions are optimistic — persistence lands
  * with the messaging backend behind `PROJECTS_BACKEND_LIVE`.
+ *
+ * LIVE: while the tab is visible it holds one long-poll of `GET /api/messaging/since` open (Decision
+ * #339, ruling N2; CAS M6), so a message someone else sends appears without a reload, and an edit or a
+ * delete for everyone (PROJECTS CH1) redraws its bubble — see the "Live updates" region. There is no
+ * Realtime socket in the browser.
  */
 
 export interface ChatFeedProps {
@@ -102,7 +122,15 @@ export interface ChatFeedProps {
 	 * `hasMore` is false, never a `null`, because the feed reports a `null` to the reader as an error.
 	 */
 	loadOlder?: (cursor: string) => Promise<MessagePage | null>;
+	/**
+	 * Called when the live poll lands messages from someone else in a visible tab — the conversation
+	 * wrapper marks the thread read with it, since the reader is looking at them.
+	 */
+	onArrived?: (messages: ChatMessage[]) => void;
 }
+
+/** How close to the bottom (px) the reader must be for an arriving message to re-pin the feed. */
+const PIN_SLACK_PX = 160;
 
 /** Sticky chrome to clear when jumping to a message (top bar + header band + pinned banner). */
 const JUMP_CLEARANCE = 150;
@@ -130,7 +158,8 @@ function stripMessageAnchor(): void {
 }
 
 export default function ChatFeed(
-	{ projectId, channelId, conversation, initial, loadOlder: customLoadOlder }: ChatFeedProps,
+	{ projectId, channelId, conversation, initial, loadOlder: customLoadOlder, onArrived }:
+		ChatFeedProps,
 ): JSX.Element {
 	// #region State
 	const messages = useSignal<ChatMessage[]>(initial?.messages ?? []);
@@ -336,6 +365,90 @@ export default function ChatFeed(
 		globalThis.addEventListener(MESSAGE_SENT_EVENT, onSent);
 		return () => globalThis.removeEventListener(MESSAGE_SENT_EVENT, onSent);
 	}, [channelId]);
+	// #endregion
+
+	// #region Live updates (the long-poll)
+	const onArrivedRef = useRef(onArrived);
+	onArrivedRef.current = onArrived;
+
+	/**
+	 * Land what a poll brought: merged by id (so the sender's own message, already appended on send, is
+	 * not doubled) and in time order. The window re-pins to the bottom only when the reader was already
+	 * there — someone reading history is not carried away from it. Someone else's message is announced
+	 * in the feed's polite live region, plays the chat sound (when the setting is on) and reaches
+	 * `onArrived`; any arrival tells the inbox lane to re-read.
+	 */
+	function receive(arrivals: ChatMessage[]): void {
+		const merged = mergeArrivals(messages.peek(), arrivals);
+		if (!merged) return;
+		const doc = document.scrollingElement ?? document.documentElement;
+		const atBottom = globalThis.innerHeight + globalThis.scrollY >= doc.scrollHeight - PIN_SLACK_PX;
+		messages.value = merged.messages;
+		if (atBottom) requestAnimationFrame(() => vsRef.current.scrollToEnd("auto"));
+		const theirs = merged.added.filter((m) => !m.isOwn);
+		if (theirs.length > 0) {
+			const from = theirs[0].sender?.name;
+			sel.status.value = theirs.length > 1
+				? `${theirs.length} new messages`
+				: from
+				? `New message from ${from}`
+				: "New message";
+			void playChatSound();
+			onArrivedRef.current?.(theirs);
+		}
+		globalThis.dispatchEvent(
+			new CustomEvent<ChatActivityDetail>(CHAT_ACTIVITY_EVENT, { detail: { channelId } }),
+		);
+	}
+
+	/**
+	 * Redraw what a poll changed in place: an edit's new words, or a tombstone where a message was
+	 * deleted for everyone. Changes are never announced and never chime; a message the viewer was
+	 * editing that its author deleted elsewhere closes its editor. The inbox lane re-reads too, since
+	 * the conversation's preview may have been the message that changed.
+	 */
+	function revise(changes: MessageChange[]): void {
+		const revised = reviseMessages(messages.peek(), changes);
+		if (!revised) return;
+		messages.value = revised.messages;
+		const editing = editingId.peek();
+		if (editing && revised.deleted.includes(editing)) editingId.value = null;
+		globalThis.dispatchEvent(
+			new CustomEvent<ChatActivityDetail>(CHAT_ACTIVITY_EVENT, { detail: { channelId } }),
+		);
+	}
+
+	/*
+	 * One request in flight while the tab is visible, carrying the tag of the last answer (before the
+	 * first, the newest message held). The server answers the moment a message lands in this chat or
+	 * one is edited or deleted, or after its hold; hiding the tab aborts it and showing the tab polls at
+	 * once; failures back off to a minute (`startLivePoll`). A feed whose address resolved to nothing
+	 * has nothing to poll.
+	 */
+	useEffect(() => {
+		if (!initial || typeof document === "undefined") return;
+		const chat = conversation || scope.kind === "conversation"
+			? { ref: channelId }
+			: { ref: projectId, channel: channelId };
+		const held = messages.peek().at(-1)?.id;
+		let etag: string | null = held ? messageEtag(held) : null;
+		const poll = startLivePoll({
+			intervalMs: 0,
+			visibility: document,
+			async request(signal) {
+				const answer = await MessagingService.since(chat, etag, signal);
+				if (answer.kind === "changed") {
+					etag = answer.etag ?? etag;
+					receive(answer.data.messages);
+					revise(answer.data.changes);
+				} else if (answer.kind === "unchanged") {
+					etag = answer.etag ?? etag;
+				}
+				return pollOutcomeOf(answer);
+			},
+		});
+		return () => poll.stop();
+	}, [projectId, channelId]);
 	// #endregion
 
 	// #region Reveal (keyboard cursor) — window-virtualized

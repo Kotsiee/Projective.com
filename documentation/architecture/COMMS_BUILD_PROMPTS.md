@@ -7,8 +7,8 @@
 > `S*`, `D*`) and the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md)
 > §E (§0.1), under the owner's rulings on **Decision #339** (N1–N4 and the P3 rows).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 6 open, 1 partly done, 10 done (§0 ledger).
-> Runnable now: MS3, NT5, and SR3 up to its 🧑 stop; MS5 once MS3 has landed.
+> **Verified against code 2026-11-23 at `f2e25929`.** 6 open, 0 partly done, 11 done (§0 ledger).
+> Runnable now: MS5, NT5, and SR3 up to its 🧑 stop.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -41,6 +41,7 @@ text is in `documentation/readiness/COMMS_DELIVERY_BUILD_PROMPTS.md`.
 | :-- | :----------------------------------------------------------------------------------------------- | :-------------------------------------------------------- | :--------- |
 | MS1 | `cht-` thread `ref`, the thread summary, `comms.inbox_tails`, project-stamped DMs                | `44382c08` (branch commit `bbcf3506` is not in this repo) | `f2e25929` |
 | MS2 | One send door `sendMessage(actor, ref)`; `cht-` the only routed form; the project's DM group     | `4958c708` (#508; readiness `c33aef1f`)                   | `f2e25929` |
+| MS3 | ETag long-poll on the chat's KV version: new messages, edits and deletes reach an open chat; comms out of Realtime; inbox reads keyed by the viewer's version (#591) | MS3_COMMIT | MS3_BASE |
 | MS4 | `message.new` / `message.mention` from `comms.tg_notify_message`; a muted thread is quiet; each notice links its conversation (#590) | `a2e952db` | `df5c518b` |
 | NT1 | The engine obeys quiet hours, escalation, digests and collapse; `notify_engine.sql`              | `2f9a9bb6`                                                | `f2e25929` |
 | NT2 | Fresh dispatch route on a Vault bearer, claimed deliveries, retry sweep (#344 (a))               | `ee275e93` (digest mail left as PRD-E15)                  | `f2e25929` |
@@ -57,7 +58,6 @@ preference page counts; the owner's question), and the §E rows in §0.1's last 
 
 | Row     | Gate | Crit     | Work order | The row flips when                                                               |
 | :------ | :--- | :------- | :--------- | :------------------------------------------------------------------------------- |
-| PRD-E3  | MVP  | Critical | MS3        | ✅ when a message reaches a second browser in ≤ 2 s with no reload               |
 | PRD-E4  | UAT  | Critical | CD2        | ✅ on CD2 (built locally: NT2)                                                   |
 | PRD-E5  | UAT  | Critical | CD2        | ✅ on CD2 (built locally: NT3)                                                   |
 | PRD-E6  | UAT  | Critical | CD2        | ✅ on CD2 (AU5 built it, #448; EPI §8.5 setup 4's hosted runbook, step 5)        |
@@ -68,20 +68,20 @@ preference page counts; the owner's question), and the §E rows in §0.1's last 
 | PRD-E11 | PROD | Normal   | CD2        | ✅ on CD2 (built locally: CD1)                                                   |
 | PRD-E14 | PROD | Normal   | CD2        | ✅ on CD2, once `news.<domain>` is verified and `newsletter_mail_from` is set    |
 
-**The flip rule.** A row that needs only the app and the database (E3, E9) is ✅ when its prompt's
+**The flip rule.** A row that needs only the app and the database (E9) is ✅ when its prompt's
 acceptance passes locally. A row that needs a provider account or hosted configuration (E4–E8, E10,
 E11, E14) is 🟡 when it is built and proved locally, and ✅ only when CD2 proves it on a hosted
 project. PRD-E6, PRD-C15 and PRD-M3 set that precedent.
 
-**What each tier needs from §E.** MVP needs MS3 (PRD-E3). UAT also needs MS4, MS5 and CD2's E4–E6
-cases. Rows with no work order here: E15 (PROJECTS NO2 ✅, #565), E18 (PROJECTS NO3 ✅, #567), E16 and E19 (none yet; MS4 found E19, #590);
-PRD-E13 and E17 closed with PROJECTS CH3 (#560).
+**What each tier needs from §E.** MVP's row closed with MS3 (PRD-E3 ✅, #591). UAT needs MS5 and
+CD2's E4–E6 cases. Rows with no work order here: E15 (PROJECTS NO2 ✅, #565), E18 (PROJECTS NO3 ✅,
+#567), E16 and E19 (none yet; MS4 found E19, #590); PRD-E13 and E17 closed with PROJECTS CH3 (#560).
 
 ### 0.2 Run order
 
 | Phase                       | Prompts              | Why this order                                                                                                                                                                      |
 | :-------------------------- | :------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **2 — Live**                | MS3 (partly: step 2) | The long-poll addresses a chat by MS2's `cht-` refs, and step 3 bumps the version keys from MS2's one door (ruling N2).                                                             |
+| **2 — Live**                | ✅ MS3 landed (#591) | Landed: the long-poll addresses a chat by MS2's `cht-` refs, and every door bumps its version (ruling N2).                                                                          |
 | **3 — Notifications**       | NT5 → CD2            | CAS §2.5's order ends with SMS (ruling N3). CD2 then proves every outbound channel on a hosted project.                                                                             |
 | **3b — Chat on the engine** | MS4 → MS5            | MS4 emits `message.*` into the fixed engine, with `cht-` links. MS5 makes every chat control persist, mute first (ruling N3 (d)).                                                   |
 | **4 — Search**              | SR3; SR4             | SR3 stops for its weight; its version-key wait is met (RED WP10a). SR4 waits for the projects track's efficiency measure; its coefficients are now ruled (Decisions #338 P4, #587). |
@@ -93,7 +93,6 @@ track.
 
 | Prompt | Migration files it edits (in place)                              |
 | :----- | :--------------------------------------------------------------- |
-| MS3    | `00002600`                                                       |
 | MS5    | `00000016`, `00001300`, `00002510` (and `00001840` if a trigger) |
 | NT5    | `00005010`                                                       |
 | SR3    | `00001400`, `00002510`, `00005050`                               |
@@ -103,20 +102,18 @@ track.
 
 | Wave | SQL slot A                                   | SQL slot B                                   | App lane               | Starts when                                                                                   | §E rows that flip       |
 | :--- | :------------------------------------------- | :------------------------------------------- | :--------------------- | :-------------------------------------------------------------------------------------------- | :---------------------- |
-| 1    | ✅ MS4 (#590)                                 | **MS3** (`00002600`)                         | —                      | now                                                                                           | E3 ✅ · E9 🟡           |
-| 2    | **NT5** (`00005010`)                         | **MS5** (`00000016`, `00001300`, `00002510`) | —                      | NT5: now · MS5: MS3 merged (MS4 is)                                                      | E8 🟡 · E9 ✅           |
+| 1    | ✅ MS4 (#590)                                 | ✅ MS3 (#591)                                | —                      | —                                                                                             | E3 ✅ (#591) · E9 🟡    |
+| 2    | **NT5** (`00005010`)                         | **MS5** (`00000016`, `00001300`, `00002510`) | —                      | now (MS3 and MS4 have landed)                                                            | E8 🟡 · E9 ✅           |
 | 3    | **SR3** (🧑 3)                               | —                                            | **CD2** (no migration) | SR3: any free slot, never beside MS5 or SR4 · CD2: NT5 merged and §0.3's hosted prerequisites | E4–E8, E10, E11, E14 ✅ |
 | 4    | **SR4** (#587)                               | —                                            | —                      | PM-WP5b merged                                                                                | —                       |
 | Last | —                                            | —                                            | **Z1** (docs)          | every prompt above merged                                                                     | —                       |
 
-MS4 has landed (#590), so NT5 may take its slot now. Run MS5 right after MS3: until MS5 step 1, nothing
-on `/messages` writes `is_muted`, so MS4's quiet muted threads hold only for mutes made elsewhere.
+MS4 (#590) and MS3 (#591) have landed, so NT5 and MS5 may run now. Until MS5 step 1, nothing on
+`/messages` writes `is_muted`, so MS4's quiet muted threads hold only for mutes made elsewhere.
 
 These cannot run in parallel because they edit the same files:
 
 - SR3 / SR4 (`00005050`) · MS5 / SR3 (`00002510`)
-- MS3 / MS5 (`MessagingBackendService.ts`, `MessagingService.ts`, `ChatFeed.island.tsx`, the
-  messaging sidebar islands)
 - NT5 / SR3 (`features/devtools` and `apps/web/utils/dev-seam.ts`, only if NT5 touches the
   `notificationDelivery` axis)
 
@@ -131,12 +128,12 @@ These cannot run in parallel because they edit the same files:
 - **`00005010` (the notification catalog).** Several tracks add rows to it (C·WP3 notices, F·DB4's
   schedule-failure notice, P·WP1's claim-TTL notices; EX2's landed, #548; PROJECTS NO1's, #566; EX1 needed none, #569; PROJECTS FL4's, #570). One writer at a
   time; here NT5 (MS4 ✅, #590).
-- **The shared cache primitives (RED WP10a, landed `7f6b43d5`).** MS3 consumes the KV version keys
-  (`bumpCacheVersion`, `cacheVersion`, `cacheVersionTag` in `packages/backend/core/kv.ts`) and SR3
-  `cachedGlobal(key, ttlMs, fetch)` from the same file. No prompt here edits `core/cache.ts`.
+- **The shared cache primitives (RED WP10a, landed `7f6b43d5`).** MS3 consumed the KV version keys
+  and added `watchCacheVersion` beside them (#591); SR3 uses `cachedGlobal(key, ttlMs, fetch)` from
+  the same file (`packages/backend/core/kv.ts`). No prompt here edits `core/cache.ts`.
 - **`MessagingBackendService.ts`, `conversations-ssr.ts`, `live-queries.ts`,
-  `ChatFeed.island.tsx`.** MS3 and MS5 here; T&S R2 elsewhere (one at a time;
-  PROJECTS CH4 landed, #559; CH3 landed, #560; CH1 landed, #562).
+  `ChatFeed.island.tsx`.** MS5 here; T&S R2 elsewhere (one at a time; MS3 landed, #591; PROJECTS CH4
+  landed, #559; CH3 landed, #560; CH1 landed, #562).
 - **`00001400`, `00002510` and the `search` schema.** The identity track's erasure (SEC G16, CAS
   S17) and the trust track's search grants and policies (SEC G13–G15, T&S P2d step 5) never run
   beside SR3.
@@ -153,8 +150,8 @@ These cannot run in parallel because they edit the same files:
 
 **Cross-track waits** (⏳ = waits for):
 
-- O·RED WP13 (D-08, the chrome endpoint, which folds in `/api/notifications/summary`'s 30 s poll) ⏳
-  **MS3**'s long-poll. This file does not build it.
+- O·RED WP13 (D-08, the chrome endpoint, which folds in `/api/notifications/summary`'s 30 s poll):
+  its wait on MS3's long-poll is met (#591). This file does not build it.
 - SR4 ⏳ PM-WP5b (`PM_BUILD_PROMPTS.md`, the Reliability Index's efficiency measure; Decision #338,
   ruling P4).
 - CD2 ⏳ NT5, and a hosted staging project (the staging slice of PRD-G8, ❌ today).
@@ -196,8 +193,8 @@ No agent types, pastes or echoes a secret, and no agent changes a hosted setting
   stored as a label (#338 P4; ranking never reads it), the
   FX margin (#337 M5), the Agency contract-rate fee (#252 against #187), or any ⚖️ item.
 - RED D-27 (encode `(created_at, id)` in the message cursor) is listed under this track by the
-  optimisation file, but MS3 declines it: the code keeps a message-id cursor on purpose, because a
-  JavaScript timestamp loses the microsecond precision the keyset needs (`live-queries.ts`
+  optimisation file, but MS3 declined it (#591): the code keeps a message-id cursor on purpose,
+  because a JavaScript timestamp loses the microsecond precision the keyset needs (`live-queries.ts`
   §Cursors). Record it as declined, not as owned.
 - A reading applied, not a stop: a one-to-one conversation deleted for oneself returns with the next
   incoming message, while a group or an entity channel never does (MS5, which writes the rule into
@@ -350,114 +347,18 @@ commit as the work:
 
 ## 2. Messaging
 
-### MS3 — Live updates: an ETag long-poll, KV version keys, comms out of Realtime
-
-> **Status 2026-11-23:** step 2 landed in `7f6b43d5` (O·WP10a's version keys in
-> `packages/backend/core/kv.ts:156-184`, with the `["messaging", userId]` scope under test); steps 1
-> and 3–6 below are open (`00002600:10-18` still publishes the five comms tables; there is no
-> `since` route). Its waits are met (MS2 `4958c708`, SAC3 `f52a8502`). Unverified: a 2026-11-19 run
-> on `claude/ms3-live-chat` (PROJECTS §0.2) left no branch in this repo; check `git branch -a`
-> first. Since PROJECTS CH1 (#562) a message also changes in place: `edited_at`, or a `deleted_at`
-> tombstone whose body is empty (`comms.edit_message`, `comms.delete_message`). The long-poll must
-> carry those changed rows to the other readers, not only new ones; today they see an edit or a
-> delete on their next load.
-
-```text
-PROMPT MS3: Live updates — an ETag long-poll, KV version keys, and comms out of Realtime
-
-ROLE: Backend and island engineer. Depends on MS2 (the door bumps the keys; the poll addresses a
-chat by its ref).
-
-CONTEXT:
-  - Ruling: an ETag long-poll first (SSE later); the five comms tables leave the Realtime
-    publication; caches invalidate through KV version keys bumped by the writing service, with TTL
-    as the backstop (Decision #339, ruling N2; #341 (g) = ADC Q7, option B).
-  - Findings: CAS M6 (no message reaches an open client: ChatFeed appends only its own
-    MESSAGE_SENT_EVENT); M7 (five comms tables sit in supabase_realtime with no subscriber:
-    00002600); RED D-22 (invalidatePrefix reaches only the writer's tenant in one isolate); CAS D1
-    (the "Chat sound" switch does nothing).
-  - This also unblocks RED WP13 (D-08: the chrome endpoint, invalidated on profile and preference
-    writes, which will fold in /api/notifications/summary's 30 s poll, #173). Do not build it
-    (optimisation track), and leave the notification summary poll as it is.
-  - The KV version keys are RED WP10a's, landed in packages/backend/core/kv.ts: bumpCacheVersion,
-    cacheVersion and cacheVersionTag over openSharedKv(). With no KV they are no-ops and callers
-    fall back to their TTL. The version rides in the ArcCache key, so core/cache.ts is NOT edited.
-    The scopes this prompt uses: ["messaging", userId] and ["thread", ref] (a room's scope is its
-    channel id).
-
-FILES:
-  - supabase/migrations/00002600_permissions_realtime_publication.sql (remove the five comms
-    tables; the projects.* tables stay)
-  - packages/backend/core/kv.ts (read only: the version keys and openSharedKv)
-  - packages/backend/services/messaging/{MessagingBackendService.ts, live-queries.ts}
-  - packages/types/messaging/* (the since response)
-  - apps/web/routes/api/messaging/since.ts (new, thin)
-  - apps/web/features/messaging/core/MessagingService.ts; apps/web/features/projects/islands/
-    ChatFeed.island.tsx; apps/web/features/messaging/islands/MessagesSidebar.island.tsx; a chat
-    sound under apps/web/static/ (≤ 10 KB) if none exists
-  - supabase/probes/comms_realtime_publication.sql (new)
-  - documentation: SYSTEM_ARCHITECTURE.md (§The Notification Engine, the Realtime sentence near :2778; one paragraph on
-    version keys in §Caching Strategy, which the optimisation track's SA rewrite keeps),
-    database/comms/Tables.md (:19 and :128), ROUTING.md (the since route), PRODUCT_SPEC.md
-    (:4668-4669, "no message reaches an open page live yet")
-
-STEPS:
-  1. Publication: delete the five `ALTER PUBLICATION supabase_realtime ADD TABLE comms.*` lines in
-     place. The probe asserts that pg_publication_tables lists no comms table.
-  3. The door bumps after the insert commits: the thread or room scope, and the messaging scope of
-     every participant (the writer knows them). The inbox and conversation reads key their cache
-     with the viewer's messaging version, so a recipient's next read misses (D-22). Writes made
-     outside the door (comms.tg_dm_auto_reply, SQL, cron) are covered by the TTL backstop and by
-     step 4's re-read.
-  4. GET /api/messaging/since?ref=…[&channel=…], with If-None-Match = the newest message id the
-     client holds. The service reads the newest id (dm_threads.last_message_id; for a room, one
-     indexed read). If it differs, the answer is 200 with the newer messages (at most 50, keyset
-     after the client's anchor through the existing cursor resolution, and truncated: true past
-     50) and the new ETag. If it is equal, the request waits up to 25 s on kv.watch of the chat's
-     scope, re-reads once on wake or timeout, then answers 200 or 304. With no KV, it answers at
-     once with Retry-After: 5. Cache-Control: no-store; 401 for a guest; 404 for a conversation the
-     viewer cannot read. The message-id cursor stays, because the code's own comment
-     (live-queries.ts, #region Cursors) explains the microsecond precision it protects; RED D-27 is not
-     adopted.
-  5. ChatFeed island: while the tab is visible, loop MessagingService.since(ref, etag), with one
-     request in flight, an AbortController on hide, exponential back-off to 60 s on errors and
-     Retry-After honoured. Append unseen messages by id; the sender's own optimistic message is
-     deduped. Play the chat sound when the Messaging setting `sound` is on, the message is someone
-     else's and the tab is visible (D1's sound half). The inbox lane re-reads with If-None-Match on
-     the viewer's messaging version every 30 s while visible (a 304 when nothing moved), and at
-     once when the open conversation's poll returns a message.
-  6. Docs: SA's Realtime sentence becomes "comms is not in the Realtime publication (Decision #339,
-     ruling N2); live chat is an ETag long-poll; an SSE stream is Planned". The version-key
-     paragraph joins SA §Caching Strategy. PRODUCT_SPEC:4668-4669 says that messages reach an open
-     page through the poll.
-
-SAME CHANGE: ROUTING.md (the new endpoint); database/comms docs; SYSTEM_ARCHITECTURE; PRODUCT_SPEC.
-
-SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
-local DB, on disjoint migration files, each announcing its resets; finish with your own clean
-`deno task test:probes:fresh`.
-
-ACCEPTANCE:
-  - comms_realtime_publication.sql: no comms table in supabase_realtime; the projects tables are
-    unchanged.
-  - A route test (with a short hold): a matching If-None-Match and no write → 304 after the hold; a
-    bump during the hold → 200 with the new message; a non-participant → 404.
-  - Two browsers (two seeded personas; deno task dev with --unstable-kv): a message sent in one
-    appears in the other within 2 s, without a reload; with KV off, within 6 s. Two timestamped
-    screenshots.
-```
-
 ### MS5 — Chat actions persist: mute everywhere, delete for me, reactions; dead switches go
 
-> **Status 2026-11-28:** open; ⏳ MS3 (the same islands and service); MS4 has landed (#590). Step 1's star half
-> landed outside this prompt (star is server state through the saved system, Decision #180), so step
-> 1 is mute only. Nothing writes `dm_participants.deleted_at`, `set_dm_deleted` does not exist, and
-> reactions are read (`projects/live-messages.ts`) but written nowhere (`ChatFeed.island.tsx`).
+> **Status 2026-11-28:** open and runnable now: MS3 (#591) and MS4 (#590) have landed. Step 1's star
+> half landed outside this prompt (star is server state through the saved system, Decision #180), so
+> step 1 is mute only. Nothing writes `dm_participants.deleted_at`, `set_dm_deleted` does not exist,
+> and reactions are read (`projects/live-messages.ts`) but written nowhere (`ChatFeed.island.tsx`).
 
 ```text
 PROMPT MS5: Chat actions persist — mute everywhere, delete for me, reactions; dead switches go
 
-ROLE: Full-stack engineer (comms doors and islands). Depends on MS3 (the same islands and service)
+ROLE: Full-stack engineer (comms doors and islands). Depends on MS3 (landed, #591: the same islands
+and service; a reaction written through a door should bump the chat as edits do, `bumpAfterChange`)
 and MS4 (landed, #590: the reaction notice reuses comms.fn_message_notice). MS2's ref-addressed doors have landed.
 
 CONTEXT:

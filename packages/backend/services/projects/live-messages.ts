@@ -649,6 +649,48 @@ function toChatMessage(row: MessageRow, ctx: MessageContext): ChatMessage {
 	return row.deleted_at ? tombstoneOf(message) : message;
 }
 
+/**
+ * The per-page facts every bubble of `subjects` needs, resolved once: the originals their replies
+ * quote (before the parties, because those authors are named too — the one dependent step a reply
+ * adds, and only when an original is off the page), then the parties, attachments, reactions and the
+ * viewer's favourites side by side.
+ */
+async function messageContextOf(
+	actor: ReadActor & { accessToken: string },
+	channelId: string,
+	subjects: readonly MessageRow[],
+	pinnedIds: ReadonlySet<string>,
+	now: number,
+): Promise<MessageContext> {
+	const subjectIds = [...new Set(subjects.map((row) => row.id))];
+	const replyIds = subjects
+		.map((row) => row.reply_to_id)
+		.filter((id): id is string => id !== null);
+	const originals = await fetchReplyOriginals(actor, channelId, replyIds, subjects);
+	const senderIds = [
+		...subjects.map((row) => row.sender_user_id),
+		...[...originals.values()].map((row) => row.sender_user_id),
+	];
+
+	const [parties, media, reactions, favoritedIds] = await Promise.all([
+		fetchParties(actor, senderIds),
+		fetchMessageAttachments(actor, PROJECT_MESSAGE_TABLE, subjectIds),
+		fetchReactions(actor, subjectIds, actor.userId),
+		fetchFavorited(actor, subjectIds),
+	]);
+
+	return {
+		parties,
+		media,
+		reactions,
+		pinnedIds,
+		favoritedIds,
+		originals,
+		viewerId: actor.userId,
+		now,
+	};
+}
+
 // #endregion
 
 // #region Public read
@@ -752,37 +794,7 @@ export async function fetchChannelMessagePage(
 	// wherever it appears — which means their senders, attachments, reactions and favourites have to
 	// be resolved too. They are folded into the SAME keyed lookups rather than fetched separately: at
 	// most three extra ids, and one code path that cannot drift from the other.
-	const subjects = [...rows, ...pinnedRows];
-	const subjectIds = [...new Set(subjects.map((row) => row.id))];
-
-	// The originals come before the parties because their authors have to be named too. This is the
-	// one dependent step a reply adds, and only when an original is off the page.
-	const replyIds = subjects
-		.map((row) => row.reply_to_id)
-		.filter((id): id is string => id !== null);
-	const originals = await fetchReplyOriginals(actor, channel.id, replyIds, subjects);
-	const senderIds = [
-		...subjects.map((row) => row.sender_user_id),
-		...[...originals.values()].map((row) => row.sender_user_id),
-	];
-
-	const [parties, media, reactions, favoritedIds] = await Promise.all([
-		fetchParties(actor, senderIds),
-		fetchMessageAttachments(actor, PROJECT_MESSAGE_TABLE, subjectIds),
-		fetchReactions(actor, subjectIds, actor.userId),
-		fetchFavorited(actor, subjectIds),
-	]);
-
-	const ctx: MessageContext = {
-		parties,
-		media,
-		reactions,
-		pinnedIds,
-		favoritedIds,
-		originals,
-		viewerId: actor.userId,
-		now,
-	};
+	const ctx = await messageContextOf(actor, channel.id, [...rows, ...pinnedRows], pinnedIds, now);
 
 	const messages = rows.map((row) => toChatMessage(row, ctx));
 	// `pinned` already arrives newest-first and already capped by its own LIMIT. The slice restates
@@ -809,6 +821,81 @@ export async function fetchChannelMessagePage(
 		// {@link countChannelMessages} for why a failed count must not resolve to `0`.
 		total: total ?? totalFloor,
 	};
+}
+
+// #endregion
+
+// #region Live updates
+
+/**
+ * The room's newest message id, `null` while it has none — the long-poll's first question
+ * (`GET /api/messaging/since`, Decision #339 ruling N2). One read down
+ * `idx_project_messages_channel_recent` (`channel_id, created_at DESC`). A deleted message counts, as
+ * a thread's `last_message_id` keeps it: the feed draws it as a tombstone in its place (PROJECTS CH1).
+ * THROWS on a query failure.
+ */
+export async function fetchChannelNewestId(
+	actor: ReadActor & { accessToken: string },
+	channelId: string,
+): Promise<string | null> {
+	const { data, error } = await commsDb(actor)
+		.from("project_messages")
+		.select("id")
+		.eq("channel_id", channelId)
+		.order("created_at", { ascending: false })
+		.order("id", { ascending: false })
+		.limit(1);
+	if (error) throw new Error(`comms.project_messages read failed: ${error.message}`);
+	return ((data ?? []) as unknown as { id: string }[])[0]?.id ?? null;
+}
+
+/**
+ * The messages of a resolved room after `after`, oldest first, mapped exactly as a page maps them —
+ * what the long-poll answers with.
+ *
+ * The keyset runs FORWARD through the same cursor resolution as the pager ({@link resolveCursorAnchor},
+ * the anchor's own microsecond `created_at`): `created_at > anchor OR (= anchor AND id > anchor.id)`,
+ * at most `limit`, `truncated` past it, so the client's next poll continues from the last one. With no
+ * anchor (`after` null: the client holds nothing) it reads from the room's first message. An anchor
+ * that names no row of this room falls back to the newest `limit`, the pager's own fail-open; the
+ * client merges by id. Deleted messages are read too, as the pager reads them (PROJECTS CH1), and drawn
+ * as tombstones. THROWS on a query failure.
+ */
+export async function fetchChannelMessagesAfter(
+	actor: ReadActor & { accessToken: string },
+	channelId: string,
+	after: string | null,
+	limit: number,
+	now: number = Date.now(),
+): Promise<{ messages: ChatMessage[]; truncated: boolean }> {
+	const db = commsDb(actor);
+	const size = Math.min(Math.max(limit, 1), MAX_PAGE);
+	const anchor = await resolveCursorAnchor(db, channelId, after);
+	const newest = after !== null && !anchor;
+
+	let query = db
+		.from("project_messages")
+		.select(MESSAGE_COLUMNS)
+		.eq("channel_id", channelId);
+	if (anchor) {
+		const at = `"${anchor.createdAt}"`;
+		query = query.or(`created_at.gt.${at},and(created_at.eq.${at},id.gt.${anchor.id})`);
+	}
+	const { data, error } = await query
+		.order("created_at", { ascending: !newest })
+		.order("id", { ascending: !newest })
+		.limit(size + 1);
+	if (error) throw new Error(`comms.project_messages read failed: ${error.message}`);
+
+	const fetched = (data ?? []) as unknown as MessageRow[];
+	const truncated = !newest && fetched.length > size;
+	const page = fetched.slice(0, size);
+	const rows = newest ? page.reverse() : page;
+	if (rows.length === 0) return { messages: [], truncated: false };
+
+	const pinnedIds = await fetchPinnedIds(actor);
+	const ctx = await messageContextOf(actor, channelId, rows, pinnedIds, now);
+	return { messages: rows.map((row) => toChatMessage(row, ctx)), truncated };
 }
 
 // #endregion

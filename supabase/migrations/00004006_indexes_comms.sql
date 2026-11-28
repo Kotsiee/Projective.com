@@ -52,6 +52,23 @@ CREATE INDEX IF NOT EXISTS idx_dm_participants_folder
 CREATE INDEX IF NOT EXISTS idx_dm_messages_thread_recent
     ON comms.dm_messages (thread_id, created_at DESC);
 
+-- The messages of one chat changed in place after a mark: edited (edited_at) or deleted for everyone
+-- (deleted_at, PROJECTS CH1). The live-update long-poll asks it of every open chat at every look
+-- (GET /api/messaging/since, Decision #339 ruling N2; services/messaging/live-changes.ts), one probe
+-- per stamp in its own order. Partial: only changed rows are indexed, so each is a few entries per
+-- chat however long its history, and an unchanged chat costs one empty probe.
+CREATE INDEX IF NOT EXISTS idx_dm_messages_thread_edited
+    ON comms.dm_messages (thread_id, edited_at, id) WHERE edited_at IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_dm_messages_thread_deleted
+    ON comms.dm_messages (thread_id, deleted_at, id) WHERE deleted_at IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_project_messages_channel_edited
+    ON comms.project_messages (channel_id, edited_at, id) WHERE edited_at IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_project_messages_channel_deleted
+    ON comms.project_messages (channel_id, deleted_at, id) WHERE deleted_at IS NOT NULL;
+
 -- A thread's `cht-` address resolves through the index of UNIQUE dm_threads_ref_key (00000016), and
 -- comms.inbox_tails' k = 1 read through the summary's primary-key lookup, so neither needs one here.
 -- A project's Private Messages group: the threads holding a message stamped with that project

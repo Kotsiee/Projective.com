@@ -1497,7 +1497,7 @@ and its file links are a second insert (live-writes.ts:2902-2925). The tree's se
 (live-submissions.ts:1134, :1172, :1382). SubmissionListParamsSchema exists
 (types/projects/submissions.ts:207-231) but nothing parses with it. stage_submissions is in the
 realtime publication (00002600:30); realtime applies the SELECT policy, so the RLS change covers it,
-and nobody here edits 00002600 (COMMS MS3 holds it). It follows PM-WP8's step 4 (B.3), with SQL on
+and nobody here edits 00002600 (COMMS MS3 last did, #591). It follows PM-WP8's step 4 (B.3), with SQL on
 00002011, 00001150 and 00001850 (PM_BUILD_PROMPTS §0).
 
 FILES:

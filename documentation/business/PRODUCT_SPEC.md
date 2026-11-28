@@ -1610,7 +1610,8 @@ context without "ping fatigue."
   team holds its seat. The client/owner is locked out. A team whose seat is released loses the room,
   its earlier messages included; the room and its messages stay for the record. (Enforced by
   `comms.can_access_scope` on the `team_private` scope and the room's team, at the channel-open RPC
-  and in the comms row-level-security policies, so the channel never leaks over the realtime stream.)
+  and in the comms row-level-security policies, which every read passes; no comms table is in the
+  Realtime publication, Decision #339 ruling N2.)
 - **Purpose:** Internal strategy, peer review, and task delegation.
 
 ##### D. Business Channels (Private - Client Side)
@@ -1761,6 +1762,15 @@ context without "ping fatigue."
   dispute's Evidence Vault records that a message changed, when and by whom, with a fingerprint of the
   words, and only Projective's operators can read the words themselves. ⚖️ How long a deleted
   message's words are kept is with counsel; nothing removes them until that is ruled.
+- **Live messages (every channel and conversation; Decision #339, ruling N2).** An open chat keeps
+  up without a reload: a new message appears in it, and an edit or a delete for everyone redraws its
+  bubble, within about a second, or about six seconds where the server runs without its shared cache
+  (Deno KV). Someone else's new message plays the chat sound when the person's Messaging setting
+  "Chat sound" is on and the tab is in view; edits, deletes and one's own messages never chime. The
+  conversation list re-reads itself every 30 seconds while it is in view, and at once when the open
+  chat hears news. A hidden tab asks nothing until it is shown again. There is no live socket in the
+  browser: the page asks the server, which answers the moment something lands. A streamed connection
+  (SSE) is **Planned**.
 - **Selecting messages.** Readers can select several messages (Ctrl/Shift-click, the arrow keys, or
   a long press on a phone) to copy them together — the copy reads as a transcript with who said
   what and when. Selecting is a reading aid only: it changes nothing anybody else sees.
@@ -5055,8 +5065,8 @@ Consistency across the monorepo is maintained through a robust layer of custom h
 - **Intersection Logic:** `useIntersectionObserver` for infinite scroll and lazy-loading components.
 - **Financial Math:** `useWorkloadIntensity` for real-time $W_i$ calculations in the UI.
 - **Presence:** there is no real-time presence hook. `usePresence` (`@projective/ui/overlay`) is an
-  overlay's mount-and-exit helper, not a collaboration signal, and no message reaches an open page
-  live yet (Decision #339 (k)).
+  overlay's mount-and-exit helper, not a collaboration signal (Decision #339 (k)). Messages reach an
+  open page through the chat's long-poll (§Messaging 2.E, "Live messages"; Decision #339 ruling N2).
 
 ### 4. Charting & Visualization Suite
 

@@ -133,6 +133,9 @@ export async function cachedGlobal<T>(
  * console, a cron job) and a lost bump are covered by the TTL alone. An isolate without KV (the
  * `vite` dev server, a runtime without `--unstable-kv`) keeps its versions in memory, so a bump
  * still reaches every other tenant's read in that isolate; only other isolates fall back to the TTL.
+ *
+ * A reader that must hear a bump as it happens — the chat's long-poll — waits on the scope's key
+ * through {@link watchCacheVersion} instead of re-reading it.
  */
 
 /** How long an isolate trusts a version it read: at most one KV read per scope per second. */
@@ -203,6 +206,108 @@ export function cacheVersion(scope: readonly string[]): Promise<string | null> {
  */
 export async function cacheVersionTag(scope: readonly string[]): Promise<string> {
 	return (await cacheVersion(scope)) ?? "v0";
+}
+
+/** How long opening a watch may take before this wait treats KV as absent. */
+const WATCH_OPEN_MS = 1_000;
+
+/**
+ * A wait on one scope's version — what the live-update long-poll holds a request on (Decision #339,
+ * ruling N2). It is opened on the version as it stands, so a bump that lands at ANY point after
+ * {@link watchCacheVersion} resolved is seen, however long before `changed` is called: open the watch
+ * first, then read, then wait, and no write can fall between the read and the wait.
+ */
+export interface CacheVersionWatch {
+	/**
+	 * Resolves `true` once the scope has been bumped past the version the watch opened on (at once if it
+	 * already has), or `false` when `timeoutMs` passes or `signal` aborts first; either way the watch is
+	 * then closed. A wake also hands this isolate the new version, so its next keyed read misses at once
+	 * rather than a second later. Call it once. Never rejects.
+	 */
+	changed(timeoutMs: number, signal?: AbortSignal): Promise<boolean>;
+	/** Close the watch without waiting on it. Idempotent. */
+	close(): void;
+}
+
+/** `promise`, or `undefined` once `ms` pass first. */
+async function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			promise,
+			new Promise<undefined>((resolve) => timer = setTimeout(() => resolve(undefined), ms)),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
+ * Watch `scope`'s version (`kv.watch` on its key). `null` without KV, or when the watch cannot open
+ * within {@link WATCH_OPEN_MS}: the caller then answers at once and its client retries later. Never
+ * rejects. The caller closes it — through {@link CacheVersionWatch.changed} or `close()`.
+ */
+export async function watchCacheVersion(
+	scope: readonly string[],
+): Promise<CacheVersionWatch | null> {
+	const kv = await openSharedKv();
+	if (!kv || typeof kv.watch !== "function") return null;
+	let reader: ReadableStreamDefaultReader<Deno.KvEntryMaybe<unknown>[]>;
+	try {
+		reader = kv.watch([versionKey(scope)]).getReader();
+	} catch {
+		return null;
+	}
+	let closed = false;
+	const close = () => {
+		if (closed) return;
+		closed = true;
+		reader.cancel().catch(() => {});
+	};
+	const first = await within(reader.read().catch(() => undefined), WATCH_OPEN_MS);
+	if (!first || first.done) {
+		close();
+		return null;
+	}
+	const baseline = first.value[0]?.versionstamp ?? null;
+	const id = JSON.stringify(scope);
+
+	return {
+		close,
+		changed(timeoutMs, signal) {
+			return new Promise<boolean>((resolve) => {
+				if (closed || signal?.aborted) {
+					close();
+					resolve(false);
+					return;
+				}
+				let settled = false;
+				const finish = (moved: boolean) => {
+					if (settled) return;
+					settled = true;
+					clearTimeout(timer);
+					signal?.removeEventListener("abort", abort);
+					close();
+					resolve(moved);
+				};
+				const abort = () => finish(false);
+				const timer = setTimeout(abort, timeoutMs);
+				signal?.addEventListener("abort", abort, { once: true });
+				(async () => {
+					while (!settled) {
+						const next = await reader.read().catch(() => undefined);
+						if (!next || next.done) return finish(false);
+						const entry = next.value[0];
+						// A watch may repeat a state it already sent; only a new versionstamp is a bump.
+						if ((entry?.versionstamp ?? null) === baseline) continue;
+						versions.delete(id);
+						versions.set(id, typeof entry?.value === "string" ? entry.value : null);
+						return finish(true);
+					}
+				})();
+			});
+		},
+	};
 }
 // #endregion
 

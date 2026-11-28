@@ -45,6 +45,58 @@ export async function postMessaging<T>(
 }
 
 /**
+ * What one conditional, background GET came to: a new body (with its `ETag`), the same as before
+ * (`304`), a refusal or a network failure (`status` 0), or an abort. `retryAfterMs` is the server's
+ * `Retry-After`, when it sent one.
+ */
+export type PollAnswer<T> =
+	| { kind: "changed"; data: T; etag: string | null; retryAfterMs: number | null }
+	| { kind: "unchanged"; etag: string | null; retryAfterMs: number | null }
+	| { kind: "failed"; status: number; retryAfterMs: number | null }
+	| { kind: "aborted" };
+
+/** A `Retry-After` header (delay-seconds or an HTTP date) in milliseconds; null when absent. */
+export function retryAfterMs(header: string | null, now: number = Date.now()): number | null {
+	if (!header) return null;
+	const seconds = Number(header.trim());
+	if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+	const at = Date.parse(header);
+	return Number.isNaN(at) ? null : Math.max(0, at - now);
+}
+
+/**
+ * GET a messaging endpoint as background work the page polls (never a navigation to `/login` over a
+ * 401, Decision #374), conditionally on `etag` when it is given. A `304` is `unchanged`; anything a
+ * `200` body does not carry as `{ ok: true, data }` is `failed`. Never throws.
+ */
+export async function pollMessaging<T>(
+	path: string,
+	etag: string | null,
+	signal?: AbortSignal,
+): Promise<PollAnswer<T>> {
+	try {
+		const headers: Record<string, string> = {
+			accept: "application/json",
+			[BACKGROUND_HEADER]: "1",
+		};
+		if (etag) headers["If-None-Match"] = etag;
+		const res = await apiFetch(path, { headers, signal, cache: "no-store" });
+		const retry = retryAfterMs(res.headers.get("Retry-After"));
+		const tag = res.headers.get("ETag");
+		if (res.status === 304) return { kind: "unchanged", etag: tag ?? etag, retryAfterMs: retry };
+		const body = await res.json().catch(() => null);
+		if (res.ok && body?.ok === true && body.data !== undefined) {
+			return { kind: "changed", data: body.data as T, etag: tag, retryAfterMs: retry };
+		}
+		return { kind: "failed", status: res.status, retryAfterMs: retry };
+	} catch {
+		return signal?.aborted
+			? { kind: "aborted" }
+			: { kind: "failed", status: 0, retryAfterMs: null };
+	}
+}
+
+/**
  * POST a bodiless write the page makes on the person's behalf rather than at their click: the read
  * mark. It is background work, so it is sent `keepalive` (it survives the person leaving the page
  * mid-flight) with the background marker (an expired session never sends them to `/login`, Decision

@@ -2790,7 +2790,7 @@ Adding an event is a catalog row, not a code change in every emit site.
 
 ```
 Event (RPC / trigger / cron)
-  └─ comms.fn_notify ─┬─ INSERT comms.notifications ──► Supabase Realtime      (in-app)
+  └─ comms.fn_notify ─┬─ INSERT comms.notifications ──► inbox summary poll     (in-app, #173)
                       │     └─ AFTER INSERT trigger ──pg_net──► POST /api/comms/dispatch (push · email · SMS;
                       │          Bearer COMMS_DISPATCH_SECRET from Vault;      flag off by default — #344 (a))
                       ├─ INSERT comms.notification_deliveries (per channel/device)
@@ -2812,10 +2812,12 @@ pg_cron ─ fn_process_queue · fn_escalate_unread · fn_build_digests · sweeps
   write is flipping read/seen/archived on your own row — a column-scoped `UPDATE` grant
   (`00002520` §2), since an own-row policy cannot stop a rewrite of the row's title or link. The app
   goes through the inbox RPCs via `NotificationInboxBackendService` (`/api/notifications/*`).
-- **The app does not subscribe to Realtime for the inbox.** The header drawer and `/notifications`
-  poll `/api/notifications/summary` (30 s, visible tabs only, one poller per page) and re-read the
-  list head when it rises — Decision #173. The table stays in the Realtime publication for any
-  future server-side consumer.
+- **No browser holds a Realtime socket.** The header drawer and `/notifications` poll
+  `/api/notifications/summary` (30 s, visible tabs only, one poller per page) and re-read the list
+  head when it rises — Decision #173. comms is not in the Realtime publication (Decision #339,
+  ruling N2; `00002600`, probe `comms_realtime_publication.sql`); live chat is an ETag long-poll
+  (`GET /api/messaging/since`, §Caching Strategy "Messaging version keys and the chat long-poll");
+  an SSE stream is **Planned**.
 - **`mandatory` types bypass preferences and the snooze** — security, money-movement, legal and
   moderation events are not suppressible, and a `marketing_only` unsubscribe can never silence them.
   Quiet hours still hold back their push and SMS unless the type overrides them (#339, ruling N3
@@ -3617,6 +3619,32 @@ alone cannot see another party's write, so a project read is also keyed by the p
   the cache until it has run: a board holding a claim past `claim_ttl_minutes` (`claimSweepDue`).
   The other sweeps stay on the TTL (Decision #555 flag (b)).
 - **Kept.** A read with no write in between keeps its key and stays a hit.
+
+#### Messaging version keys and the chat long-poll (Decision #339, ruling N2)
+
+The same primitive (`core/kv.ts`: `bumpCacheVersion`, `cacheVersionTag`, and `watchCacheVersion`,
+which waits on one scope's key through `kv.watch`) carries messaging, with two kinds of scope
+(`services/messaging/chat-versions.ts`):
+
+- **A participant's inbox scope**, `["messaging", userId]`. The inbox list, one conversation's
+  metadata and a conversation's message page fold the VIEWER's version into their
+  `messagingReadCache` key. The send, edit and delete doors bump the scope of every participant the
+  writer knows (the thread's roster), after the write commits, so a recipient's next read misses in
+  every isolate (RED D-22; `invalidatePrefix` reaches only the writer's tenant in the writer's
+  isolate). A read that cannot learn the version within 100 ms goes around the cache rather than
+  risk a stale entry.
+- **A chat's own scope**, `["thread", <cht- ref>]` for a thread and `["thread", <channel id>]` for a
+  project room. `GET /api/messaging/since` opens a watch on it BEFORE its first read, so a write
+  that commits between the read and the wait still wakes it. A client already up to date (its tag
+  names the chat's newest message id, `dm_threads.last_message_id` or the room's newest row, and the
+  newest edit or delete it was sent; `services/messaging/live-changes.ts`) is held up to 25 s and
+  answered the moment the scope moves. Without KV nothing can be watched: the poll answers at once
+  with `Retry-After: 5`.
+- **Writes outside the doors** (`comms.tg_dm_auto_reply`, SQL, cron) bump nothing. The hold's
+  closing re-read, the client's next poll and the 30 s TTL find them.
+- **The cursor stays a message id.** A JavaScript instant loses the microsecond the keyset needs
+  (`live-queries.ts` §Cursors), so RED D-27's encoded `(created_at, id)` cursor is not adopted; a
+  change mark is the database's own instant, carried as text at full precision.
 
 ### Browser Storage: Local vs. Session
 

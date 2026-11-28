@@ -1,6 +1,13 @@
-import { getMessaging, postMessaging, signalMessaging } from "./api.ts";
+import {
+	getMessaging,
+	type PollAnswer,
+	pollMessaging,
+	postMessaging,
+	signalMessaging,
+} from "./api.ts";
 import type {
 	ChatMessage,
+	ChatSince,
 	ContactList,
 	ConversationContext,
 	ConversationDetail,
@@ -57,6 +64,42 @@ export const MessagingService = {
 		return getMessaging<{ page: ConversationListPage }>(
 			`/api/messaging/conversations${qs ? `?${qs}` : ""}`,
 		);
+	},
+
+	/**
+	 * Re-read the inbox page `params` names only if it changed since the answer whose `ETag` was
+	 * `etag` (a `304` otherwise). The inbox lane's background refresh; its rows are cached under the
+	 * viewer's inbox version, so another participant's send is what changes them.
+	 */
+	conversationsIfChanged(
+		params: ConversationListParams,
+		etag: string | null,
+		signal?: AbortSignal,
+	): Promise<PollAnswer<{ page: ConversationListPage }>> {
+		const qs = buildConversationQuery(params);
+		return pollMessaging<{ page: ConversationListPage }>(
+			`/api/messaging/conversations${qs ? `?${qs}` : ""}`,
+			etag,
+			signal,
+		);
+	},
+
+	/**
+	 * The live-update long-poll (`GET /api/messaging/since`, Decision #339 ruling N2): has the chat
+	 * moved since `etag`? Send the tag of the last answer, or before the first one the newest message
+	 * id the feed holds as a tag (`messageEtag`). The server holds an up-to-date request until a
+	 * message lands or one is edited or deleted (a `changed` answer, with the tag to send next) or the
+	 * hold passes (`unchanged`, whose tag may name the change mark the client did not have yet).
+	 * `chat` names a conversation by its own id, or a project room by project and room.
+	 */
+	since(
+		chat: { ref: string; channel?: string },
+		etag: string | null,
+		signal?: AbortSignal,
+	): Promise<PollAnswer<ChatSince>> {
+		const qs = new URLSearchParams({ ref: chat.ref });
+		if (chat.channel) qs.set("channel", chat.channel);
+		return pollMessaging<ChatSince>(`/api/messaging/since?${qs.toString()}`, etag, signal);
 	},
 
 	/** Fetch one conversation's metadata (the view header + Members tab). */

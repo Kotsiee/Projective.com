@@ -65,7 +65,7 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
 | 1 (now) | LK1 · R4 → R5 → R3 (SQL, serial) · P1d (SQL) · P2d (SQL) · SN1 → SN2       | N3's remux, N5; §8.3 H1 keys                                 | —                                                                                    |
-| 2       | R2 · SN3 · H1 · P2a → P2b → P2c                                           | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | R3 and COMMS MS3 (R2); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c)        |
+| 2       | R2 · SN3 · H1 · P2a → P2b → P2c                                           | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | R3 (R2; COMMS MS3 landed); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c)    |
 | 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed                   | P2a and a ruling on #344 (b) (SN4); SN4 and N3's remux (SN5); R3 and P2b (SN6)       |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1         | PRD-D5 and PRD-D14 close outside code                                                |
 
@@ -89,7 +89,7 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 | P2c      | ⏳ PM-WP4b, SCH-WP10                                    | Ticket and submission text (`00000015`, `00001850`) and scheduling event text (`00001860`). SCH-WP10 is built as `8851d4dc` on `claude/sch-wp10-calendar`, which is not on main (SCHEDULING §0). Reactions are out: COMMS MS5 pins them to one emoji set. |
 | P2d      | PROJECTS CH1 landed (#562)                          | CH1 removed the room UPDATE policy and every client UPDATE on the message tables; its doors refuse an archived room (PM423), so G5 is the INSERT gate only. COMMS SR1 pins `fn_nearest` / `fn_nearest_to_entity` (G18's function half), so P2d does only the sync triggers. |
 | P1d      | I's erasure chain (coordinate)                          | `ops.refusal_counts` is personal data, as are R1's `ops.reports` and `evidence` copies (landed, so ERA1 adds their arm). The arm lives in `00001060` (identity's hot file) and is classified in identity ERA1's `account_erasure_scope.sql`: whichever lands second adds it. |
-| R2       | ⏳ M·MS3                                                | The message menus live in the islands MS3 reworks.                                                                                                                                                                                                        |
+| R2       | M·MS3 landed (#591)                                     | The message menus live in the islands MS3 reworked; MS5 edits them too, so one at a time.                                                                                                                                                                 |
 | R4       | not beside identity HK1                                 | Both edit `00000012_tables_security.sql` (HK1 is identity's Q0.2 (b) drops).                                                                                                                                                                              |
 | R5       | not beside O's read-path work                           | `services/explore/live-catalog.ts` and `00002520`.                                                                                                                                                                                                        |
 | SN4      | ⏳ P2a and the owners of the public-copy write services | The text screen runs in the same doors.                                                                                                                                                                                                                   |
@@ -116,7 +116,7 @@ workload-verdict appeal on R1's sink (landed), R3 and R4.
 | `00001840` (comms triggers)                             | P2c, P2d, SN6                          | COMMS                                                             |
 | `00005001` (platform params)                            | P2b, P2d, R4, SN1, SN2, SN3, SN4, SN6  | F (FX margin and dials)                                           |
 | `00005010` (notification catalog)                       | R3, SN3                                | COMMS NT1–NT5                                                     |
-| `MessagingBackendService.ts`, `projects/live-writes.ts` | P1d, R2                                | COMMS MS3, MS5; O D-06 / SC-9                  |
+| `MessagingBackendService.ts`, `projects/live-writes.ts` | P1d, R2                                | COMMS MS5 (MS3 landed); O D-06 / SC-9          |
 | `services/files/*`, `services/links/*`                  | LK1, SN1, SN2, SN3, H1                 | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
 
 ### 0.3 These cannot run in parallel inside T
@@ -862,9 +862,9 @@ PROMPT R2: People can report — the route and the entry points
 
 ROLE: Full-stack engineer. SEC R2; Decision #140 (the removed stub); root CLAUDE.md §3.11
 (Decision #340, ruling T4).
-DEPENDS: R3: the button never renders before a reviewer can act on it. WAITS: ⏳ M·MS3 (the
-message menus live in the islands it reworks; MS2 has landed). MARKETPLACE SC8 waits for this
-prompt (#496; R1 has landed).
+DEPENDS: R3: the button never renders before a reviewer can act on it. WAITS: none from comms:
+M·MS3 (#591) and MS2 have landed; the message menus live in islands MS5 also edits (one at a
+time). MARKETPLACE SC8 waits for this prompt (#496; R1 has landed).
 ENTRY POINTS ADDED SINCE: the listing's entry point is USER_FLOWS MK-47's report half, and reviews
 on /view and /:handle/reviews carry a Report action too (#487 (d)). hide_review needs R3's
 operator UI.

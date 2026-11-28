@@ -63,6 +63,43 @@ export async function threadRefOf(
 	return (data as { ref?: string } | null)?.ref ?? null;
 }
 
+/**
+ * A thread's newest message id (`dm_threads.last_message_id`, moved by `comms.tg_dm_thread_summary`
+ * and only ever forward), when the caller may read the thread: `null` for a thread with no message
+ * yet, `undefined` for one the caller cannot read. One indexed read — the long-poll's first question.
+ */
+export async function threadNewestId(
+	actor: ReadActor & { accessToken: string },
+	threadId: string,
+): Promise<string | null | undefined> {
+	const { data, error } = await commsClient(actor)
+		.from("dm_threads")
+		.select("last_message_id")
+		.eq("id", threadId)
+		.maybeSingle();
+	if (error) throw new Error(`comms.dm_threads read failed: ${error.message}`);
+	if (!data) return undefined;
+	return (data as { last_message_id?: string | null }).last_message_id ?? null;
+}
+
+/**
+ * Every participant of a thread the caller is in, by user id, through the identity-only
+ * `comms.dm_thread_roster` (the own-row SELECT policy on `dm_participants` cannot answer it): whose
+ * inbox a message in the thread changes. `[]` when the roster cannot be read.
+ */
+export async function threadMemberIds(
+	actor: ReadActor & { accessToken: string },
+	threadId: string,
+): Promise<string[]> {
+	const { data, error } = await commsClient(actor).rpc("dm_thread_roster", {
+		p_thread_ids: [threadId],
+	});
+	if (error) return [];
+	return ((data ?? []) as { user_id?: string }[])
+		.map((row) => row.user_id)
+		.filter((id): id is string => typeof id === "string" && id.length > 0);
+}
+
 /** The pair's existing DM or service inquiry with `targetUserId`, or null. Never creates one. */
 export async function findExistingDmThread(
 	actor: ReadActor & { accessToken: string },

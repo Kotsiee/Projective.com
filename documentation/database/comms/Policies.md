@@ -11,8 +11,9 @@ RLS policies for the `comms` schema. Tables: [Tables.md](Tables.md) · Functions
 security enabled since migration 0201 and zero policies ever since**. RLS with no policy is
 **default-deny**, so `authenticated` could not read a single notification — and because Supabase
 Realtime enforces the same `SELECT` policy before it will emit a row, the in-app channel could never
-have delivered anything, even though the table has been in the `supabase_realtime` publication since
-migration 0206.
+have delivered anything, even though the table had been in the `supabase_realtime` publication since
+migration 0206. (No comms table is published any more: `00002600`, Decision #339 ruling N2. In-app
+notices reach the inbox through its summary poll, Decision #173, and chat through its long-poll.)
 
 Migration `20260724094000_comms_notification_rls_jobs.sql` is what makes the in-app channel actually
 work.

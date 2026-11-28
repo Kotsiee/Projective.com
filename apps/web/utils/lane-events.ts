@@ -44,6 +44,23 @@ export interface MessageSentDetail {
 }
 
 /**
+ * Dispatched on `window` when an open chat's live poll lands messages it did not have — someone
+ * else's, or the viewer's own from another tab — or redraws one edited or deleted for everyone
+ * (Decision #339, ruling N2; PROJECTS CH1).
+ *
+ * The inbox lane re-reads its list at once on hearing it, rather than at its next 30 s refresh, so
+ * the open conversation's row moves to the top with its new preview as the message appears. The
+ * same two-roots reason as {@link MESSAGE_SENT_EVENT}: the feed and the lane are separate islands.
+ */
+export const CHAT_ACTIVITY_EVENT = "projective:chat-activity";
+
+/** The `detail` payload for {@link CHAT_ACTIVITY_EVENT}. */
+export interface ChatActivityDetail {
+	/** The channel (or conversation) whose feed the messages landed in. */
+	channelId: string;
+}
+
+/**
  * Which message surface on a page a chat control belongs to.
  *
  * `page` is the channel or conversation the URL addresses — its feed in the body, its composer in the

@@ -21,7 +21,7 @@ import {
 } from "@projective/ui/navigation";
 import { LaneSearchField } from "@features/shortcuts/components/LaneSearchField.tsx";
 import { SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
-import { MIDDLE_LANE_TOGGLE_EVENT } from "@web/utils/lane-events.ts";
+import { CHAT_ACTIVITY_EVENT, MIDDLE_LANE_TOGGLE_EVENT } from "@web/utils/lane-events.ts";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
 import { MessagingIcon } from "../components/messaging-glyphs.tsx";
 import { ConversationRow } from "../components/ConversationRow.tsx";
@@ -34,6 +34,7 @@ import { MessagesFilterPanel } from "../components/MessagesFilterPanel.tsx";
 import { MessagesRail } from "../components/MessagesRail.tsx";
 import { NewConversationModal } from "../components/NewConversationModal.tsx";
 import { MessagingService } from "../core/MessagingService.ts";
+import { pollOutcomeOf, startLivePoll } from "../core/live-poll.ts";
 import { conversationHref } from "../core/conversation-model.ts";
 import { folderOverrides, moveConversation, withFolder } from "../core/folder-moves.ts";
 import { readMarks, withRead } from "../core/read-marks.ts";
@@ -58,6 +59,7 @@ import {
 import {
 	type ConversationFilter,
 	type ConversationListPage,
+	type ConversationListParams,
 	type ConversationSummary,
 	type ConversationView,
 	folderUnreadCounts,
@@ -89,6 +91,11 @@ import { toggleSaved } from "@features/saved/core/saved-state.ts";
  * Favourite · Mute · Soft-delete stay a persisted per-conversation preference overlay. The
  * advanced-filter SET is role-specific and live-updates from the Dev Context Switcher's
  * `messagingRole` axis.
+ *
+ * LIVE: while the tab is visible the lane re-reads its list every {@link INBOX_REFRESH_MS} with
+ * `If-None-Match` (a `304` when nothing moved — the rows are cached under the viewer's inbox version,
+ * which another participant's send bumps), and at once when the open chat's poll lands a message
+ * (`CHAT_ACTIVITY_EVENT`; Decision #339, ruling N2).
  */
 
 // #region Props
@@ -108,6 +115,9 @@ interface ConvPref {
 // #endregion
 
 const SEARCH_DEBOUNCE_MS = 220;
+
+/** How often a visible lane re-reads its list in the background. */
+const INBOX_REFRESH_MS = 30_000;
 
 /**
  * How long a refine must stay in flight before the placeholder replaces the list.
@@ -174,9 +184,21 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 
 	const searchTimer = useRef<number | null>(null);
 	const reqId = useRef(0);
+	/** The `ETag` of the list a background refresh last drew; a refine clears it. */
+	const listTag = useRef<string | null>(null);
 	// #endregion
 
 	// #region Fetch + refine
+	/** The server facets the list is read with — a refine's and a background refresh's alike. */
+	function listParams(): ConversationListParams {
+		return {
+			q: q.value || undefined,
+			role: role.value,
+			unread: unread.value || undefined,
+			filter: activeFilterCount({ filter: filter.value }) > 0 ? filter.value : undefined,
+		};
+	}
+
 	/**
 	 * The in-flight flag is cleared in a `finally`, under the request-staleness guard.
 	 *
@@ -188,13 +210,9 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	async function apply(): Promise<void> {
 		const id = ++reqId.current;
 		loading.value = true;
+		listTag.current = null;
 		try {
-			const res = await MessagingService.conversations({
-				q: q.value || undefined,
-				role: role.value,
-				unread: unread.value || undefined,
-				filter: activeFilterCount({ filter: filter.value }) > 0 ? filter.value : undefined,
-			});
+			const res = await MessagingService.conversations(listParams());
 			if (id !== reqId.current) return; // a newer request superseded this one
 			if (res.ok && res.data) {
 				serverList.value = res.data.page.conversations;
@@ -253,6 +271,49 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 		if (searchTimer.current) clearTimeout(searchTimer.current);
 		searchTimer.current = setTimeout(() => void apply(), SEARCH_DEBOUNCE_MS) as unknown as number;
 	}
+	// #endregion
+
+	// #region Live refresh
+	/*
+	 * A visible lane re-reads its list every INBOX_REFRESH_MS with `If-None-Match` — a 304 when nothing
+	 * moved — and at once when the open chat's poll lands a message. A refine in flight owns the list,
+	 * so a refresh steps aside for it, and a refresh that a refine overtook is dropped. The visibility
+	 * listener and the timer are browser APIs, which is why this is an effect.
+	 */
+	useEffect(() => {
+		if (typeof document === "undefined") return;
+		const poll = startLivePoll({
+			intervalMs: INBOX_REFRESH_MS,
+			initialDelayMs: INBOX_REFRESH_MS,
+			visibility: document,
+			async request(signal) {
+				if (loading.peek()) {
+					return { ok: true, changed: false, retryAfterMs: null, stop: false, aborted: false };
+				}
+				const id = reqId.current;
+				const answer = await MessagingService.conversationsIfChanged(
+					listParams(),
+					listTag.current,
+					signal,
+				);
+				if (id !== reqId.current) return pollOutcomeOf(answer);
+				if (answer.kind === "changed") {
+					serverList.value = answer.data.page.conversations;
+					listTag.current = answer.etag;
+					error.value = null;
+				} else if (answer.kind === "unchanged") {
+					listTag.current = answer.etag;
+				}
+				return pollOutcomeOf(answer);
+			},
+		});
+		const onActivity = () => poll.kick();
+		globalThis.addEventListener(CHAT_ACTIVITY_EVENT, onActivity);
+		return () => {
+			poll.stop();
+			globalThis.removeEventListener(CHAT_ACTIVITY_EVENT, onActivity);
+		};
+	}, []);
 	// #endregion
 
 	// #region Hydrate: prefs, saved filters, dev-seam role, lane density

@@ -1028,7 +1028,7 @@ among them. SCH-WP7 came next because SCH-WP6, paid consultations, waited on it 
 | When this merges                | Start (app lane, at most three at once, file-disjoint)                      |
 | :------------------------------ | :-------------------------------------------------------------------------- |
 | The stage-intensity change      | PM-WP8 (after SCH-WP10: ROUTING) · O·WP10b · O·WP5a                         |
-| ✅ M·MS1 (`bbcf3506`)           | M·MS2 → M·MS3; then ✅ M·MS4 (#590) → M·MS5                                  |
+| ✅ M·MS1 (`bbcf3506`)           | ✅ M·MS2 → ✅ M·MS3 (#591); ✅ M·MS4 (#590) → M·MS5                          |
 | I·SSO1, I·LOW1                  | I·MFA1 (stops at step 5)                                                    |
 | ✅ F·UI1                        | F·UI2 → F·UI4 · O·WP8                                                       |
 | S·S1 (+ S·S2 for annual prices) | S·S3 → S·S5 ∥ S·S6 → S·S7 → S·S8 (S·S4 also needs F·DB2; never beside S·S6) |
@@ -1036,8 +1036,8 @@ among them. SCH-WP7 came next because SCH-WP6, paid consultations, waited on it 
 
 **Further out (no action yet):** the T·SN chain and H1 (the node, then H3); I·ERA1–ERA4 → ARC1 →
 MFA2 → MFA3, MIN2 and RLS1 (after I·HK1 and the F, P and C SQL steps); O·WP2, WP11, WP4, WP7, WP9,
-WP16, WP13, Q15, WP5b and WP6 (behind F·UI2/UI3/UI5, PM-WP6 and M·MS3; F·SV5 done, #588); F·UI3, UI5,
-E1–E3 (F·SV7 is done); and every track's Z1, then B.4.
+WP16, WP13, Q15, WP5b and WP6 (behind F·UI2/UI3/UI5 and PM-WP6; M·MS3 done, #591; F·SV5 done, #588);
+F·UI3, UI5, E1–E3 (F·SV7 is done); and every track's Z1, then B.4.
 
 ---
 

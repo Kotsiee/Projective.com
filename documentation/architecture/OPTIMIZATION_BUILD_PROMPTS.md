@@ -59,7 +59,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | WP2, WP11              | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588); its flag (a) asks WP11 for a newest-rate-per-quote view.    |
 | WP4                    | F·UI2, F·UI3, F·UI5                                                           | Open: F·UI2 done (#584); F·UI3 and F·UI5 not started.                                 |
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open. S5 fixes `PlanBlock.tsx`; WP7 leaves it.                                        |
-| WP13                   | COMMS MS3 (the ETag long-poll)                                                | Open: MS3 is partly done (its step 2 was WP10a's version keys); the long-poll is not. |
+| WP13                   | COMMS MS3 (the ETag long-poll)                                                | Met: MS3 landed (#591), the long-poll included.                                       |
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Open: PM-WP6 not started. It also owns L-03 (§0.3).                                   |
 | WP10b (FxService step) | F·SV5, which edits `FxService.ts` (FBP DB17's feed landed there, #539) | Met: F·SV5 merged (#588; FxService reads one row per quote, cached only when whole).  |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open.                                                                                 |
@@ -140,9 +140,9 @@ These cannot run in parallel because they edit the same files:
   D-05; #339 N1 = ADC Q8) landed with COMMS MS1, and RED WP14's D-28 (`ef_search` 200 plus
   `iterative_scan`, #339 N4) with SR1 (`481aa59a`); D-29, Q0.2 (f)'s deletion of
   `fn_search_entities` / `fn_search_global`, landed in TRUST E8 (`dd4206d3`). Still COMMS's: QW-5
-  (D-06, D-13) and messaging invalidation across isolates (D-22, #339 N2, MS3). D-27 is declined
-  there and closed (the id cursor stays: a JavaScript timestamp would drop the microseconds the
-  keyset needs).
+  (D-06, D-13). Messaging invalidation across isolates (D-22, #339 N2) landed with MS3 (#591). D-27
+  is declined there and closed (the id cursor stays: a JavaScript timestamp would drop the
+  microseconds the keyset needs).
 - **[`PM_BUILD_PROMPTS.md`](PM_BUILD_PROMPTS.md), PM-WP6:** L-03, the ticket-move matrix: the P5
   (a)–(d) changes to `projects.fn_assert_ticket_move`, the pure TS mirror in
   `@projective/types/projects/board.ts` with its SQL-probe parity test, and replacing
@@ -628,7 +628,7 @@ every 30 s (D-08). Ruled: one chrome endpoint (DB-5) whose identity and preferen
 token after Q9 (Decision #341, ruling E1 Q9), cached per tenant and invalidated through KV version
 keys (Decision #339, ruling N2); the 30 s summary poll gives way to N2's long-poll.
 
-WAITS: Q9 merged; COMMS MS3's long-poll merged (it owns the notification transport).
+WAITS: Q9 merged; COMMS MS3's long-poll merged (landed, #591; it owns the notification transport).
 
 FILES:
   - apps/web/routes/api/user/me.ts (carries the setup projection too); apps/web/routes/api/user/

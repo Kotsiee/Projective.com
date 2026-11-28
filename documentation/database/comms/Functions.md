@@ -18,7 +18,7 @@ Event (RPC / trigger / cron)
   └─ comms.fn_notify ──┬─ fn_resolve_type_key   (alias → canonical key)
                        ├─ collapse into a recent same-group row?
                        ├─ fn_resolve_channels   (catalog ∩ preferences ∩ quiet hours ∩ digest)
-                       ├─ INSERT comms.notifications        ──► Realtime  (in-app, migration 0206)
+                       ├─ INSERT comms.notifications        ──► inbox summary poll (in-app, #173)
                        │     └─ AFTER INSERT on_notification_created_dispatch
                        │           → fn_dispatch_notification ──pg_net──► POST /api/comms/dispatch
                        │                 (Bearer COMMS_DISPATCH_SECRET)    └─ fn_claim_deliveries

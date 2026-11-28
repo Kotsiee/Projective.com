@@ -5,11 +5,13 @@ import {
 	cacheVersion,
 	cacheVersionTag,
 	setSharedKvForTesting,
+	watchCacheVersion,
 } from "./kv.ts";
 
 /**
- * kv_test — `cachedGlobal` and the version keys, with no KV (as `deno task test:unit` runs, without
- * `--unstable-kv`) and over a stub handle.
+ * kv_test — `cachedGlobal`, the version keys and the version watch, with no KV (as
+ * `deno task test:unit` runs, without `--unstable-kv`) and over stub handles; with `--unstable-kv`
+ * one case also runs over a real in-memory Deno KV.
  */
 
 /** Just enough of `Deno.Kv`: a map behind `get` / `set` that records every call. */
@@ -156,6 +158,149 @@ Deno.test("version keys — another isolate's bump is read at most once a second
 	await new Promise((resolve) => setTimeout(resolve, 1_100));
 	assertEquals(await cacheVersion(scope), "b", "past the window the bump is seen");
 	assertEquals(reads.length, 2);
+});
+
+Deno.test("version keys over a failing KV — a bump, a read and a watch neither throw nor block", async () => {
+	const failing = {
+		get: () => Promise.reject(new Error("kv down")),
+		set: () => Promise.reject(new Error("kv down")),
+		watch: () => {
+			throw new Error("kv down");
+		},
+	};
+	setSharedKvForTesting(failing as unknown as Deno.Kv);
+	await bumpCacheVersion(["messaging", "u1"]);
+	assertEquals(await cacheVersion(["messaging", "u1"]), null);
+	assertEquals(await cacheVersionTag(["messaging", "u1"]), "v0");
+	assertEquals(await watchCacheVersion(["messaging", "u1"]), null);
+});
+
+// #endregion
+
+// #region Watching a version (the chat's long-poll, MS3)
+
+/** A stub whose `watch` streams the watched keys' state: at once, then after every `set` of one. */
+function watchableKv() {
+	const store = new Map<string, { value: unknown; versionstamp: string }>();
+	const listeners = new Set<(id: string) => void>();
+	let stamp = 0;
+	const entryOf = (key: Deno.KvKey) => {
+		const held = store.get(JSON.stringify(key));
+		return { key, value: held?.value ?? null, versionstamp: held?.versionstamp ?? null };
+	};
+	const kv = {
+		get: (key: Deno.KvKey) => Promise.resolve(entryOf(key)),
+		set: (key: Deno.KvKey, value: unknown) => {
+			const versionstamp = String(++stamp).padStart(20, "0");
+			store.set(JSON.stringify(key), { value, versionstamp });
+			for (const listener of [...listeners]) listener(JSON.stringify(key));
+			return Promise.resolve({ ok: true, versionstamp });
+		},
+		watch: (keys: Deno.KvKey[]) => {
+			const ids = keys.map((key) => JSON.stringify(key));
+			let listener: (id: string) => void = () => {};
+			return new ReadableStream<ReturnType<typeof entryOf>[]>({
+				start(controller) {
+					const emit = () => controller.enqueue(keys.map(entryOf));
+					listener = (id) => {
+						if (ids.includes(id)) emit();
+					};
+					listeners.add(listener);
+					emit();
+				},
+				cancel() {
+					listeners.delete(listener);
+				},
+			});
+		},
+	};
+	return { kv: kv as unknown as Deno.Kv, set: kv.set, watchers: () => listeners.size };
+}
+
+const THREAD = ["thread", "cht-23456789ab"];
+
+Deno.test("watch — another isolate's bump wakes the wait, and this isolate reads it at once", async () => {
+	const { kv, set, watchers } = watchableKv();
+	setSharedKvForTesting(kv);
+	assertEquals(await cacheVersion(THREAD), null, "read, and trusted for a second");
+	const watch = await watchCacheVersion(THREAD);
+	assert(watch);
+	const woke = watch.changed(5_000);
+	await set(["cache", "v", ...THREAD], "bumped-elsewhere");
+	assertEquals(await woke, true);
+	assertEquals(await cacheVersion(THREAD), "bumped-elsewhere", "inside the window, not after it");
+	assertEquals(watchers(), 0, "the wake closed the watch");
+});
+
+Deno.test("watch — a bump between the open and the wait is not missed", async () => {
+	const { kv, watchers } = watchableKv();
+	setSharedKvForTesting(kv);
+	const watch = await watchCacheVersion(THREAD);
+	assert(watch);
+	await bumpCacheVersion(THREAD);
+	const started = Date.now();
+	assertEquals(await watch.changed(5_000), true);
+	assert(Date.now() - started < 1_000, "answered at once, not at the timeout");
+	assertEquals(watchers(), 0);
+});
+
+Deno.test("watch — no bump answers false after the hold; an abort ends it early; both close it", async () => {
+	const { kv, watchers } = watchableKv();
+	setSharedKvForTesting(kv);
+	const quiet = await watchCacheVersion(THREAD);
+	assert(quiet);
+	const started = Date.now();
+	assertEquals(await quiet.changed(120), false);
+	assert(Date.now() - started >= 100, "it held");
+	assertEquals(watchers(), 0);
+
+	const aborted = await watchCacheVersion(THREAD);
+	assert(aborted);
+	const gone = new AbortController();
+	const wait = aborted.changed(5_000, gone.signal);
+	gone.abort();
+	assertEquals(await wait, false);
+	assertEquals(watchers(), 0);
+
+	const closed = await watchCacheVersion(THREAD);
+	assert(closed);
+	closed.close();
+	closed.close();
+	assertEquals(watchers(), 0, "close is idempotent");
+});
+
+Deno.test("watch — without KV, or on a KV that cannot watch, there is nothing to wait on", async () => {
+	setSharedKvForTesting(null);
+	assertEquals(await watchCacheVersion(THREAD), null);
+	setSharedKvForTesting(stubKv().kv);
+	assertEquals(await watchCacheVersion(THREAD), null);
+});
+
+Deno.test({
+	name: "version keys over a real Deno KV — a bump is read within a second and wakes a watch",
+	ignore: typeof (Deno as { openKv?: unknown }).openKv !== "function",
+	async fn() {
+		const kv = await (Deno as unknown as { openKv(path: string): Promise<Deno.Kv> }).openKv(
+			":memory:",
+		);
+		setSharedKvForTesting(kv);
+		try {
+			assertEquals(await cacheVersion(THREAD), null);
+			const watch = await watchCacheVersion(THREAD);
+			assert(watch);
+			const woke = watch.changed(5_000);
+			await kv.set(["cache", "v", ...THREAD], "from-another-isolate");
+			assertEquals(await woke, true);
+			assertEquals(await cacheVersion(THREAD), "from-another-isolate");
+
+			await kv.set(["cache", "v", ...THREAD], "later");
+			await new Promise((resolve) => setTimeout(resolve, 1_100));
+			assertEquals(await cacheVersion(THREAD), "later", "a bump is seen within a second");
+		} finally {
+			setSharedKvForTesting(undefined);
+			kv.close();
+		}
+	},
 });
 
 // #endregion

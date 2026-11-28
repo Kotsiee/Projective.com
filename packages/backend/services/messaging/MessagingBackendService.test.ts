@@ -3,6 +3,7 @@ import { MESSAGE_SEND_RULE, MessagingBackendService } from "./MessagingBackendSe
 import { INQUIRY_CLOSED_MESSAGE } from "./live-conversation-writes.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
+import { setSharedKvForTesting } from "../../core/kv.ts";
 import type { SendMessageInput } from "@projective/types/messaging";
 
 /**
@@ -560,6 +561,314 @@ Deno.test("inbox: N threads' previews come from ONE inbox_tails call, and two pa
 			const folder = await MessagingBackendService.conversations({ folder: "primary" }, me);
 			assert(folder.ok);
 			assertEquals(calls.length, reads, "the second page and the folder reuse the cached rows");
+		});
+	});
+});
+// #endregion
+
+// #region Version keys and the long-poll (MS3)
+/** A KV stub that answers every read with its last write and records the writes. */
+function recordingKv() {
+	const store = new Map<string, unknown>();
+	const writes: Deno.KvKey[] = [];
+	const kv = {
+		get: (key: Deno.KvKey) =>
+			Promise.resolve({ key, value: store.get(JSON.stringify(key)) ?? null, versionstamp: null }),
+		set: (key: Deno.KvKey, value: unknown) => {
+			writes.push(key);
+			store.set(JSON.stringify(key), value);
+			return Promise.resolve({ ok: true, versionstamp: "1" });
+		},
+	};
+	return { kv: kv as unknown as Deno.Kv, writes };
+}
+
+/** Run `fn` with `kv` as the shared handle (a stub, or `null` for none), restoring the real one. */
+async function withKv(kv: Deno.Kv | null, fn: () => Promise<void>): Promise<void> {
+	setSharedKvForTesting(kv);
+	try {
+		await fn();
+	} finally {
+		setSharedKvForTesting(undefined);
+	}
+}
+
+/** The fake PostgREST of one live thread `THREAD` / `REF` whose members are `members`. */
+function threadRoutes(members: readonly string[], sender: string): Record<string, Route> {
+	return {
+		"comms.dm_threads": threadsRoute([{ id: THREAD, ref: REF }]),
+		"comms.dm_participants": (req: FakeRequest) =>
+			members
+				.filter((m) => req.query.get("user_id") === `eq.${m}`)
+				.map((m) => participantOf(m, THREAD)),
+		"comms.rpc.dm_thread_roster": members.map((m) => ({
+			thread_id: THREAD,
+			user_id: m,
+			joined_at: AT,
+		})),
+		"comms.rpc.inbox_tails": [{ ...storedDm(sender, "Hi") }],
+		// The one write (CAS M15), then the stored row read back.
+		"comms.rpc.send_message": storedDm(sender, "Fresh news").id,
+		"comms.dm_messages": [storedDm(sender, "Fresh news")],
+	};
+}
+
+Deno.test("version keys: a thread send bumps the thread and every participant's inbox", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000d1");
+	const { kv, writes } = recordingKv();
+	await withKv(kv, async () => {
+		await withEnv(FAKE_LIVE, async () => {
+			await withPostgrest(threadRoutes([me.userId, OTHER], me.userId), async () => {
+				const sent = await MessagingBackendService.sendMessage(
+					me,
+					{ kind: "thread", ref: REF },
+					textMessage("Fresh news"),
+					{ limiter: new SlidingWindowLimiter(MESSAGE_SEND_RULE) },
+				);
+				assert(sent.ok, sent.message);
+			});
+		});
+	});
+	const bumped = writes.map((key) => key.join("/")).sort();
+	assertEquals(
+		bumped,
+		[
+			`cache/v/messaging/${me.userId}`,
+			`cache/v/messaging/${OTHER}`,
+			`cache/v/thread/${REF}`,
+		].sort(),
+	);
+});
+
+Deno.test("version keys: another participant's send makes a recipient's cached inbox miss (D-22)", async () => {
+	const sender = liveActor("00000000-0000-4000-8000-0000000000d2");
+	const recipient = liveActor("00000000-0000-4000-8000-0000000000d3");
+	await withKv(recordingKv().kv, async () => {
+		await withEnv(FAKE_LIVE, async () => {
+			await withPostgrest(threadRoutes([sender.userId, recipient.userId], sender.userId), async (
+				calls,
+			) => {
+				const tails = () => callsTo(calls, "comms.rpc.inbox_tails").length;
+				assert((await MessagingBackendService.conversations({}, recipient)).ok);
+				assert((await MessagingBackendService.conversations({}, recipient)).ok);
+				assertEquals(tails(), 1, "the recipient's second read is served from the cache");
+
+				const sent = await MessagingBackendService.sendMessage(
+					sender,
+					{ kind: "thread", ref: REF },
+					textMessage("Fresh news"),
+					{ limiter: new SlidingWindowLimiter(MESSAGE_SEND_RULE) },
+				);
+				assert(sent.ok, sent.message);
+				assert((await MessagingBackendService.conversations({}, recipient)).ok);
+				assertEquals(tails(), 2, "the sender's bump reached the recipient's key");
+			});
+		});
+	});
+});
+
+/** A change mark, as the server writes one. */
+const MARK = "2026-11-18T09:00:00.000000Z";
+
+/** The change probes a look made: one per stamp, each in its own order. */
+function changeProbes(calls: readonly FakeRequest[]): FakeRequest[] {
+	return callsTo(calls, "comms.dm_messages").filter((c) =>
+		c.query.get("select") === "id,body,body_delta,edited_at,deleted_at"
+	);
+}
+
+Deno.test("since (live): an up-to-date tag is unchanged; an older one reads forward, fifty at a time", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000d4");
+	const newest = storedDm(OTHER, "hi").id;
+	const anchor = "00000000-0000-4000-8000-00000000aaaa";
+	const later = Array.from({ length: 51 }, (_, i) => ({
+		...storedDm(OTHER, `Later ${i}`),
+		id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+	}));
+	await withKv(null, async () => {
+		await withEnv(FAKE_LIVE, async () => {
+			await withPostgrest({
+				"comms.dm_threads": threadsRoute([{ id: THREAD, ref: REF }]),
+				"comms.dm_messages": (req: FakeRequest) => {
+					const select = req.query.get("select");
+					if (select === "id,created_at") return [{ id: anchor, created_at: AT }];
+					if (select === "id,body,body_delta,edited_at,deleted_at") return [];
+					return later;
+				},
+			}, async (calls) => {
+				const quiet = await MessagingBackendService.since(me, { kind: "thread", ref: REF }, {
+					newest,
+					mark: MARK,
+				});
+				assert(quiet.ok && quiet.data, quiet.message);
+				assertEquals(quiet.data.changed, false);
+				assertEquals(quiet.data.since.newest, newest);
+				assertEquals(quiet.data.since.mark, MARK, "the mark stands while nothing changed");
+				assertEquals(quiet.data.retryAfter, 5, "no KV: poll again in five seconds");
+				const probes = changeProbes(calls);
+				assertEquals(probes.map((c) => c.query.get("edited_at") ?? c.query.get("deleted_at")), [
+					`gt.${MARK}`,
+					`gt.${MARK}`,
+				]);
+				assertEquals(probes.map((c) => c.query.get("order")).sort(), [
+					"deleted_at.asc,id.asc",
+					"edited_at.asc,id.asc",
+				]);
+				assertEquals(
+					callsTo(calls, "comms.dm_messages").length,
+					2,
+					"the thread's head and two change probes: no page read",
+				);
+
+				const behind = await MessagingBackendService.since(me, { kind: "thread", ref: REF }, {
+					newest: anchor,
+					mark: MARK,
+				});
+				assert(behind.ok && behind.data, behind.message);
+				assertEquals(behind.data.changed, true);
+				assertEquals(behind.data.since.messages.length, 50);
+				assertEquals(behind.data.since.truncated, true);
+				assertEquals(behind.data.since.newest, later[49].id, "the next poll continues from here");
+				const page = callsTo(calls, "comms.dm_messages").find((c) => c.query.get("or"));
+				assertEquals(
+					page?.query.get("or"),
+					`(created_at.gt."${AT}",and(created_at.eq."${AT}",id.gt.${anchor}))`,
+				);
+				assertEquals(page?.query.get("deleted_at"), null, "tombstones are read too (CH1)");
+				assertEquals(page?.query.get("order"), "created_at.asc,id.asc");
+				assertEquals(page?.query.get("limit"), "51");
+			});
+		});
+	});
+});
+
+Deno.test("since (live): an edit and a delete after the mark are carried, and the mark moves to the later", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000d6");
+	const newest = storedDm(OTHER, "hi").id;
+	const edited = {
+		id: "00000000-0000-4000-8000-0000000000e1",
+		body: "Fixed the typo",
+		body_delta: null,
+		edited_at: "2026-11-18T09:30:00.25+00:00",
+		deleted_at: null,
+	};
+	const deleted = {
+		id: "00000000-0000-4000-8000-0000000000e2",
+		body: "",
+		body_delta: null,
+		edited_at: "2026-11-18T09:10:00+00:00",
+		deleted_at: "2026-11-18T09:45:00.000001+00:00",
+	};
+	await withKv(null, async () => {
+		await withEnv(FAKE_LIVE, async () => {
+			await withPostgrest({
+				"comms.dm_threads": threadsRoute([{ id: THREAD, ref: REF }]),
+				"comms.dm_messages": (req: FakeRequest) =>
+					req.query.get("edited_at")
+						? [deleted, edited]
+						: req.query.get("deleted_at")
+						? [deleted]
+						: [],
+			}, async () => {
+				const look = await MessagingBackendService.since(me, { kind: "thread", ref: REF }, {
+					newest,
+					mark: MARK,
+				});
+				assert(look.ok && look.data, look.message);
+				assertEquals(look.data.changed, true);
+				assertEquals(look.data.since.messages, [], "the newest did not move");
+				assertEquals(look.data.since.changes, [
+					{
+						id: edited.id,
+						text: "Fixed the typo",
+						delta: null,
+						editedAt: edited.edited_at,
+						deleted: false,
+					},
+					{ id: deleted.id, text: "", delta: null, editedAt: deleted.edited_at, deleted: true },
+				], "oldest change first; the row edited then deleted counts once, as a tombstone");
+				assertEquals(look.data.since.mark, "2026-11-18T09:45:00.000001Z");
+			});
+		});
+	});
+});
+
+Deno.test("since (live): a client that names no mark is read from a minute back", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000d7");
+	await withKv(null, async () => {
+		await withEnv(FAKE_LIVE, async () => {
+			await withPostgrest({
+				"comms.dm_threads": threadsRoute([{ id: THREAD, ref: REF }]),
+				"comms.dm_messages": [],
+			}, async (calls) => {
+				const before = Date.now();
+				const look = await MessagingBackendService.since(me, { kind: "thread", ref: REF }, {
+					newest: storedDm(OTHER, "hi").id,
+					mark: null,
+				});
+				assert(look.ok && look.data, look.message);
+				assertEquals(look.data.changed, false);
+				const mark = look.data.since.mark ?? "";
+				const at = Date.parse(mark);
+				assert(at >= before - 61_000 && at <= Date.now() - 59_000, `a minute back: ${mark}`);
+				assertEquals(changeProbes(calls)[0].query.get("edited_at"), `gt.${mark}`);
+			});
+		});
+	});
+});
+
+Deno.test("version keys: an edit bumps the thread and every participant's inbox", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000d8");
+	const { kv, writes } = recordingKv();
+	await withKv(kv, async () => {
+		await withEnv(FAKE_LIVE, async () => {
+			await withPostgrest({
+				...threadRoutes([me.userId, OTHER], me.userId),
+				"comms.rpc.edit_message": {
+					id: storedDm(me.userId, "x").id,
+					body: "Edited",
+					body_delta: null,
+					pii_masked: false,
+					edited_at: AT,
+					deleted_at: null,
+				},
+			}, async () => {
+				const edited = await MessagingBackendService.editMessage(
+					storedDm(me.userId, "x").id,
+					{ kind: "thread", ref: REF },
+					{ text: "Edited", delta: null },
+					me,
+				);
+				assert(edited.ok, edited.message);
+			});
+		});
+	});
+	assertEquals(
+		writes.map((key) => key.join("/")).sort(),
+		[
+			`cache/v/messaging/${me.userId}`,
+			`cache/v/messaging/${OTHER}`,
+			`cache/v/thread/${REF}`,
+		].sort(),
+	);
+});
+
+Deno.test("since (live): a thread the viewer is not in is a 404, and a uuid asks nothing", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000d5");
+	await withKv(null, async () => {
+		await withEnv(FAKE_LIVE, async () => {
+			await withPostgrest({ "comms.dm_threads": threadsRoute([]) }, async (calls) => {
+				const outsider = await MessagingBackendService.since(
+					me,
+					{ kind: "thread", ref: REF },
+					null,
+				);
+				assertEquals(outsider.status, 404);
+				const before = calls.length;
+				const uuid = await MessagingBackendService.since(me, { kind: "thread", ref: THREAD }, null);
+				assertEquals(uuid.status, 404);
+				assertEquals(calls.length, before);
+			});
 		});
 	});
 });

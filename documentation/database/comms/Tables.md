@@ -16,7 +16,9 @@ Migrations `20260724090000`–`20260724094000`. Zod SSOT:
 2. `comms.notifications.channels` records what the router decided to deliver over. An **empty array
    means "recorded, delivered nowhere"** — the user muted it.
 3. The in-app inbox shows a row only when `in_app` is among its channels (the
-   `comms.notification_feed` view filters on exactly that). Realtime already streams the table.
+   `comms.notification_feed` view filters on exactly that). No comms table is in the Realtime
+   publication (`00002600`, Decision #339 ruling N2): the inbox polls its summary (Decision #173),
+   and an open chat long-polls `GET /api/messaging/since`.
 4. `mandatory` catalog types **ignore every user preference and the global snooze** — security,
    money-movement, legal and moderation events are not suppressible.
 5. `critical` urgency pierces a global snooze. Quiet hours hold back push and SMS for **every**
@@ -146,9 +148,11 @@ RPCs needs human sign-off.
 
 ### `comms.notifications`
 
-The central ledger of all system-generated alerts. Real-time delivery is via Supabase Realtime
-(published since migration 0206). The 0008 columns are unchanged; everything below the rule is
-additive.
+The central ledger of all system-generated alerts. In-app delivery is the inbox's summary poll
+(`/api/notifications/summary`, Decision #173). The table is not in the Realtime publication, and
+neither is any other comms table (`00002600`, Decision #339 ruling N2;
+`supabase/probes/comms_realtime_publication.sql`). The 0008 columns are unchanged; everything below
+the rule is additive.
 
 | Column          | Type                           | Notes                                                                      |
 | :-------------- | :----------------------------- | :------------------------------------------------------------------------- |
@@ -332,7 +336,7 @@ Containers for 1:1 or group conversations separate from project work.
 | `archived_at`        | timestamptz              | A retired channel (nothing is hard-deleted): out of the console list, refuses new messages (`send_dm_messages_if_participant`); history and participants stay. |
 | `ref`                | text NOT NULL            | **Decision #339, ruling N1.** The conversation's route address: `cht-` + 10 symbols, opaque, prefixed and permanent (Decision #88). In `ref`, not `slug`, because `slug` holds an entity channel's `#` name (#306). `trg_dm_threads_ref` (`00001890`) → `security.fn_ref_guard('cht')` **always** mints it on insert (a supplied value is replaced, so no caller chooses an address) and refuses any change (`23514`). `ck_dm_threads_ref_shape` = the `@projective/types/slugs` pattern (`SLUG_PREFIXES.thread`), pinned by `slug.contract.test.ts`; `dm_threads_ref_key UNIQUE (ref)`. No DEFAULT. Zod: `ThreadRefSchema`, `DmThreadSummaryRowSchema` (`@projective/types/messaging`). |
 | `last_message_at`    | timestamptz              | **Derived** (CAS §6.1.1): the thread's newest undeleted message's `created_at`; NULL until the first message. Advanced by `comms.tg_dm_thread_summary` (`trg_dm_messages_thread_summary`, AFTER INSERT on `dm_messages`) only when `(created_at, id)` is newer than the recorded pair, so seeds and out-of-order inserts never move it back. A client write is refused (`trg_dm_threads_derived` → `security.fn_guard_derived_columns`; `authenticated` holds no `INSERT`/`UPDATE` on the table, `00002520`). |
-| `last_message_id`    | uuid                     | **Derived**, with `last_message_at`: that message's id. **No FK** (the pointer is derived, and `dm_messages` already references this table). An empty thread is `last_message_id IS NULL`; `ck_dm_threads_last_message_pair` keeps the two NULL together. `comms.inbox_tails(…, 1)` reads through it. |
+| `last_message_id`    | uuid                     | **Derived**, with `last_message_at`: that message's id. **No FK** (the pointer is derived, and `dm_messages` already references this table). An empty thread is `last_message_id IS NULL`; `ck_dm_threads_last_message_pair` keeps the two NULL together. `comms.inbox_tails(…, 1)` reads through it, and so does the chat long-poll's newest-id check (`GET /api/messaging/since`, Decision #339 ruling N2). A delete for everyone never moves it back: the tombstone keeps its place. |
 
 `ck_dm_threads_entity_channel`: `owner_type`, `owner_entity_id` and `slug` are set **exactly when**
 `kind = 'entity_channel'`, and every other kind carries no topic, no default flag and no archive
@@ -452,10 +456,17 @@ The individual message entries for DMs.
 | `deleted_at`     | timestamptz | The author deleted it for everyone (Decision #562). Written only by `comms.delete_message`, which empties `body` and `body_delta` in the same statement: the row stays as a "Message deleted" tombstone and its words are kept in [`comms.message_revisions`](#commsmessage_revisions). No client `UPDATE` privilege exists on this table (`00002520`). |
 
 Indexes (`00004006`): `idx_dm_messages_thread_recent (thread_id, created_at DESC)` — the latest page
-of a thread, its preview row and `comms.inbox_tails`' k > 1 walk; `idx_dm_messages_reply_to
-(reply_to_id) WHERE reply_to_id IS NOT NULL` — the replies to a message, and the self-FK's `ON DELETE
-SET NULL` lookup; `idx_dm_messages_project (project_id, thread_id) WHERE project_id IS NOT NULL` — a
-project's Private Messages group (the threads holding a message stamped with it).
+of a thread, its preview row and `comms.inbox_tails`' k > 1 walk;
+`idx_dm_messages_reply_to
+(reply_to_id) WHERE reply_to_id IS NOT NULL` — the replies to a message,
+and the self-FK's `ON DELETE
+SET NULL` lookup;
+`idx_dm_messages_project (project_id, thread_id) WHERE project_id IS NOT NULL` — a project's Private
+Messages group (the threads holding a message stamped with it);
+`idx_dm_messages_thread_edited (thread_id, edited_at, id) WHERE edited_at IS NOT NULL` and
+`idx_dm_messages_thread_deleted (thread_id, deleted_at, id) WHERE deleted_at IS NOT NULL` — a
+thread's messages changed in place after a mark, which the chat long-poll asks at every look
+(`services/messaging/live-changes.ts`, Decision #339 ruling N2). Only changed rows are indexed.
 
 Triggers (`00001840`) besides the mask, reply guard, promotion, shield and auto-reply:
 `trg_dm_messages_bind_project` (BEFORE INSERT, `project_id` above) and
@@ -578,8 +589,11 @@ original keeps the link and quotes as unavailable — it exists so a privacy pur
 never blocked by a reply.
 
 Indexes (`00004006`): `idx_project_messages_channel_recent (channel_id, created_at DESC)` — the
-feed's keyset walk; `idx_project_messages_reply_to (reply_to_id) WHERE reply_to_id IS NOT NULL` — the
-replies to a message, and the self-FK's `ON DELETE SET NULL` lookup.
+feed's keyset walk; `idx_project_messages_reply_to (reply_to_id) WHERE reply_to_id IS NOT NULL` —
+the replies to a message, and the self-FK's `ON DELETE SET NULL` lookup;
+`idx_project_messages_channel_edited (channel_id, edited_at, id) WHERE edited_at IS NOT NULL` and
+`idx_project_messages_channel_deleted (channel_id, deleted_at, id) WHERE deleted_at IS NOT NULL` —
+the room's messages changed in place after a mark, for the chat long-poll (as on `dm_messages`).
 
 **Roadmap — who (or what) wrote a message (NOT MIGRATED; Decision #155).** Agent-written messages are
 not built: no autonomous actor, workflow or agent identity exists in code or schema, and every row
@@ -707,8 +721,9 @@ Aggregates all files shared within a channel for easy gallery browsing.
 - **Message Retention**: `deleted_at` columns exist for soft-deletion. Ensure a background cron job
   handles permanent purging for privacy compliance if required.
 - **Presence Tracking**: While table-based notifications are implemented, ephemeral user presence
-  (typing indicators, "online" status) should be handled via **Supabase Realtime Broadcast** rather
-  than database writes to reduce IO.
+  (typing indicators, "online" status) should not be database writes. There is no browser Realtime
+  client (Decision #339, ruling N2), so it would ride the **Planned** SSE stream rather than
+  Supabase Realtime Broadcast.
 - **Attachment Logic**: The `message_attachments` table uses a text-based `message_table` reference.
   This prevents hard foreign keys at the DB level.
   - _Suggestion_: Consider using a database view or function for unified attachment retrieval to

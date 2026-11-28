@@ -43,9 +43,9 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 
 | Tier             |   Score | Rows counted | ✅ | 🟡 | ❌ | Critical ❌ |
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
-| **Investor MVP** | **74%** |           14 | 10 |  0 |  4 |           2 |
-| **UAT**          | **73%** |           72 | 45 | 10 | 17 |           4 |
-| **Production**   | **53%** |          160 | 65 | 33 | 62 |          14 |
+| **Investor MVP** | **82%** |           14 | 11 |  0 |  3 |           1 |
+| **UAT**          | **75%** |           72 | 46 | 10 | 16 |           3 |
+| **Production**   | **54%** |          160 | 66 | 33 | 61 |          13 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -55,7 +55,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | B. Live data paths & feature flags |    8 |  4 |  1 |  3 |   73% |
 | C. Security & access control       |   36 | 19 |  4 | 13 |   62% |
 | D. Trust, safety & moderation      |   14 |  3 |  1 | 10 |   25% |
-| E. Communications & delivery       |   19 |  7 |  8 |  4 |   56% |
+| E. Communications & delivery       |   19 |  8 |  8 |  3 |   65% |
 | F. Money, ledger & reconciliation  |   25 | 12 |  7 |  6 |   62% |
 | G. Scheduled jobs & operations     |   10 |  5 |  2 |  3 |   63% |
 | H. Secrets & configuration         |    5 |  2 |  1 |  2 |   61% |
@@ -67,7 +67,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
 **Critical path per tier** (the open Critical rows, in suggested order):
 
-- **MVP:** PRD-E3 (chat live refresh; the send door landed, #508) → PRD-A1 (`/home`).
+- **MVP:** PRD-A1 (`/home`).
 - **UAT:** PRD-D3 (malware scan) → PRD-E4 + PRD-E5 + PRD-E6 (dispatcher, notification email, auth
   SMTP: built, a hosted send to prove) → PRD-F23 (ghosting timer; the claim sweep runs, #516) → PRD-G6
   (hosted cron secrets: the tool and check are built, #514, and OPS7 runs them).
@@ -184,7 +184,7 @@ Work orders for every open row, with the run order:
 | :------ | :---------------------------------------------------------- | :----- | :------- | :--- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------- |
 | PRD-E1  | In-app notification engine                                  | ✅     | High     | MVP  | NT1 (`2f9a9bb6`)                                                                                                                                                            | NT1      |
 | PRD-E2  | Chat has one send door and `cht-` addresses                 | ✅     | Critical | MVP  | #508 (MS2): `MessagingBackendService.sendMessage(actor, ref: ChatRef, input)` serves both stores behind both send routes (30 a minute per sender), `/messages/cht-…` is the only routed form (`dm-<handle>` 303s, a uuid is a real 404) and every address builder emits `cht-`; proved in the app (a DM sent from Noor's project's Private Messages group reached Juno's `/messages`, and back) | MS2      |
-| PRD-E3  | Chat updates without a reload                               | ❌     | Critical | MVP  | No subscriber, poll or long-poll in `features/messaging`; the realtime publication (`00002600`) is unused                                                                   | MS3      |
+| PRD-E3  | Chat updates without a reload                               | ✅     | Critical | MVP  | MS3 (#591, MS3_COMMIT; #339 ruling N2): `GET /api/messaging/since` holds an up-to-date poll on the chat's KV version (`kv.watch`), which the send, edit and delete doors bump, so a new message, an edit and a delete for everyone reach an open chat with no reload. Proved with two clients: with KV a send appeared in the other's open chat in 205 ms, an edit in 119 ms and a delete in 76 ms; with KV off (`Retry-After: 5`) a send appeared in 1.7 s (one poll cycle; the target is 6 s). Inbox reads are keyed by each participant's KV version (RED D-22); no comms table is in `supabase_realtime` (probe `comms_realtime_publication.sql`); route test `since-handler.test.ts` | MS3      |
 | PRD-E4  | A notification dispatcher (runtime decided, claim, retries) | 🟡     | Critical | UAT  | NT2 (#344 (a)): `POST /api/comms/dispatch` (Fresh), posted to by the trigger with a Vault `COMMS_DISPATCH_SECRET` bearer, plus the `comms-dispatch-sweep` job; `comms.fn_claim_deliveries` (`SKIP LOCKED`, `2^n` backoff, 5 attempts, 15-min lease, 24 h window) and forward-only `fn_record_delivery_result`; probes `comms_dispatch.sql`, `comms_dispatch_race.sql`. The transport registry ships empty (NT3–NT5). Left: the hosted Vault secrets and flag, proved on staging (CD2) | CD2      |
 | PRD-E5  | Notification email                                          | 🟡     | Critical | UAT  | NT3 (#339 N3): the dispatcher's email transport (`email-transport.ts`, Resend). It sends the title, one sentence and the link; never the body. The delivery id is the Idempotency-Key, Resend's id is the `provider_ref`, and Marketing carries RFC 8058 one-click to `/api/comms/unsubscribe`. Settings → Notifications shows email live once the dispatcher runs with a key. `waitlist.invited` now emails (#455). Left: a hosted send (CD2) | CD2      |
 | PRD-E6  | Auth email: production SMTP and a full template set         | 🟡     | Critical | UAT  | #448: Resend `[auth.email.smtp]` (off locally); a template per reachable GoTrue email, all sent to Mailpit. Left: hosted SMTP + Site URL (EPI §8.5), a proven send          | CD2      |
@@ -513,3 +513,4 @@ Work orders for every open row, with the run order:
 | 2026-11-28 | COMMS MS4 (#590): PRD-E9 ❌ → 🟡 (a message tells its readers through the notification engine: `message.new` per conversation, `message.mention` for a person it @mentions, nothing for anyone who muted it; a mute made on `/messages` holds from MS5 step 1, which also persists delete and reactions); PRD-E19 opened ❌ (Normal, MVP: the seeded message notices carry text and a uuid link that answers 404) | 74% | 72% | 53% |
 | 2026-11-28 | FBP MR3 (#589): PRD-F12 🟡 → ✅ (an operator refunds a card payment from `/admin/ledger`, recorded with who and why before Stripe is asked; the money moves only in `charge.refunded`, and a refund that fails gives back exactly what it took) | 74% | 72% | 53% |
 | 2026-11-28 | FBP SV5 (#588): PRD-F20 ❌ → 🟡 (every wallet total says it is an estimate, with its oldest rate's date and staleness, and names the currencies no rate converts instead of dropping them; 🟡 until UI5 renders the marks) | 74% | 73% | 53% |
+| 2026-11-28 | COMMS MS3 (#591): PRD-E3 ❌ → ✅ (an open chat keeps up without a reload: a new message, an edit and a delete for everyone reach it through its long-poll on the chat's KV version; comms left the Realtime publication) | 82% | 75% |  54% |

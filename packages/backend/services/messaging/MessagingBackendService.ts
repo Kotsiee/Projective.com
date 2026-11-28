@@ -2,6 +2,7 @@ import type {
 	AddConversationMembers,
 	BringDmIntoProjectInput,
 	ChatRef,
+	ChatSince,
 	ContactList,
 	ContactSuggestionParams,
 	ConversationContext,
@@ -31,6 +32,10 @@ import type {
 import {
 	conversationPath,
 	dmHandleOf,
+	SINCE_HOLD_MS,
+	SINCE_MAX_MESSAGES,
+	SINCE_RETRY_AFTER_S,
+	type SinceTag,
 	threadChatRef,
 	uniqueContactIds,
 } from "@projective/types/messaging";
@@ -55,7 +60,9 @@ import {
 	projectsReadCache,
 	tenantPrefix,
 } from "../../core/cache.ts";
+import { watchCacheVersion } from "../../core/kv.ts";
 import { canReadLive, type ReadActor, tenantOf } from "../read-actor.ts";
+import { bumpChat, chatScope, inboxScope, inboxVersionTag } from "./chat-versions.ts";
 import {
 	CORPUS_NOW,
 	findContact,
@@ -81,12 +88,20 @@ import { fetchAttachmentSources } from "./live-attachment-source.ts";
 import { projectsDb, UUID_RE } from "../projects/live-support.ts";
 import { findSettings } from "./settings-fixtures.ts";
 import {
+	commsClient,
 	fetchConversation,
 	fetchConversations,
 	fetchMessageInteractions,
 	fetchThreadMessages,
+	fetchThreadMessagesAfter,
 	toMessagePage,
 } from "./live-queries.ts";
+import {
+	fetchChangesAfter,
+	firstChangeMark,
+	ROOM_CHANGES,
+	THREAD_CHANGES,
+} from "./live-changes.ts";
 import { fetchContacts } from "./live-contacts.ts";
 import { fetchMessagingSettings } from "./live-settings.ts";
 import { saveLiveSettings } from "./live-settings-write.ts";
@@ -98,6 +113,7 @@ import {
 	INQUIRY_CLOSED_MESSAGE,
 } from "./live-conversation-writes.ts";
 import { insertRoomMessage, resolveSendRoom } from "../projects/live-writes.ts";
+import { fetchChannelMessagesAfter, fetchChannelNewestId } from "../projects/live-messages.ts";
 import {
 	bringLiveDmIntoProject,
 	markLiveRoomRead,
@@ -112,6 +128,7 @@ import {
 	appendChannelMessage,
 	buildStubMessage,
 	findSentMessage,
+	overlayMessagePage,
 	sentMessageCount,
 	writeOwnerOf as projectWriteOwnerOf,
 } from "../projects/write-store.ts";
@@ -137,13 +154,20 @@ import {
 } from "./write-store.ts";
 import { promoteStubOnSend, setStubFolder, withStubFolder } from "./folder-store.ts";
 import { inPartition } from "./partition.ts";
-import { resolveLiveThread, resolveThreadRef, virtualSummary } from "./live-threads.ts";
+import {
+	resolveLiveThread,
+	resolveThreadRef,
+	threadMemberIds,
+	threadNewestId,
+	virtualSummary,
+} from "./live-threads.ts";
 import { markLiveRead, setLiveFolder, setLiveMuted, setLiveStarred } from "./live-folders.ts";
 import { messageProjectIdOf, setMessagePin } from "./live-message-marks.ts";
 import { deleteLiveMessage, editLiveMessage, liveMessageEditRules } from "./live-message-edits.ts";
 import {
 	overlayStubMessageChanges,
 	recordStubMessageChange,
+	stubMessageChangesAfter,
 	withStubMessageChange,
 } from "./edit-store.ts";
 import {
@@ -179,6 +203,18 @@ import { findConversationContext } from "./context-fixtures.ts";
  * identical question are asking two different questions. Every cached entry is therefore keyed by
  * {@link tenantOf}, which cannot produce a key without an identity — see `../../core/cache.ts` on
  * why that is enforced by the type rather than by convention.
+ *
+ * The inbox, conversation and message reads also carry the VIEWER's inbox version in their key
+ * (`chat-versions.ts`, Decision #339 ruling N2; RED D-22). A send drops the sender's own entries at
+ * once and bumps every participant's version in Deno KV, so a recipient's next read misses in every
+ * isolate within a second; without KV the 30 s TTL carries the change.
+ *
+ * ## Live updates: one long-poll, no Realtime
+ *
+ * No browser holds a Realtime socket (ruling N2). An open chat asks
+ * {@link MessagingBackendService.since} whether anything followed the newest message it holds; an
+ * up-to-date request waits on the chat's KV version, which the send door bumps after its insert
+ * commits, and is answered the moment a message lands or after the hold.
  *
  * ## Fixtures are for the fixture backend only (CAS M24)
  *
@@ -282,6 +318,26 @@ async function liveRead<T>(
 }
 
 /**
+ * Read through the messaging cache under the viewer's inbox version, so a participant's send (which
+ * bumps it) makes the next read miss in every isolate. When KV cannot say the version in time the
+ * read goes straight through rather than risk an entry the bump outdated.
+ */
+async function inboxCached<T>(
+	actor: ReadActor,
+	namespace: string,
+	params: Record<string, unknown>,
+	run: () => Promise<T>,
+): Promise<T> {
+	const v = await inboxVersionTag(actor.userId);
+	if (v === null) return await run();
+	return await cachedRead(
+		messagingReadCache,
+		cacheKey(tenantOf(actor), namespace, { ...params, v }),
+		run,
+	);
+}
+
+/**
  * One conversation on the live path, by its `cht-` ref or by `dm-{handle}`. A handle resolves to the
  * pair's existing thread, or to a VIRTUAL conversation (the person, no thread) — reading never mints
  * one. `null` is a genuine miss: a uuid, an unknown handle, oneself, or a thread the viewer is not in.
@@ -337,12 +393,41 @@ export interface SendDeps {
 
 /**
  * Where a message goes, once the door has authorised it: the write into the store that owns it, and
- * the read caches that write makes stale. `insert` never throws — a failed write is its own 502.
+ * the caches that write makes stale. `insert` never throws — a failed write is its own 502. `bump`
+ * drops the sender's own entries before its first await, then bumps the KV versions (the chat's, and
+ * every participant's inbox the writer knows); it never rejects.
  */
 interface SendTarget {
 	insert: (input: SendMessageInput) => Promise<ServiceResult<SentMessage>>;
-	/** After a send commits: evict the sender's reads, and bump the project's version (ST6). */
-	bump: () => void | Promise<void>;
+	/**
+	 * After a send commits: evict the sender's reads, bump the project's version (ST6), and bump
+	 * the chat's and its participants' KV versions (ruling N2). Never rejects.
+	 */
+	bump: () => Promise<void>;
+}
+
+/**
+ * How long a send's answer waits on its KV bumps. They normally settle in a few milliseconds; a slow
+ * KV costs the sender at most this, and the bumps finish behind the answer.
+ */
+const BUMP_WAIT_MS = 250;
+
+/** Wait for `work`, but for at most `ms`. Never rejects. */
+async function settleWithin(work: Promise<void>, ms: number): Promise<void> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		await Promise.race([
+			work.catch(() => {}),
+			new Promise<void>((resolve) => timer = setTimeout(resolve, ms)),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/** The KV key of a fixture room: the fixture backend has no channel id to name it by. */
+function stubRoomKey(projectId: string, channelId: string): string {
+	return `${projectId}/${channelId}`;
 }
 
 /** A send the door refused before anything was written. */
@@ -418,12 +503,17 @@ async function threadTargetOf(
 						return failed();
 					}
 				},
-				bump() {
+				async bump() {
 					bumpTenant(messagingReadCache, actor);
 					// A stamped message changes the project's Private Messages group too, for both sides.
-					if (!ref.project) return;
-					bumpTenant(projectsReadCache, actor);
-					return touchProjects([ref.project]);
+					if (ref.project) bumpTenant(projectsReadCache, actor);
+					// The thread's own scope wakes its open polls; every participant's inbox scope makes
+					// their next inbox read miss (Decision #339 ruling N2; RED D-22).
+					const members = await threadMemberIds(actor, thread.id).catch(() => []);
+					await Promise.all([
+						bumpChat(thread.ref, [actor.userId, ...members]),
+						ref.project ? touchProjects([ref.project]) : undefined,
+					]);
 				},
 			};
 		} catch (error) {
@@ -438,7 +528,8 @@ async function threadTargetOf(
 	}
 	return {
 		insert: (input) => Promise.resolve(stubThreadSend(actor, conversationId, input)),
-		bump() {},
+		// The stub store is per sender, so the only inbox a fixture send changes is the sender's own.
+		bump: () => bumpChat(conversationId, [actor.userId]),
 	};
 }
 
@@ -524,9 +615,11 @@ async function roomTargetOf(
 						return failed();
 					}
 				},
-				bump: () => {
+				// A room lists in no inbox: its own scope wakes its open polls, and the project's version
+				// re-keys every member's cached page (ST6).
+				async bump() {
 					bumpTenant(projectsReadCache, actor);
-					return touchProjects([projectId]);
+					await Promise.all([touchProjects([projectId]), bumpChat(room, [])]);
 				},
 			};
 		} catch (error) {
@@ -540,7 +633,10 @@ async function roomTargetOf(
 	}
 	return {
 		insert: (input) => Promise.resolve(stubRoomSend(actor, projectId, channelId, input)),
-		bump: () => bumpTenant(projectsReadCache, actor),
+		bump() {
+			bumpTenant(projectsReadCache, actor);
+			return bumpChat(stubRoomKey(projectId, channelId), []);
+		},
 	};
 }
 
@@ -571,6 +667,283 @@ function stubRoomSend(
 	);
 	appendChannelMessage(owner, projectId, channelId, message);
 	return ok({ message }, { message: "Message sent." });
+}
+// #endregion
+
+// #region Live updates (the long-poll)
+/** Overrides for {@link MessagingBackendService.since}: the request's signal, and a test's short hold. */
+export interface SinceOptions {
+	/** How long an up-to-date poll is held before it answers unchanged; {@link SINCE_HOLD_MS}. */
+	holdMs?: number;
+	/** Aborts the hold — the client went away (the route passes the request's own signal). */
+	signal?: AbortSignal;
+}
+
+/** What one poll came to; the route answers `200` with `since` when `changed`, else `304`. */
+export interface SinceAnswer {
+	/** Whether the chat moved past the client's tag: a new message, or a message changed in place. */
+	changed: boolean;
+	/** What moved (nothing when unchanged), and the newest id and change mark to poll from next. */
+	since: ChatSince;
+	/** Seconds the client waits before its next poll when the server could not hold this one (no KV). */
+	retryAfter: number | null;
+}
+
+/** The messages after a client's newest, as one look reads them. */
+type SinceMessages = { messages: ChatMessage[]; truncated: boolean };
+
+/** The changes after a client's mark, and the mark to read from next. */
+type SinceChanges = { changes: MessageChange[]; mark: string | null; truncated: boolean };
+
+/**
+ * One chat, as the long-poll reads it: the version scope its writes bump, its newest message id
+ * (`undefined` once the viewer can no longer read it), the messages after an anchor, the messages
+ * changed in place after a mark (PROJECTS CH1's edits and tombstones), and the viewer's caches that
+ * news in it makes stale. The reads THROW on a query failure.
+ */
+interface SinceSource {
+	scope: readonly string[];
+	newest(): Promise<string | null | undefined>;
+	after(anchor: string | null): Promise<SinceMessages>;
+	/** The changes after `mark`; a client naming none is read from the source's own first mark. */
+	changes(mark: string | null): Promise<SinceChanges>;
+	stale(): void;
+}
+
+/** A conversation's address that names nothing this viewer can read. */
+const NO_CONVERSATION: Refused = { refused: fail(404, { message: "No such conversation." }) };
+
+/**
+ * The messages of an in-memory feed after `anchor`, at most {@link SINCE_MAX_MESSAGES}: the fixture
+ * twin of the forward keyset, with the same fail-open — an anchor not in the list answers its newest.
+ */
+function listAfter(list: readonly ChatMessage[], anchor: string | null): SinceMessages {
+	const at = anchor === null ? -1 : list.findIndex((m) => m.id === anchor);
+	if (anchor !== null && at === -1) {
+		return { messages: list.slice(-SINCE_MAX_MESSAGES), truncated: false };
+	}
+	const rest = list.slice(at + 1);
+	return {
+		messages: rest.slice(0, SINCE_MAX_MESSAGES),
+		truncated: rest.length > SINCE_MAX_MESSAGES,
+	};
+}
+
+/**
+ * The fixture backend's changes to the messages of `feed` after mark `s<n>` (any other mark, or none,
+ * reads from the start: re-applying a change is harmless), and the viewer's sequence as the next mark.
+ */
+function stubChangesAfter(
+	actor: ReadActor,
+	feed: readonly ChatMessage[],
+	mark: string | null,
+): SinceChanges {
+	const after = mark && /^s\d+$/.test(mark) ? Number(mark.slice(1)) : 0;
+	const { changes, seq } = stubMessageChangesAfter(actor, after, new Set(feed.map((m) => m.id)));
+	const kept = changes.slice(0, SINCE_MAX_MESSAGES);
+	return {
+		changes: kept,
+		mark: seq > 0 ? `s${seq}` : null,
+		truncated: changes.length > SINCE_MAX_MESSAGES,
+	};
+}
+
+/**
+ * The mark a live change read starts from: the client's own, or for a client naming none (or a
+ * fixture mark), {@link firstChangeMark}.
+ */
+function liveMarkOf(mark: string | null): string {
+	return mark && mark.endsWith("Z") ? mark : firstChangeMark();
+}
+
+/** The messages of a live thread after `anchor`, mapped exactly as the feed's page maps them. */
+async function threadMessagesAfter(
+	actor: ReadActor & { accessToken: string },
+	threadId: string,
+	ref: string,
+	anchor: string | null,
+): Promise<SinceMessages> {
+	const { rows, parties, originals, truncated } = await fetchThreadMessagesAfter(
+		actor,
+		threadId,
+		anchor,
+		SINCE_MAX_MESSAGES,
+	);
+	if (rows.length === 0) return { messages: [], truncated: false };
+	const ids = rows.map((r) => r.id);
+	const [interactions, attachments] = await Promise.all([
+		fetchMessageInteractions(actor, ids),
+		fetchMessageAttachments(actor, "comms.dm_messages", ids),
+	]);
+	const page = toMessagePage(
+		ref,
+		rows,
+		parties,
+		actor.userId,
+		false,
+		clock(),
+		interactions,
+		originals,
+		attachments,
+	);
+	return { messages: page.messages, truncated };
+}
+
+/** A live thread's changes after `mark`, as the caller may read them. */
+function threadChangesAfter(
+	actor: ReadActor & { accessToken: string },
+	threadId: string,
+	mark: string | null,
+): Promise<SinceChanges> {
+	return fetchChangesAfter(commsClient(actor), THREAD_CHANGES, threadId, liveMarkOf(mark));
+}
+
+/** The `comms.dm_messages` half of {@link sinceSourceOf}. */
+async function threadSinceSource(
+	actor: ReadActor,
+	ref: Extract<ChatRef, { kind: "thread" }>,
+): Promise<SinceSource | Refused> {
+	if (!isMessagingBackendLive()) {
+		const conversationId = ref.ref;
+		// The feed exactly as the viewer's page draws it: their sent messages and their own changes.
+		const feed = () => {
+			const page = findConversationMessagePage({ conversationId });
+			return page
+				? overlayStubMessageChanges(overlayConversationPage(page, true, actor), actor).messages
+				: [];
+		};
+		if (!findConversationMessagePage({ conversationId })) return NO_CONVERSATION;
+		return {
+			scope: chatScope(conversationId),
+			newest: () => Promise.resolve(feed().at(-1)?.id ?? null),
+			after: (anchor) => Promise.resolve(listAfter(feed(), anchor)),
+			changes: (mark) => Promise.resolve(stubChangesAfter(actor, feed(), mark)),
+			stale() {},
+		};
+	}
+	if (!canReadLive(actor)) return { refused: sessionRequired() };
+	const live = actor;
+	const resolved = await resolveThreadRef(live, ref.ref);
+	if (!resolved) return NO_CONVERSATION;
+	const stale = () => {
+		bumpTenant(messagingReadCache, live);
+		if (ref.project) bumpTenant(projectsReadCache, live);
+	};
+	if (resolved.kind === "thread") {
+		return {
+			scope: chatScope(resolved.ref),
+			newest: () => threadNewestId(live, resolved.threadId),
+			after: (anchor) => threadMessagesAfter(live, resolved.threadId, resolved.ref, anchor),
+			changes: (mark) => threadChangesAfter(live, resolved.threadId, mark),
+			stale,
+		};
+	}
+	// A pair with no thread yet: whoever writes first creates it, and that bumps every participant's
+	// inbox, this viewer's included — so the wait is on the viewer's inbox, and each look re-resolves.
+	const thread = () => resolveLiveThread(live, ref.ref);
+	return {
+		scope: inboxScope(live.userId),
+		async newest() {
+			const t = await thread();
+			return t ? await threadNewestId(live, t.id) : null;
+		},
+		async after(anchor) {
+			const t = await thread();
+			return t
+				? await threadMessagesAfter(live, t.id, t.ref, anchor)
+				: { messages: [], truncated: false };
+		},
+		async changes(mark) {
+			const t = await thread();
+			return t
+				? await threadChangesAfter(live, t.id, mark)
+				: { changes: [], mark: liveMarkOf(mark), truncated: false };
+		},
+		stale,
+	};
+}
+
+/** The `comms.project_messages` half of {@link sinceSourceOf}. */
+async function roomSinceSource(
+	actor: ReadActor,
+	ref: Extract<ChatRef, { kind: "room" }>,
+): Promise<SinceSource | Refused> {
+	const projectId = ref.ref;
+	const channelId = ref.channel;
+	const noRoom: Refused = { refused: fail(404, { message: "No such project channel." }) };
+	if (!isProjectsBackendLive()) {
+		const feed = () => {
+			const page = findMessagePage({ projectId, channelId });
+			return page
+				? overlayStubMessageChanges(overlayMessagePage(page, projectId, true, actor), actor)
+					.messages
+				: [];
+		};
+		if (!findMessagePage({ projectId, channelId })) return noRoom;
+		return {
+			scope: chatScope(stubRoomKey(projectId, channelId)),
+			newest: () => Promise.resolve(feed().at(-1)?.id ?? null),
+			after: (anchor) => Promise.resolve(listAfter(feed(), anchor)),
+			changes: (mark) => Promise.resolve(stubChangesAfter(actor, feed(), mark)),
+			stale() {},
+		};
+	}
+	if (!canReadLive(actor)) {
+		return { refused: fail(401, { message: "Your session has expired — sign in again." }) };
+	}
+	const live = actor;
+	// The room a project segment names cannot change under a poll; RLS still gates every read below.
+	const room = await cachedRead(
+		messagingReadCache,
+		cacheKey(tenantOf(live), "messaging.since.room", { projectId, channelId }),
+		() => resolveSendRoom(live, projectId, channelId),
+	);
+	if (!room) return noRoom;
+	return {
+		scope: chatScope(room),
+		newest: () => fetchChannelNewestId(live, room),
+		after: (anchor) => fetchChannelMessagesAfter(live, room, anchor, SINCE_MAX_MESSAGES),
+		changes: (mark) => fetchChangesAfter(commsClient(live), ROOM_CHANGES, room, liveMarkOf(mark)),
+		stale: () => bumpTenant(projectsReadCache, live),
+	};
+}
+
+/** Resolve the chat a poll names, as the caller, or refuse it — the send door's own resolution. */
+function sinceSourceOf(actor: ReadActor, ref: ChatRef): Promise<SinceSource | Refused> {
+	return ref.kind === "thread" ? threadSinceSource(actor, ref) : roomSinceSource(actor, ref);
+}
+
+/**
+ * One look at a chat against the client's tag; `null` once the viewer cannot read it. The newest id
+ * and the changes are read side by side; the messages after the anchor only when the newest moved.
+ * A change to a message the answer also carries is dropped, because the message is already as the
+ * change left it.
+ */
+async function lookSince(
+	source: SinceSource,
+	tag: SinceTag | null,
+): Promise<{ changed: boolean; since: ChatSince } | null> {
+	const anchor = tag?.newest ?? null;
+	const [newest, moved] = await Promise.all([source.newest(), source.changes(tag?.mark ?? null)]);
+	if (newest === undefined) return null;
+	const { messages, truncated } = newest === anchor || newest === null
+		? { messages: [], truncated: false }
+		: await source.after(anchor);
+	const carried = new Set(messages.map((m) => m.id));
+	const changes = moved.changes.filter((c) => !carried.has(c.id));
+	const changed = newest !== anchor || moved.changes.length > 0;
+	// A truncated answer continues from its last message, so the next poll picks up the rest.
+	const next = truncated ? messages[messages.length - 1]?.id ?? newest : newest;
+	return {
+		changed,
+		since: {
+			messages,
+			changes,
+			truncated: truncated || moved.truncated,
+			newest: next,
+			mark: moved.mark,
+		},
+	};
 }
 // #endregion
 
@@ -632,7 +1005,7 @@ async function changeMessage(
 				: await deleteLiveMessage(actor, messageId);
 			if (outcome === null) return fail(404, { message: "No such message." });
 			if ("refusal" in outcome) return refusedWith(outcome.refusal);
-			await bumpAfterChange(actor, ref);
+			await settleWithin(bumpAfterChange(actor, ref), BUMP_WAIT_MS);
 			return ok({ change: outcome.data }, { message: done });
 		} catch (error) {
 			liveFailed(act === "edit" ? "editMessage" : "deleteMessage", error);
@@ -663,6 +1036,11 @@ async function changeMessage(
 		: { id: message.id, text: "", delta: null, editedAt: message.editedAt ?? null, deleted: true };
 	recordStubMessageChange(actor, change);
 	bumpTenant(ref.kind === "thread" ? messagingReadCache : projectsReadCache, actor);
+	// The viewer's other tab polls this chat too; the stub store is theirs alone.
+	await settleWithin(
+		bumpChat(ref.kind === "thread" ? ref.ref : stubRoomKey(ref.ref, ref.channel), [actor.userId]),
+		BUMP_WAIT_MS,
+	);
 	return ok({ change }, { message: done });
 }
 
@@ -689,17 +1067,35 @@ function stubEdit(
 	};
 }
 
-/** Drop the author's cached reads of the chat, and bump the project's version when it has one. */
-async function bumpAfterChange(actor: ReadActor, ref: ChatRef): Promise<void> {
+/**
+ * After an edit or a delete commits: drop the author's cached reads of the chat, bump the project's
+ * version when it has one (ST6), and bump the chat's own scope and each participant's inbox scope, so
+ * every open poll of the chat wakes and carries the change (Decision #339 ruling N2). The chat is the
+ * one the client named; the door found the message by its id, so a ref naming another chat only wakes
+ * the wrong polls, and the right ones still find the change at their next look. Never rejects.
+ */
+async function bumpAfterChange(
+	actor: ReadActor & { accessToken: string },
+	ref: ChatRef,
+): Promise<void> {
 	if (ref.kind === "thread") {
 		bumpTenant(messagingReadCache, actor);
-		if (!ref.project) return;
-		bumpTenant(projectsReadCache, actor);
-		await touchProjects([ref.project]);
+		if (ref.project) bumpTenant(projectsReadCache, actor);
+		const chat = async () => {
+			const thread = await resolveThreadRef(actor, ref.ref).catch(() => null);
+			if (thread?.kind !== "thread") return;
+			const members = await threadMemberIds(actor, thread.threadId).catch(() => []);
+			await bumpChat(thread.ref, [actor.userId, ...members]);
+		};
+		await Promise.all([chat(), ref.project ? touchProjects([ref.project]) : undefined]);
 		return;
 	}
 	bumpTenant(projectsReadCache, actor);
-	await touchProjects([ref.ref]);
+	const room = async () => {
+		const channel = await resolveSendRoom(actor, ref.ref, ref.channel).catch(() => null);
+		if (channel) await bumpChat(channel, []);
+	};
+	await Promise.all([room(), touchProjects([ref.ref])]);
 }
 // #endregion
 
@@ -709,7 +1105,8 @@ export class MessagingBackendService {
 	 *
 	 * Live, the ROWS are cached once per tenant and the params are applied after (RED D-13): a key
 	 * that carried the params made every page, folder, search and filter of one inbox refetch the
-	 * whole inbox. A send, a move or a read mark drops the tenant's entries, rows included.
+	 * whole inbox. A send, a move or a read mark drops the tenant's entries, rows included, and the key
+	 * carries the viewer's inbox version, so another participant's send makes it miss too (D-22).
 	 */
 	static async conversations(
 		params: ConversationListParams,
@@ -727,10 +1124,10 @@ export class MessagingBackendService {
 		}
 		if (!canReadLive(actor)) return sessionRequired();
 		try {
-			const key = cacheKey(tenantOf(actor), "messaging.conversations");
-			const rows = await cachedRead(
-				messagingReadCache,
-				key,
+			const rows = await inboxCached(
+				actor,
+				"messaging.conversations",
+				{},
 				() => fetchConversations(actor, clock()),
 			);
 			return ok({ page: applyConversationParams(rows, params) });
@@ -748,10 +1145,10 @@ export class MessagingBackendService {
 		if (isMessagingBackendLive()) {
 			if (!canReadLive(actor)) return sessionRequired();
 			try {
-				const key = cacheKey(tenantOf(actor), "messaging.conversation", { id });
-				const summary = await cachedRead(
-					messagingReadCache,
-					key,
+				const summary = await inboxCached(
+					actor,
+					"messaging.conversation",
+					{ id },
 					() => liveConversation(actor, id, clock()),
 				);
 				if (summary) return ok({ detail: toDetail(summary) });
@@ -797,8 +1194,7 @@ export class MessagingBackendService {
 		if (isMessagingBackendLive()) {
 			if (!canReadLive(actor)) return sessionRequired();
 			try {
-				const key = cacheKey(tenantOf(actor), "messaging.messages", params);
-				const page = await cachedRead(messagingReadCache, key, async () => {
+				const page = await inboxCached(actor, "messaging.messages", { ...params }, async () => {
 					const ref = await resolveThreadRef(actor, params.conversationId);
 					if (!ref) return null;
 					// A conversation with nobody's message in it yet: the empty feed + composer, never the
@@ -879,8 +1275,10 @@ export class MessagingBackendService {
 	 *     `replyToId`). A live write that THROWS is a 502, never a fall-through to the stub: storing the
 	 *     message in memory and answering `ok` for a row Postgres never accepted is the one outcome
 	 *     worse than reporting a failure.
-	 *  4. **Bump and notify** — the sender's read caches; `message.*` notifications are the database's
-	 *     (MS4).
+	 *  4. **Bump and notify** — after the insert commits: the sender's read caches at once, then the
+	 *     KV versions (the chat's own scope, which wakes every open poll of it, and each participant's
+	 *     inbox scope; Decision #339 ruling N2), waited on for at most {@link BUMP_WAIT_MS}.
+	 *     `message.*` notifications are the database's (MS4).
 	 *
 	 * A thread's answer carries its `cht-` ref, so a page opened on `/messages/dm-<handle>` can move to
 	 * the thread its first message created. On the fixture backend each store's stub answers and keeps
@@ -904,8 +1302,65 @@ export class MessagingBackendService {
 		// Tier 1 (SEC §2.3): the trust track's pre-filter goes here, before either store is written.
 
 		const sent = await target.insert(input);
-		if (sent.ok) await target.bump();
+		if (sent.ok) await settleWithin(target.bump(), BUMP_WAIT_MS);
 		return sent;
+	}
+
+	/**
+	 * The live-update long-poll (`GET /api/messaging/since`; Decision #339 ruling N2, CAS M6): has the
+	 * chat `ref` names moved past `tag` — the newest message id the client holds, and the newest change
+	 * it has been sent (its mark)?
+	 *
+	 *  1. **Resolve** the chat as the caller, exactly as the send door does: a guest is a 401, a
+	 *     conversation or room they cannot read (a uuid, a thread they are not in) a 404.
+	 *  2. **Watch** the chat's KV version, BEFORE the first read, so a write that commits between the
+	 *     read and the wait still wakes it.
+	 *  3. **Look**: the newest id is one indexed read (`dm_threads.last_message_id`; for a room, its
+	 *     newest row), and beside it the messages changed in place after the mark — edited, or deleted
+	 *     for everyone (PROJECTS CH1) — two partial-index probes (`live-changes.ts`). If either moved,
+	 *     answer at once: the messages after the anchor (at most fifty, oldest first, through the pager's
+	 *     own cursor resolution) and the changes (at most fifty, as each message now stands),
+	 *     `truncated` past either.
+	 *  4. **Hold** an up-to-date request on the watch for up to `holdMs` (25 s), re-read once on wake
+	 *     or timeout, and answer changed or unchanged. Without KV nothing can be waited on: the answer
+	 *     is immediate and says to poll again in {@link SINCE_RETRY_AFTER_S} seconds.
+	 *
+	 * News in the chat also drops the viewer's own cached reads, so the inbox lane's re-read that
+	 * follows sees it. A write made outside the doors (an auto-reply trigger, SQL) bumps nothing: the
+	 * hold's closing re-read and the client's next poll find it.
+	 */
+	static async since(
+		actor: ReadActor,
+		ref: ChatRef,
+		tag: SinceTag | null,
+		options: SinceOptions = {},
+	): Promise<ServiceResult<SinceAnswer>> {
+		if (actor.userId.length === 0) {
+			return fail(401, { message: "Sign in to read your messages." });
+		}
+		let watch: Awaited<ReturnType<typeof watchCacheVersion>> = null;
+		try {
+			const source = await sinceSourceOf(actor, ref);
+			if ("refused" in source) return source.refused;
+			watch = await watchCacheVersion(source.scope);
+			let look = await lookSince(source, tag);
+			if (look && !look.changed && watch && !options.signal?.aborted) {
+				await watch.changed(options.holdMs ?? SINCE_HOLD_MS, options.signal);
+				if (!options.signal?.aborted) look = await lookSince(source, tag);
+			}
+			if (!look) return NO_CONVERSATION.refused;
+			if (look.changed) source.stale();
+			return ok({
+				changed: look.changed,
+				since: look.since,
+				retryAfter: watch ? null : SINCE_RETRY_AFTER_S,
+			});
+		} catch (error) {
+			liveFailed("since", error);
+			return liveUnavailable();
+		} finally {
+			watch?.close();
+		}
 	}
 
 	/**
@@ -1235,6 +1690,12 @@ export class MessagingBackendService {
 		if (!isMessagingBackendLive() || !canReadLive(actor)) return null;
 		const posted = await postRequestMessage(actor, recipientUserId, body, projectId);
 		invalidatePrefix(messagingReadCache, tenantPrefix(tenantOf(actor)));
+		// A message written outside the send door still wakes the thread's open polls and the
+		// recipient's inbox (Decision #339 ruling N2).
+		await settleWithin(
+			bumpChat(posted.threadRef ?? posted.threadId, [actor.userId, recipientUserId]),
+			BUMP_WAIT_MS,
+		);
 		return posted;
 	}
 

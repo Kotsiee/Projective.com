@@ -5,6 +5,7 @@ import type { MessagingSettings } from "@projective/types/messaging";
 import type { SettingsSectionDataOf } from "@projective/types/settings";
 import { AutoResponseEditor } from "@features/messaging/components/AutoResponseEditor.tsx";
 import { MessagingService } from "@features/messaging/core/MessagingService.ts";
+import { rememberChatSound } from "@features/messaging/core/chat-sound.ts";
 import {
 	FormFooter,
 	IDLE,
@@ -92,6 +93,8 @@ export function MessagingSection(props: MessagingSectionProps): JSX.Element {
 		const stored = res.data?.settings ?? draft.peek();
 		saved.value = stored;
 		clear(stored);
+		// An open chat obeys the Chat sound switch at once, not at its next read of the setting.
+		rememberChatSound(stored.notifications.sound);
 		status.value = { tone: "saved", text: "Saved." };
 	}
 

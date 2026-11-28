@@ -20,6 +20,7 @@ import {
 import { tombstoneOf } from "@projective/types/messaging";
 import { replyFromRow } from "../projects/message-replies.ts";
 import type { MessageMedia } from "../projects/message-attachments.ts";
+import { UUID_RE } from "../projects/live-support.ts";
 
 /**
  * live-queries — the RLS-scoped Postgres read path for the global inbox (`/messages`).
@@ -1075,6 +1076,67 @@ export async function fetchThreadMessages(
 		...[...originals.values()].map((r) => r.sender_user_id),
 	]);
 	return { rows, parties, hasMore, originals };
+}
+
+/**
+ * A thread's messages after `after`, oldest first — what the long-poll answers with
+ * (`GET /api/messaging/since`, Decision #339 ruling N2), the FORWARD twin of
+ * {@link fetchThreadMessages}, with the same originals and parties.
+ *
+ * The keyset is the pager's, turned round, through the same cursor resolution
+ * ({@link resolveCursorAnchor}, the anchor row's own microsecond `created_at`):
+ * `created_at > anchor OR (= anchor AND id > anchor.id)`, ascending, at most `limit`, and `truncated`
+ * past it so the client's next poll continues from the last row. With no anchor (`after` null: the
+ * client holds nothing) it reads from the thread's first message. An anchor that names no row of this
+ * thread — never here, not a uuid — falls back to the newest `limit`, the pager's own fail-open; the
+ * client merges by id. Deleted messages are read too, as the pager reads them (PROJECTS CH1): a
+ * message sent and deleted between two polls arrives as the tombstone a reload would draw.
+ */
+export async function fetchThreadMessagesAfter(
+	actor: ReadActor & { accessToken: string },
+	threadId: string,
+	after: string | null,
+	limit: number,
+): Promise<{
+	rows: DmMessageRow[];
+	parties: Map<string, PartyRow>;
+	originals: ReplyOriginals;
+	truncated: boolean;
+}> {
+	const db = commsClient(actor);
+	const size = Math.min(Math.max(limit, 1), MAX_PAGE);
+	const anchor = after !== null && UUID_RE.test(after)
+		? await resolveCursorAnchor(db, threadId, after)
+		: null;
+	const newest = after !== null && !anchor;
+
+	let query = db
+		.from("dm_messages")
+		.select(DM_MESSAGE_COLUMNS)
+		.eq("thread_id", threadId);
+	if (anchor) {
+		const at = `"${anchor.createdAt}"`;
+		query = query.or(`created_at.gt.${at},and(created_at.eq.${at},id.gt.${anchor.id})`);
+	}
+	const { data, error } = await query
+		.order("created_at", { ascending: !newest })
+		.order("id", { ascending: !newest })
+		.limit(size + 1);
+	if (error) throw new Error(`comms.dm_messages read failed: ${error.message}`);
+
+	const fetched = (data ?? []) as unknown as DmMessageRow[];
+	const truncated = !newest && fetched.length > size;
+	const page = fetched.slice(0, size);
+	const rows = newest ? page.reverse() : page;
+	if (rows.length === 0) {
+		return { rows, parties: new Map(), originals: NO_ORIGINALS, truncated: false };
+	}
+	const originals = await fetchReplyOriginals(db, threadId, rows);
+	const parties = await fetchParties(actor, [
+		...rows.map((r) => r.sender_user_id),
+		...[...originals.values()].map((r) => r.sender_user_id),
+	]);
+	return { rows, parties, originals, truncated };
 }
 
 /**
