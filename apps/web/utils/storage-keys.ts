@@ -301,6 +301,13 @@ export const LocalKeys = {
 	 * project, stage and conversation rosters: they are one surface over three scopes.
 	 */
 	MEMBERS_ZOOM: "pj.local.members.zoom",
+	/**
+	 * The Kanban board's view mode (`kanban` | `list`) — shared cross-island (the footer View Control
+	 * Rig ↔ the board body), so the board reopens in the last-used surface.
+	 */
+	BOARD_VIEW: "pj.local.board.view",
+	/** The project board's column grouping (`stages` | `statuses`), remembered across sessions. */
+	BOARD_GROUPING: "pj.local.board.grouping",
 	/** The project timeline's zoom, in px per day (the Gantt footer rig + the `Ctrl`+wheel gesture). */
 	TIMELINE_ZOOM: "pj.local.timeline.zoom",
 	/**
