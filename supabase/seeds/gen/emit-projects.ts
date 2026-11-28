@@ -23,6 +23,7 @@ import {
 } from "./sql.ts";
 import { party, persona, type ResolvedProject, type World } from "./resolve.ts";
 import { STAGE_DEADLINES, STAGE_STARTS } from "./schedules.ts";
+import type { TicketSpec } from "./world.ts";
 
 /**
  * The ticket statuses that are work (Decisions #165, #466). No ticket is born in one
@@ -39,6 +40,17 @@ export const WORK_STATUSES: ReadonlySet<string> = new Set(["claimed", "in_progre
  * and completed by UPDATE after its escrow ({@link workMoveOf}); the world seeds no suspended ticket.
  */
 export const DOOR_STATUSES: ReadonlySet<string> = new Set(["completed", "reported_hidden"]);
+
+/**
+ * When the world's ticket entered its status, in days ago: the instant its `status_changed` history row
+ * carries, and for a ticket in work the instant its stage's clock starts from ({@link workMoveOf}).
+ */
+function statusEnteredDaysAgo(t: TicketSpec): number {
+	return t.releasedDaysAgo ?? Math.max(0, (t.claimedDaysAgo ?? 1) - 1);
+}
+
+/** The ticket statuses whose entry starts a stage's clock (`projects.fn_stamp_stage_started`). */
+const CLOCK_STATUSES: ReadonlySet<string> = new Set(["in_progress", "in_review"]);
 
 /** Team assignees expand to their active members for participant/access rows. */
 function assigneeUsers(world: World, key: string): string[] {
@@ -484,7 +496,7 @@ export function emitProjects(world: World): string {
 					t.status === "completed" ? "'in_review'" : "'claimed'",
 					q(t.status),
 					jsonb({}),
-					ago(t.releasedDaysAgo ?? Math.max(0, (t.claimedDaysAgo ?? 1) - 1)),
+					ago(statusEnteredDaysAgo(t)),
 				]);
 			}
 		});
@@ -651,13 +663,32 @@ export function emitProjects(world: World): string {
  * client's, which `finance.escrows` rows here cannot carry) is held at the move from its payer's wallet,
  * as a claim holds it (`finance.fn_hold_ticket_escrow`), so the hold and its ledger row are the door's
  * own and the seed still conserves. The claim stamps `claimed_at` with the reset's
- * clock, so it is set back to the world's afterwards; `updated_at` keeps the move's own instant
+ * clock, so it is set back to the world's afterwards; so is each stage's clock
+ * (`project_stages.started_at`, PM-WP4a), which the first move into `in_progress` or `in_review`
+ * stamps with the reset's clock too: it is set back to the earliest instant the world's history has a
+ * ticket on that stage entering work, so a seeded Fair Exit floor reads the time the work has really
+ * had (Decision #602 (n)). `updated_at` keeps the move's own instant
  * (`trg_ticket_touch_updated_at` stamps every update). A completed ticket is completed the same way: its
  * released escrow is already seeded, so the completion releases nothing more.
  */
 export function workMoveOf(world: World): string[] {
 	const out: string[] = [];
+	const clocks: string[] = [];
 	for (const p of world.projects.values()) {
+		const started = new Map<string, number>();
+		for (const t of p.tickets) {
+			if (CLOCK_STATUSES.has(t.status)) {
+				const stageId = p.stagesByKey.get(t.stage)!.id;
+				started.set(stageId, Math.max(started.get(stageId) ?? 0, statusEnteredDaysAgo(t)));
+			}
+		}
+		for (const [stageId, daysAgo] of started) {
+			clocks.push(
+				`UPDATE projects.project_stages SET started_at = ${ago(daysAgo)} WHERE id = ${
+					id(stageId)
+				};`,
+			);
+		}
 		for (const t of p.tickets) {
 			if (t.status === "completed") {
 				out.push(
@@ -685,7 +716,7 @@ export function workMoveOf(world: World): string[] {
 			}
 		}
 	}
-	return out;
+	return [...out, ...clocks];
 }
 
 /** The most recent thing that happened on a project, in days ago. */

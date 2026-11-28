@@ -73,6 +73,11 @@ UPDATE projects.tickets SET current_assignee_id = '6ce1906f-caab-4708-a19e-df3d8
 UPDATE projects.tickets SET claimed_at = now() - interval '192 hours' WHERE id = '807b994c-7525-4613-a074-f5623508a139';
 UPDATE projects.tickets SET current_assignee_id = '45a4c6ae-d818-45fd-a62b-db44f1f69eab', status = 'in_progress' WHERE id = 'ecc69a9e-46e9-435d-ae63-70e0fc1d2117';
 UPDATE projects.tickets SET claimed_at = now() - interval '168 hours' WHERE id = 'ecc69a9e-46e9-435d-ae63-70e0fc1d2117';
+UPDATE projects.project_stages SET started_at = now() - interval '120 hours' WHERE id = 'faa19a6c-a1b2-4453-a0a6-bf02a933dd81';
+UPDATE projects.project_stages SET started_at = now() - interval '264 hours' WHERE id = '2756102c-7332-4015-a56f-147ee334fc4f';
+UPDATE projects.project_stages SET started_at = now() - interval '240 hours' WHERE id = '1df76187-f9b7-4c96-abc4-cd4dc4f456b4';
+UPDATE projects.project_stages SET started_at = now() - interval '168 hours' WHERE id = '8ba74b8f-738b-4992-a828-b1ad46954a20';
+UPDATE projects.project_stages SET started_at = now() - interval '144 hours' WHERE id = 'e0ee3319-8fc2-4698-a9a6-a7239da82cb2';
 
 INSERT INTO finance.payout_splits (id, escrow_id, member_user_id, amount_cents, currency, created_at)
 VALUES
