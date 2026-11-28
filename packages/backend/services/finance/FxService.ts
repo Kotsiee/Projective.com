@@ -2,12 +2,16 @@ import {
 	type ConvertedAmount,
 	convertMinorUnits,
 	currencyExponent,
+	DISPLAY_CURRENCIES,
 	FX_RATE_MAX_AGE_HOURS,
 	fxMarketAgeMs,
+	type FxObservation,
 	type FxQuote,
 	type FxRateTable,
 	type FxRecordAnswer,
 	type FxRefreshResult,
+	observedBefore,
+	pairObservation,
 	PLATFORM_BASE_CURRENCY,
 	resolveRate,
 	toDisplayCurrency,
@@ -177,57 +181,97 @@ function rebase(table: FxRateTable, target: string, now: number): FxRateTable {
 	const rates: Record<string, number> = {};
 	for (const [code, rate] of Object.entries(table.rates)) rates[code] = rate / pivot;
 	rates[target] = 1;
-	return { ...table, base: target, rates };
+	// A re-based quote reads two observed rates, its own and the pivot's, so it is as old as the older.
+	const observed: Record<string, FxObservation> = {};
+	for (const code of Object.keys(rates)) {
+		if (code === target) continue;
+		const seen = pairObservation(table, code, target);
+		if (seen) observed[code] = seen;
+	}
+	return { ...table, base: target, rates, observed };
 }
 
-/**
- * Read the newest observation per quote against the PLATFORM base from `finance.fx_rates`.
- *
- * Read as `anon`: the rates are public reference data, and SSR reads them for signed-out visitors
- * too. Returns `null` — never throws — on any failure.
- */
-async function readLiveTable(now: number): Promise<FxRateTable | null> {
-	const base = PLATFORM_BASE_CURRENCY;
+/** The quotes the live table reads: every display currency but the base (the feed's, DB17). */
+const LIVE_QUOTES: readonly string[] = DISPLAY_CURRENCIES
+	.map((entry) => entry.code)
+	.filter((quote) => quote !== PLATFORM_BASE_CURRENCY);
+
+/** One quote's newest observation as read, or why it was not. */
+type QuoteRead = { row: FxRow | null; failed: boolean };
+
+/** The newest `finance.fx_rates` row of one quote against the platform base, by the pair index. */
+async function readNewestQuote(quote: string): Promise<QuoteRead> {
 	try {
 		const { data, error } = await getAnonClient()
 			.schema("finance")
 			.from("fx_rates")
 			.select("base,quote,rate,as_of,provider")
-			.eq("base", base)
+			.eq("base", PLATFORM_BASE_CURRENCY)
+			.eq("quote", quote)
 			.order("as_of", { ascending: false })
-			.limit(500);
+			.limit(1);
+		if (error || !Array.isArray(data)) return { row: null, failed: true };
+		return { row: (data[0] as FxRow | undefined) ?? null, failed: false };
+	} catch {
+		return { row: null, failed: true };
+	}
+}
 
-		if (error || !Array.isArray(data) || data.length === 0) return null;
+/**
+ * Read the newest observation of EACH quote against the PLATFORM base from `finance.fx_rates` (FA
+ * C20): one read per quote, newest first and limited to one row, on `idx_fx_rates_pair_asof`. A
+ * global newest-first window would let a quote refreshed less often fall out of it; read one by one,
+ * every quote answers with its own newest row, whatever the others did.
+ *
+ * Read as `anon`: the rates are public reference data, and SSR reads them for signed-out visitors
+ * too. `complete` is false when any read failed: that table is used but never cached. `null` — never
+ * a throw — when no quote could be read.
+ */
+async function readLiveTable(
+	now: number,
+): Promise<{ table: FxRateTable; complete: boolean } | null> {
+	const base = PLATFORM_BASE_CURRENCY;
+	const reads = await Promise.all(LIVE_QUOTES.map(readNewestQuote));
 
-		// Rows arrive newest-first, so the FIRST row for a quote is its current rate; later rows are
-		// history and are skipped. `newest` tracks the table's own as_of — the newest observation in it.
-		const rates: Record<string, number> = {};
-		let newest = "";
-		let provider = "";
-		for (const row of data as FxRow[]) {
-			const quote = String(row.quote ?? "").toUpperCase();
-			if (!quote || quote in rates) continue;
-			const rate = typeof row.rate === "number" ? row.rate : Number.parseFloat(String(row.rate));
-			if (!Number.isFinite(rate) || rate <= 0) continue;
-			rates[quote] = rate;
-			if (!newest || row.as_of > newest) {
-				newest = row.as_of;
-				provider = row.provider;
-			}
-		}
-		if (Object.keys(rates).length === 0) return null;
-		rates[base] = 1;
+	const rates: Record<string, number> = { [base]: 1 };
+	const observed: Record<string, FxObservation> = {};
+	let newest: FxObservation | null = null;
+	for (const { row } of reads) {
+		if (!row) continue;
+		const quote = String(row.quote ?? "").toUpperCase();
+		const rate = typeof row.rate === "number" ? row.rate : Number.parseFloat(String(row.rate));
+		if (!quote || quote === base || !Number.isFinite(rate) || rate <= 0) continue;
+		rates[quote] = rate;
+		const seen: FxObservation = {
+			asOf: row.as_of,
+			provider: row.provider || "unknown",
+			stale: isStale(row.as_of, now),
+		};
+		observed[quote] = seen;
+		if (newest === null || observedBefore(newest.asOf, seen.asOf)) newest = seen;
+	}
+	if (newest === null) return null;
 
-		return {
+	return {
+		table: {
 			base,
 			rates,
-			asOf: newest,
-			provider: provider || "unknown",
-			stale: isStale(newest, now),
-		};
-	} catch {
-		return null;
-	}
+			asOf: newest.asOf,
+			provider: newest.provider,
+			stale: newest.stale,
+			observed,
+		},
+		complete: reads.every((read) => !read.failed),
+	};
+}
+
+/**
+ * The observation a converted figure states (FA C6): the pair's own ({@link pairObservation}, the
+ * older of the quotes it reads), else the table's for the identity.
+ */
+function observationOf(table: FxRateTable, from: string, to: string): FxObservation {
+	return pairObservation(table, from, to) ??
+		{ asOf: table.asOf, provider: table.provider, stale: table.stale };
 }
 // #endregion
 
@@ -320,8 +364,10 @@ export class FxService {
 		const live = isSupabaseConfigured() ? await readLiveTable(now) : null;
 		if (!live) return unavailableTable(code, now);
 
-		const table = rebase(live, code, now);
-		await writeCache(code, table, now);
+		const table = rebase(live.table, code, now);
+		// A table missing a quote it failed to read is answered with, never cached: the next request
+		// reads that quote again.
+		if (live.complete) await writeCache(code, table, now);
 		return table;
 	}
 
@@ -340,14 +386,7 @@ export class FxService {
 		const rate = resolveRate(table, src, dst);
 		if (rate === null) return null;
 
-		return {
-			base: src,
-			quote: dst,
-			rate,
-			asOf: table.asOf,
-			provider: table.provider,
-			stale: table.stale,
-		};
+		return { base: src, quote: dst, rate, ...observationOf(table, src, dst) };
 	}
 
 	/**
@@ -400,10 +439,8 @@ export class FxService {
 			currency: target,
 			origin,
 			rate,
-			asOf: table.asOf,
-			provider: table.provider,
+			...observationOf(table, origin.currency, target),
 			converted: !identity,
-			stale: table.stale,
 		};
 	}
 

@@ -456,7 +456,15 @@ Deno.test("period, range and address helpers", () => {
 			minor: 870,
 			currency: "GBP",
 			display: "£8.70",
-			origin: { minor: 1000, currency: "eur", display: "€10.00", fxRate: 0.87 },
+			origin: {
+				minor: 1000,
+				currency: "eur",
+				display: "€10.00",
+				fxRate: 0.87,
+				asOf: "2026-08-01T00:00:00.000Z",
+				stale: true,
+				provider: "seed",
+			},
 		}),
 		{ minor: 1000, currency: "EUR" },
 	);

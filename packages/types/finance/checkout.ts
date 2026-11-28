@@ -926,6 +926,23 @@ export const CheckoutSettlementSchema = FxSnapshotSchema.extend({
 	asOfLabel: z.string().max(80).nullable(),
 	/** The currency the goods were priced in; `null` when it is already {@link currency}. */
 	originCurrency: currency.nullable(),
+	/**
+	 * EVERY origin currency's rate, in the order the prices first name it (FA C9): `label` at four
+	 * significant figures in the viewer's locale (`1 NGN = 0.0005051 GBP`). {@link rateLabel} is the
+	 * first of them. Empty when nothing was converted.
+	 */
+	rates: z.array(z.object({
+		currency,
+		rate: z.number().positive(),
+		label: z.string().max(80),
+	})).max(12),
+	/**
+	 * Whether any of those rates is older than the freshness window (24 market hours, Decision #577):
+	 * the staleness mark (Decision #337, ruling M5 (f)). `fxAsOf` is the oldest of them.
+	 */
+	stale: z.boolean(),
+	/** Who published the oldest of those rates; `null` when nothing was converted. */
+	provider: z.string().max(60).nullable(),
 });
 export type CheckoutSettlement = z.infer<typeof CheckoutSettlementSchema>;
 

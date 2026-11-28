@@ -5,6 +5,7 @@ import { INTAKE_FIELDS_MAX, IntakeFieldSchema, intakeListRefusal } from "../serv
 import { CreateCategory } from "../org/standing.ts";
 import { INTENSITY_PRICE_MULTIPLIER } from "../projects/board.ts";
 import { toMajorUnits, toMinorUnits } from "../finance/wallet.ts";
+import { isSettlementCurrency, SETTLEMENT_CURRENCIES } from "../finance/fx.ts";
 import { type FormArchetype, formArchetypeOf } from "./archetype.ts";
 import { coverOf, ListingMediaSlotsSchema } from "./media.ts";
 import {
@@ -134,6 +135,15 @@ export type ListingMetrics = z.infer<typeof ListingMetricsSchema>;
 
 // #region Listing summary (list row / card)
 /**
+ * A listing's currency: one of the currencies Projective settles in (Decision #423 (B); FA C11), the
+ * set DB9's trigger `trg_listings_settlement_currency` (`org.trg_settlement_currency`) holds every
+ * listing row to.
+ */
+const listingCurrency = z.string().regex(/^[A-Z]{3}$/).refine(isSettlementCurrency, {
+	message: `Price in a currency Projective settles in: ${SETTLEMENT_CURRENCIES.join(", ")}.`,
+});
+
+/**
  * One listing row in the console grid/table + the lane list. The `price` is the resolved display
  * projection (reusing {@link EntityPricingSchema}); the editable numeric config lives on
  * {@link ListingDetailSchema}. `needsAttention` flags a listing that wants the seller's eye (e.g. a
@@ -149,8 +159,8 @@ export const ListingSummarySchema = z.object({
 	title: z.string().min(1).max(200),
 	category: z.string().max(80),
 	status: ListingStatus,
-	/** The ISO-4217 currency the listing is priced (and charged) in. */
-	currency: z.string().regex(/^[A-Z]{3}$/).default("USD"),
+	/** The ISO-4217 currency the listing is priced (and charged) in: a settlement currency. */
+	currency: listingCurrency.default("USD"),
 	/** Cover thumbnail (the first media asset); `null` → the card renders a kind glyph. */
 	cover: z.string().max(600).nullable(),
 	/** The resolved display price block (fixed / pipeline range / per-session). */
@@ -477,8 +487,8 @@ export const CreateListingInputSchema = z.object({
 	serviceType: ServiceType.optional(),
 	/** The CREATE category, when chosen up front. */
 	createCategory: CreateCategory.optional(),
-	/** The ISO-4217 currency to price in; the seller's default when omitted. */
-	currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+	/** The ISO-4217 currency to price in (a settlement currency); the seller's default when omitted. */
+	currency: listingCurrency.optional(),
 }).refine((v) => v.kind !== "service" || !!v.serviceType, {
 	message: "Pick a delivery model.",
 	path: ["serviceType"],
@@ -507,8 +517,8 @@ export const UpdateListingInputSchema = z.object({
 	offer: ListingOfferSchema.optional(),
 	seo: ListingSeoSchema.optional(),
 	collections: z.array(z.string().max(80)).max(24).optional(),
-	/** The ISO-4217 currency to price in; refused once the listing has been published. */
-	currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+	/** The ISO-4217 currency to price in (a settlement currency); refused once the listing has been published. */
+	currency: listingCurrency.optional(),
 	/** The intake field list, replaced wholesale (order is meaning). */
 	intake: z.array(IntakeFieldSchema).max(INTAKE_FIELDS_MAX).optional(),
 }).refine((p) => p.currency === undefined || p.pricing !== undefined, {

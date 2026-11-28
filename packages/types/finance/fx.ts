@@ -37,6 +37,21 @@ export const PLATFORM_BASE_CURRENCY = "GBP";
 export const DEFAULT_LOCALE = "en-GB";
 
 /**
+ * One quote's own newest observation (FA C6, C13): when it was observed, who published it, and
+ * whether it is older than the freshness window. A table's quotes need not share an instant, so a
+ * figure converted through one quote states that quote's age, never the table's newest.
+ */
+export const FxObservationSchema = z.object({
+	/** The quote's newest `finance.fx_rates.as_of`. */
+	asOf: timestamp,
+	/** Its `finance.fx_rates.provider`; `seed` marks the reference floor. */
+	provider: z.string().max(60),
+	/** Whether it is older than the freshness window ({@link FX_RATE_MAX_AGE_HOURS} of market time). */
+	stale: z.boolean(),
+});
+export type FxObservation = z.infer<typeof FxObservationSchema>;
+
+/**
  * The FX rate table for one base currency: `rates[quote]` is the multiplier from `base` into
  * `quote`. Flat and JSON-serialisable on purpose — this is the shape the server ships into SSR and
  * caches, so the client can re-project a figure into a newly-chosen display currency without a round
@@ -53,6 +68,12 @@ export const FxRateTableSchema = z.object({
 	provider: z.string().max(60),
 	/** Whether the table is older than the engine's freshness window and should be disclosed as such. */
 	stale: z.boolean(),
+	/**
+	 * Each quote's own observation, keyed like {@link rates} (the base has none: it is 1 by
+	 * definition). Absent on a table built before quotes were read one by one; a quote missing here
+	 * falls back to the table's own `asOf`, `provider` and `stale` ({@link pairObservation}).
+	 */
+	observed: z.record(z.string(), FxObservationSchema).optional(),
 });
 export type FxRateTable = z.infer<typeof FxRateTableSchema>;
 
@@ -283,6 +304,45 @@ export function resolveRate(
 	if (typeof toBase !== "number" || toBase <= 0) return null;
 	if (typeof fromBase !== "number" || fromBase <= 0) return null;
 	return fromBase / toBase;
+}
+
+/**
+ * The observation behind the rate {@link resolveRate} gives for `from → to`: the OLDER of the quotes it
+ * reads (one when a side is the base, two when it triangulates), stale when either is, with that
+ * older quote's provider. `null` for the identity, which reads no rate. A quote the table does not
+ * observe one by one answers with the table's own `asOf`, `provider` and `stale`. Pure.
+ */
+export function pairObservation(
+	table: Pick<FxRateTable, "base" | "asOf" | "provider" | "stale" | "observed">,
+	from: string,
+	to: string,
+): FxObservation | null {
+	const base = table.base.toUpperCase();
+	const src = from.toUpperCase();
+	const dst = to.toUpperCase();
+	if (src === dst) return null;
+	const fallback: FxObservation = {
+		asOf: table.asOf,
+		provider: table.provider,
+		stale: table.stale,
+	};
+	let oldest: FxObservation | null = null;
+	let stale = false;
+	for (const leg of [src, dst]) {
+		if (leg === base) continue;
+		const seen = table.observed?.[leg] ?? fallback;
+		stale ||= seen.stale;
+		if (oldest === null || observedBefore(seen.asOf, oldest.asOf)) oldest = seen;
+	}
+	return oldest ? { ...oldest, stale } : null;
+}
+
+/** Whether instant `a` is earlier than `b`; an unreadable instant counts as the earliest. */
+export function observedBefore(a: string, b: string): boolean {
+	const am = Date.parse(a);
+	const bm = Date.parse(b);
+	if (Number.isNaN(am)) return !Number.isNaN(bm);
+	return !Number.isNaN(bm) && am < bm;
 }
 
 /**

@@ -56,20 +56,20 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Prompt                 | Waits for                                                                     | Status on 2026-11-23                                                                  |
 | :--------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
-| WP2, WP11              | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Open: F·SV5 not started (F·SV2 and F·SV3 have merged).                                |
+| WP2, WP11              | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588); its flag (a) asks WP11 for a newest-rate-per-quote view.    |
 | WP4                    | F·UI2, F·UI3, F·UI5                                                           | Open: F·UI2 is partly done (D16 only); F·UI3 and F·UI5 not started.                   |
 | WP7                    | F·UI5, S·S5 (and F·UI2/UI3, which edit `WalletDialogs.tsx`)                   | Open. S5 fixes `PlanBlock.tsx`; WP7 leaves it.                                        |
 | WP13                   | COMMS MS3 (the ETag long-poll)                                                | Open: MS3 is partly done (its step 2 was WP10a's version keys); the long-poll is not. |
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Open: PM-WP6 not started. It also owns L-03 (§0.3).                                   |
-| WP10b (FxService step) | F·SV5, which edits `FxService.ts` (FBP DB17's feed landed there, #539) | Open. Steps 2–6 do not wait.                                                          |
+| WP10b (FxService step) | F·SV5, which edits `FxService.ts` (FBP DB17's feed landed there, #539) | Met: F·SV5 merged (#588; FxService reads one row per quote, cached only when whole).  |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open.                                                                                 |
 | WP8                    | F·UI1 (the wallet sheets, `wlt-account`)                                      | Open: F·UI1 is partly done (D6 and D11).                                              |
 | WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Open: PM-WP8 partly done, PM-WP9 not started.                                         |
 
 These cannot run in parallel because they edit the same files:
 
-- WP2 / WP11 / Q15 (`live-wallet.ts`, `WalletBackendService.ts`, the wallet DTO), and none of them
-  beside F·SV5
+- WP2 / WP11 / Q15 (`live-wallet.ts`, `WalletBackendService.ts`, the wallet DTO) (F·SV5 merged,
+  #588)
 - Q9 / WP13 (`UserBackendService.ts`, `apps/web/routes/api/user/*`)
 - WP5a / WP5b / WP6 (`packages/types/projects/*`; `00001110`, `00001140`)
 - WP6 / WP7 (`stage-funding.ts`); WP4 / WP7 (`ConsultationModal.tsx`, `ScopeBriefModal.island.tsx`,
@@ -79,8 +79,8 @@ These cannot run in parallel because they edit the same files:
 
 **Hot files (§B.0).**
 
-- `live-wallet.ts` / `wallet-scope.ts`: WP2, then WP11, then Q15. One O writer at a time, and never
-  beside F·SV5.
+- `live-wallet.ts` / `wallet-scope.ts`: WP2, then WP11, then Q15. One O writer at a time (F·SV5
+  merged, #588).
 - `00002510` (grants): WP11, WP6, and WP5b if it grants. One writer across all tracks.
 - `features/devtools` + `apps/web/utils/dev-seam.ts`: no O prompt plans to write them. Q9 writes
   them only if the existing `layoutDirection` override stops winning over the new claim.
@@ -347,7 +347,7 @@ reads on the TVL-critical surface. Ruled: memoise the wallet context, then SQL a
 any displayed figure comes from the 1,000-row window (Decision #341, ruling E1 Q13). This prompt is
 the memoisation and the verification; WP11 is the aggregates.
 
-WAITS: F·SV5 merged (it writes live-wallet.ts / wallet-scope.ts).
+WAITS: none: F·SV5 merged (#588). Its totals are MoneyAggregates; keep their marks.
 
 FILES:
   - packages/backend/services/finance/WalletBackendService.ts (read() :70-79; a new home())
@@ -408,7 +408,7 @@ empty while hasMore is true (D-20). Ruled: SQL aggregates after the memoised con
 displayed figure is window-derived (Decision #341, ruling E1 Q13); fetch less rather than cache
 more (ruling E1 Q11, option C). WP2's commit message holds the verification table.
 
-WAITS: WP2 merged (and so F·SV5). Not while F·DB3 runs (00001210) or any session writes
+WAITS: WP2 merged (F·SV5 has, #588). Not while F·DB3 runs (00001210) or any session writes
 00002510.
 
 FILES:
@@ -455,7 +455,7 @@ ACCEPTANCE:
 
 ### WP10b — Each cacheable read in its Q11 tier
 
-> **Status 2026-11-23:** Open. Steps 2–6 can run now; step 1 waits on F·SV5 (FBP DB17's feed landed, #539).
+> **Status 2026-11-28:** Open. Every step can run: F·SV5 merged (#588), and FBP DB17's feed landed (#539).
 
 ```text
 PROMPT WP10b: Put each cacheable read in its Q11 tier
@@ -470,9 +470,8 @@ search per request (D-17). Reference data (standing_*, plans, platform_params) i
 The reviews tab re-reads get_profile_view (D-25). Ruled: memory first, KV only for small global
 values, per the placement table (Decision #341, ruling E1 Q11); single-flight (ruling E1 Q10).
 
-WAITS: the FxService step (1) waits for F·SV5, which edits FxService.ts (FBP DB17's feed, #337 M5 (f),
-landed there, #539): check git log -- packages/backend/services/finance/FxService.ts. Steps 2–6 do
-not wait.
+WAITS: none. F·SV5 merged (#588): FxService now reads the newest row of each quote and caches only a
+whole table; keep both. FBP DB17's feed (#337 M5 (f)) landed there too (#539).
 
 FILES:
   - packages/backend/services/finance/FxService.ts (the tier order :69-95; :214-227;

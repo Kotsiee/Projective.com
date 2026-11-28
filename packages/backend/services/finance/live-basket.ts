@@ -410,7 +410,7 @@ async function openSession(query: BasketQuery, actor: ReadActor): Promise<Sessio
 	const owner = await resolveOwner(query, actor);
 	if (!owner) return null;
 	const [money, catalog] = await Promise.all([
-		moneyProjector(owner.display),
+		moneyProjector(owner.display, query.locale),
 		loadCatalog().catch(() => null),
 	]);
 	return {
@@ -1590,7 +1590,7 @@ async function readAccount(session: Session): Promise<AccountBaskets> {
 		currencies.size === 1
 	) {
 		const only = [...currencies][0];
-		session.money = await moneyProjector(only);
+		session.money = await moneyProjector(only, session.money.locale);
 		session.owner = { ...session.owner, display: session.money.display };
 	}
 
@@ -2078,7 +2078,7 @@ export async function readOwners(
 				db,
 				actor,
 				owner,
-				money: await moneyProjector(owner.display),
+				money: await moneyProjector(owner.display, query.locale),
 				catalog,
 			});
 			return {

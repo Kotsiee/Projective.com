@@ -98,7 +98,7 @@ it.
 | `00001300` (comms)                   | none directly                          | SEC L2/L4–L8, CAS messaging                       | ERA1's message clause lives in `00001060` but reads comms tables: its probe is the contract (§0.4). MIN1 edits `00001310`, M's notify file. |
 | `00002510` (grants)                  | ERA1, ERA2, ERA4, MFA2, MFA3, MIN2     | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
 | `stripe-webhook.ts` + `00001230`     | MFA3 (`finance.record_payout_account`) | SBP S4 (FBP DB6 landed, #532)                     | MFA3 never at the same time as S4.                                                                                                       |
-| `live-wallet.ts` / `wallet-scope.ts` | RLS1 (its `users_public` reads)        | FBP SV5; RED WP2                                  | RLS1 after both.                                                                                                                            |
+| `live-wallet.ts` / `wallet-scope.ts` | RLS1 (its `users_public` reads)        | RED WP2 (FBP SV5 merged, #588)                    | RLS1 after both.                                                                                                                            |
 | `features/devtools` + `dev-seam.ts`  | SSO1 (IDG F6), MFA1, MIN1              | FBP UI3; SBP S4, S6                               | One writer at a time.                                                                                                                       |
 
 Shared files outside §B.0 that still collide:
@@ -131,7 +131,7 @@ Shared files outside §B.0 that still collide:
 - **MIN1 and the notify engine.** The engine landed (COMMS NT1, `2f9a9bb6`, `00001310`), so MIN1
   builds its rule at the engine's channel resolution. Never beside a COMMS NT prompt that has
   `00001310` open.
-- **RLS1 ⏳** the F, P and C SQL steps, and F·SV5 and RED WP2 (`live-wallet.ts`).
+- **RLS1 ⏳** the F, P and C SQL steps, and RED WP2 (`live-wallet.ts`; F·SV5 merged, #588).
 
 ### 0.5 Open decisions and contradictions
 
@@ -1377,7 +1377,7 @@ ACCEPTANCE:
 PROMPT RLS1: org.users_public rows follow profile visibility
 
 ROLE: Postgres RLS engineer and backend-services engineer. SQL lane, LAST in the track.
-⏳ the F, P and C SQL steps; F·SV5 and RED WP2 (live-wallet.ts): §0.4.
+⏳ the F, P and C SQL steps; RED WP2 (live-wallet.ts; F·SV5 merged, #588): §0.4.
 
 CONTEXT:
   Findings: IW-M13. The users_public SELECT policy admits every signed-in account to every row

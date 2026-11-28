@@ -8,9 +8,9 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 6 partly done, 34 done or superseded
-> (§0 ledger). Runnable now: MR5 (SQL lane, one at a time); SV5, UI1
-> and UI3 (app lane); SV8 step 3 once SV5 lands.
+> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 5 partly done, 35 done or superseded
+> (§0 ledger). Runnable now: MR5 (SQL lane, one at a time); UI1
+> and UI3 (app lane); SV8 step 3.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -63,6 +63,7 @@
 | SV2  | The wallet read: resolved scope (303), decidable approvals, per-currency reads, `pdfHref`                 | `d4c4a194`             | `f2e25929` |
 | SV3  | Recurring-rule actions; every automation control locked until its engine runs                             | `fdeb3018`             | `f2e25929` |
 | SV4  | Checkout refuses before Stripe is touched; its tests; the `checkoutPayment` dev axis                      | `f691a0bb`             | `f2e25929` |
+| SV5  | Every converted figure states its rate's age; each wallet total is a `MoneyAggregate` (`estimated`, `asOf`, `stale`, `excluded`), never dropping a currency; one exponent list pinned TS = UI = SQL; every origin's rate at 4 s.f. in the viewer's locale; `toStripeAmount`; N33 | #588 | `6a4e8be1` |
 | SV6  | "Wallet covers" counts only the wallet that pays                                                          | `d2d7a07e`             | `f2e25929` |
 | SV7  | A seller who can't be paid reads as the seller's: `seller_unavailable` at checkout, a 403 at seat reservation, "Verify to publish" at publish; a team's roster shows each member's and pending invitee's payout readiness (#337 M4) | `72a61137`             | `a7be9b45` |
 | MR0  | The finance work orders refreshed, §F Track cells set, the money decision pack ruled (#466–#472)          | `19697b94`             | `f2e25929` |
@@ -87,9 +88,9 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 
 | Wave    | SQL lane (serial)                                                                                                                  | App lane (parallel, file-disjoint)                                                                        |
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
-| 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | **SV5** (F20) · **UI1**                                                                                   |
+| 2 (UAT) | PM **PM-GH1** (F23) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · **UI1**                                                                      |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3 (both after SV5)                                                                     |
+| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → **MR5** (F8)                           | **UI2** → **UI6** · **UI4** (both after UI1) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
 | 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
 | Later   | **DB18** (after its 🧑) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI2, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
@@ -100,7 +101,7 @@ running then. S4 never runs beside MR5 (`00001230` + `stripe-webhook.ts`).
 
 Why this order:
 
-- **UAT rows lead,** in the order of PRD's UAT critical path: F23 → F5 → F6, with F20 (SV5) and F14
+- **UAT rows lead,** in the order of PRD's UAT critical path: F23 → F5 → F6, with F20 (SV5 done, #588; UI5 left) and F14
   (SBP) beside them. DB16 has landed, so every later money prompt proves in its own change that it
   conserved money.
 - **Disputes are one chain:** DB6 ✅ (the freeze, ruling M3, #532) → DB21 ✅ (product disputes reuse it,
@@ -132,7 +133,7 @@ Why this order:
   UI2, UI3, UI5, DB18.
 - `apps/web/features/checkout/**`: UI5, UI6. Check `git status` for the Decision #243 peers
   before any UI prompt.
-- `packages/ui` and `DESIGN_SYSTEM.md`: SV5, UI1, UI2, UI4, UI5, UI6, DB18. Pull before each edit.
+- `packages/ui` and `DESIGN_SYSTEM.md`: UI1, UI2, UI4, UI5, UI6, DB18. Pull before each edit.
 
 ### 0.3 Hot files shared with other tracks (§B.0)
 
@@ -146,7 +147,7 @@ Why this order:
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
 | `00002510` (grants)                  | DB18, MR5                                                | many                                                               |
 | `stripe-webhook.ts` + `00001230`     | MR5, MR8b                                                | SBP S4                                                             |
-| `live-wallet.ts` / `wallet-scope.ts` | SV5, SV8, DB18                                           | RED WP2                                                            |
+| `live-wallet.ts` / `wallet-scope.ts` | SV8, DB18                                                | RED WP2                                                            |
 | `features/devtools` + `dev-seam.ts`  | UI3                                                      | SBP S4, S6; IDG F6                                                 |
 
 ### 0.4 Cross-track waits
@@ -162,7 +163,8 @@ Why this order:
 - **DB13** (done) changed the project setup copy (`apps/web/features/projects/components/setup/*`):
   the deadline bonus toggle now shows on One-Offs and Pipelines (#578).
 - **SBP S4** never runs beside MR5 (`stripe-webhook.ts`, `00001230`).
-- **RED WP2 / WP11** (the wallet read path, SQL aggregates) wait for SV5. **RED WP4** (keyboard on
+- **RED WP2 / WP11** (the wallet read path, SQL aggregates) no longer wait: SV5 landed (#588; its
+  flag (a) asks WP11 for a `DISTINCT ON` view of the newest rate per quote). **RED WP4** (keyboard on
   money paths) waits for UI2, UI3 and UI5. **RED WP7** (the money sweep and its lint ban) waits for
   UI5 (and SBP S5).
 - **Marketplace:** CK4 (checkout tax, #490) has landed, off (#544); SC7 (#493) has landed (#545):
@@ -250,7 +252,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F17   | Critical · PROD         | 🟡  | No prompt: a human's live run of MR6's preflight (MR6 done, #476)       | human Dashboard acts            |
 | PRD-F18   | ⏸                       |  ⏸  | not scored (rides counsel #435 (a); the feed is built, DB17)            | —                               |
 | PRD-F19   | ⏸                       |  ⏸  | not scored (#343)                                                       | —                               |
-| PRD-F20   | High · UAT              | ❌  | **SV5 → UI5**                                                           | —                               |
+| PRD-F20   | High · UAT              | 🟡  | **UI5** (SV5 done, #588: every wallet total carries the marks)        | —                               |
 | PRD-F21   | High · PROD             | 🟡  | **UI5** (DB17 done, #539, #573; left: the App ID, a human step)              | ruled (#471, #573, #577); 🧑 the plan |
 | PRD-F22   | Critical · UAT          | ✅  | MR2 done (#479)                                                         | —                               |
 | PRD-F23   | Critical · UAT          | ❌  | PM **PM-GH1** (PM-WP1 done, `07d853f6`)                                 | —                               |
@@ -683,70 +685,12 @@ HOT: every finance SQL file. Nothing else runs in the SQL lane beside MR8a or MR
 
 ## 4. Phase 2 — Fat services & thin route controllers
 
-### SV5 — Currency honesty: one exponent SSOT, estimates marked, nothing dropped
-
-> **Status 2026-11-23:** step 1's one list landed in `1d8fc3e6` (Decision #435: `currencyExponent`
-> in `packages/types/finance/wallet.ts`, mirrored by SQL `finance.fn_currency_exponent` and pinned
-> by `fx-conversion.test.ts`); step 1's contract test and steps 2–6 below are open.
-
-```text
-PROMPT SV5: Every converted figure says it is an estimate, and no currency silently disappears
-
-ROLE: Backend + types engineer.
-
-CONTEXT: FA C10, C13 (P0), C6, C9, C11, C12 and C20; FCA N33 (the personal "spent this month"
-converts each row, then sums). Decision #337, ruling M5 (f): every converted figure carries a
-staleness mark. It no longer waits for DB8 or DB9: fn_currency_exponent exists (#435), and
-settlement_currencies is seeded (#423), and DB9's SQL refusal has landed.
-C13 is the point, and PRD-F20 is UAT-gated, so this runs in Wave 2: wallet-scope.ts still skips a
-currency that has no rate (PRD-F20 cites :324).
-
-FILES:
-  - packages/types/finance/{wallet.ts (:1362-1407 the exponents and formatMoney), common.ts (:27),
-    fx.ts (:35, :259-306)}; packages/types/catalogue/catalogue.ts (:147)
-  - packages/ui/display/core/currency-store.ts (:99-122) + a DESIGN_SYSTEM.md §C.1 note if its API
-    changes
-  - packages/types/finance/currency.contract.test.ts (new: the TS list = the UI list = the SQL list
-    parsed from 00001200's fn_currency_exponent)
-  - packages/backend/services/finance/{FxService.ts (:118, :162-171), commerce-money.ts (:96-184),
-    wallet-scope.ts (:265-300), live-wallet.ts (:137-139, :478-481, :483, :805, :809, :1732),
-    stripe-rails.ts}
-  - packages/types/finance/wallet.ts view types (an Aggregate: {minor, currency, estimated, asOf,
-    stale, excluded[]})
-
-STEPS:
-  1. C10, the rest: currencyExponent (#435) is the one list. The UI store imports it if
-     packages/ui may depend on @projective/types (check packages/ui/CLAUDE.md); otherwise it mirrors
-     it, and currency.contract.test.ts pins the TS, UI and SQL lists to each other.
-  2. C13: aggregates (the hero total, Available, analytics sums) return estimated: true when any
-     currency was converted, asOf (the oldest rate used), stale (any rate older than 24 h) and
-     excluded (currencies with no rate). Never drop a currency silently; never sum mixed currencies
-     without estimated = true.
-  3. C6, C9: FxService carries stale and the provider to every converted figure and reads the newest
-     rate per quote (DISTINCT ON), not .limit(500).
-  4. C12: commerce-money formats in the viewer's locale (the request's resolved locale) and shows
-     every origin's rate at 4 significant figures, not 4 decimal places.
-  5. C11: one toStripeAmount(minor, ccy) with tests: amounts in 3-decimal currencies rounded to a
-     multiple of 10; ISK and UGX follow Stripe's 2-decimal API rule. Listing currencies narrow to
-     settlement_currencies (seeded, #423).
-  6. N33: "spent this month" sums per currency, then converts once.
-
-ACCEPTANCE: the contract test is green; unit tests for an aggregate with an unconvertible currency
-(it appears in excluded, and the hero total says so), a stale rate, the NGN rate label,
-toStripeAmount (KWD, JPY, ISK, GBP) and N33's order of operations. Readiness: closes PRD-F20 with
-UI5 (USER_FLOWS MW-01).
-
-SAME CHANGE: Zod with the Aggregate; DESIGN_SYSTEM.md §C.1 with any packages/ui API change.
-HOT: live-wallet.ts / wallet-scope.ts (RED WP2 / WP11 wait for this), the checkout services
-(commerce-money.ts), packages/ui.
-```
-
 ### SV8 — A failed bank payout reaches whoever can fix it (M9)
 
 > **Status 2026-11-27:** steps 1 and 2 landed: `finance.record_bank_payout` tells a team's,
 > business's or enterprise's owner and every member who may withdraw, once each (a replay tells
 > nobody), and `payout.failed` links to the payout details (`payout_lifecycle.sql` §3c). Step 3 is
-> open, now in the app lane: it waits for SV5, which holds `live-wallet.ts` and `wallet.ts`.
+> open, now in the app lane: SV5 has landed (#588), so it can run.
 
 ```text
 PROMPT SV8: A failed bank payout reaches whoever can fix it, and the wallet says so until it is
@@ -778,7 +722,7 @@ ACCEPTANCE: A unit test for payoutBankFailed; a screenshot of the notice at 390 
 Readiness: closes PRD-F11 (USER_FLOWS MW-16).
 
 SAME CHANGE: Zod with the wallet flag; finance-model.md §8's Not built yet marker removed.
-HOT: live-wallet.ts (after SV5).
+HOT: live-wallet.ts.
 ```
 
 ---
@@ -994,8 +938,10 @@ CONTEXT: FA D30 and C13 / C6 (the render side); FCA N10 (money rendered without 
 nine figures, FundStageDialog, WalletDialogs' review, headline and done figures, the line detail's
 "Original"). Decision #337, ruling M5 (f): a staleness mark on every converted figure. Decision
 #341, ruling E2: a MoneyView for every visible figure; strings only in aria and sentences. The
-app-wide lint ban is the optimisation track's (RED WP7), after this prompt. Depends on SV5 (DB17's
-feed landed, #539). Check git status first: peers may be editing apps/web/features/checkout/** (Decision #243).
+app-wide lint ban is the optimisation track's (RED WP7), after this prompt. SV5 has landed (#588):
+each wallet total is a MoneyAggregate (estimated, asOf, stale, excluded), each origin carries
+asOf, stale and provider, and a checkout's settlement every origin's rate (rates, stale,
+provider); DB17's feed landed (#539). Check git status first: peers may be editing apps/web/features/checkout/** (Decision #243).
 
 FILES:
   - packages/ui display MoneyView (an estimate mark and a rate-date MetaLine) + its DESIGN_SYSTEM.md

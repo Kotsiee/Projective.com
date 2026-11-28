@@ -576,7 +576,11 @@ The abstract intent ("price and be paid in your own currency; see prices in your
   by a contract test (FA C16).
 - **Every stored currency is an ISO-4217 code**: each currency column carries a `^[A-Z]{3}$` CHECK,
   and an amount in a sentence is printed with its code's ISO decimals (`finance.fn_currency_exponent`:
-  JPY and ISK none, KWD three), never a hard-coded list (FA C10, C14; FINANCE DB8).
+  JPY and ISK none, KWD three), never a hard-coded list (FA C10, C14; FINANCE DB8). That one list is
+  `currencyExponent` in TypeScript, mirrored by the UI's currency store, the three pinned to each
+  other for every three-letter code (`currency.contract.test.ts`, FBP SV5). An amount sent to Stripe
+  follows Stripe's currency rules in one place (`toStripeAmount`): ISK and UGX ×100, a three-decimal
+  currency floored to a multiple of 10, the nine settlement currencies unchanged (FA C11).
 - **Snapshot-at-commit, on a conversion.** A row moved through a conversion captures the rate it used
   (`fx_rate`, `fx_base`, `fx_as_of` on `finance.transactions`/`escrows`), sourced from
   `finance.fx_rates`, so a statement reprints the rate applied, never today's. Every leg of a
@@ -596,7 +600,17 @@ The abstract intent ("price and be paid in your own currency; see prices in your
   conversion quote refuses it (ruling M5 (f)). A rate ages only while the market is open: the weekly
   closure, Friday 22:00 to Sunday 22:00 UTC, does not count (Decision #577, ruling #539 (a) B + C;
   `finance.fn_fx_market_hours`, mirrored by `fxMarketAgeMs`). The quote door and FxService age a rate
-  this way now; the mark itself is **Not built yet** (Decision #337, ruling M5 (f); FBP UI5).
+  this way now. Each quote ages on its own: a rate is read newest per currency, and a figure converted
+  through two quotes is as old as the older. Every converted figure carries the mark from the server
+  (its origin's `asOf`, `stale` and `provider`; FBP SV5); rendering it is **Not built yet** (Decision
+  #337, ruling M5 (f); FBP UI5).
+- **A total over several currencies is an estimate that says so** (FA C13; ruling M5 (f); FBP SV5).
+  A balance, the "All accounts" hero, a month's spend or a window's totals sums each currency exactly
+  where it is held and converts that sum once, never each line. It carries `estimated` (anything was
+  converted), `asOf` (the oldest rate used), `stale` (any rate used is stale) and `excluded`: a
+  currency no rate converts is never added to the figure and never silently dropped from it, but
+  named. A checkout states every origin currency's rate, at four significant figures (`1 NGN =
+  0.0005051 GBP`, FA C9), and every figure is written in the viewer's locale (FA C12).
 - **Paying in one's own currency** (rulings M5 (c), (d); Decision #435) — **built, switched off**
   (`fx_checkout_enabled` = false until counsel and a live feed). A purchase priced in another
   currency (a checkout, or since Decision #436 funding a stage or a paid revision round from its

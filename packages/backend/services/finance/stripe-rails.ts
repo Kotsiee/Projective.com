@@ -1,5 +1,6 @@
 import {
 	CARD_SETUP_PAYMENT_METHOD_TYPES,
+	currencyExponent,
 	type InboundPayment,
 	type PayoutAccount,
 	type TransfersCapabilityStatus,
@@ -69,6 +70,37 @@ export function classifyStripeError(error: unknown): StripeFailure {
 }
 // #endregion
 
+// #region Amounts (Stripe's currency rules, FA C11)
+/**
+ * Currencies ISO 4217 gives no minor unit but Stripe's API still takes as two-decimal values "where
+ * the decimal amount is always 00" (docs.stripe.com/currencies, Special cases: ISK and UGX).
+ */
+const TWO_DECIMAL_IN_STRIPE: ReadonlySet<string> = new Set(["ISK", "UGX"]);
+
+/**
+ * The `amount` Stripe takes for `minor` minor units of `currency`, the ONE place a stored amount
+ * becomes a Stripe amount. `minor` is in the ISO-4217 exponent every column stores
+ * (`currencyExponent`, `finance.fn_currency_exponent`):
+ *
+ * - a zero-decimal currency is sent as it is ("to charge 500 JPY, provide an amount value of 500");
+ * - ISK and UGX are sent ×100 ("to charge 5 ISK, provide an amount value of 500");
+ * - a three-decimal currency (KWD, BHD …) is floored to a multiple of 10, Stripe's partners taking no
+ *   last digit (FA C11), so no request ever moves more than the ledger recorded;
+ * - every other currency, each of the nine Projective settles in among them, is sent unchanged.
+ *
+ * A negative or fractional amount is a programming error and throws a `RangeError`.
+ */
+export function toStripeAmount(minor: number, currency: string): number {
+	if (!Number.isSafeInteger(minor) || minor < 0) {
+		throw new RangeError(`Not an amount in minor units: ${minor}`);
+	}
+	const code = currency.trim().toUpperCase();
+	if (TWO_DECIMAL_IN_STRIPE.has(code)) return minor * 100;
+	if (currencyExponent(code) === 3) return minor - (minor % 10);
+	return minor;
+}
+// #endregion
+
 // #region PaymentIntents (money in)
 type PaymentIntentCreateParams = Parameters<Stripe["paymentIntents"]["create"]>[0];
 
@@ -87,7 +119,7 @@ export interface IntentHandle {
  */
 export function paymentIntentParams(payment: InboundPayment): PaymentIntentCreateParams {
 	return {
-		amount: payment.amountCents,
+		amount: toStripeAmount(payment.amountCents, payment.currency),
 		currency: payment.currency.toLowerCase(),
 		description: payment.purpose === "escrow_lock"
 			? "Projective escrow — stage funding"
@@ -574,7 +606,7 @@ export function payoutTransferGroup(payoutId: string): string {
  */
 export function transferParams(payout: PayoutTransfer): TransferCreateParams {
 	return {
-		amount: payout.amountMinor,
+		amount: toStripeAmount(payout.amountMinor, payout.currency),
 		currency: payout.currency.toLowerCase(),
 		destination: payout.destination,
 		description: "Projective withdrawal",

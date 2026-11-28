@@ -1,5 +1,10 @@
 import { assertEquals } from "@std/assert";
-import type { MoneyView, WalletRef, WalletScope, WalletSwitcher } from "../types/wallet-types.ts";
+import type {
+	MoneyAggregate,
+	WalletRef,
+	WalletScope,
+	WalletSwitcher,
+} from "../types/wallet-types.ts";
 import {
 	deckParam,
 	deckPosition,
@@ -12,11 +17,15 @@ import {
 	swipeOutcome,
 } from "./scope-deck.ts";
 
-const money = (minor: number): MoneyView => ({
+const money = (minor: number): MoneyAggregate => ({
 	minor,
 	currency: "GBP",
 	display: `£${(minor / 100).toFixed(2)}`,
 	origin: null,
+	estimated: false,
+	asOf: null,
+	stale: false,
+	excluded: [],
 });
 
 const ref = (scope: WalletScope, id: string, name: string): WalletRef => ({

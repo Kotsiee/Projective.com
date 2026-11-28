@@ -1,9 +1,9 @@
 /**
  * Paying in one's own currency (Decision #435): the TypeScript mirrors of the conversion arithmetic and
  * its tables against the SQL that charges. The rounding vectors are read from the parity probe the
- * database runs, the settlement currencies from their platform param, and the minor-unit exponents
- * from `finance.fn_currency_exponent` — so a figure a buyer is shown and the figure they are charged
- * cannot drift apart without a failure here, on a laptop with no database.
+ * database runs and the settlement currencies from their platform param — so a figure a buyer is shown
+ * and the figure they are charged cannot drift apart without a failure here, on a laptop with no
+ * database. The minor-unit exponents are pinned by `currency.contract.test.ts`.
  */
 import { assertEquals, assertThrows } from "@std/assert";
 import {
@@ -17,10 +17,6 @@ import {
 import { currencyExponent } from "./wallet.ts";
 
 const PROBE = new URL("../../../supabase/probes/fx_rounding_parity.sql", import.meta.url);
-const CORE = new URL(
-	"../../../supabase/migrations/00001200_functions_finance_core.sql",
-	import.meta.url,
-);
 const PARAMS = new URL(
 	"../../../supabase/migrations/00005001_seed_platform_params.sql",
 	import.meta.url,
@@ -64,19 +60,6 @@ function probeVectors(): Vector[] {
 	return vectors;
 }
 
-function exponentLists(): Record<string, number> {
-	const sql = read(CORE);
-	const start = sql.indexOf("CREATE OR REPLACE FUNCTION finance.fn_currency_exponent");
-	const end = sql.indexOf("\n$$;", start);
-	if (start < 0 || end < 0) throw new Error("finance.fn_currency_exponent not found in 00001200");
-	const body = sql.slice(start, end);
-	const out: Record<string, number> = {};
-	for (const m of body.matchAll(/ARRAY\[([^\]]+)\]\) THEN (\d)/g)) {
-		for (const code of m[1].matchAll(/'([A-Z]{3})'/g)) out[code[1]] = Number(m[2]);
-	}
-	return out;
-}
-
 Deno.test("quoteConversionMinor charges exactly what finance.fn_fx_quote_minor charges, vector for vector", () => {
 	for (const v of probeVectors()) {
 		const got = quoteConversionMinor({
@@ -93,19 +76,6 @@ Deno.test("quoteConversionMinor charges exactly what finance.fn_fx_quote_minor c
 			`${v.toMinor} ${v.from}→${v.to} at ${v.fromRate}/${v.toRate}, ${v.spreadBp} bp`,
 		);
 	}
-});
-
-Deno.test("the minor-unit exponents are the database's: every listed code, and 2 for the rest", () => {
-	const sql = exponentLists();
-	assertEquals(Object.keys(sql).length, 24);
-	for (const [code, exponent] of Object.entries(sql)) {
-		assertEquals(currencyExponent(code), exponent, code);
-	}
-	assertEquals([currencyExponent("gbp"), currencyExponent("EUR"), currencyExponent("kwd")], [
-		2,
-		2,
-		3,
-	]);
 });
 
 Deno.test("the settlement currencies are the platform param's, in its order", () => {

@@ -2254,6 +2254,11 @@ Projective is currency-global by design.
   a mark when its rate is stale (ruling M5 (f)). A rate's age counts market hours only: the weekly
   closure, Friday 22:00 to Sunday 22:00 UTC, does not count, so Friday's rate is not stale on Monday
   morning (Decision #577, ruling #539 (a) B + C).
+- **A total over several currencies says it is an estimate, and drops nothing.** A balance or total
+  held in several currencies is summed in each currency and converted once, marked as an estimate
+  with the date of the oldest rate it used, and a currency no rate can convert is named beside the
+  total, never silently left out (FA C13; ruling M5 (f)). The server carries these marks on every
+  wallet total (FBP SV5); showing them is **Not built yet** (FBP UI5).
 
 "Converting a balance is disclosed" and "Rates are fresh, and say so" are **Not built yet**
 (Decision #337, ruling M5): conversion is built only inside a purchase the payer confirms, switched

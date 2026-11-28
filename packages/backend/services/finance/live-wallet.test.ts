@@ -29,6 +29,19 @@ function projector(): MoneyProjector {
 			origin: null,
 		}),
 		derived: (minor: number) => ({ minor, currency: "GBP", display: `${minor}`, origin: null }),
+		aggregate: (amounts: readonly { minor: number; currency: string }[]) => {
+			const minor = amounts.reduce((sum, a) => sum + a.minor, 0);
+			return {
+				minor,
+				currency: amounts[0]?.currency ?? "GBP",
+				display: `${minor}`,
+				origin: null,
+				estimated: false,
+				asOf: null,
+				stale: false,
+				excluded: [],
+			};
+		},
 	} as unknown as MoneyProjector;
 }
 

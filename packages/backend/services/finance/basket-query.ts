@@ -37,6 +37,11 @@ export interface BasketQuery extends CheckoutQuery {
 	 */
 	viewerCurrency?: string | null;
 	/**
+	 * The viewer's formatting locale (from the chrome context): every figure is written in it (FA C12);
+	 * `en-GB` when absent or not an offered locale.
+	 */
+	locale?: string | null;
+	/**
 	 * The payment route the buyer has selected, when they have.
 	 *
 	 * Read only to decide whether the gateway-contribution offer applies at all: a wallet or invoice
@@ -94,6 +99,7 @@ export function basketQueryFrom(sp: URLSearchParams, context: UserContext): Bask
 		ticketId: sp.get("ticket_id") ?? sp.get("ticketId"),
 		payIn: sp.get("pay_in") ?? sp.get("payIn"),
 		viewerCurrency: context.displayCurrency ?? null,
+		locale: context.locale ?? null,
 		provider: sp.get("provider"),
 		processingContribution: flag(sp.get("contribute")) ?? false,
 	};

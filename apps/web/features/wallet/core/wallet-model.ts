@@ -78,6 +78,7 @@ export function walletQueryFrom(sp: URLSearchParams, context: UserContext): Wall
 		currency: sp.get("currency"),
 		display: sp.get("display"),
 		viewerCurrency: context.displayCurrency ?? null,
+		locale: context.locale ?? null,
 		timezone: sp.get("tz"),
 	};
 }

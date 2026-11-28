@@ -16,6 +16,7 @@ import type {
 	InvoicesView,
 	KindSlice,
 	MethodsView,
+	MoneyAggregate,
 	MoneyView,
 	PaymentMethodView,
 	PayoutsView,
@@ -162,10 +163,6 @@ function clip(value: string, max: number): string {
 
 function money(ctx: WalletContext, minor: number, currency: string): MoneyView {
 	return ctx.money.price(minor, currency);
-}
-
-function convert(ctx: WalletContext, minor: number, currency: string): number {
-	return ctx.money.canConvert(currency) ? ctx.money.convertMinor(minor, currency) : 0;
 }
 
 function walletIds(account: WalletAccount): string[] {
@@ -660,6 +657,28 @@ async function potsOf(ctx: WalletContext, account: WalletAccount): Promise<Walle
 	}));
 }
 
+/**
+ * A client's spend this month (FCA N33): every spend or escrow debit since the first of the month
+ * (UTC), summed in the currency it was paid in and converted once — never converted line by line and
+ * then summed, which rounds every term, and never with a currency no rate converts quietly left out.
+ */
+export function spentThisMonthOf(
+	money: MoneyProjector,
+	rows: readonly TxnRow[],
+	now: number = Date.now(),
+): MoneyAggregate {
+	const monthStart = new Date(now);
+	monthStart.setUTCDate(1);
+	monthStart.setUTCHours(0, 0, 0, 0);
+	return money.aggregate(
+		rows.filter((r) => {
+			if (r.direction !== "debit" || Date.parse(r.created_at) < monthStart.getTime()) return false;
+			const category = reasonMeta(r.reason, "debit").category;
+			return category === "spend" || category === "escrow";
+		}).map((r) => ({ minor: r.amount_cents, currency: r.currency })),
+	);
+}
+
 async function personalExtras(
 	ctx: WalletContext,
 	account: WalletAccount,
@@ -686,15 +705,6 @@ async function personalExtras(
 		}[];
 		const source = methods.find((m) => m.is_default_funding && m.method_role !== "payout") ??
 			methods.find((m) => m.method_role !== "payout");
-		const monthStart = new Date();
-		monthStart.setUTCDate(1);
-		monthStart.setUTCHours(0, 0, 0, 0);
-		let spent = 0;
-		for (const r of rows) {
-			if (r.direction !== "debit" || Date.parse(r.created_at) < monthStart.getTime()) continue;
-			const category = reasonMeta(r.reason, "debit").category;
-			if (category === "spend" || category === "escrow") spent += convert(ctx, r.amount_cents, r.currency);
-		}
 		return {
 			incomeSmoother: null,
 			taxPot: pots.find((p) => p.purpose === "tax") ?? null,
@@ -703,7 +713,7 @@ async function personalExtras(
 			fundingSource: source
 				? clip([source.brand ?? source.label ?? "Card", source.last4 ? `·· ${source.last4}` : null].filter(Boolean).join(" "), 120)
 				: null,
-			spentThisMonth: ctx.money.derived(spent),
+			spentThisMonth: spentThisMonthOf(ctx.money, rows),
 			fundable: await fundableStages(ctx, account),
 		};
 	}
@@ -794,7 +804,6 @@ async function teamExtras(
 		.sort((a, b) => b.stakeBp - a.stakeBp);
 
 	const rule = ruleRes.data as SplitRuleRow | null;
-	const currency = primaryCurrency(account) ?? ctx.money.display;
 	// The preview divides the team's most recent release the documented way (finance-model.md §5):
 	// the platform fee that release actually charged off the gross, the vault's cut off the net, then
 	// each member's agreed stake, with anything that does not divide kept in the vault.
@@ -853,7 +862,7 @@ async function teamExtras(
 	return {
 		splitRule,
 		members: members.map((m) => ({ ...m, handle: m.handle ? clip(m.handle, 40) : null })),
-		vaultBalance: account.rows.length > 0 ? availableOf(ctx.money, account) : money(ctx, 0, currency),
+		vaultBalance: availableOf(ctx.money, account),
 	};
 }
 // #endregion
@@ -995,22 +1004,28 @@ async function businessExtras(
 	// them. There is no separate operating-budget figure in the schema, so none is shown.
 	const live = (projectsRes.data ?? []) as { id: string; budget_amount_cents: number | null; currency: string | null }[];
 	const liveIds = new Set(live.map((p) => p.id));
-	let budget = 0;
-	for (const p of live) budget += convert(ctx, Number(p.budget_amount_cents ?? 0) || 0, p.currency ?? "USD");
+	// Each figure is summed in the currency it is held in and converted once, so a budget in two
+	// currencies is an estimate that says so, and a currency no rate converts is named, not dropped.
+	const budget = ctx.money.aggregate(
+		live.map((p) => ({
+			minor: Number(p.budget_amount_cents ?? 0) || 0,
+			currency: p.currency ?? "USD",
+		})),
+	);
 	const stages = await stageFacts(ctx, escrows.map((e) => e.project_stage_id));
 	const committed = escrows
 		.filter((e) => e.status !== "refunded" && liveIds.has(stages.get(e.project_stage_id)?.projectId ?? ""))
-		.map((e) => ({ at: Date.parse(e.created_at), minor: convert(ctx, e.amount_cents, e.currency) }))
+		.map((e) => ({ at: Date.parse(e.created_at), minor: e.amount_cents, currency: e.currency }))
 		.sort((a, b) => a.at - b.at);
-	const spent = committed.reduce((sum, c) => sum + c.minor, 0);
+	const spent = ctx.money.aggregate(committed);
 	const now = Date.now();
 	const points: BudgetBurn["points"] = [];
 	for (let d = 30; d >= 0; d -= 3) {
 		const at = now - d * DAY;
 		points.push({
 			label: new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }),
-			plannedMinor: budget,
-			actualMinor: committed.filter((c) => c.at <= at).reduce((sum, c) => sum + c.minor, 0),
+			plannedMinor: Math.max(0, budget.minor),
+			actualMinor: Math.max(0, ctx.money.aggregate(committed.filter((c) => c.at <= at)).minor),
 		});
 	}
 	const invoices = (invoicesRes.data ?? []) as { total_cents: number; currency: string }[];
@@ -1019,10 +1034,12 @@ async function businessExtras(
 	return {
 		burnDown: {
 			label: "Live project budgets",
-			budget: ctx.money.derived(budget),
-			spent: ctx.money.derived(spent),
-			remaining: ctx.money.derived(Math.max(0, budget - spent)),
-			utilizationBp: budget > 0 ? Math.min(10000, Math.round((spent / budget) * 10000)) : 0,
+			budget,
+			spent,
+			remaining: ctx.money.combine([budget, spent], Math.max(0, budget.minor - spent.minor)),
+			utilizationBp: budget.minor > 0
+				? Math.min(10000, Math.max(0, Math.round((spent.minor / budget.minor) * 10000)))
+				: 0,
 			points,
 		},
 		caps,
@@ -1041,6 +1058,7 @@ async function businessExtras(
 export function currenciesOf(
 	ctx: Pick<WalletContext, "accounts" | "currency">,
 	account: WalletAccount,
+	locale: string = DEFAULT_LOCALE,
 ): WalletCurrency[] {
 	const whole = ctx.accounts.find((a) => a.key === account.key) ?? account;
 	return [...whole.rows]
@@ -1053,7 +1071,7 @@ export function currenciesOf(
 				available: {
 					minor: row.balance_cents,
 					currency: code,
-					display: formatMoney(row.balance_cents, code, DEFAULT_LOCALE),
+					display: formatMoney(row.balance_cents, code, locale),
 					origin: null,
 				},
 				selected: ctx.currency === code,
@@ -1193,12 +1211,13 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 		)
 		: null;
 
-	// The capital is the four displayed states added up, so the meter's segments sum to it exactly.
-	const capitalMinor = available.minor + locked.minor + pendingView.minor + onHold.minor;
+	// The capital is the four displayed states added up, so the meter's segments sum to it exactly, and
+	// it carries their marks: an estimate when any is, excluding what any excludes.
+	const capital = ctx.money.combine([available, locked, pendingView, onHold]);
 	return {
 		ref: refOf(ctx.money, account),
 		variant,
-		currencies: currenciesOf(ctx, account),
+		currencies: currenciesOf(ctx, account, ctx.money.locale),
 		balances: {
 			currency: ctx.money.display,
 			availableCents: available.minor,
@@ -1212,7 +1231,7 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 		pending: pendingView,
 		onHold,
 		lifetime,
-		capital: ctx.money.derived(capitalMinor),
+		capital,
 		allocation: allocationSlices({ available, pending: pendingView, locked, on_hold: onHold }),
 		lockedStageCount: new Set(liveEscrows.map((e) => e.project_stage_id)).size,
 		heldCaseCount: disputed.length + new Set(frozen.map((p) => p.escrow_id ?? p.order_id)).size,
@@ -1258,9 +1277,9 @@ async function aggregateOverview(ctx: WalletContext): Promise<WalletOverview> {
 			lifetimeCents: lifetime.minor,
 		},
 		available: ref.available,
-		locked: ctx.money.derived(0),
-		pending: ctx.money.derived(0),
-		onHold: ctx.money.derived(0),
+		locked: ctx.money.aggregate([]),
+		pending: ctx.money.aggregate([]),
+		onHold: ctx.money.aggregate([]),
 		lifetime,
 		capital: ref.available,
 		allocation: [],
@@ -1412,7 +1431,7 @@ function allWindow(firstDay: string | null, today: string): { grain: FlowGrain; 
 }
 
 /** Sums database bucket rows per origin currency, then converts once. */
-function sumRows(ctx: WalletContext, rows: readonly FlowBucketRow[]): MoneyView {
+function sumRows(ctx: WalletContext, rows: readonly FlowBucketRow[]): MoneyAggregate {
 	return sumOf(ctx.money, rows.map((r) => ({ minor: r.total_cents, currency: r.currency })));
 }
 
@@ -1452,16 +1471,16 @@ export async function activityOf(ctx: WalletContext, range: ActivityRange): Prom
 	}
 	const categoryMinor = [...byCategoryHeld.entries()].map(([category, rows]) => ({
 		category,
-		minor: sumRows(ctx, rows).minor,
+		amount: sumRows(ctx, rows),
 	}));
-	const categorySum = categoryMinor.reduce((a, b) => a + b.minor, 0) || 1;
+	const categorySum = categoryMinor.reduce((a, b) => a + b.amount.minor, 0) || 1;
 	const byCategory: CategorySlice[] = categoryMinor
-		.sort((a, b) => b.minor - a.minor)
+		.sort((a, b) => b.amount.minor - a.amount.minor)
 		.slice(0, 12)
-		.map(({ category, minor }) => ({
+		.map(({ category, amount }) => ({
 			category,
-			amount: ctx.money.derived(minor),
-			shareBp: Math.round((minor / categorySum) * 10000),
+			amount,
+			shareBp: Math.round((amount.minor / categorySum) * 10000),
 		}));
 
 	const kinds = kindTotals(ctx, bucketRows);
@@ -1500,8 +1519,8 @@ export async function activityOf(ctx: WalletContext, range: ActivityRange): Prom
 		.slice(0, 24)
 		.map(([id, e]) => ({ id: clip(id, 64), name: clip(e.title, 120), amount: e.value }));
 
-	let lockedCapital: MoneyView | null = null;
-	let projectedIncome: MoneyView | null = null;
+	let lockedCapital: MoneyAggregate | null = null;
+	let projectedIncome: MoneyAggregate | null = null;
 	let burnDown: BudgetBurn | null = null;
 	let releases: ReleaseItem[] = [];
 	let topProjects: ProjectAllocation[] = [];
@@ -1563,7 +1582,7 @@ export async function activityOf(ctx: WalletContext, range: ActivityRange): Prom
 		releases,
 		totalIn,
 		totalOut,
-		net: ctx.money.derived(totalIn.minor - totalOut.minor),
+		net: ctx.money.combine([totalIn, totalOut], totalIn.minor - totalOut.minor),
 		lockedCapital,
 		projectedIncome,
 		burnDown,
@@ -2006,9 +2025,13 @@ export function statementRowOf(
 	return {
 		id: s.id,
 		periodLabel: clip(withCurrency ? `${label} · ${s.currency.toUpperCase()}` : label, 60),
-		totalIn: projector.price(Number(s.total_in_cents) || 0, s.currency),
-		totalOut: projector.price(Number(s.total_out_cents) || 0, s.currency),
-		totalFees: projector.price(Number(s.total_fees_cents) || 0, s.currency),
+		totalIn: projector.aggregate([{ minor: Number(s.total_in_cents) || 0, currency: s.currency }]),
+		totalOut: projector.aggregate([
+			{ minor: Number(s.total_out_cents) || 0, currency: s.currency },
+		]),
+		totalFees: projector.aggregate([
+			{ minor: Number(s.total_fees_cents) || 0, currency: s.currency },
+		]),
 		status: s.status,
 		pdfHref: `/api/finance/statements/${s.id}/pdf`,
 	};

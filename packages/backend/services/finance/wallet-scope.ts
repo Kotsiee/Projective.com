@@ -1,6 +1,6 @@
 import type {
 	KycStatus,
-	MoneyView,
+	MoneyAggregate,
 	VaultRole,
 	WalletQuery,
 	WalletRef,
@@ -9,7 +9,7 @@ import type {
 import { VaultCapability } from "@projective/types/finance";
 import { getUserClient } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
-import { type MoneyProjector, moneyProjector } from "./commerce-money.ts";
+import { type HeldAmount, type MoneyProjector, moneyProjector } from "./commerce-money.ts";
 import { listOwners, type ResolvedOwner } from "./commerce-owner.ts";
 import { FxService } from "./FxService.ts";
 import { safeTimeZone } from "./wallet-ledger.ts";
@@ -289,7 +289,7 @@ export async function resolveWalletContext(
 			payoutReady: profile?.payout_ready === true,
 			hasPayoutAccount: (payoutRes.data ?? []).length > 0,
 		},
-		money: await moneyProjector(display),
+		money: await moneyProjector(display, query.locale),
 		accounts,
 		target: narrowed ?? target,
 		currency: narrowed?.rows[0]?.currency.toUpperCase() ?? null,
@@ -310,24 +310,18 @@ export function primaryCurrency(account: WalletAccount): string | null {
 }
 
 /**
- * A set of stored amounts as ONE figure in the display currency. Several amounts in one currency are
- * a PRICE in that currency (it keeps its origin, so the surface can disclose the conversion); amounts
- * in several currencies are converted first and summed, and a sum of conversions has no origin.
+ * A set of stored amounts as ONE {@link MoneyAggregate} in the display currency (FA C13): each
+ * currency summed exactly where it is held, then converted once. Amounts in one other currency keep
+ * their origin, so the surface can disclose the conversion; a sum of several has none. A converted
+ * figure says it is an estimate, how old its oldest rate is and whether any is stale; a currency no
+ * rate converts is never added and never dropped: it is named in `excluded`.
  */
-export function sumOf(money: MoneyProjector, amounts: readonly { minor: number; currency: string }[]): MoneyView {
-	const currencies = new Set(amounts.map((a) => a.currency.toUpperCase()));
-	if (currencies.size === 1) {
-		const [currency] = [...currencies];
-		return money.price(amounts.reduce((sum, a) => sum + a.minor, 0), currency);
-	}
-	let total = 0;
-	for (const a of amounts) if (money.canConvert(a.currency)) total += money.convertMinor(a.minor, a.currency);
-	return money.derived(total);
+export function sumOf(money: MoneyProjector, amounts: readonly HeldAmount[]): MoneyAggregate {
+	return money.aggregate(amounts);
 }
 
 /** An account's Available balance (the sum of its wallet rows). */
-export function availableOf(money: MoneyProjector, account: WalletAccount): MoneyView {
-	if (account.rows.length === 0) return money.derived(0);
+export function availableOf(money: MoneyProjector, account: WalletAccount): MoneyAggregate {
 	return sumOf(money, account.rows.map((row) => ({ minor: row.balance_cents, currency: row.currency })));
 }
 
@@ -344,14 +338,11 @@ export function refOf(money: MoneyProjector, account: WalletAccount): WalletRef 
 	};
 }
 
-/** The read-only "All accounts" row: every visible wallet's Available, converted and summed. */
+/**
+ * The read-only "All accounts" row — the hero total: every visible wallet's Available, summed per
+ * currency across them and converted once, a currency with no rate named rather than dropped.
+ */
 export function aggregateRef(money: MoneyProjector, accounts: readonly WalletAccount[]): WalletRef {
-	let total = 0;
-	for (const account of accounts) {
-		for (const row of account.rows) {
-			if (money.canConvert(row.currency)) total += money.convertMinor(row.balance_cents, row.currency);
-		}
-	}
 	return {
 		scope: "aggregate",
 		id: "",
@@ -359,7 +350,12 @@ export function aggregateRef(money: MoneyProjector, accounts: readonly WalletAcc
 		name: "All accounts",
 		avatar: null,
 		role: null,
-		available: money.derived(total),
+		available: sumOf(
+			money,
+			accounts.flatMap((account) =>
+				account.rows.map((row) => ({ minor: row.balance_cents, currency: row.currency }))
+			),
+		),
 	};
 }
 // #endregion

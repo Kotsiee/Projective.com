@@ -95,6 +95,10 @@ export interface ProjectedMoney {
  * Minor-unit exponents that are NOT 2. Kept as an explicit list rather than asked of `Intl`: the
  * exponent decides where the decimal point goes, so it must be identical on the server and in the
  * browser, and ICU data can differ between runtimes. The default of 2 covers everything else.
+ *
+ * A MIRROR of `@projective/types/finance` `currencyExponent` (FA C10), not an import: this package
+ * depends on no app package. `packages/types/finance/currency.contract.test.ts` pins this list, that
+ * one and SQL's `finance.fn_currency_exponent` to each other over every three-letter code.
  */
 const EXPONENTS: Readonly<Record<string, number>> = Object.freeze({
 	BIF: 0,
@@ -125,7 +129,7 @@ const EXPONENTS: Readonly<Record<string, number>> = Object.freeze({
 
 /** The minor-unit exponent for a currency (default 2). */
 export function currencyExponent(code: string): number {
-	return EXPONENTS[(code ?? "").toUpperCase()] ?? 2;
+	return EXPONENTS[(code ?? "").trim().toUpperCase()] ?? 2;
 }
 
 /** The parts of a formatted amount, so minor units can be de-emphasised without re-composing it. */

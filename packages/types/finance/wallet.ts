@@ -53,6 +53,15 @@ export const MoneyOriginSchema = z.object({
 	display: z.string().max(40),
 	/** The FX rate applied to reach the display amount (`display = origin × rate`). */
 	fxRate: z.number(),
+	/** When that rate was observed: the older of the quotes it reads (`pairObservation`). */
+	asOf: timestamp,
+	/**
+	 * Whether that rate is older than the freshness window (24 market hours, Decision #577): the
+	 * staleness mark every converted figure carries (Decision #337, ruling M5 (f)).
+	 */
+	stale: z.boolean(),
+	/** Who published that rate (`finance.fx_rates.provider`); `seed` is the reference floor. */
+	provider: z.string().max(60),
 });
 export type MoneyOrigin = z.infer<typeof MoneyOriginSchema>;
 
@@ -69,6 +78,26 @@ export const MoneyViewSchema = z.object({
 	origin: MoneyOriginSchema.nullable(),
 });
 export type MoneyView = z.infer<typeof MoneyViewSchema>;
+
+/**
+ * A figure SUMMED over amounts that may be held in several currencies, as one {@link MoneyView} in the
+ * display currency, plus what the sum is honest about (FA C13; Decision #337, ruling M5 (f)). Each
+ * currency is summed exactly in the currency it is held in, then converted once; a currency with no
+ * rate is never added and never silently dropped: it is named in {@link excluded}. Assignable to
+ * {@link MoneyView}, so a surface that only reads a figure needs no change; one that renders a total
+ * reads the marks.
+ */
+export const MoneyAggregateSchema = MoneyViewSchema.extend({
+	/** Whether any part was converted, so the figure is an estimate at today's rates (`≈`). */
+	estimated: z.boolean(),
+	/** The OLDEST rate the conversion used; `null` when nothing was converted. */
+	asOf: timestamp.nullable(),
+	/** Whether any rate used is older than the freshness window (24 market hours, Decision #577). */
+	stale: z.boolean(),
+	/** The currencies held but left out of {@link minor} because no rate converts them, sorted. */
+	excluded: z.array(currency).max(24),
+});
+export type MoneyAggregate = z.infer<typeof MoneyAggregateSchema>;
 // #endregion
 
 // #region Scope + role vocabularies
@@ -172,8 +201,11 @@ export const WalletRefSchema = z.object({
 	avatar: z.string().max(600).nullable(),
 	/** The viewer's coarse role on this wallet; `null` for a personal/aggregate wallet. */
 	role: VaultRole.nullable(),
-	/** The headline Available balance (for the switcher row). */
-	available: MoneyViewSchema,
+	/**
+	 * The headline Available balance (for the switcher row; the rollup's is the hero total): every
+	 * currency the wallet holds, summed per currency and converted once.
+	 */
+	available: MoneyAggregateSchema,
 });
 export type WalletRef = z.infer<typeof WalletRefSchema>;
 
@@ -478,8 +510,8 @@ export const PersonalExtrasSchema = z.object({
 	projectedFromLocked: MoneyViewSchema.nullable(),
 	/** Client funding-source label ("Visa ·· 6411"). */
 	fundingSource: z.string().max(120).nullable(),
-	/** Client spend so far this month. */
-	spentThisMonth: MoneyViewSchema.nullable(),
+	/** Client spend so far this month: summed per currency, then converted once (FCA N33). */
+	spentThisMonth: MoneyAggregateSchema.nullable(),
 	/** Stages of the viewer's own projects (no client business) they may fund from this wallet. */
 	fundable: z.array(FundableStageSchema).max(40).default([]),
 });
@@ -528,7 +560,7 @@ export type SplitRuleView = z.infer<typeof SplitRuleViewSchema>;
 export const TeamExtrasSchema = z.object({
 	splitRule: SplitRuleViewSchema,
 	members: z.array(SplitMemberSchema),
-	vaultBalance: MoneyViewSchema,
+	vaultBalance: MoneyAggregateSchema,
 });
 export type TeamExtras = z.infer<typeof TeamExtrasSchema>;
 // #endregion
@@ -545,9 +577,9 @@ export type BurnPoint = z.infer<typeof BurnPointSchema>;
 /** A business budget + its burn-down series (the business overview's primary chart). */
 export const BudgetBurnSchema = z.object({
 	label: z.string().max(80),
-	budget: MoneyViewSchema,
-	spent: MoneyViewSchema,
-	remaining: MoneyViewSchema,
+	budget: MoneyAggregateSchema,
+	spent: MoneyAggregateSchema,
+	remaining: MoneyAggregateSchema,
 	utilizationBp: basisPoints,
 	points: z.array(BurnPointSchema).max(60),
 });
@@ -805,22 +837,24 @@ export const WalletOverviewSchema = z.object({
 	 */
 	currencies: z.array(WalletCurrencySchema).max(12).default([]),
 	balances: WalletBalancesSchema,
-	available: MoneyViewSchema,
-	locked: MoneyViewSchema,
-	pending: MoneyViewSchema,
+	/** The hero's figures are {@link MoneyAggregate}s: each says when it is an estimate (FA C13). */
+	available: MoneyAggregateSchema,
+	locked: MoneyAggregateSchema,
+	pending: MoneyAggregateSchema,
 	/**
 	 * Escrow under dispute plus earned money frozen inside its clearing window while a payment dispute
 	 * is open (`pending_releases.state = 'on_hold'`, Decision #337 ruling M3). Its own figure: never
 	 * counted as Pending, never dropped.
 	 */
-	onHold: MoneyViewSchema,
-	lifetime: MoneyViewSchema,
+	onHold: MoneyAggregateSchema,
+	lifetime: MoneyAggregateSchema,
 	/**
 	 * `available + locked + pending + onHold` — the whole the four-state meter divides. Summed and
 	 * formatted SERVER-side: the client may compute a display *ratio* (`minor / Σminor`) to size a
-	 * segment, but never a total, and never a currency string (finance-model.md §7).
+	 * segment, but never a total, and never a currency string (finance-model.md §7). Carries every
+	 * part's marks: an estimate when any part is, excluding what any part excludes.
 	 */
-	capital: MoneyViewSchema,
+	capital: MoneyAggregateSchema,
 	/**
 	 * The four-state meter's slices, computed server-side from the same four figures ({@link
 	 * allocationSlices}); empty when the wallet holds nothing, and empty for the read-only rollup, which
@@ -1065,11 +1099,13 @@ export const ActivityViewSchema = z.object({
 	byProject: z.array(ProjectFlowSchema).max(24),
 	topProjects: z.array(ProjectAllocationSchema).max(12),
 	releases: z.array(ReleaseItemSchema).max(24),
-	totalIn: MoneyViewSchema,
-	totalOut: MoneyViewSchema,
-	net: MoneyViewSchema,
-	lockedCapital: MoneyViewSchema.nullable(),
-	projectedIncome: MoneyViewSchema.nullable(),
+	/** The window's totals are {@link MoneyAggregate}s, summed per currency and converted once. */
+	totalIn: MoneyAggregateSchema,
+	totalOut: MoneyAggregateSchema,
+	/** `totalIn − totalOut`, carrying both totals' marks. */
+	net: MoneyAggregateSchema,
+	lockedCapital: MoneyAggregateSchema.nullable(),
+	projectedIncome: MoneyAggregateSchema.nullable(),
 	burnDown: BudgetBurnSchema.nullable(),
 });
 export type ActivityView = z.infer<typeof ActivityViewSchema>;
@@ -1186,9 +1222,9 @@ export type MethodsView = z.infer<typeof MethodsViewSchema>;
 export const StatementRowSchema = z.object({
 	id: z.string().max(64),
 	periodLabel: z.string().max(60),
-	totalIn: MoneyViewSchema,
-	totalOut: MoneyViewSchema,
-	totalFees: MoneyViewSchema,
+	totalIn: MoneyAggregateSchema,
+	totalOut: MoneyAggregateSchema,
+	totalFees: MoneyAggregateSchema,
 	status: StatementStatus,
 	/**
 	 * `/api/finance/statements/{id}/pdf` for an issued `finance.statements` row; `null` for the month
@@ -1539,8 +1575,10 @@ export type WalletActionResult = z.infer<typeof WalletActionResultSchema>;
 
 // #region Pure helpers (shared client + server — presentation only, no money math)
 /**
- * Minor-unit exponent per currency (ISO 4217), every code not at 2: the one list
- * `finance.fn_currency_exponent` holds too (pinned by `fx-conversion.test.ts`).
+ * Minor-unit exponent per currency (ISO 4217), every code not at 2: THE list (FA C10, Decision #435).
+ * `finance.fn_currency_exponent` (`00001200`) and `@projective/ui`'s currency store hold the same one;
+ * the store mirrors it rather than importing it because `packages/ui` depends on no app package.
+ * `currency.contract.test.ts` pins all three to each other over every three-letter code.
  */
 const CURRENCY_EXPONENT: Record<string, number> = {
 	BIF: 0,
@@ -1571,7 +1609,7 @@ const CURRENCY_EXPONENT: Record<string, number> = {
 
 /** The minor-unit exponent for a currency (default 2). */
 export function currencyExponent(code: string): number {
-	return CURRENCY_EXPONENT[code.toUpperCase()] ?? 2;
+	return CURRENCY_EXPONENT[code.trim().toUpperCase()] ?? 2;
 }
 
 /**
@@ -1605,7 +1643,7 @@ export function toMajorUnits(minor: number | null, code: string): number | null 
  * given `(minor, currency, locale)`, so SSR and the client render identically (mirrors the catalogue
  * `money()` determinism guarantee). Presentation ONLY — never used to compute a balance/split/fee.
  */
-export function formatMoney(minor: number, code: string, locale = "en-GB"): string {
+export function formatMoney(minor: number, code: string, locale = DEFAULT_LOCALE): string {
 	const exp = currencyExponent(code);
 	const major = minor / 10 ** exp;
 	try {
@@ -1645,6 +1683,9 @@ export function toMoneyView(amount: ConvertedAmount, locale = DEFAULT_LOCALE): M
 				currency: amount.origin.currency,
 				display: formatMoney(amount.origin.minor, amount.origin.currency, locale),
 				fxRate: amount.rate,
+				asOf: amount.asOf,
+				stale: amount.stale,
+				provider: amount.provider,
 			}
 			: null,
 	};
@@ -1713,6 +1754,11 @@ export interface WalletQuery {
 	display?: string | null;
 	/** The viewer's preferred display currency (their account setting); used when none is explicit. */
 	viewerCurrency?: string | null;
+	/**
+	 * The viewer's formatting locale (their account setting, as the request resolved it): every figure is
+	 * written in it (FA C12); `en-GB` when absent or not an offered locale.
+	 */
+	locale?: string | null;
 	/**
 	 * The IANA zone the request's calendar runs in (the browser's `?tz=`); the viewer's profile zone, then
 	 * UTC, when absent or not a zone.

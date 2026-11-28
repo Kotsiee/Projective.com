@@ -171,6 +171,9 @@ Deno.test("toMoneyView — a converted figure carries its origin for disclosure"
 		currency: "EUR",
 		display: "€90.00",
 		fxRate: 0.872,
+		asOf: "2026-08-01T00:00:00.000Z",
+		stale: false,
+		provider: "seed",
 	});
 });
 
