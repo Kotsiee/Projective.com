@@ -243,6 +243,7 @@ one row, so a stage's kind is implicit in which columns the owner filled (see
 | `nda_required`              | boolean                          | Per-stage override; `NULL` inherits.                                                      |
 | `created_at`                | timestamptz                      | NOT NULL `DEFAULT now()`.                                                                 |
 | `completed_at`              | timestamptz                      |                                                                                           |
+| `started_at`                | timestamptz                      | Nullable. The stage clock (PM-WP4a): when the first ticket on the stage entered work, stamped once by `fn_stamp_stage_started` (`trg_ticket_stamp_stage_started`) and never cleared; derived (`trg_project_stages_derived`). The Fair Exit floor measures elapsed time from it. |
 | `archived_at`               | timestamptz                      | Nullable. Soft removal set by `projects.sanitize_single_room_topology` (Decision #163).   |
 | `ip_mode`                   | ip_option_mode                   | `DEFAULT 'exclusive_transfer'` (nullable). Override for stage-specific IP terms.          |
 | `assignment_mode`           | projects.assignment_routing_mode | NOT NULL `DEFAULT 'open_pull'`. `open_pull`, `round_robin`, `manual`, `parallel_stream`.  |
@@ -278,7 +279,7 @@ INSERT: `single_task`/`single_stage` projects hold one non-archived stage) ·
 seller's allotment on a blueprint engagement) · `trg_stage_intensity_terms` (BEFORE INSERT OR UPDATE
 OF the four intensity terms, Decision #417: a client statement may never move them on a blueprint
 engagement, and elsewhere may set `default_intensity` but never lock a stage or price its tiers) ·
-`trg_project_stages_derived` (`revisions_used`). In the `supabase_realtime` publication.
+`trg_project_stages_derived` (`revisions_used`, `started_at`). In the `supabase_realtime` publication.
 
 **`archived_at`: a retired stage that carries history (Decision #163).** When a save leaves the
 project a Task, `projects.sanitize_single_room_topology` retires every stage but the root (lowest
@@ -634,6 +635,43 @@ write it. Zod: `InvitationMailRowSchema`.
 | `sent_at`       | timestamptz | The transport accepted it (or, in development, logged it).                                  |
 | `failed_at`     | timestamptz | Set at the fifth refused attempt; not tried again.                                          |
 | `created_at`    | timestamptz | NOT NULL, default `now()`. The 14-day once-per-address window counts from it.              |
+
+### `projects.fair_exit_windows`
+
+A Fair Exit's contest window, one row per escrow a stage, ticket or project exit ended (PM-WP4a; Decision
+#338 ruling P1, Decision #594). The work stops at once, but the escrow stays `held` for
+`fair_exit_contest_hours` (48) so the payee can contest the tier while there is money to rule on. Written
+in `00000017_tables_finance.sql`, because it names `finance.escrows` and `finance.disputes`, which the
+projects tables file is applied before. Lifecycle `open → settled` (the sweep, once `ends_at` passes
+uncontested) · `open → contested → settled` (the payee contests; the dispute's ruling or an accepted offer
+settles it) · `open → settled` by fact (the escrow left `held` on another path). Written only by the
+projects definers (`fn_fair_exit_open_ticket`, `contest_fair_exit`, `fn_settle_fair_exit_ticket`,
+`finance.fn_settle_ticket_dispute`); RLS is on with no policy, and `00002520` revokes the schema's default
+grant from `anon` and `authenticated`: both sides read theirs through `projects.ticket_fair_exit_state`.
+Never deleted. Zod: `FairExitWindowRowSchema`.
+
+| Column         | Type        | Notes                                                                                                   |
+| :------------- | :---------- | :------------------------------------------------------------------------------------------------------ |
+| `id`           | uuid PK     | `gen_random_uuid()`.                                                                                    |
+| `escrow_id`    | uuid UNIQUE | NOT NULL. FK → `finance.escrows.id` ON DELETE RESTRICT. One window per escrow, ever (`uq_fair_exit_windows_escrow`). |
+| `ticket_id`    | uuid        | NOT NULL. FK → `projects.tickets.id` ON DELETE RESTRICT.                                                 |
+| `stage_id`     | uuid        | NOT NULL. FK → `projects.project_stages.id` ON DELETE RESTRICT. The stage the exit ended the work on.    |
+| `exit_kind`    | text        | NOT NULL, `stage` · `ticket` · `project`.                                                               |
+| `chosen_tier`  | integer     | NOT NULL, one of 0 · 25 · 50 · 75 · 100: the client's pick.                                             |
+| `floor_tier`   | integer     | NOT NULL, one of 0 · 50 · 100: `projects.fn_fair_exit_floor` when the window opened.                   |
+| `basis`        | text        | NOT NULL, the floor's reason (`elapsed_under_25` · `elapsed_mid` · `elapsed_over_75` · `final_submission` · `accepted_submission` · `submission_on_file` · `nothing_delivered`). |
+| `tier`         | integer     | NOT NULL, `= GREATEST(chosen_tier, floor_tier)` (`ck_fair_exit_windows_tier`): what it settles at.       |
+| `opened_by`    | uuid        | FK → `auth.users.id`. Who ended the work; NULL for the platform.                                         |
+| `opened_at`    | timestamptz | NOT NULL, default `now()`.                                                                              |
+| `ends_at`      | timestamptz | NOT NULL, after `opened_at`. When the contest window closes.                                            |
+| `status`       | text        | NOT NULL, default `open`: `open` · `contested` · `settled`.                                             |
+| `dispute_id`   | uuid        | FK → `finance.disputes.id` ON DELETE RESTRICT. The ticket dispute a contest opened; set with `contested_at`, and required while `contested`. |
+| `contested_at` | timestamptz | When the payee contested.                                                                               |
+| `settled_at`   | timestamptz | Set exactly when `status = 'settled'`, with `settled_by`.                                               |
+| `settled_by`   | text        | `window` · `dispute` · `fact`.                                                                          |
+
+Indexes (`00004003`): `idx_fair_exit_windows_open` (`ends_at`, open ones), `idx_fair_exit_windows_ticket`
+(live ones), `idx_fair_exit_windows_dispute`.
 
 ### `projects.stage_invite_links`
 

@@ -153,40 +153,53 @@ import {
 	approveStageRow,
 	cancelProjectRow,
 	completeProjectRow,
+	contestFairExitRow,
 	exitStageRow,
+	exitTicketRow,
 	fairExitMessage,
 	previewFairExitRow,
 	previewProjectCancelRow,
 	previewProjectCompleteRow,
+	previewTicketFairExitRow,
 	projectCancelledMessage,
 	projectCompletedMessage,
 	projectReopenedMessage,
+	readFairExitStateRow,
 	reopenProjectRow,
 	requestPaidRevisionRow,
 	reviewSubmissionRow,
+	ticketExitedMessage,
 } from "./live-settlement.ts";
 import { recordStubReview } from "./write-store.ts";
 import type {
 	ApproveStage,
 	CancelProject,
 	CancelStageFairExit,
+	CancelTicketFairExit,
 	CompleteProject,
+	ContestFairExit,
+	FairExitContested,
 	FairExitPreview,
+	FairExitState,
 	PaidRevisionRaised,
 	PreviewProjectCancel,
 	PreviewProjectComplete,
 	PreviewStageFairExit,
+	PreviewTicketFairExit,
 	ProjectCancelled,
 	ProjectCancelPreview,
 	ProjectCompleted,
 	ProjectCompletePreview,
 	ProjectReopened,
+	ReadFairExitState,
 	ReopenProject,
 	RequestPaidRevision,
 	ReviewSubmission,
 	StageApproved,
 	StageExited,
 	SubmissionReviewed,
+	TicketExited,
+	TicketFairExitPreview,
 } from "@projective/types/projects";
 import {
 	type AssignTicket,
@@ -4024,13 +4037,129 @@ export class ProjectBackendService {
 			freelancerPaidCents: 0,
 			feeCents: 0,
 			clientRefundedCents: 0,
+			refundedNowCents: 0,
+			windowsOpened: 0,
+			settlesAt: null,
 			currency: "USD",
 		}, { message: "Stage cancelled (simulated — no escrow moved)." });
 	}
 
 	/**
+	 * What ending ONE ticket under Fair Exit would settle (`projects.preview_ticket_fair_exit`, Decision
+	 * #338 ruling P2 (a)): its floor and every tier's quote, floors applied. Client/owner only. Live only,
+	 * like {@link previewStageFairExit}: the stub store holds no escrow.
+	 */
+	static async previewTicketFairExit(
+		input: PreviewTicketFairExit,
+		actor: ReadActor,
+	): Promise<ServiceResult<TicketFairExitPreview>> {
+		const denied = settlementDenied<TicketFairExitPreview>(actor, "end a ticket");
+		if (denied) return denied;
+		if (!isProjectsBackendLive() || !canReadLive(actor)) {
+			return fail(503, { message: "Fair Exit figures need the live backend." });
+		}
+		try {
+			const outcome = await previewTicketFairExitRow(actor, input);
+			if (outcome === null) return notFound<TicketFairExitPreview>("ticket", input.ticketId);
+			if ("refusal" in outcome) return refused<TicketFairExitPreview>(outcome.refusal);
+			return ok(outcome.data);
+		} catch (error) {
+			liveFailed("previewTicketFairExit", error);
+			return fail(503, { message: "The Fair Exit figures could not be read — please try again." });
+		}
+	}
+
+	/**
+	 * End one ticket under Fair Exit (`projects.cancel_ticket_fair_exit`): its work stops, its escrow
+	 * waits out the contest window at the higher of the tier and its floor (Decision #594), and its
+	 * stage stays open. Client/owner holding `hire`, refused by the function for anyone else.
+	 */
+	static async cancelTicketFairExit(
+		input: CancelTicketFairExit,
+		actor: ReadActor,
+	): Promise<ServiceResult<TicketExited>> {
+		const denied = settlementDenied<TicketExited>(actor, "end a ticket");
+		if (denied) return denied;
+
+		const live = await liveWrite<TicketExited>(
+			"cancelTicketFairExit",
+			actor,
+			input.ticketId,
+			ticketExitedMessage,
+			(a) => exitTicketRow(a, input),
+			"ticket",
+			input.projectId,
+		);
+		if (live) return live;
+
+		if (!findProjectDetail(input.projectId)) return noSuchProject(input.projectId);
+		return ok({
+			ticketId: input.ticketId,
+			status: "cancelled",
+			mode: "window",
+			tier: input.tier,
+			settleTier: input.tier,
+			floorTier: 0,
+			basis: null,
+			freelancerPaidCents: 0,
+			feeCents: 0,
+			clientRefundedCents: 0,
+			currency: "USD",
+			settlesAt: null,
+		}, { message: "Ticket ended (simulated — no escrow moved)." });
+	}
+
+	/**
+	 * A ticket's Fair Exit window for either side (`projects.ticket_fair_exit_state`, Decision #594):
+	 * `null` when it has none, or the reader is neither side. The stub path holds no windows, so it
+	 * answers `null`; the Dev Context Switcher's `fairExitWindow` axis renders each state instead.
+	 */
+	static async readFairExitState(
+		input: ReadFairExitState,
+		actor: ReadActor,
+	): Promise<ServiceResult<FairExitState | null>> {
+		const denied = settlementDenied<FairExitState | null>(actor, "read a Fair Exit");
+		if (denied) return denied;
+		if (!isProjectsBackendLive() || !canReadLive(actor)) return ok(null);
+		try {
+			const outcome = await readFairExitStateRow(actor, input);
+			if (outcome === null) return notFound<FairExitState | null>("ticket", input.ticketId);
+			if ("refusal" in outcome) return refused<FairExitState | null>(outcome.refusal);
+			return ok(outcome.data);
+		} catch (error) {
+			liveFailed("readFairExitState", error);
+			return fail(503, { message: "The Fair Exit could not be read — please try again." });
+		}
+	}
+
+	/**
+	 * Contest a Fair Exit inside its window (`projects.contest_fair_exit`, Decision #594): the payee
+	 * side's account opens a ticket dispute on the window's money, which then only its ruling or an
+	 * accepted offer settles. Live only: a contest the stub store could not hold would be a save that
+	 * never happened.
+	 */
+	static async contestFairExit(
+		input: ContestFairExit,
+		actor: ReadActor,
+	): Promise<ServiceResult<FairExitContested>> {
+		const denied = requireIdentity<FairExitContested>(actor, "contest a Fair Exit");
+		if (denied) return denied;
+		const live = await liveWrite<FairExitContested>(
+			"contestFairExit",
+			actor,
+			input.ticketId,
+			"Contest sent — the client has 48 hours to respond before a Projective auditor reviews it.",
+			(a) => contestFairExitRow(a, input),
+			"ticket",
+			input.projectId,
+		);
+		if (live) return live;
+		return fail(503, { message: "Contesting a Fair Exit needs the live backend." });
+	}
+
+	/**
 	 * What cancelling an engagement would settle (`projects.preview_project_cancel`, Decisions #456,
-	 * #467): what comes back at once, and three Fair Exit quotes for each stage holding claimed work,
+	 * #467): what comes back at once, and five Fair Exit quotes (floors applied) for each stage holding claimed work,
 	 * for a brief and a bought service alike. Review authority only, refused 403 by the function for
 	 * anyone else. Live only, like {@link previewStageFairExit}: the stub store holds no escrow.
 	 */
@@ -4089,6 +4218,8 @@ export class ProjectBackendService {
 			feeCents: 0,
 			clientRefundedCents: 0,
 			ticketsCancelled: 0,
+			windowsOpened: 0,
+			settlesAt: null,
 		}, { message: "Project cancelled (simulated — no escrow moved)." });
 	}
 

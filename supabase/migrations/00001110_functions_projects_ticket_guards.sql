@@ -458,8 +458,11 @@ BEGIN
             DETAIL = jsonb_build_object('state', 'awaiting_claim', 'reason', 'unclaimed')::text;
     END IF;
 
-    -- Stage-completion approval -> release payout to the payee.
-    IF OLD.status <> 'completed'::ticket_status AND NEW.status = 'completed'::ticket_status THEN
+    -- Stage-completion approval -> release payout to the payee. Money a Fair Exit window owns (PM-WP4a,
+    -- Decision #594) is paid out by its window or its dispute, never by a status write, so neither branch
+    -- below touches a ticket with a live window.
+    IF OLD.status <> 'completed'::ticket_status AND NEW.status = 'completed'::ticket_status
+       AND NOT projects.fn_ticket_has_live_fair_exit_window(NEW.id) THEN
         PERFORM finance.fn_release_ticket_escrow(NEW.id);
     END IF;
 
@@ -470,7 +473,8 @@ BEGIN
     -- (finance.fn_ticket_payee), so only a re-arm reaches here with an unbound one.
     IF OLD.current_assignee_id IS NOT NULL AND NEW.current_assignee_id IS NULL
         AND EXISTS (SELECT 1 FROM finance.escrows e
-                     WHERE e.ticket_id = NEW.id AND e.status = 'held' AND e.payee_id IS NOT NULL) THEN
+                     WHERE e.ticket_id = NEW.id AND e.status = 'held' AND e.payee_id IS NOT NULL)
+        AND NOT projects.fn_ticket_has_live_fair_exit_window(NEW.id) THEN
         PERFORM finance.fn_release_ticket_escrow(NEW.id);
     END IF;
 

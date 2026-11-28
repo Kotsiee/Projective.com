@@ -9,6 +9,7 @@ import {
 	PAYMENTS_FIXTURE,
 	price,
 } from "@features/landing/core/demos/payments-model.ts";
+import { contestWindowPhrase, tierList } from "@features/landing/core/fair-exit-rule.ts";
 
 // #region Copy
 /** One point of a section: its h3 and the body under it. */
@@ -44,9 +45,9 @@ export const PROTECTION_COPY = {
 		},
 		{
 			title: "A fair way out",
-			/** `[F1]` `[F2]` `[F4]` */
+			/** `[F1]` `[F2]` `[F4]` — the rule from `fair-exit-rule.ts` (Decisions #338 P1, #594). */
 			body:
-				"If work stops, end the stage with Fair Exit. You pick how much was done: 25%, 50% or 75%. The rest comes straight back to you, fee-free.",
+				`If work stops, end the stage with Fair Exit. The time passed and the work sent in set the least the team has earned, and you can pick more: ${tierList()}. After ${contestWindowPhrase()}, in which the team can contest the tier, the rest comes back to you, fee-free.`,
 		},
 		{
 			title: "Missed sessions",
@@ -111,7 +112,8 @@ export interface ProtectionFlow {
  * five stops in order (Held safely → You approve → Team paid → Clears in 7 days → Withdraw to bank,
  * §4.4), "Held safely" noted with when (`[B5]`) and "Team paid" with the fee (`[C1]`), and Fair Exit
  * at 50% on the example's £2,000 stage, mirrored from `fn_fair_exit_split` (`[F5]`: the fee on the
- * earned share only, the rest back fee-free). The rate is the server's `platform_fee_bp`, never a
+ * earned share only, the rest back fee-free once the contest window closes, Decision #594). The rate
+ * is the server's `platform_fee_bp`, never a
  * literal: with no rate (`null`) the fee clause drops and the Fair Exit example is not shown
  * (`flows/LANDING.md` §4 "If the fee is unavailable").
  */
@@ -129,7 +131,7 @@ export function protectionFlow(feeBp: number | null): ProtectionFlow {
 			label: `Fair Exit on a ${price(stage.priceMinor, currency)} stage`,
 			figures: `At 50%: the team gets ${price(exit.payoutMinor, currency)}. You get ${
 				price(exit.refundMinor, currency)
-			} back, fee-free.`,
+			} back, fee-free, when ${contestWindowPhrase()} closes.`,
 		},
 	};
 }

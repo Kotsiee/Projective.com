@@ -11,12 +11,14 @@
  *     division, then `payout := amount + bonus − fee`, never below 0. The fee comes out of the
  *     team's payment; the client paid the stage price and nothing on top (C2, C4).
  *   - **Fair Exit** (`finance.fn_fair_exit_split`, the same file `:914-930`, which
- *     `fn_fair_exit_release` settles with at `:961-963`): the tier is 25, 50 or 75 and nothing else
- *     (`projects.cancel_stage_fair_exit`, `00001150_functions_projects_stage_funding_submissions.sql:
- *     1166-1170`, `bp := tier × 100`); `share := (amount × bp) / 10000`; the fee is taken on the
- *     share alone, `(share × fee_bp) / 10000`; the team is paid `share − fee` through the 7-day
- *     clearing (`:975`) and the rest goes straight back to the payer, fee-free (`:980`, F4); the
- *     stage then reads Cancelled (`00001150:1224-1226`, F6).
+ *     `fn_fair_exit_release` settles with at `:961-963`): the work settles at the higher of the
+ *     client's tier and the floor the server derives (`projects.fn_fair_exit_floor`; Decision #338
+ *     ruling P1), each one of `fair-exit-rule.ts`'s tiers and floors (`bp := tier × 100`);
+ *     `share := (amount × bp) / 10000`; the fee is taken on the share alone, `(share × fee_bp) /
+ *     10000`. The money then waits out the 48-hour contest window (Decision #594); when it closes the
+ *     team is paid `share − fee` through the 7-day clearing and the rest goes back to the payer,
+ *     fee-free (F4); the stage reads Cancelled (F6). The picture shows the settlement once the window
+ *     has closed; the words say when.
  *
  * Both fees run through `platformFeeFor`, the platform's one truncating fee function (Decision #187).
  * With the fee unavailable (`feeBp` null) every after-fee figure is `null` and the copy drops its fee
@@ -25,11 +27,23 @@
  * The story it tells (the §4.4 fixture): a £5,000 wallet and a project in three stages of £1,500,
  * £2,000 and £1,500. Stage 1 is paid for from the wallet and held; the client approves it; the team
  * is paid and Chain Reaction pays for Stage 2 from the wallet (D1); the team's money clears in 7 days
- * and is withdrawn to their bank. "Try Fair Exit" ends Stage 2 instead, at the tier the client picks.
+ * and is withdrawn to their bank. "Try Fair Exit" ends Stage 2 instead: half its time has passed, so
+ * its floor is 50%, and the client picks that or more.
  */
 import { platformFeeFor } from "@projective/types/finance/fee";
 import { formatMoney } from "@ui/display/core/currency-store.ts";
 import { formatFeePercent } from "@features/marketing/about/core/metric-format.ts";
+import {
+	contestWindowPhrase,
+	FAIR_EXIT_TIERS,
+	type FairExitFloorTier,
+	type FairExitTier,
+	isFairExitTier,
+	tierList,
+	tiersFrom,
+} from "../fair-exit-rule.ts";
+
+export { FAIR_EXIT_TIERS, type FairExitTier, isFairExitTier };
 
 // #region Fixture
 /** One stage of the example project. */
@@ -92,15 +106,20 @@ export function releaseSplit(amountMinor: number, feeBp: number, bonusMinor = 0)
 	};
 }
 
-/** The Fair Exit tiers the reviewer may pick, and no others (`00001150:1166-1169`). */
-export const FAIR_EXIT_TIERS = [25, 50, 75] as const;
+/**
+ * Stage 2's floor when the visitor ends it: half its time has passed (`elapsed_mid`), so the team has
+ * earned at least 50% and the client may only raise it.
+ */
+export const FAIR_EXIT_DEMO_FLOOR: FairExitFloorTier = 50;
 
-/** How much of the stage was done, in percent. */
-export type FairExitTier = typeof FAIR_EXIT_TIERS[number];
+/** The tiers the demo offers over its floor, in order. */
+export function offeredDemoTiers(): FairExitTier[] {
+	return tiersFrom(FAIR_EXIT_DEMO_FLOOR);
+}
 
-/** Whether `value` is one of the {@link FAIR_EXIT_TIERS}. */
-export function isFairExitTier(value: unknown): value is FairExitTier {
-	return FAIR_EXIT_TIERS.includes(value as FairExitTier);
+/** The tier Stage 2 settles at: the higher of the tier picked and its floor. */
+export function settleTier(tier: FairExitTier): FairExitTier {
+	return tier >= FAIR_EXIT_DEMO_FLOOR ? tier : FAIR_EXIT_DEMO_FLOOR;
 }
 
 /** One escrow ended under Fair Exit — `fn_fair_exit_split`'s four outputs. */
@@ -116,15 +135,15 @@ export interface FairExitSplit {
 }
 
 /**
- * Fair Exit on one held escrow (`fn_fair_exit_split`, `00001200:914-930`): `bp = tier × 100`
- * (`00001150:1170`); `share = (amount × bp) / 10000`; `fee = (share × fee_bp) / 10000`;
+ * Fair Exit on one held escrow at the tier it settles at (`fn_fair_exit_split`, `00001200:914-930`):
+ * `bp = tier × 100`; `share = (amount × bp) / 10000`; `fee = (share × fee_bp) / 10000`;
  * `payout = max(share − fee, 0)`; `refund = max(amount − share, 0)`.
  *
- * @throws When `tier` is not 25, 50 or 75 — the door refuses it (`00001150:1166-1169`).
+ * @throws When `tier` is not one of {@link FAIR_EXIT_TIERS} — the doors refuse it.
  */
 export function fairExitSplit(amountMinor: number, tier: number, feeBp: number): FairExitSplit {
 	if (!isFairExitTier(tier)) {
-		throw new RangeError(`Fair-exit tier must be 25, 50, or 75 (got ${tier}).`);
+		throw new RangeError(`Fair-exit tier must be ${tierList()} (got ${tier}).`);
 	}
 	const bp = tier * 100;
 	const shareMinor = Math.floor((amountMinor * bp) / 10_000);
@@ -268,10 +287,12 @@ export function clampStop(stop: number): number {
  *   - **Withdraw to bank**: cleared to Available, then withdrawn (E2): the withdrawal takes the
  *     amount out of Available at once, so it is shown on its way to the bank, never in both places.
  *
- * With Fair Exit on, Stage 2 ends at the tier the moment it is held — the "Team paid" stop
- * ({@link FAIR_EXIT_FROM_STOP}), whatever the scrubber says, since Fair Exit needs a held stage: the
- * team's share less its fee joins what is clearing, the rest returns to the wallet at once, and the
- * stage reads Cancelled. The scrubber's own stop is kept, so turning Fair Exit off goes back to it.
+ * With Fair Exit on, Stage 2 ends the moment it is held — the "Team paid" stop
+ * ({@link FAIR_EXIT_FROM_STOP}), whatever the scrubber says, since Fair Exit needs a held stage — at
+ * the higher of the tier and its floor ({@link settleTier}). The picture is the settlement once the
+ * contest window has closed: the team's share less its fee joins what is clearing, the rest is back
+ * in the wallet, and the stage reads Cancelled. The scrubber's own stop is kept, so turning Fair Exit
+ * off goes back to it.
  */
 export function paymentsView(
 	choice: PaymentsChoice,
@@ -279,7 +300,7 @@ export function paymentsView(
 	fixture: PaymentsFixture = PAYMENTS_FIXTURE,
 ): PaymentsView {
 	const fairExit = choice.fairExit !== null && isFairExitTier(choice.fairExit)
-		? choice.fairExit
+		? settleTier(choice.fairExit)
 		: null;
 	const stop = fairExit === null ? clampStop(choice.stop) : FAIR_EXIT_FROM_STOP;
 	const at = (id: JourneyStop) => stop >= JOURNEY.indexOf(id);
@@ -422,11 +443,13 @@ export function paymentsFrames(
 		},
 		{
 			lines: [
-				`Work stopped on ${second.name}? Pick 25%, 50% or 75% done.`,
+				`Work stopped on ${second.name}? Half its time has passed, so the team has earned at least ${FAIR_EXIT_DEMO_FLOOR}%. Pick ${
+					tierList(offeredDemoTiers())
+				} done.`,
 				...(exit === null ? [] : [
 					`At 50%: the team gets ${money(exit.payoutMinor, fixture.currency)}. You get ${
 						money(exit.refundMinor, fixture.currency)
-					} back, fee-free.`,
+					} back, fee-free, when ${contestWindowPhrase()} closes.`,
 				]),
 			],
 			choice: { stop: FAIR_EXIT_FROM_STOP, fairExit: 50 },
@@ -474,10 +497,12 @@ export function stopLines(
 }
 
 /**
- * The Fair Exit result lines (§4.4 controls, F3, F4): "Team receives {x} · clears in 7 days" and
- * "Back to you {y} · straight away, no fee". Without the fee the figures are hidden (§4) and the lines
- * fall back to the claims' own words, "Team paid · clears in 7 days" (E1) and "The rest comes
- * straight back to you, fee-free." (F4).
+ * The Fair Exit result lines (§4.4 controls, F3, F4), once the contest window (Decision #594) has
+ * closed: "Team receives {x} · after the 48-hour contest window, then clears in 7 days" and "Back to
+ * you {y} · when the 48-hour contest window closes, no fee". Without the fee the figures are hidden
+ * (§4) and the lines fall back to the claims' own words, "Team paid · after the 48-hour contest
+ * window, then clears in 7 days" (E1) and "The rest comes back to you, fee-free, when the 48-hour
+ * contest window closes." (F4).
  */
 export function fairExitLines(
 	view: PaymentsView,
@@ -485,15 +510,20 @@ export function fairExitLines(
 ): { team: string; back: string } | null {
 	const exit = view.exit;
 	if (!exit) return null;
+	const contest = contestWindowPhrase();
 	if (exit.payoutMinor === null) {
 		return {
-			team: "Team paid · clears in 7 days",
-			back: "The rest comes straight back to you, fee-free.",
+			team: `Team paid · after ${contest}, then clears in 7 days`,
+			back: `The rest comes back to you, fee-free, when ${contest} closes.`,
 		};
 	}
 	return {
-		team: `Team receives ${money(exit.payoutMinor, fixture.currency)} · clears in 7 days`,
-		back: `Back to you ${money(exit.refundMinor, fixture.currency)} · straight away, no fee`,
+		team: `Team receives ${
+			money(exit.payoutMinor, fixture.currency)
+		} · after ${contest}, then clears in 7 days`,
+		back: `Back to you ${
+			money(exit.refundMinor, fixture.currency)
+		} · when ${contest} closes, no fee`,
 	};
 }
 

@@ -265,6 +265,22 @@ export type DevCalendarConnection = "auto" | "busy_only" | "publishing" | "expir
 export type DevTicketDispute = "auto" | "none" | "raisable";
 
 /**
+ * The Fair Exit floor (PM-WP4a, Decision #338 ruling P1): `0`, `50` or `100` force every ticket's
+ * floor — and so the lowest tier offered — in the stage, ticket and engagement Fair Exit
+ * confirmations. `auto` shows the floors the server derived. Client-side only: the figures stay the
+ * server's, and the doors settle each ticket at the floor they derive.
+ */
+export type DevFairExitFloor = "auto" | "0" | "50" | "100";
+
+/**
+ * A ticket's Fair Exit contest window in the ticket view (Decision #594): `none` hides it; `open`,
+ * `contested` and `settled` draw a sample window in that state, on the viewer's side. `auto` shows the
+ * server's (`projects.ticket_fair_exit_state`). Client-side only: a contest still goes to the
+ * database, which refuses a window that does not exist.
+ */
+export type DevFairExitWindow = "auto" | "none" | "open" | "contested" | "settled";
+
+/**
  * What a chat lets its authors do to their messages (PROJECTS CH1): `open` offers Edit and Delete as
  * in a live room; `archived` and `dispute` freeze the room as an archive or a live dispute on its stage
  * does. `auto` takes the server's rules (`comms.message_edit_rules`). Client-side only: the doors
@@ -803,6 +819,10 @@ export interface DevSeamState {
 	sessionCancelWindow?: DevSessionCancelWindow;
 	/** The simulated ticket dispute entry (PROJECTS EX2). Optional; absent reads as `auto`. */
 	ticketDispute?: DevTicketDispute;
+	/** The forced Fair Exit floor (PM-WP4a). Optional; absent reads as `auto`. */
+	fairExitFloor?: DevFairExitFloor;
+	/** The simulated Fair Exit contest window (Decision #594). Optional; absent reads as `auto`. */
+	fairExitWindow?: DevFairExitWindow;
 	/** The simulated chat edit rules (PROJECTS CH1). Optional; absent reads as `auto`. */
 	chatEdits?: DevChatEdits;
 	/** The simulated notification inbox. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1036,6 +1056,14 @@ const SESSION_STATES: readonly DevSessionState[] = [
 ];
 const WAITLIST_PLACES: readonly DevWaitlistPlace[] = ["auto", "waiting", "invited", "expired"];
 const TICKET_DISPUTES: readonly DevTicketDispute[] = ["auto", "none", "raisable"];
+const FAIR_EXIT_FLOORS: readonly DevFairExitFloor[] = ["auto", "0", "50", "100"];
+const FAIR_EXIT_WINDOWS: readonly DevFairExitWindow[] = [
+	"auto",
+	"none",
+	"open",
+	"contested",
+	"settled",
+];
 const CHAT_EDITS: readonly DevChatEdits[] = ["auto", "open", "archived", "dispute"];
 const SESSION_CANCEL_WINDOWS: readonly DevSessionCancelWindow[] = [
 	"auto",
@@ -1227,6 +1255,8 @@ export function readDevSeam(): DevSeamState | null {
 		disputeState: coerce(ds.devDisputeState, DISPUTE_STATES, "auto"),
 		sessionCancelWindow: coerce(ds.devSessionCancelWindow, SESSION_CANCEL_WINDOWS, "auto"),
 		ticketDispute: coerce(ds.devTicketDispute, TICKET_DISPUTES, "auto"),
+		fairExitFloor: coerce(ds.devFairExitFloor, FAIR_EXIT_FLOORS, "auto"),
+		fairExitWindow: coerce(ds.devFairExitWindow, FAIR_EXIT_WINDOWS, "auto"),
 		chatEdits: coerce(ds.devChatEdits, CHAT_EDITS, "auto"),
 		notifications: coerce(ds.devNotifications, NOTIFICATION_SIMS, "auto"),
 		notificationDelivery: coerce(ds.devNotificationDelivery, NOTIFICATION_DELIVERIES, "auto"),

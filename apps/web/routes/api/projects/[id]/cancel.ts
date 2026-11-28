@@ -53,7 +53,7 @@ export const handler = define.handlers({
 				if (!errors[key]) errors[key] = issue.message;
 			}
 			return Response.json(
-				{ ok: false, message: "Choose 25, 50 or 75% for each stage with claimed work.", errors },
+				{ ok: false, message: "Choose 0, 25, 50, 75 or 100% for each stage with claimed work.", errors },
 				{ status: 422 },
 			);
 		}

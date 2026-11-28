@@ -1,5 +1,6 @@
 import type {
 	EngagementKind,
+	FairExitFloorTier,
 	FairExitTier,
 	ProjectCancelBlocked,
 	ProjectCancelPreview,
@@ -7,7 +8,7 @@ import type {
 	ProjectExitQuote,
 	ProjectViewerRole,
 } from "../types/projects-types.ts";
-import { DEFAULT_FAIR_EXIT_TIER } from "./fair-exit-model.ts";
+import { defaultFairExitTier, withForcedFloors } from "./fair-exit-model.ts";
 
 /**
  * project-cancel-model — the pure decisions behind the one Cancel confirmation, for a client's brief
@@ -63,13 +64,30 @@ export function projectCancelCopy(kind: EngagementKind): ProjectCancelCopy {
 	};
 }
 
-/** Every listed stage opens on the middle tier, like a single-stage Fair Exit. */
+/**
+ * Every listed stage opens on the lowest tier it offers — its lowest floor (Decision #338 ruling P1),
+ * like a single-stage Fair Exit.
+ */
 export function defaultProjectCancelTiers(
 	preview: ProjectCancelPreview | null,
 ): ProjectCancelTiers {
 	const tiers: Record<string, FairExitTier> = {};
-	for (const stage of preview?.stages ?? []) tiers[stage.stageId] = DEFAULT_FAIR_EXIT_TIER;
+	for (const stage of preview?.stages ?? []) {
+		tiers[stage.stageId] = defaultFairExitTier(stage.lowestFloor);
+	}
 	return tiers;
+}
+
+/**
+ * A preview with every stage's floors forced to `forced` (the dev `fairExitFloor` axis), or the
+ * preview itself when nothing is forced. Client-side only: the figures stay the server's.
+ */
+export function withForcedCancelFloors(
+	preview: ProjectCancelPreview,
+	forced: FairExitFloorTier | null,
+): ProjectCancelPreview {
+	if (forced === null) return preview;
+	return { ...preview, stages: preview.stages.map((stage) => withForcedFloors(stage, forced)) };
 }
 
 /** The quote a stage settles at its chosen tier, or null when it has none chosen or quoted. */
@@ -121,14 +139,20 @@ export function projectCancelConsequences(preview: ProjectCancelPreview): string
 	return lines;
 }
 
-/** The confirm fires only on a cancellable preview, with a quoted tier on every listed stage. */
+/**
+ * The confirm fires only on a cancellable preview, with a quoted tier on every listed stage, each at
+ * or above that stage's lowest floor.
+ */
 export function canConfirmProjectCancel(
 	preview: ProjectCancelPreview | null,
 	tiers: ProjectCancelTiers,
 	busy: boolean,
 ): boolean {
 	if (busy || !preview || !preview.cancellable) return false;
-	return preview.stages.every((stage) => stageQuoteFor(stage, tiers) !== null);
+	return preview.stages.every((stage) => {
+		const tier = tiers[stage.stageId];
+		return tier !== undefined && tier >= stage.lowestFloor && stageQuoteFor(stage, tiers) !== null;
+	});
 }
 
 /**

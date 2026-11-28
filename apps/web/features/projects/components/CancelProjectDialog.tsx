@@ -12,8 +12,14 @@ import type {
 	ProjectCancelPreview,
 	ProjectCancelStage,
 } from "../types/projects-types.ts";
+import { readDevSeam } from "@web/utils/dev-seam.ts";
 import { SettlementService } from "../core/SettlementService.ts";
-import { FAIR_EXIT_TIER_OPTIONS, parseFairExitTier } from "../core/fair-exit-model.ts";
+import {
+	contestWindowSentence,
+	offeredTierOptions,
+	parseFairExitTier,
+	parseForcedFloor,
+} from "../core/fair-exit-model.ts";
 import {
 	canConfirmProjectCancel,
 	defaultProjectCancelTiers,
@@ -23,15 +29,21 @@ import {
 	projectCancelMovesMoney,
 	type ProjectCancelTiers,
 	stageQuoteFor,
+	withForcedCancelFloors,
 } from "../core/project-cancel-model.ts";
+import { FairExitRaised } from "./FairExitRaised.tsx";
 
 /**
  * CancelProjectDialog — the one Cancel confirmation for a client's brief and a bought service
  * (Decisions #456, #467). Opening it reads what cancelling settles: what comes back to the client at
  * once (every ticket nobody has claimed, and every later-stage reservation), and, for each stage
- * holding claimed work, three Fair Exit quotes. The client picks how much of each such stage was
- * delivered; the figures are the server's, the same quote the settlement then moves, so the dialog
- * computes none. The settlement is stated before the commit, every figure a {@link MoneyView}.
+ * holding claimed work, five Fair Exit quotes with each ticket's floor applied (Decision #338 ruling
+ * P1). The client picks how much of each such stage was delivered, from the tiers at or above that
+ * stage's lowest floor (opening on the lowest), and the dialog names each ticket a higher floor holds
+ * up; it says plainly that the claimed work's payment waits out the contest window (Decision #594).
+ * The figures are the server's, the same quote the windows then settle, so the dialog computes none.
+ * The settlement is stated before the commit, every figure a {@link MoneyView}. The Dev Context
+ * Switcher's `fairExitFloor` axis forces every floor here, client-side only.
  *
  * The commit is the tier-1 accent pill ("Settle and cancel") only when cancelling moves money — a
  * refund does (DESIGN_SYSTEM §B.8.1); an engagement holding nothing cancels through a plain
@@ -83,16 +95,25 @@ function StageSettlement(
 ): JSX.Element {
 	const { stage, value, tiers, currency, disabled } = props;
 	const quote = stageQuoteFor(stage, tiers);
+	const options = offeredTierOptions(stage.lowestFloor);
 	return (
 		<section class="proj-cancel__stage" aria-label={stage.stageName}>
 			<h3 class="proj-cancel__stage-name">{stage.stageName}</h3>
-			<SelectButton
-				options={[...FAIR_EXIT_TIER_OPTIONS]}
-				value={value}
-				disabled={disabled}
-				aria-label={`Share of ${stage.stageName} delivered`}
-				fluid
-			/>
+			{options.length > 1
+				? (
+					<SelectButton
+						options={options}
+						value={value}
+						disabled={disabled}
+						aria-label={`Share of ${stage.stageName} delivered`}
+						fluid
+					/>
+				)
+				: (
+					<p class="proj-cancel__meta">
+						Settles at 100%: its work has already earned all of it.
+					</p>
+				)}
 			{quote
 				? (
 					<dl class="proj-cancel__figures">
@@ -122,6 +143,7 @@ function StageSettlement(
 					</dl>
 				)
 				: null}
+			<FairExitRaised floors={stage.floors} tier={tiers[stage.stageId] ?? null} />
 		</section>
 	);
 }
@@ -149,7 +171,7 @@ function lede(
 			Cancelling {name} settles its money first, then ends it.
 			{returned ? " Money held for work nobody has started comes back to your wallet now." : null}
 			{settles
-				? ` Work ${who} claimed is settled under Fair Exit: choose how much of each stage was delivered.`
+				? ` Work ${who} claimed is settled under Fair Exit: it has already earned a floor, and you choose how much of each stage was delivered to raise it.`
 				: null}
 		</p>
 	);
@@ -183,8 +205,9 @@ export function CancelProjectDialog(props: CancelProjectDialogProps): JSX.Elemen
 				"What cancelling settles could not be read — please try again.";
 			return;
 		}
-		tierSignals.value = tierSignalsFor(res.data);
-		preview.value = res.data;
+		const read = withForcedCancelFloors(res.data, parseForcedFloor(readDevSeam()?.fairExitFloor));
+		tierSignals.value = tierSignalsFor(read);
+		preview.value = read;
 	}
 
 	useSignalEffect(() => {
@@ -324,6 +347,18 @@ export function CancelProjectDialog(props: CancelProjectDialogProps): JSX.Elemen
 									)
 									: null;
 							})}
+
+							{current.stages.length > 0
+								? (
+									<p class="proj-cancel__meta">
+										{contestWindowSentence(
+											current.contestHours,
+											kind === "service" ? "the provider" : "the freelancer",
+											"claimed",
+										)}
+									</p>
+								)
+								: null}
 
 							<p class="proj-cancel__meta">{projectCancelConsequences(current).join(" · ")}</p>
 						</>

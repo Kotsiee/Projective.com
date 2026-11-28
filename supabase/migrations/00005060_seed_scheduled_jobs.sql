@@ -291,6 +291,17 @@ INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
 
+-- #region [projects] The Fair Exit contest windows (PM-WP4a; Decision #594)
+-- Every 15 minutes: each ticket whose Fair Exit windows closed uncontested settles at its tier (a refund
+-- at 0, else the split), the fee on the earned share only; a contested window is its dispute's.
+-- Candidates are locked FOR UPDATE SKIP LOCKED, and a refusal is logged to ops.log_entries.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
+    ('projects-settle-fair-exit-windows', 'sql', '*/15 * * * *',
+        'SELECT projects.fn_settle_fair_exit_windows();', NULL, NULL,
+        'Fair Exit contest windows: an escrow a Fair Exit ended settles at its tier (the higher of the client''s pick and the floor) once fair_exit_contest_hours (48) pass with no contest; a contested one settles only through its dispute (Decision #594).')
+ON CONFLICT (name) DO NOTHING;
+-- #endregion
+
 -- #region [scheduling] Discovery-call expiry and vote settlement (Q0.3: #343 D9)
 -- Neither function exists yet; the scheduling track writes them (S-11, S-13). Each job registers itself
 -- on the first reset after its function lands, matched by name rather than signature so any argument

@@ -3,15 +3,23 @@ import type {
 	ApproveStage,
 	CancelProject,
 	CancelStageFairExit,
+	CancelTicketFairExit,
 	CompleteProject,
+	ContestFairExit,
 	FairExitBlocked,
+	FairExitContested,
+	FairExitFloor,
+	FairExitFloorBasis,
+	FairExitFloorTier,
 	FairExitPreview,
 	FairExitQuote,
+	FairExitState,
 	FairExitTier,
 	PaidRevisionRaised,
 	PreviewProjectCancel,
 	PreviewProjectComplete,
 	PreviewStageFairExit,
+	PreviewTicketFairExit,
 	ProjectCancelBlocked,
 	ProjectCancelled,
 	ProjectCancelPreview,
@@ -21,13 +29,18 @@ import type {
 	ProjectCompletePreview,
 	ProjectExitQuote,
 	ProjectReopened,
+	ReadFairExitState,
 	ReopenProject,
 	RequestPaidRevision,
 	ReviewSubmission,
 	StageApproved,
 	StageExited,
 	SubmissionReviewed,
+	TicketExited,
+	TicketFairExitBlocked,
+	TicketFairExitPreview,
 } from "@projective/types/projects";
+import { FAIR_EXIT_TIERS } from "@projective/types/projects";
 import { formatMoney } from "@projective/types/finance";
 import type { ReadActor } from "../read-actor.ts";
 import { clampOr, projectsDb, toSubmissionStatus, UUID_RE } from "./live-support.ts";
@@ -99,6 +112,8 @@ export function settlementRefusal(error: PgError, field?: string): WriteRefusal 
 			};
 		case "55000":
 		case "PC409":
+		// A Fair Exit whose contest window has closed, or that is already contested (Decision #594).
+		case "PS409":
 			return {
 				status: 409,
 				message: say("That is no longer possible."),
@@ -344,12 +359,63 @@ export async function approveStageRow(
 // #endregion
 
 // #region Fair Exit
-const FAIR_EXIT_TIERS: readonly FairExitTier[] = [25, 50, 75];
-
 /** A three-letter currency code from the payload, or the fallback. */
 function currencyOf(value: unknown, fallback = "USD"): string {
 	const code = String(value ?? "").trim().toUpperCase();
 	return /^[A-Z]{3}$/.test(code) ? code : fallback;
+}
+
+const FLOOR_BASES: readonly FairExitFloorBasis[] = [
+	"elapsed_under_25",
+	"elapsed_mid",
+	"elapsed_over_75",
+	"final_submission",
+	"accepted_submission",
+	"submission_on_file",
+	"nothing_delivered",
+	"unclaimed_prepaid",
+];
+
+/** A floor the function reported, or 0 — an unknown figure is never trusted to raise a payout. */
+function floorTierOf(value: unknown): FairExitFloorTier {
+	const n = Number(value);
+	return n === 50 || n === 100 ? n : 0;
+}
+
+/** A tier the function reported, or `fallback`. */
+function tierOf(value: unknown, fallback: FairExitTier): FairExitTier {
+	const n = Number(value);
+	return (FAIR_EXIT_TIERS as readonly number[]).includes(n) ? n as FairExitTier : fallback;
+}
+
+/** A basis the function reported, or `null` — an unknown word is not trusted as a reason. */
+function basisOf(value: unknown): FairExitFloorBasis | null {
+	return FLOOR_BASES.find((b) => b === value) ?? null;
+}
+
+/** An ISO timestamp from the payload, or `null`. */
+function timeOf(value: unknown): string | null {
+	const text = typeof value === "string" ? value : "";
+	return text && !Number.isNaN(Date.parse(text)) ? text : null;
+}
+
+/**
+ * Map a `floors` list (`projects.fn_fair_exit_floors`) onto {@link FairExitFloor}s: a row whose ticket
+ * id is not a uuid, or whose basis is unknown, is dropped rather than trusted. Exported for its tests.
+ */
+export function toFairExitFloors(value: unknown): FairExitFloor[] {
+	const rows = Array.isArray(value) ? value as Record<string, unknown>[] : [];
+	return rows.flatMap((row) => {
+		const basis = basisOf(row?.basis);
+		const ticketId = String(row?.ticket_id ?? "");
+		if (!basis || !UUID_RE.test(ticketId)) return [];
+		return [{
+			ticketId,
+			ticketTitle: clampOr(String(row.ticket_title ?? ""), 200, "Untitled ticket"),
+			floorTier: floorTierOf(row.floor_tier),
+			basis,
+		}];
+	}).slice(0, 200);
 }
 
 /**
@@ -370,20 +436,29 @@ export function toStageExited(
 		freelancerPaidCents: cents(payload.freelancer_paid_cents),
 		feeCents: cents(payload.fee_cents),
 		clientRefundedCents: cents(payload.client_refunded_cents),
+		refundedNowCents: cents(payload.refunded_now_cents),
+		windowsOpened: cents(payload.windows_opened),
+		settlesAt: timeOf(payload.settles_at),
 		currency: currencyOf(payload.currency),
 	};
 }
 
-/** The notice a settled Fair Exit answers with — the figures that moved, in the stage's currency. */
+/**
+ * The notice a Fair Exit answers with: the work has stopped, and what the contest window will settle
+ * when it closes (Decision #594), in the stage's currency.
+ */
 export function fairExitMessage(exited: StageExited): string {
 	const paid = formatMoney(exited.freelancerPaidCents, exited.currency);
 	const refunded = formatMoney(exited.clientRefundedCents, exited.currency);
 	const closed = exited.ticketsCancelled === 0
 		? ""
 		: exited.ticketsCancelled === 1
-		? "; 1 open ticket was cancelled"
-		: `; ${exited.ticketsCancelled} open tickets were cancelled`;
-	return `Stage ended — ${paid} paid to the freelancer, ${refunded} refunded${closed}.`;
+		? " 1 open ticket was cancelled."
+		: ` ${exited.ticketsCancelled} open tickets were cancelled.`;
+	if (exited.windowsOpened === 0) {
+		return `Stage ended — ${refunded} refunded to your wallet.${closed}`;
+	}
+	return `Stage ended — when the contest window closes, ${paid} is paid to the freelancer and ${refunded} comes back to you.${closed}`;
 }
 
 /** One tier's quote, labelled in the stage's currency. */
@@ -394,6 +469,7 @@ function toFairExitQuote(raw: Record<string, unknown>, tier: FairExitTier, curre
 	return {
 		tier,
 		ticketCount: cents(raw.ticket_count),
+		raisedCount: cents(raw.raised_count),
 		freelancerPaidCents,
 		feeCents,
 		clientRefundedCents,
@@ -429,6 +505,9 @@ export function toFairExitPreview(payload: Record<string, unknown>, stageId: str
 		prepaidCents,
 		prepaidLabel: clampOr(formatMoney(prepaidCents, currency), 40, ""),
 		ticketsToCancel: cents(payload.tickets_to_cancel),
+		floors: toFairExitFloors(payload.floors),
+		lowestFloor: floorTierOf(payload.lowest_floor),
+		contestHours: Math.max(1, cents(payload.contest_hours) || 48),
 		tiers: FAIR_EXIT_TIERS.map((tier) => toFairExitQuote(quoteOf(tier), tier, currency)),
 	};
 }
@@ -478,6 +557,223 @@ export async function exitStageRow(
 
 	return { data: toStageExited((data ?? {}) as Record<string, unknown>, target.stageId, input.tier) };
 }
+
+/**
+ * Resolve a ticket's `tkt-…` slug (Decision #88) to its uuid, looked up INSIDE the resolved project, or
+ * `null` for an address this viewer cannot see.
+ */
+async function resolveTicket(
+	db: SupabaseClient,
+	projectRef: string,
+	ticketRef: string,
+): Promise<{ projectId: string; ticketId: string } | null> {
+	const projectId = await resolveProject(db, projectRef);
+	if (!projectId) return null;
+	const ticket = await db
+		.from("tickets")
+		.select("id")
+		.eq("project_id", projectId)
+		.eq(UUID_RE.test(ticketRef) ? "id" : "slug", ticketRef)
+		.maybeSingle();
+	if (ticket.error) throw new Error(`projects.tickets read failed: ${ticket.error.message}`);
+	const ticketId = (ticket.data as { id?: string } | null)?.id;
+	return ticketId ? { projectId, ticketId } : null;
+}
+
+const TICKET_EXIT_BLOCKS: readonly TicketFairExitBlocked[] = [
+	"settled",
+	"window_open",
+	"no_stage",
+	"nothing_held",
+	"dispute",
+];
+
+/**
+ * Map `projects.preview_ticket_fair_exit`'s answer onto {@link TicketFairExitPreview}, labelling every
+ * figure server-side. Exported for its tests.
+ */
+export function toTicketFairExitPreview(
+	payload: Record<string, unknown>,
+	ticketId: string,
+): TicketFairExitPreview {
+	const currency = currencyOf(payload.currency);
+	const raw = Array.isArray(payload.tiers) ? payload.tiers as Record<string, unknown>[] : [];
+	const quoteOf = (tier: FairExitTier) => raw.find((q) => Number(q?.tier) === tier) ?? {};
+	const blocked = TICKET_EXIT_BLOCKS.find((b) => b === payload.blocked) ?? null;
+	const heldCents = cents(payload.held_cents);
+	return {
+		ticketId,
+		ticketTitle: clampOr(String(payload.ticket_title ?? ""), 200, "This ticket"),
+		stageName: payload.stage_name ? clampOr(String(payload.stage_name), 200, "") : null,
+		currency,
+		exitable: payload.exitable === true && blocked === null,
+		blocked,
+		heldCents,
+		heldLabel: clampOr(formatMoney(heldCents, currency), 40, ""),
+		floorTier: floorTierOf(payload.floor_tier),
+		basis: basisOf(payload.basis),
+		lowestFloor: floorTierOf(payload.lowest_floor),
+		contestHours: Math.max(1, cents(payload.contest_hours) || 48),
+		tiers: raw.length === 0
+			? []
+			: FAIR_EXIT_TIERS.map((tier) => toFairExitQuote(quoteOf(tier), tier, currency)),
+	};
+}
+
+/** Map `projects.cancel_ticket_fair_exit`'s answer onto {@link TicketExited} — exported for its tests. */
+export function toTicketExited(
+	payload: Record<string, unknown>,
+	ticketId: string,
+	tier: FairExitTier,
+): TicketExited {
+	return {
+		ticketId,
+		status: "cancelled",
+		mode: payload.mode === "refunded" ? "refunded" : "window",
+		tier,
+		settleTier: tierOf(payload.tier, tier),
+		floorTier: floorTierOf(payload.floor_tier),
+		basis: basisOf(payload.basis),
+		freelancerPaidCents: cents(payload.freelancer_paid_cents),
+		feeCents: cents(payload.fee_cents),
+		clientRefundedCents: cents(payload.client_refunded_cents),
+		currency: currencyOf(payload.currency),
+		settlesAt: timeOf(payload.ends_at),
+	};
+}
+
+/** The notice a ticket exit answers with. */
+export function ticketExitedMessage(exited: TicketExited): string {
+	const refunded = formatMoney(exited.clientRefundedCents, exited.currency);
+	if (exited.mode === "refunded") {
+		return `Ticket ended — nobody had claimed it, so ${refunded} came back to you.`;
+	}
+	const paid = formatMoney(exited.freelancerPaidCents, exited.currency);
+	return `Ticket ended at ${exited.settleTier}% — when the contest window closes, ${paid} is paid to the freelancer and ${refunded} comes back to you.`;
+}
+
+/** Read the ticket exit's confirmation through `projects.preview_ticket_fair_exit` (review authority). */
+export async function previewTicketFairExitRow(
+	actor: ReadActor & { accessToken: string },
+	input: PreviewTicketFairExit,
+): Promise<WriteOutcome<TicketFairExitPreview>> {
+	const db = projectsDb(actor);
+	const target = await resolveTicket(db, input.projectId, input.ticketId);
+	if (!target) return null;
+	const { data, error } = await db.rpc("preview_ticket_fair_exit", {
+		p_ticket_id: target.ticketId,
+	});
+	if (error) return { refusal: settlementRefusal(error, "ticketId") };
+	return { data: toTicketFairExitPreview((data ?? {}) as Record<string, unknown>, input.ticketId) };
+}
+
+/**
+ * End one ticket under Fair Exit through `projects.cancel_ticket_fair_exit` (Decision #338, ruling
+ * P2 (a)): its work stops, its escrow waits out the contest window at the higher of `tier` and its
+ * floor, and its stage stays open.
+ */
+export async function exitTicketRow(
+	actor: ReadActor & { accessToken: string },
+	input: CancelTicketFairExit,
+): Promise<WriteOutcome<TicketExited>> {
+	const db = projectsDb(actor);
+	const target = await resolveTicket(db, input.projectId, input.ticketId);
+	if (!target) return null;
+	const { data, error } = await db.rpc("cancel_ticket_fair_exit", {
+		p_ticket_id: target.ticketId,
+		p_tier: input.tier,
+	});
+	if (error) return { refusal: settlementRefusal(error, "tier") };
+	return {
+		data: toTicketExited((data ?? {}) as Record<string, unknown>, input.ticketId, input.tier),
+	};
+}
+
+/**
+ * Map `projects.ticket_fair_exit_state`'s answer onto {@link FairExitState}, or `null` when the ticket
+ * has no window this reader may see. Exported for its tests.
+ */
+export function toFairExitState(payload: unknown): FairExitState | null {
+	if (!payload || typeof payload !== "object") return null;
+	const p = payload as Record<string, unknown>;
+	const windowId = String(p.window_id ?? "");
+	const ticketId = String(p.ticket_id ?? "");
+	const basis = basisOf(p.basis);
+	const openedAt = timeOf(p.opened_at);
+	const endsAt = timeOf(p.ends_at);
+	if (
+		!UUID_RE.test(windowId) || !UUID_RE.test(ticketId) || !basis || basis === "unclaimed_prepaid"
+	) return null;
+	if (!openedAt || !endsAt) return null;
+	const currency = currencyOf(p.currency);
+	const freelancerPaidCents = cents(p.freelancer_paid_cents);
+	const clientRefundedCents = cents(p.client_refunded_cents);
+	const disputeId = String(p.dispute_id ?? "");
+	return {
+		windowId,
+		ticketId,
+		exitKind: p.exit_kind === "ticket" ? "ticket" : p.exit_kind === "project" ? "project" : "stage",
+		status: p.status === "contested" ? "contested" : p.status === "settled" ? "settled" : "open",
+		tier: tierOf(p.tier, 0),
+		chosenTier: tierOf(p.chosen_tier, 0),
+		floorTier: floorTierOf(p.floor_tier),
+		basis,
+		openedAt,
+		endsAt,
+		disputeId: UUID_RE.test(disputeId) ? disputeId : null,
+		side: p.side === "payee" ? "payee" : "payer",
+		canContest: p.can_contest === true,
+		currency,
+		freelancerPaidCents,
+		feeCents: cents(p.fee_cents),
+		clientRefundedCents,
+		freelancerPaidLabel: clampOr(formatMoney(freelancerPaidCents, currency), 40, ""),
+		clientRefundedLabel: clampOr(formatMoney(clientRefundedCents, currency), 40, ""),
+	};
+}
+
+/** Read a ticket's Fair Exit window for either side (`projects.ticket_fair_exit_state`). */
+export async function readFairExitStateRow(
+	actor: ReadActor & { accessToken: string },
+	input: ReadFairExitState,
+): Promise<WriteOutcome<FairExitState | null>> {
+	const db = projectsDb(actor);
+	const target = await resolveTicket(db, input.projectId, input.ticketId);
+	if (!target) return null;
+	const { data, error } = await db.rpc("ticket_fair_exit_state", { p_ticket_id: target.ticketId });
+	if (error) return { refusal: settlementRefusal(error, "ticketId") };
+	return { data: toFairExitState(data) };
+}
+
+/**
+ * Contest a Fair Exit inside its window through `projects.contest_fair_exit` (Decision #594): the payee
+ * side's account opens a ticket dispute on the window's money. The window must be this ticket's.
+ */
+export async function contestFairExitRow(
+	actor: ReadActor & { accessToken: string },
+	input: ContestFairExit,
+): Promise<WriteOutcome<FairExitContested>> {
+	const db = projectsDb(actor);
+	const target = await resolveTicket(db, input.projectId, input.ticketId);
+	if (!target) return null;
+	const state = await db.rpc("ticket_fair_exit_state", { p_ticket_id: target.ticketId });
+	if (state.error) return { refusal: settlementRefusal(state.error, "windowId") };
+	if (toFairExitState(state.data)?.windowId !== input.windowId) return null;
+	const { data, error } = await db.rpc("contest_fair_exit", {
+		p_window_id: input.windowId,
+		p_statement: input.statement,
+		p_file_ids: input.fileIds,
+	});
+	if (error) return { refusal: settlementRefusal(error, "statement") };
+	const p = (data ?? {}) as Record<string, unknown>;
+	return {
+		data: {
+			windowId: input.windowId,
+			disputeId: String(p.dispute_id ?? ""),
+			respondBy: timeOf(p.respond_by) ?? "",
+		},
+	};
+}
 // #endregion
 
 // #region Cancelling an engagement (Decisions #456, #467)
@@ -491,6 +787,9 @@ export function projectCancelledMessage(cancelled: ProjectCancelled): string {
 			: `${noun} cancelled — ${refunded} refunded to your wallet.`;
 	}
 	const paid = formatMoney(cancelled.freelancerPaidCents, cancelled.currency);
+	if (cancelled.windowsOpened > 0) {
+		return `${noun} cancelled — when the contest window closes, ${paid} is paid for the work delivered; ${refunded} in all comes back to your wallet.`;
+	}
 	return `${noun} cancelled — ${paid} paid for the work delivered, ${refunded} refunded to your wallet.`;
 }
 
@@ -530,6 +829,8 @@ export function toProjectCancelPreview(payload: Record<string, unknown>): Projec
 			return {
 				stageId: String(s.stage_id),
 				stageName: clampOr(String(s.stage_name ?? ""), 200, "Untitled stage"),
+				floors: toFairExitFloors(s.floors),
+				lowestFloor: floorTierOf(s.lowest_floor),
 				tiers: FAIR_EXIT_TIERS.map((tier) => toProjectExitQuote(quoteOf(tier), tier)),
 			};
 		});
@@ -540,6 +841,7 @@ export function toProjectCancelPreview(payload: Record<string, unknown>): Projec
 		blocked,
 		returnedCents: cents(payload.returned_cents),
 		ticketsToCancel: cents(payload.tickets_to_cancel),
+		contestHours: Math.max(1, cents(payload.contest_hours) || 48),
 		stages,
 	};
 }
@@ -554,6 +856,8 @@ export function toProjectCancelled(payload: Record<string, unknown>): ProjectCan
 		feeCents: cents(payload.fee_cents),
 		clientRefundedCents: cents(payload.client_refunded_cents),
 		ticketsCancelled: cents(payload.tickets_cancelled),
+		windowsOpened: cents(payload.windows_opened),
+		settlesAt: timeOf(payload.settles_at),
 	};
 }
 

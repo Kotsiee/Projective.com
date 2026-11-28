@@ -20,7 +20,9 @@
 -- nothing credited); the reporter can neither lift the suspension, move the disputed W_i nor file
 -- again; each way out — the client raising W_i, the expiry sweep, a bad-faith dismissal — resumes the
 -- work with the escrow still held; Fair Exit and the owner's member removal settle a suspended ticket
--- as they settle any held one.
+-- as they settle any held one. A Fair Exit closes the ticket at once and holds its escrow for the
+-- 48-hour contest window at the higher of the chosen tier and the ticket's floor; the window sweep
+-- (projects.fn_settle_fair_exit_windows) then pays it, every cent accounted for (Decision #594, PM-WP4a).
 --
 -- The expiry sweep (Decision #519, OPS3), regions 9-12. THE DEFECT (DL §3 W4), reproduced on
 -- 2026-11-19 against the seed (rolled back): the client settled the suspended ticket under Fair Exit,
@@ -360,10 +362,52 @@ BEGIN
         RAISE EXCEPTION 'FAIL Fair Exit left the suspended ticket % (hidden_until=%) — expected cancelled, unhidden',
             t.status, t.hidden_until;
     END IF;
-    IF EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = current_setting('probe.ticket')::uuid AND status = 'held') THEN
-        RAISE EXCEPTION 'FAIL Fair Exit left escrow held on the suspended ticket';
+    -- Its escrow waits out the contest window (Decision #594): held, each escrow owned by an open window
+    -- at the higher of the chosen 50 and the ticket's floor. Read as postgres (no client privilege).
+    IF EXISTS (SELECT 1 FROM finance.escrows e
+                WHERE e.ticket_id = current_setting('probe.ticket')::uuid AND e.status = 'held'
+                  AND NOT EXISTS (SELECT 1 FROM projects.fair_exit_windows w
+                                   WHERE w.escrow_id = e.id AND w.status = 'open' AND w.chosen_tier = 50
+                                     AND w.tier = GREATEST(50, w.floor_tier)))
+        OR NOT EXISTS (SELECT 1 FROM projects.fair_exit_windows w
+                        WHERE w.ticket_id = current_setting('probe.ticket')::uuid AND w.status = 'open') THEN
+        RAISE EXCEPTION 'FAIL Fair Exit did not hold the suspended ticket''s escrow in an open contest window at 50%% or its floor';
     END IF;
-    RAISE NOTICE 'PASS Fair Exit settled and cancelled the suspended ticket';
+    RAISE NOTICE 'PASS Fair Exit cancelled the suspended ticket; its escrow waits out the contest window';
+END $$;
+DO $$
+DECLARE
+    v_bad jsonb;
+BEGIN
+    IF projects.fn_settle_fair_exit_windows(now() + interval '49 hours') < 1 THEN
+        RAISE EXCEPTION 'FAIL the window sweep settled nothing once the suspended ticket''s window had closed';
+    END IF;
+    IF EXISTS (SELECT 1 FROM finance.escrows WHERE ticket_id = current_setting('probe.ticket')::uuid AND status = 'held') THEN
+        RAISE EXCEPTION 'FAIL Fair Exit left escrow held on the suspended ticket after its window closed';
+    END IF;
+    -- Every escrow the window owned: paid (pending or matured) + fee + refunded to the payer = held.
+    SELECT jsonb_agg(jsonb_build_object('escrow', e.id, 'status', e.status, 'held', e.amount_cents,
+                                        'paid', m.paid, 'fee', e.platform_fee_cents, 'refunded', m.refunded))
+      INTO v_bad
+      FROM projects.fair_exit_windows w
+      JOIN finance.escrows e ON e.id = w.escrow_id
+     CROSS JOIN LATERAL (
+        SELECT (SELECT COALESCE(SUM(pr.amount_cents), 0) FROM finance.pending_releases pr WHERE pr.escrow_id = e.id)
+             + (SELECT COALESCE(SUM(x.amount_cents), 0) FROM finance.transactions x
+                 WHERE x.direction = 'credit' AND x.ref_table = 'escrows' AND x.ref_id = e.id
+                   AND x.reason NOT IN ('fair_exit_refund', 'escrow_refund')
+                   AND NOT EXISTS (SELECT 1 FROM finance.pending_releases pr WHERE pr.transaction_id = x.id)) AS paid,
+               (SELECT COALESCE(SUM(x.amount_cents), 0) FROM finance.transactions x
+                 WHERE x.direction = 'credit' AND x.ref_table = 'escrows' AND x.ref_id = e.id
+                   AND x.reason IN ('fair_exit_refund', 'escrow_refund')) AS refunded
+     ) m
+     WHERE w.ticket_id = current_setting('probe.ticket')::uuid
+       AND (w.status <> 'settled' OR e.status <> 'released'
+            OR m.paid + COALESCE(e.platform_fee_cents, 0) + m.refunded <> e.amount_cents);
+    IF v_bad IS NOT NULL THEN
+        RAISE EXCEPTION 'FAIL the window did not settle the suspended ticket''s escrow to the cent: %', v_bad;
+    END IF;
+    RAISE NOTICE 'PASS the window settled the suspended ticket''s escrow: paid + fee + refunded = held';
 END $$;
 ROLLBACK TO SAVEPOINT suspended;
 -- #endregion

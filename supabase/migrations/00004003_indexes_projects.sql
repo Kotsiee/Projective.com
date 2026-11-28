@@ -162,3 +162,16 @@ CREATE INDEX IF NOT EXISTS idx_projects_client_user
 -- only the live ones); the bench reads completed seats too.
 CREATE INDEX IF NOT EXISTS idx_stage_assignments_stage
     ON projects.stage_assignments (project_stage_id);
+
+-- A Fair Exit's contest windows (PM-WP4a, Decision #594): the 15-minute sweep reads the open ones by
+-- when they close; the claim, funding and escrow-sync guards and the ticket's reader ask "does this
+-- ticket hold a live window?"; a ruling finds its window by its dispute.
+CREATE INDEX IF NOT EXISTS idx_fair_exit_windows_open
+    ON projects.fair_exit_windows (ends_at)
+    WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS idx_fair_exit_windows_ticket
+    ON projects.fair_exit_windows (ticket_id)
+    WHERE status <> 'settled';
+CREATE INDEX IF NOT EXISTS idx_fair_exit_windows_dispute
+    ON projects.fair_exit_windows (dispute_id)
+    WHERE dispute_id IS NOT NULL;

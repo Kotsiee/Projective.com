@@ -162,6 +162,10 @@ const READS: Record<string, ReadCase> = {
 	workspace: (c, a) => ProjectBackendService.workspace(c.slug, a, "owner"),
 	previewStageFairExit: (c, a) =>
 		ProjectBackendService.previewStageFairExit({ projectId: c.slug, stageId: c.stageId }, a),
+	previewTicketFairExit: (c, a) =>
+		ProjectBackendService.previewTicketFairExit({ projectId: c.slug, ticketId: c.ticketSlug }, a),
+	readFairExitState: (c, a) =>
+		ProjectBackendService.readFairExitState({ projectId: c.slug, ticketId: c.ticketSlug }, a),
 	previewProjectCancel: (c, a) =>
 		ProjectBackendService.previewProjectCancel({ projectId: c.slug }, a),
 	previewProjectComplete: (c, a) =>
@@ -200,6 +204,8 @@ const WRITES = new Set([
 	"requestPaidRevision",
 	"approveStage",
 	"cancelStageFairExit",
+	"cancelTicketFairExit",
+	"contestFairExit",
 	"cancelProject",
 	"completeProject",
 	"reopenProject",
@@ -215,6 +221,7 @@ const WRITES = new Set([
  */
 const LIVE_ONLY = new Set([
 	"previewStageFairExit",
+	"previewTicketFairExit",
 	"previewProjectCancel",
 	"previewProjectComplete",
 ]);
@@ -416,6 +423,22 @@ const WRITE_CASES: Record<string, (c: Corpus, a: ReadActor) => Promise<ServiceRe
 	cancelStageFairExit: (c, a) =>
 		ProjectBackendService.cancelStageFairExit(
 			{ projectId: c.slug, stageId: c.stageId, tier: 50 } as never,
+			a,
+		),
+	cancelTicketFairExit: (c, a) =>
+		ProjectBackendService.cancelTicketFairExit(
+			{ projectId: c.slug, ticketId: c.ticketSlug, tier: 50 },
+			a,
+		),
+	contestFairExit: (c, a) =>
+		ProjectBackendService.contestFairExit(
+			{
+				projectId: c.slug,
+				ticketId: c.ticketSlug,
+				windowId: crypto.randomUUID(),
+				statement: "The work was further along.",
+				fileIds: [],
+			},
 			a,
 		),
 	cancelProject: (c, a) => ProjectBackendService.cancelProject({ projectId: c.slug } as never, a),

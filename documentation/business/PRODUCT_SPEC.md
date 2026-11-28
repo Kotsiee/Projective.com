@@ -709,17 +709,19 @@ bought service is a private engagement between its client and its seller, so it 
 Its seller configures it but never sets its status: it becomes active when its first escrow is held.
 The client may cancel it at any time before it ends, and cancelling settles first. Every ticket nobody
 has claimed, and every later stage the client prepaid, comes back to the client's wallet whole. Work
-the seller has claimed, in progress or in review, is settled under Fair Exit at the share of each
-stage the client says was delivered (25, 50 or 75%, until a derived floor replaces the choice). Then
-the service is Cancelled and its open tickets and stages close. Nothing is deleted, both sides keep
+the seller has claimed, in progress or in review, is settled under Fair Exit: each ticket at the
+higher of the share the client says was delivered and the floor its work has earned (§Stage
+Management 5), once its 48-hour contest window closes. Then the service is Cancelled and its open
+tickets and stages close. Nothing is deleted, both sides keep
 the record, and a cancelled service takes no more money.
 
 **Every engagement settles its money before it ends (Decision #467).** The rule above holds for every
 project kind: a client's own brief, a bought service, a One-Off or a Task. Cancelling one returns
-unclaimed money whole and settles claimed work under Fair Exit at the share the client picks for each
-stage, then the project is Cancelled. Archiving puts a settled engagement away, so it is refused
+unclaimed money whole and settles claimed work under Fair Exit, at least at each ticket's floor
+(§Stage Management 5), then the project is Cancelled. Archiving puts a settled engagement away, so it is refused
 while any escrow is still held or reserved, and the client is offered Cancel instead. Cancelled and
-Archived therefore always mean "settled": no state leaves money stranded. An open dispute on money the
+Archived therefore always mean "settled", or held only inside a Fair Exit's 48-hour contest window,
+which settles on its own (Decision #594): no state leaves money stranded. An open dispute on money the
 project holds stops the cancellation; the dispute's ruling settles that money, and the client cancels
 after. A session's booked sittings settle sitting by sitting, so an engagement holding them is
 cancelled once they are settled. The client cancels from the project's menu or from its card in the
@@ -3461,8 +3463,8 @@ derives, never at their own discretion alone (Decision #338, ruling P1):
   way, which is what removing a freelancer or deleting a ticket mid-work uses (§Resource Allocation
   & Ticketing 5).
 
-**Not built yet:** today the client chooses a 25, 50 or 75% split, the exit settles at once with no
-contest window, and there is no ticket-level Fair Exit.
+**Built (PM-WP4a, Decisions #594 and #602).** Removing a freelancer or deleting a ticket mid-work
+through the ticket-level Fair Exit is PM-WP4b's (§Resource Allocation & Ticketing 5).
 
 ---
 
@@ -3988,7 +3990,10 @@ mutual agreement.
 > the other side accepting it settles the case at once through Fair Exit's arithmetic; otherwise the
 > respondent's statement, an escalation or the deadline sends it to a Projective auditor (Phase 2),
 > who releases, refunds or splits. While a dispute stands the ticket neither moves nor is claimed, and
-> the board shows it Disputed (#549). A ruling on money already released takes back what the
+> the board shows it Disputed (#549). A freelancer may also contest a Fair Exit's tier inside its
+> 48-hour contest window (§Stage Management 5), which opens the same case on the money the window
+> holds, the freelancer as the claimant (Decisions #594, #602). A ruling on money already released
+> takes back what the
 > freelancer is no longer due from their clearing earnings and returns it to the client with the
 > platform fee on it. The Evidence Vault of §1 is built for a ticket dispute (PROJECTS EX3; #548
 > (6)): the raise itself freezes, in the same transaction, a manifest of the ticket's and stage's terms

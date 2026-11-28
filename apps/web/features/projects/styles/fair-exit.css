@@ -65,7 +65,19 @@
 .fexit__meta {
 	margin: 0;
 	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
 	color: var(--text-secondary);
+}
+
+/* The tickets a higher floor holds above the chosen tier: meta lines, unboxed (§3 gates 6, 7). */
+.fexit__raised {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.fexit__raised-line {
+	margin: 0;
 }
 
 .fexit__notice {

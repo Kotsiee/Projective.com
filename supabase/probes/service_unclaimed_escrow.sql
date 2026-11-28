@@ -8,7 +8,7 @@
 --   1 a funded, unclaimed service ticket holds with payee NULL and expires_at = now() + the service
 --     window; the quote calls it prepaid
 --   2 before anyone claims: approve_stage is refused and moves nothing; a stage Fair Exit refunds
---     every unclaimed escrow whole and pays nobody
+--     every unclaimed escrow whole at once, pays nobody and opens no contest window
 --   3 move_ticket refuses an unclaimed funded ticket entering work (PF402, reason `unclaimed`), for
 --     the client and for a seated team member alike
 --   4 a member's claim binds the team and stops the clock; a claimed ticket enters work
@@ -16,7 +16,9 @@
 --     the claimed one stays held
 --   6 approve_stage: the claimed ticket pays the team (split across its members), the unclaimed one
 --     comes back whole and pays nothing
---   7 a stage Fair Exit at 50%: the claimed ticket splits, the unclaimed one comes back whole
+--   7 a stage Fair Exit at 50%: the unclaimed ticket comes back whole at once; the claimed one (floor 0:
+--     its stage clock has just started) waits out its 48-hour contest window, then splits at 50%
+--     (Decision #594, PM-WP4a)
 --   8 a brief whose stage hired a team: unclaimed held prepaid on the project window; approve_stage
 --     pays the claimed ticket and refunds the unclaimed one
 --   9 a solo seller's service is unchanged: prepaid until the claim, then bound to the claimant
@@ -111,6 +113,7 @@ DECLARE
     v_detail text;
     v_n integer;
     v_members integer;
+    v_window record;
     -- the brief
     v_brief uuid;
     v_brief_stage uuid;
@@ -223,8 +226,12 @@ BEGIN
             RAISE EXCEPTION 'FAIL 2 a Fair Exit on unclaimed work paid % and refunded % of %',
                 pg_temp.mr1_paid(v_ea) + pg_temp.mr1_paid(v_eb), v_after - v_before, v_amount_a + v_amount_b;
         END IF;
+        IF (v_out->>'windows_opened')::integer <> 0 OR (v_out->>'refunded_now_cents')::bigint <> v_amount_a + v_amount_b
+            OR EXISTS (SELECT 1 FROM projects.fair_exit_windows WHERE escrow_id IN (v_ea, v_eb)) THEN
+            RAISE EXCEPTION 'FAIL 2 a Fair Exit on unclaimed work opened a contest window: %', v_out;
+        END IF;
         PERFORM pg_temp.mr1_assert_conserved('2');
-        RAISE NOTICE 'PASS 2 a stage Fair Exit on unclaimed work pays nobody and refunds % whole', v_after - v_before;
+        RAISE NOTICE 'PASS 2 a stage Fair Exit on unclaimed work pays nobody and refunds % whole at once, no window', v_after - v_before;
         RAISE EXCEPTION 'probe-undo';
     EXCEPTION WHEN SQLSTATE 'P0001' THEN
         IF SQLERRM <> 'probe-undo' THEN RAISE; END IF;
@@ -341,15 +348,46 @@ BEGIN
     END;
     -- #endregion
 
-    -- #region 7. A stage Fair Exit: the claimed ticket splits, the unclaimed one comes back whole
+    -- #region 7. A stage Fair Exit: the unclaimed ticket comes back whole at once; the claimed one splits
+    -- once its contest window has closed
     BEGIN
         SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
         v_out := projects.cancel_stage_fair_exit(v_project, v_s1, 50);
+        SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
+        IF (SELECT status FROM finance.escrows WHERE id = v_eb) <> 'refunded'
+            OR pg_temp.mr1_paid(v_eb) <> 0 OR pg_temp.mr1_refunded(v_eb) <> v_amount_b
+            OR EXISTS (SELECT 1 FROM projects.fair_exit_windows WHERE escrow_id = v_eb)
+            OR v_after - v_before <> v_amount_b THEN
+            RAISE EXCEPTION 'FAIL 7 the unclaimed escrow was not refunded whole at once on a Fair Exit: paid %, refunded %, wallet back %',
+                pg_temp.mr1_paid(v_eb), pg_temp.mr1_refunded(v_eb), v_after - v_before;
+        END IF;
+        -- The claimed ticket entered work in region 4, which started the stage clock just now: its floor
+        -- is 0, so the chosen 50 is what its window settles. The windows table has no client privilege;
+        -- this block runs as postgres.
+        SELECT w.status, w.chosen_tier, w.floor_tier, w.tier, w.ends_at INTO v_window
+          FROM projects.fair_exit_windows w WHERE w.escrow_id = v_ea;
+        IF (SELECT status FROM finance.escrows WHERE id = v_ea) <> 'held'
+            OR v_window.status IS DISTINCT FROM 'open' OR v_window.chosen_tier <> 50 OR v_window.floor_tier <> 0
+            OR v_window.tier <> 50 OR v_window.ends_at <> now() + interval '48 hours'
+            OR pg_temp.mr1_paid(v_ea) <> 0 OR pg_temp.mr1_refunded(v_ea) <> 0 THEN
+            RAISE EXCEPTION 'FAIL 7 the claimed escrow is not held in a 48-hour window at 50%%: % (paid %, refunded %)',
+                to_jsonb(v_window), pg_temp.mr1_paid(v_ea), pg_temp.mr1_refunded(v_ea);
+        END IF;
+        PERFORM pg_temp.mr1_assert_conserved('7 (window open)');
+        IF projects.fn_settle_fair_exit_windows(now() + interval '49 hours') <> 1 THEN
+            RAISE EXCEPTION 'FAIL 7 the window sweep did not settle the claimed ticket';
+        END IF;
         SELECT balance_cents INTO v_after FROM finance.wallets WHERE id = v_wallet;
         IF (SELECT status FROM finance.escrows WHERE id = v_ea) <> 'released'
             OR (SELECT status FROM finance.escrows WHERE id = v_eb) <> 'refunded'
             OR pg_temp.mr1_paid(v_eb) <> 0 OR pg_temp.mr1_refunded(v_eb) <> v_amount_b THEN
             RAISE EXCEPTION 'FAIL 7 the unclaimed escrow was paid % on a Fair Exit', pg_temp.mr1_paid(v_eb);
+        END IF;
+        IF (SELECT pg_temp.mr1_paid(v_ea) + platform_fee_cents + pg_temp.mr1_refunded(v_ea) <> amount_cents
+              FROM finance.escrows WHERE id = v_ea) THEN
+            RAISE EXCEPTION 'FAIL 7 the claimed escrow is not accounted for to the cent: paid %, fee %, refunded % of %',
+                pg_temp.mr1_paid(v_ea), (SELECT platform_fee_cents FROM finance.escrows WHERE id = v_ea),
+                pg_temp.mr1_refunded(v_ea), v_amount_a;
         END IF;
         IF pg_temp.mr1_paid(v_ea) <= 0 OR pg_temp.mr1_refunded(v_ea) <> v_amount_a - (v_amount_a * 5000) / 10000 THEN
             RAISE EXCEPTION 'FAIL 7 the claimed escrow did not split at 50%%: paid %, refunded %',
@@ -359,8 +397,8 @@ BEGIN
             RAISE EXCEPTION 'FAIL 7 the buyer got % back, expected %', v_after - v_before, v_amount_b + pg_temp.mr1_refunded(v_ea);
         END IF;
         PERFORM pg_temp.mr1_assert_conserved('7');
-        RAISE NOTICE 'PASS 7 Fair Exit at 50%%: the claimed ticket paid % and refunded %; the unclaimed % came back whole',
-            pg_temp.mr1_paid(v_ea), pg_temp.mr1_refunded(v_ea), v_amount_b;
+        RAISE NOTICE 'PASS 7 Fair Exit at 50%%: the unclaimed % came back whole at once; once its window closed the claimed ticket paid % and refunded %',
+            v_amount_b, pg_temp.mr1_paid(v_ea), pg_temp.mr1_refunded(v_ea);
         RAISE EXCEPTION 'probe-undo';
     EXCEPTION WHEN SQLSTATE 'P0001' THEN
         IF SQLERRM <> 'probe-undo' THEN RAISE; END IF;

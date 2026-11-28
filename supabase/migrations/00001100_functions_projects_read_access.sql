@@ -1328,11 +1328,14 @@ BEGIN
         -- (Decision #467, every project kind — #456 ruled it first for services): held escrow is the
         -- client's money and the provider's earnings, so it settles first, through
         -- projects.cancel_project, which then lands here with nothing held. So Cancelled and Archived
-        -- always mean settled. PF409 with HINT 'cancel': the surface offers Cancel in its place.
+        -- always mean settled, or held only inside a Fair Exit contest window, which settles on its own
+        -- (PM-WP4a; Decision #594 ruling 2). PF409 with HINT 'cancel': the surface offers Cancel in its
+        -- place.
         SELECT count(*) INTO v_held_escrow
         FROM finance.escrows e
         JOIN projects.project_stages ps ON ps.id = e.project_stage_id
-        WHERE ps.project_id = p_project_id AND e.status IN ('held', 'reserved');
+        WHERE ps.project_id = p_project_id AND e.status IN ('held', 'reserved')
+          AND NOT projects.fn_escrow_in_fair_exit_window(e.id);
         IF v_held_escrow > 0 THEN
             RAISE EXCEPTION USING
                 ERRCODE = 'PF409',

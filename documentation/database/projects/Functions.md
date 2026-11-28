@@ -1235,8 +1235,10 @@ Grants are in `00002510` ("escrow settlement doors").
 | `projects.delete_ticket(p_ticket_id uuid) → void`                                | `00001120` | Releases a claimed ticket's escrow, then hard-deletes the row. Product caller: the board's Delete ticket (`/api/projects/ticket/delete`, Decision #409), which only sends a pristine ticket (`ticketDeletable`) | `authenticated`                  | signed in + `can_review_project`                             |
 | `projects.force_complete_stage(p_ticket_id uuid) → uuid`                         | `00001130` | Releases the current installment, advances to the next live stage of the ticket's project and holds it (the Chain Reaction, when the next stage's `chain_reaction` is on); a freelancer with no live seat or no room there leaves it unassigned and claimable (Decision #593) | `authenticated`                  | signed in + `can_review_project`                             |
 | `projects.approve_stage(p_project_id uuid, p_stage_id uuid) → jsonb`             | `00001150` | Completes every hired ticket still holding escrow on the stage (via `fn_settle_ticket_stage`), releasing it; refunds a still-unclaimed prepaid ticket without completing it; stage → `paid` (#194, #213); the last one lifts the handover and completes the engagement (`fn_complete_project`, #546). Returns `released_count` / `refunded_count` (tickets), `total_paid_cents`, `fee_cents`, `refunded_cents`, `splits` | `authenticated`                  | signed in + `can_review_project`; stage ∈ project; stage row locked and unsettled (#188) |
-| `projects.cancel_stage_fair_exit(p_project_id uuid, p_stage_id uuid, p_tier integer) → jsonb` | `00001150` | Pays the tier (25/50/75 %) out, refunds the rest; stage → `cancelled`; the tickets left on it → `cancelled`; both sides notified (#198) | `authenticated`        | signed in + `can_review_project`; stage ∈ project; stage row locked and unsettled (#188) |
-| `projects.cancel_project(p_project_id uuid, p_tiers jsonb, p_reason text) → jsonb` (and its bought-service wrapper `cancel_service`) | `00001150` | Any engagement, through `fn_settle_project_escrow`: unclaimed escrow back whole, each stage holding claimed work through `cancel_stage_fair_exit` at its tier, reservations refunded, project → `cancelled`; an open dispute refuses it (`PD409`) (#456, #467; § Cancelling an engagement) | `authenticated`        | signed in + `can_review_project`; project row locked; not blocked (no open dispute, no sitting escrow, no stage mid-payment); a tier for every stage holding claimed work |
+| `projects.cancel_stage_fair_exit(p_project_id uuid, p_stage_id uuid, p_tier integer) → jsonb` | `00001150` | Ends the stage at the higher of the tier (0/25/50/75/100 %) and each ticket's floor (`fn_fair_exit_floor`): each held escrow waits out its contest window, then settles (`fn_settle_fair_exit_windows`); a prepaid escrow nobody claimed back whole at once; stage → `cancelled`; the tickets left on it → `cancelled`; both sides notified (#198, PM-WP4a, #594) | `authenticated`        | signed in + `can_review_project` + `hire`; stage ∈ project; stage row locked and unsettled (#188) |
+| `projects.cancel_ticket_fair_exit(p_ticket_id uuid, p_tier integer) → jsonb` | `00001150` | Ends ONE ticket the same way (`fn_ticket_fair_exit_settle(…, 'cancel')`): its escrow held in a contest window, the ticket → `cancelled`, its stage left open (#338 ruling P2 (a)) | `authenticated`        | signed in + `can_review_project` + `hire`; ticket row locked, open, on a stage, holding escrow, with no live window (`55000`) |
+| `projects.cancel_project(p_project_id uuid, p_tiers jsonb, p_reason text) → jsonb` (and its bought-service wrapper `cancel_service`) | `00001150` | Any engagement, through `fn_settle_project_escrow`: unclaimed escrow back whole, each stage holding claimed work through `fn_fair_exit_end_stage` at the higher of its tier and each floor, held in contest windows (#594 ruling 2), reservations refunded, project → `cancelled`; an open dispute refuses it (`PD409`) (#456, #467; § Cancelling an engagement) | `authenticated`        | signed in + `can_review_project`; project row locked; not blocked (no open dispute, no sitting escrow, no stage mid-payment); a tier for every stage holding claimed work |
+| `projects.fn_settle_fair_exit_windows(p_now timestamptz DEFAULT now(), p_limit integer DEFAULT 200) → integer` | `00001150` | **Settles** every ticket whose Fair Exit windows closed uncontested, at their tier (a refund at 0) | **`service_role`** only | none — a cron job (`projects-settle-fair-exit-windows`, every 15 min) |
 | `projects.move_ticket(…)` (→ `completed`)                                        | `00001120` | Via `trg_ticket_escrow_sync`                                   | `authenticated`, `service_role`  | `has_project_access`, plus `can_review_project` for Done; a claimed ticket from `claimed` / `in_progress` not even then (#94, `fn_assert_ticket_move`, #293) |
 | `projects.delete_stage(p_project_id uuid, p_stage_id uuid) → void`               | `00001130` | Deletes a pristine stage; refuses a touched one `55000` first  | `authenticated`                  | signed in + `can_edit_project_details` (ST2, Decision #553)  |
 | `projects.stage_removability(p_project_id uuid) → TABLE (stage_id, removable)`   | `00001130` | Reads which stages `delete_stage` would delete                 | `authenticated`                  | `can_edit_project_details`, else no rows (ST2)              |
@@ -1270,32 +1272,85 @@ ticket and the SQLSTATE); the run goes on. Returns how many tickets it released;
 `search_path = public, projects, finance, security, org, auth`. Probes:
 `supabase/probes/claim_ttl_sweep.sql`, `claim_ttl_sweep_race.sql` (committing).
 
-**Fair Exit — the quote, the preview and the door (Decision #198).**
-`projects.fn_fair_exit_quote(p_stage_id uuid, p_tier integer) → jsonb` (`00001150`, internal, no
-grant; the body is `fn_fair_exit_quote_scoped(…, false)` since Decision #456, see § Lifecycle) reads —
-without moving anything — what a Fair Exit at `p_tier` settles: every escrow still
-held on the tickets that hold escrow on the stage, split by `finance.fn_fair_exit_split` exactly as
-`finance.fn_fair_exit_release` splits it, a ticket holding a prepaid (unclaimed) escrow refunded
-whole. It answers `{ tier, ticket_count, held_cents, prepaid_cents, freelancer_paid_cents,
-fee_cents, client_refunded_cents }` (`client_refunded_cents` includes the prepaid money).
-`projects.preview_stage_fair_exit(p_project_id uuid, p_stage_id uuid) → jsonb` (`00001150`,
-`authenticated`; signed in + `can_review_project`, `42501` otherwise; `P0002` for a stage outside
-the project) is the confirmation's read: `{ stage_id, stage_name, stage_status, currency,
-exitable, blocked, held_cents, tickets_to_cancel, tiers }`, `tiers` holding the quote at 25, 50
-and 75. `blocked` is `settled` for a stage outside the unsettled set and `nothing_held` when
-nothing is held — the two states the door refuses. `cancel_stage_fair_exit` locks the stage, then
-the tickets it will settle in id order, takes the same quote, runs the split, and reports
-`{ tier, cancelled_count, tickets_cancelled, freelancer_paid_cents, fee_cents,
-client_refunded_cents, currency, stage_status }` from that quote (the old figures summed
-`finance.transactions`, which has no row for a payout still in its pending window since #191). It
-then closes every ticket still standing on the stage (not `completed` / `cancelled` — a ticket
-suspended by a workload report included, since it keeps its assignee and its hold, Decision #290) as
-`cancelled`, lifting any report countdown (`hidden_until`), with a `ticket_history` row (`reason: fair_exit`, `tier`),
-cancels any paid revision round still `awaiting_payment`, and notifies both sides with
-`stage_cancelled` (`stage.cancelled` in the catalog): every payee and team-split recipient the
-split paid plus the stage's assignees (`fn_notify_payees`), and the project owner plus the reviewer
-who ended it (payload: the quote, `currency`, `tickets_cancelled`). Probe:
-`supabase/probes/fair_exit_settlement.sql`.
+**Fair Exit — the floor, the quote, the previews, the doors and the contest window (Decisions #198,
+#594; PM-WP4a).** A client who ends work early pays at least what it has earned (Decision #338, ruling
+P1). `projects.fn_fair_exit_floor(p_ticket_id uuid, p_stage_id uuid) → TABLE (floor_tier integer, basis
+text)` (`00001150`, internal) is the ONE place the floor is derived: with the stage clock
+(`project_stages.started_at`, stamped once by `fn_stamp_stage_started`) and a deadline (the ticket's own
+`due_date`, else `projects.fn_stage_deadline`: `file_due_date`, or `started_at + file_duration_days` for
+`relative_duration`, none for `no_due_date`), the elapsed share clamped to [0, 1] gives 0 (`elapsed_under_25`),
+50 (`elapsed_mid`, 25–75 % inclusive) or 100 (`elapsed_over_75`), and a submission awaiting review
+(`final_submission`) or accepted (`accepted_submission`) gives 100; without one, an accepted submission
+gives 100, one on file (`pending_review` / `revisions_requested`, `submission_on_file`) 50, none
+(`nothing_delivered`) 0 — a draft never counts. A held escrow nobody claimed is `unclaimed_prepaid` (0).
+Every door reads it before it closes anything. `projects.fn_fair_exit_quote_for(p_stage_id, p_ticket_id,
+p_tier, p_claimed_only) → jsonb` (internal; `fn_fair_exit_quote` and `fn_fair_exit_quote_scoped` are its
+wrappers) reads — without moving anything — what an exit at `p_tier` settles: every escrow still held on
+the tickets holding escrow on the stage (or on one ticket), each split by `finance.fn_fair_exit_split` at
+`GREATEST(p_tier, floor)`, a prepaid ticket refunded whole, a ticket a live window already owns left out:
+`{ tier, ticket_count, raised_count, held_cents, prepaid_cents, freelancer_paid_cents, fee_cents,
+client_refunded_cents }`. `fn_fair_exit_floors(p_stage_id, p_ticket_id, p_claimed_only) → jsonb` lists
+`{ ticket_id, ticket_title, floor_tier, basis }`, and `fn_fair_exit_lowest_floor(jsonb)` its lowest claimed
+floor.
+`projects.preview_stage_fair_exit(p_project_id uuid, p_stage_id uuid) → jsonb` (`authenticated`; signed in
++ `can_review_project`, `42501` otherwise; `P0002` outside the project) answers `{ stage_id, stage_name,
+stage_status, currency, exitable, blocked, held_cents, tickets_to_cancel, floors, lowest_floor,
+contest_hours, tiers }`, `tiers` the quote at 0, 25, 50, 75 and 100; `blocked` is `settled` or
+`nothing_held`. `projects.preview_ticket_fair_exit(p_ticket_id uuid) → jsonb` (`authenticated`, the same
+authority) answers `{ ticket_id, ticket_title, stage_id, stage_name, currency, exitable, blocked,
+held_cents, floor_tier, basis, lowest_floor, contest_hours, tiers }`, `blocked` one of `settled` ·
+`window_open` · `no_stage` · `nothing_held` · `dispute`.
+**The doors.** Tiers are `{0, 25, 50, 75, 100}`; anything else is `22023`. `projects.fn_fair_exit_end_stage(
+p_project_id, p_stage_id, p_tier, p_kind) → jsonb` (internal) is the stage body that `cancel_stage_fair_exit`
+(`hire` + review authority) and the project cancel share: it locks the stage (unsettled only, `55000`),
+then the tickets holding escrow on it in id order, skips a ticket a live window owns, and ends each through
+`projects.fn_fair_exit_open_ticket(p_ticket_id, p_stage_id, p_tier, p_kind) → jsonb` (internal): a prepaid
+escrow nobody claimed is refunded whole at once (`finance.fn_refund_ticket_escrow`); otherwise each held
+escrow of the ticket gets one `projects.fair_exit_windows` row (`tier` = GREATEST(the pick, the floor),
+`ends_at` = now + `fair_exit_contest_hours`, 48) and STAYS held, an open dispute refusing it (`PD409`). The
+stage then lands `cancelled`, every ticket still standing on it `cancelled` (a `ticket_history` row with
+`reason fair_exit`, `tier`, `settle_tier`, `exit_kind`), and a paid round `awaiting_payment` moot; each
+payee is told the tier THEIR ticket settles at and when its window closes (`stage_cancelled`), the owner
+and the reviewer the tier and the floors. It reports `{ tier, cancelled_count, tickets_cancelled,
+freelancer_paid_cents, fee_cents, client_refunded_cents, refunded_now_cents, windows_opened, settles_at,
+floors, currency, stage_status }`, the figures what the windows will settle.
+`projects.fn_ticket_fair_exit_settle(p_ticket uuid, p_tier integer, p_then text) → jsonb` (internal) ends
+ONE ticket on its current stage (ruling P2 (a)): it locks the ticket, refuses (`55000`) one that is
+completed or cancelled, on no stage, already windowed or holding nothing, ends it through
+`fn_fair_exit_open_ticket`, cancels its paid rounds `awaiting_payment`, writes a `fair_exit` history row
+(the client person standing in for the platform), then closes it as `p_then` says: `cancel` → `cancelled`,
+assignee kept; `repool` → back to the backlog, unassigned (for a removal, PM-WP4b; the window keeps the
+escrow sync from paying it); `archive` → `22023` until PM-WP4b builds `tickets.archived_at`. It returns
+the window's figures plus `paid_cents` and `refunded_cents`. `projects.cancel_ticket_fair_exit(p_ticket_id
+uuid, p_tier integer) → jsonb` (`authenticated`; review authority + `hire`) runs it with `cancel` and tells
+the payee and the assignee (`ticket.fair_exit`), the owner and the reviewer.
+**The contest window (Decision #594).** `projects.fn_settle_fair_exit_windows(p_now, p_limit) → integer`
+(`service_role`, job `projects-settle-fair-exit-windows`, every 15 minutes) settles every ticket whose
+windows closed uncontested, oldest first, locked `FOR UPDATE SKIP LOCKED`, a refusal rolled back alone
+and logged (`ops.fn_log_scheduler_event`): `projects.fn_settle_fair_exit_ticket(p_ticket_id, p_now)`
+(internal) closes by fact any window whose escrow left `held` on another path, refuses (`55000`
+`fair_exit_mixed`) a ticket holding escrow outside its windows, then refunds the escrow whole at tier 0
+(`finance.fn_refund_ticket_escrow`) or splits it at the window's tier (`finance.fn_fair_exit_release`;
+a held bonus back fee-free by `finance.tg_escrow_bonus_exit`), marks the windows `settled` (`window`)
+and tells both sides (`fair_exit.settled`). `projects.contest_fair_exit(p_window_id uuid, p_statement
+text, p_file_ids uuid[] DEFAULT '{}') → jsonb` (`authenticated`) is the payee's: the escrow's freelancer
+or an active member of its team (`finance.fn_ticket_escrow_side`; anyone else `P0002`), inside the window
+(`PS409` after it, or when already contested or settled). It checks the statement
+(`finance.fn_assert_dispute_statement`) and opens a ticket dispute on the window's escrows through
+PROJECTS EX2's own body (`finance.fn_raise_ticket_dispute`: `ticket_escrow`, the payee as claimant,
+`awaiting_response` with the 48-hour respondent deadline, the Evidence Vault frozen), and every open window
+of the ticket becomes `contested`; only the ruling or an accepted offer settles it
+(`finance.fn_settle_ticket_dispute` marks its windows `settled`, `dispute`).
+`projects.ticket_fair_exit_state(p_ticket_id uuid) → jsonb` (`authenticated`) is the reader: the ticket's
+newest window for the payee side or the client side (NULL for anyone else): `{ window_id, ticket_id,
+stage_id, exit_kind, status, tier, chosen_tier, floor_tier, basis, opened_at, ends_at, dispute_id, side,
+can_contest, currency, freelancer_paid_cents, fee_cents, client_refunded_cents }`. While a window is live
+its money is the window's alone: `claim_ticket` refuses the ticket (`55000`), `fn_ticket_escrow_sync`
+pays out neither on `completed` nor on a removal, `fn_settle_ticket_stage` and `fn_settle_stage`
+(approval) skip it, and the project cancel (`fn_project_held_tickets`, `fn_project_cancel_blocked`,
+`set_project_status`) counts it as settled (`fn_escrow_in_fair_exit_window`,
+`fn_ticket_has_live_fair_exit_window`). Probes: `supabase/probes/fair_exit_floor.sql`,
+`fair_exit_settlement.sql`, `brief_cancel.sql`.
 
 **Authority is review authority, never project access.** `has_project_access` is true for the
 assignee — the payee — so every door that settles money asks `projects.can_review_project` (the

@@ -1256,6 +1256,134 @@ BEGIN
 END;
 $$;
 
+-- A claimant's statement and evidence, as every ticket-case raise takes them: what is disputed in 3 to 200
+-- characters, an account of up to 4,000, at most ten files, each the claimant's own uploaded file (22023
+-- otherwise). Shared by open_ticket_dispute and the Fair Exit contest (projects.contest_fair_exit).
+-- Internal.
+CREATE OR REPLACE FUNCTION finance.fn_assert_dispute_statement(
+    p_reason text,
+    p_statement text,
+    p_file_ids uuid[],
+    p_uid uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF pg_catalog.length(pg_catalog.btrim(COALESCE(p_reason, ''))) NOT BETWEEN 3 AND 200 THEN
+        RAISE EXCEPTION 'Say what is disputed in 3 to 200 characters' USING ERRCODE = '22023';
+    END IF;
+    IF pg_catalog.length(pg_catalog.btrim(COALESCE(p_statement, ''))) NOT BETWEEN 1 AND 4000 THEN
+        RAISE EXCEPTION 'Give your account in up to 4,000 characters' USING ERRCODE = '22023';
+    END IF;
+    IF pg_catalog.cardinality(COALESCE(p_file_ids, '{}'::uuid[])) > 10 THEN
+        RAISE EXCEPTION 'Attach at most ten files' USING ERRCODE = '22023';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM pg_catalog.unnest(COALESCE(p_file_ids, '{}'::uuid[])) f(id)
+         WHERE NOT EXISTS (
+             SELECT 1 FROM files.items i
+              WHERE i.id = f.id AND i.owner_user_id = p_uid AND i.deleted_at IS NULL AND i.status = 'uploaded'
+         )
+    ) THEN
+        RAISE EXCEPTION 'Evidence must be your own uploaded files' USING ERRCODE = '22023';
+    END IF;
+END;
+$$;
+
+-- The raise itself, shared by open_ticket_dispute and the Fair Exit contest (projects.contest_fair_exit,
+-- PM-WP4a, Decision #594): refuses a second live dispute on the same money (PD409); records the case
+-- (`ticket_escrow`, `awaiting_response`, `respond_by` now plus dispute_response_hours, the first escrow
+-- named); freezes the money's clearing rows when it is already in the pending window; records the
+-- claimant's statement and files; freezes the Evidence Vault in the same transaction (PROJECTS EX3); and
+-- tells the respondent. Internal: the caller has checked the statement (fn_assert_dispute_statement),
+-- decided the side, the escrows and the window, and holds the ticket's lock.
+CREATE OR REPLACE FUNCTION finance.fn_raise_ticket_dispute(
+    p_ticket_id uuid,
+    p_stage_id uuid,
+    p_escrows uuid[],
+    p_side text,
+    p_window text,
+    p_reason text,
+    p_statement text,
+    p_file_ids uuid[] DEFAULT '{}'::uuid[]
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_reason text := pg_catalog.btrim(COALESCE(p_reason, ''));
+    v_body text := pg_catalog.btrim(COALESCE(p_statement, ''));
+    v_files uuid[] := COALESCE(p_file_ids, '{}'::uuid[]);
+    v_title text;
+    v_project uuid;
+    v_amount bigint;
+    v_currency text;
+    v_respond_by timestamptz;
+    v_id uuid;
+    v_message uuid;
+    v_ctx record;
+    v_vault jsonb;
+BEGIN
+    IF p_escrows IS NULL OR pg_catalog.cardinality(p_escrows) = 0 THEN
+        RAISE EXCEPTION 'Nothing on this stage is held or still clearing, so there is nothing to dispute'
+            USING ERRCODE = 'PS409';
+    END IF;
+    IF EXISTS (SELECT 1 FROM finance.disputes d
+                WHERE d.escrow_id = ANY (p_escrows) AND d.status IN ('open', 'awaiting_response', 'under_review')) THEN
+        RAISE EXCEPTION 'A dispute about this payment is already open' USING ERRCODE = 'PD409';
+    END IF;
+    SELECT t.title, t.project_id INTO v_title, v_project FROM projects.tickets t WHERE t.id = p_ticket_id;
+    SELECT pg_catalog.sum(e.amount_cents)::bigint, pg_catalog.max(e.currency) INTO v_amount, v_currency
+      FROM finance.escrows e WHERE e.id = ANY (p_escrows);
+
+    v_respond_by := pg_catalog.now() + pg_catalog.make_interval(
+        hours => projects.fn_session_param('dispute_response_hours', 48));
+    INSERT INTO finance.disputes (subject_kind, escrow_id, ticket_id, stage_id, claimant_side, opened_by_profile,
+                                  reason, status, respond_by)
+    VALUES ('ticket_escrow', p_escrows[1], p_ticket_id, p_stage_id, p_side, v_uid, v_reason, 'awaiting_response',
+            v_respond_by)
+    RETURNING id INTO v_id;
+    IF p_window = 'pending' THEN
+        UPDATE finance.pending_releases SET state = 'on_hold', hold_dispute_id = v_id
+         WHERE escrow_id = ANY (p_escrows) AND state = 'pending';
+    END IF;
+    INSERT INTO finance.dispute_messages (dispute_id, sender_user_id, party, body)
+    VALUES (v_id, v_uid, 'claimant', v_body)
+    RETURNING id INTO v_message;
+    INSERT INTO finance.dispute_evidence (dispute_id, message_id, file_id, submitted_by)
+    SELECT DISTINCT v_id, v_message, f.id, v_uid FROM pg_catalog.unnest(v_files) f(id);
+    -- The Evidence Vault freezes now, in this transaction (PROJECTS EX3): nothing after the raise reaches it.
+    v_vault := finance.fn_freeze_dispute_vault(v_id);
+
+    SELECT * INTO v_ctx FROM finance.fn_dispute_context(v_id);
+    IF v_ctx.owner_user_id IS NOT NULL THEN
+        PERFORM comms.fn_notify(
+            v_ctx.owner_user_id, 'dispute.opened',
+            CASE p_side WHEN 'payer' THEN 'The client raised a dispute' ELSE 'The freelancer raised a dispute' END,
+            pg_catalog.format('A dispute was raised about "%s": %s. %s Respond or make an offer by %s, or it goes to a Projective auditor.',
+                v_title, v_reason,
+                CASE p_window WHEN 'held' THEN 'The payment stays held until it is settled.'
+                     ELSE 'The payment''s clearing earnings are held until it is settled.' END,
+                pg_catalog.to_char(v_respond_by AT TIME ZONE 'UTC', 'DD Mon YYYY HH24:MI "UTC"')),
+            'finance.disputes', v_id,
+            pg_catalog.jsonb_build_object('respond_by', v_respond_by, 'window', p_window),
+            v_uid, 'project', v_project, NULL, v_ctx.respondent_href
+        );
+    END IF;
+    RETURN pg_catalog.jsonb_build_object('dispute_id', v_id, 'status', 'awaiting_response',
+        'respond_by', v_respond_by, 'window', p_window, 'amount_minor', v_amount, 'currency', v_currency,
+        'vault', v_vault);
+END;
+$$;
+
 -- Raise a dispute on a ticket's money on one stage (user door). p_reason names what is disputed
 -- (3–200 characters), p_statement is the claimant's account (up to 4,000), with up to ten of their own
 -- uploaded files. Refused: anyone but the two sides (P0002, as if the ticket did not exist); held money
@@ -1285,13 +1413,6 @@ DECLARE
     v_files uuid[] := COALESCE(p_file_ids, '{}'::uuid[]);
     v_escrows uuid[];
     v_window text;
-    v_amount bigint;
-    v_currency text;
-    v_respond_by timestamptz;
-    v_id uuid;
-    v_message uuid;
-    v_ctx record;
-    v_vault jsonb;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION 'Sign in to raise a dispute' USING ERRCODE = '42501';
@@ -1314,24 +1435,7 @@ BEGIN
     ELSE
         RAISE EXCEPTION 'That ticket doesn''t exist' USING ERRCODE = 'P0002';
     END IF;
-    IF pg_catalog.length(v_reason) NOT BETWEEN 3 AND 200 THEN
-        RAISE EXCEPTION 'Say what is disputed in 3 to 200 characters' USING ERRCODE = '22023';
-    END IF;
-    IF pg_catalog.length(v_body) NOT BETWEEN 1 AND 4000 THEN
-        RAISE EXCEPTION 'Give your account in up to 4,000 characters' USING ERRCODE = '22023';
-    END IF;
-    IF pg_catalog.cardinality(v_files) > 10 THEN
-        RAISE EXCEPTION 'Attach at most ten files' USING ERRCODE = '22023';
-    END IF;
-    IF EXISTS (
-        SELECT 1 FROM pg_catalog.unnest(v_files) f(id)
-         WHERE NOT EXISTS (
-             SELECT 1 FROM files.items i
-              WHERE i.id = f.id AND i.owner_user_id = v_uid AND i.deleted_at IS NULL AND i.status = 'uploaded'
-         )
-    ) THEN
-        RAISE EXCEPTION 'Evidence must be your own uploaded files' USING ERRCODE = '22023';
-    END IF;
+    PERFORM finance.fn_assert_dispute_statement(v_reason, v_body, v_files, v_uid);
 
     -- Held money first: the work waits for the client's verdict on this stage.
     SELECT pg_catalog.array_agg(e.id ORDER BY e.created_at, e.id) INTO v_escrows
@@ -1365,49 +1469,7 @@ BEGIN
         END IF;
         v_window := 'pending';
     END IF;
-    IF EXISTS (SELECT 1 FROM finance.disputes d
-                WHERE d.escrow_id = ANY (v_escrows) AND d.status IN ('open', 'awaiting_response', 'under_review')) THEN
-        RAISE EXCEPTION 'A dispute about this payment is already open' USING ERRCODE = 'PD409';
-    END IF;
-    SELECT pg_catalog.sum(e.amount_cents)::bigint, pg_catalog.max(e.currency) INTO v_amount, v_currency
-      FROM finance.escrows e WHERE e.id = ANY (v_escrows);
-
-    v_respond_by := pg_catalog.now() + pg_catalog.make_interval(
-        hours => projects.fn_session_param('dispute_response_hours', 48));
-    INSERT INTO finance.disputes (subject_kind, escrow_id, ticket_id, stage_id, claimant_side, opened_by_profile,
-                                  reason, status, respond_by)
-    VALUES ('ticket_escrow', v_escrows[1], tk.id, ps.id, v_side, v_uid, v_reason, 'awaiting_response', v_respond_by)
-    RETURNING id INTO v_id;
-    IF v_window = 'pending' THEN
-        UPDATE finance.pending_releases SET state = 'on_hold', hold_dispute_id = v_id
-         WHERE escrow_id = ANY (v_escrows) AND state = 'pending';
-    END IF;
-    INSERT INTO finance.dispute_messages (dispute_id, sender_user_id, party, body)
-    VALUES (v_id, v_uid, 'claimant', v_body)
-    RETURNING id INTO v_message;
-    INSERT INTO finance.dispute_evidence (dispute_id, message_id, file_id, submitted_by)
-    SELECT DISTINCT v_id, v_message, f.id, v_uid FROM pg_catalog.unnest(v_files) f(id);
-    -- The Evidence Vault freezes now, in this transaction (PROJECTS EX3): nothing after the raise reaches it.
-    v_vault := finance.fn_freeze_dispute_vault(v_id);
-
-    SELECT * INTO v_ctx FROM finance.fn_dispute_context(v_id);
-    IF v_ctx.owner_user_id IS NOT NULL THEN
-        PERFORM comms.fn_notify(
-            v_ctx.owner_user_id, 'dispute.opened',
-            CASE v_side WHEN 'payer' THEN 'The client raised a dispute' ELSE 'The freelancer raised a dispute' END,
-            pg_catalog.format('A dispute was raised about "%s": %s. %s Respond or make an offer by %s, or it goes to a Projective auditor.',
-                tk.title, v_reason,
-                CASE v_window WHEN 'held' THEN 'The payment stays held until it is settled.'
-                     ELSE 'The payment''s clearing earnings are held until it is settled.' END,
-                pg_catalog.to_char(v_respond_by AT TIME ZONE 'UTC', 'DD Mon YYYY HH24:MI "UTC"')),
-            'finance.disputes', v_id,
-            pg_catalog.jsonb_build_object('respond_by', v_respond_by, 'window', v_window),
-            v_uid, 'project', p.id, NULL, v_ctx.respondent_href
-        );
-    END IF;
-    RETURN pg_catalog.jsonb_build_object('dispute_id', v_id, 'status', 'awaiting_response',
-        'respond_by', v_respond_by, 'window', v_window, 'amount_minor', v_amount, 'currency', v_currency,
-        'vault', v_vault);
+    RETURN finance.fn_raise_ticket_dispute(tk.id, ps.id, v_escrows, v_side, v_window, v_reason, v_body, v_files);
 END;
 $$;
 
@@ -1724,6 +1786,10 @@ BEGIN
         || CASE WHEN p_offer_id IS NOT NULL THEN pg_catalog.jsonb_build_object('offer_id', p_offer_id)
                 ELSE '{}'::jsonb END;
     UPDATE finance.disputes SET settlement = v_settlement, updated_at = pg_catalog.now() WHERE id = v_d.id;
+    -- A contested Fair Exit (PM-WP4a, Decision #594) settles with its dispute, never on its window.
+    UPDATE projects.fair_exit_windows
+       SET status = 'settled', settled_at = pg_catalog.now(), settled_by = 'dispute'
+     WHERE dispute_id = v_d.id AND status = 'contested';
 
     SELECT * INTO v_ctx FROM finance.fn_dispute_context(v_d.id);
     v_how := CASE WHEN p_offer_id IS NOT NULL THEN 'by agreement'

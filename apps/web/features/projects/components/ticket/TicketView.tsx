@@ -96,7 +96,11 @@ import { fundingStageOf, needsStageSelector } from "@projective/types/finance";
 import { TicketBasketPicker } from "@web/features/checkout/components/TicketBasketPicker.tsx";
 import { readDevSeam, subscribeDevSeam } from "@web/utils/dev-seam.ts";
 import { TicketDisputeLine } from "./TicketDisputeLine.tsx";
+import { TicketFairExitDialog } from "./TicketFairExitDialog.tsx";
+import { TicketFairExitLine } from "./TicketFairExitLine.tsx";
+import { FairExitContestDialog } from "../FairExitContestDialog.tsx";
 import { useTicketShortcuts } from "../../hooks/useTicketShortcuts.ts";
+import { useFairExitWindow } from "../../hooks/useFairExitWindow.ts";
 
 /**
  * TicketView — the ONE ticket surface. Creating, reading and editing a ticket are the same modal.
@@ -221,6 +225,12 @@ export interface TicketViewProps {
 	 * Absent where the host renders no dispute frame; the Finances tab then shows no dispute line.
 	 */
 	onDispute?: (dispute: NonNullable<TicketFrameInput["dispute"]>) => void;
+	/**
+	 * A Fair Exit or its contest moved this ticket's money (PM-WP4a, Decision #594): the host states the
+	 * server's `message` and re-reads the card. Absent where the host cannot re-read (the basket's
+	 * read-only frame); the menu then offers no End this ticket.
+	 */
+	onSettled?: (card: BoardCard, message: string | null) => void;
 }
 
 export function TicketView(props: TicketViewProps): JSX.Element {
@@ -350,6 +360,55 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	 */
 	const server = props.card;
 	const funding = useLiveFunding(!creating && !dirty ? server.funding : null, server.slug);
+
+	/*
+	 * Fair Exit on this ticket (PM-WP4a, Decision #594). The client side may end the ticket from the
+	 * menu — the same review-authority side the stage's End Stage reads (`isClient` is the board's
+	 * `resolveViewer(…).isReviewer`), and the door checks it again. Both sides read the contest window,
+	 * which the Finances tab states; the payee inside it may contest the tier. One dialog at a time.
+	 */
+	const fairExit = useFairExitWindow({
+		projectId: props.projectId,
+		ticketSlug: creating ? null : server.slug ?? null,
+		side: isClient ? "payer" : "payee",
+		currency: server.currency,
+	});
+	const menuOpen = useSignal(false);
+	const exitOpen = useSignal(false);
+	const contestOpen = useSignal(false);
+	const exitOffered = isClient && !creating && Boolean(server.slug) && Boolean(props.onSettled) &&
+		server.status !== "completed" && server.status !== "cancelled";
+
+	/**
+	 * The menu → dialog hand-off: close the menu, wait until its panel has left the DOM (capped at a
+	 * second), park focus on the menu's trigger, THEN open the dialog — so the dialog captures a focus
+	 * target that survives, and closing it returns there rather than to `<body>`.
+	 */
+	function openEndTicket(): void {
+		menuOpen.value = false;
+		const started = Date.now();
+		const step = (): void => {
+			const menuGone = !document.querySelector(".ui-popover.tkv-menu");
+			if (!menuGone && Date.now() - started < 1000) {
+				setTimeout(step, 40);
+				return;
+			}
+			panelRef.current?.querySelector<HTMLElement>('.tkv__act[aria-haspopup="menu"]')?.focus();
+			exitOpen.value = true;
+		};
+		setTimeout(step, 0);
+	}
+	const fairExitState = fairExit.state;
+	const fairExitDisputeId = fairExitState?.status === "contested" ? fairExitState.disputeId : null;
+	const openFairExitDispute = fairExitDisputeId && props.onDispute
+		? () =>
+			props.onDispute?.({
+				disputeId: fairExitDisputeId,
+				stageId: server.stageId,
+				window: "held",
+				ticketTitle: server.title,
+			})
+		: undefined;
 	const fundingSide = isFreelancer ? "provider" : "client";
 	const startPending = isFreelancer && server.claimed && funding !== null &&
 		(fundingAction(funding, "provider") ?? "").startsWith("start");
@@ -820,6 +879,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 										class="tkv-menu"
 										placement="bottom-end"
 										label="Ticket actions"
+										open={menuOpen}
 										trigger={(api) => (
 											<button
 												type="button"
@@ -840,6 +900,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 											ticketSlug={card.slug}
 											projectId={props.projectId}
 											hasBoard={props.hasBoard ?? false}
+											onEndTicket={exitOffered ? openEndTicket : undefined}
 										/>
 									</Popover>
 								)
@@ -1002,7 +1063,20 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 												funding={
 													<>
 														{fundingLine()}
-														{props.onDispute && server.slug
+														{fairExitState
+															? (
+																<TicketFairExitLine
+																	state={fairExitState}
+																	onContest={() => (contestOpen.value = true)}
+																	onDispute={openFairExitDispute}
+																/>
+															)
+															: null}
+														{
+															/* A contested window's line already opens its case; the dispute line would
+															    be the same control twice. */
+														}
+														{props.onDispute && server.slug && !openFairExitDispute
 															? (
 																<TicketDisputeLine
 																	ticketId={server.id}
@@ -1114,6 +1188,35 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 				acceptSeverity="danger"
 				onAccept={onClose}
 			/>
+			{exitOffered && server.slug
+				? (
+					<TicketFairExitDialog
+						open={exitOpen}
+						projectId={props.projectId}
+						ticketSlug={server.slug}
+						ticketTitle={server.title}
+						onExited={(_, message) => {
+							fairExit.reload();
+							props.onSettled?.(server, message);
+						}}
+					/>
+				)
+				: null}
+			{server.slug && fairExitState
+				? (
+					<FairExitContestDialog
+						open={contestOpen}
+						projectId={props.projectId}
+						ticketSlug={server.slug}
+						ticketTitle={server.title}
+						state={fairExitState}
+						onContested={(_, message) => {
+							fairExit.reload();
+							props.onSettled?.(server, message);
+						}}
+					/>
+				)
+				: null}
 		</BodyPortal>
 	);
 }
@@ -1128,10 +1231,11 @@ export function TicketView(props: TicketViewProps): JSX.Element {
  * Only actions that do something are offered (root CLAUDE.md §3.11). Following a ticket needs a
  * notification subscription the backend does not have, and the ticket lifecycle has no archived state
  * — the nearest, `cancelled`, is an escrow-bearing transition, not a tidy-up — so neither is drawn
- * until it can be performed.
+ * until it can be performed. That transition is offered to the client side as **End this ticket**
+ * (Fair Exit, Decision #338 ruling P2 (a)), last and in the danger tone, which opens its confirmation.
  */
 function TicketMenu(
-	props: { ticketSlug: string; projectId: string; hasBoard: boolean },
+	props: { ticketSlug: string; projectId: string; hasBoard: boolean; onEndTicket?: () => void },
 ): JSX.Element {
 	const href = ticketShareHref({
 		current: typeof location === "undefined" ? null : location.pathname + location.search,
@@ -1156,6 +1260,18 @@ function TicketMenu(
 				<Icon name="external-link" size="xs" class="ui-menu-item__icon" />
 				Open in a new tab
 			</a>
+			{props.onEndTicket
+				? (
+					<button
+						type="button"
+						class="ui-menu-item ui-menu-item--danger tkv-menu__item"
+						onClick={props.onEndTicket}
+					>
+						<Icon name="logout" size="xs" class="ui-menu-item__icon" />
+						End this ticket
+					</button>
+				)
+				: null}
 		</div>
 	);
 }

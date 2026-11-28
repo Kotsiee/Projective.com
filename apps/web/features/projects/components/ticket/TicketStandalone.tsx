@@ -51,10 +51,20 @@ export interface TicketStandaloneProps {
 	onSaved: (page: BoardPage, card: BoardCard) => void;
 	/** A save was refused; the host reports it. */
 	onRefused: (message: string) => void;
+	/** A Fair Exit or its contest landed; the host states the server's notice. */
+	onNotice?: (message: string) => void;
 }
 
 export function TicketStandalone(props: TicketStandaloneProps): JSX.Element {
 	const { uid, page, card, onClose, onSaved, onRefused } = props;
+
+	/** A Fair Exit or its contest moved the ticket's money: say so, and re-read the card. */
+	async function settled(moved: BoardCard, message: string | null): Promise<void> {
+		if (message) props.onNotice?.(message);
+		if (!moved.slug) return;
+		const res = await BoardService.ticket(moved.slug);
+		if (res.ok && res.data) onSaved(res.data.page, res.data.card);
+	}
 
 	const baseline = {
 		viewerIsClient: page.viewerIsClient,
@@ -108,6 +118,7 @@ export function TicketStandalone(props: TicketStandaloneProps): JSX.Element {
 			onCreateSubmission={(stageId) => {
 				globalThis.location.href = ticketSubmissionHref(page.projectId, [stageId]);
 			}}
+			onSettled={(moved, message) => void settled(moved, message)}
 		/>
 	);
 }

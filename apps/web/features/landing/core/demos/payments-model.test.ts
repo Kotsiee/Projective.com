@@ -1,16 +1,17 @@
 /**
  * payments-model.test — the Payment protection demo against the database's own arithmetic and the
  * copy deck: the release and Fair Exit mirrors reproduce `flows/LANDING.md` §5 rows C4, C5 and F5 by
- * the SQL formulas (`supabase/migrations/00001200_functions_finance_core.sql:742-745`, `:914-930`;
- * `00001150_functions_projects_stage_funding_submissions.sql:1166-1170`) and figures read back from
- * the live `finance.fn_fair_exit_split`; then the journey (C2, D1, E1, E2, F3–F6), the fee-unavailable
- * fallbacks (§4) and the frames, verbatim (§4.4).
+ * the SQL formulas (`supabase/migrations/00001200_functions_finance_core.sql:742-745`, `:914-930`)
+ * and figures read back from the live `finance.fn_fair_exit_split`; the tiers and the floor are the
+ * SSOT's (`../fair-exit-rule.test.ts` pins them); then the journey (C2, D1, E1, E2, F3–F6), the
+ * fee-unavailable fallbacks (§4) and the frames, verbatim (§4.4).
  */
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { PLATFORM_FEE_BP, platformFeeFor } from "@projective/types/finance";
 import {
 	approvedLine,
 	clampStop,
+	FAIR_EXIT_DEMO_FLOOR,
 	FAIR_EXIT_FROM_STOP,
 	FAIR_EXIT_TIERS,
 	fairExitLines,
@@ -21,12 +22,14 @@ import {
 	JOURNEY,
 	JOURNEY_LABEL,
 	money,
+	offeredDemoTiers,
 	PAYMENTS_FIXTURE,
 	paymentsFrames,
 	paymentsView,
 	price,
 	projectLine,
 	releaseSplit,
+	settleTier,
 	stopLines,
 } from "./payments-model.ts";
 
@@ -72,8 +75,20 @@ Deno.test("release: a deadline bonus is paid on top and never fee'd; the payout 
 });
 // #endregion
 
-// #region Fair Exit — fn_fair_exit_split (00001200:914-930), tiers (00001150:1166-1170)
-Deno.test("fair exit: F5 — a £2,000 stage at 25%, 50% and 75%", () => {
+// #region Fair Exit — fn_fair_exit_split (00001200:914-930), tiers and floors (fair-exit-rule.ts)
+Deno.test("fair exit: F5 — a £2,000 stage at 25%, 50% and 75%, and at 0% and 100%", () => {
+	assertEquals(fairExitSplit(200_000, 0, BP), {
+		shareMinor: 0,
+		feeMinor: 0,
+		payoutMinor: 0,
+		refundMinor: 200_000,
+	});
+	assertEquals(fairExitSplit(200_000, 100, BP), {
+		shareMinor: 200_000,
+		feeMinor: 10_000,
+		payoutMinor: 190_000,
+		refundMinor: 0,
+	});
 	// share = 200000 × bp / 10000; fee = share × 500 / 10000; payout = share − fee; refund = amount − share.
 	assertEquals(fairExitSplit(200_000, 25, BP), {
 		shareMinor: 50_000,
@@ -129,12 +144,20 @@ Deno.test("fair exit: the fee falls on the earned share only, and every penny is
 	}
 });
 
-Deno.test("fair exit: only 25, 50 or 75 — the door refuses any other tier", () => {
-	assertEquals([...FAIR_EXIT_TIERS], [25, 50, 75]);
-	for (const tier of [0, 10, 33, 100, 50.5, Number.NaN]) {
+Deno.test("fair exit: only 0, 25, 50, 75 or 100 — the doors refuse any other tier", () => {
+	assertEquals([...FAIR_EXIT_TIERS], [0, 25, 50, 75, 100]);
+	for (const tier of [-25, 10, 33, 101, 50.5, Number.NaN]) {
 		assertThrows(() => fairExitSplit(200_000, tier, BP), RangeError);
 		assert(!isFairExitTier(tier));
 	}
+});
+
+Deno.test("fair exit: the floor is the least Stage 2 settles at — the client's pick only raises it", () => {
+	assertEquals(FAIR_EXIT_DEMO_FLOOR, 50);
+	assertEquals(offeredDemoTiers(), [50, 75, 100]);
+	assertEquals(FAIR_EXIT_TIERS.map(settleTier), [50, 50, 50, 75, 100]);
+	assertEquals(paymentsView({ stop: 2, fairExit: 25 }, BP).exit?.tier, 50, "raised to the floor");
+	assertEquals(paymentsView({ stop: 2, fairExit: 100 }, BP).exit?.tier, 100);
 });
 // #endregion
 
@@ -225,11 +248,12 @@ Deno.test("journey: a short wallet leaves Stage 2 unheld — Chain Reaction neve
 	assertEquals(view.walletMinor, 150_000);
 });
 
-Deno.test("fair exit: Stage 2 ends at the tier — the team's share clears, the rest is back at once, Cancelled (F3–F6)", () => {
-	for (const tier of FAIR_EXIT_TIERS) {
+Deno.test("fair exit: Stage 2 ends at the tier or its floor — once the window closes the share clears, the rest is back, Cancelled (F3–F6)", () => {
+	for (const picked of FAIR_EXIT_TIERS) {
+		const tier = settleTier(picked);
 		const split = fairExitSplit(200_000, tier, BP);
 		for (const stop of [0, 2, 4]) {
-			const view = paymentsView({ stop, fairExit: tier }, BP);
+			const view = paymentsView({ stop, fairExit: picked }, BP);
 			assertEquals(view.stop, FAIR_EXIT_FROM_STOP);
 			assertEquals(view.stages.map((stage) => stage.status), ["team_paid", "cancelled", null]);
 			assertEquals(view.exit, { stageId: "stage-2", tier, ...split });
@@ -265,6 +289,10 @@ Deno.test("purity: the same choice always draws the same picture, both ways alon
 // #endregion
 
 // #region Copy
+/** Frame 6's first sentence: Stage 2's floor, and the tiers left to pick over it. */
+const PROMPT =
+	"Work stopped on Stage 2? Half its time has passed, so the team has earned at least 50%. Pick 50%, 75% or 100% done.";
+
 Deno.test("frames: the six frames, verbatim, with the 5% fee (§4.4)", () => {
 	assertEquals(paymentsFrames(BP).map((frame) => frame.lines), [
 		[
@@ -276,8 +304,8 @@ Deno.test("frames: the six frames, verbatim, with the 5% fee (§4.4)", () => {
 		["Their money clears in 7 days. Then they withdraw it to their bank."],
 		["Stage 2 is paid for from your wallet, so work keeps going."],
 		[
-			"Work stopped on Stage 2? Pick 25%, 50% or 75% done.",
-			"At 50%: the team gets £950.00. You get £1,000.00 back, fee-free.",
+			PROMPT,
+			"At 50%: the team gets £950.00. You get £1,000.00 back, fee-free, when the 48-hour contest window closes.",
 		],
 	]);
 });
@@ -285,9 +313,9 @@ Deno.test("frames: the six frames, verbatim, with the 5% fee (§4.4)", () => {
 Deno.test("frames: without the fee, frame 3 says the team is paid and frame 6 drops its figures (§4)", () => {
 	const lines = paymentsFrames(null).map((frame) => frame.lines);
 	assertEquals(lines[2], ["You approve. The team is paid."]);
-	assertEquals(lines[5], ["Work stopped on Stage 2? Pick 25%, 50% or 75% done."]);
+	assertEquals(lines[5], [PROMPT]);
 	assertEquals(approvedLine(150_000, null), "You approve. The team is paid.");
-	assertEquals(fairExitPrompt(), "Work stopped on Stage 2? Pick 25%, 50% or 75% done.");
+	assertEquals(fairExitPrompt(), PROMPT);
 	for (const text of lines.flat()) assert(!/fee\b(?!-free| on top)/.test(text), text);
 });
 
@@ -312,22 +340,27 @@ Deno.test("live lines: each stop says its frames' sentences, and the withdrawal'
 	]);
 });
 
-Deno.test("fair exit lines: the results, verbatim, and the claims' words without the fee (F3, F4, E1)", () => {
+Deno.test("fair exit lines: the results once the contest window closes, verbatim, and the claims' words without the fee (F3, F4, E1)", () => {
 	assertEquals(fairExitLines(paymentsView({ stop: 2, fairExit: 50 }, BP)), {
-		team: "Team receives £950.00 · clears in 7 days",
-		back: "Back to you £1,000.00 · straight away, no fee",
+		team: "Team receives £950.00 · after the 48-hour contest window, then clears in 7 days",
+		back: "Back to you £1,000.00 · when the 48-hour contest window closes, no fee",
 	});
-	assertEquals(fairExitLines(paymentsView({ stop: 2, fairExit: 25 }, BP)), {
-		team: "Team receives £475.00 · clears in 7 days",
-		back: "Back to you £1,500.00 · straight away, no fee",
-	});
+	assertEquals(
+		fairExitLines(paymentsView({ stop: 2, fairExit: 25 }, BP)),
+		fairExitLines(paymentsView({ stop: 2, fairExit: 50 }, BP)),
+		"a pick under the floor settles at the floor",
+	);
 	assertEquals(fairExitLines(paymentsView({ stop: 2, fairExit: 75 }, BP)), {
-		team: "Team receives £1,425.00 · clears in 7 days",
-		back: "Back to you £500.00 · straight away, no fee",
+		team: "Team receives £1,425.00 · after the 48-hour contest window, then clears in 7 days",
+		back: "Back to you £500.00 · when the 48-hour contest window closes, no fee",
+	});
+	assertEquals(fairExitLines(paymentsView({ stop: 2, fairExit: 100 }, BP)), {
+		team: "Team receives £1,900.00 · after the 48-hour contest window, then clears in 7 days",
+		back: "Back to you £0.00 · when the 48-hour contest window closes, no fee",
 	});
 	assertEquals(fairExitLines(paymentsView({ stop: 2, fairExit: 50 }, null)), {
-		team: "Team paid · clears in 7 days",
-		back: "The rest comes straight back to you, fee-free.",
+		team: "Team paid · after the 48-hour contest window, then clears in 7 days",
+		back: "The rest comes back to you, fee-free, when the 48-hour contest window closes.",
 	});
 	assertEquals(fairExitLines(paymentsView({ stop: 2, fairExit: null }, BP)), null);
 });

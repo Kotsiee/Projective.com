@@ -155,3 +155,11 @@ CREATE OR REPLACE TRIGGER trg_ticket_route_guard
     BEFORE INSERT OR UPDATE OF required_stages, current_stage_id, project_id ON projects.tickets
     FOR EACH ROW
     EXECUTE FUNCTION projects.fn_guard_ticket_route();
+
+-- The stage clock (PM-WP4a): the first ticket on a stage to enter work stamps its started_at, once. Function
+-- in 00001130.
+CREATE OR REPLACE TRIGGER trg_ticket_stamp_stage_started
+    AFTER UPDATE OF status ON projects.tickets
+    FOR EACH ROW
+    WHEN (OLD.status IS DISTINCT FROM NEW.status)
+    EXECUTE FUNCTION projects.fn_stamp_stage_started();

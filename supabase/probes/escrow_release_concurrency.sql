@@ -6,7 +6,9 @@
 -- locks; B is sent and the probe waits until B is blocked on one of A's locks; A commits; B finishes
 -- and commits. Every credit and refund is a `finance.transactions` row referencing the escrow, or an
 -- earned credit pending in `finance.pending_releases` (Decision #191), so the movements B adds after
--- A committed must be zero. A double payout shows as `FAIL … B added n`.
+-- A committed must be zero. A double payout shows as `FAIL … B added n`. A Fair Exit settles nothing at
+-- once: it opens a contest window per escrow it ends (`projects.fair_exit_windows`, PM-WP4a, Decision
+-- #594), so a window counts as a movement too, and two sweeps racing on one closed window settle it once.
 -- The two stage doors also refuse a stage that is already `paid` / `cancelled`.
 --
 -- COMMITS. A race needs both sessions to commit, so this probe cannot run inside a rolled-back
@@ -65,7 +67,7 @@ SELECT e.id, e.ticket_id FROM finance.escrows e
 WHERE e.project_stage_id = (SELECT stage FROM probe_fx) AND e.status = 'held';
 
 CREATE TEMP TABLE probe_tickets AS
-SELECT t.id, t.total_amount_paid, t.payment_status FROM projects.tickets t
+SELECT t.id, t.status, t.total_amount_paid, t.payment_status FROM projects.tickets t
 WHERE t.id IN (SELECT ticket_id FROM probe_escrows);
 
 CREATE TEMP TABLE probe_results (n serial, scenario text, verdict text, detail text);
@@ -80,9 +82,14 @@ FROM probe_fx f;
 CREATE FUNCTION pg_temp.probe_restore(p_stage_status stage_status DEFAULT NULL) RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN
+    -- A Fair Exit's windows on these escrows are this probe's own, on a disposable copy.
+    DELETE FROM projects.fair_exit_windows WHERE escrow_id IN (SELECT id FROM probe_escrows);
     UPDATE finance.escrows
     SET status = 'held', platform_fee_cents = 0, released_at = NULL
     WHERE id IN (SELECT id FROM probe_escrows);
+    UPDATE projects.tickets t
+    SET status = pt.status, total_amount_paid = pt.total_amount_paid, payment_status = pt.payment_status
+    FROM probe_tickets pt WHERE pt.id = t.id AND t.status IS DISTINCT FROM pt.status;
     UPDATE projects.tickets t
     SET total_amount_paid = pt.total_amount_paid, payment_status = pt.payment_status
     FROM probe_tickets pt WHERE pt.id = t.id;
@@ -93,14 +100,17 @@ END $$;
 
 -- Every money movement the escrows caused: ledger rows referencing them, plus earned credits still
 -- waiting out the pending window in finance.pending_releases (Decision #191), which reach the ledger
--- only at maturity — a matured row is counted once, by its ledger row.
+-- only at maturity — a matured row is counted once, by its ledger row — and every Fair Exit window an
+-- exit opened on them (Decision #594): an exit ends the work at once and holds the money for the window.
 CREATE FUNCTION pg_temp.probe_moves() RETURNS bigint
 LANGUAGE sql AS $$
     SELECT (SELECT count(*) FROM finance.transactions t
              WHERE t.ref_table = 'escrows' AND t.ref_id IN (SELECT id FROM probe_escrows)
                AND NOT EXISTS (SELECT 1 FROM finance.pending_releases pr WHERE pr.transaction_id = t.id))
          + (SELECT count(*) FROM finance.pending_releases pr
-             WHERE pr.escrow_id IN (SELECT id FROM probe_escrows));
+             WHERE pr.escrow_id IN (SELECT id FROM probe_escrows))
+         + (SELECT count(*) FROM projects.fair_exit_windows w
+             WHERE w.escrow_id IN (SELECT id FROM probe_escrows));
 $$;
 
 -- Open a session that runs `q` through a catching wrapper (so a refusal is a result, not an
@@ -278,6 +288,33 @@ SELECT pg_temp.probe_race('approve_stage vs cancel_stage_fair_exit',
     format('SELECT projects.approve_stage(%L, %L)', (SELECT project FROM probe_fx), (SELECT stage FROM probe_fx)),
     format('SELECT projects.cancel_stage_fair_exit(%L, %L, 50)', (SELECT project FROM probe_fx), (SELECT stage FROM probe_fx)),
     true, 'refused 55000');
+-- #endregion
+
+-- #region 3b. Two window sweeps on one closed Fair Exit window settle it once (Decision #594)
+SELECT pg_temp.probe_restore();
+DO $$
+DECLARE ra text;
+BEGIN
+    PERFORM pg_temp.probe_open('a', true);
+    SELECT r INTO ra FROM dblink('a', format('SELECT pg_temp.try_sql(%L)',
+        format('SELECT projects.cancel_stage_fair_exit(%L, %L, 50)', (SELECT project FROM probe_fx), (SELECT stage FROM probe_fx))))
+        AS t(r text);
+    PERFORM dblink_exec('a', 'COMMIT');
+    PERFORM pg_temp.probe_close();
+    PERFORM pg_temp.probe_record('cancel_stage_fair_exit opens a window per escrow, moving no money',
+        ra = 'ok' AND (SELECT count(*) FROM projects.fair_exit_windows w
+                        WHERE w.escrow_id IN (SELECT id FROM probe_escrows) AND w.status = 'open')
+                      = (SELECT count(*) FROM probe_escrows)
+            AND NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id IN (SELECT id FROM probe_escrows) AND e.status <> 'held'),
+        format('answered %s', ra));
+EXCEPTION WHEN OTHERS THEN
+    PERFORM pg_temp.probe_close();
+    RAISE;
+END $$;
+SELECT pg_temp.probe_race('fn_settle_fair_exit_windows x2',
+    'SELECT projects.fn_settle_fair_exit_windows(now() + interval ''49 hours'')',
+    'SELECT projects.fn_settle_fair_exit_windows(now() + interval ''49 hours'')',
+    false, 'ok');
 -- #endregion
 
 -- #region 4. Stage doors refuse a settled stage that still shows held escrow

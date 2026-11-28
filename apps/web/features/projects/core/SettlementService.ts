@@ -1,6 +1,8 @@
 import { getProjects, postProjects } from "./api.ts";
 import type {
+	FairExitContested,
 	FairExitPreview,
+	FairExitState,
 	FairExitTier,
 	PaidRevisionRaised,
 	ProjectCancelled,
@@ -13,6 +15,8 @@ import type {
 	SubmissionReviewDecision,
 	SubmissionReviewed,
 	SubmissionUnit,
+	TicketExited,
+	TicketFairExitPreview,
 } from "../types/projects-types.ts";
 import type { ProjectsResult } from "../types/results.ts";
 import type {
@@ -26,8 +30,8 @@ export type PaidRevisionFundingRequest = Omit<FundPaidRevision, "projectId" | "s
 
 /**
  * SettlementService — the dumb client service for the client decisions that move deliverables and
- * money: a submission verdict, a stage approval, a Fair Exit cancellation and an engagement's
- * cancellation (a brief or a bought service). It builds the `/api/projects/:id/…` address and posts through {@link postProjects},
+ * money: a submission verdict, a stage approval, a Fair Exit cancellation (of a stage or of one
+ * ticket) and its contest, and an engagement's cancellation (a brief or a bought service). It builds the `/api/projects/:id/…` address and posts through {@link postProjects},
  * so an expired token is refreshed and retried by `apiFetch`, and every failure — a 403 from the
  * database's review-authority check included — comes back as a soft `{ ok: false, message }` the
  * island renders. It never throws and never decides anything.
@@ -36,6 +40,11 @@ export type PaidRevisionFundingRequest = Omit<FundPaidRevision, "projectId" | "s
 /** The `/api/projects/:id/stages/:stageId` base, with each segment encoded. */
 function stageBase(projectId: string, stageId: string): string {
 	return `/api/projects/${encodeURIComponent(projectId)}/stages/${encodeURIComponent(stageId)}`;
+}
+
+/** The `/api/projects/:id/tickets/:ticketId` base (`prj-…`, `tkt-…`), with each segment encoded. */
+function ticketBase(projectId: string, ticketId: string): string {
+	return `/api/projects/${encodeURIComponent(projectId)}/tickets/${encodeURIComponent(ticketId)}`;
 }
 
 /**
@@ -128,6 +137,43 @@ export const SettlementService = {
 	/** What ending a stage under Fair Exit would settle at each tier — figures formatted server-side. */
 	previewFairExit(projectId: string, stageId: string): Promise<ProjectsResult<FairExitPreview>> {
 		return getProjects<FairExitPreview>(`${stageBase(projectId, stageId)}/fair-exit`);
+	},
+
+	/**
+	 * What ending ONE ticket under Fair Exit would settle at each tier, with its floor (Decision #338
+	 * ruling P2 (a)) — figures formatted server-side.
+	 */
+	previewTicketFairExit(
+		projectId: string,
+		ticketId: string,
+	): Promise<ProjectsResult<TicketFairExitPreview>> {
+		return getProjects<TicketFairExitPreview>(`${ticketBase(projectId, ticketId)}/fair-exit`);
+	},
+
+	/** End one ticket's work under Fair Exit at the chosen tier; its stage stays open. */
+	cancelTicketFairExit(
+		projectId: string,
+		ticketId: string,
+		tier: FairExitTier,
+	): Promise<ProjectsResult<TicketExited>> {
+		return postProjects<TicketExited>(`${ticketBase(projectId, ticketId)}/cancel`, { tier });
+	},
+
+	/** A ticket's Fair Exit contest window for either side, or `null` data when it has none. */
+	readFairExitState(
+		projectId: string,
+		ticketId: string,
+	): Promise<ProjectsResult<FairExitState | null>> {
+		return getProjects<FairExitState | null>(`${ticketBase(projectId, ticketId)}/contest`);
+	},
+
+	/** Contest a Fair Exit inside its window (the payee side): it opens a dispute on the window's money. */
+	contestFairExit(
+		projectId: string,
+		ticketId: string,
+		body: { windowId: string; statement: string; fileIds: readonly string[] },
+	): Promise<ProjectsResult<FairExitContested>> {
+		return postProjects<FairExitContested>(`${ticketBase(projectId, ticketId)}/contest`, body);
 	},
 
 	/**

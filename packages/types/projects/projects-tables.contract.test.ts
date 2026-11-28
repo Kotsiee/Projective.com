@@ -9,6 +9,12 @@ import type { z } from "zod";
 import { columnDrift, readRepoFile, tableColumns } from "../core/table-contract.ts";
 import { TicketStatus } from "./board.ts";
 import {
+	FAIR_EXIT_TIERS,
+	FairExitFloorBasis,
+	FairExitKind,
+	FairExitSettledBy,
+	FairExitWindowRowSchema,
+	FairExitWindowStatus,
 	InvitationMailRowSchema,
 	ProjectStageRowSchema,
 	StageAssigneeType,
@@ -39,6 +45,39 @@ for (const [table, schema] of ROWS) {
 		assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 	});
 }
+
+// The Fair Exit contest window (PM-WP4a) is a projects table written in the finance tables file,
+// because it names finance.escrows and finance.disputes.
+const FINANCE_TABLES_SQL = readRepoFile("supabase/migrations/00000017_tables_finance.sql");
+
+Deno.test("projects.fair_exit_windows ⇄ its row schema: zero drift, and its vocabularies", () => {
+	const drift = columnDrift(
+		tableColumns(FINANCE_TABLES_SQL, "projects.fair_exit_windows"),
+		Object.keys(FairExitWindowRowSchema.shape),
+	);
+	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
+	const block = FINANCE_TABLES_SQL.slice(
+		FINANCE_TABLES_SQL.indexOf("CREATE TABLE projects.fair_exit_windows ("),
+	);
+	assertEquals(literalsAfter(block, "exit_kind text NOT NULL CHECK (exit_kind IN ("), [
+		...FairExitKind.options,
+	]);
+	assertEquals(literalsAfter(block, "status text NOT NULL DEFAULT 'open' CHECK (status IN ("), [
+		...FairExitWindowStatus.options,
+	]);
+	assertEquals(literalsAfter(block, "settled_by text CHECK (settled_by IN ("), [
+		...FairExitSettledBy.options,
+	]);
+	assertEquals(
+		literalsAfter(block, "basis text NOT NULL CHECK (basis IN ("),
+		FairExitFloorBasis.options.filter((b) => b !== "unclaimed_prepaid"),
+	);
+	assertEquals(
+		block.match(/chosen_tier integer NOT NULL CHECK \(chosen_tier IN \(([^)]*)\)\)/)?.[1].split(",")
+			.map(Number),
+		[...FAIR_EXIT_TIERS],
+	);
+});
 
 /** The quoted literals of the first `(...)` list after `anchor` in `sql`. */
 function literalsAfter(sql: string, anchor: string): string[] {

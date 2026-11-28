@@ -10,12 +10,14 @@ import {
 	projectCancelCopy,
 	projectCancelMovesMoney,
 	stageQuoteFor,
+	withForcedCancelFloors,
 } from "./project-cancel-model.ts";
 
 const S1 = "11111111-1111-4111-8111-111111111111";
 const S2 = "22222222-2222-4222-8222-222222222222";
+const T1 = "33333333-3333-4333-8333-333333333333";
 
-function quote(tier: 25 | 50 | 75, paid: number) {
+function quote(tier: 0 | 25 | 50 | 75 | 100, paid: number) {
 	return { tier, ticketCount: 1, freelancerPaidCents: paid, feeCents: 0, clientRefundedCents: 0 };
 }
 
@@ -27,13 +29,30 @@ function preview(over: Partial<ProjectCancelPreview> = {}): ProjectCancelPreview
 		blocked: null,
 		returnedCents: 58000,
 		ticketsToCancel: 3,
+		contestHours: 48,
 		stages: [
 			{
 				stageId: S1,
 				stageName: "Discovery",
-				tiers: [quote(25, 7600), quote(50, 15200), quote(75, 22800)],
+				floors: [
+					{ ticketId: T1, ticketTitle: "Research", floorTier: 50, basis: "elapsed_mid" },
+				],
+				lowestFloor: 50,
+				tiers: [
+					quote(0, 15200),
+					quote(25, 15200),
+					quote(50, 15200),
+					quote(75, 22800),
+					quote(100, 30400),
+				],
 			},
-			{ stageId: S2, stageName: "Build", tiers: [quote(25, 100), quote(50, 200), quote(75, 300)] },
+			{
+				stageId: S2,
+				stageName: "Build",
+				floors: [],
+				lowestFloor: 0,
+				tiers: [quote(0, 0), quote(25, 100), quote(50, 200), quote(75, 300), quote(100, 400)],
+			},
 		],
 		...over,
 	};
@@ -91,14 +110,25 @@ Deno.test("one dialog words a brief and a service", () => {
 	);
 });
 
-Deno.test("every stage holding claimed work opens on 50% and shows that tier's quote", () => {
+Deno.test("every stage holding claimed work opens on its lowest floor and shows that tier's quote", () => {
 	const p = preview();
 	const tiers = defaultProjectCancelTiers(p);
-	assertEquals(tiers, { [S1]: 50, [S2]: 50 });
+	assertEquals(tiers, { [S1]: 50, [S2]: 0 });
 	assertEquals(stageQuoteFor(p.stages[0], tiers)?.freelancerPaidCents, 15200);
 	assertEquals(stageQuoteFor(p.stages[0], { ...tiers, [S1]: 75 })?.freelancerPaidCents, 22800);
+	assertEquals(stageQuoteFor(p.stages[1], { [S2]: 100 })?.freelancerPaidCents, 400);
 	assertEquals(stageQuoteFor(p.stages[1], {}), null);
 	assertEquals(defaultProjectCancelTiers(null), {});
+});
+
+Deno.test("a forced dev floor stands in for every stage's floors; auto keeps the server's", () => {
+	const p = preview();
+	assertEquals(withForcedCancelFloors(p, null), p);
+	const forced = withForcedCancelFloors(p, 100);
+	assertEquals(forced.stages.map((s) => s.lowestFloor), [100, 100]);
+	assertEquals(forced.stages[0].floors[0].floorTier, 100);
+	assertEquals(defaultProjectCancelTiers(forced), { [S1]: 100, [S2]: 100 });
+	assertEquals(forced.stages[0].tiers, p.stages[0].tiers, "the figures stay the server's");
 });
 
 Deno.test("the commit is the money-moving one only when cancelling moves money", () => {
@@ -116,6 +146,8 @@ Deno.test("the confirm needs a cancellable preview, a tier on every stage and no
 	assert(canConfirmProjectCancel(p, tiers, false));
 	assertFalse(canConfirmProjectCancel(p, tiers, true), "in flight");
 	assertFalse(canConfirmProjectCancel(p, { [S1]: 50 }, false), "stage 2 has no tier");
+	assertFalse(canConfirmProjectCancel(p, { ...tiers, [S1]: 25 }, false), "under stage 1's floor");
+	assert(canConfirmProjectCancel(p, { [S1]: 100, [S2]: 75 }, false), "a tier above the floor");
 	assertFalse(canConfirmProjectCancel(null, tiers, false));
 	for (const blocked of ["ended", "dispute", "sittings", "settling"] as const) {
 		assertFalse(

@@ -162,32 +162,39 @@ duration, so its floor comes from the submissions: one on file → 50%, an accep
 `fair_exit_contest_hours` (48) after the exit, and the payee may contest inside that window. An
 uncontested escrow settles at the window's tier when the window closes, which is when the client's
 refund arrives; a contested one settles through the dispute. A project cancel opens the same windows
-on its claimed work. **Not built yet** — today the client picks any tier, and the exit settles at
-once (below).
+on its claimed work. Built (PM-WP4a; Decisions #594, #602): below.
 
-> **Implementation (current):** the split is exposed as a **client-selected settlement tier** rather
-> than auto-derived from elapsed duration.
-> `projects.cancel_stage_fair_exit(project_id, stage_id,
-> tier)` (migration `0305`, tier ∈
-> `{25, 50, 75}`) pays the freelancer that percentage of each held escrow's principal — net of the
-> 5% fee, team-split-aware — and refunds the remainder to the client business wallet, marking the
-> stage `cancelled`. The automatic duration-thresholding above (`<25%` → full refund, `25–75%` →
-> 50/50, `>75%` → full payout) is **not yet wired**; the tier is currently supplied explicitly by
-> the cancelling client.
+> **Implementation (PM-WP4a, Decisions #198, #594, #602):** the floor is derived in one place,
+> `projects.fn_fair_exit_floor(ticket, stage)`, from the stage clock (`project_stages.started_at`,
+> stamped once when the stage's first ticket enters work) and the deadline (the ticket's own due date,
+> else the stage's: its fixed due date, or its start plus its duration days), else from the
+> submissions. A submission awaiting review counts as the "final submission" and earns 100%; a draft
+> never counts. The reviewer picks a tier from `{0, 25, 50, 75, 100}` and each ticket settles at the
+> higher of that tier and its floor, through `finance.fn_fair_exit_release` (a refund through
+> `finance.fn_refund_ticket_escrow` at 0%): the fee only on the earned share, net of the 5%,
+> team-split-aware, the unearned remainder back fee-free as `fair_exit_refund`, and a held deadline
+> bonus back fee-free (`finance.tg_escrow_bonus_exit`). A prepaid ticket nobody claimed comes back
+> whole at once, with no window.
 >
 > **In the product (Decision #198):** the reviewer ends a stage from the Submissions explorer
-> (**End Stage (Fair Exit)**) after reading a server-computed preview of all three tiers
-> (`projects.preview_stage_fair_exit`, the same quote the settlement reports). The fee is charged
-> only on the earned share; the unearned remainder comes back fee-free as `fair_exit_refund`; a
-> prepaid ticket nobody claimed comes back whole. The tickets left on the stage close as `cancelled`
-> — a multi-stage ticket included, so its later stages never run — and both sides are notified: on
-> the client's side, the owner and the acting reviewer, not every billing member (both as built,
-> ratified by Decision #338, ruling P1).
+> (**End Stage (Fair Exit)**), or one ticket from its menu (**End this ticket**), after reading a
+> server-computed preview of every tier with the floors applied and the tickets a floor holds up
+> named (`projects.preview_stage_fair_exit`, `preview_ticket_fair_exit`, the same quote the window
+> settles). The work stops at once: the tickets left on the stage close as `cancelled` — a
+> multi-stage ticket included, so its later stages never run — and both sides are notified, each
+> payee with the tier their own ticket settles at; on the client's side, the owner and the acting
+> reviewer, not every billing member (both as built, ratified by Decision #338, ruling P1). The money
+> waits in `projects.fair_exit_windows` for 48 hours, then the 15-minute sweep settles it; a payee who
+> contests inside the window (`projects.contest_fair_exit`) opens a ticket dispute, and only its
+> ruling or an accepted offer settles that escrow. A project cancel does the same for its claimed work
+> (Decision #594 ruling 2).
 
-**One ticket, not the whole stage** (Decision #338, ruling P2 (a)) — **Not built yet**. Removing a
-freelancer from a ticket, or deleting it, before work starts (`in_progress`) refunds the client in
-full, as the claim TTL does. From `in_progress`, the split above applies to that ticket alone,
-through a ticket-level Fair Exit door. Today either act pays the freelancer 100%.
+**One ticket, not the whole stage** (Decision #338, ruling P2 (a)). The ticket-level Fair Exit is built
+(`projects.cancel_ticket_fair_exit`, PM-WP4a): it ends one ticket in progress the same way and
+leaves its stage open. Removing a freelancer from a ticket, or deleting it, before work starts
+(`in_progress`) refunds the client in full, as the claim TTL does; from `in_progress`, the split
+above applies to that ticket alone through the same door — **Not built yet** (PM-WP4b): today
+either act pays the freelancer 100%.
 
 ## 4. Session & Maintenance-Specific Exit Rules
 

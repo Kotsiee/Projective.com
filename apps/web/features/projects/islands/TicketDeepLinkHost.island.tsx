@@ -121,6 +121,14 @@ export default function TicketDeepLinkHost(props: TicketDeepLinkHostProps): JSX.
 		toast.show({ severity: "warning", summary: message, life: 5000 });
 	}
 
+	/** A Fair Exit or its contest landed in the standalone ticket: the server's notice, as news. */
+	function tell(message: string): void {
+		if (typeof document !== "undefined" && !document.querySelector(".ui-toast")) {
+			toastMounted.value = true;
+		}
+		toast.show({ severity: "success", summary: message, life: 5000 });
+	}
+
 	// #region URL writes
 	function currentHref(): string {
 		return location.pathname + location.search + location.hash;
@@ -315,6 +323,7 @@ export default function TicketDeepLinkHost(props: TicketDeepLinkHostProps): JSX.
 							standalone.value = { ...shown, page, card };
 						}}
 						onRefused={say}
+						onNotice={tell}
 					/>
 				)
 				: null}

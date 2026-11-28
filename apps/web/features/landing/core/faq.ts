@@ -14,6 +14,7 @@
  */
 import { platformFeeFor } from "@projective/types/finance/fee";
 import { formatFeePercent } from "@features/marketing/about/core/metric-format.ts";
+import { contestWindowPhrase, tierList } from "./fair-exit-rule.ts";
 
 // #region Copy
 /** The section's anchor: the questions' id (`#faq`, §4.10). */
@@ -99,12 +100,13 @@ export function faqEntries(feeBp: number | null): FaqEntry[] {
 		{
 			id: "fair-exit",
 			question: "What if the work stops halfway?",
-			// [F1] [F2] [F3] [F4]
-			answer: "End the stage with Fair Exit. You pick how much was done: 25%, 50% or 75%. " +
+			// [F1] [F2] [F3] [F4] — the rule from `fair-exit-rule.ts` (Decisions #338 P1, #594).
+			answer: "End the stage with Fair Exit. The time passed and the work sent in set the least " +
+				`the team has earned, and you can pick more: ${tierList()}. ` +
 				(fee === null
 					? "The team is paid that share. "
 					: `The team is paid that share, minus the ${fee} fee. `) +
-				"The rest comes straight back to you, with no fee.",
+				`The rest comes back to you, with no fee, when ${contestWindowPhrase()} closes.`,
 		},
 		{
 			id: "payday",

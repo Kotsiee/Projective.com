@@ -1593,6 +1593,56 @@ CREATE TABLE finance.dispute_vaults (
 );
 -- #endregion
 
+-- #region The Fair Exit contest window (PM-WP4a; Decision #338 ruling P1, Decision #594)
+-- A Fair Exit stops the work at once but holds each escrow it ends for `fair_exit_contest_hours` (48)
+-- before it settles, so the payee can contest the tier while there is still money to rule on (the
+-- dispute engine acts only on held escrow, PRODUCT_MANAGEMENT §3.8). One row per escrow a stage, ticket
+-- or project exit ended (`exit_kind`), written only by the projects definers. `chosen_tier` is the
+-- client's pick and `floor_tier` the server's floor (projects.fn_fair_exit_floor, with its `basis`),
+-- both fixed when the window opens; `tier` is what it settles at, the higher of the two, so the client
+-- may raise the payout and never lower it.
+--
+-- `open` → `settled` when the window closes uncontested (projects.fn_settle_fair_exit_windows, every 15
+-- minutes) — `contested` → `settled` when the payee contests inside it (projects.contest_fair_exit opens
+-- a ticket dispute on the escrow, `dispute_id`) and only the dispute's ruling or an accepted offer
+-- settles it (finance.fn_settle_ticket_dispute) — or `settled` by fact (`settled_by = 'fact'`) when the
+-- escrow left `held` on another path first. While a window is live its escrow counts as settled for a
+-- project's cancel (Decision #594 ruling 2), its ticket cannot be claimed or funded again, and a
+-- removal's escrow sync does not pay it out. Never deleted.
+--
+-- In the projects schema, written here because it names finance.escrows and finance.disputes, which
+-- 00000015 is applied before.
+CREATE TABLE projects.fair_exit_windows (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    escrow_id uuid NOT NULL REFERENCES finance.escrows (id) ON DELETE RESTRICT,
+    ticket_id uuid NOT NULL REFERENCES projects.tickets (id) ON DELETE RESTRICT,
+    stage_id uuid NOT NULL REFERENCES projects.project_stages (id) ON DELETE RESTRICT,
+    exit_kind text NOT NULL CHECK (exit_kind IN ('stage', 'ticket', 'project')),
+    chosen_tier integer NOT NULL CHECK (chosen_tier IN (0, 25, 50, 75, 100)),
+    floor_tier integer NOT NULL CHECK (floor_tier IN (0, 50, 100)),
+    basis text NOT NULL CHECK (basis IN ('elapsed_under_25', 'elapsed_mid', 'elapsed_over_75', 'final_submission',
+                                         'accepted_submission', 'submission_on_file', 'nothing_delivered')),
+    tier integer NOT NULL,
+    opened_by uuid REFERENCES auth.users (id) ON DELETE RESTRICT,
+    opened_at timestamptz NOT NULL DEFAULT now(),
+    ends_at timestamptz NOT NULL,
+    status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'contested', 'settled')),
+    dispute_id uuid REFERENCES finance.disputes (id) ON DELETE RESTRICT,
+    contested_at timestamptz,
+    settled_at timestamptz,
+    settled_by text CHECK (settled_by IN ('window', 'dispute', 'fact')),
+    CONSTRAINT uq_fair_exit_windows_escrow UNIQUE (escrow_id),
+    CONSTRAINT ck_fair_exit_windows_tier CHECK (tier = GREATEST(chosen_tier, floor_tier)),
+    CONSTRAINT ck_fair_exit_windows_ends CHECK (ends_at > opened_at),
+    CONSTRAINT ck_fair_exit_windows_contested CHECK (
+        (dispute_id IS NULL) = (contested_at IS NULL) AND (status <> 'contested' OR dispute_id IS NOT NULL)
+    ),
+    CONSTRAINT ck_fair_exit_windows_settled CHECK (
+        (status = 'settled') = (settled_at IS NOT NULL) AND (settled_at IS NULL) = (settled_by IS NULL)
+    )
+);
+-- #endregion
+
 -- #region The pending window — earned money clearing to Available (finance-model.md §7, Decision #191)
 -- One earned credit inside its safety window. An escrow release (and each team share, finder fee and
 -- vault cut of one), a fair-exit payout, a seat release and a product sale write a row here INSTEAD of

@@ -26,6 +26,8 @@ import {
 	DEV_DISPUTE_STATES,
 	DEV_SESSION_CANCEL_WINDOWS,
 	DEV_TICKET_DISPUTES,
+	DEV_FAIR_EXIT_FLOORS,
+	DEV_FAIR_EXIT_WINDOWS,
 	DEV_CHAT_EDITS,
 	DEV_CONTEXT_RANKING,
 	DEV_EMAIL_CONFIRMATIONS,
@@ -985,6 +987,34 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.ticketDispute}
 						disabled={!o.enabled}
 						onChange={(ticketDispute) => patchDevContext({ ticketDispute })}
+					/>
+				</Field>
+
+				{
+					/* The Fair Exit floor (PM-WP4a): force every ticket's floor, and so the lowest tier the
+				    stage, ticket and engagement confirmations offer. The doors still derive their own. */
+				}
+				<Field label="Fair Exit floor" hint="the lowest tier a Fair Exit offers">
+					<Segment
+						name="Fair Exit floor"
+						options={DEV_FAIR_EXIT_FLOORS}
+						value={o.fairExitFloor}
+						disabled={!o.enabled}
+						onChange={(fairExitFloor) => patchDevContext({ fairExitFloor })}
+					/>
+				</Field>
+
+				{
+					/* A ticket's Fair Exit contest window (Decision #594): hide it, or draw a sample window
+				    open, contested or settled on the viewer's side. A contest still goes to the database. */
+				}
+				<Field label="Fair Exit window" hint="the ticket view's contest window">
+					<Segment
+						name="Fair Exit window"
+						options={DEV_FAIR_EXIT_WINDOWS}
+						value={o.fairExitWindow}
+						disabled={!o.enabled}
+						onChange={(fairExitWindow) => patchDevContext({ fairExitWindow })}
 					/>
 				</Field>
 

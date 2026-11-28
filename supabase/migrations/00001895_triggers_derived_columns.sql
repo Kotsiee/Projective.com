@@ -26,11 +26,13 @@ CREATE TRIGGER trg_products_derived
     FOR EACH ROW EXECUTE FUNCTION security.fn_guard_derived_columns('rating_average', 'rating_count');
 
 -- The free revision rounds a stage has consumed (Decision #167). The owner may edit their stage, never
--- this count: only projects.review_submission (definer, under a row lock) moves it.
+-- this count: only projects.review_submission (definer, under a row lock) moves it. Nor its clock
+-- (PM-WP4a): `started_at` is stamped once by projects.fn_stamp_stage_started, and a Fair Exit's floor
+-- reads it, so a client who could rewrite it could lower what the work has earned.
 DROP TRIGGER IF EXISTS trg_project_stages_derived ON projects.project_stages;
 CREATE TRIGGER trg_project_stages_derived
     BEFORE INSERT OR UPDATE ON projects.project_stages
-    FOR EACH ROW EXECUTE FUNCTION security.fn_guard_derived_columns('revisions_used');
+    FOR EACH ROW EXECUTE FUNCTION security.fn_guard_derived_columns('revisions_used', 'started_at');
 
 -- A delegate's ticket-management grant (Decision #294). No client role writes the row (ST5); of the
 -- definer doors, only projects.set_ticket_manager (review authority + `hire`, audited) and

@@ -196,6 +196,11 @@ ALTER TABLE projects.tickets ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE projects.ticket_workload_reports ENABLE ROW LEVEL SECURITY;
 
+-- A Fair Exit's contest windows (PM-WP4a, Decision #594): no client policy, so no client reads or writes
+-- them; both sides read theirs through projects.ticket_fair_exit_state, and only the projects definers
+-- write them (00001150).
+ALTER TABLE projects.fair_exit_windows ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE projects.waitlists ENABLE ROW LEVEL SECURITY;
 
 

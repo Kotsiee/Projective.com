@@ -80,6 +80,8 @@ import {
 	type DevDisputeState,
 	type DevSessionCancelWindow,
 	type DevTicketDispute,
+	type DevFairExitFloor,
+	type DevFairExitWindow,
 	type DevChatEdits,
 	type DevEmailConfirmation,
 	type DevContextRanking,
@@ -513,6 +515,16 @@ export interface DevOverrides {
 	sessionCancelWindow: DevSessionCancelWindow;
 	/** The ticket view's dispute entry (PROJECTS EX2): `auto` · `none` · `raisable`. */
 	ticketDispute: DevTicketDispute;
+	/**
+	 * Every ticket's Fair Exit floor in the stage, ticket and engagement confirmations (PM-WP4a):
+	 * `auto` · `0` · `50` · `100`. A floor needs elapsed time or a submission to reach.
+	 */
+	fairExitFloor: DevFairExitFloor;
+	/**
+	 * The ticket view's Fair Exit contest window (Decision #594): `auto` · `none` · `open` ·
+	 * `contested` · `settled`. A window needs an exit, a contest or 48 hours to reach.
+	 */
+	fairExitWindow: DevFairExitWindow;
 	/** A chat's edit rules (PROJECTS CH1): `auto` · `open` · `archived` · `dispute`. */
 	chatEdits: DevChatEdits;
 	/**
@@ -777,6 +789,8 @@ export const DEV_DEFAULTS: DevOverrides = {
 	disputeState: "auto",
 	sessionCancelWindow: "auto",
 	ticketDispute: "auto",
+	fairExitFloor: "auto",
+	fairExitWindow: "auto",
 	chatEdits: "auto",
 	notifications: "auto",
 	notificationDelivery: "auto",
@@ -1336,6 +1350,23 @@ export const DEV_TICKET_DISPUTES: ReadonlyArray<DevOption<DevTicketDispute>> = [
 	{ value: "raisable", label: "Raisable" },
 ];
 
+/** Fair Exit floor options (PM-WP4a). */
+export const DEV_FAIR_EXIT_FLOORS: ReadonlyArray<DevOption<DevFairExitFloor>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "0", label: "0%" },
+	{ value: "50", label: "50%" },
+	{ value: "100", label: "100%" },
+];
+
+/** Fair Exit contest window options (Decision #594). */
+export const DEV_FAIR_EXIT_WINDOWS: ReadonlyArray<DevOption<DevFairExitWindow>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "none", label: "None" },
+	{ value: "open", label: "Open" },
+	{ value: "contested", label: "Contested" },
+	{ value: "settled", label: "Settled" },
+];
+
 /** Chat edit-rule options (PROJECTS CH1). */
 export const DEV_CHAT_EDITS: ReadonlyArray<DevOption<DevChatEdits>> = [
 	{ value: "auto", label: "Auto" },
@@ -1651,6 +1682,10 @@ function reflect(next: DevOverrides): void {
 		} else delete root.dataset.devSessionCancelWindow;
 		if (next.ticketDispute !== "auto") root.dataset.devTicketDispute = next.ticketDispute;
 		else delete root.dataset.devTicketDispute;
+		if (next.fairExitFloor !== "auto") root.dataset.devFairExitFloor = next.fairExitFloor;
+		else delete root.dataset.devFairExitFloor;
+		if (next.fairExitWindow !== "auto") root.dataset.devFairExitWindow = next.fairExitWindow;
+		else delete root.dataset.devFairExitWindow;
 		if (next.chatEdits !== "auto") root.dataset.devChatEdits = next.chatEdits;
 		else delete root.dataset.devChatEdits;
 		if (next.notifications !== "auto") root.dataset.devNotifications = next.notifications;
@@ -1779,6 +1814,8 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devDisputeState;
 		delete root.dataset.devSessionCancelWindow;
 		delete root.dataset.devTicketDispute;
+		delete root.dataset.devFairExitFloor;
+		delete root.dataset.devFairExitWindow;
 		delete root.dataset.devChatEdits;
 		delete root.dataset.devNotifications;
 		delete root.dataset.devNotificationDelivery;

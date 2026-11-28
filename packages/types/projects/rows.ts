@@ -150,6 +150,11 @@ export const ProjectStageRowSchema = z
 		ndaRequired: z.boolean().nullable(),
 		createdAt: timestamp,
 		completedAt: timestamp.nullable(),
+		/**
+		 * The stage clock (PM-WP4a): when the first ticket on the stage entered work. Stamped once and
+		 * derived — a client cannot write it — and the Fair Exit floor measures elapsed time from it.
+		 */
+		startedAt: timestamp.nullable(),
 		archivedAt: timestamp.nullable(),
 		ipMode: IpOwnershipMode.nullable(),
 		assignmentMode: StageAssignmentMode,
@@ -280,4 +285,77 @@ export const InvitationMailRowSchema = z.object({
 	createdAt: timestamp,
 });
 export type InvitationMailRow = z.infer<typeof InvitationMailRowSchema>;
+// #endregion
+
+// #region projects.fair_exit_windows
+/** The tiers a Fair Exit settles at: the freelancer's share of each held escrow, in percent. */
+export const FAIR_EXIT_TIERS = [0, 25, 50, 75, 100] as const;
+/** One of {@link FAIR_EXIT_TIERS} (`fair_exit_windows.chosen_tier` / `.tier`). */
+export const FairExitTier = z.union([
+	z.literal(0),
+	z.literal(25),
+	z.literal(50),
+	z.literal(75),
+	z.literal(100),
+]);
+export type FairExitTier = z.infer<typeof FairExitTier>;
+
+/** The floors the server derives (`projects.fn_fair_exit_floor`, `finance-model.md` §3). */
+export const FairExitFloorTier = z.union([z.literal(0), z.literal(50), z.literal(100)]);
+export type FairExitFloorTier = z.infer<typeof FairExitFloorTier>;
+
+/**
+ * Why a ticket's floor is what it is (`projects.fn_fair_exit_floor`): the elapsed share of the stage's
+ * span, a submission, nothing delivered, or a prepaid escrow nobody claimed (refunded whole, no window).
+ */
+export const FairExitFloorBasis = z.enum([
+	"elapsed_under_25",
+	"elapsed_mid",
+	"elapsed_over_75",
+	"final_submission",
+	"accepted_submission",
+	"submission_on_file",
+	"nothing_delivered",
+	"unclaimed_prepaid",
+]);
+export type FairExitFloorBasis = z.infer<typeof FairExitFloorBasis>;
+
+/** Which exit opened a window. */
+export const FairExitKind = z.enum(["stage", "ticket", "project"]);
+export type FairExitKind = z.infer<typeof FairExitKind>;
+
+/** A contest window's state (Decision #594): open, contested (its dispute settles it) or settled. */
+export const FairExitWindowStatus = z.enum(["open", "contested", "settled"]);
+export type FairExitWindowStatus = z.infer<typeof FairExitWindowStatus>;
+
+/** How a window settled: when it closed, through its dispute, or by fact (the escrow left `held` first). */
+export const FairExitSettledBy = z.enum(["window", "dispute", "fact"]);
+export type FairExitSettledBy = z.infer<typeof FairExitSettledBy>;
+
+/**
+ * One `projects.fair_exit_windows` row (PM-WP4a, Decision #594): the contest window a Fair Exit opens
+ * on each escrow it ends. `tier` is what it settles at, the higher of the client's `chosenTier` and
+ * the `floorTier`. Written only by the projects definers; clients read it through
+ * `projects.ticket_fair_exit_state`.
+ */
+export const FairExitWindowRowSchema = z.object({
+	id: uuid,
+	escrowId: uuid,
+	ticketId: uuid,
+	stageId: uuid,
+	exitKind: FairExitKind,
+	chosenTier: FairExitTier,
+	floorTier: FairExitFloorTier,
+	basis: FairExitFloorBasis.exclude(["unclaimed_prepaid"]),
+	tier: FairExitTier,
+	openedBy: uuid.nullable(),
+	openedAt: timestamp,
+	endsAt: timestamp,
+	status: FairExitWindowStatus,
+	disputeId: uuid.nullable(),
+	contestedAt: timestamp.nullable(),
+	settledAt: timestamp.nullable(),
+	settledBy: FairExitSettledBy.nullable(),
+});
+export type FairExitWindowRow = z.infer<typeof FairExitWindowRowSchema>;
 // #endregion

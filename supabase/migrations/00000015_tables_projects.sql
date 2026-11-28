@@ -385,6 +385,12 @@ nda_required boolean,
 
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   completed_at timestamp with time zone,
+  -- The stage clock (PM-WP4a; Decision #338, ruling P1): when the first ticket on the stage entered work
+  -- (`in_progress`, or straight into `in_review`). Stamped once by projects.fn_stamp_stage_started and
+  -- never cleared, and derived (security.fn_guard_derived_columns, 00001895), so no client write moves
+  -- it. A Fair Exit's floor measures elapsed time from it to the stage's deadline
+  -- (projects.fn_stage_deadline; `finance-model.md` §3).
+  started_at timestamp with time zone,
   -- Soft removal (root CLAUDE.md §5). Set by projects.sanitize_single_room_topology when a stage that
   -- carries history (tickets, submissions, seats, money) is retired by a switch to a Task; a stage with
   -- nothing hanging off it is deleted instead. Product reads skip an archived stage; history keeps it.

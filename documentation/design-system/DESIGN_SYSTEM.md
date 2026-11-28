@@ -3622,7 +3622,12 @@ that never reached an acceptance). Built on `Dialog` (`alertdialog`, 34rem), not
 which closes on accept and cannot hold a disabled or loading confirm. Props: `open:
 Signal<boolean>`, `projectId`, `stageId` (uuid or `stg-…`), `stageName`, `onExited(result,
 message)`. It owns its read (`GET …/stages/:stageId/fair-exit` on open; a superseded answer is
-dropped), its tier (`SelectButton` 25 · 50 · 75 %, opening on 50) and its write. The figures are a
+dropped), its tier (`SelectButton` over 0 · 25 · 50 · 75 · 100 %, only the tiers at or above the
+preview's `lowestFloor`, opening on the lowest offered; a sentence instead of a one-option switch when
+only 100 % is left — PM-WP4a, Decision #602) and its write. Under the tier, `FairExitRaised` names
+each ticket a higher floor holds up as one meta-register line (title · settles at N % · the floor's
+reason, `tabular-nums`), and one sentence says the escrow waits out its contest window
+(`contestHours`) before it settles. The figures are a
 `dl` of three rows — paid to the freelancer · platform fee · refunded to the client — with
 meta-register terms, `tabular-nums` values and the one hairline above the refund row; under them a
 meta line (held amount · tickets that close · prepaid money returned whole · "this cannot be
@@ -3639,7 +3644,9 @@ confirmation for a client's brief and a bought service (it replaced `CancelServi
 `Dialog` (`alertdialog`, 36rem), like `FairExitDialog`. Props: `open: Signal<boolean>`, `projectId`,
 `title`, `kind` (`project` · `service`, the preview's own answer wins), `onCancelled(result,
 message)`. It owns its read (`GET /api/projects/:id/cancel` on open; a superseded answer is dropped),
-one tier (`SelectButton` 25 · 50 · 75 %, opening on 50) per stage holding claimed work, and its write.
+one tier (`SelectButton` over 0 · 25 · 50 · 75 · 100 %, only those at or above that stage's
+`lowestFloor`, opening on it) per stage holding claimed work, with its `FairExitRaised` lines and the
+contest-window sentence (PM-WP4a), and its write.
 The settlement is stated before the commit: "Back to your wallet now" when unclaimed money or a
 reservation comes back, then per stage a `dl` of paid for the work delivered · platform fee · refunded
 to you, every figure a `MoneyView` of the server's number, then a meta line (tickets that close ·
@@ -3657,6 +3664,22 @@ cancel", `<Button severity="accent" rounded>` — only when cancelling moves mon
 lane island) — moved, never shown beside the lane's; and an archive refused because money is held
 (`settle_first`) opens it in the archive's place. Styles: `styles/project-cancel.css`. Not a
 conversion-lane surface (§3 gate 10 governs entity-view routes only).
+
+**The ticket-level Fair Exit (`features/projects/components/`, PM-WP4a, Decisions #594, #602).**
+`ticket/TicketFairExitDialog` is the reviewer's **End this ticket** (the ticket view's kebab, the
+`--danger` tone, last item; shown to the board's reviewer on an open ticket): a `Dialog`
+(`alertdialog`) reusing the `fexit` classes, reading `GET …/tickets/:ticketId/fair-exit`, stating the
+ticket's floor and its reason, offering only tiers at or above it, a plain sentence and no confirm for
+a `blocked` reason, the confirm **End ticket** (`danger`) beside the ghost **Keep ticket open**, which
+takes focus. `ticket/TicketFairExitLine` is the window's status block in the ticket's Finances tab,
+for both sides: one lifecycle `Tag` (Open · Contested · Settled) and one meta line (settles at N % ·
+what the freelancer is paid · when the window closes, `tabular-nums`); inside the window the payee gets
+a text **Contest** that opens `FairExitContestDialog` (shaped like the dispute raise form: one required
+`Textarea` of up to 4,000 characters, a filled primary **Contest the tier**), and a contested window
+offers **View dispute**, the existing EX2 frame. `FairExitRaised` is the shared raised-ticket lines.
+`hooks/useFairExitWindow` reads `GET …/contest`. The Dev Context Switcher's `fairExitFloor` and
+`fairExitWindow` force the floor the dialogs offer and the window state the line shows. Styles:
+`styles/ticket-fair-exit.css`.
 
 **`CompleteProjectDialog` and `ReopenProjectDialog` (`features/projects/components/`, EX1, Decision
 #546).** The client's Complete confirmation, built on `Dialog` (32rem), and the Reopen confirm, built

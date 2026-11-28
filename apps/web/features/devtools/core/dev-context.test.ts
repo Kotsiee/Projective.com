@@ -395,6 +395,52 @@ Deno.test("fileAccess — an unknown attribute value reads as auto", async () =>
 });
 // #endregion
 
+// #region fairExitFloor + fairExitWindow (PM-WP4a, Decision #594)
+const FAIR_EXIT_FLOOR_ATTR = "data-dev-fair-exit-floor";
+const FAIR_EXIT_WINDOW_ATTR = "data-dev-fair-exit-window";
+
+Deno.test("fairExitFloor / fairExitWindow — reflect writes each while it simulates, and deletes it on auto and off", async () => {
+	await withDocument((root) => {
+		assertEquals(ctx.DEV_DEFAULTS.fairExitFloor, "auto");
+		assertEquals(ctx.DEV_DEFAULTS.fairExitWindow, "auto");
+		assertEquals(ctx.DEV_FAIR_EXIT_FLOORS.map((o) => o.value), ["auto", "0", "50", "100"]);
+		assertEquals(ctx.DEV_FAIR_EXIT_WINDOWS.map((o) => o.value), [
+			"auto",
+			"none",
+			"open",
+			"contested",
+			"settled",
+		]);
+
+		ctx.patchDevContext({ enabled: true, fairExitFloor: "50", fairExitWindow: "contested" });
+		assertEquals(root.attributes.get(FAIR_EXIT_FLOOR_ATTR), "50");
+		assertEquals(root.attributes.get(FAIR_EXIT_WINDOW_ATTR), "contested");
+		assertEquals(seam.readDevSeam()?.fairExitFloor, "50");
+		assertEquals(seam.readDevSeam()?.fairExitWindow, "contested");
+
+		ctx.patchDevContext({ fairExitFloor: "auto", fairExitWindow: "auto" });
+		assertFalse(root.attributes.has(FAIR_EXIT_FLOOR_ATTR));
+		assertFalse(root.attributes.has(FAIR_EXIT_WINDOW_ATTR));
+		assertEquals(seam.readDevSeam()?.fairExitFloor, "auto");
+
+		ctx.patchDevContext({ fairExitFloor: "100", fairExitWindow: "none" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(FAIR_EXIT_FLOOR_ATTR));
+		assertFalse(root.attributes.has(FAIR_EXIT_WINDOW_ATTR));
+	});
+});
+
+Deno.test("fairExitFloor / fairExitWindow — an unknown attribute value reads as auto", async () => {
+	await withDocument((root) => {
+		root.dataset.devPersona = "client";
+		root.dataset.devFairExitFloor = "75";
+		root.dataset.devFairExitWindow = "closed";
+		assertEquals(seam.readDevSeam()?.fairExitFloor, "auto");
+		assertEquals(seam.readDevSeam()?.fairExitWindow, "auto");
+	});
+});
+// #endregion
+
 // #region termsAcceptance (the re-accept gate, server-side through a cookie, Decision #446)
 const TERMS_ATTR = "data-dev-terms";
 

@@ -9,8 +9,9 @@ import { ProjectBackendService } from "@server/services/projects/ProjectBackendS
  * delegate to the fat {@link ProjectBackendService.cancelStageFairExit}, which settles the stage's
  * held escrow through `projects.cancel_stage_fair_exit`.
  *
- * Body: `{ tier: 25 | 50 | 75 }` — the freelancer's share in percent (`finance-model.md` §3). The
- * address comes from the URL and is never read from the body.
+ * Body: `{ tier: 0 | 25 | 50 | 75 | 100 }` — the freelancer's share in percent, which only raises
+ * each ticket's floor (`finance-model.md` §3). The address comes from the URL and is never read from
+ * the body.
  *
  * **No capability guard** — the function's review-authority check is the gate (Decision #53(b)); the
  * 401 below only establishes who the decision belongs to.
@@ -35,7 +36,7 @@ export const handler = define.handlers({
 				if (!errors[key]) errors[key] = issue.message;
 			}
 			return Response.json(
-				{ ok: false, message: "Choose a Fair Exit tier of 25, 50 or 75%.", errors },
+				{ ok: false, message: "Choose a Fair Exit tier of 0, 25, 50, 75 or 100%.", errors },
 				{ status: 422 },
 			);
 		}

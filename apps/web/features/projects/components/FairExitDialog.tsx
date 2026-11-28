@@ -5,22 +5,32 @@ import "../styles/fair-exit.css";
 import { Dialog, Message } from "@projective/ui/feedback";
 import { Button, SelectButton } from "@projective/ui/fields";
 import type { FairExitPreview, StageExited } from "../types/projects-types.ts";
+import { readDevSeam } from "@web/utils/dev-seam.ts";
 import { SettlementService } from "../core/SettlementService.ts";
 import {
 	blockedText,
 	canConfirmFairExit,
-	DEFAULT_FAIR_EXIT_TIER,
-	FAIR_EXIT_TIER_OPTIONS,
+	contestWindowSentence,
+	defaultFairExitTier,
 	fairExitConsequences,
+	offeredTierOptions,
 	parseFairExitTier,
+	parseForcedFloor,
 	quoteFor,
+	withForcedFloors,
 } from "../core/fair-exit-model.ts";
+import { FairExitRaised } from "./FairExitRaised.tsx";
 
 /**
- * FairExitDialog — the reviewer's "End stage (Fair Exit)" confirmation (Decision #198). Opening it reads
- * the stage's preview — one server-computed quote per tier — and the reviewer picks how much of the work
- * was delivered; the figures shown are exactly what the settlement then moves, because the door reports
- * the same quote. The island formats nothing and computes nothing.
+ * FairExitDialog — the reviewer's "End stage (Fair Exit)" confirmation (Decisions #198, #338 ruling P1,
+ * #594). Opening it reads the stage's preview — one server-computed quote per tier, each ticket's floor
+ * applied — and the reviewer picks a share of the work delivered. The server's floor for each ticket is
+ * the least it settles at; the share only raises it, so the switch offers only the tiers at or above the
+ * lowest floor, opens on the lowest of them, and names each ticket a higher floor holds up. The figures
+ * shown are exactly what the contest windows then settle, because the door reports the same quote; the
+ * dialog says plainly that the work stops now and the refund arrives when the windows close. The island
+ * formats nothing and computes nothing. The Dev Context Switcher's `fairExitFloor` axis forces every
+ * floor here, client-side only.
  *
  * It owns its own read, choice and write, so the explorer only opens it and hears the result. A stage
  * the door would refuse (already settled, nothing held) says why and offers no confirm; a refused or
@@ -50,7 +60,7 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 	const preview = useSignal<FairExitPreview | null>(null);
 	const loading = useSignal(false);
 	const loadError = useSignal<string | null>(null);
-	const tierValue = useSignal<string>(String(DEFAULT_FAIR_EXIT_TIER));
+	const tierValue = useSignal<string>("");
 	const busy = useSignal(false);
 	const submitError = useSignal<string | null>(null);
 	const target = useRef<FairExitTarget>({ projectId: props.projectId, stageId: props.stageId });
@@ -64,7 +74,7 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 		preview.value = null;
 		loadError.value = null;
 		submitError.value = null;
-		tierValue.value = String(DEFAULT_FAIR_EXIT_TIER);
+		tierValue.value = "";
 		if (!stageId) {
 			loadError.value = "Open a stage before ending it.";
 			return;
@@ -78,7 +88,9 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 				"The Fair Exit figures could not be read — please try again.";
 			return;
 		}
-		preview.value = res.data;
+		const read = withForcedFloors(res.data, parseForcedFloor(readDevSeam()?.fairExitFloor));
+		tierValue.value = String(defaultFairExitTier(read.lowestFloor));
+		preview.value = read;
 	}
 
 	useSignalEffect(() => {
@@ -107,6 +119,7 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 	const quote = quoteFor(current, tier);
 	const name = current?.stageName ?? stageName ?? "this stage";
 	const consequences = current ? fairExitConsequences(current) : [];
+	const options = current ? offeredTierOptions(current.lowestFloor) : [];
 
 	return (
 		<Dialog
@@ -137,21 +150,33 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 			<div class="fexit__body">
 				<p class="fexit__lede">
 					Ending <strong>{name}</strong>{" "}
-					settles the escrow still held on it now and closes the stage. Choose how much of the work
-					was delivered: the freelancer is paid that share, less the platform fee, and the rest goes
-					back to the client.
+					stops its work and closes the stage. Each ticket's work has already earned a floor — the
+					least it settles at. Choose how much of the work was delivered to raise it: the freelancer
+					is paid the higher share, less the platform fee, and the rest goes back to the client.
 				</p>
 
-				<div class="fexit__tiers">
-					<span class="fexit__label" aria-hidden="true">Work delivered</span>
-					<SelectButton
-						options={[...FAIR_EXIT_TIER_OPTIONS]}
-						value={tierValue}
-						disabled={!current?.exitable || busy.value}
-						aria-label="Share of the work delivered"
-						fluid
-					/>
-				</div>
+				{current?.exitable
+					? (
+						<div class="fexit__tiers">
+							<span class="fexit__label" aria-hidden="true">Work delivered</span>
+							{options.length > 1
+								? (
+									<SelectButton
+										options={options}
+										value={tierValue}
+										disabled={busy.value}
+										aria-label="Share of the work delivered"
+										fluid
+									/>
+								)
+								: (
+									<p class="fexit__meta">
+										Every ticket settles at 100%: its work has already earned all of it.
+									</p>
+								)}
+						</div>
+					)
+					: null}
 
 				{loading.value
 					? <p class="fexit__meta" role="status">Reading the escrow held on this stage…</p>
@@ -199,11 +224,18 @@ export function FairExitDialog(props: FairExitDialogProps): JSX.Element {
 					)
 					: null}
 
+				{current?.exitable ? <FairExitRaised floors={current.floors} tier={tier} /> : null}
+
 				{current?.exitable
 					? (
-						<p class="fexit__meta">
-							{[`${current.heldLabel} held`, ...consequences, "this cannot be undone"].join(" · ")}
-						</p>
+						<>
+							<p class="fexit__meta">{contestWindowSentence(current.contestHours)}</p>
+							<p class="fexit__meta">
+								{[`${current.heldLabel} held`, ...consequences, "this cannot be undone"].join(
+									" · ",
+								)}
+							</p>
+						</>
 					)
 					: null}
 

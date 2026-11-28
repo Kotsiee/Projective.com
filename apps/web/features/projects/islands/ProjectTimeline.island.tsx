@@ -580,6 +580,10 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 						onOpenBasket={openBasket}
 						onRefundPrepaid={(c, stageId) => void refundPrepaid(c, stageId)}
 						refundingStageId={refundingStage.value}
+						onSettled={(c, message) => {
+							if (message) toast(message);
+							void reread(c);
+						}}
 					/>
 				)
 				: null}

@@ -4,12 +4,12 @@ import { useEffect, useRef } from "preact/hooks";
 import { useComputed, useSignal } from "@preact/signals";
 import type { DemoComponent, DemoProps } from "@features/landing/core/demos/demo-contract.ts";
 import {
-	FAIR_EXIT_TIERS,
 	fairExitLines,
 	fairExitPrompt,
 	type FairExitTier,
 	JOURNEY,
 	JOURNEY_LABEL,
+	offeredDemoTiers,
 	PAYMENTS_COPY,
 	PAYMENTS_FIXTURE,
 	paymentsFrames,
@@ -24,8 +24,11 @@ import { ExitResults, Ledger, Stages, Stops } from "./PaymentsPicture.tsx";
 /** How long the "Team paid" moment lasts once an approval lands. */
 const CELEBRATE_MS = 900;
 
-/** The tier Fair Exit opens on: frame 6's example (§4.4). */
-const DEFAULT_TIER: FairExitTier = 50;
+/**
+ * The tier Fair Exit opens on: the lowest the floor leaves the client (Stage 2's 50%), which is also
+ * frame 6's example (§4.4).
+ */
+const DEFAULT_TIER: FairExitTier = offeredDemoTiers()[0];
 
 /** Lines read out as one announcement: each ends as a sentence. */
 function spoken(lines: readonly string[]): string {
@@ -143,7 +146,7 @@ function LivePayments({ feeBp, resetSignal, announce }: DemoProps): JSX.Element 
 						<fieldset class="lp-pay__tiers">
 							<legend class="lp-pay__legend">{PAYMENTS_COPY.fairExitQuestion}</legend>
 							<div class="lp-pay__tier-row">
-								{FAIR_EXIT_TIERS.map((value) => (
+								{offeredDemoTiers().map((value) => (
 									<label key={value} class="lp-pay__tier">
 										<input
 											type="radio"

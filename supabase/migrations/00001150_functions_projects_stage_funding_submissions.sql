@@ -1764,34 +1764,142 @@ END;
 $$;
 -- #endregion
 
--- #region Decision #198 — Fair Exit: the quote, its preview, and the door.
--- What a Fair Exit at p_tier settles on a stage, read without moving anything: every escrow still held on
--- the tickets that hold escrow on the stage — the set cancel_stage_fair_exit hands to
--- finance.fn_fair_exit_release — split by finance.fn_fair_exit_split exactly as the release splits it. A
--- ticket holding a prepaid escrow nobody claimed is refunded whole (Decision #197), so it pays nobody.
--- One answer for the confirmation and the settlement's report. Internal.
-CREATE OR REPLACE FUNCTION projects.fn_fair_exit_quote(p_stage_id uuid, p_tier integer)
-RETURNS jsonb
+-- #region Decisions #198, #594 — Fair Exit: the floor, the quote, the previews, the doors and the contest window (PM-WP4a).
+-- Ending work early pays at least what it has earned (Decision #338, ruling P1). The server derives a
+-- FLOOR per ticket (projects.fn_fair_exit_floor, the one place it is derived) and the client's tier may
+-- only raise it, so each ticket settles at GREATEST(the client's tier, its floor). The work stops at once
+-- (its tickets close `cancelled`), but each escrow the exit ends stays held for a contest window
+-- (`fair_exit_contest_hours`, 48; projects.fair_exit_windows, Decision #594): uncontested, it settles at
+-- its tier when the window closes (projects.fn_settle_fair_exit_windows); contested, only the dispute's
+-- ruling or an accepted offer settles it. A prepaid escrow nobody claimed earned nothing and has nobody
+-- to contest for it, so it goes back whole at once (Decision #197). Tiers are {0, 25, 50, 75, 100}.
+
+-- The contest window's length in hours (`fair_exit_contest_hours`, 48, the dispute cooling-off). Internal.
+CREATE OR REPLACE FUNCTION projects.fn_fair_exit_contest_hours()
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT GREATEST(COALESCE(
+        (SELECT (pp.value #>> '{}')::integer FROM security.platform_params pp WHERE pp.key = 'fair_exit_contest_hours'),
+        48), 1);
+$$;
+
+-- Whether an escrow, or any escrow of a ticket, is owned by a Fair Exit window that has not settled: such
+-- money counts as settled for a project's cancel (Decision #594 ruling 2) and is paid out by nothing but
+-- its window or its dispute. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_escrow_in_fair_exit_window(p_escrow_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (SELECT 1 FROM projects.fair_exit_windows w
+                    WHERE w.escrow_id = p_escrow_id AND w.status <> 'settled');
+$$;
+
+CREATE OR REPLACE FUNCTION projects.fn_ticket_has_live_fair_exit_window(p_ticket_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (SELECT 1 FROM projects.fair_exit_windows w
+                    WHERE w.ticket_id = p_ticket_id AND w.status <> 'settled');
+$$;
+
+-- THE floor (PM-WP4a step 3): what ending this ticket's work on this stage must pay at least, and why.
+--   a. Start and deadline known — the stage clock's `started_at` (projects.fn_stamp_stage_started) and
+--      the ticket's own `due_date`, else the stage's (projects.fn_stage_deadline): the elapsed share,
+--      clamped to [0, 1] (a deadline at or before the start counts as fully elapsed), gives 0 under 25 %,
+--      50 from 25 % to 75 %, and 100 over 75 % (`finance-model.md` §3). A submission of this ticket on
+--      this stage that the client has accepted, or one awaiting their review ("or final submission"),
+--      gives 100.
+--   b. Otherwise the ticket's submissions on the stage decide: an accepted one 100, one on file
+--      (awaiting review, or sent back for changes) 50, none 0. A draft never counts (ruling P5 (d)).
+--   c. A prepaid escrow nobody claimed is refunded whole (Decision #197): `unclaimed_prepaid`, 0.
+-- Read before the exit closes anything, because closing a ticket in review sends its submission back.
+-- STABLE; the quote, both previews and every door call it, and nothing in TS recomputes it. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_fair_exit_floor(p_ticket_id uuid, p_stage_id uuid)
+RETURNS TABLE (floor_tier integer, basis text)
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public, projects, finance
+SET search_path = ''
 AS $$
+DECLARE
+    v_start timestamptz;
+    v_deadline timestamptz;
+    v_share numeric;
+    v_accepted boolean;
+    v_pending boolean;
+    v_on_file boolean;
 BEGIN
-    RETURN projects.fn_fair_exit_quote_scoped(p_stage_id, p_tier, false);
+    IF EXISTS (SELECT 1 FROM finance.escrows e
+                WHERE e.ticket_id = p_ticket_id AND e.status = 'held' AND e.payee_id IS NULL) THEN
+        RETURN QUERY SELECT 0, 'unclaimed_prepaid'::text;
+        RETURN;
+    END IF;
+
+    SELECT COALESCE(bool_or(ss.status = 'accepted'), false),
+           COALESCE(bool_or(ss.status = 'pending_review'), false),
+           COALESCE(bool_or(ss.status IN ('pending_review', 'revisions_requested')), false)
+      INTO v_accepted, v_pending, v_on_file
+      FROM projects.stage_submissions ss
+     WHERE ss.ticket_id = p_ticket_id AND ss.project_stage_id = p_stage_id AND ss.status <> 'draft';
+
+    SELECT ps.started_at INTO v_start FROM projects.project_stages ps WHERE ps.id = p_stage_id;
+    v_deadline := COALESCE((SELECT t.due_date FROM projects.tickets t WHERE t.id = p_ticket_id),
+                           projects.fn_stage_deadline(p_stage_id));
+
+    IF v_start IS NOT NULL AND v_deadline IS NOT NULL THEN
+        IF v_accepted THEN
+            RETURN QUERY SELECT 100, 'accepted_submission'::text;
+            RETURN;
+        END IF;
+        IF v_pending THEN
+            RETURN QUERY SELECT 100, 'final_submission'::text;
+            RETURN;
+        END IF;
+        v_share := CASE WHEN v_deadline <= v_start THEN 1
+                        ELSE LEAST(GREATEST(
+                                 EXTRACT(EPOCH FROM (pg_catalog.now() - v_start))
+                                 / EXTRACT(EPOCH FROM (v_deadline - v_start)), 0), 1) END;
+        RETURN QUERY SELECT CASE WHEN v_share < 0.25 THEN 0 WHEN v_share <= 0.75 THEN 50 ELSE 100 END,
+                            CASE WHEN v_share < 0.25 THEN 'elapsed_under_25'
+                                 WHEN v_share <= 0.75 THEN 'elapsed_mid' ELSE 'elapsed_over_75' END::text;
+        RETURN;
+    END IF;
+
+    RETURN QUERY SELECT CASE WHEN v_accepted THEN 100 WHEN v_on_file THEN 50 ELSE 0 END,
+                        CASE WHEN v_accepted THEN 'accepted_submission'
+                             WHEN v_on_file THEN 'submission_on_file' ELSE 'nothing_delivered' END::text;
 END;
 $$;
 
--- The quote itself. p_claimed_only narrows the stage's held tickets to those somebody holds (an
--- assignee): projects.fn_settle_project_escrow refunds every other ticket whole before it ends the
--- stage (Decisions #456, #467), so the cancel preview quotes exactly what cancel_stage_fair_exit then
--- settles. Internal.
-CREATE OR REPLACE FUNCTION projects.fn_fair_exit_quote_scoped(p_stage_id uuid, p_tier integer, p_claimed_only boolean)
+-- What a Fair Exit at p_tier settles on a stage (or on one of its tickets, p_ticket_id), read without
+-- moving anything: every escrow still held on the tickets that hold escrow on the stage — the set a
+-- door ends — each split by finance.fn_fair_exit_split at the higher of p_tier and its ticket's floor,
+-- exactly as the window will settle it. A ticket a live window already owns is left out: it was ended
+-- before. A ticket holding a prepaid escrow nobody claimed is refunded whole, so it pays nobody.
+-- p_claimed_only narrows to tickets somebody holds: projects.fn_settle_project_escrow refunds every other
+-- ticket whole first (Decisions #456, #467). `raised_count` is the claimed tickets whose floor is above
+-- p_tier. One answer for the confirmations and the doors' reports. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_fair_exit_quote_for(
+    p_stage_id uuid,
+    p_ticket_id uuid,
+    p_tier integer,
+    p_claimed_only boolean
+)
 RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public, projects, finance
+SET search_path = ''
 AS $$
 BEGIN
     RETURN (
@@ -1800,53 +1908,199 @@ BEGIN
               FROM finance.escrows e
               JOIN projects.tickets tk ON tk.id = e.ticket_id
              WHERE e.project_stage_id = p_stage_id AND e.status = 'held' AND e.ticket_id IS NOT NULL
+               AND (p_ticket_id IS NULL OR e.ticket_id = p_ticket_id)
                AND (NOT p_claimed_only OR tk.current_assignee_id IS NOT NULL)
+               AND NOT projects.fn_ticket_has_live_fair_exit_window(e.ticket_id)
+        ), floors AS (
+            SELECT s.ticket_id, f.floor_tier, f.basis
+              FROM settled s
+             CROSS JOIN LATERAL projects.fn_fair_exit_floor(s.ticket_id, p_stage_id) f
         ), held AS (
             SELECT e.amount_cents::bigint AS amount,
                    -- A bonus still held goes back to the client whole on every Fair Exit (FBP DB13).
                    CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END::bigint AS bonus,
-                   bool_or(e.payee_id IS NULL) OVER (PARTITION BY e.ticket_id) AS prepaid,
+                   fl.basis = 'unclaimed_prepaid' AS prepaid,
+                   GREATEST(p_tier, fl.floor_tier) AS settle_tier,
                    finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id) AS fee_bp
               FROM finance.escrows e
-              JOIN settled s ON s.ticket_id = e.ticket_id
+              JOIN floors fl ON fl.ticket_id = e.ticket_id
              WHERE e.status = 'held'
         ), split AS (
             SELECT h.amount, h.bonus, h.prepaid, x.fee_cents, x.payout_cents, x.refund_cents
               FROM held h
-             CROSS JOIN LATERAL finance.fn_fair_exit_split(h.amount, p_tier * 100, h.fee_bp) x
+             CROSS JOIN LATERAL finance.fn_fair_exit_split(h.amount, h.settle_tier * 100, h.fee_bp) x
         )
-        SELECT jsonb_build_object(
+        SELECT pg_catalog.jsonb_build_object(
             'tier', p_tier,
             'ticket_count', (SELECT count(*) FROM settled),
-            'held_cents', COALESCE(SUM(amount + bonus), 0),
-            'prepaid_cents', COALESCE(SUM(amount + bonus) FILTER (WHERE prepaid), 0),
-            'freelancer_paid_cents', COALESCE(SUM(payout_cents) FILTER (WHERE NOT prepaid), 0),
-            'fee_cents', COALESCE(SUM(fee_cents) FILTER (WHERE NOT prepaid), 0),
-            'client_refunded_cents', COALESCE(SUM(refund_cents + bonus) FILTER (WHERE NOT prepaid), 0)
-                                   + COALESCE(SUM(amount + bonus) FILTER (WHERE prepaid), 0)
+            'raised_count', (SELECT count(*) FROM floors fl
+                              WHERE fl.basis <> 'unclaimed_prepaid' AND fl.floor_tier > p_tier),
+            'held_cents', COALESCE(sum(amount + bonus), 0),
+            'prepaid_cents', COALESCE(sum(amount + bonus) FILTER (WHERE prepaid), 0),
+            'freelancer_paid_cents', COALESCE(sum(payout_cents) FILTER (WHERE NOT prepaid), 0),
+            'fee_cents', COALESCE(sum(fee_cents) FILTER (WHERE NOT prepaid), 0),
+            'client_refunded_cents', COALESCE(sum(refund_cents + bonus) FILTER (WHERE NOT prepaid), 0)
+                                   + COALESCE(sum(amount + bonus) FILTER (WHERE prepaid), 0)
         )
         FROM split
     );
 END;
 $$;
 
--- The confirmation's figures: what ending the stage under Fair Exit settles at each tier, read through
--- the quote the door reports, so the island formats figures and does no money math. Review authority,
--- like the door it previews; read-only. exitable is false, with blocked saying why, for a settled
--- stage or one with nothing held — both of which cancel_stage_fair_exit refuses.
+-- The stage-wide quote (Decision #198), kept for its callers. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_fair_exit_quote(p_stage_id uuid, p_tier integer)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    RETURN projects.fn_fair_exit_quote_for(p_stage_id, NULL, p_tier, false);
+END;
+$$;
+
+-- The quote over the claimed tickets alone, as the project cancel settles them (Decisions #456, #467).
+-- Internal.
+CREATE OR REPLACE FUNCTION projects.fn_fair_exit_quote_scoped(p_stage_id uuid, p_tier integer, p_claimed_only boolean)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    RETURN projects.fn_fair_exit_quote_for(p_stage_id, NULL, p_tier, p_claimed_only);
+END;
+$$;
+
+-- The floors a quote applies, for the confirmation to name the tickets a floor holds up: one row per
+-- ticket the quote covers, with its title, in title order. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_fair_exit_floors(p_stage_id uuid, p_ticket_id uuid, p_claimed_only boolean)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+               'ticket_id', s.id, 'ticket_title', s.title, 'floor_tier', f.floor_tier, 'basis', f.basis)
+             ORDER BY s.title, s.id), '[]'::jsonb)
+      FROM (SELECT DISTINCT tk.id, COALESCE(NULLIF(pg_catalog.btrim(tk.title), ''), 'Untitled ticket') AS title
+              FROM finance.escrows e
+              JOIN projects.tickets tk ON tk.id = e.ticket_id
+             WHERE e.project_stage_id = p_stage_id AND e.status = 'held'
+               AND (p_ticket_id IS NULL OR e.ticket_id = p_ticket_id)
+               AND (NOT p_claimed_only OR tk.current_assignee_id IS NOT NULL)
+               AND NOT projects.fn_ticket_has_live_fair_exit_window(e.ticket_id)) s
+     CROSS JOIN LATERAL projects.fn_fair_exit_floor(s.id, p_stage_id) f;
+$$;
+
+-- The lowest floor among the claimed tickets of a floors list (an unclaimed prepaid ticket pays nobody
+-- at any tier, so it holds nothing up): the lowest tier a confirmation offers. 0 when nothing is
+-- claimed. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_fair_exit_lowest_floor(p_floors jsonb)
+RETURNS integer
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT COALESCE(min((f->>'floor_tier')::integer) FILTER (WHERE f->>'basis' <> 'unclaimed_prepaid'), 0)
+      FROM pg_catalog.jsonb_array_elements(COALESCE(p_floors, '[]'::jsonb)) f;
+$$;
+
+-- Ends one ticket's work on a stage under Fair Exit, the money half every door shares. Its floor is read
+-- first, before its caller closes anything. A prepaid escrow nobody claimed goes back whole at once
+-- (finance.fn_refund_ticket_escrow). Otherwise every escrow still held on the ticket gets a contest
+-- window: `tier` the higher of p_tier and the floor, `ends_at` now plus fair_exit_contest_hours. An open
+-- dispute on any of them refuses the exit (PD409, finance.fn_assert_no_open_dispute), as the release
+-- would. Returns what it did and the window's figures, which the window settles exactly. Internal: the
+-- caller holds the ticket's lock and has checked who may end it.
+CREATE OR REPLACE FUNCTION projects.fn_fair_exit_open_ticket(
+    p_ticket_id uuid,
+    p_stage_id uuid,
+    p_tier integer,
+    p_kind text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_floor integer;
+    v_basis text;
+    v_tier integer;
+    v_ends timestamptz;
+    v_quote jsonb;
+    v_refunded bigint;
+    v_count integer;
+    e record;
+BEGIN
+    SELECT f.floor_tier, f.basis INTO v_floor, v_basis FROM projects.fn_fair_exit_floor(p_ticket_id, p_stage_id) f;
+    v_quote := projects.fn_fair_exit_quote_for(p_stage_id, p_ticket_id, p_tier, false);
+
+    IF v_basis = 'unclaimed_prepaid' THEN
+        SELECT COALESCE(sum(x.amount_cents + CASE WHEN x.deadline_bonus_outcome IS NULL THEN x.deadline_bonus_cents ELSE 0 END), 0)::bigint
+          INTO v_refunded
+          FROM finance.escrows x WHERE x.ticket_id = p_ticket_id AND x.status = 'held';
+        PERFORM finance.fn_refund_ticket_escrow(p_ticket_id);
+        RETURN pg_catalog.jsonb_build_object(
+            'ticket_id', p_ticket_id, 'mode', 'refunded', 'windows', 0,
+            'chosen_tier', p_tier, 'floor_tier', 0, 'basis', v_basis, 'tier', p_tier,
+            'freelancer_paid_cents', 0, 'fee_cents', 0, 'client_refunded_cents', v_refunded,
+            'refunded_now_cents', v_refunded, 'escrow_ids', '[]'::jsonb, 'ends_at', NULL);
+    END IF;
+
+    v_tier := GREATEST(p_tier, v_floor);
+    v_ends := pg_catalog.now() + pg_catalog.make_interval(hours => projects.fn_fair_exit_contest_hours());
+    v_count := 0;
+    FOR e IN
+        SELECT x.id FROM finance.escrows x
+         WHERE x.ticket_id = p_ticket_id AND x.status = 'held'
+         ORDER BY x.id
+           FOR UPDATE
+    LOOP
+        PERFORM finance.fn_assert_no_open_dispute(e.id);
+        INSERT INTO projects.fair_exit_windows
+            (escrow_id, ticket_id, stage_id, exit_kind, chosen_tier, floor_tier, basis, tier, opened_by, ends_at)
+        VALUES (e.id, p_ticket_id, p_stage_id, p_kind, p_tier, v_floor, v_basis, v_tier, auth.uid(), v_ends);
+        v_count := v_count + 1;
+    END LOOP;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'ticket_id', p_ticket_id, 'mode', 'window', 'windows', v_count,
+        'chosen_tier', p_tier, 'floor_tier', v_floor, 'basis', v_basis, 'tier', v_tier,
+        'freelancer_paid_cents', (v_quote->>'freelancer_paid_cents')::bigint,
+        'fee_cents', (v_quote->>'fee_cents')::bigint,
+        'client_refunded_cents', (v_quote->>'client_refunded_cents')::bigint,
+        'refunded_now_cents', 0,
+        'escrow_ids', (SELECT COALESCE(pg_catalog.jsonb_agg(w.escrow_id ORDER BY w.escrow_id), '[]'::jsonb)
+                         FROM projects.fair_exit_windows w WHERE w.ticket_id = p_ticket_id AND w.status = 'open'),
+        'ends_at', v_ends);
+END;
+$$;
+
+-- The confirmation's figures: what ending the stage under Fair Exit settles at each tier, floors applied,
+-- read through the quote the door reports, so the island formats figures and does no money math. Review
+-- authority, like the door it previews; read-only. `floors` names each ticket's floor and its basis,
+-- `lowest_floor` is the lowest tier the dialog offers, and `contest_hours` how long the payee may contest.
+-- exitable is false, with blocked saying why, for a settled stage or one with nothing held — both of
+-- which cancel_stage_fair_exit refuses.
 CREATE OR REPLACE FUNCTION projects.preview_stage_fair_exit(p_project_id uuid, p_stage_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public, projects, finance, auth
+SET search_path = ''
 AS $$
 DECLARE
     v_name text;
-    v_status stage_status;
+    v_status public.stage_status;
     v_currency text;
     v_held bigint;
     v_blocked text;
+    v_floors jsonb;
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Sign in to end a stage.' USING ERRCODE = '42501';
@@ -1855,7 +2109,7 @@ BEGIN
         RAISE EXCEPTION 'Only the client/owner may end this stage.' USING ERRCODE = '42501';
     END IF;
 
-    SELECT ps.name, ps.status, upper(COALESCE(p.currency, 'USD'))
+    SELECT ps.name, ps.status, pg_catalog.upper(COALESCE(p.currency, 'USD'))
       INTO v_name, v_status, v_currency
       FROM projects.project_stages ps
       JOIN projects.projects p ON p.id = ps.project_id
@@ -1865,18 +2119,20 @@ BEGIN
     END IF;
 
     v_currency := COALESCE(
-        (SELECT upper(e.currency) FROM finance.escrows e
+        (SELECT pg_catalog.upper(e.currency) FROM finance.escrows e
           WHERE e.project_stage_id = p_stage_id AND e.status = 'held' ORDER BY e.id LIMIT 1),
         v_currency
     );
     v_held := (projects.fn_fair_exit_quote(p_stage_id, 50)->>'held_cents')::bigint;
     v_blocked := CASE
-        WHEN v_status NOT IN ('open'::stage_status, 'assigned'::stage_status, 'in_progress'::stage_status,
-                              'submitted'::stage_status, 'revisions'::stage_status) THEN 'settled'
+        WHEN v_status NOT IN ('open'::public.stage_status, 'assigned'::public.stage_status,
+                              'in_progress'::public.stage_status, 'submitted'::public.stage_status,
+                              'revisions'::public.stage_status) THEN 'settled'
         WHEN v_held = 0 THEN 'nothing_held'
     END;
+    v_floors := projects.fn_fair_exit_floors(p_stage_id, NULL, false);
 
-    RETURN jsonb_build_object(
+    RETURN pg_catalog.jsonb_build_object(
         'stage_id', p_stage_id,
         'stage_name', v_name,
         'stage_status', v_status,
@@ -1886,55 +2142,61 @@ BEGIN
         'held_cents', v_held,
         'tickets_to_cancel', (SELECT count(*) FROM projects.tickets tk
                                WHERE tk.current_stage_id = p_stage_id
-                                 AND tk.status NOT IN ('completed'::ticket_status, 'cancelled'::ticket_status)),
-        'tiers', (SELECT jsonb_agg(projects.fn_fair_exit_quote(p_stage_id, t.tier) ORDER BY t.tier)
-                    FROM unnest(ARRAY[25, 50, 75]) AS t(tier))
+                                 AND tk.status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status)),
+        'floors', v_floors,
+        'lowest_floor', projects.fn_fair_exit_lowest_floor(v_floors),
+        'contest_hours', projects.fn_fair_exit_contest_hours(),
+        'tiers', (SELECT pg_catalog.jsonb_agg(projects.fn_fair_exit_quote(p_stage_id, t.tier) ORDER BY t.tier)
+                    FROM pg_catalog.unnest(ARRAY[0, 25, 50, 75, 100]) AS t(tier))
     );
 END;
 $$;
 
--- The stage row is locked before anything settles and only an unsettled stage (open, assigned,
--- in_progress, submitted, revisions) may be cancelled, so two cancellations, or a cancellation racing
--- approve_stage, settle the stage once: the second waits on the lock, then finds it cancelled or paid
--- (Decision #188). The tickets to settle are locked next, in id order, so the quote it reports is
--- exactly what the split moves. Then the work left on the stage closes (Decision #198): each ticket
--- still standing on it lands cancelled, terminal, keeping its assignee for the record — no escrow
--- moves on that write, the split already settled every one — and a paid revision round still awaiting
--- payment is moot. Both sides are told: every payee and team-split recipient the split paid plus the
--- stage's assignees, and the project owner plus the reviewer who ended it.
-CREATE OR REPLACE FUNCTION projects.cancel_stage_fair_exit(p_project_id uuid, p_stage_id uuid, p_tier integer)
-RETURNS jsonb AS $$
+-- Ends a stage under Fair Exit: the body the stage door and the project cancel share. The stage row is
+-- locked before anything moves and only an unsettled stage (open, assigned, in_progress, submitted,
+-- revisions) may be ended, so two exits, or an exit racing approve_stage, end the stage once: the
+-- second waits on the lock, then finds it cancelled or paid (Decision #188). The tickets holding escrow
+-- on it are locked next, in id order; one a ticket exit already ended (a live window owns its money) is
+-- skipped under the lock. The quote is read under those locks, then each ticket is ended at the higher
+-- of p_tier and its floor (projects.fn_fair_exit_open_ticket: a window per held escrow, or a whole
+-- refund of an escrow nobody claimed). Then the work left on the stage closes (Decision #198): each
+-- ticket still standing on it lands cancelled, terminal, keeping its assignee for the record — no
+-- escrow moves on that write — and a paid revision round still awaiting payment is moot. Both sides are
+-- told, each payee with the tier their own ticket settles at and when its window closes, and the
+-- project owner plus the reviewer who ended it. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_fair_exit_end_stage(
+    p_project_id uuid,
+    p_stage_id uuid,
+    p_tier integer,
+    p_kind text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, projects, finance, comms, org
+AS $$
 DECLARE
     v_stage_name text;
     v_stage_status stage_status;
     v_currency text;
     v_slug text;
     v_owner uuid;
-    v_bp integer;
     v_quote jsonb;
-    v_held uuid[];
-    v_paid uuid[];
-    v_assignees uuid[];
+    v_floors jsonb;
+    v_ended jsonb := '[]'::jsonb;
+    v_result jsonb;
+    v_ends timestamptz;
+    v_windows int := 0;
+    v_refunded_now bigint := 0;
     t record;
     a record;
     v_cnt int := 0;
     v_closed int := 0;
 BEGIN
-    -- 🚨 Settles the stage's escrow (part paid out, part refunded), so the guard is review authority,
-    -- not `has_project_access`: the assignee has project access and must not pick their own payout.
-    IF auth.uid() IS NULL THEN
-        RAISE EXCEPTION 'Sign in to cancel a stage.' USING ERRCODE = '42501';
-    END IF;
-    IF NOT projects.can_review_project(p_project_id) THEN
-        RAISE EXCEPTION 'Only the client/owner may cancel this stage.' USING ERRCODE = '42501';
-    END IF;
-    PERFORM projects.fn_assert_business_actor(p_project_id, 'hire');
-
-    IF p_tier IS NULL OR p_tier NOT IN (25, 50, 75) THEN
-        RAISE EXCEPTION 'Fair-exit tier must be 25, 50, or 75 (got %).', p_tier
+    IF p_tier IS NULL OR p_tier NOT IN (0, 25, 50, 75, 100) THEN
+        RAISE EXCEPTION 'Fair-exit tier must be 0, 25, 50, 75 or 100 (got %).', p_tier
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
-    v_bp := p_tier * 100;   -- percent -> basis points
 
     SELECT ps.name, ps.status, upper(COALESCE(p.currency, 'USD')), p.slug, COALESCE(p.client_user_id, p.owner_user_id)
       INTO v_stage_name, v_stage_status, v_currency, v_slug, v_owner
@@ -1959,23 +2221,25 @@ BEGIN
        FOR UPDATE;
 
     v_quote := projects.fn_fair_exit_quote(p_stage_id, p_tier);
-    SELECT COALESCE(array_agg(e.id ORDER BY e.id), '{}'::uuid[]) INTO v_held
-      FROM finance.escrows e
-     WHERE e.status = 'held'
-       AND e.ticket_id IN (SELECT h.ticket_id FROM finance.escrows h
-                            WHERE h.project_stage_id = p_stage_id AND h.status = 'held');
+    v_floors := projects.fn_fair_exit_floors(p_stage_id, NULL, false);
     v_currency := COALESCE(
-        (SELECT upper(e.currency) FROM finance.escrows e WHERE e.id = ANY (v_held) ORDER BY e.id LIMIT 1),
+        (SELECT upper(e.currency) FROM finance.escrows e
+          WHERE e.project_stage_id = p_stage_id AND e.status = 'held' ORDER BY e.id LIMIT 1),
         v_currency
     );
 
     FOR t IN
-        SELECT DISTINCT ticket_id
-        FROM finance.escrows
-        WHERE project_stage_id = p_stage_id AND status = 'held' AND ticket_id IS NOT NULL
-        ORDER BY ticket_id
+        SELECT DISTINCT e.ticket_id
+          FROM finance.escrows e
+         WHERE e.project_stage_id = p_stage_id AND e.status = 'held' AND e.ticket_id IS NOT NULL
+         ORDER BY e.ticket_id
     LOOP
-        PERFORM finance.fn_fair_exit_release(t.ticket_id, v_bp);
+        CONTINUE WHEN projects.fn_ticket_has_live_fair_exit_window(t.ticket_id);
+        v_result := projects.fn_fair_exit_open_ticket(t.ticket_id, p_stage_id, p_tier, p_kind);
+        v_ended := v_ended || jsonb_build_array(v_result);
+        v_windows := v_windows + (v_result->>'windows')::int;
+        v_refunded_now := v_refunded_now + (v_result->>'refunded_now_cents')::bigint;
+        v_ends := COALESCE(v_ends, (v_result->>'ends_at')::timestamptz);
         v_cnt := v_cnt + 1;
     END LOOP;
 
@@ -1984,16 +2248,9 @@ BEGIN
             USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
 
-    -- Released means a payee was paid a share; a prepaid escrow went back whole and paid nobody.
-    SELECT COALESCE(array_agg(e.id ORDER BY e.id), '{}'::uuid[]) INTO v_paid
-      FROM finance.escrows e WHERE e.id = ANY (v_held) AND e.status = 'released';
-
     UPDATE projects.project_stages
     SET status = 'cancelled'::stage_status
     WHERE id = p_stage_id;
-
-    v_assignees := ARRAY(SELECT DISTINCT tk.current_assignee_id FROM projects.tickets tk
-                          WHERE tk.current_stage_id = p_stage_id AND tk.current_assignee_id IS NOT NULL);
 
     -- A ticket suspended by a workload report is still assigned and was held (Decision #290): it
     -- closes with its stage, and its report countdown with it.
@@ -2011,7 +2268,10 @@ BEGIN
         VALUES
             (t.id, auth.uid(), 'status_changed', p_stage_id, p_stage_id, t.status, 'cancelled'::ticket_status,
              jsonb_build_object('from_status', t.status, 'to_status', 'cancelled', 'reason', 'fair_exit',
-                                'tier', p_tier));
+                                'tier', p_tier,
+                                'settle_tier', (SELECT (x->>'tier')::int FROM jsonb_array_elements(v_ended) x
+                                                 WHERE (x->>'ticket_id')::uuid = t.id),
+                                'exit_kind', p_kind));
         v_closed := v_closed + 1;
     END LOOP;
 
@@ -2019,22 +2279,42 @@ BEGIN
        SET status = 'cancelled'
      WHERE project_stage_id = p_stage_id AND status = 'awaiting_payment';
 
-    PERFORM projects.fn_notify_payees(
-        v_paid, v_assignees, 'stage_cancelled', 'Stage ended (Fair Exit)',
-        format('"%s" was ended early under Fair Exit — you were paid %s%% of its held escrow for the work delivered.',
-               v_stage_name, p_tier),
-        'project_stages', p_stage_id, p_project_id, '/projects/' || v_slug
-    );
+    -- Each payee is told the tier THEIR ticket settles at (Decision #594 (d)), and when its window closes.
+    FOR t IN
+        SELECT (x->>'ticket_id')::uuid AS ticket_id, (x->>'tier')::int AS tier, (x->>'ends_at')::timestamptz AS ends_at,
+               ARRAY(SELECT jsonb_array_elements_text(x->'escrow_ids')::uuid) AS escrows
+          FROM jsonb_array_elements(v_ended) x
+         WHERE x->>'mode' = 'window'
+    LOOP
+        -- A team's split rows are written only when the money is released, so the payee team's active
+        -- members are named here: any of them may contest inside the window.
+        PERFORM projects.fn_notify_payees(
+            t.escrows,
+            ARRAY(SELECT DISTINCT x.uid FROM (
+                      SELECT tk.current_assignee_id AS uid FROM projects.tickets tk WHERE tk.id = t.ticket_id
+                      UNION
+                      SELECT tm.user_id FROM finance.escrows e
+                        JOIN org.team_members tm ON tm.team_id = e.payee_id AND tm.status = 'active'
+                       WHERE e.id = ANY (t.escrows) AND e.payee_type = 'team'::assignment_type
+                  ) x WHERE x.uid IS NOT NULL),
+            'stage_cancelled', 'Stage ended (Fair Exit)',
+            format('"%s" was ended early under Fair Exit. You will be paid %s%% of its held escrow when the %s-hour contest window closes on %s; contest it before then if the work earned more.',
+                   v_stage_name, t.tier, projects.fn_fair_exit_contest_hours(),
+                   to_char(t.ends_at AT TIME ZONE 'UTC', 'DD Mon YYYY HH24:MI "UTC"')),
+            'project_stages', p_stage_id, p_project_id, '/projects/' || v_slug
+        );
+    END LOOP;
 
     FOR a IN
         SELECT DISTINCT u AS uid FROM unnest(ARRAY[v_owner, auth.uid()]) AS u WHERE u IS NOT NULL
     LOOP
         PERFORM comms.fn_notify(
             a.uid, 'stage_cancelled', 'Stage ended (Fair Exit)',
-            format('"%s" was ended under Fair Exit at %s%% — the unearned remainder of its escrow was refunded to the paying wallet.',
-                   v_stage_name, p_tier),
+            format('"%s" was ended under Fair Exit. Each ticket settles at the higher of %s%% and the share its work has earned once its %s-hour contest window closes; the unearned remainder then returns to the paying wallet.',
+                   v_stage_name, p_tier, projects.fn_fair_exit_contest_hours()),
             'project_stages', p_stage_id,
-            v_quote || jsonb_build_object('currency', v_currency, 'tickets_cancelled', v_closed),
+            v_quote || jsonb_build_object('currency', v_currency, 'tickets_cancelled', v_closed,
+                                          'settles_at', v_ends, 'floors', v_floors),
             auth.uid(), 'project', p_project_id, NULL, '/projects/' || v_slug
         );
     END LOOP;
@@ -2046,11 +2326,557 @@ BEGIN
         'freelancer_paid_cents', (v_quote->>'freelancer_paid_cents')::bigint,
         'fee_cents', (v_quote->>'fee_cents')::bigint,
         'client_refunded_cents', (v_quote->>'client_refunded_cents')::bigint,
+        'refunded_now_cents', v_refunded_now,
+        'windows_opened', v_windows,
+        'settles_at', v_ends,
+        'floors', v_floors,
         'currency', v_currency,
         'stage_status', 'cancelled'
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance, comms, org;
+$$;
+
+-- The stage door (Decision #198): review authority, not `has_project_access` — the assignee has project
+-- access and must not pick their own payout — holding `hire` on a business project. Then
+-- projects.fn_fair_exit_end_stage. The tier is the client's floor-raising pick from {0, 25, 50, 75, 100}.
+CREATE OR REPLACE FUNCTION projects.cancel_stage_fair_exit(p_project_id uuid, p_stage_id uuid, p_tier integer)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Sign in to cancel a stage.' USING ERRCODE = '42501';
+    END IF;
+    IF NOT projects.can_review_project(p_project_id) THEN
+        RAISE EXCEPTION 'Only the client/owner may cancel this stage.' USING ERRCODE = '42501';
+    END IF;
+    PERFORM projects.fn_assert_business_actor(p_project_id, 'hire');
+    RETURN projects.fn_fair_exit_end_stage(p_project_id, p_stage_id, p_tier, 'stage');
+END;
+$$;
+
+-- The ticket-level Fair Exit (Decision #338, ruling P2 (a)): ends ONE ticket's work on its current stage
+-- and leaves the stage open. Locks the ticket; refuses (55000) a ticket that is completed or cancelled,
+-- stands on no stage, already has a live window, or holds no escrow; ends it through
+-- projects.fn_fair_exit_open_ticket at the higher of p_tier and its floor; cancels a paid revision round
+-- still awaiting payment; writes a `fair_exit` ticket_history row; then closes the ticket as p_then says:
+-- `cancel` → cancelled, terminal, assignee kept (a multi-stage ticket's later stages never run, ruling
+-- P1; its later reservations go back through the prepay sync); `repool` → back to the backlog,
+-- unassigned, for a removal (PM-WP4b): the settle runs first, and a live window keeps the escrow sync from
+-- paying it out (projects.fn_ticket_escrow_sync); `archive` is PM-WP4b's (`tickets.archived_at`) and is
+-- refused 22023 until it lands. Returns the window's figures with `paid_cents` and `refunded_cents`, what
+-- the freelancer and the client receive when it settles. Internal: the caller has checked authority.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_fair_exit_settle(p_ticket uuid, p_tier integer, p_then text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, projects, finance, org
+AS $$
+DECLARE
+    tk record;
+    v_result jsonb;
+    v_currency text;
+    v_actor uuid;
+BEGIN
+    IF p_then IS NULL OR p_then NOT IN ('cancel', 'repool', 'archive') THEN
+        RAISE EXCEPTION 'A ticket exit closes the ticket as cancel, repool or archive (got %).', p_then
+            USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    IF p_then = 'archive' THEN
+        RAISE EXCEPTION 'Archiving an ended ticket arrives with its archive (PM-WP4b).'
+            USING ERRCODE = 'invalid_parameter_value', DETAIL = jsonb_build_object('reason', 'archive_not_built')::text;
+    END IF;
+    IF p_tier IS NULL OR p_tier NOT IN (0, 25, 50, 75, 100) THEN
+        RAISE EXCEPTION 'Fair-exit tier must be 0, 25, 50, 75 or 100 (got %).', p_tier
+            USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+
+    SELECT t.id, t.title, t.status, t.current_stage_id, t.current_assignee_id, t.project_id
+      INTO tk
+      FROM projects.tickets t WHERE t.id = p_ticket FOR UPDATE;
+    IF tk.id IS NULL THEN
+        RAISE EXCEPTION 'Ticket not found.' USING ERRCODE = 'no_data_found';
+    END IF;
+    IF tk.status IN ('completed'::ticket_status, 'cancelled'::ticket_status) THEN
+        RAISE EXCEPTION 'This ticket is already % — only open work can be ended.', tk.status
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    IF tk.current_stage_id IS NULL THEN
+        RAISE EXCEPTION 'This ticket is not on a stage, so it holds no stage escrow to end.'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    IF projects.fn_ticket_has_live_fair_exit_window(tk.id) THEN
+        RAISE EXCEPTION 'This ticket''s Fair Exit is already waiting out its contest window.'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = tk.id AND e.status = 'held') THEN
+        RAISE EXCEPTION 'No funded (held) escrow to end for this ticket.'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+
+    v_currency := (SELECT upper(e.currency) FROM finance.escrows e
+                    WHERE e.ticket_id = tk.id AND e.status = 'held' ORDER BY e.id LIMIT 1);
+    -- The platform (a removal's sweep) has no auth.uid(); the client person stands in on the history row.
+    v_actor := COALESCE(auth.uid(), (SELECT COALESCE(p.client_user_id, p.owner_user_id)
+                                       FROM projects.projects p WHERE p.id = tk.project_id));
+    v_result := projects.fn_fair_exit_open_ticket(tk.id, tk.current_stage_id, p_tier, 'ticket');
+
+    UPDATE projects.stage_revision_requests r
+       SET status = 'cancelled'
+      FROM projects.stage_submissions ss
+     WHERE ss.id = r.submission_id AND ss.ticket_id = tk.id AND r.status = 'awaiting_payment';
+
+    INSERT INTO projects.ticket_history
+        (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id, previous_status, new_status, changes)
+    VALUES
+        (tk.id, v_actor, 'fair_exit', tk.current_stage_id, tk.current_stage_id, tk.status,
+         CASE p_then WHEN 'cancel' THEN 'cancelled'::ticket_status ELSE 'backlog'::ticket_status END,
+         jsonb_build_object('from_status', tk.status,
+                            'to_status', CASE p_then WHEN 'cancel' THEN 'cancelled' ELSE 'backlog' END,
+                            'reason', 'fair_exit', 'then', p_then,
+                            'tier', p_tier, 'settle_tier', (v_result->>'tier')::int,
+                            'floor_tier', (v_result->>'floor_tier')::int, 'basis', v_result->>'basis',
+                            'ends_at', v_result->'ends_at'));
+
+    IF p_then = 'cancel' THEN
+        UPDATE projects.tickets SET status = 'cancelled'::ticket_status, hidden_until = NULL WHERE id = tk.id;
+    ELSE
+        UPDATE projects.tickets SET current_assignee_id = NULL, hidden_until = NULL WHERE id = tk.id;
+    END IF;
+
+    RETURN v_result || jsonb_build_object(
+        'then', p_then,
+        'stage_id', tk.current_stage_id,
+        'currency', v_currency,
+        'paid_cents', (v_result->>'freelancer_paid_cents')::bigint,
+        'refunded_cents', (v_result->>'client_refunded_cents')::bigint,
+        'ticket_status', CASE p_then WHEN 'cancel' THEN 'cancelled' ELSE 'backlog' END
+    );
+END;
+$$;
+
+-- The ticket exit's confirmation (read): its floor and basis, every tier's quote with the floor applied,
+-- and what the contest window does — the same figures cancel_ticket_fair_exit reports. Review authority,
+-- like the door. exitable is false, with blocked saying why: `settled` (completed or cancelled),
+-- `window_open` (ended already, its window not closed), `no_stage`, `nothing_held`, `dispute`.
+CREATE OR REPLACE FUNCTION projects.preview_ticket_fair_exit(p_ticket_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    tk projects.tickets;
+    v_stage projects.project_stages;
+    v_currency text;
+    v_blocked text;
+    v_floor integer;
+    v_basis text;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Sign in to end a ticket.' USING ERRCODE = '42501';
+    END IF;
+    SELECT * INTO tk FROM projects.tickets WHERE id = p_ticket_id;
+    IF tk.id IS NULL OR NOT projects.can_review_project(tk.project_id) THEN
+        RAISE EXCEPTION 'Only the client/owner may end this ticket.' USING ERRCODE = '42501';
+    END IF;
+    SELECT * INTO v_stage FROM projects.project_stages WHERE id = tk.current_stage_id;
+
+    v_currency := COALESCE(
+        (SELECT pg_catalog.upper(e.currency) FROM finance.escrows e
+          WHERE e.ticket_id = tk.id AND e.status = 'held' ORDER BY e.id LIMIT 1),
+        (SELECT pg_catalog.upper(COALESCE(p.currency, 'USD')) FROM projects.projects p WHERE p.id = tk.project_id)
+    );
+    v_blocked := CASE
+        WHEN tk.status IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status) THEN 'settled'
+        WHEN projects.fn_ticket_has_live_fair_exit_window(tk.id) THEN 'window_open'
+        WHEN v_stage.id IS NULL THEN 'no_stage'
+        WHEN NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = tk.id AND e.status = 'held') THEN 'nothing_held'
+        WHEN EXISTS (SELECT 1 FROM finance.escrows e
+                      WHERE e.ticket_id = tk.id AND e.status = 'held' AND finance.fn_escrow_has_open_dispute(e.id)) THEN 'dispute'
+    END;
+    IF v_stage.id IS NOT NULL AND v_blocked IS DISTINCT FROM 'window_open' THEN
+        SELECT f.floor_tier, f.basis INTO v_floor, v_basis FROM projects.fn_fair_exit_floor(tk.id, v_stage.id) f;
+    END IF;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'ticket_id', tk.id,
+        'ticket_title', COALESCE(NULLIF(pg_catalog.btrim(tk.title), ''), 'Untitled ticket'),
+        'stage_id', v_stage.id,
+        'stage_name', v_stage.name,
+        'currency', v_currency,
+        'exitable', v_blocked IS NULL,
+        'blocked', v_blocked,
+        'held_cents', CASE WHEN v_stage.id IS NULL THEN 0
+                           ELSE (projects.fn_fair_exit_quote_for(v_stage.id, tk.id, 50, false)->>'held_cents')::bigint END,
+        'floor_tier', COALESCE(v_floor, 0),
+        'basis', v_basis,
+        'lowest_floor', CASE WHEN v_basis = 'unclaimed_prepaid' THEN 0 ELSE COALESCE(v_floor, 0) END,
+        'contest_hours', projects.fn_fair_exit_contest_hours(),
+        'tiers', CASE WHEN v_stage.id IS NULL THEN '[]'::jsonb
+                      ELSE (SELECT pg_catalog.jsonb_agg(projects.fn_fair_exit_quote_for(v_stage.id, tk.id, t.tier, false)
+                                                        ORDER BY t.tier)
+                              FROM pg_catalog.unnest(ARRAY[0, 25, 50, 75, 100]) AS t(tier)) END
+    );
+END;
+$$;
+
+-- The ticket exit door (user door): review authority holding `hire` on a business project, as the stage
+-- door asks; then projects.fn_ticket_fair_exit_settle(…, 'cancel'). Tells the payee (and the ticket's
+-- assignee) the tier their work settles at and when the window closes, and the project owner plus the
+-- reviewer who ended it (ruling P1), with `ticket.fair_exit`.
+CREATE OR REPLACE FUNCTION projects.cancel_ticket_fair_exit(p_ticket_id uuid, p_tier integer)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_project uuid;
+    v_slug text;
+    v_owner uuid;
+    v_title text;
+    v_assignee uuid;
+    v_result jsonb;
+    v_body text;
+    v_uid uuid;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Sign in to end a ticket.' USING ERRCODE = '42501';
+    END IF;
+    SELECT t.project_id, p.slug, COALESCE(p.client_user_id, p.owner_user_id),
+           COALESCE(NULLIF(pg_catalog.btrim(t.title), ''), 'Untitled ticket'), t.current_assignee_id
+      INTO v_project, v_slug, v_owner, v_title, v_assignee
+      FROM projects.tickets t
+      JOIN projects.projects p ON p.id = t.project_id
+     WHERE t.id = p_ticket_id;
+    IF v_project IS NULL OR NOT projects.can_review_project(v_project) THEN
+        RAISE EXCEPTION 'Only the client/owner may end this ticket.' USING ERRCODE = '42501';
+    END IF;
+    PERFORM projects.fn_assert_business_actor(v_project, 'hire');
+
+    v_result := projects.fn_ticket_fair_exit_settle(p_ticket_id, p_tier, 'cancel');
+
+    IF v_result->>'mode' = 'window' THEN
+        v_body := pg_catalog.format(
+            '"%s" was ended early under Fair Exit. %s%% of its held escrow is paid when the %s-hour contest window closes on %s; the freelancer may contest it before then.',
+            v_title, v_result->>'tier', projects.fn_fair_exit_contest_hours(),
+            pg_catalog.to_char((v_result->>'ends_at')::timestamptz AT TIME ZONE 'UTC', 'DD Mon YYYY HH24:MI "UTC"'));
+        -- A team's split rows are written only at release: its active members are named here, since any
+        -- of them may contest inside the window.
+        PERFORM projects.fn_notify_payees(
+            ARRAY(SELECT pg_catalog.jsonb_array_elements_text(v_result->'escrow_ids')::uuid),
+            ARRAY(SELECT DISTINCT x.uid FROM (
+                      SELECT v_assignee AS uid
+                      UNION
+                      SELECT tm.user_id FROM finance.escrows e
+                        JOIN org.team_members tm ON tm.team_id = e.payee_id AND tm.status = 'active'
+                       WHERE e.id IN (SELECT pg_catalog.jsonb_array_elements_text(v_result->'escrow_ids')::uuid)
+                         AND e.payee_type::text = 'team'
+                  ) x WHERE x.uid IS NOT NULL),
+            'ticket.fair_exit', 'Ticket ended (Fair Exit)',
+            v_body || ' Contest it if the work earned more.',
+            'projects.tickets', p_ticket_id, v_project, '/projects/' || v_slug || '/board'
+        );
+    ELSE
+        v_body := pg_catalog.format(
+            '"%s" was ended under Fair Exit. Nobody had claimed it, so its prepaid escrow went back to the paying wallet.',
+            v_title);
+    END IF;
+
+    FOR v_uid IN
+        SELECT DISTINCT u FROM pg_catalog.unnest(ARRAY[v_owner, auth.uid()]) AS u WHERE u IS NOT NULL
+    LOOP
+        PERFORM comms.fn_notify(
+            v_uid, 'ticket.fair_exit', 'Ticket ended (Fair Exit)', v_body,
+            'projects.tickets', p_ticket_id, v_result, auth.uid(), 'project', v_project, NULL,
+            '/projects/' || v_slug || '/board'
+        );
+    END LOOP;
+    RETURN v_result;
+END;
+$$;
+
+-- Settles one ticket's Fair Exit windows once they have closed uncontested: the money half of the sweep.
+-- The ticket is locked, then its open windows. A window whose escrow left `held` on another path closes
+-- by fact. The ticket's held escrows must be exactly the windows' (the ticket primitives settle a ticket
+-- whole), else it refuses (55000) and the sweep logs it. Tier 0 refunds the escrow whole
+-- (finance.fn_refund_ticket_escrow, so it ends `refunded`); any other tier splits it at the window's tier
+-- (finance.fn_fair_exit_release), the fee on the earned share only, a held bonus back fee-free
+-- (finance.tg_escrow_bonus_exit). Both sides are told. Returns what moved, or NULL when nothing was due.
+-- Internal.
+CREATE OR REPLACE FUNCTION projects.fn_settle_fair_exit_ticket(p_ticket_id uuid, p_now timestamptz DEFAULT now())
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, projects, finance, comms
+AS $$
+DECLARE
+    v_tier integer;
+    v_tiers integer;
+    v_escrows uuid[];
+    v_extra integer;
+    v_quote jsonb;
+    v_stage uuid;
+    v_project uuid;
+    v_slug text;
+    v_owner uuid;
+    v_title text;
+    v_assignee uuid;
+    v_currency text;
+    v_body text;
+BEGIN
+    SELECT t.project_id, p.slug, COALESCE(p.client_user_id, p.owner_user_id),
+           COALESCE(NULLIF(btrim(t.title), ''), 'Untitled ticket'), t.current_assignee_id
+      INTO v_project, v_slug, v_owner, v_title, v_assignee
+      FROM projects.tickets t JOIN projects.projects p ON p.id = t.project_id
+     WHERE t.id = p_ticket_id
+       FOR UPDATE OF t;
+    PERFORM 1 FROM projects.fair_exit_windows w
+     WHERE w.ticket_id = p_ticket_id AND w.status = 'open' ORDER BY w.id FOR UPDATE;
+
+    UPDATE projects.fair_exit_windows w
+       SET status = 'settled', settled_at = now(), settled_by = 'fact'
+     WHERE w.ticket_id = p_ticket_id AND w.status = 'open'
+       AND NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id = w.escrow_id AND e.status = 'held');
+
+    IF NOT EXISTS (SELECT 1 FROM projects.fair_exit_windows w
+                    WHERE w.ticket_id = p_ticket_id AND w.status = 'open' AND w.ends_at <= p_now)
+       OR EXISTS (SELECT 1 FROM projects.fair_exit_windows w
+                   WHERE w.ticket_id = p_ticket_id AND w.status = 'open' AND w.ends_at > p_now) THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT min(w.tier), count(DISTINCT w.tier), array_agg(w.escrow_id ORDER BY w.escrow_id), min(w.stage_id::text)::uuid
+      INTO v_tier, v_tiers, v_escrows, v_stage
+      FROM projects.fair_exit_windows w WHERE w.ticket_id = p_ticket_id AND w.status = 'open';
+    SELECT count(*) INTO v_extra FROM finance.escrows e
+     WHERE e.ticket_id = p_ticket_id AND e.status = 'held' AND NOT (e.id = ANY (v_escrows));
+    IF v_tiers <> 1 OR v_extra > 0 THEN
+        RAISE EXCEPTION 'Ticket % holds escrow outside its Fair Exit windows, so they cannot settle as one.', p_ticket_id
+            USING ERRCODE = 'object_not_in_prerequisite_state',
+                  DETAIL = jsonb_build_object('reason', 'fair_exit_mixed', 'ticket_id', p_ticket_id)::text;
+    END IF;
+
+    SELECT jsonb_build_object(
+               'freelancer_paid_cents', COALESCE(sum(s.payout_cents), 0),
+               'fee_cents', COALESCE(sum(s.fee_cents), 0),
+               'client_refunded_cents', COALESCE(sum(s.refund_cents
+                   + CASE WHEN e.deadline_bonus_outcome IS NULL THEN e.deadline_bonus_cents ELSE 0 END), 0)),
+           max(upper(e.currency))
+      INTO v_quote, v_currency
+      FROM finance.escrows e
+     CROSS JOIN LATERAL finance.fn_fair_exit_split(e.amount_cents, v_tier * 100,
+                                                    finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) s
+     WHERE e.id = ANY (v_escrows);
+
+    IF v_tier = 0 THEN
+        PERFORM finance.fn_refund_ticket_escrow(p_ticket_id);
+    ELSE
+        PERFORM finance.fn_fair_exit_release(p_ticket_id, v_tier * 100);
+    END IF;
+
+    UPDATE projects.fair_exit_windows
+       SET status = 'settled', settled_at = now(), settled_by = 'window'
+     WHERE ticket_id = p_ticket_id AND status = 'open';
+
+    v_body := format('The Fair Exit contest window on "%s" closed uncontested: %s%% of its escrow was paid to the freelancer and the rest returned to the paying wallet.',
+                     v_title, v_tier);
+    IF v_tier > 0 THEN
+        PERFORM projects.fn_notify_payees(
+            v_escrows, ARRAY(SELECT x FROM unnest(ARRAY[v_assignee]) x WHERE x IS NOT NULL),
+            'fair_exit.settled', 'Fair Exit settled', v_body,
+            'projects.tickets', p_ticket_id, v_project, '/projects/' || v_slug || '/board'
+        );
+    END IF;
+    IF v_owner IS NOT NULL THEN
+        PERFORM comms.fn_notify(
+            v_owner, 'fair_exit.settled', 'Fair Exit settled', v_body,
+            'projects.tickets', p_ticket_id, v_quote || jsonb_build_object('tier', v_tier, 'currency', v_currency),
+            NULL, 'project', v_project, NULL, '/projects/' || v_slug || '/board'
+        );
+    END IF;
+
+    RETURN v_quote || jsonb_build_object('ticket_id', p_ticket_id, 'stage_id', v_stage, 'tier', v_tier,
+                                         'currency', v_currency, 'escrow_ids', to_jsonb(v_escrows));
+END;
+$$;
+
+-- The window sweep (Decision #594): every ticket whose Fair Exit windows closed uncontested settles at
+-- its tier (projects.fn_settle_fair_exit_ticket). A contested window is the dispute's and is never
+-- touched here. Tickets are taken oldest window first, locked FOR UPDATE SKIP LOCKED, at most p_limit;
+-- one that a door refuses has its work rolled back alone and is logged (ops.log_entries), and the sweep
+-- never raises. Every argument has a default (the job calls it bare); p_now is injectable for probes.
+-- Returns how many tickets it settled; a second run returns 0. Job `projects-settle-fair-exit-windows`
+-- (00005060), every 15 minutes.
+CREATE OR REPLACE FUNCTION projects.fn_settle_fair_exit_windows(
+    p_now timestamptz DEFAULT pg_catalog.now(),
+    p_limit integer DEFAULT 200
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    c_job constant text := 'projects-settle-fair-exit-windows';
+    v_count integer := 0;
+    r record;
+    v_state text;
+    v_msg text;
+BEGIN
+    FOR r IN
+        SELECT t.id AS ticket_id
+          FROM projects.tickets t
+         WHERE t.id IN (SELECT w.ticket_id FROM projects.fair_exit_windows w
+                         WHERE w.status = 'open' AND w.ends_at <= COALESCE(p_now, pg_catalog.now()))
+         ORDER BY (SELECT min(w.ends_at) FROM projects.fair_exit_windows w
+                    WHERE w.ticket_id = t.id AND w.status = 'open'), t.id
+         LIMIT GREATEST(COALESCE(p_limit, 200), 1)
+           FOR UPDATE OF t SKIP LOCKED
+    LOOP
+        BEGIN
+            IF projects.fn_settle_fair_exit_ticket(r.ticket_id, COALESCE(p_now, pg_catalog.now())) IS NOT NULL THEN
+                v_count := v_count + 1;
+            END IF;
+        EXCEPTION WHEN OTHERS THEN
+            GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+            PERFORM ops.fn_log_scheduler_event(
+                c_job,
+                CASE v_state WHEN 'PD409' THEN 'open_dispute' WHEN '55000' THEN 'not_settleable' ELSE 'settle_failed' END,
+                CASE WHEN v_state IN ('PD409', '55000') THEN 'warn' ELSE 'error' END,
+                pg_catalog.format('the Fair Exit windows of ticket %s did not settle (%s): %s', r.ticket_id, v_state, v_msg),
+                pg_catalog.jsonb_build_object('ticket_id', r.ticket_id, 'sqlstate', v_state)
+            );
+        END;
+    END LOOP;
+    RETURN v_count;
+END;
+$$;
+
+-- Contest a Fair Exit (user door; Decision #338 ruling P1, Decision #594): the escrow's payee, or an active
+-- member of the payee team (finance.fn_ticket_escrow_side), inside the window, gives their account
+-- (1–4,000 characters) and up to ten of their own files. It opens a ticket dispute on the window's money
+-- through PROJECTS EX2's own body (finance.fn_raise_ticket_dispute, `ticket_escrow`, the payee as
+-- claimant, the client to respond within dispute_response_hours), which freezes the Evidence Vault, and
+-- every open window of the ticket becomes `contested`: from then on only the ruling, or an offer the other
+-- side accepts, settles it. Refused: anyone but the payee side (P0002, as if the window did not exist); a
+-- window already contested or settled, or one whose time has run out (PS409).
+CREATE OR REPLACE FUNCTION projects.contest_fair_exit(
+    p_window_id uuid,
+    p_statement text,
+    p_file_ids uuid[] DEFAULT '{}'::uuid[]
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    w projects.fair_exit_windows;
+    v_escrows uuid[];
+    v_reason text;
+    v_result jsonb;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sign in to contest a Fair Exit' USING ERRCODE = '42501';
+    END IF;
+    SELECT * INTO w FROM projects.fair_exit_windows WHERE id = p_window_id;
+    IF w.id IS NULL OR finance.fn_ticket_escrow_side(w.escrow_id, v_uid) IS DISTINCT FROM 'payee' THEN
+        RAISE EXCEPTION 'That Fair Exit doesn''t exist' USING ERRCODE = 'P0002';
+    END IF;
+    PERFORM 1 FROM projects.tickets t WHERE t.id = w.ticket_id FOR UPDATE;
+    SELECT * INTO w FROM projects.fair_exit_windows WHERE id = p_window_id FOR UPDATE;
+    IF w.status <> 'open' THEN
+        RAISE EXCEPTION 'This Fair Exit is already %', CASE w.status WHEN 'contested' THEN 'contested' ELSE 'settled' END
+            USING ERRCODE = 'PS409';
+    END IF;
+    IF pg_catalog.now() >= w.ends_at THEN
+        RAISE EXCEPTION 'The contest window on this Fair Exit has closed' USING ERRCODE = 'PS409';
+    END IF;
+
+    v_reason := pg_catalog.format('Fair Exit contested: the work earned more than %s%%', w.tier);
+    PERFORM finance.fn_assert_dispute_statement(v_reason, p_statement, p_file_ids, v_uid);
+    SELECT pg_catalog.array_agg(x.escrow_id ORDER BY x.escrow_id) INTO v_escrows
+      FROM projects.fair_exit_windows x
+     WHERE x.ticket_id = w.ticket_id AND x.status = 'open';
+    v_result := finance.fn_raise_ticket_dispute(
+        w.ticket_id, w.stage_id, v_escrows, 'payee', 'held', v_reason, p_statement, p_file_ids
+    );
+    UPDATE projects.fair_exit_windows
+       SET status = 'contested', dispute_id = (v_result->>'dispute_id')::uuid, contested_at = pg_catalog.now()
+     WHERE ticket_id = w.ticket_id AND status = 'open';
+    RETURN v_result || pg_catalog.jsonb_build_object('window_id', w.id);
+END;
+$$;
+
+-- A ticket's Fair Exit for its reader (read): the newest window on it — its tier, the client's pick, the
+-- floor and its basis, when it closes, its status and dispute — what it settles, and whether the caller
+-- may contest it now. For the payee side (finance.fn_ticket_escrow_side) and the client side (review
+-- authority); NULL for anyone else, or when the ticket was never ended under Fair Exit.
+CREATE OR REPLACE FUNCTION projects.ticket_fair_exit_state(p_ticket_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    w projects.fair_exit_windows;
+    v_side text;
+    v_split record;
+    v_currency text;
+BEGIN
+    IF v_uid IS NULL THEN
+        RETURN NULL;
+    END IF;
+    SELECT * INTO w FROM projects.fair_exit_windows
+     WHERE ticket_id = p_ticket_id ORDER BY opened_at DESC, id LIMIT 1;
+    IF w.id IS NULL THEN
+        RETURN NULL;
+    END IF;
+    v_side := COALESCE(finance.fn_ticket_escrow_side(w.escrow_id, v_uid),
+                       CASE WHEN projects.can_review_project((SELECT t.project_id FROM projects.tickets t
+                                                               WHERE t.id = p_ticket_id)) THEN 'payer' END);
+    IF v_side IS NULL THEN
+        RETURN NULL;
+    END IF;
+    SELECT COALESCE(pg_catalog.sum(s.payout_cents), 0)::bigint AS paid, COALESCE(pg_catalog.sum(s.fee_cents), 0)::bigint AS fee,
+           COALESCE(pg_catalog.sum(s.refund_cents), 0)::bigint AS refund, pg_catalog.max(pg_catalog.upper(e.currency)) AS currency
+      INTO v_split
+      FROM projects.fair_exit_windows x
+      JOIN finance.escrows e ON e.id = x.escrow_id
+     CROSS JOIN LATERAL finance.fn_fair_exit_split(e.amount_cents, x.tier * 100,
+                                                    finance.fn_escrow_fee_bp(e.payer_business_id, e.payer_user_id)) s
+     WHERE x.ticket_id = p_ticket_id AND x.opened_at = w.opened_at;
+    RETURN pg_catalog.jsonb_build_object(
+        'window_id', w.id,
+        'ticket_id', p_ticket_id,
+        'stage_id', w.stage_id,
+        'exit_kind', w.exit_kind,
+        'status', w.status,
+        'tier', w.tier,
+        'chosen_tier', w.chosen_tier,
+        'floor_tier', w.floor_tier,
+        'basis', w.basis,
+        'opened_at', w.opened_at,
+        'ends_at', w.ends_at,
+        'dispute_id', w.dispute_id,
+        'side', v_side,
+        'can_contest', v_side = 'payee' AND w.status = 'open' AND pg_catalog.now() < w.ends_at,
+        'currency', v_split.currency,
+        'freelancer_paid_cents', v_split.paid,
+        'fee_cents', v_split.fee,
+        'client_refunded_cents', v_split.refund
+    );
+END;
+$$;
 
 -- #endregion
 
@@ -2062,7 +2888,8 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance
 -- stage), and whether the work was taken: CLAIMED means somebody holds the ticket (an assignee). The
 -- escrow's payee is not the test: since #466 a payee binds only at the claim, on every kind (#428), so
 -- the two agree, but the assignee is what the work gate reads. An unclaimed ticket earned nothing, so
--- it goes back whole. Internal.
+-- it goes back whole. An escrow a Fair Exit window owns is already ended and settles on its own window
+-- (Decision #594 ruling 2), so it is not listed. Internal.
 CREATE OR REPLACE FUNCTION projects.fn_project_held_tickets(p_project_id uuid)
 RETURNS TABLE (
     ticket_id uuid, stage_id uuid, stage_name text, sort_order integer, stage_status stage_status,
@@ -2080,6 +2907,7 @@ AS $$
       JOIN projects.tickets tk ON tk.id = e.ticket_id
       JOIN projects.project_stages ps ON ps.id = e.project_stage_id
      WHERE ps.project_id = p_project_id AND e.status = 'held'
+       AND NOT projects.fn_escrow_in_fair_exit_window(e.id)
      GROUP BY tk.id, ps.id, ps.name, ps.sort_order, ps.status, tk.current_assignee_id
      ORDER BY ps.sort_order, tk.id;
 $$;
@@ -2092,7 +2920,9 @@ $$;
 --                (Decision #211) and which no Fair Exit tier can split;
 --   `settling` — a stage holding claimed work is approved and not yet paid, which
 --                cancel_stage_fair_exit refuses.
--- Read by the preview and re-checked by the door under the project lock. Internal.
+-- Money a Fair Exit window owns (contested or not) is already ended and settles on its own window or its
+-- dispute, so none of these reads it (Decision #594 ruling 2). Read by the preview and re-checked by the
+-- door under the project lock. Internal.
 CREATE OR REPLACE FUNCTION projects.fn_project_cancel_blocked(p_project_id uuid)
 RETURNS text
 LANGUAGE plpgsql
@@ -2112,6 +2942,7 @@ BEGIN
           JOIN projects.project_stages ps ON ps.id = e.project_stage_id
          WHERE ps.project_id = p_project_id AND e.status IN ('held', 'reserved')
            AND finance.fn_escrow_has_open_dispute(e.id)
+           AND NOT projects.fn_escrow_in_fair_exit_window(e.id)
     ) THEN
         RETURN 'dispute';
     END IF;
@@ -2136,8 +2967,9 @@ END;
 $$;
 
 -- What cancelling an engagement settles, read without moving anything: each stage holding claimed
--- work with its three Fair Exit quotes over the claimed tickets alone (fn_fair_exit_quote_scoped —
--- exactly what cancel_stage_fair_exit settles once the door has refunded the rest), and what goes
+-- work with its five Fair Exit quotes over the claimed tickets alone, floors applied
+-- (fn_fair_exit_quote_scoped — exactly what its window settles once the door has refunded the rest),
+-- each ticket's floor and the stage's lowest one (the lowest tier the dialog offers), and what goes
 -- back to the client at once whatever is chosen: every unclaimed ticket's held escrow and every
 -- later-stage reservation (Decision #430). Review authority, like the door; the provider and anyone
 -- else `42501`. `cancellable` is false, with `blocked` saying why (projects.fn_project_cancel_blocked).
@@ -2199,16 +3031,21 @@ BEGIN
         'tickets_to_cancel', (SELECT count(*) FROM projects.tickets tk
                                WHERE tk.project_id = p_project_id
                                  AND tk.status NOT IN ('completed'::ticket_status, 'cancelled'::ticket_status)),
+        'contest_hours', projects.fn_fair_exit_contest_hours(),
         'stages', COALESCE((
             SELECT jsonb_agg(jsonb_build_object(
                        'stage_id', s.stage_id,
                        'stage_name', s.stage_name,
+                       'floors', s.floors,
+                       'lowest_floor', projects.fn_fair_exit_lowest_floor(s.floors),
                        'tiers', (SELECT jsonb_agg(projects.fn_fair_exit_quote_scoped(s.stage_id, t.tier, true) ORDER BY t.tier)
-                                   FROM unnest(ARRAY[25, 50, 75]) AS t(tier))
+                                   FROM unnest(ARRAY[0, 25, 50, 75, 100]) AS t(tier))
                    ) ORDER BY s.sort_order)
-              FROM (SELECT DISTINCT h.stage_id, h.stage_name, h.sort_order
-                      FROM projects.fn_project_held_tickets(p_project_id) h
-                     WHERE h.claimed) s
+              FROM (SELECT d.stage_id, d.stage_name, d.sort_order,
+                           projects.fn_fair_exit_floors(d.stage_id, NULL, true) AS floors
+                      FROM (SELECT DISTINCT h.stage_id, h.stage_name, h.sort_order
+                              FROM projects.fn_project_held_tickets(p_project_id) h
+                             WHERE h.claimed) d) s
         ), '[]'::jsonb)
     );
 END;
@@ -2244,15 +3081,17 @@ $$;
 -- it is written. Checked before anything moves: `p_tiers` is an object; the engagement is not blocked
 -- (fn_project_cancel_blocked — an open dispute refuses through fn_assert_no_open_dispute, PD409, a
 -- session's sitting escrow PF409, a stage mid-payment 55000); and every stage holding claimed work has
--- a tier of 25, 50 or 75 (22023 `tier_required`, naming the stages). Then: every unclaimed ticket's
--- held escrow goes back to its payer whole (finance.fn_refund_ticket_escrow); every stage holding
--- claimed work ends under Fair Exit through projects.cancel_stage_fair_exit, the one settlement door,
--- at that stage's tier (the client's pick until PM-WP4a, Decision #456); every reservation still
--- waiting on a later stage is refunded (finance.fn_refund_ticket_reservations); the tickets and stages
--- still open close as `cancelled`; and a round awaiting payment is moot. Every ledger line is an
--- existing reason (`escrow_refund`, `fair_exit_release`, `fair_exit_refund`), so paid + fee + refunded
--- equals what was held. Returns those figures; it does not change the project's status. Internal: the
--- caller has checked review authority and holds the project row's lock.
+-- a tier of 0, 25, 50, 75 or 100 (22023 `tier_required`, naming the stages). Then: every unclaimed
+-- ticket's held escrow goes back to its payer whole (finance.fn_refund_ticket_escrow); every stage
+-- holding claimed work ends under Fair Exit through projects.fn_fair_exit_end_stage, the stage door's
+-- own body, at the higher of that stage's tier and each ticket's floor (PM-WP4a; the client's pick
+-- only raises it), each escrow held for its contest window and settling when it closes (Decision #594
+-- ruling 2); every reservation still waiting on a later stage is refunded
+-- (finance.fn_refund_ticket_reservations); the tickets and stages still open close as `cancelled`; and a
+-- round awaiting payment is moot. Every ledger line is an existing reason (`escrow_refund`,
+-- `fair_exit_release`, `fair_exit_refund`), so paid + fee + refunded equals what was held. Returns those
+-- figures (the claimed work's as its windows will settle it); it does not change the project's status.
+-- Internal: the caller has checked review authority and holds the project row's lock.
 CREATE OR REPLACE FUNCTION projects.fn_settle_project_escrow(
     p_project_id uuid,
     p_tiers jsonb DEFAULT '{}'::jsonb
@@ -2278,9 +3117,11 @@ DECLARE
     v_refunded bigint := 0;
     v_reserved bigint := 0;
     v_closed integer := 0;
+    v_windows integer := 0;
+    v_settles timestamptz;
 BEGIN
     IF jsonb_typeof(v_tiers) <> 'object' THEN
-        RAISE EXCEPTION 'Tiers are an object of stage id to 25, 50 or 75.' USING ERRCODE = 'invalid_parameter_value';
+        RAISE EXCEPTION 'Tiers are an object of stage id to 0, 25, 50, 75 or 100.' USING ERRCODE = 'invalid_parameter_value';
     END IF;
 
     v_blocked := projects.fn_project_cancel_blocked(p_project_id);
@@ -2311,7 +3152,7 @@ BEGIN
       INTO v_missing
       FROM (SELECT DISTINCT h.stage_id, h.stage_name, h.sort_order
               FROM projects.fn_project_held_tickets(p_project_id) h
-             WHERE h.claimed AND COALESCE(v_tiers->>(h.stage_id::text), '') NOT IN ('25', '50', '75')) m;
+             WHERE h.claimed AND COALESCE(v_tiers->>(h.stage_id::text), '') NOT IN ('0', '25', '50', '75', '100')) m;
     IF v_missing IS NOT NULL THEN
         RAISE EXCEPTION 'Choose how much of the work was delivered on every stage with claimed work.'
             USING ERRCODE = 'invalid_parameter_value',
@@ -2348,7 +3189,9 @@ BEGIN
          ORDER BY h.sort_order
     LOOP
         v_tier := (v_tiers->>(s.stage_id::text))::integer;
-        v_result := projects.cancel_stage_fair_exit(p_project_id, s.stage_id, v_tier);
+        v_result := projects.fn_fair_exit_end_stage(p_project_id, s.stage_id, v_tier, 'project');
+        v_windows := v_windows + COALESCE((v_result->>'windows_opened')::integer, 0);
+        v_settles := COALESCE(v_settles, (v_result->>'settles_at')::timestamptz);
         v_paid := v_paid + COALESCE((v_result->>'freelancer_paid_cents')::bigint, 0);
         v_fee := v_fee + COALESCE((v_result->>'fee_cents')::bigint, 0);
         v_refunded := v_refunded + COALESCE((v_result->>'client_refunded_cents')::bigint, 0);
@@ -2412,7 +3255,9 @@ BEGIN
         'freelancer_paid_cents', v_paid,
         'fee_cents', v_fee,
         'client_refunded_cents', v_refunded + v_reserved,
-        'tickets_cancelled', v_closed
+        'tickets_cancelled', v_closed,
+        'windows_opened', v_windows,
+        'settles_at', v_settles
     );
 END;
 $$;
@@ -2421,8 +3266,9 @@ $$;
 -- client person, or a member of the paying client business with spend authority); a provider is
 -- refused 42501, as is anyone else. The project row is locked first, so two cancellations settle once;
 -- projects.fn_settle_project_escrow moves the money; set_project_status lands it `cancelled`, whose
--- guard re-checks that nothing is held or reserved, so a hold that slipped past the helper aborts the
--- whole cancellation instead of being stranded. Nothing is deleted; seats are kept, so both sides keep
+-- guard re-checks that nothing is held or reserved but money a Fair Exit window owns (Decision #594
+-- ruling 2), so a hold that slipped past the helper aborts the whole cancellation instead of being
+-- stranded. Nothing is deleted; seats are kept, so both sides keep
 -- the engagement's history. The other side is told: a bought service's seller, or every person holding
 -- a live seat on a brief.
 CREATE OR REPLACE FUNCTION projects.cancel_project(
@@ -2473,8 +3319,8 @@ BEGIN
     IF v_service THEN
         PERFORM comms.fn_notify(
             v_project.owner_user_id, 'project_cancelled', 'Service cancelled',
-            format('"%s" was cancelled by its client. Claimed work was settled under Fair Exit and the rest of the escrow went back to the client.',
-                   COALESCE(v_project.title, 'Your service')),
+            format('"%s" was cancelled by its client. Claimed work ends under Fair Exit and settles when its %s-hour contest window closes; the rest of the escrow went back to the client.',
+                   COALESCE(v_project.title, 'Your service'), projects.fn_fair_exit_contest_hours()),
             'projects', p_project_id,
             jsonb_build_object('currency', v_settled->>'currency',
                                'freelancer_paid_cents', (v_settled->>'freelancer_paid_cents')::bigint,
@@ -2503,8 +3349,8 @@ BEGIN
         LOOP
             PERFORM comms.fn_notify(
                 a.uid, 'project_cancelled', 'Project cancelled',
-                format('"%s" was cancelled by its client. Claimed work was settled under Fair Exit and the rest of the escrow went back to the client.',
-                       COALESCE(v_project.title, 'A project you work on')),
+                format('"%s" was cancelled by its client. Claimed work ends under Fair Exit and settles when its %s-hour contest window closes; the rest of the escrow went back to the client.',
+                       COALESCE(v_project.title, 'A project you work on'), projects.fn_fair_exit_contest_hours()),
                 'projects', p_project_id,
                 jsonb_build_object('currency', v_settled->>'currency', 'stages', v_settled->'stages'),
                 auth.uid(), 'project', p_project_id, NULL, '/projects/' || v_project.slug
@@ -2796,7 +3642,9 @@ BEGIN
         END IF;
     END IF;
 
-    IF EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id = ANY (v_held) AND e.status = 'held') THEN
+    -- An ended ticket's money is its Fair Exit window's: only the window, or its dispute, settles it.
+    IF EXISTS (SELECT 1 FROM finance.escrows e WHERE e.id = ANY (v_held) AND e.status = 'held')
+       AND NOT projects.fn_ticket_has_live_fair_exit_window(p_ticket_id) THEN
         PERFORM finance.fn_release_ticket_escrow(p_ticket_id);
     END IF;
 
@@ -2918,11 +3766,13 @@ BEGIN
     END IF;
 
     -- Approval pays whoever was hired. With no bound escrow on the stage — held or already released —
-    -- nobody was hired, and completing its tickets would only hand the prepaid money back.
+    -- nobody was hired, and completing its tickets would only hand the prepaid money back. Money a Fair
+    -- Exit window owns was ended on its ticket (PM-WP4a) and settles on that window, not here.
     IF NOT EXISTS (
         SELECT 1 FROM finance.escrows
          WHERE project_stage_id = p_stage_id AND ticket_id IS NOT NULL AND payee_id IS NOT NULL
            AND status IN ('held', 'released')
+           AND NOT projects.fn_escrow_in_fair_exit_window(id)
     ) THEN
         IF EXISTS (SELECT 1 FROM finance.escrows
                     WHERE project_stage_id = p_stage_id AND status = 'held' AND payee_id IS NULL) THEN
@@ -2941,11 +3791,13 @@ BEGIN
     -- Settle every hired ticket holding escrow on this stage through the guarded status path: each lands
     -- `completed` (or on its next required stage) with payment_status `released`. fn_release_ticket_escrow
     -- still applies the payer's platform fee and routes team payees through fn_split_team_payout.
-    -- A ticket whose held escrow is still unbound goes back to its payer and keeps its status.
+    -- A ticket whose held escrow is still unbound goes back to its payer and keeps its status. A ticket
+    -- a ticket-level Fair Exit ended is its window's, and is left alone.
     FOR t IN
         SELECT DISTINCT ticket_id
         FROM finance.escrows
         WHERE project_stage_id = p_stage_id AND status = 'held' AND ticket_id IS NOT NULL
+          AND NOT projects.fn_ticket_has_live_fair_exit_window(ticket_id)
         ORDER BY ticket_id
     LOOP
         v_unbound := ARRAY(SELECT e.id FROM finance.escrows e

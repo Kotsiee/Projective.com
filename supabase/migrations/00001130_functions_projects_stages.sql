@@ -3527,3 +3527,51 @@ $$;
 COMMENT ON FUNCTION projects.apply_write_batch (jsonb) IS
 'Runs a planned list of setup or ticket writes (allowlisted table updates/inserts/deletes and project RPCs) in ONE transaction as the caller (SECURITY INVOKER, RLS applies). {"$ref": name} values are bound to values stored by earlier ops. A no-op UPDATE raises PW403 not_written; a version op whose expected updated_at differs from the project row raises PS409 with the current version as DETAIL (ST1); every failure carries HINT field:<section>. Returns {"refs": {...}}. DL S7.';
 -- #endregion
+
+-- #region The stage clock (PM-WP4a; Decision #338, ruling P1)
+-- A stage's deadline, the end of the span a Fair Exit's floor measures (projects.fn_fair_exit_floor). The
+-- stage's own timing model decides (`file_duration_mode`): `no_due_date` has none; `relative_duration` is
+-- its start (`started_at`) plus `file_duration_days`, none until it has started; otherwise the fixed
+-- `file_due_date`. NULL when there is none. A ticket's own `due_date`, when set, is that ticket's
+-- deadline instead; the floor applies it. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_stage_deadline(p_stage_id uuid)
+RETURNS timestamptz
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT CASE
+        WHEN ps.file_duration_mode = 'no_due_date' THEN NULL
+        WHEN ps.file_duration_mode = 'relative_duration' THEN
+            CASE WHEN ps.started_at IS NOT NULL AND ps.file_duration_days IS NOT NULL
+                 THEN ps.started_at + pg_catalog.make_interval(days => ps.file_duration_days) END
+        ELSE ps.file_due_date
+    END
+      FROM projects.project_stages ps
+     WHERE ps.id = p_stage_id;
+$$;
+
+-- Stamps a stage's clock once: the first time a ticket on it enters work (`in_progress`, or straight into
+-- `in_review`), `started_at` is set to now. Never moved again and never cleared: the guard on derived
+-- columns (00001895) refuses a client write to it, and this writes it only while it is NULL. A personal
+-- project carries no money, so its stages need no clock. AFTER UPDATE OF status ON projects.tickets,
+-- bound in 00001850. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_stamp_stage_started()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF NEW.current_stage_id IS NOT NULL
+       AND NEW.status IN ('in_progress'::public.ticket_status, 'in_review'::public.ticket_status)
+       AND OLD.status NOT IN ('in_progress'::public.ticket_status, 'in_review'::public.ticket_status) THEN
+        UPDATE projects.project_stages
+           SET started_at = pg_catalog.now()
+         WHERE id = NEW.current_stage_id AND started_at IS NULL;
+    END IF;
+    RETURN NULL;
+END;
+$$;
+-- #endregion

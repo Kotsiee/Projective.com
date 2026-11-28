@@ -407,6 +407,13 @@ INSERT INTO security.platform_params (key, value, description) VALUES
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
+-- #region [projects] The Fair Exit contest window (PM-WP4a; Decision #338 ruling P1, Decision #594)
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('fair_exit_contest_hours', '48'::jsonb,
+        'Hours each escrow a Fair Exit ends stays held before it settles at its tier (projects.fair_exit_windows), inside which its payee may contest the tier (projects.contest_fair_exit opens a ticket dispute); the dispute cooling-off (Decision #594). Read by projects.fn_fair_exit_contest_hours; missing or not a number, 48 applies, and never under 1.')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
+
 -- #region [messages] How long a message's author may edit it (PROJECTS CH1)
 INSERT INTO security.platform_params (key, value, description) VALUES
     ('message_edit_window_minutes', '15'::jsonb,

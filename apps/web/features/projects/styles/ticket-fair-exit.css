@@ -1,0 +1,68 @@
+/*
+ * A ticket's Fair Exit (PM-WP4a, Decision #594): the contest window's status line in the ticket view's
+ * Finances tab (TicketFairExitLine) and the payee's contest dialog (FairExitContestDialog). Meta text
+ * and one control, never a box (§3 gates 6, 7); the one Tag is the window's lifecycle status. Every
+ * figure is tabular.
+ */
+
+/* #region The window line */
+.tkv-fexit {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+}
+
+.tkv-fexit__status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.tkv-fexit__facts {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.tkv-fexit__invite {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0;
+}
+
+.tkv-fexit__invite-text {
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region The contest dialog */
+.fexit-contest__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.fexit-contest__lede {
+	margin: 0;
+	max-inline-size: var(--measure-narrow);
+	color: var(--on-surface);
+	line-height: var(--leading-normal);
+	font-variant-numeric: tabular-nums;
+}
+
+.fexit-contest__meta {
+	margin: 0;
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+	color: var(--text-secondary);
+}
+
+.fexit-contest__actions {
+	display: contents;
+}
+/* #endregion */

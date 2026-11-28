@@ -1587,6 +1587,10 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 							: undefined}
 						routingStageId={routingStage.value}
 						onDispute={(dispute) => void pushTicketDispute(dispute)}
+						onSettled={(c, message) => {
+							if (message) toast(message);
+							void reread(c);
+						}}
 					/>
 				)
 				: null}

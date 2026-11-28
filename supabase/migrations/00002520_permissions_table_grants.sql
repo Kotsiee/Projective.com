@@ -1080,6 +1080,10 @@ REVOKE SELECT ON projects.session_events FROM anon, authenticated;
 -- client reads or writes it, so the schema's default grant is taken back.
 REVOKE ALL ON projects.invitation_mail FROM anon, authenticated;
 
+-- A Fair Exit's contest windows (PM-WP4a, Decision #594) are the projects definers' alone: both sides
+-- read theirs through projects.ticket_fair_exit_state, so the schema's default grant is taken back.
+REVOKE ALL ON projects.fair_exit_windows FROM anon, authenticated;
+
 GRANT SELECT (
     id,
     cohort_id,

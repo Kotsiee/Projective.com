@@ -98,7 +98,7 @@ PJ-74 are ⏸ (§0.4).
 | :---- | :---------------- | :-------------------------------- | :---------------------------------------------------------------------------- |
 | PJ-15 | ✅ · Crit · MVP   | PJZ (stale note); NO1 ✅ (#566) | The note says what is true: push is built locally, the hosted send is CD2's   |
 | PJ-17 | 🟡 · Crit · MVP   | NO1 ✅ (#566) + counsel (⚖️) + CD2 | Counsel's answer lets `project_invite_mail_enabled` go on; a hosted send is recorded |
-| PJ-21 | 🟡 · Crit · UAT   | PM-WP4b step 3 (⏳ WP4a)          | A removal refunds or splits the held escrow by the state of the work          |
+| PJ-21 | 🟡 · Crit · UAT   | PM-WP4b step 3 (WP4a ✅, #602)          | A removal refunds or splits the held escrow by the state of the work          |
 
 **Tickets & delivery** (59%)
 
@@ -123,7 +123,7 @@ PJ-74 are ⏸ (§0.4).
 
 | Row   | Now · Crit · Gate | Work order                                    | The row flips when                                                                 |
 | :---- | :---------------- | :-------------------------------------------- | :--------------------------------------------------------------------------------- |
-| PJ-39 | 🟡 · Crit · UAT   | PM-WP4a (🧑 PM #3; with MR2's project cancel) | Fair Exit pays at least its floor: on a stage, on a ticket and in a project cancel |
+| PJ-39 | ✅ · Crit · UAT    | PM-WP4a ✅ #602                                | Fair Exit pays at least its floor: on a stage, on a ticket and in a project cancel |
 
 **Disputes** (75%)
 
@@ -131,7 +131,7 @@ PJ-74 are ⏸ (§0.4).
 | :---- | :---------------- | :----------------------- | :-------------------------------------------------------------------------------------------------------- |
 | PJ-43 | ✅ · Crit · UAT   | EX2 ✅ (#548) → EX3 ✅ (#558) | ✅ (EX3: the vault snapshot and PDF)                                                                |
 | PJ-44 | 🟡 · High · UAT   | **LP1** (you)            | The three audit outcomes are recorded on live Zoom, Teams and Meet                                        |
-| PJ-46 | ❌ · Normal · UAT | PM-WP4a step 6 → **EX4** | 🟡 after WP4a's Fair Exit contest; ✅ after EX4 (the workload-verdict appeal)                             |
+| PJ-46 | 🟡 · Normal · UAT | **EX4** (PM-WP4a ✅, #602) | ✅ after EX4 (the workload-verdict appeal); WP4a's contest landed (#602)                                  |
 
 The operator's ruling is MW-59; it is not this file's row.
 
@@ -188,8 +188,8 @@ after PM-WP1. The paths follow §0.2's order:
 | Stages                         |   81% | D7a 88% → WP4b 94% → D7b 100%                                                                                     |
 | Hiring & members               |   83% | WP4b 92% → CD2 + counsel 100% (NO1 ✅, #566)                                                                               |
 | Tickets & delivery             |   73% | WP8 ✅ (#601), GH1 ✅ (#599) → P6 77% → S3 80% → WP9 87% → WP4b 89% → WP5a 94% → WP6 100% (TK2 ✅, #557)               |
-| Completion & exit              |   85% | WP4a 100% (EX1 ✅, #569)                                                                                           |
-| Disputes                       |   75% | WP4a 81% → EX4 88% → LP1 100% (EX2 ✅, #548; EX3 ✅, #558)                                                        |
+| Completion & exit              |   85% | WP4a ✅ (#602) 100% (EX1 ✅, #569)                                                                                  |
+| Disputes                       |   75% | WP4a ✅ (#602) 81% → EX4 88% → LP1 100% (EX2 ✅, #548; EX3 ✅, #558)                                               |
 | Messaging                      |   61% | MS5 ✅ (#595) → P2d 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 74% → CH4 ✅ (#559) + SN1 78% → SN3 85% → T&S P-chain + SN6 91% → R2 100% |
 | Notifications                  |   75% | CD2 94% → NT5 100% (MS4 ✅, #590; NO2 ✅, #565; NO3 ✅, #567)                                                                    |
 | Files & assets                 |   64% | LK1 68% → PJ-66's dialog note 77% (FL3 ✅, #563) → FL2 + you 82% → SN1 + SN2 91% → blocking (PJ-78, no work order) 100% (FL4 ✅, #570; FL1 ✅, #564)   |
@@ -200,7 +200,7 @@ after PM-WP1. The paths follow §0.2's order:
 + counsel (NO1 ✅, #566), and the chat chain (P2d, SN3, the T&S P-chain; CH1 ✅, #562; MS3 ✅,
 #591; MS5 ✅, #595).
 
-**What UAT adds:** PJ-21 (WP4b), PJ-39 (WP4a) and PJ-60 (CD2; NO2 ✅, #565) (PJ-31 ✅, GH1, #599; PJ-43 ✅, EX2 + EX3).
+**What UAT adds:** PJ-21 (WP4b) and PJ-60 (CD2; NO2 ✅, #565) (PJ-31 ✅, GH1, #599; PJ-39 ✅, WP4a, #602; PJ-43 ✅, EX2 + EX3).
 Those are the Critical · UAT rows. Below them come the High · UAT rows: WP5a,
 CFG2 and LP1 (FL4 ✅, #570; FL3 ✅, #563, PJ-66 waits on #570's dialog note).
 
@@ -226,13 +226,13 @@ lane's coordinator before taking one.
 1. ✅ **PM-GH1** (PJ-31, #599). The lane ran DB6 first (#532).
 2. FBP **DB6** ✅ (#532): WP4a, WP4b and EX2 no longer wait for it.
 3. **EX2** ✅ (#548, #549): the ticket escrow on DB21's dispute subject; PM-WP4a step 6 reuses it.
-4. **PM-WP4a** (PJ-39, PJ-46's half), then **PM-WP4b** (PJ-09, PJ-21, PJ-34). They run right after
-   EX2, never beside DB21, which touches `00001200`.
+4. ✅ **PM-WP4a** (PJ-39, PJ-46's half, #602), then **PM-WP4b** (PJ-09, PJ-21, PJ-34), whose waits
+   are met. It runs on the money lane's turn, never beside DB21, which touches `00001200`.
 5. **EX3** ✅ (#558): PJ-43 → ✅.
 
 **Queue S — the second SQL slot.** It holds projects, comms and files SQL in priority order, one at
 a time. It shares the slot with other tracks' second-session prompts (SBP, SAC, T&S). A prompt
-marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: WP4a or WP4b (GH1 ✅, #599).
+marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: WP4b (GH1 ✅, #599; WP4a ✅, #602).
 
 1. **TK1** ✅ (#556, §0.0).
 2. **PM-D7a** ✅ (#593), with its Chain Reaction capacity step: PJ-10 → 🟡, PJ-29 narrowed.
@@ -274,19 +274,19 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 
 | File                                                     | Writers here                                                 | Writers elsewhere (never at the same time)                        |
 | :------------------------------------------------------- | :----------------------------------------------------------- | :---------------------------------------------------------------- |
-| `00001150` (stage funding, submissions, cancel, approve) | PM WP4a, WP4b, P6's callers, WP9, D7b                   | FBP DB13                                                          |
-| `00001130` (stages, members, `apply_write_batch`)        | PM D7a, WP4a, WP4b, S3, D7b                             | —                                                                 |
+| `00001150` (stage funding, submissions, cancel, approve) | PM WP4b, P6's callers, WP9, D7b                         | FBP DB13                                                          |
+| `00001130` (stages, members, `apply_write_batch`)        | PM D7a, WP4b, S3, D7b                                   | —                                                                 |
 | `00001110` / `00001120` (ticket guards and doors)        | PM D7a, WP4b, P6, WP5a, WP6, D7b                        | O·WP5b, O·WP6 (after WP6)                                         |
 | `00001140` (claims, capacity, workload)                  | PM WP5a, D7b                                                 | —                                                                 |
 | `00002011` (projects policies)                           | PM WP4b, WP5a, WP9                                           | —                                                                 |
-| `00000017` + `00001260` (disputes)                       | PM-WP4a step 6                                               | FBP DB21                                                          |
+| `00000017` + `00001260` (disputes)                       | — (PM-WP4a ✅, #602)                                          | FBP DB21                                                          |
 | `00000016`, `00002012`, `00001300`, `00001840` (comms)   | —                                                            | COMMS MS5 ✅ (#595); T&S P1d, P2a–c, P2d                           |
 | `00001310` (notification engine)                         | — (NO2 ✅, #565)                                            | T&S                                                               |
 | `00001160` (files)                                       | — (FL4 ✅, #570; FL1 ✅, #564; FL3 ✅, #563)               | T&S SN2; T&S LK1 (services only)                                  |
-| `00005010` (notification catalogue)                      | PM WP4a, WP5a, WP6, D7b (FL4 ✅, #570)                 | — (COMMS MS4 ✅, #590)                                             |
+| `00005010` (notification catalogue)                      | PM WP5a, WP6, D7b (FL4 ✅, #570)                       | — (COMMS MS4 ✅, #590)                                             |
 | `00005060` (jobs)                                        | PM WP5a, D7b (FL1 ✅, #564)                                  | T&S SN2                                                           |
 | `00002500` / `00002510` / `00002520` (grants)            | every SQL prompt here                                        | every SQL prompt everywhere: one at a time, by name               |
-| `features/devtools/**` + `apps/web/utils/dev-seam.ts`    | PM WP4a, WP4b, WP5a, WP5b, WP6, D7b                | COMMS NT5; T&S R3                                                 |
+| `features/devtools/**` + `apps/web/utils/dev-seam.ts`    | PM WP4b, WP5a, WP5b, WP6, D7b                      | COMMS NT5; T&S R3                                                 |
 | `ChatFeed.island.tsx`, `MessagingBackendService.ts`      | —                                                            | COMMS MS5 ✅ (#595); T&S R2                                       |
 | `ProjectBoard.island.tsx`, `board.ts`, `live-board.ts`   | PM WP4b, P6, WP5a, S3, D7b, WP6                              | O·WP6                                                             |
 | `USER_FLOWS.md`, `PRODUCTION_READINESS.md`               | every prompt                                                 | every readiness track: edit your rows and the computed lines only |
@@ -295,7 +295,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 
 Answer them in one sitting and each prompt runs straight through. Each prompt keeps its own 🧑
 block, so a question you defer still stops the build at the right step. The PM prompts' stops
-(P6, WP4a, WP6 and D7b) are in PM §0.5; D7a's were ruled (#593), WP5a's and WP5b's (#597). The numbers
+(P6, WP6 and D7b) are in PM §0.5; D7a's were ruled (#593), WP5a's and WP5b's (#597), WP4a's (#594). The numbers
 below are kept from 2026-11-19, so the missing ones moved to PM §0.5 or were ruled.
 
 | #  | Question                                                                                                                                     | Prompt        | Recommendation                                                                                                                                                                                                           |
@@ -499,7 +499,7 @@ Both prompts landed: TK1 (#556) and TK2 (#557); their rows are in §0.0.
 
 ### EX4 — A moderator's workload verdict can be appealed once
 
-Closes PJ-46 (🟡 → ✅) after PM-WP4a step 6.
+Closes PJ-46 (🟡 → ✅); PM-WP4a's contest has landed (#602).
 
 **Status (2026-11-24, #552):** stop 20 is ruled: the moderator's bad-faith flag only, once, within 7
 days, to a different operator. Nothing is built: PM-WP5a, T&S R3 and R4 have not landed. Premises
@@ -551,7 +551,7 @@ row (clear EX4's Not built yet); documentation/database/{ops,projects}/*; Zod; t
 (W8 closed).
 ```
 
-§1.2 rows: **PJ-46** → ✅ if PM-WP4a step 6 has landed (else 🟡, naming it).
+§1.2 rows: **PJ-46** → ✅ (PM-WP4a's contest landed, #602).
 
 ---
 

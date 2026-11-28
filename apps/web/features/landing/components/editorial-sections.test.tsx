@@ -115,10 +115,18 @@ Deno.test("PaymentProtection: the rail's fee and the Fair Exit figures follow th
 	const five = at(500);
 	assert(five.includes("minus the 5% fee"));
 	assert(five.includes("Fair Exit on a £2,000 stage"));
-	assert(five.includes("At 50%: the team gets £950. You get £1,000 back, fee-free."));
+	assert(
+		five.includes(
+			"At 50%: the team gets £950. You get £1,000 back, fee-free, when the 48-hour contest window closes.",
+		),
+	);
 	const other = at(250);
 	assert(other.includes("minus the 2.5% fee"));
-	assert(other.includes("At 50%: the team gets £975. You get £1,000 back, fee-free."));
+	assert(
+		other.includes(
+			"At 50%: the team gets £975. You get £1,000 back, fee-free, when the 48-hour contest window closes.",
+		),
+	);
 	assertFalse(FEE_LITERAL.test(other), "no literal 5% when the rate is 2.5%");
 	const none = at(null);
 	assertFalse(none.includes("minus the"), "no fee clause without the rate");

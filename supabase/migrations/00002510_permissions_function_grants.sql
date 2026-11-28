@@ -1642,6 +1642,34 @@ REVOKE ALL ON FUNCTION projects.fn_fair_exit_quote (uuid, integer) FROM PUBLIC, 
 REVOKE ALL ON FUNCTION projects.fn_fair_exit_quote_scoped (uuid, integer, boolean) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION finance.fn_fair_exit_split (bigint, integer, integer) FROM PUBLIC, anon, authenticated, service_role;
 
+-- The Fair Exit floor, the ticket door and the contest window (PM-WP4a, Decision #594). The ticket
+-- preview and door, the contest and the reader check their callers themselves; the floor, the quote,
+-- the shared stage and ticket bodies, the window helpers and the sweep are theirs alone. The sweep
+-- runs as the job (service_role), like the auto-approve.
+REVOKE ALL ON FUNCTION projects.preview_ticket_fair_exit (uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION projects.preview_ticket_fair_exit (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.cancel_ticket_fair_exit (uuid, integer) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION projects.cancel_ticket_fair_exit (uuid, integer) TO authenticated;
+REVOKE ALL ON FUNCTION projects.contest_fair_exit (uuid, text, uuid[]) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION projects.contest_fair_exit (uuid, text, uuid[]) TO authenticated;
+REVOKE ALL ON FUNCTION projects.ticket_fair_exit_state (uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION projects.ticket_fair_exit_state (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.fn_settle_fair_exit_windows (timestamptz, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.fn_settle_fair_exit_windows (timestamptz, integer) TO service_role;
+REVOKE ALL ON FUNCTION projects.fn_fair_exit_floor (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_fair_exit_floors (uuid, uuid, boolean) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_fair_exit_lowest_floor (jsonb) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_fair_exit_quote_for (uuid, uuid, integer, boolean) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_fair_exit_contest_hours () FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_escrow_in_fair_exit_window (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_ticket_has_live_fair_exit_window (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_fair_exit_open_ticket (uuid, uuid, integer, text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_fair_exit_end_stage (uuid, uuid, integer, text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_ticket_fair_exit_settle (uuid, integer, text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_settle_fair_exit_ticket (uuid, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_stage_deadline (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_stamp_stage_started () FROM PUBLIC, anon, authenticated, service_role;
+
 -- Cancelling an engagement (Decisions #456, #467): the previews and the doors check review authority
 -- themselves; the settle-first helper, the held-ticket read and the blocked read are theirs alone, and
 -- the two escrow triggers are never called.
@@ -2872,6 +2900,10 @@ REVOKE ALL ON FUNCTION finance.accept_dispute_offer (uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION finance.accept_dispute_offer (uuid) TO authenticated;
 REVOKE ALL ON FUNCTION finance.ticket_dispute_state (uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION finance.ticket_dispute_state (uuid) TO authenticated;
+-- The raise's body and its statement check, shared with the Fair Exit contest (PM-WP4a): reached only
+-- from open_ticket_dispute and projects.contest_fair_exit.
+REVOKE ALL ON FUNCTION finance.fn_raise_ticket_dispute (uuid, uuid, uuid[], text, text, text, text, uuid[]) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_assert_dispute_statement (text, text, uuid[], uuid) FROM PUBLIC, anon, authenticated, service_role;
 -- The Evidence Vault (PROJECTS EX3): the parties and operators read it; only the dispute service, as the
 -- service role, says its bytes are copied; the manifest builder and the freeze are internal.
 REVOKE ALL ON FUNCTION finance.get_dispute_vault (uuid) FROM PUBLIC, anon;

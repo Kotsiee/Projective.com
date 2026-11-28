@@ -5,10 +5,13 @@ import { helpArticle } from "./define.ts";
 
 /**
  * Fair Exit. Grounded in Decision #198 (End Stage (Fair Exit) in the Submissions explorer, the
- * server-computed 25 · 50 · 75 % preview, the fee on the earned share only, remaining tickets
- * cancelled, both sides told) and finance-model.md §3. Read from the code: the tier is CHOSEN by the
- * reviewer (`FairExitDialog`, opening on 50 %); finance-model §3's automatic duration thresholds are
- * not wired, so this article does not promise them.
+ * server-computed preview, the fee on the earned share only, remaining tickets cancelled, both sides
+ * told), Decision #338 ruling P1 (the server derives each ticket's floor — finance-model.md §3's
+ * elapsed-time and submission thresholds, `projects.fn_fair_exit_floor` — and the client's tier of
+ * 0 · 25 · 50 · 75 · 100 % only raises it; ruling P2 (a), one ticket ended alone) and Decision #594
+ * (each ended escrow waits out the 48-hour contest window, `fair_exit_contest_hours`, inside which the
+ * payee may contest the tier, which opens a ticket dispute). Read from the code: `FairExitDialog`,
+ * `TicketFairExitDialog` and `TicketFairExitLine` offer only the tiers at or above the floor.
  */
 const endAStageWithFairExit = helpArticle({
 	slug: "end-a-stage-with-fair-exit",
@@ -16,7 +19,7 @@ const endAStageWithFairExit = helpArticle({
 	position: 0,
 	title: "End a stage early with Fair Exit",
 	summary:
-		"Fair Exit ends a stage that can't be finished: you choose to pay the freelancer 25%, 50% or 75% of the money held, see the exact split before you confirm, and the rest comes back to you.",
+		"Fair Exit ends a stage, or one ticket, that can't be finished: the work already done sets the least the freelancer is paid, you can choose 0%, 25%, 50%, 75% or 100% to pay more, and after a 48-hour window in which the freelancer can contest it, the rest comes back to you.",
 	roles: ["client", "business", "freelancer"],
 	startHere: ["client"],
 	faq: { rank: 6, question: "What if I need to end a stage early?" },
@@ -34,7 +37,34 @@ const endAStageWithFairExit = helpArticle({
 				{
 					type: "p",
 					content:
-						"Whoever reviews the project's work (the owner, or someone on the client side with that permission) can end a stage. A freelancer who wants to stop should talk to the client first, or contact support.",
+						"Whoever reviews the project's work (the owner, or someone on the client side with that permission) can end a stage, or a single ticket from its menu with End this ticket — its stage stays open. A freelancer who wants to stop should talk to the client first, or contact support.",
+				},
+			],
+		},
+		{
+			id: "the-floor",
+			heading: "What the work has already earned",
+			body: [
+				{
+					type: "p",
+					content:
+						"Projective works out a floor for each ticket: the least its work has earned, so ending early never pays less than that. You can only raise it. Where the stage has a start and a deadline, the floor follows the time that has passed:",
+				},
+				{
+					type: "table",
+					head: ["When the stage ends", "The ticket's floor"],
+					rowHeaders: true,
+					rows: [
+						["Less than a quarter of its time has passed", "0%"],
+						["Between a quarter and three quarters of its time has passed", "50%"],
+						["More than three quarters of its time has passed", "100%"],
+						["A submission is waiting for your review, or was accepted", "100%"],
+					],
+				},
+				{
+					type: "p",
+					content:
+						"Where a ticket has no start and deadline to measure, its submissions decide: an accepted one 100%, one on file 50%, none 0%. A prepaid ticket nobody claimed comes back to you whole.",
 				},
 			],
 		},
@@ -46,17 +76,17 @@ const endAStageWithFairExit = helpArticle({
 					type: "list",
 					ordered: true,
 					items: [
-						"In the stage's Submissions view, choose End Stage (Fair Exit).",
-						"Pick how much of the held money the freelancer earned: 25%, 50% or 75%.",
+						"In the stage's Submissions view, choose End Stage (Fair Exit) — or, for one ticket, End this ticket in its menu.",
+						"Pick how much of the work was delivered. Only the shares at or above the floor are offered (from 0%, 25%, 50%, 75% and 100%), and the dialog names any ticket whose floor is higher than your pick.",
 						"Read the preview: what is paid to the freelancer, the platform fee on that share, and what is refunded to you.",
-						"Confirm. It can't be undone.",
+						"Confirm. The work stops at once, and it can't be undone.",
 					],
 				},
 				{
 					type: "image",
 					src: "https://placehold.co/1200x675?text=Fair+Exit+preview",
 					alt:
-						"The Fair Exit dialog with 25, 50 and 75 percent options and the amounts paid to the freelancer, kept as a fee and refunded to the client.",
+						"The Fair Exit dialog with the shares the floor leaves open and the amounts paid to the freelancer, kept as a fee and refunded to the client.",
 					w: 1200,
 					h: 675,
 					caption: "Every figure in the preview is exactly what will move.",
@@ -70,8 +100,10 @@ const endAStageWithFairExit = helpArticle({
 				{
 					type: "list",
 					items: [
+						"Each payment then waits 48 hours before it settles. In that window the freelancer can contest the share from the ticket's Finances tab, which opens a dispute on that payment: an offer you both accept, or a Projective auditor, then settles it.",
+						"When the window closes uncontested, the freelancer's share is paid and your refund arrives.",
 						"The 5% fee is charged only on the freelancer's share; your refund comes back without a fee.",
-						"Money you prepaid for tickets nobody claimed comes back to you whole.",
+						"Money you prepaid for tickets nobody claimed comes back to you whole, at once.",
 						"The stage's remaining tickets close as cancelled, and both sides are told what moved.",
 						"For a team, the freelancer's share is split between members by their agreement.",
 					],
@@ -79,7 +111,7 @@ const endAStageWithFairExit = helpArticle({
 				{
 					type: "p",
 					content:
-						"A stage that is already settled, or that has no money held, can't be ended this way; the dialog says so.",
+						"A stage that is already settled, or that has no money held, can't be ended this way, nor can a ticket already ended or with a dispute open on its payment; the dialog says so.",
 				},
 			],
 		},

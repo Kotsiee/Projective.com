@@ -836,6 +836,12 @@ BEGIN
         RAISE EXCEPTION 'This ticket is in a dispute; it can be claimed once the dispute settles.'
             USING ERRCODE = 'PD409';
     END IF;
+    -- A ticket whose last Fair Exit is still inside its contest window holds that exit's money (PM-WP4a,
+    -- Decision #594): a new claim would hold a second escrow beside it, so it waits for the window.
+    IF projects.fn_ticket_has_live_fair_exit_window(p_ticket_id) THEN
+        RAISE EXCEPTION 'This ticket''s last Fair Exit is still settling; it can be claimed once its contest window closes.'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
 
     IF v_stage IS NOT NULL THEN
         SELECT assignment_mode INTO v_mode FROM projects.project_stages WHERE id = v_stage;
