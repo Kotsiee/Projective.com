@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import type { ReadActor } from "@server/services/read-actor.ts";
 import ExplorerHeaderBand from "../islands/ExplorerHeaderBand.island.tsx";
 import { resolveFileExplorer } from "./files-ssr.ts";
-import { resolveSubmissionPageOnce } from "./submissions-ssr.ts";
+import { submissionPageAt } from "./submissions-ssr.ts";
 import { nodeAt } from "./submission-model.ts";
 
 /**
@@ -17,17 +17,6 @@ import { nodeAt } from "./submission-model.ts";
  * `(dashboard)` layout. Server-only; never imported by an island.
  */
 
-/** The decoded segments after the first `skip` of a pathname. */
-export function pathSegmentsAfter(url: URL, skip: number): string[] {
-	return url.pathname.split("/").filter(Boolean).slice(skip).map((segment) => {
-		try {
-			return decodeURIComponent(segment);
-		} catch {
-			return segment;
-		}
-	});
-}
-
 export async function explorerHeaderFor(url: URL, actor: ReadActor): Promise<ComponentChildren> {
 	const segs = url.pathname.split("/").filter(Boolean); // ["projects", projectId, view, ...path]
 	if (segs[0] !== "projects" || segs.length < 3 || segs[1] === "create") return null;
@@ -40,8 +29,7 @@ export async function explorerHeaderFor(url: URL, actor: ReadActor): Promise<Com
 	}
 
 	if (segs[2] === "submissions") {
-		const path = pathSegmentsAfter(url, 3);
-		const { page } = await resolveSubmissionPageOnce(url, projectId, actor, null, path);
+		const { page } = await submissionPageAt(url, actor, projectId, null);
 		if (!page) return null;
 		const title = nodeAt(page.tree, page.path)?.label ?? "All stages";
 		return <ExplorerHeaderBand title={title} noun="submissions" />;

@@ -771,9 +771,15 @@ functions and the seeds for no behaviour change).
 `reviewed_at` stamped if unset (DL S4). Without it a ticket pulled out of Review left its delivery
 "awaiting review" forever in the explorer and the card summary.
 
-**An unsent draft is its submitter's** (Decision #338, ruling P5 (d)): only the submitter and their
-team see it until it is sent; reviewers never read a draft. **Not built yet** — today reviewers can
-read unsent drafts (`resolveIsolation`).
+**An unsent draft is its submitter's** (Decision #338, ruling P5 (d)): only the submitter and the
+active members of the team whose seat on the stage they work under see it until it is sent;
+reviewers never read a draft — not through the table ("View submissions",
+`projects.fn_shares_submitter_team`), not through realtime, and not in the explorer. A client
+INSERT is a **Draft** with no send time and no review fields, on its ticket's current stage, by the
+ticket's assignee or a member of that seat's team ("Insert own submissions"); **Sent** is only the
+review door's (`submit_deliverable` · `send_submission_draft`). Every submission is numbered at
+INSERT, drafts included (`trg_assign_submission_number`), and sending keeps the number; a draft
+and its file links are one write (`projects.apply_write_batch`). PM-WP9.
 
 ### 3.8 Dispute lifecycle (per dispute)
 

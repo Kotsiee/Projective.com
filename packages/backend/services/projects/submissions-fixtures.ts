@@ -25,8 +25,11 @@ import {
 	expandChannelRef,
 	findStageChannel,
 	formatAutoApproveDate,
+	resolveSubmissionPath,
 	stageDisplayLine,
 	submissionAutoApproveAt,
+	submissionNumberSegment,
+	submissionVisibleTo,
 } from "@projective/types/projects";
 
 /**
@@ -208,6 +211,8 @@ interface FileProvenance {
  */
 interface FixtureStage {
 	id: string;
+	/** The stage's `stg-…` route slug: its segment in the project-scope tree (Decision #338, ruling P7). */
+	slug: string;
 	name: string;
 	status: string;
 	word: string;
@@ -216,6 +221,7 @@ interface FixtureStage {
 function fixtureStage(stage: StageChannel): FixtureStage {
 	return {
 		id: stage.id,
+		slug: stage.slug,
 		name: stage.name,
 		status: stage.status,
 		word: stageDisplayLine(stage.display),
@@ -406,13 +412,14 @@ function notesFor(unitKey: string, status: SubmissionStatus, files: FileItem[]):
 // #region Tree builders
 const DIR_POOL = ["deliverables", "source", "previews", "exports", "documentation"];
 
-/** Build a submission UNIT node (with its directory subtree + files). */
+/** Build a submission UNIT node (with its directory subtree + files), addressed by its stage number. */
 function buildUnit(
 	submitter: MessageSender,
 	stage: FixtureStage | null,
 	prov: FileProvenance,
 	index: number,
 	keyBase: string,
+	number: number,
 ): Node {
 	// Globally-unique per-unit key (keyBase already carries slug + stage + submitter). File ids derive
 	// from it, NOT from the unit's local `segment` — two units can share a repeated custom name, and
@@ -436,8 +443,8 @@ function buildUnit(
 		? `${ticketId} · ${ticketTitle}`
 		: `Submission · ${fmtDateTime(createdAt)}`;
 
-	// Append the unit index so sibling units with a repeated custom name stay path-unique.
-	const segment = `${slug(kind === "timestamp" ? "submission" : name)}-${index + 1}`;
+	// The unit's per-stage number, as the live read addresses it (Decision #338, ruling P7).
+	const segment = submissionNumberSegment(number);
 
 	// Directory subtree: two or three directories, one carrying a nested sub-directory (breadcrumbs demo).
 	const dirCount = 2 + (seed % 2);
@@ -527,29 +534,65 @@ function buildUnit(
 	};
 }
 
-/** Build a submitter node (its units beneath it), or — for the single-freelancer override — its units. */
+/** How many units a submitter has under one scope key: the draw {@link buildSubmitterUnits} makes. */
+function unitCountOf(keyBase: string, submitter: MessageSender): number {
+	return 1 + (hash(`${keyBase}:${submitter.id}`) % 2);
+}
+
+/**
+ * What the builders need to number and show a scope's units. Numbers run per stage in roster order
+ * over EVERY submitter, so a unit keeps its number (its address) whether the viewer sees the whole tree
+ * or only their own work; `viewerId` is who is looking, for {@link submissionVisibleTo}.
+ */
+interface UnitScope {
+	keyBase: string;
+	firstNumbers: Map<string, number>;
+	viewerId: string;
+}
+
+function unitScope(keyBase: string, roster: readonly MessageSender[], viewerId: string): UnitScope {
+	const firstNumbers = new Map<string, number>();
+	let next = 1;
+	for (const submitter of roster) {
+		firstNumbers.set(submitter.id, next);
+		next += unitCountOf(keyBase, submitter);
+	}
+	return { keyBase, firstNumbers, viewerId };
+}
+
+/**
+ * A submitter's units on one scope — the ones this viewer may see: a draft only by its own submitter
+ * (Decision #338, ruling P5 (d)), the live read's rule.
+ */
 function buildSubmitterUnits(
 	submitter: MessageSender,
 	stage: FixtureStage | null,
 	prov: FileProvenance,
-	keyBase: string,
+	scope: UnitScope,
 ): Node[] {
-	const seed = hash(`${keyBase}:${submitter.id}`);
-	const unitCount = 1 + (seed % 2);
+	const unitCount = unitCountOf(scope.keyBase, submitter);
+	const first = scope.firstNumbers.get(submitter.id) ?? 1;
 	const units: Node[] = [];
 	for (let u = 0; u < unitCount; u++) {
-		units.push(buildUnit(submitter, stage, prov, u, `${keyBase}:${submitter.id}`));
+		units.push(buildUnit(submitter, stage, prov, u, `${scope.keyBase}:${submitter.id}`, first + u));
 	}
-	return units;
+	return units.filter((unit) =>
+		submissionVisibleTo(
+			{ status: unit.status ?? "draft", submittedBy: submitter.id },
+			scope.viewerId,
+		)
+	);
 }
 
+/** A submitter node over their visible units, or `null` when this viewer may see none of them. */
 function submitterNode(
 	submitter: MessageSender,
 	stage: FixtureStage | null,
 	prov: FileProvenance,
-	keyBase: string,
-): Node {
-	const units = buildSubmitterUnits(submitter, stage, prov, keyBase);
+	scope: UnitScope,
+): Node | null {
+	const units = buildSubmitterUnits(submitter, stage, prov, scope);
+	if (units.length === 0) return null;
 	return {
 		segment: slug(submitter.handle ?? submitter.name),
 		kind: "submitter",
@@ -581,6 +624,8 @@ function buildRoots(
 	// other submitter's units are ever built or reachable.
 	const self = allSubmitters[0];
 	const submitters = isolateFreelancer ? [self] : allSubmitters;
+	// Who is looking: the self submitter when isolated, else the reviewing client, who reads no draft.
+	const viewerId = isolateFreelancer ? self.id : VIEWER.id;
 
 	if (channelId) {
 		// Channel scope — one channel's submissions.
@@ -595,16 +640,19 @@ function buildRoots(
 		// no stage to anchor to.
 		const stage = stageForChannel(detail, channelId);
 		const stageMeta = stage ? fixtureStage(stage) : null;
+		const scope = unitScope(`${detail.slug}:${channelId}`, allSubmitters, viewerId);
 		const single = submitters.length === 1;
 		if (single) {
 			return {
-				roots: buildSubmitterUnits(submitters[0], stageMeta, prov, `${detail.slug}:${channelId}`),
+				roots: buildSubmitterUnits(submitters[0], stageMeta, prov, scope),
 				singleFreelancer: true,
 				self,
 			};
 		}
 		return {
-			roots: submitters.map((s) => submitterNode(s, stageMeta, prov, `${detail.slug}:${channelId}`)),
+			roots: submitters
+				.map((s) => submitterNode(s, stageMeta, prov, scope))
+				.filter((node): node is Node => node !== null),
 			singleFreelancer: false,
 			self,
 		};
@@ -620,12 +668,15 @@ function buildRoots(
 		// Per-stage submitter subset so the single-freelancer override is demonstrated on some stages.
 		const stageSubs = submitters.slice(0, 1 + (si % submitters.length));
 		const stageMeta = fixtureStage(stage);
-		const keyBase = `${detail.slug}:${stage.id}`;
+		const scope = unitScope(`${detail.slug}:${stage.id}`, allSubmitters, viewerId);
 		const children: Node[] = stageSubs.length === 1
-			? buildSubmitterUnits(stageSubs[0], stageMeta, prov, keyBase)
-			: stageSubs.map((s) => submitterNode(s, stageMeta, prov, keyBase));
+			? buildSubmitterUnits(stageSubs[0], stageMeta, prov, scope)
+			: stageSubs
+				.map((s) => submitterNode(s, stageMeta, prov, scope))
+				.filter((node): node is Node => node !== null);
 		return {
-			segment: stage.id,
+			// The stage's `stg-…` slug, as the live read addresses it (#88; Decision #338, ruling P7).
+			segment: stage.slug,
 			kind: "stage" as const,
 			label: stage.name,
 			sublabel: stageMeta.word,
@@ -695,24 +746,21 @@ function toWire(node: Node): SubmissionTreeNode {
 	};
 }
 
-/** Walk `path` from the roots, returning the matched node chain (may be shorter than `path`). */
-function resolveChain(roots: Node[], path: string[]): Node[] {
-	const chain: Node[] = [];
-	let level = roots;
-	for (const seg of path) {
-		const found = level.find((n) => n.segment === seg);
-		if (!found) break;
-		chain.push(found);
-		level = found.children;
-	}
-	return chain;
+/**
+ * A fixture unit's row id, derived from its address: the stub has no rows, and a review or a send
+ * names the unit by id (never by a URL segment), so the stub's verdict overlay can find the unit again
+ * from the path it walks (`applyStubReviews`).
+ */
+export function fixtureSubmissionId(path: readonly string[]): string {
+	return `fx:${path.join("/")}`.slice(0, 80);
 }
 
-function toUnit(node: Node): SubmissionUnit | null {
+function toUnit(node: Node, path: string[]): SubmissionUnit | null {
 	if (node.kind !== "unit" || !node.unit) return null;
 	const u = node.unit;
 	return {
-		path: [], // filled by the caller (needs the ancestor chain)
+		id: fixtureSubmissionId(path),
+		path,
 		name: node.label,
 		kind: u.kind,
 		status: u.status,
@@ -786,7 +834,8 @@ const DEFAULT_LIMIT = 60;
 // #region Public builder
 /**
  * Resolve a page of the submissions explorer. `channelId` unset/null → project scope (Stages as tree
- * roots). Returns `null` only when the PROJECT resolves to nothing (the route maps that to a 404).
+ * roots). Returns `null` when the PROJECT resolves to nothing, or when the path does not resolve whole
+ * (a uuid, or a segment naming nothing: {@link resolveSubmissionPath}); the route maps both to a 404.
  */
 export function findSubmissionPage(params: SubmissionListParams): SubmissionListPage | null {
 	const detail = findProjectDetail(params.projectId);
@@ -799,8 +848,12 @@ export function findSubmissionPage(params: SubmissionListParams): SubmissionList
 	const { roots, singleFreelancer, self } = buildRoots(detail, channelId, isolateFreelancer);
 	const path = params.path ?? [];
 
-	const chain = resolveChain(roots, path);
+	const chain = resolveSubmissionPath(roots, path);
+	if (!chain) return null;
 	const resolvedPath = chain.map((n) => n.segment);
+	const pathStage = !channelId && chain[0]?.kind === "stage"
+		? detail.channels.stages.find((stage) => stage.slug === chain[0].segment) ?? null
+		: null;
 	// The node the workspace is scoped to (deepest matched), or a virtual root over all root nodes.
 	const scopedFiles = chain.length > 0
 		? recFiles(chain[chain.length - 1])
@@ -811,9 +864,8 @@ export function findSubmissionPage(params: SubmissionListParams): SubmissionList
 	let review: SubmissionReview | null = null;
 	for (let i = 0; i < chain.length; i++) {
 		if (chain[i].kind === "unit") {
-			const unit = toUnit(chain[i]);
+			const unit = toUnit(chain[i], resolvedPath.slice(0, i + 1));
 			if (unit) {
-				unit.path = resolvedPath.slice(0, i + 1);
 				activeUnit = unit;
 				review = buildReview(chain[i], unit);
 			}
@@ -854,7 +906,7 @@ export function findSubmissionPage(params: SubmissionListParams): SubmissionList
 		projectTitle: detail.title,
 		format: detail.format,
 		channelId,
-		stageId: channelId ? stageForChannel(detail, channelId)?.id ?? null : null,
+		stageId: channelId ? stageForChannel(detail, channelId)?.id ?? null : pathStage?.id ?? null,
 		tree: roots.map(toWire),
 		path: resolvedPath,
 		breadcrumbs,

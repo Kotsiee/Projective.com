@@ -870,7 +870,7 @@ The formal handover of work for review — one row per delivery against a (stage
 | `status`           | text        | NOT NULL | `'pending_review'`  | CHECK `draft` \| `pending_review` \| `accepted` \| `revisions_requested` (`stage_submissions_status_check`). Note the plural `revisions_requested`. |
 | `description`      | jsonb       | NOT NULL | `'{}'`              | The delivery note (the app stores `{"html": …}`).                                                           |
 | `checked_item_ids` | jsonb       | NOT NULL | `'[]'`              | The ticket `tasks` ids this delivery claims to satisfy.                                                     |
-| `number`           | integer     | null     | —                   | Per-stage sequence, `MAX(number) + 1` within `project_stage_id` at insert. UNIQUE per stage (`stage_submissions_stage_number_key`); `NULL` on drafts inserted directly, and repeatable. |
+| `number`           | integer     | null     | —                   | Per-stage sequence, assigned at INSERT to every row, drafts included, by `trg_assign_submission_number` (`MAX(number) + 1` within `project_stage_id` under the stage's numbering lock; PM-WP9). The submission's address inside its stage (`…/submissions/stg-…/<handle>/<number>`, Decision #338 ruling P7), kept when a draft is sent. A number a client names is ignored; a session with no user (the seeds) keeps one it names. UNIQUE per stage (`stage_submissions_stage_number_key`). **Gaps are allowed**: an abandoned draft keeps its number, so a stage's numbers need not be consecutive. |
 | `reviewed_by`      | uuid        | null     | —                   | FK → `org.users_public.user_id` (default-named). Set by `review_submission`.                                |
 | `reviewed_at`      | timestamptz | null     | —                   | Set by `review_submission`.                                                                                 |
 | `feedback`         | jsonb       | null     | —                   | The reviewer's feedback; only `review_submission` writes it (`feedback->>'global'` seeds the revision request's reason). |
@@ -883,16 +883,21 @@ The formal handover of work for review — one row per delivery against a (stage
 row · the four FKs above.
 **Inbound FK:** `submission_files.submission_id` (`ON DELETE CASCADE`). **Indexes:**
 `idx_stage_submissions_stage` (`project_stage_id, created_at DESC`) · `idx_stage_submissions_ticket`
-(`ticket_id, created_at DESC`). One trigger fires **on** this table: `trg_submission_review_clock`
-(`AFTER INSERT OR UPDATE OF status`, `00001820`) arms a row's ghosting reminders when it enters
-`pending_review` and cancels them when it leaves (PM-GH1, Decision #599;
+(`ticket_id, created_at DESC`). Two triggers fire **on** this table, both in `00001820`:
+`trg_assign_submission_number` (`BEFORE INSERT`) numbers the row
+([Functions.md](Functions.md#the-review-door--submit_deliverable--send_submission_draft); PM-WP9), and
+`trg_submission_review_clock` (`AFTER INSERT OR UPDATE OF status`) arms a row's ghosting reminders when
+it enters `pending_review` and cancels them when it leaves (PM-GH1, Decision #599;
 [Functions.md](Functions.md#the-ghosting-auto-approve--fn_auto_approve_stale_submissions)). It is in the
-`supabase_realtime` publication.
+`supabase_realtime` publication, which applies the "View submissions" policy, so a subscriber reads no
+other person's draft ([Policies.md](Policies.md#projectsstage_submissions)).
 
 **Writers.** The review door ([Functions.md](Functions.md#the-review-door--submit_deliverable--send_submission_draft))
-is the only path to `pending_review`: `projects.submit_deliverable` inserts a row with the next
-`number`, `projects.send_submission_draft` promotes the caller's own `draft` (numbering it if
-needed). Both refuse a caller who is not the ticket's assignee (or on the stage's accepted team) and a
+is the only path to `pending_review`: `projects.submit_deliverable` inserts a row (numbered at
+insert), `projects.send_submission_draft` promotes the caller's own `draft` and keeps its number. A
+client saves a `draft` with a plain INSERT under "Insert own submissions" (its ticket's current stage,
+by its assignee or the stage seat's team, no review fields), the draft and its `submission_files` links
+in one `projects.apply_write_batch` call (PM-WP9). Both doors refuse a caller who is not the ticket's assignee (or on the stage's accepted team) and a
 ticket outside the stage, refuse unknown or foreign files rather than skip them, set `revision_of`
 from the open revision round they resolve, and move the ticket to `in_review`.
 `trg_ticket_review_submission` (on `projects.tickets`) files a placeholder `pending_review` row when a

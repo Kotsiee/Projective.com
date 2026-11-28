@@ -81,6 +81,9 @@ GRANT EXECUTE ON FUNCTION projects.can_edit_project_details (uuid) TO anon, auth
 GRANT EXECUTE ON FUNCTION projects.can_manage_project_members (uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION projects.is_ticket_manager (uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION projects.is_cohort_member (uuid) TO anon, authenticated;
+-- Who reads a draft, and who may file one on a stage (PM-WP9): "View submissions" and "Insert own
+-- submissions" ask it. Not `anon`, which holds no privilege on projects.stage_submissions.
+GRANT EXECUTE ON FUNCTION projects.fn_shares_submitter_team (uuid, uuid) TO authenticated;
 
 -- Who may move a claimed ticket (Decision #293). trg_ticket_immutability_guard is INVOKER and calls
 -- it for a statement PostgREST runs as `authenticated`, so that role must be able to execute it. It

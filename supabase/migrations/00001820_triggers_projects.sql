@@ -15,6 +15,13 @@ CREATE TRIGGER trg_submission_review_clock
     FOR EACH ROW
     EXECUTE FUNCTION projects.tg_submission_review_clock();
 
+-- Every submission is numbered when it is inserted, drafts included (PM-WP9, Decision #338 ruling P7):
+-- projects.fn_assign_submission_number (00001150) takes the stage's numbering lock and assigns MAX + 1.
+CREATE TRIGGER trg_assign_submission_number
+    BEFORE INSERT ON projects.stage_submissions
+    FOR EACH ROW
+    EXECUTE FUNCTION projects.fn_assign_submission_number();
+
 CREATE TRIGGER trg_project_handover_on_complete
     BEFORE UPDATE OF status ON projects.projects
     FOR EACH ROW

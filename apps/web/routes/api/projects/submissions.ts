@@ -3,18 +3,23 @@ import { readActor } from "@web/utils/api-session.ts";
 import { defineReadRoute } from "@web/utils/read-endpoint.ts";
 import { toProjectsBody } from "@features/projects/core/respond.ts";
 import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
-import { FileKind, FileSortDir, FileSortKey } from "@projective/types/projects";
+import {
+	FileKind,
+	FileSortDir,
+	FileSortKey,
+	SubmissionListParamsSchema,
+} from "@projective/types/projects";
 import type { SubmissionListPage } from "@projective/types/projects";
 
 /**
  * `GET | HEAD | OPTIONS /api/projects/submissions` — the thin route for the Submissions explorer
- * read. HTTP parse + light param guard, then delegate to the fat
- * {@link ProjectBackendService.submissions} and map its {@link ServiceResult} to the client body via
- * {@link toProjectsBody}. The Zod SSOT (`SubmissionListParamsSchema`) is the shape contract; the
- * route hand-validates the one required param (`projectId`) and coerces the rest, exactly as the
- * sibling `files`/`messages` routes do. The tree `path` arrives as a slash-joined string
- * (`path=stage-0/mara/unit-1`) and is split into segments. Islands never reach the backend — they
- * fetch this via the dumb `SubmissionsService`.
+ * read. HTTP parse + Zod, then delegate to the fat {@link ProjectBackendService.submissions} and map
+ * its {@link ServiceResult} to the client body via {@link toProjectsBody}. The query is coerced from
+ * the search params and then parsed with the Zod SSOT (`SubmissionListParamsSchema`), the same
+ * validation the two page routes apply: a uuid tree segment is refused there (#88), and a path that
+ * names nothing is the service's 404 (Decision #338, ruling P7). The tree `path` arrives as a
+ * slash-joined string (`path=stg-…/mara/3`) and is split into segments. Islands never reach the
+ * backend — they fetch this via the dumb `SubmissionsService`.
  *
  * All three verbs come from {@link defineReadRoute}, which resolves the payload ONCE and derives the
  * responses from it — so `HEAD` cannot drift from `GET`, and the `ETag`/`If-None-Match` revalidation
@@ -56,7 +61,7 @@ export const handler = define.handlers(
 				.map((k) => k.trim())
 				.filter((k): k is FileKind => FileKind.safeParse(k).success);
 
-			return ProjectBackendService.submissions({
+			const params = SubmissionListParamsSchema.safeParse({
 				projectId,
 				channelId: channelId || null,
 				path: path.length > 0 ? path : undefined,
@@ -67,7 +72,11 @@ export const handler = define.handlers(
 				asFreelancer,
 				cursor: cursor || null,
 				limit: Number.isFinite(limit) ? limit : undefined,
-			}, readActor(ctx));
+			});
+			if (!params.success) {
+				return Response.json({ ok: false, message: "Invalid submissions query." }, { status: 400 });
+			}
+			return ProjectBackendService.submissions(params.data, readActor(ctx));
 		},
 		toBody: toProjectsBody,
 	}),

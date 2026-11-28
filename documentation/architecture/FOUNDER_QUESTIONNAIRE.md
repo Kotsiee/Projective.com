@@ -1032,7 +1032,7 @@ among them. SCH-WP7 came next because SCH-WP6, paid consultations, waited on it 
 | I·SSO1, I·LOW1                  | I·MFA1 (stops at step 5)                                                    |
 | ✅ F·UI1                        | F·UI2 → F·UI4 · O·WP8                                                       |
 | S·S1 (+ S·S2 for annual prices) | S·S3 → S·S5 ∥ S·S6 → S·S7 → S·S8 (S·S4 also needs F·DB2; never beside S·S6) |
-| ✅ PM-WP8 (#601)                | PM-WP9 (SQL, slot B)                                                        |
+| ✅ PM-WP8 (#601)                | ✅ PM-WP9 (#604)                                                             |
 
 **Further out (no action yet):** the T·SN chain and H1 (the node, then H3); I·ERA1–ERA4 → ARC1 →
 MFA2 → MFA3, MIN2 and RLS1 (after I·HK1 and the F, P and C SQL steps); O·WP2, WP11, WP4, WP7, WP9,

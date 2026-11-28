@@ -446,7 +446,9 @@ export function firstUnitUnder(
 
 /**
  * The canonical deep link for a submission unit inside a ticket:
- * `/projects/{projectId}/submissions/{stageId}/{submitterId}/{submissionId}`.
+ * `/projects/{projectSlug}/submissions/{stg-…}/{handle}/{number}` (Decision #338, ruling P7). A stage
+ * alone is `[stg-…]`; a uuid segment is a 404 (#88), so a caller holding a stage id maps it to the
+ * stage's slug first.
  *
  * The ticket's own tree is built stage → submitter → unit precisely so a node path IS this URL's
  * tail — the ticket modal and the Submissions explorer address the same node the same way, and
@@ -465,6 +467,20 @@ export function ticketSubmissionHref(
 	// submission. A bare deep link stays a navigation — auto-opening a modal on every arrival would
 	// hijack a viewer who only wanted to look at the files.
 	return opts.review ? `${url}${REVIEW_PARAM}` : url;
+}
+
+/**
+ * A stage's own node in the Submissions explorer, where a new submission against it starts. The stage
+ * is addressed by its `stg-…` slug (#88): `stageId` is looked up in the board's stage list, and a stage
+ * the list does not hold opens the explorer's root rather than a uuid address that would 404.
+ */
+export function stageSubmissionsHref(
+	projectId: string,
+	stageId: string,
+	stages: readonly { id: string; slug: string }[],
+): string {
+	const stage = stages.find((s) => s.id === stageId);
+	return ticketSubmissionHref(projectId, stage ? [stage.slug] : []);
 }
 
 /** The query marker that asks the Submissions explorer to open its review workspace on arrival. */
@@ -515,6 +531,9 @@ export function reviewForPath(
 
 	return {
 		unit: {
+			// The ticket's own tree is the board's projection (empty on the live path, whose tree is the
+			// explorer's), so its unit is named by its own segment.
+			id: unit.segment,
 			path: [...path],
 			name: unit.label,
 			kind: "custom",

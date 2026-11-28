@@ -133,11 +133,16 @@ SELECT pg_temp.ok((SELECT status = 'open' FROM projects.stage_revision_requests
 
 -- #region 2. The bare UPDATE door is closed
 SELECT pg_temp.act(pg_temp.s('assignee')); SET LOCAL ROLE authenticated;
+-- A number named by the client is ignored: the draft is numbered at insert (PM-WP9).
 WITH ins AS (
-    INSERT INTO projects.stage_submissions (project_stage_id, ticket_id, submitted_by, title, status)
-    VALUES (pg_temp.s('stage')::uuid, pg_temp.s('ticket')::uuid, pg_temp.s('assignee')::uuid, 'Probe draft', 'draft')
-    RETURNING id
-) SELECT pg_catalog.set_config('probe.draft', ins.id::text, true) FROM ins;
+    INSERT INTO projects.stage_submissions (project_stage_id, ticket_id, submitted_by, title, status, number)
+    VALUES (pg_temp.s('stage')::uuid, pg_temp.s('ticket')::uuid, pg_temp.s('assignee')::uuid, 'Probe draft', 'draft', 7777)
+    RETURNING id, number
+) SELECT pg_catalog.set_config('probe.draft', ins.id::text, true),
+         pg_catalog.set_config('probe.draft_number', ins.number::text, true) FROM ins;
+SELECT pg_temp.ok(pg_temp.s('draft_number')::integer = (SELECT max(number) FROM projects.stage_submissions
+    WHERE project_stage_id = pg_temp.s('stage')::uuid) AND pg_temp.s('draft_number') <> '7777',
+    'number: a draft is numbered at insert, MAX + 1 on its stage, whatever number the client names');
 INSERT INTO projects.submission_files (submission_id, file_id)
 VALUES (pg_temp.s('draft')::uuid, pg_temp.s('file_a')::uuid);
 UPDATE projects.stage_submissions SET status = 'pending_review' WHERE id = pg_temp.s('draft')::uuid;
@@ -158,8 +163,10 @@ SELECT pg_temp.refused(format('SELECT projects.send_submission_draft(%L, NULL, A
 SELECT projects.send_submission_draft(pg_temp.s('draft')::uuid, '["task-1"]'::jsonb,
     ARRAY[pg_temp.s('file_a'), pg_temp.s('file_b')]::uuid[]);
 RESET ROLE;
-SELECT pg_temp.ok((SELECT status = 'pending_review' AND number IS NOT NULL AND checked_item_ids = '["task-1"]'::jsonb
-    FROM projects.stage_submissions WHERE id = pg_temp.s('draft')::uuid), 'send: pending_review, numbered, checklist kept');
+SELECT pg_temp.ok((SELECT status = 'pending_review' AND number = pg_temp.s('draft_number')::integer
+    AND checked_item_ids = '["task-1"]'::jsonb
+    FROM projects.stage_submissions WHERE id = pg_temp.s('draft')::uuid),
+    'send: pending_review, the insert number kept, checklist kept');
 SELECT pg_temp.ok((SELECT revision_of = pg_temp.s('sub1')::uuid FROM projects.stage_submissions
     WHERE id = pg_temp.s('draft')::uuid), 'send: revision_of names the submission sent back');
 SELECT pg_temp.ok((SELECT status = 'resolved' AND resolved_at IS NOT NULL FROM projects.stage_revision_requests

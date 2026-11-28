@@ -37,6 +37,7 @@ import {
 	stageIntensityLocked,
 	type StageSetup,
 	type SubmissionListPage,
+	type SubmissionListParams,
 	type SubmissionStatus,
 	type SubmissionTreeNode,
 	type SubmissionUnit,
@@ -54,6 +55,7 @@ import { mintSlug } from "@projective/types/slugs";
 import { toMajorUnits } from "@projective/types/finance";
 import type { ReadActor } from "../read-actor.ts";
 import { fixtureFunding } from "./board-fixtures.ts";
+import { fixtureSubmissionId } from "./submissions-fixtures.ts";
 import { CLIENT_STAGE_TERMS } from "./stage-terms.ts";
 
 /**
@@ -726,8 +728,8 @@ export function appendSubmission(
  * Send a stored draft for review, in place.
  *
  * Returns the updated entry, or null when nothing in the store carries that id — which is what tells
- * the caller to insert instead. Matched on the unit's LAST path segment, the submission's own id, so
- * the stub reconciles the same way the live path does rather than on a title that may repeat.
+ * the caller to insert instead. Matched on the unit's own id (`SubmissionUnit.id`), so the stub
+ * reconciles the same way the live path does rather than on a title that may repeat.
  */
 export function submitStoredSubmission(
 	owner: string,
@@ -737,7 +739,7 @@ export function submitStoredSubmission(
 ): StoredSubmission | null {
 	const entries = peekBucket(owner)?.submissions.get(projectId);
 	if (!entries) return null;
-	const index = entries.findIndex((e) => e.unit.path[e.unit.path.length - 1] === submissionId);
+	const index = entries.findIndex((e) => e.unit.id === submissionId);
 	if (index === -1) return null;
 	const updated: StoredSubmission = { ...entries[index], unit };
 	entries[index] = updated;
@@ -1581,6 +1583,24 @@ export function overlaySubmissionPage(
 	);
 }
 
+/**
+ * Whether `path` addresses one of this viewer's stub-created units: those are root nodes of the
+ * overlay, not of the fixture tree, so the fixture read answers `null` (a 404) for them and the
+ * service asks here before it does.
+ */
+export function isStoredSubmissionPath(
+	params: Pick<SubmissionListParams, "projectId" | "channelId" | "path">,
+	actor?: ReadActor,
+): boolean {
+	const path = params.path ?? [];
+	if (path.length !== 1) return false;
+	const created = peekBucket(writeOwnerOf(actor))?.submissions.get(params.projectId) ?? [];
+	return created.some((entry) =>
+		entry.unit.path[0] === path[0] &&
+		(!params.channelId || entry.channelId === null || entry.channelId === params.channelId)
+	);
+}
+
 /** Prepend this viewer's stub-created units (see {@link overlaySubmissionPage}). */
 function overlayCreatedSubmissions(
 	page: SubmissionListPage,
@@ -1617,28 +1637,32 @@ function overlayCreatedSubmissions(
 }
 
 /**
- * Fold recorded review verdicts onto a page: every `unit` node whose segment carries one, and the
- * active unit and its review projection when their last path segment does.
+ * Fold recorded review verdicts onto a page. A verdict is keyed by the submission id a review named
+ * (`SubmissionUnit.id`): a fixture unit's id is derived from its address
+ * ({@link fixtureSubmissionId}), so the walk finds it from the path it has walked, and a stub-created
+ * unit's id is its own segment.
  */
 function applyStubReviews(
 	page: SubmissionListPage,
 	verdicts: ReadonlyMap<string, SubmissionStatus> | undefined,
 ): SubmissionListPage {
 	if (!verdicts?.size) return page;
-	const verdictOf = (path: readonly string[]) => verdicts.get(path[path.length - 1] ?? "");
-	const walk = (node: SubmissionTreeNode): SubmissionTreeNode => {
-		const status = node.kind === "unit" ? verdicts.get(node.segment) : undefined;
+	const walk = (node: SubmissionTreeNode, prefix: readonly string[]): SubmissionTreeNode => {
+		const path = [...prefix, node.segment];
+		const status = node.kind === "unit"
+			? verdicts.get(fixtureSubmissionId(path)) ?? verdicts.get(node.segment)
+			: undefined;
 		return {
 			...node,
 			status: status ?? node.status,
-			children: node.children.map(walk),
+			children: node.children.map((child) => walk(child, path)),
 		};
 	};
-	const activeStatus = page.activeUnit ? verdictOf(page.activeUnit.path) : undefined;
-	const reviewStatus = page.review ? verdictOf(page.review.unit.path) : undefined;
+	const activeStatus = page.activeUnit ? verdicts.get(page.activeUnit.id) : undefined;
+	const reviewStatus = page.review ? verdicts.get(page.review.unit.id) : undefined;
 	return {
 		...page,
-		tree: page.tree.map(walk),
+		tree: page.tree.map((node) => walk(node, [])),
 		activeUnit: page.activeUnit && activeStatus
 			? { ...page.activeUnit, status: activeStatus }
 			: page.activeUnit,
@@ -2087,6 +2111,8 @@ export function buildStubSubmissionUnit(
 	now: number,
 ): SubmissionUnit {
 	return {
+		// A stub-created unit is a root node of the overlay, so its id and its one segment coincide.
+		id: `submission-${ordinal}`,
 		path: [`submission-${ordinal}`],
 		name: input.title,
 		kind: input.ticketId ? "ticket" : "custom",

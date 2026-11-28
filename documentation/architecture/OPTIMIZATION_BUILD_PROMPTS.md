@@ -64,7 +64,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | WP10b (FxService step) | F·SV5, which edits `FxService.ts` (FBP DB17's feed landed there, #539) | Met: F·SV5 merged (#588; FxService reads one row per quote, cached only when whole).  |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open.                                                                                 |
 | WP8                    | F·UI1 (the wallet sheets, `wlt-account`)                                      | Met: F·UI1 landed (the sheets; `wlt-account` itself left with #438).                  |
-| WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Open: PM-WP9 not started (PM-WP8 done, #601).                                         |
+| WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
 
 These cannot run in parallel because they edit the same files:
 
@@ -906,9 +906,8 @@ radiogroup has an <li> between group and radio (U-14). Segmented controls lack a
 aria-activedescendant, and one renders duplicate ids (U-10, U-11). SelectButton's status ring never
 clears on focus (U-26). Audit SC-1, SC-2; quick-win and structural work needing no ruling.
 
-WAITS: F·UI3 and F·UI5 merged (WalletHero, WalletTools, the dialogs and checkout). Not
-while PM-WP9 is open on TicketView.tsx or StageInspector.tsx (git log on each file before you
-start it).
+WAITS: F·UI3 and F·UI5 merged (WalletHero, WalletTools, the dialogs and checkout). PM-WP9 has
+landed (#604), so it no longer holds TicketView.tsx or StageInspector.tsx.
 
 FILES (line numbers from the 2026-10-30 tree; re-find them):
   - SC-1, ActionMenu (@projective/ui/navigation; disabledReason, hint, danger, linkActionItems):
@@ -1094,7 +1093,7 @@ ACCEPTANCE:
 
 ### WP9 — No brand washes, no boxed facts, no metadata pills, one device per split pane
 
-> **Status 2026-11-23:** Open; waits on WP8, F·UI5 and PM-WP9.
+> **Status 2026-11-23:** Open; waits on WP8 and F·UI5 (PM-WP9 landed, #604).
 
 ```text
 PROMPT WP9: No brand washes, no boxed facts, no metadata pills, one device per split pane
@@ -1111,8 +1110,8 @@ over a known parent (#330) is the sanctioned active fill everywhere (Decision #3
 a layout region inside an elevated panel carries one tonal step or one hairline, never a shadow and
 never both, and the list is refreshed (ruling E3 Q5). Audit SC-7, SC-8.
 
-WAITS: WP8 merged (the gate and its baseline); F·UI5 merged (the checkout sheets); PM-WP9
-merged, or not open on the TicketView and SubmissionReviewModal sheets.
+WAITS: WP8 merged (the gate and its baseline); F·UI5 merged (the checkout sheets). PM-WP9 has
+landed (#604).
 Re-read DESIGN_SYSTEM.md from main first.
 
 FILES:
@@ -1166,7 +1165,7 @@ surface (checkout summary, project sidebar, the ticket and event modals, explore
 
 ### WP16 — Delete `Overlay`; one `useAppModal()` for the ten app modals
 
-> **Status 2026-11-23:** Open; waits on WP4, WP9 and PM-WP9 (PM-WP8 landed, #601). `Overlay` is still exported
+> **Status 2026-11-23:** Open; waits on WP4 and WP9 (PM-WP8 landed, #601; PM-WP9, #604). `Overlay` is still exported
 > (`overlay/mod.ts:26-27`) and no `useAppModal` exists.
 
 ```text
@@ -1179,9 +1178,8 @@ CONTEXT: @projective/ui/overlay exports Overlay, which renders through Portal in
 useFocusTrap, useDismiss and useOverlayStack (G-1). Ruled: delete Overlay and extract useAppModal()
 (Decision #341, ruling E3 Q17; ADC Q17 B; SC-10).
 
-WAITS: WP4 and WP9 merged (TicketView's menu; the split-pane sheets). PM-WP9 (TicketView,
-SubmissionReviewModal, PreSubmitModal, PreviewShell, ProjectCreateModal) merged, or not open on
-those files.
+WAITS: WP4 and WP9 merged (TicketView's menu; the split-pane sheets). PM-WP9 has landed (#604)
+and holds none of those files.
 
 FILES:
   - packages/ui/overlay/islands/Overlay.tsx (delete) and packages/ui/overlay/mod.ts (:26-27)

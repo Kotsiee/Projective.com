@@ -246,6 +246,77 @@ $$;
 -- The submission is pending_review *before* the ticket flips, so the Kanban ledger trigger
 -- (fn_ticket_review_submission) sees it and skips its placeholder.
 
+-- Who reads an unsent draft (Decision #338, ruling P5 (d)): its submitter, and the active members of the
+-- team whose live seat on the stage the submitter works under. The caller and the submitter must both be
+-- active members of a team holding an `assigned` or `accepted` seat on the stage (the live set
+-- projects.fn_holds_live_seat reads). The "View submissions" and "Insert own submissions" policies call
+-- it, and a policy runs as the invoking role, so it is granted to `authenticated` (00002510). It answers
+-- only about auth.uid().
+CREATE OR REPLACE FUNCTION projects.fn_shares_submitter_team(p_stage_id uuid, p_submitter uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT auth.uid() IS NOT NULL AND p_stage_id IS NOT NULL AND p_submitter IS NOT NULL AND EXISTS (
+        SELECT 1
+          FROM projects.stage_assignments sa
+          JOIN org.team_members mine ON mine.team_id = sa.team_id
+           AND mine.user_id = auth.uid() AND mine.status = 'active'
+          JOIN org.team_members theirs ON theirs.team_id = sa.team_id
+           AND theirs.user_id = p_submitter AND theirs.status = 'active'
+         WHERE sa.project_stage_id = p_stage_id
+           AND sa.assignee_type = 'team'
+           AND sa.team_id IS NOT NULL
+           AND sa.status IN ('assigned', 'accepted')
+    );
+$$;
+
+-- The next number on a stage, under the stage's numbering lock (PM-WP9). The lock is held to the end of
+-- the transaction, so a second insert on the same stage waits for the first to commit and then reads
+-- its row: VOLATILE, so the MAX below takes a fresh snapshot after the wait. Internal: called by the
+-- numbering trigger and by send_submission_draft for a draft older than numbering at insert.
+CREATE OR REPLACE FUNCTION projects.fn_next_submission_number(p_stage_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_number integer;
+BEGIN
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('submission_number:' || p_stage_id::text));
+    SELECT COALESCE(MAX(ss.number), 0) + 1 INTO v_number
+      FROM projects.stage_submissions ss
+     WHERE ss.project_stage_id = p_stage_id;
+    RETURN v_number;
+END;
+$$;
+
+-- Every submission is numbered when it is inserted, drafts included (PM-WP9; audit D14): the number is
+-- the submission's address inside its stage (`/submissions/stg-…/<handle>/<number>`), so a draft needs
+-- one before it is sent, and sending keeps it. A number the inserter names is ignored, so no client picks
+-- its own address; only a session with no user (the seeds) keeps the number it names, and the UNIQUE
+-- (project_stage_id, number) still refuses a collision. An abandoned draft leaves a gap, which is allowed.
+-- DEFINER, because the MAX must count rows the inserter cannot read (another submitter's draft).
+-- BEFORE INSERT, bound in 00001820.
+CREATE OR REPLACE FUNCTION projects.fn_assign_submission_number()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF auth.uid() IS NULL AND NEW.number IS NOT NULL THEN
+        RETURN NEW;
+    END IF;
+    NEW.number := projects.fn_next_submission_number(NEW.project_stage_id);
+    RETURN NEW;
+END;
+$$;
+
 -- Locks the ticket so two submissions on it resolve its revision rounds one after the other.
 CREATE OR REPLACE FUNCTION projects.fn_assert_can_submit(p_ticket_id uuid, p_stage_id uuid)
 RETURNS uuid
@@ -400,18 +471,18 @@ BEGIN
 
     PERFORM projects.fn_assert_can_submit(p_ticket_id, p_stage_id);
 
-    SELECT COALESCE(MAX(number), 0) + 1 INTO v_number
-    FROM projects.stage_submissions WHERE project_stage_id = p_stage_id;
-
+    -- Numbered at insert (trg_assign_submission_number); an untitled submission is named by its number.
     INSERT INTO projects.stage_submissions
-        (project_stage_id, ticket_id, submitted_by, title, notes, description, checked_item_ids, status, number,
-         sent_at)
+        (project_stage_id, ticket_id, submitted_by, title, notes, description, checked_item_ids, status, sent_at)
     VALUES
         (p_stage_id, p_ticket_id, v_actor,
-         COALESCE(NULLIF(btrim(p_title), ''), 'New Submission #' || v_number),
+         COALESCE(NULLIF(btrim(p_title), ''), 'New Submission'),
          NULL, COALESCE(p_description, '{}'::jsonb), COALESCE(p_checked_item_ids, '[]'::jsonb),
-         'pending_review', v_number, now())
-    RETURNING id INTO v_submission;
+         'pending_review', now())
+    RETURNING id, number INTO v_submission, v_number;
+    IF NULLIF(btrim(p_title), '') IS NULL THEN
+        UPDATE projects.stage_submissions SET title = 'New Submission #' || v_number WHERE id = v_submission;
+    END IF;
 
     v_files := projects.fn_link_submission_files(v_submission, p_file_ids);
     PERFORM projects.fn_enter_review(v_submission);
@@ -426,7 +497,8 @@ $$;
 
 -- Sends the caller's own draft. A missing row, someone else's row and an already-sent row are one
 -- refusal (PC409), so the door reveals nothing about drafts the caller does not hold. p_file_ids are
--- the files staged since the draft was saved; p_checked_item_ids NULL keeps the draft's own list.
+-- the files staged since the draft was saved; p_checked_item_ids NULL keeps the draft's own list. The
+-- draft keeps the number it was given at insert, which is its address (PM-WP9).
 CREATE OR REPLACE FUNCTION projects.send_submission_draft(
     p_submission_id    uuid,
     p_checked_item_ids jsonb DEFAULT NULL,
@@ -461,9 +533,9 @@ BEGIN
 
     PERFORM projects.fn_assert_can_submit(v_ticket, v_stage);
 
+    -- Only a draft saved before submissions were numbered at insert has none; it takes the next one.
     IF v_number IS NULL THEN
-        SELECT COALESCE(MAX(number), 0) + 1 INTO v_number
-        FROM projects.stage_submissions WHERE project_stage_id = v_stage;
+        v_number := projects.fn_next_submission_number(v_stage);
     END IF;
 
     UPDATE projects.stage_submissions

@@ -57,8 +57,9 @@ This format is used for tangible work outcomes. It merges traditional "File-base
      it: a funded ticket nobody has claimed starts only when someone claims it (Decision #466).
   2. **Submission:** Freelancer checks off completed tasks and attaches any relevant files. Until it
      is sent, a draft is the freelancer's own and their team's: the client sees it only once it is
-     submitted (Decision #338, ruling P5 (d)). **Not built yet:** today a reviewer can read an
-     unsent draft.
+     submitted (Decision #338, ruling P5 (d)). A submission is filed only on its ticket's own stage,
+     by the ticket's assignee or their team on that stage, and is numbered within the stage when it
+     is filed; its address is the stage, the freelancer's handle and that number (ruling P7).
   3. **Review:** Client reviews the submission against the checklist.
   4. **Resolution:** Client Accepts the submission (the ticket completes and its escrow is released
      to the payee) or Requests Revision (Moves back to In Progress). Accepting asks for one

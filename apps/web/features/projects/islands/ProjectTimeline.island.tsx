@@ -37,6 +37,7 @@ import {
 	boardHasBoard,
 	pushTicketBuy,
 	registerTicketFileHost,
+	stageSubmissionsHref,
 	type TicketMode,
 	ticketStack,
 	ticketSubmissionHref,
@@ -571,7 +572,7 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 							});
 						}}
 						onCreateSubmission={(stageId) => {
-							globalThis.location.href = ticketSubmissionHref(props.projectId, [stageId]);
+							globalThis.location.href = stageSubmissionsHref(props.projectId, stageId, stagesOf());
 						}}
 						onBuyNow={(c) => buyTicket(c)}
 						onAddToBasket={(c, stageIds) => basketTicket(c, stageIds)}

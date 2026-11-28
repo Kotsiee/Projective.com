@@ -94,6 +94,7 @@ import {
 	createdSummary,
 	hireInviteCount,
 	isStoredArchived,
+	isStoredSubmissionPath,
 	mergeSetupPatch,
 	mintStageId,
 	mintTicketId,
@@ -1481,7 +1482,13 @@ export class ProjectBackendService {
 			}
 			return ok({ page: live.value });
 		}
-		const page = findSubmissionPage(params);
+		// A path that does not resolve whole is a 404, as live; a viewer's own stub-created unit is a
+		// root node of the overlay rather than of the fixture tree, so it resolves against the root.
+		let page = findSubmissionPage(params);
+		if (!page && isStoredSubmissionPath(params, actor)) {
+			const root = findSubmissionPage({ ...params, path: [] });
+			page = root ? { ...root, path: [...(params.path ?? [])] } : null;
+		}
 		if (!page) {
 			return fail(404, { message: `No project found for id "${params.projectId}".` });
 		}
@@ -3837,6 +3844,7 @@ export class ProjectBackendService {
 		const sent = input.submit && input.submissionId
 			? submitStoredSubmission(owner, input.projectId, input.submissionId, {
 				...unit,
+				id: input.submissionId,
 				path: [...unit.path.slice(0, -1), input.submissionId],
 			})
 			: null;

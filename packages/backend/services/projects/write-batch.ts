@@ -25,7 +25,9 @@ export type BatchTable =
 	| "project_stages"
 	| "stage_staffing_roles"
 	| "project_attachments"
-	| "tickets";
+	| "tickets"
+	| "stage_submissions"
+	| "submission_files";
 
 /** The project RPCs the batch may call, mirroring the same allowlist. */
 export type BatchFunction =

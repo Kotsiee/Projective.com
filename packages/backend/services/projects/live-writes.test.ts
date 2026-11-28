@@ -19,6 +19,7 @@ import {
 	StageStaffingRoleSchema,
 } from "@projective/types/projects";
 import {
+	draftWriteBatch,
 	type LockState,
 	onboardingLockRefusal,
 	planAttachments,
@@ -640,5 +641,57 @@ Deno.test("stageStartPatch: a draft this save has not created yet reads as the s
 		"stage-above",
 	);
 	assertEquals(patch.start_dependency_stage_id, "stage-above");
+});
+// #endregion
+
+// #region A draft and its files are one write (PM-WP9)
+Deno.test("draftWriteBatch: the draft is kept, and every file link names it by reference", () => {
+	const { batch, draft } = draftWriteBatch(
+		{ stageId: "s-1", ticketId: "t-1", checkedItemIds: ["task-1"] },
+		"u-fern",
+		"Concepts",
+		"<p>Two directions</p>",
+		["f-1", "f-2"],
+	);
+	assertEquals(batch.ops.map((op) => [op.kind, "table" in op ? op.table : null]), [
+		["insert", "stage_submissions"],
+		["insert", "submission_files"],
+		["insert", "submission_files"],
+	]);
+	const [row, ...links] = batch.ops;
+	assert(row.kind === "insert" && row.ref === draft.$ref, "the draft is kept under its reference");
+	assertEquals(row.row, {
+		project_stage_id: "s-1",
+		ticket_id: "t-1",
+		submitted_by: "u-fern",
+		title: "Concepts",
+		description: { html: "<p>Two directions</p>" },
+		checked_item_ids: ["task-1"],
+		status: "draft",
+	}, "no number: the database assigns it at insert");
+	for (const link of links) {
+		assert(link.kind === "insert");
+		assertEquals(link.row.submission_id, draft);
+		assertEquals(link.field, "fileIds");
+	}
+});
+
+Deno.test("draftWriteBatch: a draft with no files is one insert", () => {
+	const { batch } = draftWriteBatch(
+		{ stageId: "s-1", ticketId: "t-1", checkedItemIds: [] },
+		"u",
+		"x",
+		"",
+		[],
+	);
+	assertEquals(batch.ops.length, 1);
+});
+
+Deno.test("submissionRefusalFrom: the draft's INSERT policy is a 403 that names no table", () => {
+	const refusal = submissionRefusalFrom(
+		'new row violates row-level security policy for table "stage_submissions"',
+	);
+	assertEquals([refusal.status, refusal.errors], [403, { ticketId: "not_permitted" }]);
+	assert(!refusal.message.includes("stage_submissions"));
 });
 // #endregion

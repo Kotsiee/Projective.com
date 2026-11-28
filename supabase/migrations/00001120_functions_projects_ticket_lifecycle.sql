@@ -593,14 +593,13 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    SELECT COALESCE(MAX(number), 0) + 1 INTO v_number
-    FROM projects.stage_submissions WHERE project_stage_id = NEW.current_stage_id;
-
+    -- Numbered at insert, under the stage's numbering lock (trg_assign_submission_number, PM-WP9).
     INSERT INTO projects.stage_submissions
-        (project_stage_id, ticket_id, submitted_by, title, description, checked_item_ids, status, number, sent_at)
+        (project_stage_id, ticket_id, submitted_by, title, description, checked_item_ids, status, sent_at)
     VALUES
         (NEW.current_stage_id, NEW.id, NEW.current_assignee_id,
-         'Review: ' || NEW.title, '{}'::jsonb, '[]'::jsonb, 'pending_review', v_number, now());
+         'Review: ' || NEW.title, '{}'::jsonb, '[]'::jsonb, 'pending_review', now())
+    RETURNING number INTO v_number;
 
     RAISE LOG '[KANBAN_TRIGGER] review->ledger created submission for ticket=% stage=% number=%',
         NEW.id, NEW.current_stage_id, v_number;

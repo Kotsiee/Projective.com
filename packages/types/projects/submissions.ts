@@ -179,10 +179,76 @@ export const SubmissionCrumbSchema = z.object({
 export type SubmissionCrumb = z.infer<typeof SubmissionCrumbSchema>;
 // #endregion
 
+// #region Addresses (Decision #338, ruling P7; audit D14)
+/**
+ * A uuid in a submissions address. Uuids do not route (Decision #88): the tree is addressed by the
+ * stage's `stg-…` slug, the submitter's `@handle` and the submission's per-stage number, so a uuid
+ * segment names nothing and the address is a 404, before any read.
+ */
+export function isUuidSegment(segment: string): boolean {
+	return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(segment);
+}
+
+/**
+ * One segment of a submissions address: `stg-…` (a stage), a handle (a submitter) or a number (a
+ * submission), and on the stub path a directory inside a unit. Never empty, never a uuid.
+ */
+export const SubmissionSegmentSchema = z.string().min(1).max(120).refine(
+	(segment) => !isUuidSegment(segment),
+	{ message: "A uuid does not address a submission (Decision #88)." },
+);
+
+/** A submission unit's segment: its per-stage number (`projects.stage_submissions.number`). */
+export function submissionNumberSegment(number: number): string {
+	return String(number);
+}
+
+/**
+ * Walk `path` from `roots`, matching each segment among the current level's children. The whole
+ * chain, or `null` when any segment names nothing there: an unknown trailing segment is a 404, never a
+ * shorter path (audit §3.1). The one resolver both reads use, so the stub and the live path agree.
+ */
+export function resolveSubmissionPath<T extends { segment: string; children: readonly T[] }>(
+	roots: readonly T[],
+	path: readonly string[],
+): T[] | null {
+	const chain: T[] = [];
+	let level: readonly T[] = roots;
+	for (const segment of path) {
+		if (isUuidSegment(segment)) return null;
+		const found = level.find((node) => node.segment === segment);
+		if (!found) return null;
+		chain.push(found);
+		level = found.children;
+	}
+	return chain;
+}
+
+/**
+ * Whether the explorer shows a submission to this viewer: a draft only to the person who filed it,
+ * anything sent to whoever may read the engagement (Decision #338, ruling P5 (d)). The read-side twin
+ * of the "View submissions" policy, applied by both reads so a reviewer's tree never holds a draft.
+ * The policy also lets the submitter's team read the draft; the explorer isolates a freelancer to
+ * their own work, so the team arm adds nothing here.
+ */
+export function submissionVisibleTo(
+	row: { status: SubmissionStatus; submittedBy: string },
+	viewerId: string,
+): boolean {
+	return row.status !== "draft" || row.submittedBy === viewerId;
+}
+// #endregion
+
 // #region Submission unit + review
 /** The submission unit resolved from the current path — enables the client's Review Submission flow. */
 export const SubmissionUnitSchema = z.object({
-	/** The unit node's path (segment chain from the scope root). */
+	/**
+	 * The submission's own row id: what the review, paid-revision and send doors take in their bodies
+	 * (#88 governs page URLs, not API bodies). Never a URL segment: the unit's address is {@link path},
+	 * which ends in its number.
+	 */
+	id: z.string().min(1).max(80),
+	/** The unit node's path (segment chain from the scope root): `stg-…`, the handle, the number. */
 	path: z.array(z.string().max(120)),
 	name: z.string().min(1).max(200),
 	kind: SubmissionUnitKind,
@@ -292,8 +358,12 @@ export const SubmissionListParamsSchema = z.object({
 	projectId: z.string().min(1).max(120),
 	/** Channel scope narrows to one channel; unset/null = project scope (Stages as tree roots). */
 	channelId: z.string().min(1).max(120).nullable().optional(),
-	/** The current tree node path (segment chain). */
-	path: z.array(z.string().max(120)).max(12).optional(),
+	/**
+	 * The current tree node path (segment chain): `stg-…` · handle · number in project scope, handle ·
+	 * number in a stage room (Decision #338, ruling P7). A uuid segment fails the parse (#88), and the
+	 * read answers `null` (a 404) for a segment that names nothing.
+	 */
+	path: z.array(SubmissionSegmentSchema).max(12).optional(),
 	sort: FileSortKey.optional(),
 	dir: FileSortDir.optional(),
 	/** Restrict to these attachment kinds (the Attachment-Types filter); empty/absent = all. */
@@ -330,9 +400,9 @@ export const SubmissionListPageSchema = z.object({
 	format: ProjectFormat,
 	channelId: z.string().max(120).nullable(),
 	/**
-	 * The stage this scope is anchored to — non-null in CHANNEL scope on a stage channel, null in
-	 * project scope (where the stage is whichever one the reader has navigated into) and on a
-	 * non-stage channel, which has no deliverables to anchor.
+	 * The stage this scope is anchored to — non-null in CHANNEL scope on a stage channel; in project
+	 * scope, the stage the current path is inside (its first segment, a `stg-…` slug), else null; and
+	 * null on a non-stage channel, which has no deliverables to anchor.
 	 *
 	 * It exists because a channel id and a stage id are different identifiers for related things: the
 	 * URL carries `stage-2`, `projects.stage_submissions.stage_id` wants the stage's own uuid, and only

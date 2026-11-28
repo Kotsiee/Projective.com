@@ -51,9 +51,12 @@ import {
 	formatAutoApproveDate,
 	isDiscussionRef,
 	isTaskProject,
+	resolveSubmissionPath,
 	rootStageOf,
 	SUBMISSION_AUTO_APPROVE_DAYS,
 	submissionAutoApproveAt,
+	submissionNumberSegment,
+	submissionVisibleTo,
 } from "@projective/types/projects";
 import { isMountedSource } from "../files/asset-row.ts";
 import { UUID_RE } from "./live-support.ts";
@@ -77,8 +80,17 @@ import { getUserClient } from "../../core/supabase.ts";
  * a fixture corpus for a structural reason worth stating: the fixtures never BUILD another
  * submitter's units, so there is nothing in memory to widen INTO. A live read inverts that property.
  * The RLS policy `"View submissions"` grants any `projects.has_project_access` participant SELECT on
- * every submission in the project, so a hired freelancer can legitimately read a peer's deliverables
- * and RLS is NOT the gate here — this module is.
+ * every SENT submission in the project, so a hired freelancer can legitimately read a peer's
+ * deliverables and RLS is NOT the gate here — this module is. A draft is narrower: the policy shows it
+ * only to its submitter and their team (Decision #338, ruling P5 (d)), and {@link fetchSubmissions}
+ * asks for no other person's draft, so the two agree.
+ *
+ * ## Addresses
+ *
+ * A node's segment is what routes it (Decision #338, ruling P7; #88): a stage is its `stg-…` slug, a
+ * submitter their `@handle`, a submission its per-stage number. No segment is a uuid, and a path is
+ * resolved whole or not at all ({@link resolveSubmissionPath}): a segment that names nothing makes the
+ * page `null`, which the route answers with a 404.
  *
  * So the param is honoured only where it cannot widen anything: a viewer who is already the
  * client/reviewer may ask to be isolated, and a viewer who is not is ALWAYS isolated, whatever the
@@ -171,6 +183,7 @@ const SUBMISSION_COLUMNS = [
 	"reviewed_at",
 	"feedback",
 	"sent_at",
+	"number",
 ].join(", ");
 
 /** The `files.items` columns one {@link FileItem} needs. */
@@ -275,6 +288,8 @@ interface SubmissionRow {
 	feedback: Record<string, unknown> | null;
 	/** When it was sent for review (FBP DB13); null while a draft, and on a row sent before it existed. */
 	sent_at: string | null;
+	/** The per-stage ordinal, assigned at INSERT (PM-WP9): the unit's address segment. */
+	number: number | null;
 }
 
 /** One `files.items` row as selected by {@link FILE_COLUMNS}. */
@@ -626,19 +641,6 @@ function toWire(node: Node): SubmissionTreeNode {
 	};
 }
 
-/** Walk `path` from the roots, returning the matched chain — which may be shorter than `path`. */
-function resolveChain(roots: readonly Node[], path: readonly string[]): Node[] {
-	const chain: Node[] = [];
-	let level: readonly Node[] = roots;
-	for (const segment of path) {
-		const found = level.find((node) => node.segment === segment);
-		if (!found) break;
-		chain.push(found);
-		level = found.children;
-	}
-	return chain;
-}
-
 // #endregion
 
 // #region Naming and notes
@@ -782,8 +784,8 @@ async function resolveViewerIsReviewer(
  * only remove rows. Anybody else is isolated unconditionally, because for them `false` is a request
  * to see a peer's deliverables and the request is not the authority on that. `asFreelancer` is
  * documented as "re-derived server-side and never grants access"; on the live path, re-deriving it is
- * the only thing that makes the sentence true, since RLS admits every participant to every submission
- * in the project.
+ * the only thing that makes the sentence true, since RLS admits every participant to every SENT
+ * submission in the project.
  */
 function resolveIsolation(viewerIsReviewer: boolean, params: SubmissionListParams): boolean {
 	if (!viewerIsReviewer) return true;
@@ -836,21 +838,17 @@ async function resolveStages(
 /**
  * The submissions on the given stages, newest first.
  *
- * **No `status` predicate, deliberately.** The column is nullable and a SQL CHECK is NULL-tolerant, so
- * an explicit NULL is storable and satisfies the constraint — which means any `.eq("status", …)` or
- * `.in("status", […])` silently drops those rows, and a submission genuinely awaiting review would
- * simply not appear. Reading every row and letting `toSubmissionStatus` land a NULL on `draft` keeps
- * the row visible and mislabels it at worst.
- *
- * **Consequence worth surfacing rather than resolving here:** that also means a reviewer sees another
- * person's `draft` — work that has not been sent. RLS permits it and the fixture read shows it, so
- * this path mirrors both rather than inventing a visibility rule the rest of the domain does not
- * have. Whether an unsent draft belongs in a client's review tree is a product decision.
+ * **A draft is its submitter's** (Decision #338, ruling P5 (d)). An isolated read asks only for the
+ * viewer's own rows, drafts included. A reviewer's read asks for every SENT row plus the reviewer's own
+ * drafts, if any: the same rows the "View submissions" policy returns them, so RLS and this read agree,
+ * and {@link submissionVisibleTo} filters the result again by the rule the stub path applies.
+ * `status` is `NOT NULL` with a CHECK, so the predicate drops nothing it should keep.
  */
 async function fetchSubmissions(
 	db: SupabaseClient,
 	stageIds: readonly string[],
 	isolatedTo: string | null,
+	viewerId: string,
 ): Promise<SubmissionRow[]> {
 	if (stageIds.length === 0) return [];
 	let query = db
@@ -860,12 +858,19 @@ async function fetchSubmissions(
 	// The isolation narrowing, applied to the QUERY. A peer's row is never fetched, so no later
 	// mapping, filter or serialisation step can leak one.
 	if (isolatedTo) query = query.eq("submitted_by", isolatedTo);
+	else if (UUID_RE.test(viewerId)) query = query.or(`status.neq.draft,submitted_by.eq.${viewerId}`);
+	else query = query.neq("status", "draft");
 
 	const { data, error } = await query
 		.order("created_at", { ascending: false })
 		.limit(SUBMISSION_ROW_CAP);
 	if (error) throw new Error(`projects.stage_submissions read failed: ${error.message}`);
-	return (data ?? []) as unknown as SubmissionRow[];
+	return ((data ?? []) as unknown as SubmissionRow[]).filter((row) =>
+		submissionVisibleTo(
+			{ status: toSubmissionStatus(row.status), submittedBy: row.submitted_by },
+			viewerId,
+		)
+	);
 }
 
 /**
@@ -1220,9 +1225,12 @@ function buildUnitNode(row: SubmissionRow, stage: StageRow, ctx: BuildContext): 
 	);
 
 	return {
-		// The submission's own id: globally unique, so a sibling with a repeated custom title can never
-		// collide, and stable across a rename in a way a slug of the title would not be.
-		segment: clampOr(row.id, 120, row.id),
+		// The submission's per-stage number (Decision #338, ruling P7): unique on its stage (the UNIQUE
+		// on project_stage_id, number), so no two siblings share it, and stable across a rename. Every
+		// row is numbered at insert; a row that somehow is not keeps its id, which routes nowhere.
+		segment: row.number === null
+			? clampOr(row.id, 120, row.id)
+			: submissionNumberSegment(row.number),
 		kind: "unit",
 		label: clampOr(named.label, 200, "Submission"),
 		sublabel: ctx.projectScope
@@ -1260,10 +1268,11 @@ function buildSubmitterNode(
 ): Node {
 	const submitter = senderFrom(userId, ctx.parties.get(userId));
 	return {
-		// The user id, not a slug of the handle: a username is mutable and a segment chain is a URL, so
-		// a handle-derived segment would break every deep link the day somebody renames themselves. It
-		// also stays buildable when RLS withholds the profile row entirely.
-		segment: clampOr(userId, 120, userId),
+		// The submitter's @handle (`org.users_public.username`; Decision #338, ruling P7), the address a
+		// person has everywhere else in the product. A rename moves the address, and a released handle
+		// cannot be claimed by anybody else for 90 days (`org.handle_changes`). A profile the read cannot
+		// see leaves the user id, which routes nowhere (#88) rather than inventing a handle.
+		segment: submitter.handle ?? clampOr(userId, 120, userId),
 		kind: "submitter",
 		label: submitter.name,
 		sublabel: "Freelancer",
@@ -1321,6 +1330,7 @@ function buildUnit(node: Node, path: readonly string[]): SubmissionUnit | null {
 	const ctx = node.unit;
 	if (!ctx) return null;
 	return {
+		id: clamp(ctx.row.id, 80),
 		path: [...path],
 		name: node.label,
 		kind: ctx.kind,
@@ -1419,7 +1429,12 @@ export async function fetchSubmissionPage(
 
 	const stages = await resolveStages(db, project, channelId);
 	const stageIds = stages.map((stage) => stage.id);
-	const submissions = await fetchSubmissions(db, stageIds, isolate ? actor.userId : null);
+	const submissions = await fetchSubmissions(
+		db,
+		stageIds,
+		isolate ? actor.userId : null,
+		actor.userId,
+	);
 	submissions.sort((a, b) => byNewest(a.created_at, b.created_at));
 
 	const submissionIds = submissions.map((row) => row.id);
@@ -1500,7 +1515,8 @@ export async function fetchSubmissionPage(
 
 		if (projectScope) {
 			roots.push({
-				segment: clampOr(stage.id, 120, stage.id),
+				// The stage's `stg-…` route slug (#88): the address a stage has on every other surface.
+				segment: clampOr(stage.slug, 120, stage.id),
 				kind: "stage",
 				label: clampOr(stage.name, 200, "Stage"),
 				sublabel: clamp(stageWords.get(stage.id) ?? "", 200) || null,
@@ -1518,8 +1534,13 @@ export async function fetchSubmissionPage(
 		}
 	}
 
-	const chain = resolveChain(roots, params.path ?? []);
+	// The path resolves whole or the page does not exist: a uuid or a segment naming nothing is a 404.
+	const chain = resolveSubmissionPath(roots, params.path ?? []);
+	if (!chain) return null;
 	const resolvedPath = chain.map((node) => node.segment);
+	const pathStage = projectScope && chain.length > 0 && chain[0].kind === "stage"
+		? stages.find((stage) => stage.slug === chain[0].segment) ?? null
+		: null;
 	const scopedFiles = chain.length > 0
 		? recFiles(chain[chain.length - 1])
 		: roots.flatMap(recFiles);
@@ -1570,7 +1591,8 @@ export async function fetchSubmissionPage(
 		// In channel scope `resolveStages` has already narrowed to the one stage that channel belongs to
 		// (and to NOTHING when the channel is general or not this project's), so the single survivor is
 		// the anchor. Null in project scope, where the stage is whichever one the reader navigates into.
-		stageId: projectScope ? null : (stages[0]?.id ?? null),
+		// In project scope, the stage the path is inside (its first segment): what a create anchors to.
+		stageId: projectScope ? (pathStage?.id ?? null) : (stages[0]?.id ?? null),
 		tree: roots.map(toWire),
 		path: resolvedPath,
 		breadcrumbs,

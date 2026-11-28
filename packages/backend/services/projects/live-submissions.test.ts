@@ -156,6 +156,7 @@ const S2 = "77777777-7777-4777-8777-777777777772";
 const TICKET_ID = "88888888-8888-4888-8888-888888888888";
 const SLUG = "prj-subm2ss2on";
 const S1_SLUG = "stg-dscvery222";
+const S2_SLUG = "stg-de2very222";
 
 function actorOf(userId: string): ReadActor & { accessToken: string } {
 	return { userId, contextId: "", contextType: "personal", accessToken: "XXXX-XXXX" };
@@ -185,7 +186,7 @@ const STAGES = [
 	},
 	{
 		id: S2,
-		slug: "stg-de2very222",
+		slug: S2_SLUG,
 		name: "Delivery",
 		status: "open",
 		sort_order: 1,
@@ -207,6 +208,7 @@ function submission(id: string, over: Record<string, unknown>) {
 		reviewed_by: null,
 		reviewed_at: null,
 		feedback: null,
+		number: 1,
 		...over,
 	};
 }
@@ -225,11 +227,18 @@ const SUBMISSIONS = [
 		submitted_by: GUS_ID,
 		ticket_id: TICKET_ID,
 		created_at: "2026-10-04T00:00:00.000Z",
+		number: 2,
 	}),
+	// Fern's unsent draft on Delivery: hers alone until she sends it (Decision #338, ruling P5 (d)).
 	submission("sub-3", {
 		project_stage_id: S2,
-		status: null,
+		status: "draft",
 		created_at: "2026-10-01T00:00:00.000Z",
+	}),
+	submission("sub-4", {
+		project_stage_id: S2,
+		created_at: "2026-10-01T06:00:00.000Z",
+		number: 2,
 	}),
 ];
 
@@ -368,18 +377,24 @@ Deno.test("fetchSubmissionPage tree: stages as roots, submitter level only where
 	await withPostgrest(subRoutes(), async () => {
 		const page = await fetchSubmissionPage(OWNER, { projectId: SLUG });
 		assert(page);
+		// Every segment routes (Decision #338, ruling P7): a stage's stg- slug, a handle, a number.
 		assertEquals(page.tree.map((n) => [n.segment, n.kind, n.label, n.sublabel, n.fileCount]), [
-			[S1, "stage", "Discovery", "In progress", 2],
-			[S2, "stage", "Delivery", "Ready · Blocked", 0],
+			[S1_SLUG, "stage", "Discovery", "In progress", 2],
+			[S2_SLUG, "stage", "Delivery", "Ready · Blocked", 0],
 		]);
-		// S1 has two submitters → a submitter level, newest submitter first.
+		// S1 has two submitters → a submitter level, newest submitter first, each by their handle.
 		assertEquals(page.tree[0].children.map((n) => [n.segment, n.kind, n.label]), [
-			[GUS_ID, "submitter", "Gus"],
-			[FERN_ID, "submitter", "Fern"],
+			["gus", "submitter", "Gus"],
+			["fern", "submitter", "Fern"],
 		]);
-		// S2: one submitter and one ACTIVE provider (the cancelled seat does not count) → collapsed.
+		assertEquals(page.tree[0].children[1].children.map((n) => n.segment), ["1"]);
+		// S2: one submitter and one ACTIVE provider (the cancelled seat does not count) → collapsed. The
+		// reviewer reads Fern's sent unit, numbered 2, and not her unsent draft.
+		assertEquals(page.tree[1].children.map((n) => [n.segment, n.kind, n.status]), [
+			["2", "unit", "pending_review"],
+		]);
 		const [unit] = page.tree[1].children;
-		assertEquals([unit.kind, unit.status, unit.sublabel], ["unit", "draft", "Delivery"]);
+		assertEquals(unit.sublabel, "Delivery");
 		assert(unit.label.startsWith("Submission · "), unit.label);
 		// A ticket-bound untitled submission is named after its ticket.
 		assertEquals(page.tree[0].children[0].children[0].label, "Logo");
@@ -424,10 +439,11 @@ Deno.test("a path to a unit resolves the active unit, its review (with feedback)
 	await withPostgrest(subRoutes(), async () => {
 		const page = await fetchSubmissionPage(OWNER, {
 			projectId: SLUG,
-			path: [S1, FERN_ID, "sub-1", "nope"],
+			path: [S1_SLUG, "fern", "1"],
 		});
 		assert(page);
-		assertEquals(page.path, [S1, FERN_ID, "sub-1"], "an unknown trailing segment is dropped");
+		assertEquals(page.path, [S1_SLUG, "fern", "1"]);
+		assertEquals(page.stageId, S1, "the stage the path is inside, by its id, for a create");
 		assertEquals(page.breadcrumbs.map((c) => c.label), [
 			"All stages",
 			"Discovery",
@@ -444,7 +460,8 @@ Deno.test("a path to a unit resolves the active unit, its review (with feedback)
 			1,
 			1,
 		]);
-		assertEquals(unit.path, [S1, FERN_ID, "sub-1"]);
+		assertEquals(unit.path, [S1_SLUG, "fern", "1"]);
+		assertEquals(unit.id, "sub-1", "the review doors name the row, never the address");
 		const review = page.review;
 		assert(review);
 		assertEquals([review.stageName, review.stageStatus, review.stageSummary], [
@@ -466,29 +483,50 @@ Deno.test("a unit awaiting review carries the server's autoApproveAt: sent + 14 
 			created_at: "2026-10-01T09:00:00.000Z",
 			sent_at: "2026-10-05T12:00:00.000Z",
 		}),
-		submission("sub-old", { title: "Sent before sent_at", created_at: "2026-10-02T00:00:00.000Z" }),
+		submission("sub-old", {
+			title: "Sent before sent_at",
+			created_at: "2026-10-02T00:00:00.000Z",
+			number: 2,
+		}),
 		submission("sub-revised", {
 			title: "Sent back",
 			status: "revisions_requested",
 			sent_at: "2026-10-03T00:00:00.000Z",
+			number: 3,
 		}),
 	];
 	await withPostgrest(subRoutes({ "projects.stage_submissions": rows }), async () => {
-		const sent = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S1, FERN_ID, "sub-sent"] });
+		const sent = await fetchSubmissionPage(OWNER, {
+			projectId: SLUG,
+			path: [S1_SLUG, "fern", "1"],
+		});
 		assert(sent?.activeUnit);
 		SubmissionUnitSchema.parse(sent.activeUnit);
 		assertEquals(
-			[sent.activeUnit.autoApproveAt, sent.activeUnit.autoApproveLabel, sent.activeUnit.autoApproved],
+			[
+				sent.activeUnit.autoApproveAt,
+				sent.activeUnit.autoApproveLabel,
+				sent.activeUnit.autoApproved,
+			],
 			["2026-10-19T12:00:00.000Z", "Oct 19, 2026", false],
 			"the send time starts the clock, not the draft's created_at",
 		);
-		const node = sent.tree[0].children.find((n) => n.segment === FERN_ID)?.children.find((n) => n.segment === "sub-sent");
+		const node = sent.tree[0].children.find((n) => n.segment === "fern")?.children.find((n) =>
+			n.segment === "1"
+		);
 		assertEquals(node?.autoApproveLabel, "Oct 19, 2026", "the tree node carries the same label");
 
-		const old = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S1, FERN_ID, "sub-old"] });
-		assertEquals(old?.activeUnit?.autoApproveAt, "2026-10-16T00:00:00.000Z", "no sent_at reads created_at");
+		const old = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S1_SLUG, "fern", "2"] });
+		assertEquals(
+			old?.activeUnit?.autoApproveAt,
+			"2026-10-16T00:00:00.000Z",
+			"no sent_at reads created_at",
+		);
 
-		const revised = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S1, FERN_ID, "sub-revised"] });
+		const revised = await fetchSubmissionPage(OWNER, {
+			projectId: SLUG,
+			path: [S1_SLUG, "fern", "3"],
+		});
 		assertEquals(
 			[revised?.activeUnit?.autoApproveAt, revised?.activeUnit?.autoApproveLabel],
 			[null, null],
@@ -516,7 +554,10 @@ Deno.test("a unit the platform accepted reads autoApproved, dated when it was ap
 			},
 		}),
 		async () => {
-			const page = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S1, FERN_ID, "sub-auto"] });
+			const page = await fetchSubmissionPage(OWNER, {
+				projectId: SLUG,
+				path: [S1_SLUG, "fern", "1"],
+			});
 			assert(page?.activeUnit);
 			assertEquals(
 				[page.activeUnit.status, page.activeUnit.autoApproved, page.activeUnit.autoApproveLabel],
@@ -530,7 +571,10 @@ Deno.test("a unit the platform accepted reads autoApproved, dated when it was ap
 			"projects.ticket_history": pgFail("42501", "permission denied", 403),
 		}),
 		async () => {
-			const page = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S1, FERN_ID, "sub-auto"] });
+			const page = await fetchSubmissionPage(OWNER, {
+				projectId: SLUG,
+				path: [S1_SLUG, "fern", "1"],
+			});
 			assert(page?.activeUnit);
 			assertEquals(
 				[page.activeUnit.autoApproved, page.activeUnit.autoApproveLabel],
@@ -556,6 +600,93 @@ Deno.test("fetchSubmissionPage filters by kind and name, and pages with a cursor
 		]);
 		const next = await fetchSubmissionPage(OWNER, { projectId: SLUG, limit: 1, cursor: "i-link" });
 		assertEquals([next?.items.map((f) => f.id), next?.hasMore], [["i-cut"], false]);
+	});
+});
+// #endregion
+
+// #region Addresses (Decision #338, ruling P7; #88)
+Deno.test("the resolver addresses a unit by stg- slug, handle and number, in both scopes", async () => {
+	await withPostgrest(subRoutes(), async () => {
+		const project = await fetchSubmissionPage(OWNER, {
+			projectId: SLUG,
+			path: [S1_SLUG, "gus", "2"],
+		});
+		assertEquals([project?.activeUnit?.id, project?.path], ["sub-2", [S1_SLUG, "gus", "2"]]);
+		const room = await fetchSubmissionPage(OWNER, {
+			projectId: SLUG,
+			channelId: S1_SLUG,
+			path: ["gus", "2"],
+		});
+		assertEquals([room?.activeUnit?.id, room?.path], ["sub-2", ["gus", "2"]]);
+		const stage = await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S2_SLUG] });
+		assertEquals([stage?.stageId, stage?.activeUnit], [S2, null], "a stage node is its own page");
+	});
+});
+
+Deno.test("a uuid segment is a 404 (null), wherever it sits in the path", async () => {
+	await withPostgrest(subRoutes(), async () => {
+		for (
+			const path of [
+				[S1],
+				[S1_SLUG, FERN_ID],
+				[S1_SLUG, "fern", "sub-1"],
+				[S1_SLUG, "fern", "88888888-8888-4888-8888-888888888888"],
+			]
+		) {
+			assertEquals(
+				await fetchSubmissionPage(OWNER, { projectId: SLUG, path }),
+				null,
+				path.join("/"),
+			);
+		}
+	});
+});
+
+Deno.test("an unknown trailing segment is a 404 (null), never a shorter path", async () => {
+	await withPostgrest(subRoutes(), async () => {
+		for (
+			const path of [
+				[S1_SLUG, "fern", "1", "nope"],
+				[S1_SLUG, "fern", "9"],
+				[S1_SLUG, "nobody"],
+				["stg-zzzzzzzzzz"],
+			]
+		) {
+			assertEquals(
+				await fetchSubmissionPage(OWNER, { projectId: SLUG, path }),
+				null,
+				path.join("/"),
+			);
+		}
+	});
+});
+// #endregion
+
+// #region A draft is its submitter's (Decision #338, ruling P5 (d))
+Deno.test("a reviewer's query asks for sent rows and their own, and the page holds no one else's draft", async () => {
+	await withPostgrest(subRoutes(), async (calls) => {
+		const page = await fetchSubmissionPage(OWNER, { projectId: SLUG });
+		assert(page);
+		assertEquals(
+			submissionsRead(calls).query.get("or"),
+			`(status.neq.draft,submitted_by.eq.${OWNER_ID})`,
+			"the same rows the View submissions policy returns them",
+		);
+		const statuses = (nodes: typeof page.tree): string[] =>
+			nodes.flatMap((n) => [...(n.status ? [n.status] : []), ...statuses(n.children)]);
+		assertEquals(statuses(page.tree).includes("draft"), false);
+		assertEquals(
+			await fetchSubmissionPage(OWNER, { projectId: SLUG, path: [S2_SLUG, "1"] }),
+			null,
+			"the draft's own address does not resolve for the reviewer",
+		);
+	});
+});
+
+Deno.test("the submitter reads their own draft at its address", async () => {
+	await withPostgrest(subRoutes(), async () => {
+		const page = await fetchSubmissionPage(FERN, { projectId: SLUG, path: [S2_SLUG, "1"] });
+		assertEquals([page?.activeUnit?.id, page?.activeUnit?.status], ["sub-3", "draft"]);
 	});
 });
 // #endregion

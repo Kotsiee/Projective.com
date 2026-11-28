@@ -3337,7 +3337,9 @@ $$;
 -- `reorder_stages`), roles, `sanitize_single_room_topology`; a ticket row and then `move_ticket` —
 -- each its own transaction, so a refusal part-way left the earlier writes committed under a form that
 -- said nothing was saved. The services now PLAN those writes (the planning is unchanged) and send them
--- here as one ordered list, which runs in one transaction: all of it lands or none of it does.
+-- here as one ordered list, which runs in one transaction: all of it lands or none of it does. A saved
+-- submission draft and its file links are one such list too (PM-WP9), so a draft never exists without
+-- the files it was saved with; its own INSERT policy and the file-link policy still decide.
 --
 -- SECURITY INVOKER, deliberately. Every statement runs as the caller, under the same RLS policies and
 -- column grants the individual requests met, and each RPC it calls keeps its own authority check. The
@@ -3437,7 +3439,8 @@ BEGIN
             IF v_kind IN ('update', 'insert', 'delete') THEN
                 IF NOT (
                     (v_kind = 'update' AND v_table IN ('projects', 'project_stages', 'stage_staffing_roles', 'tickets'))
-                    OR (v_kind = 'insert' AND v_table IN ('stage_staffing_roles', 'project_attachments', 'tickets'))
+                    OR (v_kind = 'insert' AND v_table IN ('stage_staffing_roles', 'project_attachments', 'tickets',
+                                                          'stage_submissions', 'submission_files'))
                     OR (v_kind = 'delete' AND v_table IN ('stage_staffing_roles', 'project_attachments'))
                 ) THEN
                     RAISE EXCEPTION 'Write batch: % on % is not allowed.', v_kind, v_table
@@ -3557,7 +3560,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION projects.apply_write_batch (jsonb) IS
-'Runs a planned list of setup or ticket writes (allowlisted table updates/inserts/deletes and project RPCs) in ONE transaction as the caller (SECURITY INVOKER, RLS applies). {"$ref": name} values are bound to values stored by earlier ops. A no-op UPDATE raises PW403 not_written; a version op whose expected updated_at differs from the project row raises PS409 with the current version as DETAIL (ST1); every failure carries HINT field:<section>. Returns {"refs": {...}}. DL S7.';
+'Runs a planned list of setup, ticket or submission-draft writes (allowlisted table updates/inserts/deletes and project RPCs) in ONE transaction as the caller (SECURITY INVOKER, RLS applies). {"$ref": name} values are bound to values stored by earlier ops. A no-op UPDATE raises PW403 not_written; a version op whose expected updated_at differs from the project row raises PS409 with the current version as DETAIL (ST1); every failure carries HINT field:<section>. Returns {"refs": {...}}. DL S7.';
 -- #endregion
 
 -- #region The stage clock (PM-WP4a; Decision #338, ruling P1)

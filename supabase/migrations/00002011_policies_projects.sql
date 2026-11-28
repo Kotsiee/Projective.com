@@ -315,6 +315,15 @@ SELECT TO public USING (
 -- send_submission_draft, which stamp `sent_at` themselves; the ghosting auto-approve pays a submission
 -- out 14 days after that stamp (PM-GH1, Decision #599), so a row inserted already `pending_review`, or
 -- carrying its own `sent_at`, would let its sender backdate the clock and release the escrow early.
+-- No review fields either: a verdict is review_submission's to write, and a draft carrying a reviewer,
+-- a review time or feedback would be a forged note in the evidence.
+--
+-- And the row names a consistent ticket ↔ stage ↔ submitter (PM-WP9; audit backlog 8): the ticket is
+-- on that stage now, and the submitter is its assignee or an active member of the team whose live seat
+-- on the stage the work is done under (projects.fn_shares_submitter_team, asked about the submitter
+-- themselves). So a freelancer seated on a stage cannot file on a colleague's ticket, and a ticket
+-- cannot be filed against a stage it is not on — the rule projects.fn_assert_can_submit applies to a
+-- send. The number is the trigger's (trg_assign_submission_number), whatever the row says.
 CREATE POLICY "Insert own submissions" ON projects.stage_submissions FOR
 INSERT
     TO public
@@ -324,6 +333,21 @@ WITH
         AND projects.has_stage_access (project_stage_id)
         AND status = 'draft'
         AND sent_at IS NULL
+        AND reviewed_by IS NULL
+        AND reviewed_at IS NULL
+        AND feedback IS NULL
+        AND revision_of IS NULL
+        AND EXISTS (
+            SELECT 1
+            FROM projects.tickets t
+            WHERE
+                t.id = stage_submissions.ticket_id
+                AND t.current_stage_id = stage_submissions.project_stage_id
+                AND (
+                    t.current_assignee_id = auth.uid ()
+                    OR projects.fn_shares_submitter_team (stage_submissions.project_stage_id, auth.uid ())
+                )
+        )
     );
 
 -- Assignee and project owner always see the ticket; other participants / the public see it unless it
@@ -825,30 +849,45 @@ SELECT TO authenticated USING (
 
 -- --- from 0303_projects_lifecycle_rls.sql ---
 
+-- A draft is its submitter's until it is sent (Decision #338, ruling P5 (d); audit D10): only the
+-- submitter and the active members of the team whose seat on the stage they work under read it
+-- (projects.fn_shares_submitter_team). Every other reader (the client, a client-business member,
+-- another freelancer on the project) sees only sent rows. Realtime applies this same policy to the
+-- publication's change feed (00002600), and "View submission files" reads its parent through it, so a
+-- draft's files stay private with it.
 CREATE POLICY "View submissions" ON projects.stage_submissions FOR
 SELECT TO public USING (
         submitted_by = auth.uid ()
-        OR projects.has_project_access (
-            (
-                SELECT ps.project_id
-                FROM projects.project_stages ps
-                WHERE
-                    ps.id = stage_submissions.project_stage_id
-            )
+        OR (
+            status = 'draft'
+            AND projects.fn_shares_submitter_team (project_stage_id, submitted_by)
         )
-        OR EXISTS (
-            SELECT 1
-            FROM projects.project_stages s
-                JOIN projects.projects p ON p.id = s.project_id
-            WHERE
-                s.id = stage_submissions.project_stage_id
-                AND (
-                    p.owner_user_id = auth.uid ()
-                    OR (
-                        p.client_business_id IS NOT NULL
-                        AND org.is_active_business_member (p.client_business_id)
+        OR (
+            status <> 'draft'
+            AND (
+                projects.has_project_access (
+                    (
+                        SELECT ps.project_id
+                        FROM projects.project_stages ps
+                        WHERE
+                            ps.id = stage_submissions.project_stage_id
                     )
                 )
+                OR EXISTS (
+                    SELECT 1
+                    FROM projects.project_stages s
+                        JOIN projects.projects p ON p.id = s.project_id
+                    WHERE
+                        s.id = stage_submissions.project_stage_id
+                        AND (
+                            p.owner_user_id = auth.uid ()
+                            OR (
+                                p.client_business_id IS NOT NULL
+                                AND org.is_active_business_member (p.client_business_id)
+                            )
+                        )
+                )
+            )
         )
     );
 

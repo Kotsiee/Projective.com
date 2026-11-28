@@ -9,8 +9,8 @@
 > owner's rulings on Decision #338 (#337 for the ghosting auto-approve). The USER_FLOWS PJ rows they
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 4 partly done, 12 done (§0 ledger).
-> Runnable now: PM-P6, PM-WP4b (the money lane's next turn, now PM-WP4a has landed) and PM-WP9 (once `00001150`, `00001850` and `00002011` are free).
+> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 4 partly done, 13 done (§0 ledger).
+> Runnable now: PM-P6 and PM-WP4b (the money lane's next turn, now PM-WP4a has landed).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -41,6 +41,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-WP4a | Fair Exit pays at least the work's floor (stage clock), per stage, ticket or cancel; 48 h to contest   | `4d00df2d` (#602)         | `ed5ed72c` |
 | PM-WP7  | `apply_write_batch` one-transaction writes; `move_ticket(…, p_expected_updated_at)`; S3 is PM-S3's     | `3fcf2d54`                | `667bfc41` |
 | PM-WP8  | Type-absent views 303 from one table; the board's view is its URL; Copy link is `?tkv=tkt-…`           | `52bbb3b3` (#601)          | `df998764` |
+| PM-WP9  | A draft is its submitter's and their team's (RLS, realtime, explorer); numbered at insert; `stg-`·handle·number | `(this change)` (#604)    | `9f7c3e8b` |
 | PM-WP10 | The projects row schemas in `@projective/types`, under the contract test                               | `4c9482a2`                | `667bfc41` |
 | PM-WP11 | The projects design-gate hygiene                                                                       | `e30b4111`                | `667bfc41` |
 | PM-WP13 | `deno task test:probes` and `test:probes:fresh`; no CI, since the repo has none                        | `f9c4fc31`                | `667bfc41` |
@@ -62,7 +63,7 @@ the rows its session updates (§1's readiness duty).
 | **2 — Money exits (the money lane)**               | GH1 ✅ (#599) → WP4a ✅ (#602) → WP4b (partly) | They take turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that holds `00001200` or `00001240`. GH1 and WP4a have landed (#599, #602; DB6 ran first, #532), so WP4b's waits are met; it calls WP4a's ticket-level door (`projects.fn_ticket_fair_exit_settle`). Serial: each shares a migration file with the next (§0.4). |
 | **3 — Workload & reliability**                     | WP5a → WP5b                      | WP5a closes a report on the settlements WP4 built (W4). WP5b measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and WP4a's stage clock.                                                                                                                                                                                                                                                           |
 | **4 — Price, stage state & the dependency engine** | P6 (partly); S3 ✅ (#603) → D7b  | P6 no longer edits `00001200`, so it left the money lane for the second SQL slot. S3 landed (#603): a stage's display status derives from its work. D7b follows D7a (the guard, landed), P6 (each stage's own price) and GH1 (`00001150`, landed: #599).                                                                                                                                                                     |
-| **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9; WP6 (partly) | WP8 landed (#601), which meets WP9's wait on its step 4. WP9 takes the second SQL slot when nobody holds `00001150`, `00001850` or `00002011`. WP6 follows WP5a (`00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
+| **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9 ✅ (#604); WP6 (partly) | WP8 and WP9 have landed (#601, #604): a view a type does not answer is a 303, and a submission's address is its stage, handle and number. WP6 follows WP5a (`00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
 | **Last**                                           | Z1                               | The docs sweep and the audit's Status column.                                                                                                                                                                                                                                                                                                                                              |
 
 ### 0.3 Cross-track waits
@@ -101,18 +102,17 @@ hot-file table lists that file's writers of the same files.
 Inside this track:
 
 - `00000015`: WP4b, WP5b, D7b, WP6.
-- `00001150`: WP4b, P6's callers, D7b, WP9.
+- `00001150`: WP4b, P6's callers, D7b.
 - `00001130`: WP4b, D7b.
 - `00001120`: WP4b, P6, D7b, WP6.
 - `00001110`: WP4b, WP5a, WP6.
 - `00001140`: WP5a, D7b.
-- `00002011`: WP4b, WP5a, WP9.
-- `00001100`: D7b. `00001850`: WP5a, WP5b, WP9.
+- `00002011`: WP4b, WP5a.
+- `00001100`: D7b. `00001850`: WP5a, WP5b.
 - The board files (`packages/types/projects/board.ts`, `live-board.ts`, `ProjectBoard.island.tsx`,
   `board-state.ts`): WP4b, P6, WP5a, D7b and WP6; O·WP6 follows WP6. `00001110` and
   `00001140` are also O·WP5b's, which follows WP6 too.
-- `ProjectBackendService.ts`: WP4b, WP5a and WP6. `live-writes.ts`: WP4b, P6, WP5a, D7b
-  and WP9. `live-submissions.ts`: WP9.
+- `ProjectBackendService.ts`: WP4b, WP5a and WP6. `live-writes.ts`: WP4b, P6, WP5a and D7b.
 
 ### 0.5 Open decisions (🧑)
 
@@ -1019,80 +1019,6 @@ draggable.
 READINESS: PJ-26 → ✅ (only the move matrix's roles move a ticket; canMove is a server flag); PJ-32
 → ✅ (a stage's date moves only by an accepted proposal), and its "either side edits alone" text
 is corrected (true today only of a ticket with no stage dates).
-```
-
-### PM-WP9 — Submissions: private drafts, readable addresses
-
-```text
-PROMPT PM-WP9: A draft is its submitter's; a submission's address is stage, handle and number
-
-ROLE: Full-stack engineer.
-
-CONTEXT: DL D10, D14; audit §2.2 (uuid segments), §3.1 (two parsers, no Zod, silent truncation,
-no type guard), §3.2's integrity notes, backlog items 8 and 15; #88 (Decision #338, rulings P5 (d)
-and P7). Reviewers read unsent drafts twice over: the "View submissions" policy
-(00002011:829-850) shows every row to anyone with project access, and resolveIsolation
-(live-submissions.ts:768-771) narrows only non-reviewers. "Insert own submissions" (:321-328)
-constrains neither status nor the ticket ↔ stage ↔ submitter triple, so an assignee can insert a
-row that is already accepted (§3.2). A draft is numbered only when sent (send_submission_draft),
-and its file links are a second insert (live-writes.ts:2902-2925). The tree's segments are uuids
-(live-submissions.ts:1134, :1172, :1382). SubmissionListParamsSchema exists
-(types/projects/submissions.ts:207-231) but nothing parses with it. stage_submissions is in the
-realtime publication (00002600:30); realtime applies the SELECT policy, so the RLS change covers it,
-and nobody here edits 00002600 (COMMS MS3 last did, #591). It follows PM-WP8's step 4 (landed, #601), with SQL on
-00002011, 00001150 and 00001850 (PM_BUILD_PROMPTS §0).
-
-FILES:
-  - supabase/migrations/00002011_policies_projects.sql (View submissions; Insert own submissions)
-  - supabase/migrations/00001150_functions_projects_stage_funding_submissions.sql
-    (fn_assign_submission_number and fn_shares_submitter_team new; submit_deliverable :221;
-    send_submission_draft :272) + 00001850_triggers_projects_tickets.sql (the BEFORE INSERT)
-  - packages/backend/services/projects/{live-submissions.ts (resolveIsolation :768, resolveChain
-    :610-620, fetchSubmissions :830-849, fetchSubmissionPage :1302), live-writes.ts (the draft
-    insert, :2902-2925)} + tests; apply_write_batch (00001130:3123) for step 4
-  - apps/web/features/projects/core/{explorer-header-slot.tsx, submissions-ssr.ts, ticket-view.ts
-    (:389-410)}, both submissions routes, islands/SubmissionExplorer.island.tsx
-  - packages/types/projects/submissions.ts (SubmissionListParamsSchema :207-231)
-  - supabase/probes/submission_draft_privacy.sql (new); submission_door.sql (extend)
-  - documentation/architecture/ROUTING.md
-
-STEPS:
-  1. Reproduce: as a reviewer, read another person's unsent draft through PostgREST and through
-     the explorer; as an assignee, INSERT a stage_submissions row with status 'accepted'. All of
-     these succeed today.
-  2. RLS: a draft row is visible only to its submitter and to active members of the team whose seat
-     on the stage the submitter works under (fn_shares_submitter_team). An inserted row's status
-     is 'draft' or 'pending_review'; its ticket's current stage is project_stage_id; and the
-     submitter is the ticket's assignee or on its seat's team (backlog item 8).
-  3. resolveIsolation and the read query give reviewers no draft, so the service and RLS agree.
-  4. Every submission is numbered at INSERT, drafts included: a BEFORE INSERT trigger takes
-     pg_advisory_xact_lock(hashtext('submission_number:' || project_stage_id::text)) and assigns
-     MAX + 1, and send_submission_draft keeps the number. A gap left by an abandoned draft is
-     allowed; Tables.md says so. The draft and its file links go through projects.apply_write_batch
-     (PM-WP7) in one transaction, so a draft never exists without its files (§3.2).
-  5. Addresses (D14): the tree's segments are the stage's stg- slug, the submitter's handle
-     (org.users_public.handle) and the submission's number. A uuid segment is a 404 (#88), and so
-     is an unknown trailing segment, which today shortens the path (update the test that expects
-     the shortening).
-  6. One parser serves both routes (pathSegmentsAfter), validated at the route with
-     SubmissionListParamsSchema. A Session's tree already answers PM-WP8's 303 (#601).
-
-SAME CHANGE: Policies.md, Functions.md, Tables.md (numbering at insert). PRODUCT_SPEC.md:57-60 and
-PRODUCT_MANAGEMENT.md:603-605 lose their **Not built yet**. ROUTING.md gains the submissions
-address. No Dev axis: submissionState and the role axes already drive these views.
-
-DB LANE: one local DB. At most 2 SQL sessions run at once, on disjoint migration files; announce
-each `deno task db:reset`. Run probes with `deno task test:probes` while you iterate, and finish
-with your own clean `deno task test:probes:fresh`.
-
-ACCEPTANCE: submission_draft_privacy.sql: a reviewer reads no draft through PostgREST (so none
-through realtime either), and the explorer returns none; the submitter's teammate reads it; an
-INSERT with status 'accepted' is refused; a mismatched triple is refused; two concurrent inserts on
-one stage get distinct numbers (a committing probe, in the disposable pass). Unit tests: the resolver addresses stg-/handle/number;
-a uuid segment → 404; an unknown trailing segment → 404.
-
-READINESS: PJ-27 → ✅ (drafts private in RLS and realtime; inserts through doors; draft and files
-atomic); PJ-38 → ✅.
 ```
 
 ---

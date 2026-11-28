@@ -54,6 +54,7 @@ import {
 	type StageSetup,
 	type StageStaffingRole,
 	type StageTask,
+	submissionNumberSegment,
 	type SubmissionUnit,
 	ticketDueFromStages,
 	TicketIntensity,
@@ -84,7 +85,7 @@ import { AutoFundMode, PrepaidStageRowSchema } from "@projective/types/finance";
 import { resolveChannelRef, UUID_RE } from "./live-support.ts";
 import { fetchMessageAttachments } from "./message-attachments.ts";
 import { prepareLinkShares } from "../files/link-shares.ts";
-import { batchFieldOf, type BatchId, WriteBatch } from "./write-batch.ts";
+import { batchFieldOf, type BatchId, type BatchRef, WriteBatch } from "./write-batch.ts";
 import {
 	REPLY_ORIGINAL_COLUMNS,
 	REPLY_REFUSAL_MESSAGE,
@@ -3134,6 +3135,16 @@ export function submissionRefusalFrom(message: string): WriteRefusal {
 			errors: { ticketId: "ticket_not_in_stage" },
 		};
 	}
+	// The draft's own INSERT policy (PM-WP9): a draft is filed on its ticket's current stage, by the
+	// ticket's assignee or a member of the stage seat's team, and nobody else. Postgres names the table
+	// in the sentence, so it is matched rather than passed through.
+	if (message.includes("row-level security") && message.includes("stage_submissions")) {
+		return {
+			status: 403,
+			message: "Only the ticket's assignee, or their team on this stage, can file work on it.",
+			errors: { ticketId: "not_permitted" },
+		};
+	}
 	if (message.includes(SUBMISSION_FILE_UNKNOWN) || message.includes("fk_sub_file_item")) {
 		return { status: 422, message: SUBMISSION_FILE_UNKNOWN, errors: { fileIds: "file_unknown" } };
 	}
@@ -3148,13 +3159,55 @@ export function submissionRefusalFrom(message: string): WriteRefusal {
 }
 
 /**
+ * A saved draft as ONE planned write (PM-WP9; audit §3.2): the draft row, kept so each file link can
+ * name it, then a link per file. `projects.apply_write_batch` runs it in one transaction under the
+ * caller's own INSERT policies, so a link that fails leaves no draft behind. The number is the
+ * database's (assigned at INSERT), never the batch's. Pure, so its shape is unit-tested.
+ */
+export function draftWriteBatch(
+	input: Pick<CreateSubmission, "stageId" | "ticketId" | "checkedItemIds">,
+	userId: string,
+	title: string,
+	html: string,
+	fileIds: readonly string[],
+): { batch: WriteBatch; draft: BatchRef } {
+	const batch = new WriteBatch();
+	const draft = batch.insert(
+		"stage_submissions",
+		{
+			project_stage_id: input.stageId,
+			ticket_id: input.ticketId,
+			// Pinned to the caller for the same reason the message sender is: the INSERT policy
+			// asserts it, and sending anything else is a value the policy exists to reject.
+			submitted_by: userId,
+			title,
+			description: { html },
+			checked_item_ids: input.checkedItemIds,
+			status: "draft",
+		},
+		"title",
+		true,
+	) as BatchRef;
+	for (const fileId of fileIds) {
+		batch.insert("submission_files", { submission_id: draft, file_id: fileId }, "fileIds");
+	}
+	return { batch, draft };
+}
+
+/**
  * Create one submission unit and return it as the explorer renders it.
  *
  * Anything bound for review goes through the database's review door, which checks the caller is the
  * ticket's assignee (or on the stage's team), validates every file, resolves open revision rounds and
  * moves the ticket into Review in one transaction: `projects.submit_deliverable` for a new submission,
- * `projects.send_submission_draft` for a draft that already exists. Saving a DRAFT is a direct INSERT
- * under the caller's own policy, because a draft is not yet a delivery claim.
+ * `projects.send_submission_draft` for a draft that already exists. Saving a DRAFT is an INSERT under
+ * the caller's own policy, because a draft is not yet a delivery claim, and the draft and its file
+ * links are ONE write (`projects.apply_write_batch`, PM-WP9): a link that fails takes the draft with
+ * it, so no draft exists without the files it was saved with.
+ *
+ * The unit comes back addressed as the explorer addresses it (Decision #338, ruling P7): the stage's
+ * `stg-…` slug, the submitter's handle and the submission's number, which the database assigns at
+ * INSERT.
  *
  * `projects.stage_submissions.ticket_id` is `NOT NULL`, so a submission with no ticket is not
  * representable at all. It is refused with a field error rather than being attached to an arbitrary
@@ -3213,56 +3266,48 @@ export async function insertSubmission(
 		status = payload?.status ?? "pending_review";
 		fileCount = Array.isArray(payload?.files) ? payload.files.length : fileCount;
 	} else {
-		const { data, error } = await db
-			.from("stage_submissions")
-			.insert({
-				project_stage_id: input.stageId,
-				ticket_id: input.ticketId,
-				// Pinned to the caller for the same reason the message sender is: the INSERT policy
-				// asserts it, and sending anything else is a value the policy exists to reject.
-				submitted_by: actor.userId,
-				title,
-				description: { html },
-				checked_item_ids: input.checkedItemIds,
-				status: "draft",
-			})
-			.select("id, created_at")
-			.maybeSingle();
-		if (error) return { refusal: refusalFrom(error.message, "title") };
-		submissionId = (data as { id?: string } | null)?.id ?? null;
-		if (submissionId && fileIds.length > 0) {
-			const { error: attachError } = await db.from("submission_files").insert(
-				fileIds.map((fileId) => ({ submission_id: submissionId, file_id: fileId })),
-			);
-			if (attachError) return { refusal: submissionRefusalFrom(attachError.message) };
+		const { batch, draft } = draftWriteBatch(input, actor.userId, title, html, fileIds);
+		const { data, error } = await db.rpc("apply_write_batch", { p_ops: batch.ops });
+		if (error) {
+			return {
+				refusal: (error as { code?: string }).code === "PW403"
+					? notWritten("title")
+					: submissionRefusalFrom(error.message),
+			};
 		}
+		const refs = (data as { refs?: Record<string, unknown> } | null)?.refs ?? {};
+		submissionId = refId(refs, draft);
 	}
 
 	if (!submissionId) {
 		return { refusal: refusalFrom("stage_submissions insert returned no id", "title") };
 	}
 
-	const [stage, parties] = await Promise.all([
-		fetchStageName(actor, input.stageId),
+	const [stage, parties, number] = await Promise.all([
+		fetchStageAddress(actor, input.stageId),
 		fetchParties(actor, [actor.userId]),
+		fetchSubmissionNumber(actor, submissionId),
 	]);
 	const createdAt = new Date(now).toISOString();
+	const submitter = senderOf(actor.userId, parties.get(actor.userId));
+	// The unit's address, as the explorer builds it: `stg-…` · handle · number. The UNCOLLAPSED chain
+	// is returned: whether the submitter level collapses depends on staffing counts this write does not
+	// read, and the explorer's own next read resolves the authoritative path either way.
+	const segments = [
+		submitter.handle ?? actor.userId,
+		number === null ? submissionId : submissionNumberSegment(number),
+	];
 
 	return {
 		data: {
-			// The explorer builds a unit's path as stage → submitter → submission, each segment an id
-			// (`live-submissions.ts`). The UNCOLLAPSED chain is returned: whether the submitter level
-			// collapses depends on staffing counts this write does not read, and the explorer's own next
-			// read resolves the authoritative path either way.
-			path: input.channelId
-				? [actor.userId, submissionId]
-				: [input.stageId, actor.userId, submissionId],
+			id: submissionId,
+			path: input.channelId ? segments : [stage?.slug ?? input.stageId, ...segments],
 			name: title,
 			kind: "custom",
 			status: toSubmissionStatus(status),
-			submitter: senderOf(actor.userId, parties.get(actor.userId)),
+			submitter,
 			stageId: input.stageId,
-			stageName: stage,
+			stageName: stage?.name ?? null,
 			ticketId: input.ticketId,
 			// The ticket's title needs its own read, and the explorer resolves it on the next page. A
 			// label invented here could disagree with the one the tree draws a moment later.
@@ -3276,17 +3321,34 @@ export async function insertSubmission(
 	};
 }
 
-/** The stage's display name, or `null` when the row is withheld. */
-async function fetchStageName(
+/** The stage's display name and `stg-…` slug, or `null` when the row is withheld. */
+async function fetchStageAddress(
 	actor: ReadActor & { accessToken: string },
 	stageId: string,
-): Promise<string | null> {
+): Promise<{ name: string | null; slug: string } | null> {
 	const { data, error } = await projectsDb(actor)
 		.from("project_stages")
-		.select("name")
+		.select("name, slug")
 		.eq("id", stageId)
 		.maybeSingle();
 	if (error || !data) return null;
-	return clamp((data as { name?: string }).name, NAME_MAX) || null;
+	const row = data as { name?: string; slug?: string };
+	if (!row.slug) return null;
+	return { name: clamp(row.name, NAME_MAX) || null, slug: row.slug };
+}
+
+/** The number the database gave a submission at INSERT (its address segment), or `null` unread. */
+async function fetchSubmissionNumber(
+	actor: ReadActor & { accessToken: string },
+	submissionId: string,
+): Promise<number | null> {
+	const { data, error } = await projectsDb(actor)
+		.from("stage_submissions")
+		.select("number")
+		.eq("id", submissionId)
+		.maybeSingle();
+	if (error || !data) return null;
+	const number = (data as { number?: number | null }).number;
+	return typeof number === "number" ? number : null;
 }
 // #endregion

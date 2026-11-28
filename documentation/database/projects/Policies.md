@@ -220,8 +220,20 @@ their authority is their own body guard plus an `authenticated`-only `EXECUTE` g
 
 | Policy                   | Command  | Rule                                                                              |
 | :----------------------- | :------- | :-------------------------------------------------------------------------------- |
-| _View submissions_       | `SELECT` | Submitter · project access · project owner · active client-business member.       |
-| _Insert own submissions_ | `INSERT` | `submitted_by = auth.uid()` **AND** `projects.has_stage_access(project_stage_id)` **AND** `status = 'draft'` **AND** `sent_at IS NULL` |
+| _View submissions_       | `SELECT` | The submitter · a **draft** also its submitter's team on the stage (`projects.fn_shares_submitter_team(project_stage_id, submitted_by)`) · a **sent** row (`status <> 'draft'`) also project access · project owner · active client-business member. |
+| _Insert own submissions_ | `INSERT` | `submitted_by = auth.uid()` **AND** `projects.has_stage_access(project_stage_id)` **AND** `status = 'draft'` **AND** `sent_at IS NULL` **AND** no review fields (`reviewed_by`, `reviewed_at`, `feedback`, `revision_of` all `NULL`) **AND** the ticket's `current_stage_id = project_stage_id` with the caller its `current_assignee_id` or `fn_shares_submitter_team(project_stage_id, auth.uid())` |
+
+**A draft is its submitter's** (Decision #338, ruling P5 (d); audit D10; PM-WP9). Until it is sent,
+only the submitter and the active members of the team whose live seat (`assigned` · `accepted`) on
+the stage the submitter works under read it; the client, a client-business member and another
+freelancer on the project read only sent rows. Realtime applies this SELECT policy to the
+`supabase_realtime` feed (`00002600`), and _View submission files_ reads its parent submission through
+it, so a draft's files are private with it. The explorer's read asks for the same rows
+(`live-submissions.ts`, `submissionVisibleTo`). `projects.fn_shares_submitter_team` is
+`SECURITY DEFINER`, `search_path = ''`, answers only about `auth.uid()`, and is granted to
+`authenticated` (`00002510`), since a policy runs as the invoking role. The `INSERT` arms are backlog
+item 8: a row is filed only on its ticket's own stage, by the ticket's assignee or their team there —
+the rule `projects.fn_assert_can_submit` applies when it is sent.
 
 There is no client `UPDATE` and no client `DELETE`. The `INSERT` policy is how a freelancer saves a
 `draft`, and only a draft: a row inserted already `pending_review`, or carrying its own `sent_at`, is

@@ -189,7 +189,7 @@ Legend: ✅ compliant · ⚠️ partial / drift · ❌ missing / violates · —
 | `[channelId]/tasks.tsx`                       | stage board                                                                            | **none**                                                                                                             | ❌ matrix not enforced (§1.2) | Fixed (PM-WP8, #601)         |
 | `[channelId]/details.tsx`                     | stage details (`:72-119`)                                                              | existence → `canConfigureStage` → read                                                                               | ✅                            | No defect             |
 | `[channelId]/calendar.tsx`                    | stage calendar                                                                         | Task guard only                                                                                                      | ⚠️ orphan (§1.2)              | Fixed (PM-WP8, #601)         |
-| `submissions/[...path].tsx` (both levels)     | Submissions explorer                                                                   | none at the route (§3)                                                                                               | ⚠️                            | Guard Fixed (PM-WP8, #601); Open → PM-WP9 |
+| `submissions/[...path].tsx` (both levels)     | Submissions explorer                                                                   | none at the route (§3)                                                                                               | ⚠️                            | Guard Fixed (PM-WP8, #601); Fixed (PM-WP9, #604) |
 
 **Controller placement (root `CLAUDE.md` §4).** No project route re-exports a feature controller and
 `F/` has no `routes/` folder: every route defines its handler and page inline, delegating to
@@ -215,7 +215,7 @@ Open (no prompt).
   opens after hydration (ROUTING.md:330-345). ✅ **Status:** No defect.
 - **Submissions tree segments are uuids**: stage id, submitter user id and submission id
   (`svc/live-submissions.ts:1379,1169,1131`; `F/core/ticket-view.ts:389-410`). A stage node routes
-  by uuid rather than `stg-…`. ❌ #88 (DL D14) **Status:** Ruled → P7 (D14); Open → PM-WP9 (step 5).
+  by uuid rather than `stg-…`. ❌ #88 (DL D14) **Status:** Ruled → P7 (D14); Fixed (PM-WP9, #604: `stg-…` · handle · number).
 - **Project slug shape is never pre-checked.** The live resolver queries by slug only
   (`svc/live-support.ts:89-99`), so a uuid cannot match, but `isProjectSlug`
   (`svc/project-identity.ts:38`) has no caller outside its test, so the "test the shape, 404 before
@@ -295,12 +295,12 @@ prompt).
 
 | Check                                           | Finding                                                                                                                                                                                                                                                                                                                   | Verdict                   | Status                                   |
 | :---------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------ | :--------------------------------------- |
-| One parser                                      | The project route uses `pathSegmentsAfter(ctx.url, 3)`, which decodes each segment (`F/core/explorer-header-slot.tsx:21-29`; `R/[projectSlug]/submissions/[...path].tsx:23`). The room route uses `ctx.params.path.split("/")` (`R/[projectSlug]/[channelId]/submissions/[...path].tsx:20`)                               | ⚠️ two parsers            | Open → PM-WP9 (step 6)                   |
-| Zod at the trust boundary (root `CLAUDE.md` §2) | the raw path reaches `ProjectBackendService.submissions` through `F/core/submissions-ssr.ts:21-33` without `SubmissionListParamsSchema` (12 segments × 120 chars, `types/submissions.ts:207-212`)                                                                                                                         | ⚠️                        | Open → PM-WP9 (step 6)                   |
-| Server resolution                               | `fetchSubmissionPage` (`svc/live-submissions.ts:1301`) builds the tree from RLS-filtered reads; `resolveChain` (`:608`) walks the segments; an unknown trailing segment shortens the path rather than 404ing (`live-submissions.test.ts:410-413`)                                                                         | ✅ · ⚠️ silent truncation | Open → PM-WP9 (step 5)                   |
-| Access                                          | prospects are stopped by `[projectSlug]/_middleware.ts:24-49`; a project the viewer cannot see resolves to null and 404s; a non-reviewer is narrowed by `.eq("submitted_by")` inside the query (`resolveIsolation`, `:763`); reviewers see other people's unsent drafts, which the code marks as an open product decision | ✅ · DL D10               | Ruled → P5 (d) (D10); Open → PM-WP9      |
-| Type guard                                      | none: a Session's tree resolves although its lane hides Submissions                                                                                                                                                                                                                                                       | ⚠️                        | The 303: Fixed (PM-WP8, #601); Open → PM-WP9 (step 6) |
-| Addressing                                      | uuid segments (§2.2)                                                                                                                                                                                                                                                                                                      | ❌                        | Ruled → P7 (D14); Open → PM-WP9          |
+| One parser                                      | The project route uses `pathSegmentsAfter(ctx.url, 3)`, which decodes each segment (`F/core/explorer-header-slot.tsx:21-29`; `R/[projectSlug]/submissions/[...path].tsx:23`). The room route uses `ctx.params.path.split("/")` (`R/[projectSlug]/[channelId]/submissions/[...path].tsx:20`)                               | ⚠️ two parsers            | Fixed (PM-WP9, #604)                   |
+| Zod at the trust boundary (root `CLAUDE.md` §2) | the raw path reaches `ProjectBackendService.submissions` through `F/core/submissions-ssr.ts:21-33` without `SubmissionListParamsSchema` (12 segments × 120 chars, `types/submissions.ts:207-212`)                                                                                                                         | ⚠️                        | Fixed (PM-WP9, #604)                   |
+| Server resolution                               | `fetchSubmissionPage` (`svc/live-submissions.ts:1301`) builds the tree from RLS-filtered reads; `resolveChain` (`:608`) walks the segments; an unknown trailing segment shortens the path rather than 404ing (`live-submissions.test.ts:410-413`)                                                                         | ✅ · ⚠️ silent truncation | Fixed (PM-WP9, #604)                   |
+| Access                                          | prospects are stopped by `[projectSlug]/_middleware.ts:24-49`; a project the viewer cannot see resolves to null and 404s; a non-reviewer is narrowed by `.eq("submitted_by")` inside the query (`resolveIsolation`, `:763`); reviewers see other people's unsent drafts, which the code marks as an open product decision | ✅ · DL D10               | Ruled → P5 (d) (D10); Fixed (PM-WP9, #604) |
+| Type guard                                      | none: a Session's tree resolves although its lane hides Submissions                                                                                                                                                                                                                                                       | ⚠️                        | The 303: Fixed (PM-WP8, #601); Fixed (PM-WP9, #604) |
+| Addressing                                      | uuid segments (§2.2)                                                                                                                                                                                                                                                                                                      | ❌                        | Ruled → P7 (D14); Fixed (PM-WP9, #604) |
 
 ### 3.2 Review actions
 
@@ -319,14 +319,14 @@ prompt).
 Two integrity notes behind the explorer:
 
 - A **draft** is a direct insert followed by a separate file-link insert (LW:2851-2873), so a
-  failure between them leaves a draft with no files. ⚠️ **Status:** Open → PM-WP9 (step 4, through
-  `projects.apply_write_batch`).
+  failure between them leaves a draft with no files. ⚠️ **Status:** Fixed (PM-WP9, #604: one
+  `projects.apply_write_batch` write).
 - The "Insert own submissions" policy (P2011:316-325) constrains neither `status` nor the ticket ↔
   stage ↔ submitter pairing, so a submitter can insert a row already `accepted`, or one naming
   another ticket **(I)**. It moves no money (release keys on the ticket reaching `completed`), but
   the explorer offers Approve Stage once a unit reads `accepted` (`flows/Projects.md` §7.3) and the
   row is evidence. ❌ Fix: tighten the policy to `draft · pending_review` and a consistent ticket ↔
-  stage ↔ submitter triple (backlog 8). **Status:** Open → PM-WP9 (step 2).
+  stage ↔ submitter triple (backlog 8). **Status:** Fixed (PM-WP9, #604).
 
 ---
 
@@ -416,7 +416,7 @@ gate.
 | "Manage tickets" FOR ALL                          | X12: assigning or re-statusing an unclaimed ticket, past every assignment check                                                    | P2011:355-376; F1110:281 | X12 Fixed (`660c9658`); the policy's DELETE and the 100 % removal payout on a direct assignee clear: Open → PM-WP4b (steps 3, 6) |
 | "Users can manage stages of own projects" FOR ALL | writing any stage `status`, price (X9), dependency, `chain_reaction`; hard DELETE                                                  | P2011:282-284            | price Fixed (X9, `660c9658`) · status: Fixed (PM-S3, #603) · dependency: Fixed (PM-D7a, #593) · DELETE: Ruled → P2 (b); Open → PM-WP4b |
 | "Owner manage assignments" FOR ALL                | inserting a seat for any freelancer without consent; flipping or deleting one, which lifts the shape lock (X8)                     | P2011:47-56              | flip and delete: Fixed (PM-WP2, `3fcf2d54`) · the seat and the participant row without consent: Fixed (ST5, #554)                |
-| "Insert own submissions"                          | an `accepted` or NULL status; another ticket's id (§3.2)                                                                           | P2011:316-325            | Open → PM-WP9                                                                                                                    |
+| "Insert own submissions"                          | an `accepted` or NULL status; another ticket's id (§3.2)                                                                           | P2011:316-325            | Fixed (PM-WP9, #604)                                                                                                                    |
 | "Users can insert their own activity"             | forging another project's feed (`project_activity.project_id` has no FK) — already open in `database/projects/Policies.md:469-471` | P2011:41-44              | Open (no prompt)                                                                                                                 |
 | "Users can delete own projects"                   | a hard DELETE of the project row (DL D4)                                                                                           | P2011:175                | Ruled → P2 (b); Open → PM-WP4b                                                                                                   |
 
@@ -495,7 +495,7 @@ authenticated` + `request.jwt.claims` order).
 | X7 sweep race           | claim, backdate `claimed_at`, start the ticket in session 1 without committing, run `fn_release_expired_claims` in session 2          | Fixed (PM-WP1, `07d853f6`; `claim_ttl_sweep_race.sql`)  |
 | X8 shape-lock lift      | as the owner of a staffed project, `UPDATE stage_assignments SET status='declined'`, then change `format`                             | Fixed (PM-WP2, `3fcf2d54`)                          |
 | X12 direct claim        | as the owner, PATCH an unclaimed funded ticket to `current_assignee_id = <minor or unpayable user>, status = 'claimed'`               | Fixed (`660c9658`)                                  |
-| §3.2 forged acceptance  | as an assignee, INSERT a `stage_submissions` row with `status = 'accepted'`                                                           | Open → PM-WP9 (step 1)                              |
+| §3.2 forged acceptance  | as an assignee, INSERT a `stage_submissions` row with `status = 'accepted'`                                                           | Fixed (PM-WP9, #604)                              |
 | §2.2 projectId mismatch | `POST /api/projects/ticket/move` with a valid ticket and another project's slug                                                       | Unverified (no prompt)                              |
 | §2.4 move rollback race | two quick drags, the first refused by the server                                                                                      | Fixed (PM-WP7, `3fcf2d54`; S8)                      |
 
@@ -515,14 +515,14 @@ items that no backlog line carried. Fix text lives in the finding rows.
 | 5  | §3.2 (Submit, Add Files, Delete Submission)                                                | P0              | P0 pass                                          | Partly fixed (Submit, Add Files; `660c9658`); Delete Submission: Open (no prompt)        |
 | 6  | §1.2, §2.1, D11                                                                            | P1              | PM-WP8                                           | Fixed (PM-WP8, #601)                                                                            |
 | 7  | §2.2 Copy link, #338 (m)                                                                   | P1              | PM-WP8                                           | Fixed (the board menu, `8a3fd595`; TicketView, PM-WP8, #601) |
-| 8  | §3.2 integrity, §5.3 "Insert own submissions"                                              | P1              | PM-WP9                                           | Open → PM-WP9                                                                            |
+| 8  | §3.2 integrity, §5.3 "Insert own submissions"                                              | P1              | PM-WP9                                           | Fixed (PM-WP9, #604)                                                                            |
 | 9  | X16, S5                                                                                    | P1              | PM-WP4b                                          | Open → PM-WP4b                                                                           |
 | 10 | §5.1, X4, F1                                                                               | P1              | PM-WP3 (+ PM-WP2 for `stage_assignments.status`) | Fixed (`3fcf2d54`)                                                                       |
 | 11 | X4, W7                                                                                     | P1              | PM-WP2                                           | Fixed (`3fcf2d54`)                                                                       |
 | 12 | §5.5, X19 (the enum)                                                                       | P1              | PM-WP10                                          | Fixed (`4c9482a2`)                                                                       |
 | 13 | X6, D6; X18, §11, D5                                                                       | P1              | — (roadmap); PM-WP5a                             | Routing: Ruled → P3: Planned · reporting: Open → PM-WP5a                                 |
 | 14 | §2.5                                                                                       | P2              | PM-WP11                                          | Partly fixed (`e30b4111`; `styleVars`, two sheets and the out-of-scope durations remain) |
-| 15 | §2.4 (board URL, D13; the `tkv` strip; effects), §3.1 (one parser, Zod)                    | P2              | PM-WP8; PM-WP9; PM-WP11                          | Effects Fixed (`e30b4111`); board URL and `tkv` strip Fixed (PM-WP8, #601); the rest Open → PM-WP9                               |
+| 15 | §2.4 (board URL, D13; the `tkv` strip; effects), §3.1 (one parser, Zod)                    | P2              | PM-WP8; PM-WP9; PM-WP11                          | Effects Fixed (`e30b4111`); board URL and `tkv` strip Fixed (PM-WP8, #601); the rest Fixed (PM-WP9, #604)                               |
 | 16 | S3, X19; S7                                                                                | P2              | PM-S3; PM-WP7                                    | S7 Fixed (`3fcf2d54`); S3 Fixed (PM-S3, #603)                                            |
 | 17 | §6                                                                                         | P2              | PM-WP13                                          | Partly fixed (`f9c4fc31`; no CI exists)                                                  |
 | 18 | §5.4                                                                                       | P2              | PM-Z1; PM-WP4b (PM:490 = S13)                    | Open → PM-Z1, PM-WP4b                                                                    |
@@ -535,7 +535,7 @@ items that no backlog line carried. Fix text lives in the finding rows.
 | —  | W1–W6, W10, S10                                                                            | not ranked (DL) | PM-WP5a                                          | Open → PM-WP5a (🧑 PMBP §0.5 #5)                                                         |
 | —  | X5, D9, W9 (ruling P4)                                                                     | not ranked (DL) | PM-WP5a step 1; PM-WP5b                          | Open → PM-WP5b (🧑 PMBP §0.5 #1, #6)                                                     |
 | —  | X11, D12, D16-b                                                                            | not ranked (DL) | PM-WP6                                           | Ruled (#596); Open → PM-WP6 (⏳ PM-WP5a)                                                 |
-| —  | D10, D14                                                                                   | not ranked (DL) | PM-WP9                                           | Open → PM-WP9                                                                            |
+| —  | D10, D14                                                                                   | not ranked (DL) | PM-WP9                                           | Fixed (PM-WP9, #604)                                                                            |
 | —  | D8, D15, D6                                                                                | not ranked (DL) | — (PMBP §0.6 roadmap)                            | Ruled → P3 (keep DOM; Planned; Planned)                                                  |
 | —  | W8                                                                                         | not ranked (DL) | — (PMBP §0.6 follow-up)                          | Open (no prompt)                                                                         |
 | —  | the projects docs sweep; both audits' status columns; #338's flags marked Resolved or Open | —               | PM-Z1                                            | Open → PM-Z1                                                                             |
@@ -701,11 +701,11 @@ Every D item was put to the owner on 2026-10-30 (FQ Part C); the OWNER RULINGS t
 | D7 = (g)    | Do stage dependencies drive anything?            | P3 ✎ Build the engine (D7 (A)), after the guard                                                           | #338              | Guard: Fixed (PM-D7a, #593) · Open → PM-D7b                   |
 | D8 = (n)    | Kanban at scale                                  | P3 ⭐ keep the DOM; window once measured                                                                  | #338              | Ruled → P3: roadmap; PM-Z1 measures                           |
 | D9 = (h)    | Store the CREATE category                        | P4 ✎ rejected: two numbers ($W_i$ difficulty-only; a data-based measure extends $R_i$)                    | #338              | Ruled → P4; Open → PM-WP5a step 1, PM-WP5b (🧑 the label)     |
-| D10         | Who sees an unsent draft                         | P5 (d) ⭐                                                                                                 | #338              | Open → PM-WP9                                                 |
+| D10         | Who sees an unsent draft                         | P5 (d) ⭐                                                                                                 | #338              | Fixed (PM-WP9, #604)                                                 |
 | D11 = (l)   | Which views each type answers                    | P7 ⭐                                                                                                     | #338              | Fixed (PM-WP8, #601)                                                 |
 | D12         | Who moves an unclaimed ticket                    | P5 (a) ⭐; P5 (b) ⭐ with the owner's rider                                                               | #338              | P5 (b)'s set ruled A (#596 (a)); Open → PM-WP6                |
 | D13         | Board view state in the URL                      | P7 ⭐                                                                                                     | #338              | Fixed (PM-WP8, #601)                                                 |
-| D14         | Addresses inside the Submissions tree            | P7 ⭐                                                                                                     | #338              | Open → PM-WP9                                                 |
+| D14         | Addresses inside the Submissions tree            | P7 ⭐                                                                                                     | #338              | Fixed (PM-WP9, #604)                                                 |
 | D15         | The Global Workload Kanban                       | P3 ⭐ Planned                                                                                             | #338              | Ruled → P3: Planned (roadmap)                                 |
 | D16-a       | The deadline bonus                               | M7 ⭐ C then A; ✎ one-offs and pipelines; +10 % the starting dial                                         | #337 (#338 D16-a) | Pointer → FCA N4, FDD D-11; Fixed (FBP DB12, DB13 #578, DB13b #582) |
 | D16-b       | `due_date` after a claim                         | P5 (c) ✎ a change needs the other side's agreement                                                        | #338              | Ruled (#596 (b), (c)); Open → PM-WP6 (step 6)                 |
@@ -882,8 +882,8 @@ is still stored as a label: 🧑 (PMBP §0.5 #1).
 - **Recommendation.** A draft is the submitter's (and their team's) until sent. Reviewers watching
   half-finished work undermines the "review against the checklist" contract (PS:57-58).
 
-**Ruled:** P5 (d) ⭐ (Decision #338). **Status:** Open → PM-WP9 (steps 2-3: the "View submissions"
-policy, `00002011:815-840`, also shows every row to anyone with project access).
+**Ruled:** P5 (d) ⭐ (Decision #338). **Status:** Fixed (PM-WP9, #604: the "View submissions"
+policy and the explorer's read show a draft only to its submitter and their team).
 
 #### D11 — Which views each type answers
 
@@ -927,7 +927,7 @@ PM-WP6 (PM-WP2 shipped "without D12"); P5 (b)'s client-side set: ruled A by #596
   is minted.
 
 **Ruled:** P7 ⭐ — submission-tree addresses as `stg-` · handle · number (Decision #338). The UNIQUE
-landed in PM-WP3 (`3fcf2d54`). **Status:** Open → PM-WP9 (step 5).
+landed in PM-WP3 (`3fcf2d54`). **Status:** Fixed (PM-WP9, #604).
 
 #### D15 — The Global Workload Kanban
 
@@ -988,8 +988,8 @@ it: the sweep never settles the stage, so a ghosted engagement never completes (
 | Removal, deletion and archive (P2)    | X15, X16, S5, S13, D3, D4                | SCA S-25 (calendar events archive, P2 (b))                                                                                                                      | Open → PM-WP4b        |
 | Ghosting auto-approve (P3)            | §12.3                                    | FCA N16; FDD X16, D-9 (a)                                                                                                                                       | Fixed (PM-GH1, #599)  |
 | Claim-TTL sweep (Q0.3)                | X7, S1, S2, D1                           | SBP-A §0 ("An expired claim returns its ticket to `Ready`") and §2.2 (2): `claim_ttl_minutes` 1440 (absorbed into X7); the agency-fairness angle stays in SBP-A | Open → PM-WP1         |
-| Board authority (P5)                  | X11, D10, D12, D16-b                     | ADC Q14 (the doctrine, now in RED); RED L-03, SC-4                                                                                                              | Open → PM-WP6, PM-WP9 |
-| Addressable board state and URLs (P7) | §1.2, §2.2, §2.4, §3.1, D11, D13, D14    | SCA S-31 (calendar URL state, the scheduling track); `/files` URL state (not track P)                                                                           | PM-WP8 Fixed (#601); Open → PM-WP9 |
+| Board authority (P5)                  | X11, D10, D12, D16-b                     | ADC Q14 (the doctrine, now in RED); RED L-03, SC-4                                                                                                              | Open → PM-WP6; PM-WP9 Fixed (#604) |
+| Addressable board state and URLs (P7) | §1.2, §2.2, §2.4, §3.1, D11, D13, D14    | SCA S-31 (calendar URL state, the scheduling track); `/files` URL state (not track P)                                                                           | PM-WP8 Fixed (#601); PM-WP9 Fixed (#604) |
 
 ### 12.5 Decision #338 (was DL §5)
 

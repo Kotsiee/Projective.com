@@ -926,7 +926,7 @@ not already do one request at a time; it only removes the gaps between them. `au
 | Kind | Shape | Allowlist |
 | :--- | :---- | :-------- |
 | `update` | `{table, id, patch:{col:value}, field?, ref?}` — by `id`, columns from `jsonb_populate_record` | `projects`, `project_stages`, `stage_staffing_roles`, `tickets` |
-| `insert` | `{table, row:{col:value}, field?, ref?}` — stores the new `id` | `stage_staffing_roles`, `project_attachments`, `tickets` |
+| `insert` | `{table, row:{col:value}, field?, ref?}` — stores the new `id` | `stage_staffing_roles`, `project_attachments`, `tickets`, `stage_submissions`, `submission_files` (a saved draft and its file links, PM-WP9) |
 | `delete` | `{table, match:{col:value}, expect?, field?}` | `stage_staffing_roles`, `project_attachments` |
 | `rpc` | `{fn, args:{…}, field?, ref?}` | `set_project_status`, `create_stage`, `delete_stage`, `reorder_stages`, `sanitize_single_room_topology`, `move_ticket` (with `p_expected_updated_at`) |
 | `version` | `{id, expected, field?}` — `id` is a project | `projects` only |
@@ -1263,8 +1263,8 @@ proceed. `SECURITY DEFINER`,
 
 `trg_ticket_review_submission` — `AFTER UPDATE OF status ON projects.tickets`, bound in `00001820`
 (defined in `00001120`). On the transition **into** `in_review`, files a `pending_review`
-`stage_submissions` row for the current stage attributed to `current_assignee_id`, unless one is
-already pending (the idempotency pair of `submit_deliverable`); skips with a log line when there is no
+`stage_submissions` row for the current stage attributed to `current_assignee_id` (numbered at insert
+by `trg_assign_submission_number`), unless one is already pending (the idempotency pair of `submit_deliverable`); skips with a log line when there is no
 stage or assignee.
 
 On the transition **out of** `in_review` (DL S4) it closes every submission on the ticket still
@@ -1810,14 +1810,40 @@ draft and a fresh submission leave identical state; `00001150` region 4, probe
 **`projects.submit_deliverable(...) → jsonb`** — files a new submission. Full signature:
 `submit_deliverable(p_ticket_id uuid, p_stage_id uuid, p_title text, p_description jsonb DEFAULT '{}',
 p_checked_item_ids jsonb DEFAULT '[]', p_file_ids uuid[] DEFAULT '{}') → jsonb`. Inserts a
-`pending_review` row with the stage's next `number`, then the three steps.
+`pending_review` row (numbered at insert by the trigger below; an untitled one is renamed
+`New Submission #<number>`), then the three steps.
 
 **`projects.send_submission_draft(p_submission_id uuid, p_checked_item_ids jsonb DEFAULT NULL,
 p_file_ids uuid[] DEFAULT '{}') → jsonb`** — sends a draft. Locks the row; it must be the caller's own
 and still `draft`, else `PC409` "That draft can no longer be submitted." (missing, foreign and already
-sent read the same). Sets `pending_review`, numbers it if the draft had no `number`, replaces
-`checked_item_ids` unless `NULL`, links `p_file_ids` (the files staged since the draft was saved), then
-the three steps.
+sent read the same). Sets `pending_review` and **keeps the number the draft was given at insert**
+(its address; only a draft older than numbering at insert takes the next one,
+`fn_next_submission_number`), replaces `checked_item_ids` unless `NULL`, links `p_file_ids` (the
+files staged since the draft was saved), then the three steps.
+
+**Numbering at insert** (PM-WP9; Decision #338, ruling P7; audit D14). Every submission is numbered
+when it is inserted, drafts included, because the number is its address
+(`/submissions/stg-…/<handle>/<number>`):
+
+- **`projects.fn_assign_submission_number() → trigger`** — `trg_assign_submission_number`, `BEFORE
+  INSERT ON projects.stage_submissions` (bound in `00001820`). Sets `NEW.number` from
+  `fn_next_submission_number`, ignoring a number the inserter names; only a session with no user (the
+  seeds) keeps one it names, and the UNIQUE (`project_stage_id`, `number`) still refuses a collision.
+  `SECURITY DEFINER`, `search_path = ''`, because the MAX must count rows the inserter cannot read
+  (another person's draft). Not a client door: no `EXECUTE` grant.
+- **`projects.fn_next_submission_number(p_stage_id uuid) → integer`** — takes
+  `pg_advisory_xact_lock(hashtext('submission_number:' || p_stage_id))` and returns `MAX(number) + 1`
+  on the stage. `VOLATILE`, so the MAX takes a fresh snapshot after waiting on the lock: a second insert
+  on the stage waits for the first to commit and reads its number (probe
+  `submission_number_concurrency.sql`, the `--disposable` pass). `SECURITY DEFINER`,
+  `search_path = ''`; internal (no grant). A gap left by an abandoned draft is allowed.
+
+**`projects.fn_shares_submitter_team(p_stage_id uuid, p_submitter uuid) → boolean`** — whether the
+caller and `p_submitter` are both active members of a team holding a live seat (`assigned` ·
+`accepted`) on the stage. The draft arm of "View submissions" (a draft's readers, ruling P5 (d)) and
+the team arm of "Insert own submissions" ask it ([Policies.md](Policies.md#projectsstage_submissions)).
+`LANGUAGE sql`, `STABLE`, `SECURITY DEFINER`, `search_path = ''`; answers only about `auth.uid()`;
+`EXECUTE`: `authenticated` (`00002510`). Probe `submission_draft_privacy.sql`.
 
 Both: `SECURITY DEFINER`, `search_path = public, projects, org, files, auth`; `EXECUTE`:
 `authenticated`, `service_role`; return the `fn_serialize_submission` shape. Idempotent with

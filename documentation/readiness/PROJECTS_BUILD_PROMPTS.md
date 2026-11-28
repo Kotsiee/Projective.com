@@ -107,7 +107,7 @@ PJ-74 are ⏸ (§0.4).
 | PJ-22 | ✅ · Crit · MVP   | PM-P6                     | One price rule: every hold is at its stage's own price, #598 (note clears)                                   |
 | PJ-23 | ✅ · Crit · MVP   | TK1 ✅ #556, TK2 ✅ #557   | A payee sees which stages are prepaid; the funding line, basket and Buy now are driven by wallet and by card |
 | PJ-26 | 🟡 · Crit · MVP   | PM-WP6 (#596; ⏳ WP5a)    | Only the move matrix's roles move a ticket; `canMove` is a server flag                                       |
-| PJ-27 | 🟡 · Crit · MVP   | PM-WP9                    | Drafts are private, in RLS and in realtime; inserts go through doors; draft + files are atomic               |
+| PJ-27 | ✅ · Crit · MVP   | PM-WP9 ✅ #604            | Flipped: drafts are private, in RLS and in realtime; inserts go through doors; draft + files are atomic      |
 | PJ-29 | 🟡 · Crit · MVP   | PM-P6 (PM-D7a ✅ #593)    | Each stage holds at its own price; the next stage is validated, and the assignee's capacity and seat are checked there (✅ PM-D7a) |
 | PJ-30 | ✅ · Crit · MVP    | PM-S3 ✅ #603             | Flipped: a stage's status is derived from its work, and the stored status is the money doors' alone          |
 | PJ-31 | ✅ · Crit · UAT   | PM-GH1 ✅ #599            | A silent client's delivery auto-approves on its timer                                                        |
@@ -117,7 +117,7 @@ PJ-74 are ⏸ (§0.4).
 | PJ-35 | ✅ · Normal · UAT | PM-WP8 (#601, `52bbb3b3`)             | Flipped: Copy link and Open in a new tab give `?tkv=tkt-…`                                                   |
 | PJ-36 | ✅ · High · MVP   | PM-WP8 (#601, `52bbb3b3`)             | Flipped: the view is the URL; `/board` and stage `tasks` turn away a type without one                        |
 | PJ-37 | ✅ · Normal · UAT | PM-WP8 (#601, `52bbb3b3`)             | The note cleared: the timeline API 404s a Task (`view_absent`)                                               |
-| PJ-38 | 🟡 · High · UAT   | PM-WP9                    | Slug segments, Zod, and an honest 404 instead of a shorter chain                                             |
+| PJ-38 | ✅ · High · UAT   | PM-WP9 ✅ #604            | Flipped: slug segments, Zod, and an honest 404 instead of a shorter chain                                    |
 
 **Completion & exit** (85%)
 
@@ -187,7 +187,7 @@ after PM-WP1. The paths follow §0.2's order:
 | Project setup                  |  100% | ✅ (ST1, ST6)                                                                                                      |
 | Stages                         |   81% | D7a 88% → WP4b 94% → D7b 100%                                                                                     |
 | Hiring & members               |   83% | WP4b 92% → CD2 + counsel 100% (NO1 ✅, #566)                                                                               |
-| Tickets & delivery             |   73% | WP8 ✅ (#601), GH1 ✅ (#599) → P6 77% → S3 80% → WP9 87% → WP4b 89% → WP5a 94% → WP6 100% (TK2 ✅, #557)               |
+| Tickets & delivery             |   73% | WP8 ✅ (#601), GH1 ✅ (#599) → P6 77% → S3 80% → WP9 ✅ (#604) 87% → WP4b 89% → WP5a 94% → WP6 100% (TK2 ✅, #557)               |
 | Completion & exit              |   85% | WP4a ✅ (#602) 100% (EX1 ✅, #569)                                                                                  |
 | Disputes                       |   75% | WP4a ✅ (#602) 81% → EX4 88% → LP1 100% (EX2 ✅, #548; EX3 ✅, #558)                                               |
 | Messaging                      |   61% | MS5 ✅ (#595) → P2d 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 74% → CH4 ✅ (#559) + SN1 78% → SN3 85% → T&S P-chain + SN6 91% → R2 100% |
@@ -239,7 +239,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 3. **ST5** ✅ (#554): seats and participants are written only through their doors.
 4. **COMMS MS4** ✅ (#590): PJ-62. **COMMS MS3** ✅ (#591): PJ-47 and PJ-49's live delivery.
 5. **PM-P6** (no longer a money-lane prompt). **PM-S3** ✅ (#603): PJ-30 → ✅.
-6. **PM-WP9** (★00001150; PM-WP8's step 4 ✅, #601): PJ-27, PJ-38.
+6. **PM-WP9** ✅ (#604, `(this change)`): PJ-27 and PJ-38 → ✅.
 7. **COMMS MS5** ✅ (#595): PJ-52 flipped. CH1 ✅ (#562) ran ahead of MS3 by your ruling; MS3's live
    delivery carries its edits and deletes.
 8. **EX1** ✅ (#569, §0.0): PJ-40.

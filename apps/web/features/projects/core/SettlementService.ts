@@ -48,11 +48,12 @@ function ticketBase(projectId: string, ticketId: string): string {
 }
 
 /**
- * The submission id a unit carries — its LAST path segment, which is the submission's own id on both
- * the live read (`live-submissions.ts`) and the stub store (`submitStoredSubmission`).
+ * The submission id a unit carries — `SubmissionUnit.id`, the row id the review doors take in their
+ * bodies. Never read off the path: a unit's address ends in its per-stage number (Decision #338,
+ * ruling P7), not its id.
  */
-export function submissionIdOf(unit: Pick<SubmissionUnit, "path">): string | null {
-	return unit.path[unit.path.length - 1] ?? null;
+export function submissionIdOf(unit: Pick<SubmissionUnit, "id">): string | null {
+	return unit.id || null;
 }
 
 export const SettlementService = {

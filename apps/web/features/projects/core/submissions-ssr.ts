@@ -1,6 +1,8 @@
+import { HttpError } from "fresh";
 import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
 import type { SubmissionListPage } from "../types/projects-types.ts";
 import type { ReadActor } from "@server/services/read-actor.ts";
+import { SubmissionListParamsSchema } from "@projective/types/projects";
 import { once } from "@web/utils/request-memo.ts";
 
 /**
@@ -10,9 +12,49 @@ import { once } from "@web/utils/request-memo.ts";
  * navigates via the thin {@link SubmissionsService}. The `path` is the catch-all route's trailing
  * segments, so a deep-linked tree node (or a hard refresh on one) resolves to the right initial scope.
  * Mirrors {@link resolveFilePage}. Never imported by an island.
+ *
+ * ## The address (Decision #338, ruling P7; audit D14, §3.1)
+ *
+ * `/projects/{prj-…}/submissions/{stg-…}/{handle}/{number}` in project scope and
+ * `/projects/{prj-…}/{room}/submissions/{handle}/{number}` in a stage room. Both routes read it with
+ * the one parser here ({@link submissionAddressOf}): the decoded segments after the route's own,
+ * validated with `SubmissionListParamsSchema` at the trust boundary, which refuses a uuid segment
+ * (#88). A segment that names nothing makes the read `null`, and the route answers 404
+ * ({@link assertSubmissionPage}) rather than showing a shorter path.
  */
 export interface SubmissionBootstrap {
 	page: SubmissionListPage | null;
+}
+
+/** The decoded segments after the first `skip` of a pathname. */
+export function pathSegmentsAfter(url: URL, skip: number): string[] {
+	return url.pathname.split("/").filter(Boolean).slice(skip).map((segment) => {
+		try {
+			return decodeURIComponent(segment);
+		} catch {
+			return segment;
+		}
+	});
+}
+
+/**
+ * The submissions address a page URL carries, as the read takes it, or `null` when it is not one (a
+ * uuid segment, an over-long or over-deep path). The project route's segments follow
+ * `projects/{slug}/submissions`, a room's follow `projects/{slug}/{room}/submissions`.
+ */
+export function submissionAddressOf(
+	url: URL,
+	projectId: string,
+	channelId: string | null,
+): { projectId: string; channelId: string | null; path: string[] } | null {
+	const path = pathSegmentsAfter(url, channelId === null ? 3 : 4);
+	const parsed = SubmissionListParamsSchema.safeParse({
+		projectId,
+		channelId,
+		path: path.length > 0 ? path : undefined,
+	});
+	if (!parsed.success) return null;
+	return { projectId, channelId, path: parsed.data.path ?? [] };
 }
 
 /**
@@ -48,4 +90,33 @@ export function resolveSubmissionPageOnce(
 		(path ?? []).join("/")
 	}|${actor.userId}|${actor.contextId}`;
 	return once(url, key, () => resolveSubmissionPage(projectId, actor, channelId, path));
+}
+
+/**
+ * The page a submissions URL addresses, read once per request; `{ page: null }` when the URL is not a
+ * submissions address at all.
+ */
+export function submissionPageAt(
+	url: URL,
+	actor: ReadActor,
+	projectId: string,
+	channelId: string | null,
+): Promise<SubmissionBootstrap> {
+	const address = submissionAddressOf(url, projectId, channelId);
+	if (!address) return Promise.resolve({ page: null });
+	return resolveSubmissionPageOnce(url, projectId, actor, channelId, address.path);
+}
+
+/**
+ * The route handler's guard: a 404 (`HttpError`, from `define.handlers`, #61) unless the address
+ * resolves whole — a uuid segment, a segment naming nothing, or an engagement the viewer cannot read.
+ */
+export async function assertSubmissionPage(
+	url: URL,
+	actor: ReadActor,
+	projectId: string,
+	channelId: string | null,
+): Promise<void> {
+	const { page } = await submissionPageAt(url, actor, projectId, channelId);
+	if (!page) throw new HttpError(404);
 }

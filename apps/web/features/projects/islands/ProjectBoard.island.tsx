@@ -101,6 +101,7 @@ import {
 	pushTicketDispute,
 	registerTicketFileHost,
 	reviewForPath,
+	stageSubmissionsHref,
 	type TicketMode,
 	ticketStack,
 	ticketSubmissionHref,
@@ -1167,7 +1168,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	 * valid submission is.
 	 */
 	function onCreateSubmission(stageId: string): void {
-		const href = ticketSubmissionHref(props.projectId, [stageId]);
+		const href = stageSubmissionsHref(props.projectId, stageId, stages.value);
 		if (typeof globalThis.location !== "undefined") globalThis.location.href = href;
 	}
 	// #endregion

@@ -214,7 +214,7 @@ const SHOWCASE: Beat[] = [
 		system: {
 			type: "submission_made",
 			text: "submitted work on Concepts",
-			target: "submissions/sub-concepts-2",
+			target: "submissions",
 			actor: 1,
 		},
 		gapMin: 22,

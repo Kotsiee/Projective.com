@@ -16,7 +16,12 @@ import type { BoardCard, BoardPage } from "../../types/projects-types.ts";
 import { TicketView } from "./TicketView.tsx";
 import { BoardService } from "../../core/BoardService.ts";
 import { reconcileCard, ticketCommitPayload } from "../../core/ticket-model.ts";
-import { boardHasBoard, boardHasTimeline, ticketSubmissionHref } from "../../core/ticket-view.ts";
+import {
+	boardHasBoard,
+	boardHasTimeline,
+	stageSubmissionsHref,
+	ticketSubmissionHref,
+} from "../../core/ticket-view.ts";
 import {
 	type BoardAccess,
 	readDevSeam,
@@ -116,7 +121,7 @@ export function TicketStandalone(props: TicketStandaloneProps): JSX.Element {
 				globalThis.location.href = ticketSubmissionHref(page.projectId, path, { review: true });
 			}}
 			onCreateSubmission={(stageId) => {
-				globalThis.location.href = ticketSubmissionHref(page.projectId, [stageId]);
+				globalThis.location.href = stageSubmissionsHref(page.projectId, stageId, page.stages);
 			}}
 			onSettled={(moved, message) => void settled(moved, message)}
 		/>

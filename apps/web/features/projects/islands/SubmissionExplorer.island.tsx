@@ -321,6 +321,8 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 	const rootLabel = initial?.scope === "channel" ? "Submissions" : "All stages";
 
 	const path = useSignal<string[]>(initial?.path ?? []);
+	/** In project scope, the stage the current path is inside, as the server resolved it (its uuid). */
+	const pathStageId = useSignal<string | null>(initial?.stageId ?? null);
 	const breadcrumbs = useSignal<SubmissionCrumb[]>(initial?.breadcrumbs ?? []);
 	const activeUnit = useSignal<SubmissionUnit | null>(initial?.activeUnit ?? null);
 	const review = useSignal<SubmissionReview | null>(initial?.review ?? null);
@@ -506,7 +508,9 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 			total.value = page.total;
 			viewerId.value = page.viewerId;
 			viewerIsClient.value = page.viewerIsClient;
-			// Trust the server's resolved path (a bad segment degrades to the deepest valid node).
+			pathStageId.value = page.stageId;
+			// The server's resolved path. A segment that names nothing is a 404 (Decision #338, ruling
+			// P7), which leaves the explorer where it was rather than on a shorter path.
 			path.value = page.path;
 		}
 	}
@@ -769,14 +773,14 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 	 * stage's own uuid — so this cannot be inferred from the route, and passing the channel id here
 	 * refused every create. It is null on a general channel, which has no deliverables to anchor.
 	 *
-	 * In PROJECT scope it is the stage crumb — the synthetic root crumb also carries kind `stage` but a
-	 * zero-length path, so it has to be excluded — with the resolved unit's own stage as the fallback
-	 * for a node deeper than the trail.
+	 * In PROJECT scope it is the stage the current path is inside, as the server resolved it: the path's
+	 * first segment is the stage's `stg-…` slug (Decision #338, ruling P7), which the create door does
+	 * not take, so the page carries the stage's id beside it. The resolved unit's own stage is the
+	 * fallback.
 	 */
 	function activeStageId(): string | null {
 		if (scope === "channel") return stageAnchor ?? activeUnit.value?.stageId ?? null;
-		const crumb = breadcrumbs.value.find((c) => c.kind === "stage" && c.path.length > 0);
-		return crumb?.path[0] ?? activeUnit.value?.stageId ?? null;
+		return pathStageId.value ?? activeUnit.value?.stageId ?? null;
 	}
 
 	/** The checklist lines this delivery claims to satisfy — completion is claimed here, not on the ticket. */
@@ -794,9 +798,9 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 	 * to write it would be telling the freelancer their delivery exists in a way nobody else can see.
 	 */
 	function adoptUnit(unit: SubmissionUnit): void {
-		// The unit's path is a segment chain ending in the submission's own id (`live-submissions.ts`).
+		// The unit's own id, which the send door names; its path ends in its number, not its id.
 		localDraft.value = {
-			id: unit.path[unit.path.length - 1] ?? null,
+			id: unit.id,
 			name: unit.name,
 			status: unit.status,
 		};
@@ -868,16 +872,14 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 	 * A draft that already exists server-side is sent by NAMING it (`submissionId`), which the endpoint
 	 * turns into a status transition. Posting without the id inserts, so the same delivery would be
 	 * filed twice — once as the draft and once as the submission. A draft this tab did not create (one
-	 * reopened from the tree) is named by its unit's own id, the last segment of its path.
+	 * reopened from the tree) is named by its unit's own id (`SubmissionUnit.id`).
 	 */
 	async function onConfirmSubmit(): Promise<void> {
 		modals.close();
 		if (workflowBusy.value) return;
 		const unit = activeUnit.value;
 		const draft = localDraft.value ??
-			(unit?.status === "draft"
-				? { id: unit.path[unit.path.length - 1] ?? null, name: unit.name, status: unit.status }
-				: null);
+			(unit?.status === "draft" ? { id: unit.id, name: unit.name, status: unit.status } : null);
 		if (!draft) {
 			workflowError.value = "Open your draft before submitting it.";
 			return;
