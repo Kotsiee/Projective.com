@@ -574,8 +574,9 @@ auto-funding as usual). With `chain_reaction` off the lock trigger does not fire
 `todo` / `unpaid` (**Draft**) for the client to fund it (`fund_ticket` / `fund_stage`). The approved
 stage is paid in every case. Either wait tells the payee (`ticket.awaiting_funding`); each outcome
 is one `ticket_history` row (`chain_held` · `chain_needs_funding` · `chain_off`, read as funding
-entries). **Each stage's hold is priced at that stage's own price** (Decision #338, ruling P6) —
-**Not built yet**: today a ticket-level price overrides every stage price in its chain. **Stage
+entries). **Each stage's hold is priced at that stage's own price** (Decision #338, ruling P6),
+and a ticket carries no price of its own (Decision #598) — **Not built yet**: today a ticket-level
+price overrides every stage price in its chain. **Stage
 dependencies** (ruling P3 / DL D7) — **Not built yet**: once the cycle guard lands, a stage whose
 predecessors complete opens on its own and, with `chain_reaction` on, funds the same way.
 

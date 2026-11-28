@@ -2004,8 +2004,9 @@ setting is not offered there; sessions and personal projects have no chained esc
 
 **Each stage holds its own price.** A ticket travelling its chain is held, on every stage, at that
 stage's own ticket price — each stage is different work for a different payee — and a price set on
-the ticket never overrides the stages it passes through (Decision #338, ruling P6). **Not built
-yet:** today a ticket-level price overrides every stage price in its chain.
+the ticket never overrides the stages it passes through (Decision #338, ruling P6): a ticket
+carries no price of its own (Decision #598). **Not built yet:** today a ticket-level price
+overrides every stage price in its chain.
 
 **Column lock (Decision #210).** A board's work columns (In Progress, Review) refuse a claimed ticket
 whose escrow is not held: the board shows those columns as locked while the card is dragged and says

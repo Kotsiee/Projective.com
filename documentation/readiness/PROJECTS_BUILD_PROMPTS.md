@@ -104,7 +104,7 @@ PJ-74 are ⏸ (§0.4).
 
 | Row   | Now · Crit · Gate | Work order                | The row flips (or its note clears) when                                                                      |
 | :---- | :---------------- | :------------------------ | :----------------------------------------------------------------------------------------------------------- |
-| PJ-22 | ✅ · Crit · MVP   | PM-P6                     | One price rule: a ticket's own price applies only to a single-stage ticket (note clears)                     |
+| PJ-22 | ✅ · Crit · MVP   | PM-P6                     | One price rule: every hold is at its stage's own price, #598 (note clears)                                   |
 | PJ-23 | ✅ · Crit · MVP   | TK1 ✅ #556, TK2 ✅ #557   | A payee sees which stages are prepaid; the funding line, basket and Buy now are driven by wallet and by card |
 | PJ-26 | 🟡 · Crit · MVP   | PM-WP6 (🧑 PM #8)         | Only the move matrix's roles move a ticket; `canMove` is a server flag                                       |
 | PJ-27 | 🟡 · Crit · MVP   | PM-WP9                    | Drafts are private, in RLS and in realtime; inserts go through doors; draft + files are atomic               |

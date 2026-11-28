@@ -113,14 +113,13 @@ Inside this track:
 
 ### 0.5 Open decisions (🧑)
 
-The prompts stop at these. #2 and #4 are Decision #344 flags (d) and (e); #8 is a new contradiction
+The prompts stop at these. #2 is #344 (d); #4 (#344 (e)) is ruled by #598; #8 is a new contradiction
 no decision row logs yet. (#1, the CREATE category label, was ruled by #416 and #417; #3, how a
 Fair Exit contest holds money, by #594: a 48-hour contest window, on a project cancel too.)
 
 | #  | Question                                                                                                                                                                                                                                                                                                              | Stops          | Recommendation                                                                               |
 | :- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------- | :------------------------------------------------------------------------------------------- |
 | 2  | **New contradiction.** `flows/Projects.md` §4 and `StageSetupSchema` (`setup.ts:275`) make `startsWithId = null` mean "the stage above". DL §2's C6 CHECK refuses a `dependent_on_stage` row with no id, and an implicit predecessor can close a loop the explicit-id guard cannot see.                               | D7a step 3     | Resolve "the stage above" to an id at write                                                  |
-| 4  | **New contradiction.** PRODUCT_SPEC.md:1863-1866 (ruling P6) says a ticket's own price never overrides the stages it passes through. PRODUCT_SPEC.md:2747-2749 and the ticket composer hold a ticket "at its own price (else its stage's)".                                                                           | P6 step 2      | A ticket price applies only to a single-stage ticket                                         |
 | 7  | A negative delay, and a predecessor that never completes                                                                                                                                                                                                                                                              | D7b steps 4–5  | Open before the predecessor's deadline; a manual open door                                   |
 | 8  | **New contradiction.** PRODUCT_SPEC.md:2880 (ruling P5 (b)) lets the owner or "an admin with explicit permission" move a claimed ticket on the client side. PRODUCT_MANAGEMENT §3.6 rules (8) and (10) and `fn_assert_ticket_move` let any review authority do it, which is any active member of the paying business. | WP6 step 5     | Narrow it to the owner and `manage_projects` holders                                         |
 | 9  | **New.** The Chain Reaction lands a ticket on a stage where its assignee is over capacity or holds no live seat                                                                                                                                                                                                       | D7a step 6     | The ticket enters that stage unassigned and claimable; the assignee and the client are told  |
@@ -722,10 +721,10 @@ PRD-B6.
 
 ### PM-P6 — Every stage holds escrow at its own price
 
-> **Status 2026-11-23:** step 2's single pricing function landed with #414 (`44382c08`:
-> `projects.fn_ticket_stage_price`, which every hold, quote, reservation and auto-fund path already
-> calls), so P6 no longer edits `00001200` and has left the money lane. Step 2's single-stage rule
-> and steps 1, 3 and 4 are open.
+> **Status 2026-11-28:** step 1 is reproduced (rolled back, Decision #598 (1)) and the 🧑 is ruled
+> (Decision #598: Option B, a ticket carries no price of its own). Step 2's single pricing function
+> landed with #414 (`44382c08`). Steps 2–4 are open; the owner ruled that this prompt waits for a
+> second-slot SQL turn after PM-GH1, which holds `00001120`.
 
 ```text
 PROMPT PM-P6: Every stage holds escrow at its own price
@@ -733,68 +732,72 @@ PROMPT PM-P6: Every stage holds escrow at its own price
 ROLE: Postgres engineer.
 
 CONTEXT: DL S11 (its second half); audit X13; #338 flag (k) (Decision #338, ruling P6: "per stage —
-each stage holds escrow at its own price"). Since #414 one function prices every hold:
-projects.fn_ticket_stage_price (00001120:31-70), called from 00001200:747 and :1069;
-00001150:722-724, :839, :853, :1170 and :2151; 00001210:1739; 00001230:366; 00001240:2461;
-00001250:127, :174 and :237; and 00001175:244. Its base (:49) is still
-COALESCE(p_ticket_price, p_stage.unit_price_cents), so a ticket-level price still overrides every
-stage price in its Chain Reaction. The TS mirror stageCostCents
-(packages/types/projects/board.ts:179), the board's "ticket rate wins" (live-board.ts:870-872) and
-the composer's resolveTicketStages
-(live-writes.ts:2350-2376) copy that rule. The probe intensity_pricing.sql exists. A live
-reservation (#430) keeps the price it was bought at: never reprice one (ruled #556 (c); TK1
-left `fn_ticket_stage_price` untouched, and `stage_funding_prepaid.sql` §10 pins the rule, so keep it
-green). Second SQL slot, not the money lane.
+each stage holds escrow at its own price"); Decision #598 (RULES #344 (e), Option B). Since #414 one
+function prices every hold: projects.fn_ticket_stage_price (00001120:31-79), called from
+00001200:961 and :1300; 00001150:727, :850, :864, :873, :1209 and :2308; 00001210:2124;
+00001230:374; 00001240:3021; 00001250:128, :177 and :243; 00001175:244; and 00001120:245 and :393
+(cites at 8d00b3b1). Its base (:48) is still COALESCE(p_ticket_price, p_stage.unit_price_cents), so
+tickets.unit_price_cents overrides every stage price in its Chain Reaction. No product path sets a
+ticket price that differs from its stages': the composer has no price field, and
+resolveTicketStages (live-writes.ts:2537-2593) writes the stages' shared rate, else NULL; only a
+direct PostgREST write by a ticket manager can (#598 (3)). The board's "ticket rate wins"
+(live-board.ts:876-878) feeds the TS mirror stageCostCents (packages/types/projects/board.ts:180),
+and live-basket.ts:793 and funding-state.ts read the column too. The probe intensity_pricing.sql
+exists. A live reservation (#430) keeps the price it was bought at: never reprice one (ruled #556
+(c); stage_funding_prepaid.sql §10 pins the rule, so keep it green). Second SQL slot, not the money
+lane.
 
-🧑 DECISION — what a ticket-level price still means (STOP before step 2; a new contradiction,
-PM_BUILD_PROMPTS §0.5 #4; #344 (e)). PRODUCT_SPEC.md:1863-1866 (ruling P6) says a price set on the
-ticket "never overrides the stages it passes through". PRODUCT_SPEC.md:2747-2749 (Purchase
-Methods, as built) and the ticket composer hold a ticket "at its own price (else its stage's)".
-Read strictly, P6 leaves a ticket price nothing to price. Put to me:
-  Option A (recommended): a ticket price applies only to a ticket that requires ONE stage; it is
-  that stage's price for that ticket. A multi-stage ticket is priced by its stages. The composer
-  offers no ticket price once a second stage is required, and the write path refuses one (422)
-  rather than ignoring it.
-  Option B: retire ticket-level prices; every hold is at the stage price.
-  Option C: a ticket price applies to its first stage only; later stages use their own.
+RULED (Decision #598, 2026-11-28): what a ticket-level price still means (was PM §0.5 #4; #344
+(e)). PRODUCT_SPEC.md:2030-2033 (ruling P6) says a price set on the ticket never overrides the
+stages it passes through; PRODUCT_SPEC.md:3009-3011 (Purchase Methods, as built) holds a ticket "at
+its own price (else its stage's)". The owner chose Option B, over a ticket price on a one-stage
+ticket only (A) and on its first stage only (C): a ticket carries no price of its own, and every
+hold is at its stage's price under the intensity terms as built. tickets.unit_price_cents stays (the
+Additive Rule) and prices nothing. The run order is ruled too (#598 ruling 2): this prompt waits for
+a second-slot SQL turn after PM-GH1.
 
-FILES (after the ruling; Option A shown):
+FILES:
   - supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql (fn_ticket_stage_price's
-    base, :49; get_ticket_finance's installments, :311, which mirror the hold)
+    base, :48, and its stage-less branch, :45-47; get_ticket_finance's installments, :393, follow
+    through the function)
   - grep the migrations for COALESCE(t.unit_price_cents and COALESCE(tk.unit_price_cents to catch
-    any copy that bypasses the function
-  - packages/types/projects/board.ts (stageCostCents :179, the pure mirror) + a parity test against
+    any copy that bypasses the function (none at 8d00b3b1)
+  - packages/types/projects/board.ts (stageCostCents :180, the pure mirror) + a parity test against
     a SQL probe (ruling P5 (e))
-  - packages/backend/services/projects/live-board.ts (:870-872) and live-writes.ts
-    (resolveTicketStages :2350-2376, and the write refusal) and the ticket composer component
+  - packages/backend/services/projects/live-board.ts (:876-878, and the funding override at :1396),
+    live-writes.ts (resolveTicketStages :2537-2593), finance/live-basket.ts (:793) and
+    finance/funding-state.ts
   - supabase/probes/stage_own_price.sql (new), or extend intensity_pricing.sql; chain_reaction.sql
-    (its expectations)
-  - supabase/seeds (any multi-stage ticket that carries its own price)
+    (its fixture, #598 (a))
+  - supabase/seeds/06_projects.sql (the tickets' unit_price_cents: clear them, or leave them inert)
 
 STEPS:
-  1. Reproduce: a two-stage ticket priced 50 000 on stages priced 30 000 and 80 000. Approve stage
-     one; today stage two is held at 50 000. After the fix it is held at 80 000.
   2. fn_ticket_stage_price stays the one pricing rule. Its base becomes the stage's
-     unit_price_cents, or the ticket's own price when the ticket requires exactly that one stage
-     (Option A); the intensity terms are unchanged. stageCostCents and the board's rate follow; the
-     TS mirror serves display only and is pinned by the parity test. Prove a live reservation is
-     never repriced.
-  3. The composer shows the ticket price only on a single-stage ticket, and the write path refuses
-     a ticket price on a multi-stage ticket (422 {code: 'ticket_price_multi_stage'}). The
-     claimed-terms freeze is unchanged.
-  4. The seeds load.
+     unit_price_cents, and it no longer reads p_ticket_price for a real stage (keep the signature,
+     so no caller changes); the intensity terms are unchanged. Its stage-less branch (:45-47, today
+     RETURN p_ticket_price) answers NULL: a ticket off any stage has no price; check that each
+     caller reads NULL as unpriced. Re-fixture chain_reaction.sql (#598 (a)): case A sizes the payer
+     wallet to the next stage's own price, and case B refuses the hold without a ticket price (the
+     stage's price above the wallet). Prove a live reservation is never repriced. Write
+     stage_own_price.sql red before the fix: a two-stage ticket priced 50 000 on stages priced
+     30 000 and 80 000 holds stage two at 50 000 today (reproduced, #598 (1)).
+  3. resolveTicketStages writes unit_price_cents NULL, and every TS reader prices from the stage
+     (the board's rate, live-basket.ts, funding-state.ts); the parity test pins stageCostCents to
+     the SQL rule, and the mirror serves display only. The claimed-terms freeze is unchanged.
+  4. The seeds load (deno task db:reset), and tkt-rj58w3hrg2's next stage is held at its own
+     1 600 000 or waits Needs funding.
 
-SAME CHANGE: Functions.md. PRODUCT_SPEC.md:1863-1866 loses its **Not built yet**, and :2747-2749
-says what the ruling says. PRODUCT_MANAGEMENT.md §3.6 loses its marker (:474-475).
+SAME CHANGE: database/projects/Functions.md. PRODUCT_SPEC.md:2030-2033 loses its **Not built yet**,
+and :3009-3011 says "at its stage's price". PRODUCT_MANAGEMENT.md §3.6 loses its marker (:577-578).
 flows/Projects.md §4.5 follows if it states the rule. No schema change; no Dev axis.
 
 DB LANE: one local DB. At most 2 SQL sessions run at once, on disjoint migration files; announce
 each `deno task db:reset`. Run probes with `deno task test:probes` while you iterate, and finish
 with your own clean `deno task test:probes:fresh`.
 
-ACCEPTANCE: stage_own_price.sql holds stage two at 80 000 and a single-stage ticket at its own
-price, and a live reservation keeps its bought price; chain_reaction.sql and finance_invariants.sql
-pass; the parity test is green.
+ACCEPTANCE: stage_own_price.sql holds stage two at 80 000, a one-stage ticket at its stage's price
+whatever its own column says, and a live reservation at its bought price; chain_reaction.sql,
+stage_funding_prepaid.sql and finance_invariants.sql pass; the parity test is green.
 
 READINESS: PJ-29 → ✅ (with PM-D7a); PJ-22's note clears.
 ```
