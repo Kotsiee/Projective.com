@@ -1054,6 +1054,7 @@ never sees, and by `fn_ticket_immutability_guard` for a statement PostgREST runs
 
 | Caller | Allowed | Refusal |
 | :----- | :------ | :------ |
+| Anyone gated, first (PM-WP5a, DL §3 W6) | no move **out of** `reported_hidden`, to another column or stage, for the assignee and review authority alike: a suspended ticket leaves Hidden when the client answers its report (`answer_workload_report`), when the report lapses or is dismissed, or when the client settles it through a money door, and each closes the report | "Answer the workload report (raise its W_i) or settle the ticket." |
 | Neither the assignee nor review authority (another freelancer, a member or a delegate without `can_review_project`) | nothing | "Only the client or the freelancer working this ticket may move it." |
 | Anyone gated | never **into** `claimed`, `cancelled` or `reported_hidden`. A claim enters `claimed`, the stage's cancellation (`cancel_stage_fair_exit`) enters `cancelled` and a workload report enters `reported_hidden`. | "A ticket enters that state by a claim, its stage's cancellation or a workload report, never by a move." |
 | The assignee | from `todo` / `claimed` / `in_progress` / `in_review` to `todo` / `in_progress` / `in_review`. A stage change is then the stage rule's to refuse (#291). | "You move your ticket between To do, In progress and In review; any other move is the client's." |
@@ -1066,8 +1067,10 @@ against the earlier definitions: the client moved a ticket handed back for revie
 sweep refunded the whole 800,000 hold to the client, so the freelancer was paid nothing for delivered work.
 
 Not gated: an unclaimed ticket, an unchanged status and stage, one person on both sides (the assignee
-who also holds `can_review_project`), `security.is_admin()`, a `NULL` `auth.uid()`. The reporting
-assignee moving a `reported_hidden` ticket is left to the suspension guard, which refuses it (#290).
+who also holds `can_review_project`) except out of Hidden, `security.is_admin()`, a `NULL`
+`auth.uid()`. The Hidden refusal runs before the payee and review-authority rules, so PM-WP6 can
+rebuild those branches without touching it. A move used to lift the suspension and leave the report
+open. The reporting assignee is also refused by the suspension guard (#290).
 `SECURITY INVOKER`, `STABLE`, `search_path = public, projects, security, auth`; `EXECUTE`:
 `authenticated`, because the INVOKER trigger calls it as that role. It writes nothing. Regression
 probe: `supabase/probes/ticket_move_authority.sql`.
@@ -1757,79 +1760,143 @@ then re-sums the search row of every team either holder is an active member of
 
 ### `projects.file_workload_report(p_ticket_id uuid, p_reason text, p_reported_intensity numeric DEFAULT NULL) → uuid`
 
-`00001140` §8. **`SECURITY INVOKER`** (`search_path = public, projects, auth`): inserts a
-`ticket_workload_reports` row with `reporter_user_id = auth.uid()` and the ticket's current intensity,
-so the authority is the _File workload report_ policy (reporter is self **and** the ticket's current
-assignee). `EXECUTE`: `service_role` only — no client grant. A blank reason, or a ticket the caller
-cannot see, → `P0001`. The insert fires `trg_open_workload_report`.
+`00001140` §8. **`SECURITY INVOKER`** (`search_path = ''`): the freelancer's report (PRODUCT_SPEC
+§Dispute Mechanism: Workload Intensity Reporting 1; PM-WP5a, DL §3 W1). Inserts a
+`ticket_workload_reports` row with `reporter_user_id = auth.uid()`, the ticket's current W_i as
+`claimed_intensity` and the trimmed reason, so the authority is the _File workload report_ policy
+(reporter is self **and** the ticket's current assignee). Each refusal is worded first: signed out or
+not the assignee → `42501`; a blank reason or one over 2,000 characters, or a suggested W_i not above
+the current one or past `99.99` → `22023`; an open report already on the ticket, or a ticket not
+under way (`claimed` / `in_progress`) → `55000`. The insert fires `trg_open_workload_report`.
+`EXECUTE`: `authenticated` (`00002510`, named; not `anon`). Probe:
+`supabase/probes/workload_report_lifecycle.sql` regions 1–3.
+
+### `projects.answer_workload_report(p_report_id uuid, p_new_intensity numeric) → jsonb`
+
+`00001140` §8, `SECURITY DEFINER`, `search_path = ''`: the client's answer (PRODUCT_SPEC §Dispute
+Mechanism 2; PM-WP5a, DL §3 W5). **Any** of the client's reviewers — review authority,
+`projects.can_review_project`, so a paying business's other members as well as its owner — raises the
+suspended ticket's W_i above its current value. A definer because the _Manage tickets_ policy lets
+only the client person `UPDATE` a ticket. Locks the ticket, then the report (the sweep's order), and
+refuses: signed out, no review authority, or the reporter or assignee answering → `42501`; an unknown
+report → `P0002`; a report no longer `open` on its suspended ticket → `55000`; a W_i not above the
+current one or past `99.99` → `22023`. The raise goes through the ticket's own row, so
+`fn_adjust_workload_report` resolves the report `adjusted`, resumes the work and tells the reporter;
+`fn_ticket_immutability_guard` admits exactly that edit for the client side. Returns `{report_id,
+ticket_id, report_status, ticket_status, workload_intensity}`. `EXECUTE`: `authenticated`. Probe:
+`workload_report_lifecycle.sql` regions 6 and 11.
 
 ### `projects.fn_open_workload_report() → trigger`
 
 `trg_open_workload_report` — `AFTER INSERT ON projects.ticket_workload_reports` (`00001850`). The
 Frozen rule (Decision #290): **suspends** the ticket and moves no money. It refuses
-(`object_not_in_prerequisite_state`) unless the ticket is under way (`claimed` / `in_progress`) —
-which also keeps one report open per ticket — then sets `status = 'reported_hidden'`,
-`hidden_until = now() + workload_report_window_hours` (default 48) and `workload_report_id`, and
-stamps the same `hidden_until` on the report (the clock the expiry sweep reads). The assignee and the
-held escrow are untouched. It used to clear the assignee instead, which cascaded through
+(`object_not_in_prerequisite_state`) unless the ticket is under way (`claimed` / `in_progress`),
+then sets `status = 'reported_hidden'`, `hidden_until = now() + workload_report_window_hours`
+(default 48) and `workload_report_id`, stamps the same `hidden_until` on the report (the clock the
+expiry sweep reads), and tells the answerers (`workload_report.filed`, `fn_notify_workload_report`).
+One open report per ticket is also `uq_workload_reports_open` (W10). The assignee and the held escrow
+are untouched. It used to clear the assignee instead, which cascaded through
 `fn_ticket_escrow_sync`'s removal branch and **released the held escrow to the reporter** — a payout
 the freelancer could trigger alone with one INSERT (probe: `supabase/probes/workload_report_suspension.sql`).
-`search_path = public, projects, finance, security, org, auth`; `EXECUTE` moot (a trigger).
+`search_path = ''`; `EXECUTE` moot (a trigger).
 
 ### `projects.fn_resume_reported_ticket(p_ticket_id uuid, p_report_id uuid) → void`
 
 `00001140`, internal (Decision #290). Ends one report's suspension: if the ticket is still
-`reported_hidden` on that report and holds escrow it returns to `in_progress` (through the work-start
-gate, which finds the hold it never lost); in every case its `hidden_until` is lifted. A ticket the
-client settled meanwhile keeps the status that settlement gave it; a ticket now suspended on a later
-report is not touched. `search_path = public, projects, finance`; `EXECUTE`: `service_role` only.
+`reported_hidden` on that report it returns to `in_progress` when its escrow is still held or the
+project is personal (no money, #192), and otherwise to `todo` (PRD-G11, #519 (b)): unhidden, its
+assignee kept, waiting for its hold like any unfunded ticket (no hold, no work, #165). Before PM-WP5a
+such a ticket stayed `reported_hidden` after every way out. In every case its `hidden_until` is lifted.
+A ticket the client settled meanwhile keeps the status that settlement gave it; a ticket now suspended
+on a later report is not touched. The TS mirror is `resumedTicketStatus` (`@projective/types/projects`,
+under `workload-report.contract.test.ts`). `search_path = ''`; `EXECUTE`: `service_role` only.
 
 ### `projects.fn_adjust_workload_report() → trigger`
 
 `trg_adjust_workload_report` — `AFTER UPDATE OF workload_intensity ON projects.tickets` (`00001850`).
 The client's answer to a report (`PRODUCT_SPEC.md` §Workload Intensity Reporting, step 2): when a
 `reported_hidden` ticket's `workload_intensity` is raised, the open report becomes `adjusted`
-(`resolved_at = now()`) and `fn_resume_reported_ticket` puts the work back `in_progress` at the new
-W_i. Only the client side can make that raise — `fn_ticket_immutability_guard` refuses it to the
-reporter. `search_path = public, projects`; `EXECUTE` moot (a trigger).
+(`resolved_at = now()`), `fn_resume_reported_ticket` puts the work back at the new W_i, and the
+reporter is told (`workload_report.answered`). Only the client side can make that raise —
+`fn_ticket_immutability_guard` refuses it to the reporter — through the client person's own statement
+or `answer_workload_report`. `search_path = ''`; `EXECUTE` moot (a trigger).
+
+### `projects.fn_close_settled_report() → trigger`
+
+`trg_close_settled_workload_report` — `AFTER UPDATE ON projects.tickets`, `WHEN (OLD.status =
+'reported_hidden' AND NEW.status IS DISTINCT FROM OLD.status)` (`00001850`; PM-WP5a, DL §3 W4). A
+settlement closes the report: the ticket's open report becomes `acknowledged` (`resolved_at = now()`),
+"closed because the ticket was settled; nobody is penalised". One trigger covers every settlement path:
+an approval (`completed`, or `in_progress` on the next stage under the Chain Reaction), a Fair Exit
+(`cancelled`), a removal (`backlog`) and a deletion's archive (`cancelled`), PM-WP4b's
+`fn_ticket_close_with_history` among them. A plain `AFTER UPDATE` with a `WHEN`, not `UPDATE OF
+status`: a removal clears the assignee and `fn_ticket_claim_before` moves the status, which a
+column-list trigger would not see. The report's own resolutions (adjusted, lapsed, dismissed) close it
+before they resume the ticket, so it never closes one twice. `search_path = ''`; `EXECUTE`: revoked
+from every role (a trigger). Probe: `workload_report_lifecycle.sql` regions 8–9.
+
+### `projects.fn_charge_workload_penalty(p_subject_type text, p_subject_id uuid, p_penalty_type text, p_report_id uuid, p_dial text, p_reason text, p_now timestamptz DEFAULT now()) → uuid`
+
+`00001140` §0, internal (Decision #597 (A)). Writes one workload-report `security.penalties` row: its
+severity the named dial's (`client_no_adjust_penalty` 2, `reporter_no_response_penalty` 1,
+`freelancer_bad_faith_penalty` 3, on the 0–10 scale), lapsing `workload_report_penalty_days` (90) after
+`p_now`. For a subject that holds a Standing row (`user`, `freelancer`, `team`) it then re-sums
+`org.entity_standing.penalty_severity` over the subject's active penalties and calls
+`org.fn_recompute_standing`, as `scheduling.fn_charge_call_no_show` does (#597 flag (b)). A business
+holds no Standing: its penalty reaches only `org.business_profiles.system_penalty_score`, which nothing
+reads yet (#597 flag (a)). `search_path = ''`; `EXECUTE`: revoked from every role.
+
+### `projects.fn_workload_reporter_subject(p_user_id uuid) → text` · `projects.fn_workload_report_answerers(p_ticket_id uuid) → uuid[]` · `projects.fn_notify_workload_report(p_report_id uuid, p_kind text) → void`
+
+`00001140` §0, internal. A reporter is penalised as the freelancer they work as, else as a person (the
+no-show rule). The answerers — the people a report's notices reach on the client side — are the client
+person (a seller-owned service's buyer, else the owner) and, on a business project, every active
+member of the paying business holding `hire` (the set `fn_submission_approvers` reminds), never the
+ticket's assignee; any reviewer may answer. The notifier sends `workload_report.filed` to the
+answerers, `workload_report.answered` to the reporter and `workload_report.lapsed` to both, each
+linking the ticket on its board (`?tkv=`). `search_path = ''`; `EXECUTE`: revoked from every role.
 
 ### `projects.fn_resolve_expired_workload_reports(p_now timestamptz DEFAULT now(), p_limit integer DEFAULT 200) → integer`
 
-`00001140` §1b, the expiry sweep (Decision #519, OPS3). Candidates are the `open` reports whose
-`hidden_until` ≤ `p_now`, oldest window first, at most `p_limit` (a NULL or non-positive limit means
-200, at least 1). Each ticket is locked before its report, both `SKIP LOCKED` — the order a client's
-W_i raise takes them in (the ticket UPDATE, then `fn_adjust_workload_report`) — so a report someone
-is answering is skipped rather than waited on, and the report is re-checked `open` and lapsed on the
-locked row. Under the lock:
+`00001140` §1b, the expiry sweep (Decision #519, OPS3; PM-WP5a). Candidates are the `open` reports
+whose `hidden_until` ≤ `p_now`, oldest window first, at most `p_limit` (a NULL or non-positive limit
+means 200, at least 1). Each ticket is locked before its report, both `SKIP LOCKED` — the order a
+client's W_i raise takes them in (the ticket UPDATE, then `fn_adjust_workload_report`) — so a report
+someone is answering is skipped rather than waited on, and the report is re-checked `open` and lapsed
+on the locked row. Under the lock:
 
 - **The ticket was settled while the report was open** — it has left `reported_hidden`, or its
   `workload_report_id` names a later report: the report closes `acknowledged` (`resolved_at =
   p_now`), "closed because the ticket was settled; nobody is penalised" (DL §3 W4 / W10). No penalty
-  is written and the ticket is not touched.
+  is written and the ticket is not touched. Since PM-WP5a a settlement closes its report at once
+  (`fn_close_settled_report`) and `uq_workload_reports_open` allows one open report per ticket, so this
+  branch meets only a report left open before that trigger existed.
 - **Otherwise** the report closes `expired_penalized` (`resolved_at = p_now`), the suspended ticket
-  resumes `in_progress` at its reported W_i (`fn_resume_reported_ticket`), and one `trust_score`
-  `security.penalties` row (severity `client_no_adjust_penalty`, seeded `0`) is written against the
-  client business or owner.
+  resumes at its reported W_i (`fn_resume_reported_ticket`), and **both sides** are penalised (DL §3
+  W3; PRODUCT_SPEC §Dispute Mechanism 3): the client business or person on `trust_score` at
+  `client_no_adjust_penalty` (2) and the reporter on `discovery_rank` at `reporter_no_response_penalty`
+  (1), each through `fn_charge_workload_penalty` (lapsing in 90 days, Standing refreshed). Both are told
+  (`workload_report.lapsed`).
 
 A report that changed under the lock is left as it is, with a WARNING and an `ops.log_entries` row
 (`scheduler:projects-resolve-workload-reports:changed_under_lock`); a report whose close fails is
 rolled back alone and logged (`…:resolve_failed`, level `error`), and the run goes on. Returns how
 many reports it closed, either way; a second run returns 0. Every argument has a default, so the job
-calls it bare. `search_path = public, projects, security` (the resume writes `projects.tickets`,
-whose triggers name unqualified types); `EXECUTE`: `service_role` only (`00002510`, named; no client
+calls it bare. `search_path = ''`; `EXECUTE`: `service_role` only (`00002510`, named; no client
 grant). **No caller check** — moot for clients, because no client role holds `EXECUTE`. **Job:**
-`projects-resolve-workload-reports`, `6,21,36,51 * * * *` (`00005060`). It idles until PM-WP5a
-grants `file_workload_report`, since nothing else files a report. PM-WP5a adds the settle-time close
-trigger and the reporter's penalty (W3) on this signature. Probe:
-`supabase/probes/workload_report_suspension.sql` regions 5 and 9–12.
+`projects-resolve-workload-reports`, `6,21,36,51 * * * *` (`00005060`). Probes:
+`supabase/probes/workload_report_suspension.sql` regions 5 and 9–12, `workload_report_lifecycle.sql`
+regions 7 and 11.
 
 ### `projects.fn_flag_bad_faith_report(p_report_id uuid) → void`
 
-`00001140` (from `0007`), the audit outcome: marks the report `dismissed_bad_faith`, resumes the
-suspended ticket `in_progress` at the W_i it was reported at (`fn_resume_reported_ticket`; its hold
-never left, Decision #290), and inserts a `discovery_rank` `security.penalties`
-row (severity `freelancer_bad_faith_penalty`) against the **reporter**. `search_path = public,
-projects, security`; `EXECUTE`: `service_role` only — no client grant.
+`00001140` (from `0007`), the audit outcome (PRODUCT_SPEC §Dispute Mechanism 4): marks the report
+`dismissed_bad_faith`, resumes the suspended ticket at the W_i it was reported at
+(`fn_resume_reported_ticket`; its hold never left, Decision #290), and charges the **reporter** a
+`discovery_rank` penalty at `freelancer_bad_faith_penalty` (3, Decision #597 (A)) through
+`fn_charge_workload_penalty`, lapsing like every workload-report penalty. `search_path = ''`;
+`EXECUTE`: `service_role` only (revoked from `authenticated` by name in `00002510`) until PROJECTS
+EX4 builds the moderator's verdict and its appeal (#552).
 
 🚨 **No caller check** — moot for clients, because no client role holds `EXECUTE`. A caller who holds
 a report id can dismiss it and penalise the freelancer who filed it. It is an admin/audit action with

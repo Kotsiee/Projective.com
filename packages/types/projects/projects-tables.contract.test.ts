@@ -28,6 +28,7 @@ import {
 	TicketRowSchema,
 } from "./rows.ts";
 import { ProjectStatus } from "./summary.ts";
+import { WorkloadReportSchema, WorkloadReportStatus } from "./workload.ts";
 
 const ENUMS_SQL = readRepoFile("supabase/migrations/00000003_enums_core.sql");
 const TABLES_SQL = readRepoFile("supabase/migrations/00000015_tables_projects.sql");
@@ -37,6 +38,8 @@ const ROWS: readonly [table: string, schema: z.ZodObject][] = [
 	["projects.tickets", TicketRowSchema],
 	["projects.stage_assignments", StageAssignmentRowSchema],
 	["projects.stage_submissions", StageSubmissionRowSchema],
+	// The workload report (PM-WP5a): the filing door, the answer, the sweep and the board's card read it.
+	["projects.ticket_workload_reports", WorkloadReportSchema],
 ];
 
 for (const [table, schema] of ROWS) {
@@ -95,6 +98,7 @@ Deno.test("the delivery enums are the Postgres enum types, member for member, in
 	assertEquals(enumOf("payment_status"), [...TicketPaymentStatus.options]);
 	assertEquals(enumOf("assignment_type"), [...StageAssigneeType.options]);
 	assertEquals(enumOf("public.start_trigger_type"), [...StageStartTrigger.options]);
+	assertEquals(enumOf("projects.workload_report_status"), [...WorkloadReportStatus.options]);
 });
 
 Deno.test("the delivery CHECK vocabularies are the Zod enums", () => {

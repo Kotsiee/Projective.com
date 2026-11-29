@@ -665,11 +665,12 @@ The full behaviour is in the SSOT. In outline:
 > ([`TRUST_SAFETY_BUILD_PROMPTS.md`](../architecture/TRUST_SAFETY_BUILD_PROMPTS.md) §8).
 > Its route contract is that repo's `contract/openapi.yaml`: `GET /healthz`, `POST /scan/file`,
 > `POST /screen/image`, `POST /screen/video`, `POST /presidio/analyzer/analyze`, and the
-> `POST /remux/video` its N3 adds. Where this section's reference configuration and examples say
-> `/v1/…`, the contract wins. Every verdict carries `{verdict, scores, model, version, ms}`; an
-> engine failure is a typed `503` and a missing or wrong bearer a typed `401`, never a verdict. That
-> repo's `compose.yaml`, `gateway/Caddyfile` and `clamav/clamd.conf` supersede §6.1's reference
-> configuration. The app side is `TRUST_SAFETY_BUILD_PROMPTS.md` (Decision #340).
+> `POST /remux/video` its N3 adds. Where this section's examples say `/v1/…`, the contract wins.
+> Every verdict carries `{verdict, scores, model, version, ms}`; an engine failure is a typed `503`
+> and a missing or wrong bearer a typed `401`, never a verdict. That repo's `compose.yaml`,
+> `gateway/Caddyfile`, `clamav/clamd.conf` and `safety-api/Dockerfile` are the node's
+> configuration; §6.1 keeps the design and does not restate them. The app side is
+> `TRUST_SAFETY_BUILD_PROMPTS.md` (Decision #340).
 
 **Authority:** `SYSTEM_ARCHITECTURE.md` §Contact & financial leakage prevention (Decision #147),
 §Content moderation: the Two-Zone model (Decision #148) and §Storage Lifecycle; `PRODUCT_SPEC.md`
@@ -677,7 +678,7 @@ The full behaviour is in the SSOT. In outline:
 **not yet designed**. Everything in §6 below is therefore **Proposed** unless it is marked
 otherwise.
 
-### 6.1 Topology, sizing and the compose file
+### 6.1 Topology, sizing and the node's configuration
 
 **Proposal: one private VM** that runs every self-hosted classifier behind **one authenticated
 internal endpoint**, as Decision #148 asks. No inference container is reachable from the internet,
@@ -694,8 +695,9 @@ and none keeps a payload after it answers.
 **Sizing: 4 vCPU and 8 GB RAM.** The SSOT budget ("a 2 GB RAM VPS, ~$10–15/month") was set for
 Presidio alone. Adding image screening, OCR and ClamAV does not fit in it. That is a cost-line
 change for a human (flag (g)). The alternative is two nodes: text (Presidio) and media (safety-api
-
-- ClamAV).
+plus ClamAV). As built, the memory caps in the node's `compose.yaml` add up to 8 GiB (2560 + 512 +
+2048 + 3072 MiB), the VM's whole RAM, so any further service needs its own host or a larger one
+(Decision #580).
 
 **Network and authentication.**
 
@@ -707,142 +709,21 @@ change for a human (flag (g)). The alternative is two nodes: text (Presidio) and
 - clamd's TCP port is **not** exposed. Only `safety-api` reaches it, on the internal Docker network,
   so the node offers one HTTP surface.
 
-```yaml
-# Reference configuration. Pin every image by digest and fill each XXXX-XXXX before deploying.
-# Run: docker compose --env-file .env.safety up -d   (.env.safety is never committed)
-name: projective-safety
+**The node's configuration** lives in `Projective-Safety`, not here (Decision #345):
 
-x-defaults: &defaults
-  restart: unless-stopped
-  security_opt: ["no-new-privileges:true"]
-  logging:
-    driver: json-file
-    options: { max-size: "10m", max-file: "3" }
+- `compose.yaml`: the five services, every image pinned by digest, their memory caps, and the
+  `safety_internal` · `edge` · `updates` networks;
+- `gateway/Caddyfile`: the only HTTP surface, with the bearer check through `forward_auth`, the
+  per-route body caps and timeouts the contract's `x-gateway` block sets, and typed errors;
+- `safety-api/Dockerfile` and `requirements.txt`: Tesseract, ffmpeg and NudeNet, every package
+  pinned with `==`, models fetched at build time. OCR text goes to the `presidio-analyzer`
+  service, so the image carries no in-process Presidio Image Redactor and no second spaCy model;
+- `clamav/clamd.conf`: clamd's limits and the AV-5 macro flag (§6.4).
 
-services:
-  gateway:
-    <<: *defaults
-    image: caddy:2@sha256:XXXX-XXXX
-    ports:
-      - "${SAFETY_NODE_BIND_IP}:8443:8443" # the private interface; 127.0.0.1 in development
-    environment:
-      SAFETY_NODE_TOKEN: ${SAFETY_NODE_TOKEN}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./tls:/etc/caddy/tls:ro # production only: the node certificate and key
-    networks: [safety_internal]
-    depends_on: [presidio-analyzer, presidio-anonymizer, safety-api]
-
-  presidio-analyzer:
-    <<: *defaults
-    image: mcr.microsoft.com/presidio-analyzer@sha256:XXXX-XXXX
-    environment:
-      PORT: "3000"
-    mem_limit: 2560m
-    networks: [safety_internal]
-    healthcheck:
-      test: [
-        "CMD",
-        "python",
-        "-c",
-        "import urllib.request; urllib.request.urlopen('http://localhost:3000/health')",
-      ]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-
-  presidio-anonymizer:
-    <<: *defaults
-    image: mcr.microsoft.com/presidio-anonymizer@sha256:XXXX-XXXX
-    environment:
-      PORT: "3000"
-    mem_limit: 512m
-    networks: [safety_internal]
-
-  safety-api:
-    <<: *defaults
-    build: ./safety-api
-    image: projective/safety-api:XXXX-XXXX
-    read_only: true
-    tmpfs: ["/tmp:size=256m"]
-    environment:
-      CLAMD_HOST: clamav
-      CLAMD_PORT: "3310"
-      MAX_UPLOAD_BYTES: "67108864" # 64 MiB: above the largest bucket limit (50 MiB)
-    mem_limit: 2048m
-    networks: [safety_internal]
-    depends_on: [clamav]
-
-  clamav:
-    <<: *defaults
-    image: clamav/clamav:stable@sha256:XXXX-XXXX
-    volumes:
-      - ./clamd.conf:/etc/clamav/clamd.conf:ro
-      - clamav_db:/var/lib/clamav # signatures only; never scanned content
-    mem_limit: 3072m
-    networks: [safety_internal, updates] # `updates` exists only so freshclam can reach the mirror
-
-networks:
-  safety_internal:
-    internal: true # no route to the internet
-  updates: {}
-
-volumes:
-  clamav_db: {}
-```
-
-```caddyfile
-# Caddyfile. Development serves plain HTTP on 127.0.0.1. Production adds the tls line.
-{
-	auto_https off
-}
-
-:8443 {
-	# tls /etc/caddy/tls/node.crt /etc/caddy/tls/node.key   # production
-	@unauthorised not header Authorization "Bearer {$SAFETY_NODE_TOKEN}"
-
-	route {
-		respond @unauthorised 404
-		request_body {
-			max_size 64MB
-		}
-		handle_path /presidio/analyzer/* {
-			reverse_proxy presidio-analyzer:3000
-		}
-		handle_path /presidio/anonymizer/* {
-			reverse_proxy presidio-anonymizer:3000
-		}
-		handle /v1/* {
-			reverse_proxy safety-api:8080
-		}
-		respond 404
-	}
-}
-```
-
-`route` keeps the directives in the order they are written. Without it, Caddy would sort `handle`
-ahead of the `respond` that rejects an unauthenticated request. Validate the file with
-`caddy validate` before each deploy.
-
-```dockerfile
-# safety-api/Dockerfile (reference). Pin every package to an exact version in requirements.txt.
-FROM python:3.12-slim@sha256:XXXX-XXXX
-RUN apt-get update \
- && apt-get install -y --no-install-recommends tesseract-ocr ffmpeg libgl1 libglib2.0-0 \
- && rm -rf /var/lib/apt/lists/*
-RUN useradd --create-home --uid 10001 safety
-WORKDIR /app
-COPY requirements.txt .
-# requirements.txt: fastapi, uvicorn, python-multipart, pillow, nudenet (v3), presidio-analyzer,
-# presidio-image-redactor, all pinned with ==.
-RUN pip install --no-cache-dir -r requirements.txt \
- && python -m spacy download en_core_web_lg \
- && python -c "from nudenet import NudeDetector; NudeDetector()"   # fetch the model at build time
-COPY app/ ./app/
-USER safety
-EXPOSE 8080
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "2", "--no-access-log"]
-```
+That repo's README, "Where this differs from the EPI §6.1 reference", lists every departure from
+this section's design, including the gateway's outbound access through `edge`, which the host's
+firewall closes at deploy (TRUST §8.3 H3). The reference compose, Caddyfile and Dockerfile that
+used to stand here were drafts of those files and are in git history.
 
 **Data-handling rules for the node.**
 

@@ -214,7 +214,7 @@ export function reconcileCard(card: BoardCard, stages: readonly BoardStageRef[])
 	const totalCents = ticketTotalCents(refs);
 	const workload = Math.round(
 		resolved.reduce(
-			(sum, r) => sum + workloadIntensity(r.stage?.categoryWeight ?? 1, r.ref.intensity),
+			(sum, r) => sum + workloadIntensity(r.ref.intensity),
 			0,
 		) * 100,
 	) / 100;

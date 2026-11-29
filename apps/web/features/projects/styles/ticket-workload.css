@@ -1,0 +1,72 @@
+/*
+ * A ticket's workload report (PM-WP5a; PRODUCT_SPEC §Dispute Mechanism: Workload Intensity Reporting):
+ * the report line under the ticket view's meta bar (TicketWorkloadLine) and the file / answer dialog
+ * (WorkloadReportDialog). Meta text and one control, never a box (§3 gates 6, 7): the card's Hidden
+ * state is its lifecycle Tag on the board; here the report is a meta line, its reason body text, and
+ * the one commit. Every figure and the countdown are tabular.
+ */
+
+/* #region The report line */
+.tkv-wload {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding-block: var(--space-2);
+}
+
+.tkv-wload__facts {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.tkv-wload__reason {
+	margin: 0;
+	max-inline-size: var(--measure);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+	overflow-wrap: anywhere;
+}
+
+.tkv-wload__act {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0;
+}
+
+.tkv-wload__sentence {
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region The file / answer dialog */
+.wload-dialog__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.wload-dialog__lede {
+	margin: 0;
+	max-inline-size: var(--measure-narrow);
+	color: var(--on-surface);
+	line-height: var(--leading-normal);
+	font-variant-numeric: tabular-nums;
+}
+
+.wload-dialog__meta {
+	margin: 0;
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+	color: var(--text-secondary);
+}
+
+.wload-dialog__actions {
+	display: contents;
+}
+/* #endregion */

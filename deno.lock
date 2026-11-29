@@ -80,7 +80,7 @@
     "npm:@opentelemetry/api@^1.9.0": "1.9.1",
     "npm:@preact/signals@^2.5.1": "2.9.2_preact@10.29.4",
     "npm:@preact/signals@^2.9.0": "2.9.2_preact@10.29.4",
-    "npm:@prefresh/vite@^2.4.8": "2.4.12_preact@10.29.4_vite@7.2.2__@types+node@24.2.0__picomatch@4.0.5_@types+node@24.2.0",
+    "npm:@prefresh/vite@^2.4.8": "2.4.12_preact@10.29.4_vite@7.2.2_@types+node@24.2.0",
     "npm:@remix-run/node-fetch-server@0.12": "0.12.0",
     "npm:@supabase/supabase-js@2": "2.76.1",
     "npm:@supabase/supabase-js@2.76.1": "2.76.1",
@@ -125,6 +125,7 @@
     "npm:supabase@2.109.0": "2.109.0",
     "npm:supabase@^2.120.0": "2.120.0",
     "npm:three@0.186.0": "0.186.0",
+    "npm:vite@*": "7.2.2_@types+node@24.2.0_picomatch@4.0.5",
     "npm:vite@7.2.2": "7.2.2_@types+node@24.2.0_picomatch@4.0.5",
     "npm:vite@^7.1.4": "7.2.2_@types+node@24.2.0_picomatch@4.0.5",
     "npm:zod@3": "3.25.76",
@@ -967,7 +968,7 @@
     "@prefresh/utils@1.2.1": {
       "integrity": "sha512-vq/sIuN5nYfYzvyayXI4C2QkprfNaHUQ9ZX+3xLD8nL3rWyzpxOm1+K7RtMbhd+66QcaISViK7amjnheQ/4WZw=="
     },
-    "@prefresh/vite@2.4.12_preact@10.29.4_vite@7.2.2__@types+node@24.2.0__picomatch@4.0.5_@types+node@24.2.0": {
+    "@prefresh/vite@2.4.12_preact@10.29.4_vite@7.2.2_@types+node@24.2.0": {
       "integrity": "sha512-FY1fzXpUjiuosznMV0YM7XAOPZjB5FIdWS0W24+XnlxYkt9hNAwwsiKYn+cuTEoMtD/ZVazS5QVssBr9YhpCQA==",
       "dependencies": [
         "@babel/core",

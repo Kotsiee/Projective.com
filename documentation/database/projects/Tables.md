@@ -822,8 +822,10 @@ created_at DESC`). The board reads newest first by `created_at`, then `id` for a
 ### `projects.ticket_workload_reports`
 
 A freelancer's report that a ticket's workload was mis-stated, filed by
-`projects.file_workload_report` or inserted by the assignee under the _File workload report_ policy.
-Inserting one suspends the ticket for the response window and moves no money.
+`projects.file_workload_report` (granted to `authenticated`, PM-WP5a) or inserted by the assignee
+under the _File workload report_ policy. Inserting one suspends the ticket for the response window and
+moves no money. Mirrored 1:1 by `WorkloadReportSchema` (`@projective/types/projects` `workload.ts`,
+under `projects-tables.contract.test.ts`).
 
 | Column               | Type                            | Notes                                                       |
 | :------------------- | :------------------------------ | :---------------------------------------------------------- |
@@ -839,15 +841,19 @@ Inserting one suspends the ticket for the response window and moves no money.
 | `resolved_at`        | timestamptz                     |                                                             |
 
 **Indexes:** `idx_workload_reports_ticket` (`ticket_id`) · `idx_workload_reports_sweep` (`status,
-hidden_until`). **Trigger:** `trg_open_workload_report` (AFTER INSERT) suspends the ticket —
+hidden_until`) · **`uq_workload_reports_open`** (`UNIQUE (ticket_id) WHERE status = 'open'`, PM-WP5a,
+DL §3 W10): one open report per ticket on every path (`23505`; the filing door says so first, `55000`).
+**Trigger:** `trg_open_workload_report` (AFTER INSERT) suspends the ticket —
 refused unless it is `claimed` / `in_progress`; it becomes `reported_hidden` with its assignee and
 held escrow kept, nothing paid (Decision #290) — sets its `hidden_until`, and this row's, to now +
 `workload_report_window_hours` (default 48), and points `tickets.workload_report_id` at the report.
-The report closes `adjusted` when the client raises the ticket's W_i (`trg_adjust_workload_report` on
-`tickets`), `expired_penalized` by the expiry sweep, or `dismissed_bad_faith` by an audit; each
-resumes the work. The expiry sweep closes a lapsed report whose ticket was settled meanwhile (it has
-left `reported_hidden`, or carries a later report) `acknowledged` instead, with no penalty and the
-ticket untouched (Decision #519).
+The report closes `adjusted` when a client reviewer raises the ticket's W_i
+(`projects.answer_workload_report`, or the client person's own statement; `trg_adjust_workload_report`
+on `tickets`), `expired_penalized` by the expiry sweep, which penalises both sides (Decision #597 (A)),
+or `dismissed_bad_faith` by an audit; each resumes the work, an unfunded ticket to `todo` (PRD-G11). A
+settlement closes it `acknowledged` at once (`trg_close_settled_workload_report` on `tickets`,
+PM-WP5a), "closed because the ticket was settled; nobody is penalised"; the expiry sweep does the same
+for a lapsed report left open before that trigger (Decision #519).
 
 ---
 

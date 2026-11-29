@@ -129,7 +129,11 @@ export function ticketMenuModel(facts: TicketMenuFacts, run: TicketMenuActions):
 	const active = activeStagesFor(card);
 	const startPending = funding !== null &&
 		(fundingAction(funding, "provider") ?? "").startsWith("start");
-	if (facts.isFreelancer && card.claimed && active.length > 0 && !startPending) {
+	// Not while a workload report suspends the work (PM-WP5a): sending would move it out of Hidden.
+	if (
+		facts.isFreelancer && card.claimed && active.length > 0 && !startPending &&
+		card.status !== "reported_hidden"
+	) {
 		const stageId = active[0].stageId;
 		work.push({
 			key: "ticket-submit",

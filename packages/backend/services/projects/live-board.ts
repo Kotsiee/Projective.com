@@ -67,6 +67,13 @@ import {
 	type TicketBillingFacts,
 } from "../finance/live-payments.ts";
 import { liveDisputedTicketIds } from "../finance/DisputeBackendService.ts";
+import {
+	boardWorkloadReportOf,
+	fetchLatestWorkloadReports,
+	fetchViewerReviews,
+	viewerCanReport,
+	type WorkloadReportRow,
+} from "./live-workload-report.ts";
 
 /**
  * live-board — the RLS-scoped Postgres read path for `ProjectBackendService.board`.
@@ -92,8 +99,8 @@ import { liveDisputedTicketIds } from "../finance/DisputeBackendService.ts";
  *    from reaching into `@features`. Every figure it derives is derived here from the SAME SSOT
  *    primitives it itself calls (`stageCostCents` then `ticketTotalCents` then
  *    `formatTicketMoney`), and {@link dueLabelOf} reproduces its `formatDueDate` output exactly, so
- *    a client-side reconcile is a no-op on every field but one — see
- *    {@link NEUTRAL_CATEGORY_WEIGHT} for the one that is not, and why.
+ *    a client-side reconcile is a no-op on every field but one — see {@link workloadOfRow} for the
+ *    one that is not, and why.
  *  - **`ticketSpentCents`** is a pure function over {@link BoardCard.payments}, and payments are
  *    always `[]` here (the `finance` schema grants `authenticated` no USAGE — see
  *    {@link NO_PAYMENT_TRAIL}). Calling it would produce a confident `0`, which reads as "nothing
@@ -118,8 +125,7 @@ import { liveDisputedTicketIds } from "../finance/DisputeBackendService.ts";
  *
  * Several fields on this projection have no storage anywhere in the exposed schemas. None is
  * synthesised from something adjacent, because a plausible number is worse than an absent one on a
- * surface whose whole job is to price work: {@link NEUTRAL_CATEGORY_WEIGHT},
- * {@link NO_PAYMENT_TRAIL}, {@link NO_TICKET_ATTACHMENTS}, {@link NO_SUBMISSION_TREE},
+ * surface whose whole job is to price work: {@link NO_PAYMENT_TRAIL}, {@link NO_TICKET_ATTACHMENTS}, {@link NO_SUBMISSION_TREE},
  * {@link NO_ACTIVITY_SIGNAL} and {@link NO_COMMENT_COUNT} each carry their evidence at the point of
  * use. A ticket's intensity and due date per stage ARE stored, on its `required_stages` elements.
  */
@@ -161,28 +167,18 @@ const HISTORY_PER_TICKET = 24;
 // #region Neutral values (fields with no column)
 
 /**
- * The CREATE-category baseline weight every stage is reported at.
+ * The card's {@link BoardCard.workload}: `projects.tickets.workload_intensity`, the figure the capacity
+ * caps are summed against.
  *
- * **There is no column for this anywhere.** `projects.project_stages` carries a rate
- * (`unit_price_cents`), a cap (`max_concurrent_intensity`) and a routing mode, and nothing that
- * says what KIND of work the stage is. The weight is one of the two factors in
- * `W_i = CategoryWeight x DifficultyMultiplier` (PRODUCT_SPEC §The Weighting Engine), so a guessed
- * value does not render as a gap — it renders as a capacity figure that looks right and is wrong,
- * measured against caps that then refuse real work.
- *
- * `1` is the identity: it leaves `W_i` equal to the multiplier and asserts nothing. **The live path
- * must read the real CREATE-category weight before this number is trusted for anything.**
- *
- * One consequence worth stating, because it is invisible from either side alone: the client's
- * `reconcileCard` recomputes `workload` as `sum(workloadIntensity(categoryWeight ?? 1, intensity))`,
- * which with this neutral weight is simply the stage count. This module instead reports
- * {@link BoardCard.workload} from `projects.tickets.workload_intensity`, the figure the capacity
- * caps are actually summed against. The two will disagree until the weight has a column. Reporting
- * the stored figure is still right — it is the authoritative one — but a reconcile on the client
- * will overwrite it with a fiction. Already flagged by root CLAUDE.md §8 Decision #64(b); recorded
- * again here because this is where the number enters the product.
+ * $W_i$ is the Difficulty Multiplier alone (Decision #338, ruling P4): the CREATE category is a label
+ * and weighs nothing, so the client's `reconcileCard` recomputes `workload` as
+ * `sum(workloadIntensity(intensity))` over the ticket's stages and agrees with the stored figure
+ * until a client raises $W_i$ in answer to a workload report (PM-WP5a), which writes the column
+ * alone. The stored figure is the authoritative one, so it is what the card carries.
  */
-const NEUTRAL_CATEGORY_WEIGHT = 1;
+function workloadOfRow(ticket: { workload_intensity: number | string | null }): number {
+	return Math.max(0, num(ticket.workload_intensity) ?? 0);
+}
 
 /**
  * A ticket's own default intensity, read from its stages: the one intensity every stage it runs
@@ -753,7 +749,6 @@ function toStageRef(stage: StageRow, ctx: StageContext): BoardStageRef {
 		locked: stageLocked(stage, inStage, ctx.assignmentCounts.get(stage.id) ?? 0),
 		description: clamp(stage.description_text, 2000),
 		unitPriceCents: intAtLeastZero(stage.unit_price_cents),
-		categoryWeight: NEUTRAL_CATEGORY_WEIGHT,
 		members: (ctx.rosters.get(stage.id) ?? []).slice(0, 50),
 		ticketCount: inStage.length,
 		// Rolled up from the cards once they exist — see `fundedStages` in {@link fetchBoardPage}.
@@ -1340,6 +1335,10 @@ interface CardContext {
 	 * authority only; every other card reads as Archive ({@link BoardCard.deletable}).
 	 */
 	deletable?: ReadonlySet<string>;
+	/** Each ticket's latest workload report the viewer can read (PM-WP5a) — {@link BoardCard.workloadReport}. */
+	workloadReports?: ReadonlyMap<string, WorkloadReportRow>;
+	/** `projects.can_review_project` for the viewer, asked only when a report is on the page. */
+	viewerReviews?: boolean;
 }
 
 /**
@@ -1412,6 +1411,11 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 		claimedAt: ticket.claimed_at,
 		escrowHeld: escrowHeldOf(ticket.payment_status),
 		deletable: ctx.deletable?.has(ticket.id) ?? false,
+		workloadReport: boardWorkloadReportOf(ctx.workloadReports?.get(ticket.id), ticket, {
+			id: ctx.viewerId,
+			reviews: ctx.viewerReviews ?? false,
+		}),
+		canReportWorkload: viewerCanReport(ctx.workloadReports?.get(ticket.id), ticket, ctx.viewerId),
 		...fundingOf(ticket.payment_status, ticket.current_stage_id),
 		personal: ctx.personal,
 		funding: ctx.personal ? null : withBillingFacts(
@@ -1436,7 +1440,7 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 		),
 		priority: toPriority(ticket.priority),
 		intensity: ticketIntensityOf(stages),
-		workload: Math.max(0, num(ticket.workload_intensity) ?? 0),
+		workload: workloadOfRow(ticket),
 		dueDate: ticket.due_date,
 		dueLabel: dueLabelOf(ticket.due_date, ctx.nowMs),
 		budgetCents,
@@ -1860,22 +1864,34 @@ export async function fetchBoardPage(
 	const ticketIds = ticketRows.map((t) => t.id);
 
 	// Wave 3 — everything keyed on the ids wave 2 returned.
-	const [historyRows, participantRows, assignmentRows, lockPayments, billing, disputed, deletable] =
-		await Promise.all([
-			fetchHistoryRows(db, ticketIds),
-			fetchParticipants(db, summary.id),
-			fetchAssignments(db, stageIds),
-			latestLockPayments(actor.accessToken, stageIds),
-			ticketBillingFacts(
-				actor.accessToken,
-				summary.id,
-				ticketIds,
-				clientBusinessId,
-				new Date(nowMs),
-			),
-			liveDisputedTicketIds(actor.accessToken, ticketIds),
-			viewerIsClient ? fetchDeletableTickets(db, summary.id) : Promise.resolve(new Set<string>()),
-		]);
+	const [
+		historyRows,
+		participantRows,
+		assignmentRows,
+		lockPayments,
+		billing,
+		disputed,
+		deletable,
+		workloadReports,
+	] = await Promise.all([
+		fetchHistoryRows(db, ticketIds),
+		fetchParticipants(db, summary.id),
+		fetchAssignments(db, stageIds),
+		latestLockPayments(actor.accessToken, stageIds),
+		ticketBillingFacts(
+			actor.accessToken,
+			summary.id,
+			ticketIds,
+			clientBusinessId,
+			new Date(nowMs),
+		),
+		liveDisputedTicketIds(actor.accessToken, ticketIds),
+		viewerIsClient ? fetchDeletableTickets(db, summary.id) : Promise.resolve(new Set<string>()),
+		fetchLatestWorkloadReports(db, ticketIds),
+	]);
+	// Review authority decides who is offered the answer to a report, and it reaches a paying business's
+	// other members, whom the viewer's role does not name: so the database is asked, once a report exists.
+	const viewerReviews = workloadReports.size > 0 ? await fetchViewerReviews(db, summary.id) : false;
 
 	// Wave 4 — one party lookup for every person named anywhere on the page.
 	//
@@ -1951,6 +1967,8 @@ export async function fetchBoardPage(
 		viewerId: actor.userId,
 		disputed,
 		deletable,
+		workloadReports,
+		viewerReviews,
 	};
 
 	const allCards = ticketRows.map((ticket) => toCard(ticket, cardContext));

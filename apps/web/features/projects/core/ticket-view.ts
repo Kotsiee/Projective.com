@@ -723,7 +723,7 @@ export function resolveTicketStages(
 			band,
 			opensBand: i === 0 || (bandOf.get(ordered[i - 1].stageId) ?? i - 1) !== band,
 			costCents: cost ?? (ref.unitPriceCents === null ? ref.costCents : null),
-			workload: workloadIntensity(stage?.categoryWeight ?? 1, ref.intensity),
+			workload: workloadIntensity(ref.intensity),
 		};
 	});
 }
@@ -741,7 +741,7 @@ export function availableStageView(ref: TicketStageRef, stage: BoardStageRef): T
 		band: -1,
 		opensBand: true,
 		costCents: stageCostCents(ref.unitPriceCents, ref.intensity, stage),
-		workload: workloadIntensity(stage.categoryWeight ?? 1, ref.intensity),
+		workload: workloadIntensity(ref.intensity),
 	};
 }
 

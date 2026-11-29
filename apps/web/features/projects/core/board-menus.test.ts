@@ -60,7 +60,6 @@ function stage(id: string, order: number): BoardStageRef {
 		locked: false,
 		description: "",
 		unitPriceCents: 10_000,
-		categoryWeight: 1,
 		members: [],
 		ticketCount: 0,
 		funding: null,
@@ -155,6 +154,23 @@ Deno.test("a provider gets Claim when eligible, and never Delete or Fund", () =>
 		noop,
 	);
 	assertEquals(keys(rows), ["ticket-open", "ticket-copy", "ticket-claim"]);
+});
+
+Deno.test("a provider is offered Submit work on work under way, never while a workload report suspends it (PM-WP5a)", () => {
+	const working = {
+		status: "in_progress" as const,
+		claimed: true,
+		stageId: "stage-1",
+		stages: [{ stageId: "stage-1", name: "Design", order: 0, status: "active" as const, required: true }],
+	};
+	const provider = { isClient: false, isFreelancer: true, canMove: false };
+	const under = ticketMenuModel(facts({ ...provider, card: card(working) }), noop);
+	assertEquals(keys(under).includes("ticket-submit"), true);
+	const hidden = ticketMenuModel(
+		facts({ ...provider, card: card({ ...working, status: "reported_hidden", frozen: true }) }),
+		noop,
+	);
+	assertEquals(keys(hidden).includes("ticket-submit"), false);
 });
 
 Deno.test("an unsaved card has no link to open or copy", () => {

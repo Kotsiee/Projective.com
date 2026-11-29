@@ -176,8 +176,9 @@ export type ProjectStageRow = z.infer<typeof ProjectStageRowSchema>;
 
 // #region projects.tickets
 /**
- * A row of `projects.tickets`. `workloadIntensity` is the stored $W_i$, the RESULT of category weight
- * × difficulty multiplier and the figure `projects.check_ticket_capacity` sums: a number, strictly
+ * A row of `projects.tickets`. `workloadIntensity` is the stored $W_i$, the Difficulty Multiplier alone
+ * (Decision #338, ruling P4) or what a client raised it to in answer to a workload report, and the
+ * figure `projects.check_ticket_capacity` sums: a number, strictly
  * positive, not the {@link TicketIntensity} enum the composer offers. `unitPriceCents` `null` inherits
  * the stage price.
  */

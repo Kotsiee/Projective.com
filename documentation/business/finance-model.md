@@ -1158,6 +1158,22 @@ Low on purpose. One mark moves the score by two points, so it costs a rung only 
 within two points of that rung's floor, and the 30-day window holds any one counterparty to about
 six points a quarter. A paid call's no-show is answered by money (§4), never by Standing.
 
+**Workload-report penalties** (PRODUCT_SPEC §Dispute Mechanism: Workload Intensity Reporting;
+Decision #597 (A)). A lapsed report penalises both sides, and a moderator's bad-faith flag penalises
+the reporter. Each is one `security.penalties` row on the 0–10 scale; its dials are platform
+parameters:
+
+| Dial                           | Value   | Meaning                                                                    |
+| :----------------------------- | :------ | :------------------------------------------------------------------------- |
+| `client_no_adjust_penalty`     | 2       | The client who lets the window lapse, on trust                             |
+| `reporter_no_response_penalty` | 1       | The reporter on the same lapse, on discovery rank                          |
+| `freelancer_bad_faith_penalty` | 3       | A moderator's bad-faith flag, on the reporter's rank (PROJECTS EX4)        |
+| `workload_report_penalty_days` | 90 days | How long each stays active before it lapses                                |
+
+A penalty reaches the subject's Standing when it holds one, and the discovery rank through its
+profile's cached severity. A business client holds no Standing, so its trust penalty is recorded and
+read by nothing yet (Decision #597 flag (a)).
+
 **Delivery efficiency** (Decision #338, ruling P4) — **Not built yet**. The Reliability Index gains
 the freelancer's measured efficiency: estimated against actual time, deadlines met against those the
 client asked for, and the slowdown when they hold several projects at once. The dials are ruled

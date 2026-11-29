@@ -1244,9 +1244,7 @@ export function overlayBoardPage(page: BoardPage, actor?: ReadActor): BoardPage 
  *
  * A stage the form renamed or re-priced updates in place; a stage the form ADDED is appended with
  * neutral operational facts, because a stage nobody has staffed has no roster, no routed tickets and
- * no live cap. `categoryWeight` is `1` for the same reason the live board reads it as `1` — the
- * column does not exist, and $W_i$ computed from an invented weight is plausible and wrong (root
- * CLAUDE.md §8 Decision #64(b)).
+ * no live cap.
  */
 function overlayStages(
 	current: readonly BoardStageRef[],
@@ -1289,7 +1287,6 @@ function overlayStages(
 			locked: false,
 			description: stage.description ?? "",
 			unitPriceCents: stage.unitPriceCents ?? null,
-			categoryWeight: 1,
 			members: [],
 			ticketCount,
 			funding: null,
@@ -1882,22 +1879,11 @@ function resolveStageRefs(
 }
 
 /**
- * The capacity a ticket consumes, summed across its stages.
- *
- * `categoryWeight` comes from the stage and is `1` wherever no column backs it — the neutral value
- * the live board also reads (root CLAUDE.md §8 Decision #64(b)). A weight invented to look plausible
- * would make $W_i$ plausible and wrong, which is worse than obviously neutral.
+ * The capacity a ticket consumes, summed across its stages: each stage's Difficulty Multiplier, the
+ * CREATE category weighing nothing (Decision #338, ruling P4).
  */
-function workloadOf(
-	refs: readonly TicketStageRef[],
-	stages: readonly BoardStageRef[],
-): number {
-	const byId = new Map(stages.map((stage) => [stage.id, stage]));
-	const total = refs.reduce(
-		(sum, ref) =>
-			sum + workloadIntensity(byId.get(ref.stageId)?.categoryWeight ?? 1, ref.intensity),
-		0,
-	);
+function workloadOf(refs: readonly TicketStageRef[]): number {
+	const total = refs.reduce((sum, ref) => sum + workloadIntensity(ref.intensity), 0);
 	return Math.round(total * 100) / 100;
 }
 
@@ -1956,7 +1942,7 @@ export function buildStubCard(
 		}),
 		priority: input.priority,
 		intensity: input.intensity,
-		workload: workloadOf(refs, stages),
+		workload: workloadOf(refs),
 		dueDate,
 		dueLabel: dueLabelOf(dueDate),
 		budgetCents,

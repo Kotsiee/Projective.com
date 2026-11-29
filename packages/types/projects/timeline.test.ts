@@ -52,7 +52,6 @@ function stage(over: Partial<BoardStageRef> & { id: string; order: number }): Bo
 		locked: false,
 		description: "",
 		unitPriceCents: 10_000,
-		categoryWeight: 1,
 		members: [],
 		ticketCount: 0,
 		assignmentMode: "open_pull",

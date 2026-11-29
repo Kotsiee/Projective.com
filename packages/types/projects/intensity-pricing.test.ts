@@ -37,8 +37,8 @@ function ref(over: Partial<TicketStageRef>): TicketStageRef {
 Deno.test("capacity and price read intensity on separate scales", () => {
 	assertEquals(WORKLOAD_MULTIPLIER, { low: 0.5, standard: 1, high: 2 });
 	assertEquals(INTENSITY_PRICE_MULTIPLIER, { low: 0.75, standard: 1, high: 1.5 });
-	assertEquals(workloadIntensity(1, "low"), 0.5);
-	assertEquals(workloadIntensity(1, "high"), 2);
+	assertEquals(workloadIntensity("low"), 0.5);
+	assertEquals(workloadIntensity("high"), 2);
 	assertEquals(stageCostCents(40_000, "low"), 30_000);
 	assertEquals(stageCostCents(40_000, "high"), 60_000);
 });

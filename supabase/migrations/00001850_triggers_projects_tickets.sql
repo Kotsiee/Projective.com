@@ -140,6 +140,16 @@ CREATE OR REPLACE TRIGGER trg_sync_workload_intensity
     FOR EACH ROW
     EXECUTE FUNCTION projects.fn_sync_workload_intensity();
 
+-- A settlement closes the open workload report of a ticket that leaves Hidden (DL §3 W4; PM-WP5a). A
+-- plain AFTER UPDATE with a WHEN, not `UPDATE OF status`: a removal clears the assignee and
+-- projects.fn_ticket_claim_before moves the status, which a column-list trigger would not see.
+-- Function in 00001140.
+CREATE OR REPLACE TRIGGER trg_close_settled_workload_report
+    AFTER UPDATE ON projects.tickets
+    FOR EACH ROW
+    WHEN (OLD.status = 'reported_hidden'::public.ticket_status AND NEW.status IS DISTINCT FROM OLD.status)
+    EXECUTE FUNCTION projects.fn_close_settled_report();
+
 
 -- A seat's end is stamped on the move into an ended status (Decision #487): the clock a review of a
 -- provider who left mid-engagement counts 30 days from. Function in 00001670.

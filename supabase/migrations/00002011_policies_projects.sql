@@ -367,8 +367,10 @@ WITH
         )
     );
 
--- Assignee and project owner always see the ticket; other participants / the public see it unless it
--- is suspended inside an active workload-report ("reported_hidden") window.
+-- The assignee, the project owner and the client's review authority always see the ticket; other
+-- participants / the public see it unless it is suspended inside an active workload-report
+-- ("reported_hidden") window. Review authority (projects.can_review_project: the client person and the
+-- paying business's active members) sees it so any of them can answer the report (DL §3 W5; PM-WP5a).
 CREATE POLICY "View tickets" ON projects.tickets FOR
 SELECT TO public USING (
         current_assignee_id = auth.uid ()
@@ -376,6 +378,7 @@ SELECT TO public USING (
             SELECT 1 FROM projects.projects p
             WHERE p.id = project_id AND (p.owner_user_id = auth.uid () OR p.client_user_id = auth.uid ())
         )
+        OR projects.can_review_project (project_id)
         OR (
             (
                 projects.has_project_access (project_id)

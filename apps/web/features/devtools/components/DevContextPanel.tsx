@@ -28,6 +28,7 @@ import {
 	DEV_TICKET_DISPUTES,
 	DEV_FAIR_EXIT_FLOORS,
 	DEV_TICKET_HISTORIES,
+	DEV_WORKLOAD_REPORTS,
 	DEV_FAIR_EXIT_WINDOWS,
 	DEV_CHAT_EDITS,
 	DEV_CONTEXT_RANKING,
@@ -1030,6 +1031,20 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.ticketHistory}
 						disabled={!o.enabled}
 						onChange={(ticketHistory) => patchDevContext({ ticketHistory })}
+					/>
+				</Field>
+
+				{
+					/* A ticket's workload report (PM-WP5a): suspend the open ticket under a report as its reporter
+				    or its client sees it, or show how one ended. The doors still ask the database. */
+				}
+				<Field label="Workload report" hint="the open ticket's report and its countdown">
+					<Segment
+						name="Workload report"
+						options={DEV_WORKLOAD_REPORTS}
+						value={o.workloadReport}
+						disabled={!o.enabled}
+						onChange={(workloadReport) => patchDevContext({ workloadReport })}
 					/>
 				</Field>
 

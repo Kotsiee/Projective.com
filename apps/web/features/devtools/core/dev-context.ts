@@ -83,6 +83,7 @@ import {
 	type DevFairExitFloor,
 	type DevFairExitWindow,
 	type DevTicketHistory,
+	type DevWorkloadReport,
 	type DevChatEdits,
 	type DevEmailConfirmation,
 	type DevContextRanking,
@@ -531,6 +532,11 @@ export interface DevOverrides {
 	 * `has_history` (Archive). History needs a claim, a hold or a submission to reach.
 	 */
 	ticketHistory: DevTicketHistory;
+	/**
+	 * The open ticket's workload report (PM-WP5a): `auto` · `none` · `open_as_reporter` (the viewer filed
+	 * it; work paused) · `open_as_client` (a reviewer's countdown and Raise W_i) · `adjusted` · `lapsed`.
+	 */
+	workloadReport: DevWorkloadReport;
 	/** A chat's edit rules (PROJECTS CH1): `auto` · `open` · `archived` · `dispute`. */
 	chatEdits: DevChatEdits;
 	/**
@@ -798,6 +804,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	fairExitFloor: "auto",
 	fairExitWindow: "auto",
 	ticketHistory: "auto",
+	workloadReport: "auto",
 	chatEdits: "auto",
 	notifications: "auto",
 	notificationDelivery: "auto",
@@ -1381,6 +1388,16 @@ export const DEV_TICKET_HISTORIES: ReadonlyArray<DevOption<DevTicketHistory>> = 
 	{ value: "has_history", label: "Has history" },
 ];
 
+/** Workload report options (PM-WP5a): the open ticket's report, as its reporter or its client sees it. */
+export const DEV_WORKLOAD_REPORTS: ReadonlyArray<DevOption<DevWorkloadReport>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "none", label: "None" },
+	{ value: "open_as_reporter", label: "Open · reporter" },
+	{ value: "open_as_client", label: "Open · client" },
+	{ value: "adjusted", label: "Adjusted" },
+	{ value: "lapsed", label: "Lapsed" },
+];
+
 /** Chat edit-rule options (PROJECTS CH1). */
 export const DEV_CHAT_EDITS: ReadonlyArray<DevOption<DevChatEdits>> = [
 	{ value: "auto", label: "Auto" },
@@ -1702,6 +1719,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devFairExitWindow;
 		if (next.ticketHistory !== "auto") root.dataset.devTicketHistory = next.ticketHistory;
 		else delete root.dataset.devTicketHistory;
+		if (next.workloadReport !== "auto") root.dataset.devWorkloadReport = next.workloadReport;
+		else delete root.dataset.devWorkloadReport;
 		if (next.chatEdits !== "auto") root.dataset.devChatEdits = next.chatEdits;
 		else delete root.dataset.devChatEdits;
 		if (next.notifications !== "auto") root.dataset.devNotifications = next.notifications;
@@ -1833,6 +1852,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devFairExitFloor;
 		delete root.dataset.devFairExitWindow;
 		delete root.dataset.devTicketHistory;
+		delete root.dataset.devWorkloadReport;
 		delete root.dataset.devChatEdits;
 		delete root.dataset.devNotifications;
 		delete root.dataset.devNotificationDelivery;

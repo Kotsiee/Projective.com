@@ -14,6 +14,7 @@ import type {
 	DeleteTicketResult,
 	MoveTicket,
 	SetStageAssignmentMode,
+	WorkloadReportAction,
 } from "../types/projects-types.ts";
 import type { ProjectsResult } from "../types/results.ts";
 
@@ -122,5 +123,13 @@ export const BoardService = {
 	/** The pinned freelancer declines the pin; answers with the unpinned card. */
 	declinePin(payload: DeclineTicketPin): Promise<ProjectsResult<{ card: BoardCard }>> {
 		return postProjects<{ card: BoardCard }>("/api/projects/ticket/decline-pin", payload);
+	},
+
+	/**
+	 * The workload report (PM-WP5a): the assignee files one (`action: "file"`), or a client reviewer
+	 * answers it by raising the $W_i$ (`action: "answer"`). Answers with the card as the board now reads it.
+	 */
+	workloadReport(payload: WorkloadReportAction): Promise<ProjectsResult<{ card: BoardCard }>> {
+		return postProjects<{ card: BoardCard }>("/api/projects/ticket/workload-report", payload);
 	},
 };

@@ -9,8 +9,8 @@
 > owner's rulings on Decision #338 (#337 for the ghosting auto-approve). The USER_FLOWS PJ rows they
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 3 partly done, 14 done (§0 ledger).
-> Runnable now: PM-P6 and PM-WP5a (PM-WP4b has landed, #605).
+> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 2 partly done, 15 done (§0 ledger).
+> Runnable now: PM-P6, PM-WP5b and PM-WP6 (PM-WP5a has landed, #606).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -40,6 +40,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-WP3  | W_i CHECK, unique submission number, stage delete detaches dependants; the D7 guard is PM-D7a's        | `3fcf2d54`                | `667bfc41` |
 | PM-WP4a | Fair Exit pays at least the work's floor (stage clock), per stage, ticket or cancel; 48 h to contest   | `4d00df2d` (#602)         | `ed5ed72c` |
 | PM-WP4b | Removal and deletion follow the work: refund before work, the Fair Exit floor after; history archives, never deletes | `6ea1c942` (#605)         | `e3e3bd37` |
+| PM-WP5a | The workload report reaches the product: the doors granted, any reviewer answers, both sides penalised, a settlement closes it, no move lifts it; W_i difficulty-only | `(this change)` (#606)    | `bfc60d06` |
 | PM-WP7  | `apply_write_batch` one-transaction writes; `move_ticket(…, p_expected_updated_at)`; S3 is PM-S3's     | `3fcf2d54`                | `667bfc41` |
 | PM-WP8  | Type-absent views 303 from one table; the board's view is its URL; Copy link is `?tkv=tkt-…`           | `52bbb3b3` (#601)          | `df998764` |
 | PM-WP9  | A draft is its submitter's and their team's (RLS, realtime, explorer); numbered at insert; `stg-`·handle·number | `17279158` (#604)        | `9f7c3e8b` |
@@ -62,9 +63,9 @@ the rows its session updates (§1's readiness duty).
 | :------------------------------------------------- | :------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — Guards**                                     | D7a ✅ (#593)                    | The DL §2 cycle guard, which both answers to D7 needed, and the Chain Reaction's capacity and seat check. Landed; S3 and D7b no longer wait on it.                                                                                                                                                                                                                                                                 |
 | **2 — Money exits (the money lane)**               | GH1 ✅ (#599) → WP4a ✅ (#602) → WP4b ✅ (#605) | They took turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that held `00001200` or `00001240`. All three have landed (#599, #602, #605; DB6 ran first, #532): WP4b settles a removal or a deletion through WP4a's ticket-level door. |
-| **3 — Workload & reliability**                     | WP5a → WP5b                      | WP5a closes a report on the settlements WP4 built (W4). WP5b measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and WP4a's stage clock.                                                                                                                                                                                                                                                           |
+| **3 — Workload & reliability**                     | WP5a ✅ (#606) → WP5b             | WP5a has landed (#606): a settlement closes its report, and no move lifts a suspension. WP5b measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and WP4a's stage clock.                                                                                                                                                                                                                                                           |
 | **4 — Price, stage state & the dependency engine** | P6 (partly); S3 ✅ (#603) → D7b  | P6 no longer edits `00001200`, so it left the money lane for the second SQL slot. S3 landed (#603): a stage's display status derives from its work. D7b follows D7a (the guard, landed), P6 (each stage's own price) and GH1 (`00001150`, landed: #599).                                                                                                                                                                     |
-| **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9 ✅ (#604); WP6 (partly) | WP8 and WP9 have landed (#601, #604): a view a type does not answer is a 303, and a submission's address is its stage, handle and number. WP6 follows WP5a (`00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
+| **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9 ✅ (#604); WP6 (partly) | WP8 and WP9 have landed (#601, #604): a view a type does not answer is a 303, and a submission's address is its stage, handle and number. WP6's wait on WP5a is met (#606, `00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
 | **Last**                                           | Z1                               | The docs sweep and the audit's Status column.                                                                                                                                                                                                                                                                                                                                              |
 
 ### 0.3 Cross-track waits
@@ -82,17 +83,17 @@ the rows its session updates (§1's readiness duty).
 The §B.0 hot files:
 
 - `00001240` (finance money) and `00001200`: no open prompt here (WP4b landed, #605).
-- `00005060` (jobs): WP5a and D7b. Each owns it only while it runs,
+- `00005060` (jobs): D7b. It owns it only while it runs,
   and never beside an F, M, C, T, OPS or PROJECTS prompt that adds a job.
-- `00002510` (grants): WP5a, WP6 and D7b. One writer at a time across every track.
-- `features/devtools` + `apps/web/utils/dev-seam.ts`: WP5a, WP5b, WP6 and D7b,
+- `00002510` (grants): WP6 and D7b. One writer at a time across every track.
+- `features/devtools` + `apps/web/utils/dev-seam.ts`: WP5b, WP6 and D7b,
   beside FBP SV4 and UI3, SBP S4 and S6, and IDG F6.
 - `00001155` (sessions), `00001020` (workspaces), `00001060` (erasure), `00001300` (comms),
   `stripe-webhook.ts` + `00001230`, and `live-wallet.ts` / `wallet-scope.ts`: no prompt here touches
   them. A session that finds it must stops and says so.
 
-Shared beyond §B.0: `00005001` platform params (WP5a, WP5b); `00005010` notification catalogue
-(WP5a, WP6, D7b; M's notify engine);
+Shared beyond §B.0: `00005001` platform params (WP5b); `00005010` notification catalogue
+(WP6, D7b; M's notify engine);
 `packages/backend/services/finance/funding-state.ts` (the finance track). PROJECTS §0.2's
 hot-file table lists that file's writers of the same files.
 
@@ -102,14 +103,13 @@ Inside this track:
 - `00001150`: P6's callers, D7b.
 - `00001130`: D7b.
 - `00001120`: P6, D7b, WP6.
-- `00001110`: WP5a, WP6.
-- `00001140`: WP5a, D7b.
-- `00002011`: WP5a.
-- `00001100`: D7b. `00001850`: WP5a, WP5b.
+- `00001110`: WP6.
+- `00001140`: D7b.
+- `00001100`: D7b. `00001850`: WP5b.
 - The board files (`packages/types/projects/board.ts`, `live-board.ts`, `ProjectBoard.island.tsx`,
-  `board-state.ts`): P6, WP5a, D7b and WP6; O·WP6 follows WP6. `00001110` and
+  `board-state.ts`): P6, D7b and WP6; O·WP6 follows WP6. `00001110` and
   `00001140` are also O·WP5b's, which follows WP6 too.
-- `ProjectBackendService.ts`: WP5a and WP6. `live-writes.ts`: P6, WP5a and D7b.
+- `ProjectBackendService.ts`: WP6. `live-writes.ts`: P6 and D7b.
 
 ### 0.5 Open decisions (🧑)
 
@@ -379,148 +379,10 @@ READINESS: PJ-29 → ✅ (PM-D7a's half landed, #593); PJ-22's note clears.
 
 ## 4. Phase 3 — Workload & reliability
 
-### PM-WP5a — Workload reporting reaches the product
-
-> **Status 2026-11-23:** step 3g and the sweep-time half of 3d landed in OPS3 (`fd0c91aa`, #519: the
-> expiry sweep locks, closes a settled ticket's lapsed report `acknowledged`, and runs every 15
-> minutes, idle until 3a). Steps 1, 2, 3a–3c, 3d's settle-time trigger, 3e, 3f and 4–6 below are
-> open. Its 🧑 was ruled on 2026-11-28 (#597 (A)); its wait on PM-WP4b (#597 (d)) is met (#605).
-
-```text
-PROMPT PM-WP5a: Workload reporting reaches the product and treats both sides fairly
-
-ROLE: Full-stack engineer (SQL, Zod, service, route, island).
-
-CONTEXT: DL §3 W1-W8 and W10, and its "minimum to ship"; audit X18; DL D5; #338 flag (e); #290
-(a), (d), (e); #293 (e) (Decision #338, ruling P3: the owner chose "Build now"; ruling P4: W_i is
-the difficulty multiplier alone, which closes W9, since the disputed number is now the spec's).
-W7 merged in Wave 0 (check_ticket_capacity counts reported_hidden): verify it, do not redo it.
-OPS3 (#519) hardened and registered the expiry sweep: fn_resolve_expired_workload_reports(p_now,
-p_limit) locks the ticket before its report (SKIP LOCKED), re-checks it open, and closes a lapsed
-report whose ticket has left reported_hidden, or carries a later report, 'acknowledged' with no
-penalty; projects-resolve-workload-reports runs at :06/:21/:36/:51. Keep all of that. W_i's
-multipliers are 0.5 / 1 / 2 (board.ts:116-120, #414), and create_category is a label that weighs
-nothing (#416, #417). It follows PM-WP4b (landed, #605), whose settlements must close a report (W4):
-fn_ticket_close_with_history is the one settle-and-close body a removal, a deletion and a stage's
-archive run.
-
-RULED — the penalty sizes (Decision #597 (A), 2026-11-28; was PM §0.5 #5). On
-security.penalties' 0-10 scale: client non-response 2 (trust_score, client_no_adjust_penalty);
-the reporter on the same non-response 1 (discovery_rank, a new dial: "both parties incur a
-penalty", PRODUCT_SPEC §Dispute Mechanism 3); a moderator's bad-faith flag 3 (discovery_rank,
-freelancer_bad_faith_penalty, still service-role here). Both existing dials are seeded 0
-(00005001:44-47). Every workload-report penalty lapses 90 days after it is written, through a new
-dial (expires_at; the call no-show precedent, call_no_show_penalty_days). #597 flag (a): the
-client's trust_score half is read by nothing yet. Build it at its size anyway, and name the gap in
-the commit.
-
-FILES:
-  - supabase/migrations/00001140_functions_projects_automation_workload.sql (file_workload_report
-    :730, ungranted under #477; answer_workload_report new; OPS3's
-    fn_resolve_expired_workload_reports, for 3c; fn_close_settled_report new;
-    fn_resume_reported_ticket, for 3e)
-  - supabase/migrations/00001110_functions_projects_ticket_guards.sql (fn_assert_ticket_move :97)
-  - supabase/migrations/00001850_triggers_projects_tickets.sql (the settlement-close trigger)
-  - supabase/migrations/00002011_policies_projects.sql ("View tickets" :327, for reported_hidden)
-  - supabase/migrations/00002510_permissions_function_grants.sql (file_workload_report and
-    answer_workload_report → authenticated)
-  - supabase/migrations/00004003_indexes_projects.sql (uq_workload_reports_open)
-  - supabase/migrations/00005001_seed_platform_params.sql (the dials, per the ruling)
-  - supabase/migrations/00005010_seed_notification_catalog.sql (workload_report.filed,
-    workload_report.answered, workload_report.lapsed)
-  - packages/types/projects/workload.ts (new: WorkloadReportSchema 1:1 with
-    ticket_workload_reports, FileWorkloadReport, AnswerWorkloadReport) + its mod.ts export
-  - the P4 cleanup, where categoryWeight / CATEGORY_WEIGHTS sit in 14 files:
-    packages/types/projects/board.ts (workloadIntensity :156-157, the JSDoc at :950-951) and
-    timeline.test.ts; packages/backend/services/projects/{live-board.ts (:747), board-fixtures.ts
-    (:237, :246), live-writes.ts, write-store.ts (:1258, :1824) + write-store.test.ts,
-    ProjectBackendService.ts (:802)}; apps/web/features/projects/core/{ticket-model.ts (:217) +
-    test, ticket-view.ts (:652, :670), board-menus.test.ts, board-model.test.ts, stage-menu.test.ts}
-  - packages/backend/services/projects/ProjectBackendService.ts + tests
-  - apps/web/routes/api/projects/ticket/workload-report.ts (new)
-  - apps/web/features/projects/components/ticket/TicketView.tsx (Report workload; Raise W_i)
-  - apps/web/features/devtools/*, apps/web/utils/dev-seam.ts (workloadReport axis)
-  - supabase/probes/workload_report_lifecycle.sql (new); workload_report_suspension.sql (extend)
-
-STEPS:
-  1. The P4 cleanup: W_i is the difficulty multiplier. Remove categoryWeight from BoardStageRef;
-     change workloadIntensity(categoryWeight, intensity) to workloadIntensity(intensity); delete
-     NEUTRAL_CATEGORY_WEIGHT and the fixtures' CATEGORY_WEIGHTS; fix every caller and comment.
-  2. Reproduce W1 (file_workload_report through PostgREST → 42501, ungranted), W4 (approve the
-     stage while a report is open: the report stays open, and the sweep later penalises the client)
-     and W6 (review authority moves a reported_hidden ticket to todo: allowed, and the report stays
-     open). W4's reproduction is now workload_report_suspension.sql region 9, which fails by design
-     once 3d's trigger closes the report at settlement: move it onto the trigger then.
-  3. SQL:
-       a. Grant file_workload_report to authenticated. It still admits only the assignee.
-       b. answer_workload_report(p_report_id, p_new_intensity numeric): any of the client's
-          reviewers (review authority, W5) raises the W_i above its current value. It resolves the
-          report 'adjusted' and resumes the work (the existing fn_adjust_workload_report path).
-          "View tickets" lets review authority see a reported_hidden ticket (W5).
-       c. W3: the sweep (OPS3's signature, kept) penalises the client AND the reporter on
-          non-response at #597 (A)'s dials: a new reporter dial beside the two that exist, and a
-          new lapse dial that sets each penalty's expires_at. As scheduling.fn_charge_call_no_show
-          does, it refreshes org.entity_standing.penalty_severity and calls
-          org.fn_recompute_standing for each penalised subject that holds a Standing row
-          (#597 flag (b)).
-       d. W4: a report whose ticket is settled closes as 'acknowledged', defined here as "closed
-          because the ticket was settled; nobody is penalised". The sweep already does so at
-          sweep time (OPS3). One AFTER UPDATE OF status trigger closes the open report when its
-          ticket leaves reported_hidden while that report is still open. That covers every
-          settlement path at once: approve (completed, or in_progress on the next stage under
-          the Chain Reaction), Fair Exit (cancelled), removal (backlog) and deletion (cancelled).
-          The report's own
-          resolutions (adjusted, lapsed, dismissed) close it before they resume the ticket, so the
-          trigger never closes one twice.
-       e. W6: fn_assert_ticket_move refuses every move out of reported_hidden: 42501 'Answer the
-          workload report (raise its W_i) or settle the ticket.' The payee is already refused.
-          First make every way out resume an unfunded ticket too (PRD-G11, #519 (b)):
-          fn_resume_reported_ticket leaves a ticket with no held escrow reported_hidden, and today
-          only that move frees it.
-       f. W10: CREATE UNIQUE INDEX uq_workload_reports_open ON projects.ticket_workload_reports
-          (ticket_id) WHERE status = 'open'.
-  4. Zod, service and route: fileWorkloadReport and answerWorkloadReport on ProjectBackendService
-     (ServiceResult; the stub uses the same predicates); POST /api/projects/ticket/workload-report
-     {action: 'file' | 'answer', …}, thin.
-  5. The ticket modal: the assignee's "Report workload" (tier 5 in TicketMenu, opening a Dialog with
-     a reason and a suggested W_i; "Report" is tier 3); for review authority on a suspended ticket,
-     the countdown to hidden_until (MetaLine, tabular-nums) and "Raise W_i" (tier 3). The card's
-     Hidden state stays a lifecycle Tag.
-  6. Dev Context Switcher: workloadReport (auto · none · open_as_reporter · open_as_client ·
-     adjusted · lapsed) forces the suspended ticket's state under the dev seam. DevOverrides +
-     DEV_DEFAULTS, DevOption list, DevContextPanel control, reflect() set AND delete.
-  Out of scope (PM_BUILD_PROMPTS §0.6): W8, a moderator's verdict and the client's "keep" answer
-  (PRODUCT_SPEC §Dispute Mechanism 4), which PROJECTS EX4 builds; fn_flag_bad_faith_report stays
-  service-role only here.
-
-SAME CHANGE: workload.ts mirrors the table 1:1, under the contract test; Functions.md, Policies.md
-and Tables.md (the index). PRODUCT_MANAGEMENT.md §3.5's Workload report row (#552 (a)) loses its
-PM-WP5a **Not built yet** items, and §3.6 rule (7) loses its
-**Not built yet** (:529-530). PRODUCT_SPEC.md:2958-2960 loses its marker, and §Dispute Mechanism 4
-(:2973, Unsubstantiated Report) gains one for the moderator half. SYSTEM_ARCHITECTURE.md
-§Scheduled jobs. DESIGN_SYSTEM.md §C.1 only if a packages/ui component changes.
-
-DB LANE: one local DB. At most 2 SQL sessions run at once, on disjoint migration files; announce
-each `deno task db:reset`. Run probes with `deno task test:probes` while you iterate, and finish
-with your own clean `deno task test:probes:fresh`.
-
-ACCEPTANCE:
-  - workload_report_lifecycle.sql (ROLLBACK): the assignee files through the granted door; a
-    second open report on the ticket is refused (the unique index); a business reviewer who is not
-    the owner sees the ticket and raises its W_i, which resumes the work; a lapse penalises both
-    sides at the dial values; approving the stage closes the report 'acknowledged', and the sweep
-    then skips it; a reviewer's move out of Hidden is refused; capacity still counts the suspended
-    ticket (X4, W7).
-  - workload_report_suspension.sql passes; the service, route and stub-parity tests are green.
-
-READINESS: PJ-33 → ✅ (a freelancer files a report and the resolver job acts on it); PJ-07's note
-clears (step 1); PRD-G11 (step 3e).
-```
-
 ### PM-WP5b — The Reliability Index measures delivery efficiency
 
 > **Status 2026-11-28:** both 🧑 inputs were ruled (#597 (B), (C)), and step 4 and step 5 are now
-> buildable. Nothing is built. It waits for PM-WP5a (#597 (d)); PM-GH1 has landed (#599).
+> buildable. Nothing is built. Its waits are met: PM-WP5a (#606) and PM-GH1 (#599) have landed.
 
 ```text
 PROMPT PM-WP5b: The Reliability Index measures how efficiently someone delivers
@@ -536,7 +398,7 @@ in the product writes org.entity_standing's inputs or calls org.fn_recompute_sta
 supabase/seeds/11_standing.sql does), and its weights are literals (00001030:69-77) although §16.3
 calls them dials. So the efficiency terms need their data AND a recompute. "Deadline adherence" is
 the on-time input that already exists (on_time_rate, 25 points): make it real rather than adding a
-twin (rollup, not restatement). It follows PM-WP5a (PM-GH1 has landed, #599; it reads `stage_submissions.sent_at`, DB13's column and GH1's clock).
+twin (rollup, not restatement). It follows PM-WP5a (landed, #606; PM-GH1 has landed, #599; it reads `stage_submissions.sent_at`, DB13's column and GH1's clock).
 Cross-track: M·search's "Load and reliability" weights (finance-model §16.7) wait for it. They
 are ruled (COMMS SR4, Decision #587): workload 1.50, reliability_efficiency 1.75. Ranking reads
 the efficiency terms as one 0..1 composite per subject, at the weights (b) sets and with this
@@ -723,7 +585,8 @@ READINESS: PJ-10 → ✅ (a waiting stage opens).
 > **Status 2026-11-28:** step 2's second clause landed in MR1 (`47f493c6`, #474: a PF402 gate,
 > `00001110:414-425`, refuses an unclaimed ticket entering claimed, in_progress or in_review). Both
 > 🧑 stops are ruled (#596: Option A; a proposal moves one stage's date). Steps 1, 2's first clause
-> and 3–8 below are open, and the prompt waits for PM-WP5a, which holds `00001110` (§0.2).
+> and 3–8 below are open. Its wait on PM-WP5a is met (#606): `fn_assert_ticket_move` now refuses every
+> move out of `reported_hidden` first, so the payee and review-authority branches below it are WP6's to rebuild.
 
 ```text
 PROMPT PM-WP6: Only people who may move a ticket can drag it; a claimed ticket's due date changes
@@ -745,8 +608,8 @@ may still edit alone. This prompt owns the
 move matrix end to end (RED L-03, agreed with the O track): the SQL rule, its pure TS mirror in
 packages/types/projects/board.ts with the SQL-probe parity test, and the board's canMove flag
 replacing canDrag. O·WP5b (fn_is_work_status in 00001110 / 00001140) and O·WP6 (claimable, the
-funding rollup, walletCovers on the same board files) run after it merges and reuse it. It follows
-PM-WP5a (00001110).
+funding rollup, walletCovers on the same board files) run after it merges and reuse it. PM-WP5a has
+landed (#606, 00001110): keep its refusal of a move out of reported_hidden ahead of the matrix.
 
 RULED (Decision #596 (a), PM §0.5 #8: Option A) — who on the client side moves a claimed ticket.
 PRODUCT_SPEC §Who Moves a Claimed Ticket (ruling P5 (b): "the project's owner or an admin with

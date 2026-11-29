@@ -10,6 +10,10 @@ CREATE INDEX IF NOT EXISTS idx_ticket_history_ticket ON projects.ticket_history 
 CREATE INDEX IF NOT EXISTS idx_ticket_history_timeline ON projects.ticket_history (ticket_id, created_at DESC);
 CREATE INDEX idx_workload_reports_ticket ON projects.ticket_workload_reports (ticket_id);
 CREATE INDEX idx_workload_reports_sweep ON projects.ticket_workload_reports (status, hidden_until);
+-- One open workload report per ticket (DL §3 W10; PM-WP5a): projects.file_workload_report says so
+-- first (55000), and this refuses a second open row on any path (23505).
+CREATE UNIQUE INDEX uq_workload_reports_open ON projects.ticket_workload_reports (ticket_id)
+    WHERE status = 'open'::projects.workload_report_status;
 
 CREATE INDEX IF NOT EXISTS idx_project_status_history_project
     ON projects.project_status_history (project_id, created_at DESC);

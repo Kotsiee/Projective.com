@@ -150,3 +150,158 @@ export function stageCapReason(ticketWi: number, projected: number, cap: number)
 	}, over the stage cap of ${formatIntensity(cap)}.`;
 }
 // #endregion
+
+// #region Workload report (PM-WP5a)
+/**
+ * A freelancer's report that a ticket's $W_i$ is too low (PRODUCT_SPEC §Dispute Mechanism: Workload
+ * Intensity Reporting; Decisions #290, #519, #597). Filing suspends the ticket (`reported_hidden`) for
+ * the report window with its assignee and held escrow kept; the client answers by raising the $W_i$
+ * (`projects.answer_workload_report`), or the window lapses and both sides are penalised
+ * (`projects.fn_resolve_expired_workload_reports`), or a settlement closes it `acknowledged`.
+ */
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const reportUuid = z.string().regex(UUID_RE, "Expected a UUID.");
+
+/** `projects.workload_report_status`, member for member and in order. */
+export const WorkloadReportStatus = z.enum([
+	"open",
+	"acknowledged",
+	"adjusted",
+	"expired_penalized",
+	"dismissed_bad_faith",
+]);
+export type WorkloadReportStatus = z.infer<typeof WorkloadReportStatus>;
+
+/** A $W_i$ as `numeric(4,2)` stores it: strictly positive, at most 99.99. */
+export const WorkloadFigure = z.number().positive().max(99.99);
+
+/** The longest reason the filing door takes (`projects.file_workload_report`, 22023 past it). */
+export const WORKLOAD_REPORT_REASON_MAX = 2000;
+
+/** A row of `projects.ticket_workload_reports`, column for key (`projects-tables.contract.test.ts`). */
+export const WorkloadReportSchema = z.object({
+	id: reportUuid,
+	ticketId: reportUuid,
+	reporterUserId: reportUuid,
+	/** The ticket's $W_i$ when the report was filed. */
+	claimedIntensity: WorkloadFigure.nullable(),
+	/** The $W_i$ the freelancer suggested, above the claimed one, or `null`. */
+	reportedIntensity: WorkloadFigure.nullable(),
+	reason: z.string(),
+	status: WorkloadReportStatus,
+	/** When the report window ends: the sweep's clock and the card's countdown. */
+	hiddenUntil: z.string().nullable(),
+	createdAt: z.string(),
+	resolvedAt: z.string().nullable(),
+});
+export type WorkloadReport = z.infer<typeof WorkloadReportSchema>;
+
+/** The board's address for the ticket the action is about. */
+const ticketAddress = {
+	projectId: z.string().min(1).max(120),
+	ticketId: z.string().min(1).max(120),
+};
+
+/** `POST /api/projects/ticket/workload-report` `{ action: "file" }`: the assignee reports the ticket. */
+export const FileWorkloadReportSchema = z.object({
+	action: z.literal("file"),
+	...ticketAddress,
+	reason: z.string().trim().min(1, "Say why the W_i is too low.").max(
+		WORKLOAD_REPORT_REASON_MAX,
+		`Keep it under ${WORKLOAD_REPORT_REASON_MAX} characters.`,
+	),
+	/** The $W_i$ the freelancer suggests; the door refuses one that is not above the current one. */
+	suggestedIntensity: WorkloadFigure.nullable().optional(),
+});
+export type FileWorkloadReport = z.infer<typeof FileWorkloadReportSchema>;
+
+/** `POST /api/projects/ticket/workload-report` `{ action: "answer" }`: a client reviewer raises $W_i$. */
+export const AnswerWorkloadReportSchema = z.object({
+	action: z.literal("answer"),
+	...ticketAddress,
+	reportId: reportUuid,
+	/** The new $W_i$, above the ticket's current one. */
+	newIntensity: WorkloadFigure,
+});
+export type AnswerWorkloadReport = z.infer<typeof AnswerWorkloadReportSchema>;
+
+/** The route's body: one of the two actions. */
+export const WorkloadReportActionSchema = z.discriminatedUnion("action", [
+	FileWorkloadReportSchema,
+	AnswerWorkloadReportSchema,
+]);
+export type WorkloadReportAction = z.infer<typeof WorkloadReportActionSchema>;
+
+/**
+ * The workload report a board card carries for its viewer: the ticket's latest report, stamped by the
+ * board read (never derived in an island). `viewerCanAnswer` is the server's answer to "may I raise
+ * this $W_i$" — review authority on an open report the viewer did not file — and the door asks the
+ * database again either way.
+ */
+export const BoardWorkloadReportSchema = z.object({
+	reportId: reportUuid,
+	status: WorkloadReportStatus,
+	/** When an open report's window ends (the countdown), or `null` once it is resolved. */
+	hiddenUntil: z.string().max(40).nullable(),
+	claimedIntensity: WorkloadFigure.nullable(),
+	reportedIntensity: WorkloadFigure.nullable(),
+	/** Shown to the reporter and the client's reviewers, who are the card's only viewers while it is hidden. */
+	reason: z.string().max(WORKLOAD_REPORT_REASON_MAX),
+	resolvedAt: z.string().max(40).nullable(),
+	viewerIsReporter: z.boolean(),
+	viewerCanAnswer: z.boolean(),
+});
+export type BoardWorkloadReport = z.infer<typeof BoardWorkloadReportSchema>;
+
+/**
+ * May this viewer file a report on this ticket now? The filing door's own precondition, mirrored for
+ * the stub and for the card's server flag: the viewer works the ticket, the work is under way, and no
+ * report on it is open.
+ */
+export function canFileWorkloadReport(input: {
+	viewerIsAssignee: boolean;
+	status: string;
+	openReport: boolean;
+}): boolean {
+	return input.viewerIsAssignee && !input.openReport &&
+		(input.status === "claimed" || input.status === "in_progress");
+}
+
+/**
+ * May this viewer answer the report? The answering door's precondition: review authority on the
+ * project, an open report on a suspended ticket, and the viewer is not the person who filed it.
+ */
+export function canAnswerWorkloadReport(input: {
+	viewerReviews: boolean;
+	viewerIsReporter: boolean;
+	viewerIsAssignee: boolean;
+	reportStatus: WorkloadReportStatus;
+	ticketStatus: string;
+}): boolean {
+	return input.viewerReviews && !input.viewerIsReporter && !input.viewerIsAssignee &&
+		input.reportStatus === "open" && input.ticketStatus === "reported_hidden";
+}
+
+/** Whether a raise answers the report: strictly above the current $W_i$ and within `numeric(4,2)`. */
+export function raisesWorkload(current: number, next: number): boolean {
+	return WorkloadFigure.safeParse(next).success && next > current;
+}
+
+/**
+ * The report window's seeded length (`workload_report_window_hours`, 00005001). The stub's clock only:
+ * live, `projects.fn_open_workload_report` reads the dial.
+ */
+export const WORKLOAD_REPORT_WINDOW_HOURS = 48;
+
+/**
+ * Where a suspended ticket goes back to when its report closes (`projects.fn_resume_reported_ticket`,
+ * PRD-G11): into work when its escrow is still held or it is a personal project, which carries no money;
+ * otherwise to `todo`, where any unfunded ticket waits for its hold (no hold, no work, Decision #165).
+ */
+export function resumedTicketStatus(
+	input: { escrowHeld: boolean; personal: boolean },
+): "in_progress" | "todo" {
+	return input.escrowHeld || input.personal ? "in_progress" : "todo";
+}
+// #endregion

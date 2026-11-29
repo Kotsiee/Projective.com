@@ -3274,11 +3274,9 @@ If a freelancer is removed from a stage or project while actively holding a clai
 ##### Dispute Mechanism: Workload Intensity Reporting
 
 A freelancer may report a ticket if they believe its assigned Workload Intensity ($W_i$, see
-"Resource Allocation & Ticketing" §2) does not reflect the actual effort required. **Not built
-yet:** the mechanism exists in the database but nothing in the product reaches it, and a lapse
-penalises the client only (step 3's freelancer half). It is being built now rather than marked
-Planned (Decision #338, ruling P3). The expiry sweep that ends a lapsed window runs every 15 minutes
-(Decision #519).
+"Resource Allocation & Ticketing" §2) does not reflect the actual effort required, from the ticket
+view's **Report workload** (Decision #338, ruling P3; PM-WP5a). The expiry sweep that ends a lapsed
+window runs every 15 minutes (Decision #519), and the penalty sizes are `finance-model.md` §16.3's.
 
 1. **Report Filed:** The ticket enters a 48-hour **"Hidden"** status — it is removed from public
    view and all work on it is suspended. **A report moves no money** (Decision #290): the
@@ -3286,19 +3284,25 @@ Planned (Decision #338, ruling P3). The expiry sweep that ends a lapsed window r
    without the client's approval. A report is filed against work under way (claimed or in
    progress), one at a time, and while it is open the freelancer cannot resume the work or change
    the disputed $W_i$ themselves.
-2. **Resolution Window:** If the client increases the ticket's Workload Intensity within the 48-hour
-   window, the ticket is unhidden and work resumes at the new $W_i$.
+2. **Resolution Window:** If the client — any of its reviewers, not only the owner — increases the
+   ticket's Workload Intensity within the 48-hour window, the ticket is unhidden and work resumes at
+   the new $W_i$.
 3. **Client Non-Response:** If the client does not adjust the $W_i$ within 48 hours, **both parties
    incur a penalty** (see "Reputation & Discovery" §1 for how penalties feed the Reliability Index),
    and the ticket is unhidden with work resuming at the original $W_i$.
 4. **Unsubstantiated Report:** If the report is resolved with no $W_i$ change (i.e., a moderator or
    the client determines the original weighting was fair), the reporting freelancer receives a
-   **ranking reduction** on the Explore page, and work resumes at the original $W_i$.
+   **ranking reduction** on the Explore page, and work resumes at the original $W_i$. **Not built
+   yet:** the moderator's verdict and the client's "keep" answer (PROJECTS EX4; Decision #552, whose
+   ruling (a) makes a "keep" penalise nobody and refer the report to a moderator, whose bad-faith
+   flag alone reduces the ranking). Until then a report the client does not answer lapses (step 3).
 
 While a ticket is hidden the client keeps every other settlement: approving its stage pays it,
 ending the stage under Fair Exit splits and cancels it, and removing the freelancer applies
-§Freelancer Removal Mid-Ticket. A report whose ticket is settled this way is closed without a penalty
-to anyone, even when its window runs out afterwards (Decision #519).
+§Freelancer Removal Mid-Ticket. A report whose ticket is settled this way is closed at once without a
+penalty to anyone (Decision #519; PM-WP5a). Nobody moves a hidden ticket to another column or stage:
+it leaves Hidden through its report or a settlement. A ticket that holds no escrow resumes as ready to
+start, not in progress, because work starts only once its escrow is held.
 
 ---
 

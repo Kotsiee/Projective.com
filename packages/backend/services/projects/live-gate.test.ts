@@ -200,6 +200,8 @@ const WRITES = new Set([
 	"assignTicket",
 	"declineTicketPin",
 	"deleteTicket",
+	"fileWorkloadReport",
+	"answerWorkloadReport",
 	"sendMessage",
 	"createSubmission",
 	"reviewSubmission",
@@ -402,6 +404,22 @@ const WRITE_CASES: Record<string, (c: Corpus, a: ReadActor) => Promise<ServiceRe
 		ProjectBackendService.declineTicketPin({ projectId: c.slug, ticketId: "t-1" }, a),
 	deleteTicket: (c, a) =>
 		ProjectBackendService.deleteTicket({ projectId: c.slug, ticketId: "t-1" }, a),
+	fileWorkloadReport: (c, a) =>
+		ProjectBackendService.fileWorkloadReport(
+			{ action: "file", projectId: c.slug, ticketId: "t-1", reason: "Too low" },
+			a,
+		),
+	answerWorkloadReport: (c, a) =>
+		ProjectBackendService.answerWorkloadReport(
+			{
+				action: "answer",
+				projectId: c.slug,
+				ticketId: "t-1",
+				reportId: "00000000-0000-4000-8000-000000000001",
+				newIntensity: 2,
+			},
+			a,
+		),
 	sendMessage: (c, a) =>
 		ProjectBackendService.sendMessage(
 			{ projectId: c.slug, channelId: c.channelId, text: "Hi", replyToId: null } as never,

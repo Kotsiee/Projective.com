@@ -6,9 +6,9 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 18 open, 2 partly done, 7
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 22 open, 2 partly done, 7
 > done (§0 ledger). Runnable now: LK1, P1d, P2d, R4, SN1 (🧑 to confirm at step 4); in
-> `Projective-Safety`, N3's remux and N5.
+> `Projective-Safety`, N3's remux, N5 and N7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -64,10 +64,10 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
-| 1 (now) | LK1 · R4 → R5 → R3 (SQL, serial) · P1d (SQL) · P2d (SQL) · SN1 → SN2       | N3's remux, N5; §8.3 H1 keys                                 | —                                                                                    |
+| 1 (now) | LK1 · R4 → R5 → R3 (SQL, serial) · P1d (SQL) · P2d (SQL) · SN1 → SN2       | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
 | 2       | R2 · SN3 · H1 · P2a → P2b → P2c                                           | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | R3 (R2; COMMS MS3 landed); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c)    |
-| 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed                   | P2a and a ruling on #344 (b) (SN4); SN4 and N3's remux (SN5); R3 and P2b (SN6)       |
-| —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1         | PRD-D5 and PRD-D14 close outside code                                                |
+| 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | P2a and a ruling on #344 (b) (SN4); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
+| —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
 **SQL lane (Part B §B.0).** P1d, P2a, P2b, P2c, P2d, R4, R5, R3, SN1 (its job), SN2 (its job),
 SN3, SN4 (dials) and SN6 run SQL, and LK1 does if it adds its dial. At most **two SQL sessions at
@@ -152,6 +152,9 @@ H1 is the ⚖️ item. No other stop here is ruled; each prompt holds its option
 | SN1       | The node's VM and private link (4 vCPU / 8 GB, ruling T5; §8.3 H3)                                                                                                                            | A human provisions them; nothing here deploys. For UAT, provision once SN1 passes against a local node: don't wait for N5 or N3's remux, which deploy onto the same box later with no app change | Action; the timing is yours               |
 | PRD-D5    | A Web Risk key for every hosted environment (§8.3 H1.1) and a recorded live lookup of the test threat URL                                                                                     | —                                                                                                                                                                                                | Action                                    |
 | H1        | ⚖️ Known-image hash matching: provider, reporting body, preservation                                                                                                                          | Counsel decides; the flag stays off. PRD-D14 cannot reach ✅ without it                                                                                                                          | ⚖️                                        |
+| N7        | Only if the measured peaks do not fit the 8 GB VM with at least 1 GiB left for the host: a 16 GB VM, EPI §6.1's two nodes (text and media), or lower concurrency                              | A 16 GB VM if clamd's signature reload is what overflows; lower concurrency slows every upload, and two nodes double the operations                                                              | Conditional; a cost line                  |
+| N8        | The production link once OPS6 rules the app host: a private network the app joins (VPC peering or a WireGuard / Tailscale tunnel), or a public TLS address with mTLS, the bearer and an address allowlist | The private network, and an app host that can hold a tunnel; the public address contradicts Zone D's "private link only" and needs a decision row                                                | Waits for OPS6 (a)                        |
+| N10       | Where a large file's bytes sit while clamd scans it: an encrypted scratch volume wiped after each scan, a larger VM with a tmpfs to match, or a lower ceiling for sale originals              | The encrypted scratch volume, one large scan at a time; it amends the node's "scanned bytes never reach disk" rule, so it needs a decision row                                                   | Waits for ruling A7                       |
 
 ### 0.5 The safety node lives in its own repo
 
@@ -165,7 +168,11 @@ creates `infra/safety-node/`.
   and `POST /presidio/anonymizer/anonymize`; N3's open remux adds `POST /remux/video`. EPI §6's
   `/v1/…` examples yield to it, and the app's Zod is copied from it.
 - **Order across the two repos.** N1 and N2 are built, so SN1 can run. N3's screen routes are built
-  (SN3); its remux is not (SN5). N4 is built (SN6).
+  (SN3); its remux is not (SN5). N4 is built (SN6). N5, N7 and N8 make the node fit for production
+  (PRD-D15); N9 keeps its Tier 3 corpus in step with the app once SN6 lands; N10 scans files above
+  64 MiB once ruling A7 sets the ceiling.
+- **Not in `Projective-Safety`:** the anti-piracy protection worker and the leak monitor. Each
+  must run on its own host, so each gets its own repository (Decision #580, ruling B11).
 - **The owner's #345 rulings (2026-10-30).** The route names stay, with a `/v1/` alias at the
   gateway if one is ever needed (a). Every verdict uses the contract's
   `{verdict, scores, model, version, ms}` envelope, and an engine failure is a typed `503`, never an
@@ -191,9 +198,10 @@ header's READINESS line).
 | PRD-D9  | PROD · Critical | (R1 done) R4 → R5 → R3 → R2 | PJ-58 → ✅ on R2                         | 🟡 on R3 (a reviewer can act); ✅ on R2 (people can report)                                                                     |
 | PRD-D10 | PROD · Critical | SN2 → SN3              | PJ-49 (SN3 screens the group photo)      | ✅ on SN3                                                                                                                       |
 | PRD-D11 | PROD · High     | SN4                    | —                                        | ✅ on SN4                                                                                                                       |
-| PRD-D12 | PROD · Normal   | SN5                    | —                                        | ✅ on SN5                                                                                                                       |
-| PRD-D13 | PROD · Normal   | SN6                    | PJ-57 → ✅ once P1d–P2c have landed      | ✅ on SN6                                                                                                                       |
+| PRD-D12 | PROD · Normal   | N3 (the remux) → SN5   | —                                        | ✅ on SN5; N3's remux narrows it                                                                                                |
+| PRD-D13 | PROD · Normal   | SN6; N9 after it       | PJ-57 → ✅ once P1d–P2c have landed      | ✅ on SN6; N9 narrows it                                                                                                        |
 | PRD-D14 | PROD · Critical | H1                     | —                                        | 🟡 when H1 lands with its flag off; ✅ only after counsel, a signed provider agreement and the flag on in production            |
+| PRD-D15 | PROD · Critical | N5 → N7 → N8           | —                                        | 🟡 on N5; ✅ when N5, N7 and N8 have landed and a production host passes `smoke.sh` and `check-egress.sh`                       |
 | —       | —               | P2d                    | PJ-47 (G5, G6)                           | No §D row: G5, G6 and G18 are comms hardening, not "public copy masked", so P2d does not gate PRD-D8                            |
 
 **What UAT needs from §D:** only D3 and D4. LK1 can run today. D3's path: SN1 against a local node
@@ -1356,7 +1364,7 @@ H1–H5) and the node prompts (§8.4); every app-side change is a prompt in §3�
 | Tier 1 in-process pre-filter (regex PII, IBAN, crypto, phones) | Not built. SEC-P1d.                                                                                                                                                          | This repo, P1d                      |
 | Tier 2 `comms.mask_pii` (SQL floor)                            | Built. L8's new categories are open.                                                                                                                                         | This repo, P1d                      |
 | Google Web Risk (link reputation)                              | **Wired** (`services/files/link-reputation.ts`, W1); it answers once `LINK_SAFETY_API_KEY` holds a real key. Without one, links read `safe` until LK1 lands.                 | This repo, LK1                      |
-| ClamAV, NudeNet + OCR, Presidio (Tier 3)                       | **Built** in `Projective-Safety`: the gateway (N1), ClamAV (N2), the `/screen/*` routes (N3) and Presidio (N4); §0.0. The video remux (N3) and N5 are open.                  | `Projective-Safety`, N3's remux, N5 |
+| ClamAV, NudeNet + OCR, Presidio (Tier 3)                       | **Built** in `Projective-Safety`: the gateway (N1), ClamAV (N2), the `/screen/*` routes (N3) and Presidio (N4); §0.0. Open: the video remux (N3), the smoke test, CI and deploy script (N5), resources that fit the VM (N7), TLS and token rotation (N8), the shared corpus (N9) and large files (N10). | `Projective-Safety`, N3's remux, N5, N7–N10 |
 | Sightengine (hosted toxicity, violence and hate-symbol checks) | Not built. Ruling T2 makes it the hosted check for Glass Front media and text only.                                                                                          | This repo, SN4                      |
 | App-side client, gates, queue, review sink                     | Not built. `MALWARE_SCAN_LIVE`, `MODERATION_BACKEND_LIVE`, `SAFETY_NODE_URL`, `SAFETY_NODE_TOKEN`, `MODERATION_CRON_SECRET` are `planned` rows in `core/env-manifest.ts`.    | This repo, SN1–SN6                  |
 
@@ -1375,6 +1383,12 @@ Why a separate repo:
 - **One small seam.** The only shared surface is an HTTP contract plus one bearer token. The
   contract is `Projective-Safety/contract/openapi.yaml`; this repo copies its schema as Zod and
   shares no code. Its route names (§0.5) win over EPI §6's `/v1/…` examples.
+
+**One repository per hosted service (owner, 2026-11-27; Decision #580).** `Projective-Safety` holds
+what runs on the safety node's host, and anything added to it keeps Zone D's rules: no secret beyond
+the inbound bearer, no storage or database credential, no egress beyond freshclam, no payload kept.
+A service that must be hosted apart, such as the anti-piracy protection worker
+(`ANTI_PIRACY_ENGINE.md` §6.1), gets its own repository.
 
 ### 8.2 Rulings (all made 2026-10-30, Decision #340)
 
@@ -1455,35 +1469,77 @@ EICAR (§0.4: the timing is yours). The contract is the same either way.
 
 ### 8.4 Node prompts: run in `Projective-Safety`
 
-Paste the **node header** above every N prompt, each in a fresh session.
+Paste the **node header** above every N prompt, each in a fresh session opened in
+`Projective-Safety`. The node is complete when every prompt below has landed and the app-side
+prompts that call it (SN1–SN6) have too. PRD-D15 tracks the node itself; §0.6's rows track what the
+app does with it. Not here: the anti-piracy protection worker and the leak monitor, which each get
+their own repository (Decision #580).
+
+| Prompt         | Builds                                                                 | Waits for                  | Readiness (§0.6)                                    |
+| :------------- | :--------------------------------------------------------------------- | :------------------------- | :-------------------------------------------------- |
+| N3 (the remux) | `POST /remux/video`: metadata stripped, only the screened streams kept | met                        | PRD-D12 narrows; SN5 flips it                       |
+| N5             | A smoke test, CI, releases and a deploy script with closed egress      | met                        | PRD-D15 ❌ → 🟡                                     |
+| N7             | Limits that fit the VM, bounded concurrency, health checks             | met                        | PRD-D15 narrows                                     |
+| N8             | TLS, mTLS where the link needs it, and a bearer that rotates           | OPS6's app-host ruling; N5 | PRD-D15 → ✅ with N5, N7 and a production host      |
+| N9             | The Tier 3 corpus copied from the app's fixtures                       | P1d, SN6                   | PRD-D13 narrows                                     |
+| N10            | Scanning files above 64 MiB                                            | Ruling A7; N7              | Names or opens the row that tracks large uploads    |
 
 ```text
 NODE HEADER — You are building `Projective-Safety`, the private content-safety service for the
 Projective platform. The binding design is the Projective repo's
-`documentation/api/EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md` §6 (6.1 topology and
-compose, 6.2 Presidio, 6.3 NudeNet+OCR, 6.4 ClamAV, 6.6 dev/prod) and
+`documentation/api/EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md` §2 (Zone D) and §6
+(6.1 topology and sizing, 6.2 Presidio, 6.3 NudeNet+OCR, 6.4 ClamAV, 6.6 dev/prod) and
 `documentation/architecture/SECURITY_MODERATION_AND_AI_GAPS.md` §3–§6. Read them from
-`../Projective.com/` before you write anything. The route contract is this repo's
-`contract/openapi.yaml`; where EPI's examples say `/v1/…`, the contract wins. Rules:
+`../Projective/` before you write anything, with Decisions #345 and #580
+(documentation/reference/decisions/decisions-122-126.md: grep '^| 345 |' and '^| 580 |'). The
+route contract is this repo's `contract/openapi.yaml`; where EPI's examples say `/v1/…`, the
+contract wins. This repo's `compose.yaml`, `gateway/Caddyfile` and `clamav/clamd.conf` are the
+node's configuration. Rules:
 - No payload persists after scoring: no volumes for uploads, no logging of content or PII; log only
   request id, verdict, latency, model version.
 - Every route is behind the Caddy gateway; Bearer `SAFETY_NODE_TOKEN` (constant-time compare);
   clamd and Presidio ports never exposed.
+- Zone D (Decision #580): nothing on the node holds a secret beyond the inbound bearer, a storage or
+  database credential, or a route to the internet (freshclam's mirror excepted). A service that
+  needs one belongs in its own repository on its own host.
 - Pin every image by digest and every Python package with `==`; models are fetched at BUILD time.
 - Python 3.12, FastAPI, pytest; ruff for lint. Secrets only via `.env.safety` (commit
   `.env.safety.example` with XXXX-XXXX placeholders).
 - Each verdict response carries `{verdict, scores, model, version, ms}`; errors are typed, never 200.
-- A route added or changed lands in `contract/openapi.yaml` in the same change.
+  A route that returns a file instead of a verdict (`/remux/video`) states its own response shape
+  in the contract and keeps the same typed errors.
+- A route added or changed lands in `contract/openapi.yaml` in the same change, with a minor bump of
+  its `info.version`; the Caddyfile mirrors its `x-gateway` block (tests/test_contract.py).
+- Serialise edits to compose.yaml, the Caddyfile and contract/openapi.yaml with any other node
+  session.
+- A NEW contradiction with the Projective docs: do not pick a side. Add a decision row there (the
+  newest decisions-*.md and its README index line, the next free number at the moment you write
+  it) and ask me.
 - Finish each prompt with tests passing and a commit; do not push unless asked.
 
-When you finish, do the closing duty (../Projective.com/documentation/reference/build-prompts.md
-§2) as a docs commit in ../Projective.com, after your node commit:
+READINESS (Decision #444), in ../Projective, in the docs commit below:
+  - documentation/readiness/PRODUCTION_READINESS.md: the rows your prompt's READINESS line names
+    (TRUST_SAFETY_BUILD_PROMPTS.md §0.6 maps them): status, evidence naming the node commit, and
+    the Track cell. Recompute §D's line in the area table and the three tier rows of the
+    Scoreboard (score = Σ weight × credit / Σ weight; ✅ 1 · 🟡 0.5 · ❌ 0; Critical 3 · High 2 ·
+    Normal 1; ⏸ rows excluded) over the committed file plus your edits (`git show HEAD:<path>`),
+    never over another session's uncommitted rows. Add one line to §Score history, also when no
+    row flips ("no row flips; PRD-D15 narrowed (…)").
+  - documentation/readiness/USER_FLOWS.md, where a flow's status changes.
+  - A gap you find and do not fix gets a new row at the end of its area, never silence.
+
+When you finish, do the closing duty (../Projective/documentation/reference/build-prompts.md
+§2) as a docs commit in ../Projective, after your node commit:
   - In documentation/architecture/TRUST_SAFETY_BUILD_PROMPTS.md §8.4: a done node prompt leaves
-    the file. Delete its section and add its row to §0's Done ledger (ID · what landed · the node
-    commit · text at the Projective.com commit before your edit). A partly done one keeps only its
-    open bullets, under one rewritten Status line.
-  - Run git grep -n "<ID>" documentation/ there and mark every wait on it as met (§0.5, §8.6 and
-    the SN prompts' DEPENDS lines); update the file's row in build-prompts.md §3.
+    the file. Delete its section and its row in §8.4's table, and add its row to §0's Done ledger
+    (ID · what landed · the node commit · text at the Projective commit before your edit). A
+    partly done one keeps only its open steps, with their numbers unchanged, under one rewritten
+    Status line. A ruled 🧑 stop becomes the ruled step, with its decision number.
+  - Run git grep -n "<ID>" on TRUST_SAFETY_BUILD_PROMPTS.md and documentation/readiness/ there
+    (N7–N10 are also finding IDs in the CAS audit and FINANCE_AUDIT.md: leave those alone) and
+    mark every wait on it as met: §0's wave table, §0.4, §0.5, §0.6, §8.6 and the SN prompts'
+    DEPENDS lines. Update the file's row in build-prompts.md §3.
+  - Commit only your own lines: other sessions share that tree.
 ```
 
 #### N3: The video remux (`/remux/video`) — SN5 waits for it
@@ -1493,26 +1549,311 @@ When you finish, do the closing duty (../Projective.com/documentation/reference/
 > `moderation_image_thresholds` field), and `38e52ec` added `ad_hoc_recognizers`; the remux below is
 > open.
 
-- Add `POST /remux/video` to the contract: ffmpeg `-map_metadata -1 -map_chapters -1 -c copy`,
-  faststart, and the output re-sniffed. SN5 publishes videos through it.
-- Tests: a small committed video carrying GPS metadata, gone after the remux.
+```text
+PROMPT N3 (the remux): POST /remux/video strips a video's metadata without re-encoding it
 
-#### N5: Smoke test, CI and the deploy script
+ROLE: Media engineer (Python, ffmpeg). EPI §6.3; SEC Z2 and P-2 (the remux branch); CAS F13
+(Decision #340, ruling T3 (a): a public file is served as a screened, metadata-stripped copy).
+DEPENDS: met. /screen/video's frame sampling, which this sits beside, landed in 4a86356.
 
-- `tests/smoke.sh <url> <token>` hits every route with EICAR, a safe image, a PII sentence and a bad
-  token.
-- GitHub Actions: lint, unit tests, image build, digest pinning check (fail on any `:latest`), and
-  push to GHCR on tag.
-- `deploy/README.md`: the H3 steps as commands.
+FILES:
+  - contract/openapi.yaml (the route, its x-gateway block and its success shape)
+  - gateway/Caddyfile (the route, its body cap and timeout)
+  - safety-api/app/remux.py (new), safety-api/app/main.py
+  - tests/test_remux.py (new); tests/fixtures/make_fixtures.py (a small MP4 carrying GPS, creation
+    time and device tags, plus a second video stream, a subtitle stream and a data stream);
+    tests/test_contract.py
+  - README.md (Routes, a "Video remux" section, Data handling)
+
+STEPS:
+  1. Contract first. POST /remux/video takes multipart `purpose` and `video` (MP4/MOV or
+     Matroska/WebM; a GIF gets 415, since it publishes as a still). Body cap and timeout are
+     /screen/video's, 64 MiB and 110 s, unless step 5 measures otherwise. It answers with a file,
+     not the verdict envelope: the remuxed bytes with their sniffed Content-Type, and
+     X-Content-SHA256, X-Request-Id, X-Remux-Version (ffmpeg's) and X-Remux-Ms headers. Every
+     failure is the typed Error: 400 malformed, 413 over the cap, 415 for a refused container or a
+     body that is not video, 503 when ffmpeg is down or past its budget (retryable).
+  2. Keep only what /screen/video screens. SN5 screens the remuxed output, and the node screens the
+     first video stream only, so the output carries that stream and at most the first audio
+     stream: ffmpeg -map 0:v:0 -map 0:a:0? -map_metadata -1 -map_chapters -1 -fflags +bitexact
+     -c copy, with -movflags +faststart for MP4/MOV, plus whatever stream-level flags step 3's
+     check proves necessary. No subtitle, data or attachment stream survives: each could carry
+     text the OCR never saw. ffmpeg reads the local file through the mov and matroska demuxers
+     only (the /screen/video rule: no playlists, concat or network protocols).
+  3. Re-sniff before answering: ffprobe the output. It must be the input's container family, with
+     one video stream, at most one audio stream, and no format- or stream-level tags beyond codec
+     facts (no location, creation_time, encoder or device handler name). Anything else gets 415:
+     never answer with a body you did not check.
+  4. Data handling: input and output exist only on tmpfs, in a temporary directory. The answer
+     streams the output, and the directory is removed once it has been sent (a background task).
+     Log request id, outcome, latency and ffmpeg's version only.
+  5. Measure a 60 MiB phone MP4 on the built image. If the remux takes more than half the route's
+     timeout, raise the timeout in x-gateway and the Caddyfile together.
+
+ACCEPTANCE (pytest inside the safety-api image, README §Develop):
+  - The fixture remuxes with no location, creation_time or device tag (ffprobe -show_format
+    -show_streams), its video packets unchanged (-c copy) and the moov atom before mdat.
+  - Its second video stream, subtitle stream and data stream are gone.
+  - A text file named .mp4 → 415; a GIF → 415; over the cap → the gateway's typed 413; no bearer →
+    401; ffmpeg past its budget (mocked) → 503.
+  - test_contract passes with the new route's x-gateway values.
+SAME CHANGE: the contract (info.version minor bump); the README's Routes table and Video remux
+section.
+READINESS: no row flips. PRD-D12 narrows: its evidence names the node's remux (N3, <sha>), and its
+Track becomes SN5. It stays ❌ until SN5 publishes videos through it.
+```
+
+#### N5: Smoke test, CI, releases and the deploy script
+
+```text
+PROMPT N5: A smoke test, CI, releases and a deploy script, so the node is rebuilt and proven the
+same way on any host
+
+ROLE: Infrastructure engineer. EPI §2.2 (the node's only egress is freshclam's mirror), §6.1, §6.6;
+TRUST §8.3 H3–H5, which this turns into commands; Decision #345.
+DEPENDS: met. It may run beside N3's remux and N7; serialise compose.yaml edits.
+
+FILES:
+  - tests/smoke.sh (new)
+  - .github/workflows/ci.yml, .github/workflows/release.yml (new); every action pinned by commit
+    SHA
+  - deploy/README.md, deploy/compose.prod.yaml, deploy/egress.sh, deploy/check-egress.sh (new)
+  - compose.yaml (a fixed subnet for safety_internal, edge and updates, so firewall rules name
+    networks, not container addresses)
+  - README.md (Develop: CI and releases; a Production section)
+
+STEPS:
+  1. tests/smoke.sh <url> <token> hits every route on a running node: /healthz → ok; /scan/file
+     with EICAR → infected, and a small clean PDF → clean; /screen/image with
+     tests/fixtures/safe.png and /screen/video with anim.gif → a verdict each;
+     /presidio/analyzer/analyze with a PII sentence → at least one entity and no matched text in
+     the body; /remux/video once N3's remux is in the contract (skipped, with a line saying so,
+     until then); a wrong token → the typed 401; an unknown route → the typed 404. It stops at the
+     first failure and prints route, status and latency only: never a body, never the token.
+     EICAR is assembled at run time from two halves and never committed, because desktop
+     antivirus deletes such a file from a checkout.
+  2. ci.yml, on every push and pull request: ruff check; pytest -m "not integration"; the screen
+     tests inside the built safety-api image (README §Develop's docker run); docker compose config
+     --quiet with .env.safety.example; caddy validate; a pin check that fails on any image in
+     compose.yaml, deploy/ or a FROM line without @sha256, and on any requirements line without
+     ==; the regex check (safety-api's regex pin equals the version inside the pinned
+     presidio-analyzer image); a vulnerability scan of the built image and every pinned image (fail
+     on a critical finding that has a fixed version; list the rest in the job summary); then the
+     integration suite (pytest, the live gateway on 127.0.0.1:8443 in the runner).
+  3. release.yml, on a v* tag: build safety-api, push it to GHCR on Projective-Safety, and publish a
+     release note naming its digest and contract/openapi.yaml's info.version. Production pins that
+     digest, never a tag: deploy/compose.prod.yaml swaps safety-api's build: for image: <digest>
+     and mounts gateway/tls/.
+  4. deploy/: §8.3 H3 as commands for Ubuntu LTS with Docker Engine and the compose plugin.
+     Unattended upgrades; ufw default deny, SSH from one address; the gateway bound to
+     SAFETY_NODE_BIND_IP on the private interface, never 0.0.0.0. deploy/egress.sh installs
+     DOCKER-USER rules, because Docker's own rules bypass ufw: the `updates` subnet may reach DNS
+     and https; the `edge` and `safety_internal` subnets may only answer inbound connections, and
+     anything else they send is dropped. deploy/check-egress.sh proves it from inside each
+     container: the gateway, safety-api and both Presidio services cannot reach the internet, and
+     freshclam can still update. Then compose up with the release's digest, smoke.sh against the
+     private URL, and a rollback: the previous digest, compose up, smoke.sh.
+  5. README: a Production section that points at deploy/README.md, and §8.3 H5's cadence: re-pin
+     the image digests monthly in a pull request CI proves; watch db_age_s on /healthz; an uptime
+     check on /healthz from the app's network.
+
+ACCEPTANCE:
+  - smoke.sh passes against a local node, and fails naming the route when one engine is stopped.
+  - CI is green on main; a pull request adding an unpinned image or a requirements line without ==
+    fails.
+  - On a throwaway Linux VM (or the UAT host at §8.3 H3): egress.sh, then check-egress.sh, passes;
+    without the rules, check-egress.sh fails.
+  - A v0.x tag publishes an image whose digest the release note names.
+SAME CHANGE: the README; in ../Projective, TRUST §8.3 H3 and H5 point at deploy/README.md instead of
+restating the steps.
+READINESS: PRD-D15 ❌ → 🟡 (evidence: CI, smoke.sh, releases and deploy/ at <sha>, and the host
+check-egress.sh passed on, or "not yet run on a host"). It reaches ✅ only with N7 and N8 and a
+production host passing smoke.sh and check-egress.sh.
+```
+
+#### N7: Resources that fit the VM
+
+```text
+PROMPT N7: The node fits its VM: measured memory and CPU, limits that leave the host room, bounded
+concurrency and health checks
+
+ROLE: Infrastructure + Python engineer. EPI §6.1 (ruling T5: one node, 4 vCPU / 8 GB); Decision
+#580 (B): the five memory caps add up to 8 GiB, the VM's whole RAM.
+DEPENDS: met. Serialise compose.yaml edits with N3's remux and N5.
+
+🧑 DECISION (§0.4) — only if step 2's peaks do not fit 8 GB with at least 1 GiB left for the host
+and Docker: (a) a 16 GB VM, a cost line as #335 flag (g) was; (b) EPI §6.1's two nodes, text
+(Presidio) and media (safety-api and ClamAV); (c) lower concurrency, so a burst waits longer.
+Recommendation: (a) when clamd's signature reload is what overflows (it about doubles clamd's
+memory unless ConcurrentDatabaseReload is off); (c) slows every upload, and (b) doubles the
+operations.
+
+FILES: compose.yaml; clamav/clamd.conf (ConcurrentDatabaseReload, if step 2 calls for it);
+safety-api/app/ (an in-flight limit per engine); contract/openapi.yaml (the busy 503, each route's
+concurrency in x-gateway); tests/load/ (new); tests/test_screen.py, tests/test_clamav.py,
+tests/test_contract.py; README (a Capacity section).
+
+STEPS:
+  1. Reproduce: run the stack and a burst from tests/load/ (parallel 50 MiB /scan/file bodies,
+     60-second /screen/video clips and analyze calls). Record docker stats peaks, any OOM kill
+     (docker inspect, .State.OOMKilled) and what a freshclam reload during the burst does to
+     clamd.
+  2. Measure each service's idle memory, its peak under the burst and during a signature reload,
+     and each route's latency with 1, 2 and 4 requests in flight.
+  3. Limits: mem_limit from each measured peak plus a margin, summing to at most 7 GiB on the 8 GB
+     VM (else the 🧑); cpus per service, so a video cannot starve clamd and Presidio; pids_limit;
+     cap_drop: [ALL] wherever the service still starts (the README names any capability kept, and
+     why); a healthcheck on every service, and depends_on with condition: service_healthy, so the
+     gateway never routes to an engine that is still loading.
+  4. Bounded concurrency: each engine in safety-api (clamd, NudeNet, OCR, ffmpeg) takes at most N
+     requests at once, N from step 2. Past it the node answers at once with the typed 503 (error
+     busy, retryable true) instead of queueing until the gateway times out. Each route's N goes in
+     its x-gateway block, and test_contract checks it.
+  5. README Capacity: the measurements, the limits, N per route, and how to re-measure after a
+     re-pin.
+
+ACCEPTANCE: the step 1 burst on the new limits causes no OOM kill, and every answer is a verdict or
+a typed busy 503, never a gateway timeout; the mem_limit values sum to at most 7 GiB; with one
+engine stopped, /healthz answers 503 and the other routes keep serving; tests show the busy 503
+at N + 1 in flight.
+SAME CHANGE: the contract (info.version minor bump), the README; in ../Projective, EPI §6.1's
+sizing sentence gives the measured caps.
+READINESS: no row flips. PRD-D15 narrows: its evidence names the limits (N7, <sha>). The app needs
+no change: SN1 already keeps an upload pending and retries on any 503.
+```
+
+#### N8: TLS and a bearer that rotates
+
+```text
+PROMPT N8: The production link: TLS on the gateway, mTLS where the link needs it, and a bearer that
+rotates without an outage
+
+ROLE: Infrastructure + security engineer. EPI §2 (Zone D: a private link only, one inbound bearer
+or mTLS identity), §6.1 (mTLS is preferred); Decision #345 (c).
+DEPENDS: ⏳ OPERATIONS OPS6's 🧑 (a), the app host (#512 (a)): how the app reaches a private address
+depends on where it runs. N5 (deploy/compose.prod.yaml and the deploy steps this extends).
+
+🧑 DECISION (§0.4) — the link. (a) The app's host joins the node's private network (VPC peering, or
+a WireGuard or Tailscale tunnel from the app's container or VM): the gateway listens only there,
+with TLS from a private CA and the bearer. (b) The app's host cannot join a private network: the
+gateway listens on a public address with TLS, mTLS (Caddy client_auth; the app holds a client
+certificate) and the bearer, and the firewall admits only the app host's egress addresses. (b)
+contradicts Zone D's "private link only", so it needs a decision row before it is built.
+Recommendation: (a), and an app host that can hold a tunnel, because the node sees every private
+upload.
+
+FILES: gateway/Caddyfile (tls; client_auth under (b)); compose.yaml and deploy/compose.prod.yaml;
+safety-api/app/auth.py; .env.safety.example; contract/openapi.yaml (servers; the 401 cases);
+deploy/ (certificates, rotation); tests/test_auth.py, tests/test_gateway.py; README (Environment,
+a Rotation section).
+
+STEPS:
+  1. TLS: in production the gateway serves TLS only on 8443, TLS 1.2 at least, with the node
+     certificate from gateway/tls/ (git-ignored); development keeps plain HTTP on 127.0.0.1.
+     deploy/compose.prod.yaml turns it on, and smoke.sh refuses a plain-HTTP URL that is not
+     loopback.
+  2. Under (b) only: client_auth require_and_verify against the app's CA, so a caller without the
+     client certificate fails the handshake before any bearer is read.
+  3. Rotation: safety-api accepts SAFETY_NODE_TOKEN and an optional SAFETY_NODE_TOKEN_NEXT, each
+     compared in constant time; both at least 32 characters and never equal, or it refuses to
+     start. The runbook: set _NEXT on the node, switch the app to it, promote it to
+     SAFETY_NODE_TOKEN and clear _NEXT. No request fails at any step. Certificates rotate the same
+     way, both accepted for a window.
+  4. Expiry: /healthz details (with a valid bearer) carry the certificate's days left, beside
+     db_age_s, so the app's staleness check can warn under 21 days (a line in SN1 if it is still
+     open, else a follow-up the closing duty names).
+
+ACCEPTANCE: tests for both tokens, for a short or equal pair refusing startup, and for the old token
+refused once promoted; on the host, plain HTTP fails, TLS with the bearer passes, and under (b) a
+caller without the client certificate fails the handshake; smoke.sh passes at every rotation step.
+SAME CHANGE: .env.safety.example (SAFETY_NODE_TOKEN_NEXT=XXXX-XXXX), the README; in ../Projective,
+EPI §2 and §6.1 for the ruled link, and under (b) the decision row.
+READINESS: no row flips by itself. PRD-D15 narrows: its evidence names TLS and rotation (N8,
+<sha>). Once N5 and N7 have landed and a production host passes smoke.sh and check-egress.sh,
+PRD-D15 → ✅.
+```
+
+#### N9: The Tier 3 corpus follows the app
+
+```text
+PROMPT N9: The node's Tier 3 corpus is generated from the app's fixtures
+
+ROLE: Python engineer. SEC §2.3 (one fixture corpus run against every tier) and L9; Decision #345
+(d): the node keeps no recognisers.
+DEPENDS: ⏳ P1d (writes packages/types/comms/pii.fixtures.ts) and ⏳ SN6 (moves the six recognisers
+into packages/types/comms/pii-recognizers.ts and sends them per request). From then on the app's
+files are the source, and tests/fixtures/pii_corpus.json is a copy.
+
+FILES: tests/fixtures/pii_corpus.json; tests/test_presidio.py; .github/workflows/ci.yml (N5's);
+README (Tier 3). In ../Projective, only if P1d and SN6 left no export: a deno task that writes the
+corpus and the recognisers as JSON.
+
+STEPS:
+  1. Find the export. If the app already writes the corpus and the recognisers as JSON, use it;
+     otherwise add a small deno task in ../Projective that does, in a commit of its own there.
+  2. Replace pii_corpus.json with the export, keeping its shape (the request, positives with a
+     minimum score each, negatives) and adding source: the app's file paths and commit.
+  3. test_presidio runs the copy against the live analyzer with the copied recognisers: every
+     positive at or above its minimum, every negative empty. A case the node misses is a
+     recogniser to tune in the app, never a pattern added here.
+  4. CI fails a pull request that changes pii_corpus.json without changing its source commit.
+  5. README Tier 3: the corpus is generated from the app; never edit it by hand.
+
+ACCEPTANCE: the copied corpus passes against the pinned analyzer; the CI check fails a hand edit.
+SAME CHANGE: the README; in ../Projective, SN6's text if it still says the recognisers come from the
+node's corpus.
+READINESS: no row flips. PRD-D13's evidence names the shared corpus (N9, <sha>).
+```
+
+#### N10: Files above 64 MiB
+
+```text
+PROMPT N10: Scanning files above 64 MiB
+
+ROLE: Infrastructure + Python engineer. ASSET_DELIVERY_ARCHITECTURE.md §8.4 (its ClamAV row); EPI
+§6.4.
+DEPENDS: ⏳ ruling A7 (the ceiling for sale originals, proposed at 2 GiB; ASSET_DELIVERY §13) and
+the resumable uploads it brings; N7 (the memory budget this must fit).
+
+🧑 DECISION (§0.4) — where a large file's bytes sit while clamd scans it. clamd spools INSTREAM
+bytes to /tmp, a 512 MB tmpfs held in RAM, so a 2 GiB file cannot spool on an 8 GB VM. (a) An
+encrypted scratch volume for clamd's spool only, wiped after each scan, with a key made at boot and
+never written down: it amends this repo's rule that scanned bytes never reach disk, so it needs a
+decision row. (b) A larger VM with a tmpfs to match: a cost line, and still one large file at a
+time. (c) A lower ceiling for sale originals. Recommendation: (a), one large scan at a time,
+because (b) buys one concurrent scan per 2 GiB of RAM.
+
+STEPS:
+  1. Confirm clamd's real limits on the pinned image (StreamMaxLength, MaxFileSize, MaxScanSize,
+     and the 4 GB ceiling its manual gives) and what clamd answers past each one.
+  2. Contract first: either a separate route for large files or a raised cap on /scan/file, chosen
+     from step 1 and N7's measurements. Its body cap, timeout and concurrency (one at a time) land
+     in x-gateway and the Caddyfile together, and MAX_UPLOAD_BYTES never exceeds clamd's own limit
+     (a test enforces it, as today).
+  3. safety-api streams the body to clamd without holding it in memory, as /scan/file does today.
+     Streaming the object out of storage is the app's half (ASSET_DELIVERY §8.4), not this
+     prompt's.
+  4. Tests: a generated file just under and just over the new ceiling; EICAR inside a large
+     archive; the spool empty after each scan.
+
+ACCEPTANCE: a 1 GiB clean file scans clean and an EICAR-bearing one infected, inside the route's
+timeout; one over the ceiling gets the typed 413; after each scan nothing of the file remains on the
+spool.
+SAME CHANGE: the contract, clamav/clamd.conf, the README (Malware scan, Data handling); in
+../Projective, ASSET_DELIVERY §8.4's ClamAV row and EPI §6.4.
+READINESS: no readiness row covers large uploads yet: the gap is the marketplace's. Once A7 is
+ruled, name the row that tracks them here, or open one at the end of its area.
+```
 
 ### 8.6 Order at a glance
 
 1. **Rulings:** made (§8.2).
 2. **This repo, now:** LK1, P1d, P2d, R4 and SN1 (§0). SN2 follows SN1: it folds SN1's three hook
    points into one.
-3. **`Projective-Safety`:** N3's remux and N5 (N0–N2 and N4 are done). They may run in parallel
-   sessions, but serialise any edits to `compose.yaml` and `contract/openapi.yaml`.
+3. **`Projective-Safety`:** §8.4's table. N3's remux, N5 and N7 run now (N0–N2 and N4 are done);
+   N8 once OPS6 rules the app host; N9 after P1d and SN6; N10 after ruling A7.
 4. **Host:** H1 → H3, after N5 passes locally (for UAT, once SN1 passes against a local node).
+   Production waits for N7 and N8 as well.
 5. **This repo, as each node route lands:** SN1 (N2 is built), SN3 (N3's screen routes are built),
    SN5 (after N3's remux), SN6 (N4 is built); then turn the gates on per H4.
 

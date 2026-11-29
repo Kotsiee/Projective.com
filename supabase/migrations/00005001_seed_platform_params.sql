@@ -41,10 +41,14 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'Platform service fee in basis points: 5% (root CLAUDE.md §8 Decision #2 — finance-model.md is canonical; Stripe processing fees are absorbed by the platform, Decision #531 (A)). An admin-approved finance.negotiated_rates row may override it per payer (finance.fn_effective_platform_fee_bp).'),
     ('deadline_bonus_bp', '1000'::jsonb,
         'The deadline bonus in basis points of a ticket''s price in a stage: 10%, the starting dial (finance-model.md §13; Decision #337, ruling M7). Held with the escrow at funding (projects.fn_deadline_bonus_minor, floored), paid with the release when the approved submission was sent by its due date, else refunded to the payer fee-free. DEADLINE_BONUS_RATE (@projective/types/projects) is pinned to it.'),
-    ('freelancer_bad_faith_penalty', '0'::jsonb,
-        'Discovery-rank penalty severity applied to a freelancer whose report is audited bad-faith.'),
-    ('client_no_adjust_penalty', '0'::jsonb,
-        'Trust-score penalty severity applied to a client who fails to adjust workload intensity in time.')
+    ('freelancer_bad_faith_penalty', '3'::jsonb,
+        'Discovery-rank penalty severity (0-10 scale) applied to a freelancer whose workload report a moderator flags as bad faith (Decision #597 (A); projects.fn_flag_bad_faith_report).'),
+    ('client_no_adjust_penalty', '2'::jsonb,
+        'Trust-score penalty severity (0-10 scale) applied to a client who lets a workload report lapse without raising the W_i (Decision #597 (A)). Read by nothing yet for a business client (#597 flag (a)).'),
+    ('reporter_no_response_penalty', '1'::jsonb,
+        'Discovery-rank penalty severity (0-10 scale) applied to the reporting freelancer when their workload report lapses unanswered: "both parties incur a penalty" (PRODUCT_SPEC §Dispute Mechanism 3; Decision #597 (A)).'),
+    ('workload_report_penalty_days', '90'::jsonb,
+        'Days a workload-report penalty stays active before it lapses (Decision #597 (A); the call_no_show_penalty_days precedent).')
 ON CONFLICT (key) DO NOTHING;
 
 -- from 0310

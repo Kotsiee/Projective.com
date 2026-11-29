@@ -3,38 +3,212 @@
 -- Consolidated verbatim from: 0007_projects_tables.sql, 0117_ticket_board_and_finance.sql, 0310_ticket_automation_engine.sql, 20260724113000_entitlements_allowances_enforcement.sql
 -- ============================================================================
 
--- Audit outcome: a report found bad-faith / unsubstantiated penalizes the reporter's discovery rank.
-CREATE OR REPLACE FUNCTION projects.fn_flag_bad_faith_report(p_report_id uuid)
-RETURNS void AS $$
+-- #region 0. Workload-report penalties and notices (Decision #597; PM-WP5a)
+
+-- One penalty a workload report earns (Decision #597 (A)): its severity is the named dial's
+-- (`client_no_adjust_penalty`, `reporter_no_response_penalty`, `freelancer_bad_faith_penalty`, on
+-- security.penalties' 0-10 scale), and it lapses `workload_report_penalty_days` after `p_now`, the
+-- courtesy-call no-show's precedent. As scheduling.fn_charge_call_no_show does, a subject that holds a
+-- Standing row has its penalty_severity re-summed over its active penalties and its Standing
+-- recomputed (#597 flag (b)), so the penalty reaches the Reliability Index and, through
+-- security.fn_recalc_penalty_aggregates, the discovery rank. A business holds no Standing: its penalty
+-- reaches only org.business_profiles.system_penalty_score, which nothing reads yet (#597 flag (a)).
+-- Returns the penalty's id. Internal: the sweep and the bad-faith flag call it.
+CREATE OR REPLACE FUNCTION projects.fn_charge_workload_penalty(
+    p_subject_type text,
+    p_subject_id uuid,
+    p_penalty_type text,
+    p_report_id uuid,
+    p_dial text,
+    p_reason text,
+    p_now timestamptz DEFAULT pg_catalog.now()
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
-    v_sev numeric;
+    v_severity numeric;
+    v_days integer;
+    v_id uuid;
+BEGIN
+    IF p_subject_id IS NULL THEN
+        RETURN NULL;
+    END IF;
+    SELECT (pp.value #>> '{}')::numeric INTO v_severity
+      FROM security.platform_params pp WHERE pp.key = p_dial;
+    SELECT (pp.value #>> '{}')::integer INTO v_days
+      FROM security.platform_params pp WHERE pp.key = 'workload_report_penalty_days';
+
+    INSERT INTO security.penalties (
+        subject_type, subject_id, penalty_type, source_type, source_id, severity, reason, expires_at
+    ) VALUES (
+        p_subject_type, p_subject_id, p_penalty_type, 'workload_report', p_report_id,
+        COALESCE(v_severity, 0), p_reason,
+        p_now + pg_catalog.make_interval(days => COALESCE(v_days, 90))
+    )
+    RETURNING id INTO v_id;
+
+    IF p_subject_type IN ('user', 'freelancer', 'team') THEN
+        UPDATE org.entity_standing s
+           SET penalty_severity = (
+               SELECT COALESCE(sum(p.severity), 0)
+                 FROM security.penalties p
+                WHERE p.subject_type = p_subject_type AND p.subject_id = p_subject_id
+                  AND p.status = 'active'
+                  AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now())
+           )
+         WHERE s.subject_type = p_subject_type::org.standing_subject AND s.subject_id = p_subject_id;
+        IF FOUND THEN
+            PERFORM org.fn_recompute_standing(p_subject_type::org.standing_subject, p_subject_id);
+        END IF;
+    END IF;
+    RETURN v_id;
+END;
+$$;
+
+-- A reporter is penalised as the freelancer they work as, else as a person (the no-show rule).
+CREATE OR REPLACE FUNCTION projects.fn_workload_reporter_subject(p_user_id uuid)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT CASE
+        WHEN EXISTS (SELECT 1 FROM org.freelancer_profiles fp WHERE fp.user_id = p_user_id) THEN 'freelancer'
+        ELSE 'user'
+    END;
+$$;
+
+-- Who is told a workload report needs an answer: the client person (a seller-owned service's buyer,
+-- else the project's owner) and, on a business project, every active member of the paying business
+-- holding `hire`, the set projects.fn_submission_approvers reminds. Never the ticket's own assignee.
+-- Any reviewer may answer (answer_workload_report asks projects.can_review_project); these are the
+-- people the product tells. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_workload_report_answerers(p_ticket_id uuid)
+RETURNS uuid[]
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT ARRAY(
+        SELECT DISTINCT x.uid
+          FROM (
+              SELECT COALESCE(p.client_user_id, p.owner_user_id) AS uid, t.current_assignee_id AS worker
+                FROM projects.tickets t
+                JOIN projects.projects p ON p.id = t.project_id
+               WHERE t.id = p_ticket_id
+              UNION
+              SELECT m.user_id, t.current_assignee_id
+                FROM projects.tickets t
+                JOIN projects.projects p ON p.id = t.project_id
+                JOIN org.business_members m ON m.business_id = p.client_business_id AND m.status = 'active'
+               WHERE t.id = p_ticket_id
+                 AND 'hire'::org.workspace_capability
+                     = ANY (org.fn_member_capabilities('business', p.client_business_id, m.user_id))
+          ) x
+         WHERE x.uid IS NOT NULL AND x.uid IS DISTINCT FROM x.worker
+         ORDER BY x.uid);
+$$;
+
+-- Tells the people a workload report concerns what happened to it (catalogue 00005010):
+--   • `filed`: the answerers, that the work is paused until they raise the W_i or the window ends;
+--   • `answered`: the reporter, that the W_i was raised and the work resumed;
+--   • `lapsed`: the reporter and the answerers, that the window ended unanswered and both were
+--     penalised (Decision #597 (A)).
+-- Each notice links to the ticket on its board (`?tkv=`). Internal.
+CREATE OR REPLACE FUNCTION projects.fn_notify_workload_report(p_report_id uuid, p_kind text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    r record;
+    v_href text;
+    v_payload jsonb;
+    v_uid uuid;
+BEGIN
+    SELECT wr.id, wr.ticket_id, wr.reporter_user_id, wr.reported_intensity, wr.hidden_until,
+           t.title, t.slug AS ticket_slug, t.workload_intensity, p.id AS project_id, p.slug AS project_slug
+      INTO r
+      FROM projects.ticket_workload_reports wr
+      JOIN projects.tickets t ON t.id = wr.ticket_id
+      JOIN projects.projects p ON p.id = t.project_id
+     WHERE wr.id = p_report_id;
+    IF NOT FOUND THEN
+        RETURN;
+    END IF;
+    v_href := '/projects/' || r.project_slug || '/board?tkv=' || r.ticket_slug;
+    v_payload := pg_catalog.jsonb_build_object(
+        'report_id', r.id, 'ticket_id', r.ticket_id, 'hidden_until', r.hidden_until,
+        'workload_intensity', r.workload_intensity, 'reported_intensity', r.reported_intensity);
+
+    IF p_kind = 'filed' THEN
+        FOREACH v_uid IN ARRAY projects.fn_workload_report_answerers(r.ticket_id) LOOP
+            PERFORM comms.fn_notify(
+                v_uid, 'workload_report.filed', 'Workload report',
+                pg_catalog.format('Work on "%s" is paused: its freelancer says its W_i of %s is too low. '
+                    || 'Raise it to resume the work, or the report lapses when its window ends.',
+                    r.title, r.workload_intensity),
+                'projects.tickets', r.ticket_id, v_payload, r.reporter_user_id,
+                'project', r.project_id, NULL, v_href);
+        END LOOP;
+    ELSIF p_kind = 'answered' THEN
+        PERFORM comms.fn_notify(
+            r.reporter_user_id, 'workload_report.answered', 'Workload raised',
+            pg_catalog.format('The client raised "%s" to W_i %s. Work has resumed.', r.title, r.workload_intensity),
+            'projects.tickets', r.ticket_id, v_payload, auth.uid(),
+            'project', r.project_id, NULL, v_href);
+    ELSIF p_kind = 'lapsed' THEN
+        FOREACH v_uid IN ARRAY (ARRAY[r.reporter_user_id] || projects.fn_workload_report_answerers(r.ticket_id)) LOOP
+            PERFORM comms.fn_notify(
+                v_uid, 'workload_report.lapsed', 'Workload report lapsed',
+                pg_catalog.format('The workload report on "%s" was not answered in time. Work resumes at '
+                    || 'W_i %s, and both sides were penalised.', r.title, r.workload_intensity),
+                'projects.tickets', r.ticket_id, v_payload, NULL,
+                'project', r.project_id, NULL, v_href);
+        END LOOP;
+    END IF;
+END;
+$$;
+
+-- Audit outcome: a moderator finds the report bad-faith / unsubstantiated (PRODUCT_SPEC §Dispute
+-- Mechanism 4): the report closes `dismissed_bad_faith`, the work resumes at the W_i the client set,
+-- and the reporter's discovery rank takes `freelancer_bad_faith_penalty` (3, Decision #597 (A)), lapsing
+-- like every workload-report penalty. Service role only until PROJECTS EX4 builds the moderator's
+-- verdict (#552).
+CREATE OR REPLACE FUNCTION projects.fn_flag_bad_faith_report(p_report_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
     v_reporter uuid;
     v_ticket uuid;
 BEGIN
-    SELECT (value #>> '{}')::numeric INTO v_sev
-    FROM security.platform_params WHERE key = 'freelancer_bad_faith_penalty';
-    v_sev := COALESCE(v_sev, 0);
-
-    SELECT reporter_user_id, ticket_id INTO v_reporter, v_ticket
-    FROM projects.ticket_workload_reports WHERE id = p_report_id;
+    SELECT wr.reporter_user_id, wr.ticket_id INTO v_reporter, v_ticket
+      FROM projects.ticket_workload_reports wr WHERE wr.id = p_report_id;
 
     UPDATE projects.ticket_workload_reports
-    SET status = 'dismissed_bad_faith'::projects.workload_report_status, resolved_at = now()
-    WHERE id = p_report_id;
+       SET status = 'dismissed_bad_faith'::projects.workload_report_status, resolved_at = pg_catalog.now()
+     WHERE id = p_report_id;
 
     -- The report only suspended the work — its assignee and held escrow never left (Decision #290) —
     -- so a dismissed report resumes it at the W_i the client set.
     PERFORM projects.fn_resume_reported_ticket(v_ticket, p_report_id);
 
-    INSERT INTO security.penalties (
-        subject_type, subject_id, penalty_type, source_type, source_id, severity, reason
-    )
-    VALUES (
-        'freelancer', v_reporter, 'discovery_rank', 'workload_report', p_report_id, v_sev,
-        'Workload-intensity report audited as bad-faith / unsubstantiated.'
-    );
+    PERFORM projects.fn_charge_workload_penalty(
+        projects.fn_workload_reporter_subject(v_reporter), v_reporter, 'discovery_rank', p_report_id,
+        'freelancer_bad_faith_penalty', 'Workload-intensity report audited as bad-faith / unsubstantiated.');
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, security;
+$$;
+
+-- #endregion
 
 -- #region Ticket board wiring, Frozen rule & finance read RPCs
 -- Forward migration layered on top of 0007 (tickets + triggers), 0009 (finance engine) and 0115
@@ -55,80 +229,130 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, securit
 -- through projects.fn_ticket_escrow_sync's removal branch and paid the held escrow to the reporter:
 -- the freelancer could release their own escrow, unapproved, with one INSERT under the
 -- "File workload report" policy. A report is filed against work under way (`claimed` / `in_progress`),
--- which also keeps one report open per ticket. The window's end is stamped on the ticket (the card's
--- countdown; the "View tickets" policy hides it from everyone but its owner and assignee meanwhile)
--- and on the report (the clock projects.fn_resolve_expired_workload_reports reads).
+-- which also keeps one report open per ticket (and uq_workload_reports_open, W10). The window's end is
+-- stamped on the ticket (the card's countdown; the "View tickets" policy hides it meanwhile from
+-- everyone but its assignee and the client's review authority, W5) and on the report (the clock
+-- projects.fn_resolve_expired_workload_reports reads). The answerers are told (`workload_report.filed`).
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION projects.fn_open_workload_report()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
     v_hours integer;
-    v_status ticket_status;
+    v_status public.ticket_status;
     v_until timestamptz;
 BEGIN
-    SELECT status INTO v_status FROM projects.tickets WHERE id = NEW.ticket_id FOR UPDATE;
-    IF v_status IS NULL OR v_status NOT IN ('claimed'::ticket_status, 'in_progress'::ticket_status) THEN
+    SELECT t.status INTO v_status FROM projects.tickets t WHERE t.id = NEW.ticket_id FOR UPDATE;
+    IF v_status IS NULL OR v_status NOT IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status) THEN
         RAISE EXCEPTION 'A workload report is filed against work under way; this ticket is %.',
             COALESCE(v_status::text, 'missing')
             USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
 
-    SELECT (value #>> '{}')::integer INTO v_hours
-    FROM security.platform_params
-    WHERE key = 'workload_report_window_hours';
-    v_until := now() + make_interval(hours => COALESCE(v_hours, 48));
+    SELECT (pp.value #>> '{}')::integer INTO v_hours
+      FROM security.platform_params pp
+     WHERE pp.key = 'workload_report_window_hours';
+    v_until := pg_catalog.now() + pg_catalog.make_interval(hours => COALESCE(v_hours, 48));
 
     UPDATE projects.tickets
-    SET status = 'reported_hidden'::ticket_status,
-        hidden_until = v_until,
-        workload_report_id = NEW.id
-    WHERE id = NEW.ticket_id;
+       SET status = 'reported_hidden'::public.ticket_status,
+           hidden_until = v_until,
+           workload_report_id = NEW.id
+     WHERE id = NEW.ticket_id;
 
     UPDATE projects.ticket_workload_reports SET hidden_until = v_until WHERE id = NEW.id;
 
+    PERFORM projects.fn_notify_workload_report(NEW.id, 'filed');
     RETURN NULL;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance, security, org, auth;
+$$;
 
--- Ends a report's suspension (Decision #290): a ticket still `reported_hidden` goes back to
--- `in_progress` — the hold it entered work on is still there — and its countdown is lifted. A ticket the
--- client settled meanwhile (approved, cancelled under Fair Exit, its freelancer removed) keeps the status
--- that settlement gave it; without a held escrow there is no work to resume, so it is only unhidden.
--- Keyed to the report, so resolving an old report never lifts a later report's suspension.
+-- Ends a report's suspension (Decision #290): a ticket still `reported_hidden` goes back to work and
+-- its countdown is lifted. It returns to `in_progress` when the hold it entered work on is still there,
+-- or on a personal project, which carries no money (#192). A ticket under way that holds no escrow
+-- goes to `todo` instead (PRD-G11, #519 (b)): it is unhidden and keeps its assignee, and like any
+-- unfunded ticket it re-enters work only once its escrow is held (no hold, no work, #165). Before this
+-- it stayed `reported_hidden` after every way out. A ticket the client settled meanwhile (approved,
+-- cancelled under Fair Exit, its freelancer removed) keeps the status that settlement gave it and is
+-- only unhidden. Keyed to the report, so resolving an old report never lifts a later report's
+-- suspension.
 CREATE OR REPLACE FUNCTION projects.fn_resume_reported_ticket(p_ticket_id uuid, p_report_id uuid)
-RETURNS void AS $$
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 BEGIN
     UPDATE projects.tickets t
-    SET status = CASE
-            WHEN t.status = 'reported_hidden'::ticket_status
-                AND EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = t.id AND e.status = 'held')
-            THEN 'in_progress'::ticket_status
-            ELSE t.status
-        END,
-        hidden_until = NULL
-    WHERE t.id = p_ticket_id AND t.workload_report_id = p_report_id;
+       SET status = CASE
+               WHEN t.status <> 'reported_hidden'::public.ticket_status THEN t.status
+               WHEN projects.fn_is_personal_project(t.project_id)
+                    OR EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = t.id AND e.status = 'held')
+               THEN 'in_progress'::public.ticket_status
+               ELSE 'todo'::public.ticket_status
+           END,
+           hidden_until = NULL
+     WHERE t.id = p_ticket_id AND t.workload_report_id = p_report_id;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance;
+$$;
 
 -- The client's answer to a report (PRODUCT_SPEC §Workload Intensity Reporting, step 2): raising the
--- suspended ticket's W_i resolves the report `adjusted` and the work resumes at the new W_i.
--- projects.fn_ticket_immutability_guard lets the client make exactly that edit on a claimed ticket and
--- refuses it to the reporting assignee, so a raise that lands here came from the client side.
+-- suspended ticket's W_i resolves the report `adjusted`, the work resumes at the new W_i and the
+-- reporter is told. projects.fn_ticket_immutability_guard lets the client make exactly that edit on a
+-- claimed ticket and refuses it to the reporting assignee, so a raise that lands here came from the
+-- client side: the client person's own statement, or projects.answer_workload_report for any reviewer.
 CREATE OR REPLACE FUNCTION projects.fn_adjust_workload_report()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_closed boolean := false;
 BEGIN
-    IF OLD.status = 'reported_hidden'::ticket_status
-        AND NEW.status = 'reported_hidden'::ticket_status
+    IF OLD.status = 'reported_hidden'::public.ticket_status
+        AND NEW.status = 'reported_hidden'::public.ticket_status
         AND NEW.workload_intensity > OLD.workload_intensity THEN
         UPDATE projects.ticket_workload_reports
-        SET status = 'adjusted'::projects.workload_report_status, resolved_at = now()
-        WHERE id = NEW.workload_report_id AND status = 'open'::projects.workload_report_status;
+           SET status = 'adjusted'::projects.workload_report_status, resolved_at = pg_catalog.now()
+         WHERE id = NEW.workload_report_id AND status = 'open'::projects.workload_report_status
+        RETURNING true INTO v_closed;
 
         PERFORM projects.fn_resume_reported_ticket(NEW.id, NEW.workload_report_id);
+        IF v_closed THEN
+            PERFORM projects.fn_notify_workload_report(NEW.workload_report_id, 'answered');
+        END IF;
     END IF;
     RETURN NULL;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects;
+$$;
+
+-- A settlement closes the report (DL §3 W4; Decision #597): when a ticket leaves `reported_hidden`
+-- while its report is still open, the client settled it (approved its stage, ended it under Fair Exit,
+-- removed its freelancer or deleted it), and the report closes `acknowledged`: "closed because the
+-- ticket was settled; nobody is penalised". One trigger covers every settlement path, PM-WP4b's
+-- projects.fn_ticket_close_with_history included. The report's own resolutions (adjusted, lapsed,
+-- dismissed) close it before they resume the ticket, so this never closes one twice. Fired by a plain
+-- AFTER UPDATE with a WHEN (trg_close_settled_workload_report, 00001850), not `UPDATE OF status`: a
+-- removal clears the assignee and projects.fn_ticket_claim_before moves the status, which an
+-- `UPDATE OF status` trigger would not see. The sweep's own `acknowledged` close (OPS3) stays for a
+-- report left open before this trigger existed.
+CREATE OR REPLACE FUNCTION projects.fn_close_settled_report()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    UPDATE projects.ticket_workload_reports wr
+       SET status = 'acknowledged'::projects.workload_report_status, resolved_at = pg_catalog.now()
+     WHERE wr.ticket_id = NEW.id AND wr.status = 'open'::projects.workload_report_status;
+    RETURN NULL;
+END;
+$$;
 
 -- 1b. Expiry sweep — the client let the window lapse (Decision #519, OPS3). Candidates are the open
 -- reports whose window ended by p_now, oldest window first, at most p_limit. Each ticket is locked
@@ -140,53 +364,58 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects;
 --     `acknowledged`, "closed because the ticket was settled; nobody is penalised" (PM-WP5a 3d / W10),
 --     and the ticket is not touched;
 --   • otherwise the report closes `expired_penalized`, the suspended work resumes at the W_i it was
---     reported at (fn_resume_reported_ticket), and the client is penalised at the
---     client_no_adjust_penalty dial.
+--     reported at (fn_resume_reported_ticket), and BOTH sides are penalised (PRODUCT_SPEC §Dispute
+--     Mechanism 3, "both parties incur a penalty"; DL §3 W3; Decision #597 (A)): the client on
+--     `trust_score` at client_no_adjust_penalty (2), the reporter on `discovery_rank` at
+--     reporter_no_response_penalty (1), each lapsing workload_report_penalty_days (90) after p_now and
+--     refreshing its subject's Standing (projects.fn_charge_workload_penalty). Both are told
+--     (`workload_report.lapsed`).
+-- Since PM-WP5a a settlement closes its report at once (projects.fn_close_settled_report), so the
+-- `acknowledged` branch above only meets a report left open before that trigger, and a second open
+-- report on one ticket is refused by uq_workload_reports_open (W10).
 -- A report that changed under the lock is left alone with a WARNING and an ops.log_entries row
 -- (`changed_under_lock`); one whose close fails is rolled back alone and logged (`resolve_failed`), and
 -- the run goes on. Every argument has a default (the job calls it bare); p_now is injectable for
 -- probes. Returns how many reports it closed, either way; a second run returns 0. Job
--- `projects-resolve-workload-reports` (00005060). PM-WP5a adds the settle-time close trigger and the
--- reporter's penalty (W3) on this signature.
+-- `projects-resolve-workload-reports` (00005060).
 CREATE OR REPLACE FUNCTION projects.fn_resolve_expired_workload_reports(
-    p_now timestamptz DEFAULT now(),
+    p_now timestamptz DEFAULT pg_catalog.now(),
     p_limit integer DEFAULT 200
 )
-RETURNS integer AS $$
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
     r record;
     v_ticket record;
     v_report record;
     v_locked boolean;
-    v_sev numeric;
     v_count integer := 0;
     v_subject_type text;
     v_subject_id uuid;
     v_state text;
     v_message text;
 BEGIN
-    SELECT (value #>> '{}')::numeric INTO v_sev
-    FROM security.platform_params WHERE key = 'client_no_adjust_penalty';
-    v_sev := COALESCE(v_sev, 0);
-
     FOR r IN
-        SELECT wr.id AS report_id, wr.ticket_id, t.project_id,
+        SELECT wr.id AS report_id, wr.ticket_id, wr.reporter_user_id, t.project_id,
                COALESCE(p.client_user_id, p.owner_user_id) AS owner_user_id, p.client_business_id
-        FROM projects.ticket_workload_reports wr
-        JOIN projects.tickets t ON t.id = wr.ticket_id
-        JOIN projects.projects p ON p.id = t.project_id
-        WHERE wr.status = 'open'::projects.workload_report_status
-            AND wr.hidden_until IS NOT NULL
-            AND wr.hidden_until <= p_now
-        ORDER BY wr.hidden_until, wr.id
-        LIMIT GREATEST(COALESCE(p_limit, 200), 1)
-        FOR UPDATE OF t SKIP LOCKED
+          FROM projects.ticket_workload_reports wr
+          JOIN projects.tickets t ON t.id = wr.ticket_id
+          JOIN projects.projects p ON p.id = t.project_id
+         WHERE wr.status = 'open'::projects.workload_report_status
+           AND wr.hidden_until IS NOT NULL
+           AND wr.hidden_until <= p_now
+         ORDER BY wr.hidden_until, wr.id
+         LIMIT GREATEST(COALESCE(p_limit, 200), 1)
+           FOR UPDATE OF t SKIP LOCKED
     LOOP
         BEGIN
             SELECT wr.status, wr.hidden_until INTO v_report
-            FROM projects.ticket_workload_reports wr
-            WHERE wr.id = r.report_id
-            FOR UPDATE SKIP LOCKED;
+              FROM projects.ticket_workload_reports wr
+             WHERE wr.id = r.report_id
+               FOR UPDATE SKIP LOCKED;
             v_locked := FOUND;
             IF NOT v_locked
                OR v_report.status IS DISTINCT FROM 'open'::projects.workload_report_status
@@ -194,27 +423,28 @@ BEGIN
                OR v_report.hidden_until > p_now THEN
                 PERFORM ops.fn_log_scheduler_event(
                     'projects-resolve-workload-reports', 'changed_under_lock', 'warn',
-                    format('workload report %s was %s under the sweep''s lock; it was left as it is', r.report_id,
+                    pg_catalog.format('workload report %s was %s under the sweep''s lock; it was left as it is',
+                           r.report_id,
                            CASE WHEN NOT v_locked THEN 'held by another transaction'
                                 ELSE 'no longer a lapsed open report' END),
-                    jsonb_build_object('report_id', r.report_id, 'ticket_id', r.ticket_id,
+                    pg_catalog.jsonb_build_object('report_id', r.report_id, 'ticket_id', r.ticket_id,
                                        'status', v_report.status, 'hidden_until', v_report.hidden_until)
                 );
                 CONTINUE;
             END IF;
 
             SELECT t.status, t.workload_report_id INTO v_ticket
-            FROM projects.tickets t WHERE t.id = r.ticket_id;
+              FROM projects.tickets t WHERE t.id = r.ticket_id;
 
-            IF v_ticket.status IS DISTINCT FROM 'reported_hidden'::ticket_status
+            IF v_ticket.status IS DISTINCT FROM 'reported_hidden'::public.ticket_status
                OR v_ticket.workload_report_id IS DISTINCT FROM r.report_id THEN
                 UPDATE projects.ticket_workload_reports
-                SET status = 'acknowledged'::projects.workload_report_status, resolved_at = p_now
-                WHERE id = r.report_id;
+                   SET status = 'acknowledged'::projects.workload_report_status, resolved_at = p_now
+                 WHERE id = r.report_id;
             ELSE
                 UPDATE projects.ticket_workload_reports
-                SET status = 'expired_penalized'::projects.workload_report_status, resolved_at = p_now
-                WHERE id = r.report_id;
+                   SET status = 'expired_penalized'::projects.workload_report_status, resolved_at = p_now
+                 WHERE id = r.report_id;
 
                 PERFORM projects.fn_resume_reported_ticket(r.ticket_id, r.report_id);
 
@@ -224,13 +454,14 @@ BEGIN
                     v_subject_type := 'user'; v_subject_id := r.owner_user_id;
                 END IF;
 
-                INSERT INTO security.penalties (
-                    subject_type, subject_id, penalty_type, source_type, source_id, severity, reason
-                )
-                VALUES (
-                    v_subject_type, v_subject_id, 'trust_score', 'workload_report', r.report_id, v_sev,
-                    'Client failed to adjust workload intensity within the required window.'
-                );
+                PERFORM projects.fn_charge_workload_penalty(
+                    v_subject_type, v_subject_id, 'trust_score', r.report_id, 'client_no_adjust_penalty',
+                    'Client failed to adjust workload intensity within the required window.', p_now);
+                PERFORM projects.fn_charge_workload_penalty(
+                    projects.fn_workload_reporter_subject(r.reporter_user_id), r.reporter_user_id,
+                    'discovery_rank', r.report_id, 'reporter_no_response_penalty',
+                    'A workload-intensity report lapsed without the client''s answer.', p_now);
+                PERFORM projects.fn_notify_workload_report(r.report_id, 'lapsed');
             END IF;
 
             v_count := v_count + 1;
@@ -238,8 +469,8 @@ BEGIN
             GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_message = MESSAGE_TEXT;
             PERFORM ops.fn_log_scheduler_event(
                 'projects-resolve-workload-reports', 'resolve_failed', 'error',
-                format('workload report %s could not be closed: %s (%s)', r.report_id, v_message, v_state),
-                jsonb_build_object('report_id', r.report_id, 'ticket_id', r.ticket_id,
+                pg_catalog.format('workload report %s could not be closed: %s (%s)', r.report_id, v_message, v_state),
+                pg_catalog.jsonb_build_object('report_id', r.report_id, 'ticket_id', r.ticket_id,
                                    'project_id', r.project_id, 'sqlstate', v_state)
             );
         END;
@@ -247,7 +478,7 @@ BEGIN
 
     RETURN v_count;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, security;
+$$;
 
 -- #endregion
 
@@ -1064,36 +1295,140 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, finance
 
 -- #endregion
 
--- #region 8. Workload-intensity report — single clean filing endpoint (spec §"Reporting")
--- Invoker rights: the INSERT is authorised by the "File workload report" RLS policy (0204), which
--- restricts filing to the ticket's current assignee. Capturing claimed_intensity + binding the
--- reporter here keeps the client from having to hand-assemble the row. The AFTER-INSERT trigger
--- (fn_open_workload_report, 0117) then suspends the ticket for the 48h hidden window (Decision #290).
+-- #region 8. Workload-intensity report — the filing and answering doors (spec §"Reporting"; PM-WP5a)
+-- The freelancer's report (PRODUCT_SPEC §Dispute Mechanism: Workload Intensity Reporting 1), granted to
+-- `authenticated` (00002510; DL §3 W1). Invoker rights: the INSERT is authorised by the "File workload
+-- report" RLS policy, which restricts filing to the ticket's current assignee. The door words each
+-- refusal before the insert: 42501 for anyone but the assignee, 22023 for a missing or over-long
+-- reason or a suggested W_i that is not above the current one, 55000 for a ticket that already has an
+-- open report (uq_workload_reports_open, W10) or is not under way. Capturing claimed_intensity and
+-- binding the reporter here keeps the client from hand-assembling the row. The AFTER-INSERT trigger
+-- (fn_open_workload_report) then suspends the ticket for the 48h hidden window (Decision #290) and
+-- tells the client.
 CREATE OR REPLACE FUNCTION projects.file_workload_report(
     p_ticket_id uuid,
     p_reason text,
     p_reported_intensity numeric DEFAULT NULL
 )
-RETURNS uuid AS $$
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
 DECLARE
     v_claimed   numeric(4,2);
+    v_status    public.ticket_status;
     v_report_id uuid;
 BEGIN
-    IF p_reason IS NULL OR btrim(p_reason) = '' THEN
-        RAISE EXCEPTION 'A reason is required to file a workload-intensity report.';
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Sign in to report a ticket''s workload.' USING ERRCODE = '42501';
+    END IF;
+    IF p_reason IS NULL OR pg_catalog.btrim(p_reason) = '' OR pg_catalog.char_length(p_reason) > 2000 THEN
+        RAISE EXCEPTION 'Say why the W_i is too low, in at most 2000 characters.' USING ERRCODE = '22023';
     END IF;
 
-    SELECT workload_intensity INTO v_claimed FROM projects.tickets WHERE id = p_ticket_id;
-    IF v_claimed IS NULL THEN RAISE EXCEPTION 'Ticket % not found.', p_ticket_id; END IF;
+    SELECT t.workload_intensity, t.status INTO v_claimed, v_status
+      FROM projects.tickets t
+     WHERE t.id = p_ticket_id AND t.current_assignee_id = auth.uid();
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Only the freelancer working this ticket may report its workload.' USING ERRCODE = '42501';
+    END IF;
+    IF EXISTS (SELECT 1 FROM projects.ticket_workload_reports wr
+                WHERE wr.ticket_id = p_ticket_id AND wr.status = 'open'::projects.workload_report_status) THEN
+        RAISE EXCEPTION 'This ticket already has an open workload report; the client answers it first.'
+            USING ERRCODE = '55000';
+    END IF;
+    IF v_status NOT IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status) THEN
+        RAISE EXCEPTION 'A workload report is filed against work under way; this ticket is %.', v_status
+            USING ERRCODE = '55000';
+    END IF;
+    IF p_reported_intensity IS NOT NULL
+       AND (p_reported_intensity <= v_claimed OR p_reported_intensity > 99.99) THEN
+        RAISE EXCEPTION 'Suggest a W_i above the ticket''s current %.', v_claimed USING ERRCODE = '22023';
+    END IF;
 
     INSERT INTO projects.ticket_workload_reports
         (ticket_id, reporter_user_id, claimed_intensity, reported_intensity, reason)
-    VALUES (p_ticket_id, auth.uid(), v_claimed, p_reported_intensity, p_reason)
+    VALUES (p_ticket_id, auth.uid(), v_claimed, pg_catalog.round(p_reported_intensity, 2), pg_catalog.btrim(p_reason))
     RETURNING id INTO v_report_id;
 
     RETURN v_report_id;
 END;
-$$ LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, projects, auth;
+$$;
+
+-- The client's answer (PRODUCT_SPEC §Dispute Mechanism: Workload Intensity Reporting 2; DL §3 W5):
+-- any of the client's reviewers — review authority, projects.can_review_project, so a business's
+-- other members as well as its owner — raises the suspended ticket's W_i above its current value. The
+-- raise goes through the ticket's own row, so projects.fn_adjust_workload_report resolves the report
+-- `adjusted`, resumes the work at the new W_i and tells the reporter; projects.
+-- fn_ticket_immutability_guard admits exactly that edit for the client side. A definer, because the
+-- "Manage tickets" policy lets only the client person UPDATE a ticket. Locks the ticket, then the
+-- report (the sweep's order). Refuses 42501 to a stranger and to the reporter or assignee, P0002 for
+-- an unknown report, 55000 when the report is no longer open on its suspended ticket, and 22023 for a
+-- W_i that is not above the current one. Returns the outcome.
+CREATE OR REPLACE FUNCTION projects.answer_workload_report(p_report_id uuid, p_new_intensity numeric)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_ticket_id uuid;
+    v_reporter uuid;
+    t record;
+    v_report_status projects.workload_report_status;
+    v_after record;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sign in to answer a workload report.' USING ERRCODE = '42501';
+    END IF;
+    SELECT wr.ticket_id, wr.reporter_user_id INTO v_ticket_id, v_reporter
+      FROM projects.ticket_workload_reports wr WHERE wr.id = p_report_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No such workload report.' USING ERRCODE = 'P0002';
+    END IF;
+
+    SELECT tk.id, tk.project_id, tk.status, tk.workload_report_id, tk.workload_intensity, tk.current_assignee_id
+      INTO t
+      FROM projects.tickets tk WHERE tk.id = v_ticket_id
+       FOR UPDATE;
+    IF NOT projects.can_review_project(t.project_id) THEN
+        RAISE EXCEPTION 'Only the client answers a workload report.' USING ERRCODE = '42501';
+    END IF;
+    IF v_uid = v_reporter OR v_uid = t.current_assignee_id THEN
+        RAISE EXCEPTION 'A workload report is answered by the client, not by the freelancer who filed it.'
+            USING ERRCODE = '42501';
+    END IF;
+
+    SELECT wr.status INTO v_report_status
+      FROM projects.ticket_workload_reports wr WHERE wr.id = p_report_id
+       FOR UPDATE;
+    IF v_report_status IS DISTINCT FROM 'open'::projects.workload_report_status
+       OR t.status IS DISTINCT FROM 'reported_hidden'::public.ticket_status
+       OR t.workload_report_id IS DISTINCT FROM p_report_id THEN
+        RAISE EXCEPTION 'This workload report is no longer open.' USING ERRCODE = '55000';
+    END IF;
+    IF p_new_intensity IS NULL OR p_new_intensity <= t.workload_intensity OR p_new_intensity > 99.99 THEN
+        RAISE EXCEPTION 'Raise the W_i above its current %.', t.workload_intensity USING ERRCODE = '22023';
+    END IF;
+
+    UPDATE projects.tickets SET workload_intensity = pg_catalog.round(p_new_intensity, 2) WHERE id = t.id;
+
+    SELECT wr.status AS report_status, tk.status AS ticket_status, tk.workload_intensity
+      INTO v_after
+      FROM projects.ticket_workload_reports wr
+      JOIN projects.tickets tk ON tk.id = wr.ticket_id
+     WHERE wr.id = p_report_id;
+    RETURN pg_catalog.jsonb_build_object(
+        'report_id', p_report_id,
+        'ticket_id', t.id,
+        'report_status', v_after.report_status,
+        'ticket_status', v_after.ticket_status,
+        'workload_intensity', v_after.workload_intensity
+    );
+END;
+$$;
 
 -- #endregion
 

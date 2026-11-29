@@ -98,6 +98,9 @@ import { readDevSeam, subscribeDevSeam } from "@web/utils/dev-seam.ts";
 import { TicketDisputeLine } from "./TicketDisputeLine.tsx";
 import { TicketFairExitDialog } from "./TicketFairExitDialog.tsx";
 import { TicketFairExitLine } from "./TicketFairExitLine.tsx";
+import { TicketWorkloadLine } from "./TicketWorkloadLine.tsx";
+import { WorkloadReportDialog } from "./WorkloadReportDialog.tsx";
+import { forceWorkloadReport } from "../../core/workload-report-model.ts";
 import { FairExitContestDialog } from "../FairExitContestDialog.tsx";
 import { useTicketShortcuts } from "../../hooks/useTicketShortcuts.ts";
 import { useFairExitWindow } from "../../hooks/useFairExitWindow.ts";
@@ -234,9 +237,10 @@ export interface TicketViewProps {
 	 */
 	onDispute?: (dispute: NonNullable<TicketFrameInput["dispute"]>) => void;
 	/**
-	 * A Fair Exit or its contest moved this ticket's money (PM-WP4a, Decision #594): the host states the
-	 * server's `message` and re-reads the card. Absent where the host cannot re-read (the basket's
-	 * read-only frame); the menu then offers no End this ticket.
+	 * The server changed this ticket through a door of its own: a Fair Exit or its contest moved its
+	 * money (PM-WP4a, Decision #594), or a workload report suspended or resumed it (PM-WP5a). The host
+	 * states the server's `message` and re-reads the card. Absent where the host cannot re-read (the
+	 * basket's read-only frame); the menu then offers neither End this ticket nor Report workload.
 	 */
 	onSettled?: (card: BoardCard, message: string | null) => void;
 }
@@ -255,10 +259,13 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const confirmingClose = useSignal(false);
 	const forcedFunding = useSignal(readDevSeam()?.fundingState);
 	const prepaidPreview = useSignal(readDevSeam()?.prepaidStages);
+	/** The Dev Context Switcher's forced workload report on this ticket (PM-WP5a). */
+	const forcedReport = useSignal(readDevSeam()?.workloadReport);
 	useEffect(() =>
 		subscribeDevSeam((seam) => {
 			forcedFunding.value = seam?.fundingState;
 			prepaidPreview.value = seam?.prepaidStages;
+			forcedReport.value = seam?.workloadReport;
 		}), []);
 	useFocusTrap({ active: true, containerRef: panelRef });
 	// The backdrop is the only outside-click channel (§B.10.6 #4), so a press there can only ever
@@ -387,12 +394,32 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const exitOffered = isClient && !creating && Boolean(server.slug) && Boolean(props.onSettled) &&
 		server.status !== "completed" && server.status !== "cancelled";
 
+	/*
+	 * The workload report (PM-WP5a). The card's `workloadReport` and `canReportWorkload` are the server's
+	 * answers for this viewer, under the `workloadReport` dev axis when it is set. The assignee files from
+	 * the menu (tier 5); a client reviewer answers from the report line (tier 3). Both doors re-read the
+	 * card through `onSettled`. One dialog at a time: the file dialog and the answer dialog share none.
+	 */
+	const reportCard = creating
+		? server
+		: forceWorkloadReport(server, forcedReport.value, Date.now());
+	const workloadReport = reportCard.workloadReport ?? null;
+	const reportOffered = !creating && Boolean(server.slug) && Boolean(props.onSettled) &&
+		reportCard.canReportWorkload === true;
+	const fileOpen = useSignal(false);
+	const answerOpen = useSignal(false);
+
 	/**
 	 * The menu → dialog hand-off: close the menu, wait until its panel has left the DOM (capped at a
 	 * second), park focus on the menu's trigger, THEN open the dialog — so the dialog captures a focus
 	 * target that survives, and closing it returns there rather than to `<body>`.
 	 */
 	function openEndTicket(): void {
+		openFromMenu(exitOpen);
+	}
+
+	/** {@link openEndTicket}'s hand-off for any dialog the menu opens. */
+	function openFromMenu(dialog: { value: boolean }): void {
 		menuOpen.value = false;
 		const started = Date.now();
 		const step = (): void => {
@@ -402,7 +429,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 				return;
 			}
 			panelRef.current?.querySelector<HTMLElement>('.tkv__act[aria-haspopup="menu"]')?.focus();
-			exitOpen.value = true;
+			dialog.value = true;
 		};
 		setTimeout(step, 0);
 	}
@@ -734,8 +761,10 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 				</Button>
 			)
 			: null;
-		// No hold, no work (#165): a submission comes after Start work, never instead of it.
-		const submit = isFreelancer && !creating && !dirty && active.length > 0 && !startPending
+		// No hold, no work (#165): a submission comes after Start work, never instead of it. Nor while a
+		// workload report suspends the work (PM-WP5a): sending it would move the ticket out of Hidden.
+		const submit = isFreelancer && !creating && !dirty && active.length > 0 && !startPending &&
+				reportCard.status !== "reported_hidden"
 			? (
 				<Button
 					variant="filled"
@@ -909,6 +938,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 											projectId={props.projectId}
 											hasBoard={props.hasBoard ?? false}
 											onEndTicket={exitOffered ? openEndTicket : undefined}
+											onReportWorkload={reportOffered ? () => openFromMenu(fileOpen) : undefined}
 											onDelete={isClient && !creating && props.onDelete
 												? () => {
 													menuOpen.value = false;
@@ -973,6 +1003,15 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 							onPatch={patch}
 							onDue={patchDue}
 						/>
+						{workloadReport && !creating
+							? (
+								<TicketWorkloadLine
+									report={workloadReport}
+									workload={reportCard.workload}
+									onRaise={props.onSettled ? () => (answerOpen.value = true) : undefined}
+								/>
+							)
+							: null}
 
 						<div ref={tablistRef} class="tkv-tabs" role="tablist" aria-label="Ticket views">
 							{tabs.map((t, i) => {
@@ -1203,6 +1242,29 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 				acceptSeverity="danger"
 				onAccept={onClose}
 			/>
+			{reportOffered
+				? (
+					<WorkloadReportDialog
+						open={fileOpen}
+						mode="file"
+						projectId={props.projectId}
+						card={reportCard}
+						onDone={(next, message) => props.onSettled?.(next, message)}
+					/>
+				)
+				: null}
+			{workloadReport?.viewerCanAnswer && props.onSettled
+				? (
+					<WorkloadReportDialog
+						open={answerOpen}
+						mode="answer"
+						projectId={props.projectId}
+						card={reportCard}
+						report={workloadReport}
+						onDone={(next, message) => props.onSettled?.(next, message)}
+					/>
+				)
+				: null}
 			{exitOffered && server.slug
 				? (
 					<TicketFairExitDialog
@@ -1255,6 +1317,8 @@ function TicketMenu(
 		projectId: string;
 		hasBoard: boolean;
 		onEndTicket?: () => void;
+		/** The assignee reports the ticket's workload (PM-WP5a) — its dialog opens; absent unless they may. */
+		onReportWorkload?: () => void;
 		/** Delete or Archive the ticket (PM-WP4b) — the board's confirmation opens; absent off the board. */
 		onDelete?: () => void;
 		deleteMode?: TicketDeleteMode;
@@ -1284,6 +1348,18 @@ function TicketMenu(
 				<Icon name="external-link" size="xs" class="ui-menu-item__icon" />
 				Open in a new tab
 			</a>
+			{props.onReportWorkload
+				? (
+					<button
+						type="button"
+						class="ui-menu-item tkv-menu__item"
+						onClick={props.onReportWorkload}
+					>
+						<Icon name="flag" size="xs" class="ui-menu-item__icon" />
+						Report workload
+					</button>
+				)
+				: null}
 			{props.onEndTicket
 				? (
 					<button

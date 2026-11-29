@@ -10,6 +10,7 @@ import { FileItemSchema } from "./files.ts";
 import { LegalCommitStampSchema } from "../legal/acceptance.ts";
 import { SubmissionTreeNodeSchema } from "./submissions.ts";
 import { StageDisplaySchema } from "./stage-status.ts";
+import { BoardWorkloadReportSchema } from "./workload.ts";
 
 /**
  * projects.board — the Zod SSOT for the Kanban board read (`/projects/[projectId]/board`, the
@@ -154,9 +155,12 @@ export const TICKET_INTENSITY_HINT: Record<TicketIntensity, string> = {
 export const LOCKED_INTENSITY_HINT =
 	"Fixed by the service provider: this stage is sold at one intensity and price, so a ticket cannot change either.";
 
-/** The derived $W_i$ a ticket consumes in one stage — the figure the capacity caps are summed on. */
-export function workloadIntensity(categoryWeight: number, intensity: TicketIntensity): number {
-	return Math.round(categoryWeight * WORKLOAD_MULTIPLIER[intensity] * 100) / 100;
+/**
+ * The $W_i$ a ticket consumes in one stage — the figure the capacity caps are summed on. The Difficulty
+ * Multiplier alone (Decision #338, ruling P4): the stage's CREATE category is a label and weighs nothing.
+ */
+export function workloadIntensity(intensity: TicketIntensity): number {
+	return WORKLOAD_MULTIPLIER[intensity];
 }
 
 /** The seller's pricing terms for one stage, as {@link stageCostCents} reads them. */
@@ -801,6 +805,18 @@ export const BoardCardSchema = z.object({
 	 */
 	deletable: z.boolean().optional(),
 	/**
+	 * The ticket's latest workload report (PM-WP5a; PRODUCT_SPEC §Dispute Mechanism: Workload Intensity
+	 * Reporting), stamped by the board read for its viewer, or `null` when it has none. An open one is
+	 * the Hidden window's countdown; a resolved one says how it ended. Absent reads as none.
+	 */
+	workloadReport: BoardWorkloadReportSchema.nullable().optional(),
+	/**
+	 * Whether the acting viewer may report this ticket's workload now: they work it, it is under way and
+	 * no report on it is open (`canFileWorkloadReport`, the filing door's precondition). The server's
+	 * flag; the door asks the database again. Absent reads as `false`.
+	 */
+	canReportWorkload: z.boolean().optional(),
+	/**
 	 * How the client has paid for this ticket — see {@link TicketPaymentScope}. Whether it counts as
 	 * paid in the lane it currently sits in is DERIVED, by {@link ticketPaidHere}, never stored: a
 	 * stored flag is one a drag could leave stale, and this is the fact that decides whether a
@@ -1011,8 +1027,6 @@ export const BoardStageRefSchema = z.object({
 	description: z.string().max(2000),
 	/** The stage's per-ticket unit price in minor units; `null` = unpriced. */
 	unitPriceCents: z.number().int().min(0).nullable(),
-	/** The CREATE-category baseline weight this stage's work carries (PRODUCT_SPEC §Baseline Weights). */
-	categoryWeight: z.number().min(0).max(10),
 	/**
 	 * The stage's CREATE category (`project_stages.create_category`, PRODUCT_SPEC §The CREATE
 	 * Framework), or `null` while untyped. A label of the work, never a weight on $W_i$ (Decision #338,

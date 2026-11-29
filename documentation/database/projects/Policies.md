@@ -188,7 +188,7 @@ which deletes one without history and archives any other after settling its tick
 
 | Policy           | Command  | Rule                                                                                         |
 | :--------------- | :------- | :------------------------------------------------------------------------------------------- |
-| _View tickets_   | `SELECT` | Assignee · owner · project access or public-active — the latter two minus `reported_hidden`. |
+| _View tickets_   | `SELECT` | Assignee · owner · review authority (`can_review_project`, PM-WP5a) · project access or public-active — the latter two minus `reported_hidden`. |
 | _Manage tickets_ | `SELECT` | `current_assignee_id = auth.uid()` or the project's client person (`COALESCE(client_user_id, owner_user_id)` — a seller-owned service's buyer, never its seller, Decision #427). |
 | _Create tickets_ | `INSERT` | The same, as `WITH CHECK`. |
 | _Edit tickets_   | `UPDATE` | The same, on **both** arms. |
@@ -205,8 +205,12 @@ statement may change — the composer's columns of an unclaimed ticket, an INSER
 `backlog` — so the policy grants the row, not the act.
 
 A ticket suspended inside an active workload-report window (`status = 'reported_hidden'` and
-`hidden_until > now()`) stays visible to its assignee and the owner and is hidden from everyone
-else. Filing a report is what writes that status (Decision #290), so the arm is live. Column-level immutability once claimed is enforced by `projects.fn_ticket_immutability_guard`,
+`hidden_until > now()`) stays visible to its assignee, the owner and the client's review authority
+(`projects.can_review_project`: the client person and the paying business's active members), and is
+hidden from everyone else. Review authority's arm is PM-WP5a's (DL §3 W5): any of the client's
+reviewers may answer a report (`projects.answer_workload_report`), so each must see the ticket it
+answers; before it only the owner could. Filing a report is what writes that status (Decision #290),
+so the arm is live. Column-level immutability once claimed is enforced by `projects.fn_ticket_immutability_guard`,
 not by a policy — for the assignee as much as the owner (Decision #291): the policy admits the
 payee to `UPDATE` their claimed ticket and to `INSERT` one naming themselves, and the guard refuses
 them the price, the stage sequence, the stage pointer, the content, the payment bookkeeping and a

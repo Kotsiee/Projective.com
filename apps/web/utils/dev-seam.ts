@@ -289,6 +289,22 @@ export type DevFairExitWindow = "auto" | "none" | "open" | "contested" | "settle
 export type DevTicketHistory = "auto" | "untouched" | "has_history";
 
 /**
+ * A ticket's workload report (PM-WP5a, PRODUCT_SPEC §Dispute Mechanism: Workload Intensity Reporting),
+ * forced on the ticket open in the board's view: `none` clears it; `open_as_reporter` suspends the
+ * ticket under an open report the viewer filed (the countdown, work paused); `open_as_client` the same
+ * report as the client's reviewers see it (the countdown and Raise W_i); `adjusted` and `lapsed` show
+ * how a report ended. `auto` reads the server's `workloadReport`. Client-side only: the doors ask the
+ * database (`projects.file_workload_report`, `projects.answer_workload_report`).
+ */
+export type DevWorkloadReport =
+	| "auto"
+	| "none"
+	| "open_as_reporter"
+	| "open_as_client"
+	| "adjusted"
+	| "lapsed";
+
+/**
  * What a chat lets its authors do to their messages (PROJECTS CH1): `open` offers Edit and Delete as
  * in a live room; `archived` and `dispute` freeze the room as an archive or a live dispute on its stage
  * does. `auto` takes the server's rules (`comms.message_edit_rules`). Client-side only: the doors
@@ -833,6 +849,8 @@ export interface DevSeamState {
 	fairExitWindow?: DevFairExitWindow;
 	/** The forced Delete / Archive answer for every ticket (PM-WP4b). Optional; absent reads as `auto`. */
 	ticketHistory?: DevTicketHistory;
+	/** The forced workload report on the open ticket (PM-WP5a). Optional; absent reads as `auto`. */
+	workloadReport?: DevWorkloadReport;
 	/** The simulated chat edit rules (PROJECTS CH1). Optional; absent reads as `auto`. */
 	chatEdits?: DevChatEdits;
 	/** The simulated notification inbox. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1076,6 +1094,14 @@ const FAIR_EXIT_WINDOWS: readonly DevFairExitWindow[] = [
 ];
 const CHAT_EDITS: readonly DevChatEdits[] = ["auto", "open", "archived", "dispute"];
 const TICKET_HISTORIES: readonly DevTicketHistory[] = ["auto", "untouched", "has_history"];
+const WORKLOAD_REPORTS: readonly DevWorkloadReport[] = [
+	"auto",
+	"none",
+	"open_as_reporter",
+	"open_as_client",
+	"adjusted",
+	"lapsed",
+];
 const SESSION_CANCEL_WINDOWS: readonly DevSessionCancelWindow[] = [
 	"auto",
 	"refundable",
@@ -1269,6 +1295,7 @@ export function readDevSeam(): DevSeamState | null {
 		fairExitFloor: coerce(ds.devFairExitFloor, FAIR_EXIT_FLOORS, "auto"),
 		fairExitWindow: coerce(ds.devFairExitWindow, FAIR_EXIT_WINDOWS, "auto"),
 		ticketHistory: coerce(ds.devTicketHistory, TICKET_HISTORIES, "auto"),
+		workloadReport: coerce(ds.devWorkloadReport, WORKLOAD_REPORTS, "auto"),
 		chatEdits: coerce(ds.devChatEdits, CHAT_EDITS, "auto"),
 		notifications: coerce(ds.devNotifications, NOTIFICATION_SIMS, "auto"),
 		notificationDelivery: coerce(ds.devNotificationDelivery, NOTIFICATION_DELIVERIES, "auto"),

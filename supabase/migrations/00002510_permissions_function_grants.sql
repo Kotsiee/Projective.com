@@ -1759,6 +1759,24 @@ REVOKE ALL ON FUNCTION projects.tg_submission_review_clock () FROM PUBLIC, anon,
 REVOKE ALL ON FUNCTION projects.fn_resolve_expired_workload_reports (timestamptz, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION projects.fn_resolve_expired_workload_reports (timestamptz, integer) TO service_role;
 
+-- The workload report's two doors (PM-WP5a; DL §3 W1, W5). file_workload_report is INVOKER: the "File
+-- workload report" policy admits only the ticket's assignee. answer_workload_report is a definer that
+-- asks review authority (projects.can_review_project) and refuses the reporter. A moderator's bad-faith
+-- flag (projects.fn_flag_bad_faith_report) stays service-role only until PROJECTS EX4 (#552).
+REVOKE ALL ON FUNCTION projects.file_workload_report (uuid, text, numeric) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.file_workload_report (uuid, text, numeric) TO authenticated;
+REVOKE ALL ON FUNCTION projects.answer_workload_report (uuid, numeric) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.answer_workload_report (uuid, numeric) TO authenticated;
+REVOKE ALL ON FUNCTION projects.fn_flag_bad_faith_report (uuid) FROM PUBLIC, anon, authenticated;
+-- Internal to those paths: called directly, the penalty writer could charge anybody at any dial, and the
+-- notifier could tell anybody anything about any report.
+REVOKE ALL ON FUNCTION projects.fn_charge_workload_penalty (text, uuid, text, uuid, text, text, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_workload_reporter_subject (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_workload_report_answerers (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_notify_workload_report (uuid, text) FROM PUBLIC, anon, authenticated, service_role;
+-- Trigger function: EXECUTE is checked at CREATE TRIGGER, so no role needs it.
+REVOKE ALL ON FUNCTION projects.fn_close_settled_report () FROM PUBLIC, anon, authenticated, service_role;
+
 -- Internal to the claim paths (Decision #165): callable directly, anybody could mark any unfunded
 -- ticket Needs funding and notify its owner at will.
 REVOKE ALL ON FUNCTION projects.fn_mark_needs_funding (uuid, jsonb) FROM PUBLIC, anon, authenticated, service_role;

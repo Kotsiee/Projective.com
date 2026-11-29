@@ -159,8 +159,8 @@ const RICH_TEXT_MAX = 8000;
  *
  * The optional declarations cover the narrower case the throw does not: a row that RESOLVED but
  * carries less than the interface claims. There, a field with no column comes back NEUTRAL and is
- * never invented — the precedent every live module in this folder already follows, where
- * `categoryWeight` returns 1 and presence returns `offline` rather than a plausible guess.
+ * never invented — the precedent every live module in this folder already follows, where presence
+ * returns `offline` rather than a plausible guess.
  */
 
 /** The `projects.projects` columns the setup projection is built from. */
@@ -1055,6 +1055,10 @@ export function refusalFrom(message: string, field?: string, detail?: string | n
 		message.includes("working this ticket") ||
 		message.includes("never by a move") ||
 		message.includes("any other move is the client's") ||
+		// A ticket suspended by a workload report leaves Hidden through the report or a settlement, never
+		// a move (PM-WP5a, W6), and its reporter cannot lift it (#290).
+		message.includes("Answer the workload report") ||
+		message.includes("suspended until the client answers") ||
 		// `create_stage` on a service (Decision #421): the freelancer working it authors its stages.
 		message.includes(SERVICE_STAGE_REFUSAL_MESSAGE);
 	if (denied) {
@@ -2502,15 +2506,12 @@ async function fetchTicketProject(
 }
 
 /**
- * The ticket's summed capacity draw.
- *
- * `categoryWeight` has no column anywhere, so every stage contributes a weight of `1` — the same
- * neutral the live board reads it at. Inventing a weight would make $W_i$ plausible and wrong (root
- * CLAUDE.md §8 Decision #64(b)). Clamped to the column's `numeric(4,2)` range, because a sum past it
- * aborts the statement rather than rounding.
+ * The ticket's summed capacity draw: each stage's Difficulty Multiplier, the CREATE category weighing
+ * nothing (Decision #338, ruling P4). Clamped to the column's `numeric(4,2)` range, because a sum past
+ * it aborts the statement rather than rounding.
  */
 function ticketWorkload(stages: CommitTicket["stages"]): number {
-	const total = stages.reduce((sum, s) => sum + workloadIntensity(1, s.intensity), 0);
+	const total = stages.reduce((sum, s) => sum + workloadIntensity(s.intensity), 0);
 	return Math.min(WORKLOAD_MAX, Math.round(total * 100) / 100);
 }
 

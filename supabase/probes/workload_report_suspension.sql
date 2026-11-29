@@ -33,6 +33,13 @@
 -- second run closes nothing; and only the service role can fire the sweep, whose job runs every 15
 -- minutes. Regions 9-11 pass an injected p_now in 2001, so no real report is ever a candidate.
 --
+-- PM-WP5a (Decision #597) moved three of those facts, and the regions follow: a settlement now closes
+-- the report `acknowledged` at once (trg_close_settled_workload_report; region 9 (a), while 9 (b) keeps
+-- the sweep-time close for a report left open before that trigger, built with it off); a second open
+-- report is refused by uq_workload_reports_open (regions 3 and 10, where the superseded case can no
+-- longer arise); and a lapse penalises both sides (regions 5 and 11). The doors, the answer, the
+-- penalty sizes and the unfunded resume are workload_report_lifecycle.sql's.
+--
 -- A clean run prints only PASS notices; the first failed check raises
 -- `FAIL …` and aborts the run. Fixtures are discovered from the seed (deno task db:reset); no ids are
 -- hard-coded. Each way out runs between a SAVEPOINT and a ROLLBACK TO, so none sees another.
@@ -231,11 +238,13 @@ BEGIN
         END;
     END LOOP;
 
+    -- One open report per ticket (PM-WP5a, W10): uq_workload_reports_open refuses the row before the
+    -- trigger's work-under-way check would.
     BEGIN
         INSERT INTO projects.ticket_workload_reports (ticket_id, reporter_user_id, reason)
         VALUES (current_setting('probe.ticket')::uuid, current_setting('probe.assignee')::uuid, 'probe: again');
         RAISE EXCEPTION 'FAIL a second report was filed on a suspended ticket';
-    EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    EXCEPTION WHEN unique_violation THEN
         RAISE NOTICE 'PASS second report refused [%]', SQLERRM;
     END;
 END $$;
@@ -297,7 +306,7 @@ SELECT pg_temp.assert_no_money_moved('client raised W_i');
 ROLLBACK TO SAVEPOINT suspended;
 -- #endregion
 
--- #region 5. Way out (b): the window lapses — the sweep penalises the client and the work resumes
+-- #region 5. Way out (b): the window lapses — the sweep penalises both sides and the work resumes
 UPDATE projects.ticket_workload_reports SET hidden_until = now() - interval '1 minute'
 WHERE id = current_setting('probe.report')::uuid;
 DO $$
@@ -310,11 +319,15 @@ BEGIN
     IF v_n < 1 OR v_status <> 'expired_penalized'::projects.workload_report_status THEN
         RAISE EXCEPTION 'FAIL the expiry sweep resolved % report(s); ours is %', v_n, v_status;
     END IF;
+    -- "Both parties incur a penalty" (PM-WP5a, W3): the client on trust_score, the reporter on discovery_rank.
     IF (SELECT count(*) FROM security.penalties
-         WHERE source_type = 'workload_report' AND source_id = current_setting('probe.report')::uuid) <> 1 THEN
-        RAISE EXCEPTION 'FAIL the expiry sweep did not record exactly one penalty for the report';
+         WHERE source_type = 'workload_report' AND source_id = current_setting('probe.report')::uuid) <> 2
+       OR NOT EXISTS (SELECT 1 FROM security.penalties
+                       WHERE source_id = current_setting('probe.report')::uuid AND penalty_type = 'discovery_rank'
+                         AND subject_id = current_setting('probe.assignee')::uuid) THEN
+        RAISE EXCEPTION 'FAIL the expiry sweep did not record one penalty per side for the report';
     END IF;
-    RAISE NOTICE 'PASS expiry sweep resolved the report (expired_penalized, one penalty recorded)';
+    RAISE NOTICE 'PASS expiry sweep resolved the report (expired_penalized, one penalty per side)';
 END $$;
 SELECT pg_temp.assert_resumed('window lapsed');
 SELECT pg_temp.assert_no_money_moved('window lapsed');
@@ -455,8 +468,9 @@ END $$;
 ROLLBACK TO SAVEPOINT suspended;
 -- #endregion
 
--- #region 9. W4: the client settles the suspended ticket while the report is open — the lapsed report
--- closes `acknowledged`, nobody is penalised and the settled ticket is left alone (Decision #519)
+-- #region 9. W4: the client settles the suspended ticket while the report is open — the report closes
+-- `acknowledged`, nobody is penalised and the settled ticket is left alone (Decision #519; PM-WP5a)
+-- (a) Since PM-WP5a the settlement closes it at once: trg_close_settled_workload_report.
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims',
     json_build_object('sub', current_setting('probe.owner'), 'role', 'authenticated')::text, true);
@@ -467,6 +481,38 @@ END $$;
 RESET ROLE;
 DO $$
 DECLARE
+    w record;
+BEGIN
+    SELECT status, resolved_at INTO w FROM projects.ticket_workload_reports WHERE id = current_setting('probe.report')::uuid;
+    IF w.status <> 'acknowledged'::projects.workload_report_status OR w.resolved_at IS NULL THEN
+        RAISE EXCEPTION 'FAIL the Fair Exit left the report % — the settle-time trigger should close it acknowledged', w.status;
+    END IF;
+    IF EXISTS (SELECT 1 FROM security.penalties WHERE source_id = current_setting('probe.report')::uuid) THEN
+        RAISE EXCEPTION 'FAIL closing a settled ticket''s report penalised somebody';
+    END IF;
+    IF projects.fn_resolve_expired_workload_reports('2999-01-01 00:00:00+00') < 0
+       OR (SELECT status FROM projects.ticket_workload_reports WHERE id = current_setting('probe.report')::uuid)
+          <> 'acknowledged'::projects.workload_report_status THEN
+        RAISE EXCEPTION 'FAIL the sweep reopened or re-closed the settled ticket''s report';
+    END IF;
+    RAISE NOTICE 'PASS a Fair Exit closes the open report acknowledged at once; the sweep leaves it alone';
+END $$;
+ROLLBACK TO SAVEPOINT suspended;
+
+-- (b) A report left open before that trigger existed (a hosted database's legacy row): built here with
+-- the trigger off, and the sweep still closes it `acknowledged` (OPS3).
+ALTER TABLE projects.tickets DISABLE TRIGGER trg_close_settled_workload_report;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims',
+    json_build_object('sub', current_setting('probe.owner'), 'role', 'authenticated')::text, true);
+DO $$
+BEGIN
+    PERFORM projects.cancel_stage_fair_exit(current_setting('probe.project')::uuid, current_setting('probe.stage')::uuid, 50);
+END $$;
+RESET ROLE;
+ALTER TABLE projects.tickets ENABLE TRIGGER trg_close_settled_workload_report;
+DO $$
+DECLARE
     v_now CONSTANT timestamptz := '2001-01-01 00:01:00+00';
     v_money text;
     v_n integer;
@@ -475,8 +521,7 @@ DECLARE
 BEGIN
     SELECT status INTO w FROM projects.ticket_workload_reports WHERE id = current_setting('probe.report')::uuid;
     IF w.status <> 'open'::projects.workload_report_status THEN
-        RAISE EXCEPTION 'FAIL fixture: settling the ticket closed the report itself (%), so the sweep-time W4 case is gone; move this region onto a report the settle-time trigger cannot reach',
-            w.status;
+        RAISE EXCEPTION 'FAIL fixture: with the trigger off the settlement still closed the report (%)', w.status;
     END IF;
     UPDATE projects.ticket_workload_reports SET hidden_until = v_now - interval '1 minute'
     WHERE id = current_setting('probe.report')::uuid;
@@ -508,11 +553,21 @@ END $$;
 ROLLBACK TO SAVEPOINT suspended;
 -- #endregion
 
--- #region 10. A lapsed report whose ticket now carries a later report closes `acknowledged`, and the
--- later report's suspension stands
--- The work resumed while the first report stayed open (as a move out of Hidden would leave it), and
--- the assignee filed again: the ticket is suspended under the second report.
+-- #region 10. A resumed ticket's report is closed, so a later report is the only open one, and the
+-- sweep leaves both alone (PM-WP5a, W10)
+-- Before PM-WP5a the work could resume while the first report stayed open (as a move out of Hidden
+-- left it) and a second report could be filed beside it, which the sweep then closed `acknowledged`.
+-- Now the resume closes the first report (trg_close_settled_workload_report) and uq_workload_reports_open
+-- allows one open report per ticket, so the superseded case cannot arise.
 SELECT projects.fn_resume_reported_ticket(current_setting('probe.ticket')::uuid, current_setting('probe.report')::uuid);
+DO $$
+BEGIN
+    IF (SELECT status FROM projects.ticket_workload_reports WHERE id = current_setting('probe.report')::uuid)
+       <> 'acknowledged'::projects.workload_report_status THEN
+        RAISE EXCEPTION 'FAIL the ticket left Hidden with its report still %',
+            (SELECT status FROM projects.ticket_workload_reports WHERE id = current_setting('probe.report')::uuid);
+    END IF;
+END $$;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims',
     json_build_object('sub', current_setting('probe.assignee'), 'role', 'authenticated')::text, true);
@@ -538,8 +593,8 @@ BEGIN
 
     v_n := projects.fn_resolve_expired_workload_reports(v_now);
     SELECT status INTO w FROM projects.ticket_workload_reports WHERE id = current_setting('probe.report')::uuid;
-    IF v_n <> 1 OR w.status <> 'acknowledged'::projects.workload_report_status THEN
-        RAISE EXCEPTION 'FAIL the sweep closed % report(s); the superseded report is % — expected acknowledged', v_n, w.status;
+    IF v_n <> 0 OR w.status <> 'acknowledged'::projects.workload_report_status THEN
+        RAISE EXCEPTION 'FAIL the sweep closed % report(s); the first report is % — expected it closed already, nothing swept', v_n, w.status;
     END IF;
     IF EXISTS (SELECT 1 FROM security.penalties
                 WHERE source_type = 'workload_report'
@@ -555,13 +610,13 @@ BEGIN
         RAISE EXCEPTION 'FAIL closing the superseded report touched the live one: report2 % ticket % (report %, hidden_until %)',
             w.status, t.status, t.workload_report_id, t.hidden_until;
     END IF;
-    RAISE NOTICE 'PASS a superseded lapsed report closes acknowledged; the later report still suspends the ticket';
+    RAISE NOTICE 'PASS the resumed ticket''s report is closed; the later report is the only open one and still suspends the ticket';
 END $$;
 ROLLBACK TO SAVEPOINT suspended;
 -- #endregion
 
--- #region 11. p_limit is honoured, the oldest window goes first, each lapse is penalised once and a
--- second run closes nothing
+-- #region 11. p_limit is honoured, the oldest window goes first, each lapse penalises each side once and
+-- a second run closes nothing
 -- A second lapsed report, filed by the service role against another ticket under way.
 DO $$
 DECLARE
@@ -617,19 +672,19 @@ BEGIN
 
     SELECT count(*) INTO v_pen FROM security.penalties
     WHERE source_type = 'workload_report' AND source_id = current_setting('probe.report')::uuid;
-    IF v_pen <> 1 THEN
-        RAISE EXCEPTION 'FAIL the older lapse recorded % penalties — expected 1', v_pen;
+    IF v_pen <> 2 THEN
+        RAISE EXCEPTION 'FAIL the older lapse recorded % penalties — expected 2 (one per side)', v_pen;
     END IF;
     SELECT count(*) INTO v_pen FROM security.penalties
     WHERE source_type = 'workload_report' AND source_id = current_setting('probe.report_b')::uuid;
-    IF v_pen <> 1 THEN
-        RAISE EXCEPTION 'FAIL the newer lapse recorded % penalties — expected 1', v_pen;
+    IF v_pen <> 2 THEN
+        RAISE EXCEPTION 'FAIL the newer lapse recorded % penalties — expected 2 (one per side)', v_pen;
     END IF;
     IF EXISTS (SELECT 1 FROM ops.log_entries WHERE client_id LIKE 'scheduler:projects-resolve-workload-reports:%') THEN
         RAISE EXCEPTION 'FAIL the sweep logged a skip or a failure: %',
             (SELECT string_agg(message, ' | ') FROM ops.log_entries WHERE client_id LIKE 'scheduler:projects-resolve-workload-reports:%');
     END IF;
-    RAISE NOTICE 'PASS p_limit honoured oldest first; each lapse penalised once; a third run closes nothing';
+    RAISE NOTICE 'PASS p_limit honoured oldest first; each lapse penalised each side once; a third run closes nothing';
 END $$;
 SELECT pg_temp.assert_resumed('the sweep at p_now, p_limit 1');
 ROLLBACK TO SAVEPOINT suspended;

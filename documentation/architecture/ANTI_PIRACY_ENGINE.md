@@ -251,12 +251,15 @@ stateDiagram-v2
 
 ### 6.1 Protection worker
 
-It is a new container set on the safety node's private network, separate from `safety-api` so a long
-render can never starve moderation. It keeps Zone D's rules (EPI §2): one inbound identity, no
-volumes beyond tmpfs, no storage credentials, and no egress.
+It is its own service, in its own repository and on its own host on the private link, never on the
+safety node (Decision #580, ruling B11). The node's memory caps already fill its VM, a long
+render must never starve moderation, and the worker receives an unwrapped seed with every job while
+the node parses the platform's most hostile input. It keeps Zone D's rules (EPI §2): one inbound
+identity, no volumes beyond tmpfs, no storage credentials, and no egress.
 
 The app streams the bytes and the unwrapped seed for one job, and the worker returns the result and
-keeps nothing. The contract lands in `Projective-Safety/contract/openapi.yaml`:
+keeps nothing. Its contract lives in its own repository, not in the safety node's
+`contract/openapi.yaml`:
 
 | Route                     | Input                                                | Output                      |
 | :------------------------ | :--------------------------------------------------- | :-------------------------- |
@@ -737,6 +740,7 @@ document assumes.
 | B8  | Who builds the inbound notice process, and when?                                           | A separate track, finished before the marketplace opens.                                                                      | Owner ⚖️ |
 | B9  | Can a seller without monitoring still report a copy they found themselves?                 | Recommended, though the brief did not ask: a pasted URL enters the same flow, costs no crawl, and honours "never suffocated". | Owner    |
 | B10 | Accept a monitor zone with open egress, and the search providers?                          | Yes. Adds a row to the provider register (EPI §1.1).                                                                          | Owner    |
+| B11 | Where does the protection worker run?                                                      | In its own repository, on its own host; never on the safety node (Decision #580).                                             | Owner    |
 
 ## 14. Verification
 

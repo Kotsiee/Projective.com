@@ -629,6 +629,26 @@
 				"$env:PORT = '13994'; deno task dev --port 13994 --strictPort"
 			],
 			"port": 13994
+		},
+		{
+			"name": "web-ms5",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14295'; deno task dev --port 14295 --strictPort"
+			],
+			"port": 14295
+		},
+		{
+			"name": "web-wp9",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = 14391; deno task dev --port 14391 --strictPort"
+			],
+			"port": 14391
 		}
 	]
 }

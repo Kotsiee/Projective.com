@@ -4,6 +4,7 @@ import {
 	type BoardPage,
 	type BoardStageRef,
 	type BoardView,
+	type BoardWorkloadReport,
 	buildBoardColumns,
 	engagementArchetype,
 	type FileItem,
@@ -186,9 +187,6 @@ const STAGE_BRIEFS = [
 	"Instrument, measure and tune what shipped against the agreed targets.",
 ];
 
-/** The CREATE-category baseline weights, in the order stages typically run. */
-const CATEGORY_WEIGHTS = [1.2, 1.5, 0.7, 1.0, 0.8];
-
 const ASSIGNMENT_MODES: readonly StageAssignmentMode[] = [
 	"open_pull",
 	"open_pull",
@@ -237,7 +235,6 @@ function assigneePool(detail: ProjectDetail): ProjectParty[] {
  */
 function stageEconomics(stage: StageChannel): {
 	unitPriceCents: number | null;
-	categoryWeight: number;
 	description: string;
 	assignmentMode: StageAssignmentMode;
 	maxConcurrentIntensity: number | null;
@@ -246,7 +243,6 @@ function stageEconomics(stage: StageChannel): {
 	return {
 		// One stage in eight carries no rate yet — the "not priced" path has to be reachable.
 		unitPriceCents: h % 8 === 3 ? null : (12 + (h % 14)) * 2500,
-		categoryWeight: CATEGORY_WEIGHTS[stage.order % CATEGORY_WEIGHTS.length],
 		description: STAGE_BRIEFS[stage.order % STAGE_BRIEFS.length],
 		assignmentMode: ASSIGNMENT_MODES[h % ASSIGNMENT_MODES.length],
 		maxConcurrentIntensity: h % 3 === 0 ? null : 2 + (h % 3),
@@ -757,6 +753,26 @@ interface CardSeed {
 	revision?: boolean;
 }
 
+/**
+ * The frozen fixture card's open workload report (PM-WP5a): its window ends 30 hours out, and its
+ * viewer flags are stamped per viewer by the stub board read (`withStubWorkloadFlags`), as the live
+ * read stamps them from the database.
+ */
+function fixtureWorkloadReport(seed: number, workload: number): BoardWorkloadReport {
+	const hex = (seed >>> 0).toString(16).padStart(12, "0").slice(-12);
+	return {
+		reportId: `00000000-0000-4000-8000-${hex}`,
+		status: "open",
+		hiddenUntil: new Date(Date.now() + 30 * 3_600_000).toISOString(),
+		claimedIntensity: workload > 0 ? workload : null,
+		reportedIntensity: workload > 0 ? Math.min(99.99, workload + 1) : null,
+		reason: "The brief asks for two rounds of research the W_i does not count.",
+		resolvedAt: null,
+		viewerIsReporter: false,
+		viewerCanAnswer: false,
+	};
+}
+
 /** A ticket's funding scope plus, for `per_stage`, the stages the client has paid for. */
 interface TicketFunding {
 	scope: TicketPaymentScope;
@@ -850,8 +866,7 @@ function makeCard(c: CardSeed): BoardCard {
 	const budgetCents = ticketTotalCents(c.stages);
 	const workload = Math.round(
 		c.stages.reduce(
-			(sum, s) =>
-				sum + workloadIntensity(CATEGORY_WEIGHTS[s.order % CATEGORY_WEIGHTS.length], s.intensity),
+			(sum, s) => sum + workloadIntensity(s.intensity),
 			0,
 		) * 100,
 	) / 100;
@@ -937,6 +952,7 @@ function makeCard(c: CardSeed): BoardCard {
 		currency: "USD",
 		activity,
 		frozen: !!c.frozen,
+		workloadReport: c.frozen ? fixtureWorkloadReport(c.seed, workload) : null,
 		commentCount: (c.seed >>> 4) % 6,
 		attachmentCount,
 		checklistDone,
@@ -1034,7 +1050,8 @@ function buildCards(detail: ProjectDetail): BoardCard[] {
 			title: TITLES[(h + 5) % TITLES.length],
 			stageId: null,
 			status: "reported_hidden",
-			assignee: null,
+			// A suspended ticket keeps its assignee and its held escrow (Decision #290).
+			assignee: pick(h),
 			hasDesc: true,
 			seed: h,
 			sortOrder: backlogCount,
@@ -1252,7 +1269,6 @@ export function findBoardPage(params: BoardListParams): BoardPage | null {
 			locked: stageLocked(s),
 			description: econ.description,
 			unitPriceCents: econ.unitPriceCents,
-			categoryWeight: econ.categoryWeight,
 			members,
 			pinnable: canPin ? fixturePinCandidates(s.id, members, all) : [],
 			ticketCount: onStage.length,

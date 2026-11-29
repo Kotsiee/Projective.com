@@ -33,7 +33,6 @@ function stageOf(n: number): BoardStageRef {
 		locked: false,
 		description: "",
 		unitPriceCents: 10_000 * (n + 1),
-		categoryWeight: 1,
 		members: [],
 		ticketCount: 0,
 		funding: null,

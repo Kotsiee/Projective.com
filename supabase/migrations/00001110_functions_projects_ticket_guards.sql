@@ -132,12 +132,18 @@ $$ LANGUAGE plpgsql SET search_path = '';
 --     client's.
 --   • Review authority's move is locked while the ticket is `claimed` / `in_progress` (#94): the
 --     freelancer is mid-delivery, so the client waits for the hand-back to Review.
+--   • A ticket suspended by a workload report (`reported_hidden`) is not moved by anybody, the payee
+--     or review authority, to another column or stage (DL §3 W6; PM-WP5a): it leaves Hidden when the
+--     client answers the report (projects.answer_workload_report raises its W_i), when the report
+--     lapses or is dismissed, or when the client settles the ticket through a money door, and each
+--     closes the report. A move used to lift the suspension and leave the report open. Checked first,
+--     so the payee and review-authority rules below keep their own shape.
 -- A stage change is judged here only by the #94 lock; who may move a claimed ticket to another stage
 -- at all is the stage rule in projects.fn_ticket_immutability_guard (#291). An unclaimed ticket, an
--- unchanged status and stage, one person on both sides, an admin and the platform (no auth.uid())
--- are not gated. The reporting assignee of a suspended ticket is answered by the suspension guard
--- (#290). Called by projects.move_ticket (a definer, so RLS never sees its write) and by
--- fn_ticket_immutability_guard for a statement PostgREST runs directly.
+-- unchanged status and stage, one person on both sides (except out of Hidden), an admin and the
+-- platform (no auth.uid()) are not gated. The reporting assignee of a suspended ticket is also answered
+-- by the suspension guard (#290). Called by projects.move_ticket (a definer, so RLS never sees its
+-- write) and by fn_ticket_immutability_guard for a statement PostgREST runs directly.
 CREATE OR REPLACE FUNCTION projects.fn_assert_ticket_move(
     p_project_id  uuid,
     p_assignee_id uuid,
@@ -158,6 +164,11 @@ BEGIN
             AND p_to_stage IS NOT DISTINCT FROM p_from_stage)
         OR security.is_admin() THEN
         RETURN;
+    END IF;
+
+    IF p_from_status = 'reported_hidden'::ticket_status THEN
+        RAISE EXCEPTION 'Answer the workload report (raise its W_i) or settle the ticket.'
+            USING ERRCODE = '42501';
     END IF;
 
     v_payee := v_uid = p_assignee_id;
@@ -181,11 +192,10 @@ BEGIN
     END IF;
 
     IF v_payee THEN
-        IF p_from_status = 'reported_hidden'::ticket_status
-            OR (p_from_status IN ('todo'::ticket_status, 'claimed'::ticket_status,
-                    'in_progress'::ticket_status, 'in_review'::ticket_status)
-                AND p_to_status IN ('todo'::ticket_status, 'claimed'::ticket_status,
-                    'in_progress'::ticket_status, 'in_review'::ticket_status)) THEN
+        IF p_from_status IN ('todo'::ticket_status, 'claimed'::ticket_status,
+                'in_progress'::ticket_status, 'in_review'::ticket_status)
+            AND p_to_status IN ('todo'::ticket_status, 'claimed'::ticket_status,
+                'in_progress'::ticket_status, 'in_review'::ticket_status) THEN
             RETURN;
         END IF;
         RAISE EXCEPTION USING
