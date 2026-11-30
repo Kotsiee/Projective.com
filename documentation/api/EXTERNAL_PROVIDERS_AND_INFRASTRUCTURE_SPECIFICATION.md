@@ -71,7 +71,7 @@ or Upwork-style platform that pipes every message through a hosted trust-and-saf
 | 6  | NudeNet + Presidio Image Redactor                       | Content safety         | MVP (public media)   | **Planned (SSOT)**                                           | same                                                              | `services/media/MediaBackendService.ts` (publish step)                                       |
 | 7  | ClamAV                                                  | Upload hygiene         | MVP                  | **Stub**: magic-byte sniff only                              | **Proposed** `MALWARE_SCAN_LIVE`                                  | `services/files/live-uploads.ts` · `services/contact/live-attachments.ts`                    |
 | 8  | VirusTotal                                              | Upload hygiene         | Growth, optional     | **Stub**: an unused key in a defective Edge Function         | none                                                              | none (see §6.4)                                                                              |
-| 9  | Google Web Risk (§6.5; replaced Safe Browsing v4, T5)   | Link safety            | MVP                  | **Wired · gated off**                                        | `FILES_BACKEND_LIVE`                                              | `services/files/link-reputation.ts`                                                          |
+| 9  | Google Web Risk (§6.5; replaced Safe Browsing v4, T5)   | Link safety            | MVP                  | **Wired · gated off**; unchecked is `unscannable` (#624)     | `FILES_BACKEND_LIVE`                                              | `services/files/link-reputation.ts`                                                          |
 | 10 | Google Calendar + Meet                                  | Connector              | MVP                  | **Wired · gated off**: consent and refresh; no room or sync  | `INTEGRATIONS_BACKEND_LIVE` + `integrations.providers.is_enabled` | `services/integrations/IntegrationsBackendService.ts`                                        |
 | 11 | Google Drive                                            | Connector              | Growth               | **Wired · gated off**: consent, listing and the tree (#394)  | same                                                              | `services/integrations/adapters/GoogleDriveAdapter.ts`                                       |
 | 12 | Microsoft Graph (Outlook, Teams, OneDrive / SharePoint) | Connector              | MVP / Growth         | **Wired · gated off**: consent and refresh; no room or sync  | same                                                              | `IntegrationsBackendService.ts` · `adapters/OneDriveAdapter.ts`                              |
@@ -241,7 +241,7 @@ Each provider fails in a fixed direction:
 | :--------------- | :------------------------------------------------------------------------------------------------- | :-------------------------- |
 | Stripe           | 503, "not connected here"; no money moves                                                          | Fail closed                 |
 | Voyage           | Heuristic ranking for that request, plus one `[embeddings]` log line                               | Fail open (harmless)        |
-| Link reputation  | `unavailable`; the guards still run; the link stays `pending` behind `/exit`                       | Fail safe                   |
+| Link reputation  | `unavailable`; the guards still run; the link is `unscannable`, not `safe`, behind `/exit` (#624)  | Fail safe                   |
 | Publication gate | 503, retryable; nothing is published unscreened (Decision #148)                                    | Fail closed                 |
 | Malware scan     | **Proposed**: 503 and the row returns to `pending_upload` so the client can retry                  | Fail closed                 |
 | Presidio Tier 3  | The queue backs up; Tier 2 still masks                                                             | Fail open (the floor holds) |
@@ -1032,7 +1032,13 @@ exercise each branch without the node.
 - `link-favicon.ts`: **re-hosts** the favicon into `public_assets` (the same guarded fetch, an image
   sniff, 64 KiB) so viewers' IP addresses never reach the link author's host.
 - Verdict cache: safe 1 h · flagged 24 h, never past the listing's `expireTime` · unscannable 10
-  min. A link stays `pending` behind `/exit` until the service role writes `safe`.
+  min. A link stays `pending` behind `/exit` until the service role writes its verdict.
+- **No check, no `safe` (Decision #624, LK1).** A page that answers is `safe` only when Web Risk
+  answered `clean`. With no key, a placeholder, a timeout or an error it is `unscannable` ("We
+  couldn't check this site's reputation"), titled from its URL, and its pictures are never fetched.
+  A stored `unscannable` verdict in `/files` is rescanned by the next read once it is 30 minutes old
+  (`link-rescan.ts`). Production with no key prints one boot warning, and a key Web Risk refuses
+  (401 / 403) is logged once, by its status alone; links still open, through `/exit`.
 
 **Why Web Risk (flag (c), ruling T5).** Google licenses the Safe Browsing APIs for
 **non-commercial** use and points commercial users to the **Web Risk API**. Projective is
@@ -1057,8 +1063,8 @@ commercial, so `services/files/link-reputation.ts` calls Web Risk. The env name
 4. Set `FILES_BACKEND_LIVE=true` for the live fetch path.
 
 **Development.** With `FILES_BACKEND_LIVE=false` the scan is offline: the Safe Browsing test host is
-`blocked`, a suspicious shape is `suspicious`, `http:` is `unscannable`, and anything else is
-`safe`. No network is touched.
+`blocked`, a suspicious shape is `suspicious`, and anything else is `unscannable` ("link checks are
+off in this environment"), never `safe`. No network is touched.
 
 ### 6.6 Development and production summary for the safety node
 

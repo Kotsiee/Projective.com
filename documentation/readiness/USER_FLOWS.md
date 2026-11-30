@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **89%** |            61 | 49 |  11 |  1 |              10 |
-| **UAT**          | **82%** |           193 | 127 |  61 |  5 |              16 |
-| **Production**   | **75%** |           254 | 139 |  90 | 25 |              26 |
+| **UAT**          | **82%** |           193 | 129 |  59 |  5 |              16 |
+| **Production**   | **75%** |           254 | 141 |  88 | 25 |              26 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,7 +45,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 29 | 23 |  2 |  2 |   74% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 53 | 20 |  3 |  2 |   85% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 55 | 18 |  3 |  2 |   86% |
 | MW — Money, workspaces, legal & operator         |    64 | 25 | 23 | 14 |  2 |   63% |
 
 **Critical flows not yet ✅, by the tier they gate:**
@@ -65,7 +65,7 @@ PRODUCTION_READINESS.md.
 | Chat has no live delivery and no single send door                | PRD-E2, E3             | PJ-47, 49, 50                                                                 |
 | `/home` is a placeholder; every sign-in lands there              | PRD-A1                 | ID-25, 31                                                                     |
 | ~~Fixtures served under a live gate~~ — closed by LD1 (#495)     | PRD-B1 ✅              | None now. A failed read in PJ-01 – PJ-42 is a 401 / 503 with Try again, never fixtures; no row's status rested on it alone |
-| No malware scan; the link scan fails open                        | PRD-D3, D4             | ID-50 · PJ-54, 56, 63, 64 · MK-37                                             |
+| No malware scan (the link scan fails closed since LK1, PRD-D4 ✅) | PRD-D3                 | ID-50 · PJ-56, 63 · MK-37                                                     |
 | No MFA or step-up before money and ownership moves               | PRD-C17                | ID-24 · MW-12, 15, 39                                                         |
 | Plans enforced but nothing can be bought                         | PRD-F14                | MW-20, 25, 27, 29, 38 · MK-07, 24                                             |
 | Escrow can strand (no ghosting timer, archive)                   | F22, F23               | PJ-21, 31, 41, 42                                                             |
@@ -340,7 +340,7 @@ The operator's ruling is MW-59.
 | PJ-51 | Inbox folders: Primary, Requests, Archived               | Any                         | `/api/messaging/conversations/[id]/folder`  | ✅     | High     | MVP  | —                                                                                                                  |
 | PJ-52 | Mute or delete a conversation                            | Any                         | `/messages` menus                           | ✅     | Normal   | UAT  | MS5 (#595, `639b8180`): both are server state, so they hold on every device: the header and row Mute write `comms.set_dm_muted` (a muted conversation sends no notice), and Delete conversation, confirmed first, writes the person's own `deleted_at` through `comms.set_dm_deleted`. A one-to-one conversation comes back with the other person's next message or when they open it again, a group only when a member adds them back, and a team's or business's channel cannot be deleted (probe `chat_actions.sql`) |
 | PJ-53 | Context panel (accept, decline, fund and confirm a seat) | Client, Freelancer          | `/api/messaging/conversations/[id]/context` | ✅     | High     | MVP  | —                                                                                                                  |
-| PJ-54 | Link previews and the `/exit` interstitial               | Any                         | `/api/links/preview`, `/exit`               | 🟡     | High     | UAT  | Offline, the scan says `safe` and skips `/exit` (PRD-D4)                                                           |
+| PJ-54 | Link previews and the `/exit` interstitial               | Any                         | `/api/links/preview`, `/exit`               | ✅     | High     | UAT  | A link is `safe` only after a clean Web Risk lookup; offline or with no key it reads "not checked" and opens through `/exit` (LK1, #624, `LK1SHA`) |
 | PJ-55 | Find in conversation                                     | Any                         | Ctrl/⌘+F                                    | ✅     | Normal   | UAT  | — (#418)                                                                                                           |
 | PJ-56 | Chat attachments; Go to message                          | Client, Freelancer          | `/api/messaging/files`                      | 🟡     | High     | MVP  | Unscanned (PRD-D3, T&S SN1). CH4 (#559): a send and its files are one write, so a refused file fails the send whole (M15 closed); a voice memo keeps its length and waveform on its link row and plays after a reload (M18 closed) |
 | PJ-57 | Contact-detail masking and Projective Unlock             | System                      | send path                                   | 🟡     | Critical | MVP  | Tier 2 masking and the unlock work; Tier 1 and Tier 3, the marketplace window and cooling-off unbuilt (PRD-D7, D8) |
@@ -362,7 +362,7 @@ Notification preferences are ID-42.
 | ID    | Flow                                                          | Persona            | Entry                                                        | Status | Crit   | Gate | What's missing                                                                                                                  |
 | :---- | :------------------------------------------------------------ | :----------------- | :----------------------------------------------------------- | :----- | :----- | :--- | :------------------------------------------------------------------------------------------------------------------------------ |
 | PJ-63 | Files hub: upload, folders, move, soft delete, dedup, history | Any                | `/files/*`, `/api/files/*`                                   | 🟡     | High   | MVP  | No malware scan (PRD-D3); quota fails open until you flip it (#58; on in UAT, ruled #564; every stored byte, WebP tiers included, is metered since #564); no quarantine sweeper (F15: T&S SN2); a deleted file's bytes are purged after 30 days and its row kept (#564, FL1) |
-| PJ-64 | Link assets                                                   | Any                | `/api/files/link`                                            | 🟡     | Normal | UAT  | The link scan fails open offline (PRD-D4)                                                                                       |
+| PJ-64 | Link assets                                                   | Any                | `/api/files/link`                                            | ✅     | Normal | UAT  | A filed link is `safe` only after a clean Web Risk lookup, else "not checked" behind `/exit`; a stored "not checked" verdict is rescanned after 30 minutes (LK1, #624, `LK1SHA`) |
 | PJ-65 | Storage connectors                                            | Any                | Settings → Integrations, `/api/integrations/{browse,import}` | 🟡     | Normal | UAT  | Steps 1–4 of FL2 landed (#568): a Drive file is added to the library as a reference, the tree pages and a drive's search is Drive's own, and S3 connects on its credential form; Dropbox, OneDrive and Frame.io are ruled Planned (#568). Left: the live Drive round trip (FL2 step 5, with you); no folder choice when adding from the hub; a mounted file cannot be removed from the library (#568 (b), (c)) |
 | PJ-66 | File Inspector                                                | Any                | `/inspect/:fileSlug`, `/api/media/proxy/:id`                 | 🟡     | High   | UAT  | FL3 done (#563): the page routes by `fil-` and a uuid 404s, the inspector CSP is its own viewer base (F26), a raw PDF is a sandboxed attachment (F20). Left: the Access tab's Link settings dialog paints blurred under its scrim in Playwright Chromium, from open, before any edit (seen in FL4's walk, #570; cause not found, nothing changed) |
 | PJ-67 | Preview modal; project Files tab                              | Client, Freelancer | `/projects/:slug/files`                                      | ✅     | High   | MVP  | —                                                                                                                               |
@@ -635,3 +635,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | SBP S4 partly (#618, `55ef2414`): no row flips; MW-27 narrowed (a plan can be bought and managed through the API in test mode; no page offers it yet) | 88% | 82% | 74% |
 | 2026-11-30 | IDENTITY ERA3 (#623, `1f5c2e86`): ID-34 🟡 → ✅ (switching to client leaves the team seats, behind a team-owner blocker), MW-36 🟡 → ✅ (scheduling an erasure leaves every seat and the stake redistributes by the split rule); ID-46 narrowed (seats left at scheduling; the legal-hold vault remains, ERA4) | 89% | 82% | 74% |
 | 2026-11-30 | LEGAL LG7's page check (#529, `db47ac37`): MW-58 🟡 → ✅ (an operator reads each AML signal kind on `/admin/ledger` at 1440 and 390 px; a member gets 404); the tier board recounted over the committed rows | 89% | 82% | 75% |
+| 2026-11-30 | T&S LK1 (#624, `LK1SHA`): PJ-54 🟡 → ✅ and PJ-64 🟡 → ✅ (no link is `safe` without a clean Web Risk lookup; offline or keyless links read "not checked" and open through `/exit`, and a filed link's "not checked" verdict is rescanned after 30 minutes) | 89% | 82% | 75% |

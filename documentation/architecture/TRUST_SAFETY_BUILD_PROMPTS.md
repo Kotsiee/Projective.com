@@ -6,8 +6,8 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 21 open, 2 partly done, 8
-> done (§0 ledger). Runnable now: LK1, P1d, P2d, R5, SN1 (its step 4 ruled, #621); in
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 20 open, 2 partly done, 9
+> done (§0 ledger). Runnable now: P1d, P2d, R5, SN1 (its step 4 ruled, #621); in
 > `Projective-Safety`, N3's remux, N5 and N7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -51,10 +51,10 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | N6 | Withdrawn: the app calls Sightengine itself (SN4; Decision #345)                                         | —                             | `f2e25929` |
 | R1 | `ops.reports`, the one review sink: `user` · `automated` · `notice` sources, the twelve-reason vocabulary (#533), `ops.file_report` and `ops.file_automated_finding`, `ReportsBackendService`, the `evidence` bucket | `00f8e1f9` | `de8ec700` |
 | R4 | The content-penalty writer `security.fn_issue_content_penalty` (internal; one `trust_score` row per actioned report, on the author as the freelancer they work as else as a person; `pii_violation` for the two leakage reasons, the new `content_report` source for the rest), the operator door `security.fn_reverse_penalty`, per-reason size and lapse dials under a ceiling, `@projective/types/security` (#625) | `976f0752` | `7166fd35` |
+| LK1 | No check, no `safe`: offline and keyless links read `unscannable` and open through `/exit`; `safe` needs Web Risk's `clean`; a stored `unscannable` verdict is rescanned after 30 minutes; a production boot warning (#624) | `LK1SHA` | `4bbe2422` |
 
 | Phase                        | Prompts                                                         | Why this order                                                                                                                                                                                                                                                                                                                      |
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Any time**                 | LK1                                                             | App only (`services/files/link-scan.ts`). It closes PRD-D4, one of the two §D rows UAT needs.                                                                                                                                                                                                                                       |
 | **1 — The leakage pipeline** | P1d → P2a → P2b → P2c; P2d                                      | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
 | **2 — The moderation loop**  | (R4 done) R5 → R3 → R2                                          | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
 | **3 — The safety node**      | SN1 → SN2 → SN3 → SN4 → SN5; SN6 after R3 and P2b; H1 after SN2 | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 can start now: E8 has merged and the node's N1 and N2 are built. It is file-disjoint from phases 1–2 apart from `00005060`. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate. |
@@ -65,13 +65,13 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
-| 1 (now) | LK1 · R5 → R3 (SQL, serial) · P1d (SQL) · P2d (SQL) · SN1 → SN2       | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
+| 1 (now) | R5 → R3 (SQL, serial) · P1d (SQL) · P2d (SQL) · SN1 → SN2             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
 | 2       | R2 · SN3 · H1 · P2a → P2b → P2c                                           | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | R3 (R2; COMMS MS3 landed); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c)    |
 | 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | P2a (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
 **SQL lane (Part B §B.0).** P1d, P2a, P2b, P2c, P2d, R5, R3, SN1 (its job), SN2 (its job),
-SN3, SN4 (dials) and SN6 run SQL, and LK1 does if it adds its dial. At most **two SQL sessions at
+SN3, SN4 (dials) and SN6 run SQL (LK1 ran none, #624). At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
 `deno task test:probes:fresh`. R2, SN5 and H1 are app or node work only.
@@ -117,7 +117,7 @@ workload-verdict appeal on R1's sink and R4's reversal (both landed, #533, #625)
 | `00005001` (platform params)                            | P2b, P2d, SN1, SN2, SN3, SN4, SN6      | F (FX margin and dials)                                           |
 | `00005010` (notification catalog)                       | R3, SN3                                | COMMS NT1–NT5                                                     |
 | `MessagingBackendService.ts`, `projects/live-writes.ts` | P1d, R2                                | COMMS MS5 ✅ (#595); O D-06 / SC-9             |
-| `services/files/*`, `services/links/*`                  | LK1, SN1, SN2, SN3, H1                 | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
+| `services/files/*`, `services/links/*`                  | SN1, SN2, SN3, H1 (LK1 landed, #624)   | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
 
 ### 0.3 These cannot run in parallel inside T
 
@@ -127,7 +127,6 @@ workload-verdict appeal on R1's sink and R4's reversal (both landed, #533, #625)
 - SN1 / SN2 / R5 / SN6 (`00005060`)
 - R3 / SN1 / SN3 (devtools + `dev-seam.ts`)
 - SN2 / SN3 / SN5 / H1 (the upload and publish pipeline: `services/files/*`, `services/media/*`)
-- LK1 / SN2 / SN3 (`services/files/*`)
 - P2a / SN4 (the public-copy write services)
 - P2c / P2d / SN6 (`00001840`)
 - R3 / SN3 (`00005010`)
@@ -192,8 +191,8 @@ header's READINESS line).
 | Row     | Gate · Crit     | Prompt                 | USER_FLOWS rows                          | The row flips when                                                                                                              |
 | :------ | :-------------- | :--------------------- | :--------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
 | PRD-D3  | UAT · Critical  | SN1                    | PJ-56, PJ-63 (their scan half, with SN2) | 🟡 when SN1 merges and passes against a local node; ✅ when the target environment's node answers with `MALWARE_SCAN_LIVE=true` |
-| PRD-D4  | UAT · High      | LK1                    | PJ-54, PJ-64 → ✅                        | ✅ when no path answers `safe` without a clean reputation lookup                                                                |
-| PRD-D5  | PROD · Normal   | LK1 + you (W1 done)    | —                                        | ✅ when each hosted environment has a Web Risk key and a recorded live lookup of the test threat URL                            |
+| PRD-D4  | UAT · High      | LK1 ✅ (#624)          | PJ-54, PJ-64 → ✅                        | Flipped ✅ by LK1: no path answers `safe` without a clean reputation lookup                                                     |
+| PRD-D5  | PROD · Normal   | you (W1, LK1 done)     | —                                        | ✅ when each hosted environment has a Web Risk key and a recorded live lookup of the test threat URL                            |
 | PRD-D7  | PROD · High     | P1d                    | PJ-57 (with P2a–P2c and SN6)             | ✅ on P1d                                                                                                                       |
 | PRD-D8  | PROD · High     | P2a → P2b → P2c        | PJ-57                                    | 🟡 on P2a (public copy); ✅ on P2c                                                                                              |
 | PRD-D9  | PROD · Critical | (R1, R4 done) R5 → R3 → R2 | PJ-58 → ✅ on R2                         | 🟡 on R3 (a reviewer can act); ✅ on R2 (people can report)                                                                     |
@@ -205,7 +204,7 @@ header's READINESS line).
 | PRD-D15 | PROD · Critical | N5 → N7 → N8           | —                                        | 🟡 on N5; ✅ when N5, N7 and N8 have landed and a production host passes `smoke.sh` and `check-egress.sh`                       |
 | —       | —               | P2d                    | PJ-47 (G5, G6)                           | No §D row: G5, G6 and G18 are comms hardening, not "public copy masked", so P2d does not gate PRD-D8                            |
 
-**What UAT needs from §D:** only D3 and D4. LK1 can run today. D3's path: SN1 against a local node
+**What UAT needs from §D:** only D3 (D4 closed by LK1, #624). D3's path: SN1 against a local node
 (D3 → 🟡), then SN2; then a human does §8.3 H1 (secrets) and H3 (host and private link) and turns on
 `MALWARE_SCAN_LIVE` in the UAT environment (D3 → ✅). Every other §D row is a PROD row.
 
@@ -330,68 +329,6 @@ commit as the work:
     PRODUCTION_READINESS / USER_FLOWS Track cells, the audit's Status column, other prompts' waits,
     and this file's row in documentation/reference/build-prompts.md §3.
   - If the file has no prompts left, delete it, log it in build-prompts.md §4 and repoint its links.
-```
-
----
-
-## 3. Any time — Link safety
-
-### LK1 — The link scan fails closed
-
-Closes PRD-D4. It also does the code half of PRD-D5. (Was `SAFETY_MODERATION_BUILD_PROMPTS.md` §3.)
-
-```text
-PROMPT LK1: No check, no "safe": the link scan fails closed offline and without a reputation answer
-
-ROLE: Backend engineer (files / link safety). App lane. Not beside SN2 or SN3 (services/files/*)
-or another prompt that edits services/links/*.
-
-CONTEXT (verified at f2e25929; re-check every line):
-  - runScan (packages/backend/services/files/link-scan.ts:175-270): with FILES_BACKEND_LIVE off,
-    any https URL that passes the face-value checks is `safe` (:203), titled from the URL. The
-    module docblock's "The gate" section says so on purpose. FilesBackendService.attachLink
-    (:278) stores that verdict in files.items.link_scan_status, and the chat preview
-    (services/links/LinkPreviewBackendService.ts:221) shows the rich card for `safe`.
-  - Live, checkReputation (link-reputation.ts:70-84) answers `unavailable` with no
-    LINK_SAFETY_API_KEY or on any API error. runScan then ignores it: a page that answers is
-    `safe` (:262) with no reputation lookup at all. That is PRD-D5's code half.
-  - LinkScanStatus (packages/types/files/assets.ts:95-104; SQL enum 00000004:378-383) already has
-    `unscannable` ("we could not check it"), and the UI already takes the cautious path for it
-    (features/files/components/LinkCard.tsx:57, features/links/islands/ExitInterstitial.island.tsx
-    :70). Failing closed needs no new state, no migration and no Zod change.
-  - The rich fields (description, favicon, image) are already `safe`-only (link-scan.ts:311-313).
-  - Google's test threat host stays `blocked` offline, so the warning path stays exercisable.
-
-STEPS:
-  1. Red: unit tests on runScan with injected deps: (a) offline, https://example.com → not
-     `safe`; (b) live, reputation `unavailable`, the page answers 200 → not `safe`; (c) live,
-     reputation `clean`, 200 → `safe` (unchanged); (d) offline, the test threat host → `blocked`
-     (unchanged). (a) and (b) fail today.
-  2. Offline: `unscannable`, with a person-readable reason that link checks are off in this
-     environment. Keep the URL-derived title so the card still renders.
-  3. Live: `safe` requires reputation `clean`. `unavailable` with a page that answers →
-     `unscannable` ("We couldn't check this site's reputation"). A `listed` site stays `blocked`.
-  4. Retry: find whether a stored `unscannable` verdict is ever rescanned (link_scanned_at, the
-     preview cache). If it never is, add a rescan on the next read once a dial's minutes have passed
-     (a platform param in 00005001, your own #region), so a passing Web Risk outage does not leave
-     a link unscannable forever. If adding the dial is a SQL change you'd rather not make here, make
-     it a constant with a TODO naming the dial, and say so in your report.
-  5. Stored verdicts: no hosted data exists yet (PRD-G8). Check how the seed generator sets
-     link_scan_status. Leave seeded rows as seed truth, but note in Seed.md that a seeded `safe`
-     link was never scanned.
-  6. Production: when LINK_SAFETY_API_KEY is missing in production, print one boot warning (and a
-     line in OPERATIONS LD4's boot report, if that has landed). The links still work: they read as
-     `unscannable`, never falsely `safe`.
-  7. Copy and UI: read the new reasons in LinkCard and the exit interstitial; capture 1440 and
-     390 px of an unscannable link card and the interstitial.
-
-ACCEPTANCE: the step-1 tests are green. In `deno task dev` with FILES_BACKEND_LIVE=false, posting
-https://example.com to /files and to a chat shows the "not checked" card, and the exit interstitial
-asks before leaving. With FILES live and no key: the same. With a Web Risk key: example.com is
-`safe` and the test threat URL is `blocked`. check, lint and test:unit are green.
-SAME CHANGE: the link-scan.ts module docblock ("The gate"); SYSTEM_ARCHITECTURE.md's link-safety
-paragraph; EPI's Web Risk status line; .env.example's LINK_SAFETY_API_KEY comment (no key means
-links are unscannable, never safe).
 ```
 
 ---
@@ -1320,7 +1257,7 @@ H1–H5) and the node prompts (§8.4); every app-side change is a prompt in §3�
 | Magic-byte sniffing and image decoders                         | **Built** (Wave 0). It refuses programs, undecodable images and video renditions; markup is admitted inert and SVG sanitised (#396, `0de5438f`). V3 (PDF/ZIP/OOXML) is open. | This repo, SN2                      |
 | Tier 1 in-process pre-filter (regex PII, IBAN, crypto, phones) | Not built. SEC-P1d.                                                                                                                                                          | This repo, P1d                      |
 | Tier 2 `comms.mask_pii` (SQL floor)                            | Built. L8's new categories are open.                                                                                                                                         | This repo, P1d                      |
-| Google Web Risk (link reputation)                              | **Wired** (`services/files/link-reputation.ts`, W1); it answers once `LINK_SAFETY_API_KEY` holds a real key. Without one, links read `safe` until LK1 lands.                 | This repo, LK1                      |
+| Google Web Risk (link reputation)                              | **Wired** (`services/files/link-reputation.ts`, W1); it answers once `LINK_SAFETY_API_KEY` holds a real key. Without one, every link reads `unscannable` behind `/exit` (LK1, #624). | Done (LK1); a key per environment   |
 | ClamAV, NudeNet + OCR, Presidio (Tier 3)                       | **Built** in `Projective-Safety`: the gateway (N1), ClamAV (N2), the `/screen/*` routes (N3) and Presidio (N4); §0.0. Open: the video remux (N3), the smoke test, CI and deploy script (N5), resources that fit the VM (N7), TLS and token rotation (N8), the shared corpus (N9) and large files (N10). | `Projective-Safety`, N3's remux, N5, N7–N10 |
 | Sightengine (hosted toxicity, violence and hate-symbol checks) | Not built. Ruling T2 makes it the hosted check for Glass Front media and text only.                                                                                          | This repo, SN4                      |
 | App-side client, gates, queue, review sink                     | Not built. `MALWARE_SCAN_LIVE`, `MODERATION_BACKEND_LIVE`, `SAFETY_NODE_URL`, `SAFETY_NODE_TOKEN`, `MODERATION_CRON_SECRET` are `planned` rows in `core/env-manifest.ts`.    | This repo, SN1–SN6                  |
@@ -1805,7 +1742,7 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 ### 8.6 Order at a glance
 
 1. **Rulings:** made (§8.2).
-2. **This repo, now:** LK1, P1d, P2d, R5 and SN1 (§0). SN2 follows SN1: it folds SN1's three hook
+2. **This repo, now:** P1d, P2d, R5 and SN1 (§0; LK1 done, #624). SN2 follows SN1: it folds SN1's three hook
    points into one.
 3. **`Projective-Safety`:** §8.4's table. N3's remux, N5 and N7 run now (N0–N2 and N4 are done);
    N8 once OPS6 rules the app host; N9 after P1d and SN6; N10 after ruling A7.
@@ -1826,6 +1763,6 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 | SAFETY_MODERATION §0.4 (human stops and actions)                         | §0.4                                                                                      |
 | SAFETY_MODERATION §1 (headers; the §1.2 readiness addendum)              | §1's READINESS line; LK1 now takes §1 too                                                 |
 | SAFETY_MODERATION §2 (per-prompt deltas)                                 | Folded into each prompt's text, §0.1–§0.3 and §0.6's rows                                 |
-| SAFETY_MODERATION §3 (LK1)                                               | §3                                                                                        |
+| SAFETY_MODERATION §3 (LK1)                                               | Done, §0.0 (#624); its text is in §3 at the ledger's commit                               |
 | This file §2 (E8), §3 (W1)                                               | Done, §0.0                                                                                |
 | This file §8.4 N0, N1, N2, N4, N6; §8.5 (the drafted A1–A6 map)          | Done or withdrawn, §0.0. A1–A6 became SN2, P1d, SN1, SN3 and SN5, W1, SN6                 |

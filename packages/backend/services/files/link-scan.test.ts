@@ -11,8 +11,18 @@ import {
 } from "./link-fetch.ts";
 import { extractPageFacts } from "./link-html.ts";
 import { pngFromIco, sniffFavicon } from "./link-favicon.ts";
-import { checkReputation } from "./link-reputation.ts";
-import { cachedScan, clearScanCache, scanLink } from "./link-scan.ts";
+import {
+	checkReputation,
+	linkReputationBootWarning,
+	resetRefusalWarning,
+} from "./link-reputation.ts";
+import {
+	cachedScan,
+	clearScanCache,
+	LINK_CHECKS_OFF,
+	REPUTATION_UNCHECKED,
+	scanLink,
+} from "./link-scan.ts";
 
 // #region Address ranges (the brief's list, then the forms that bypass a naive guard)
 Deno.test("loopback 127.0.0.0/8 is refused", () => {
@@ -320,11 +330,28 @@ Deno.test("Web Risk: a listing names its threat and carries expireTime out", asy
 	);
 });
 
+Deno.test("Web Risk: a refused key is said once, by its status alone, never with the link or the key", async () => {
+	resetRefusalWarning();
+	const lines: string[] = [];
+	for (const status of [403, 403, 401, 500]) {
+		const answer = await checkReputation("https://secret-brief.example/x", {
+			key: KEY,
+			fetch: webRisk(() => new Response("{}", { status })),
+			warn: (line) => lines.push(line),
+		});
+		assertEquals(answer, { status: "unavailable" });
+	}
+	assertEquals(lines.length, 1);
+	assert(lines[0].includes("HTTP 403") && lines[0].includes("unscannable"), lines[0]);
+	assertFalse(lines[0].includes("secret-brief") || lines[0].includes(KEY));
+});
+
 Deno.test("Web Risk: a non-2xx answer or a 2.5 s stall is unavailable", async () => {
 	for (const status of [400, 403, 429, 500, 503]) {
 		const answer = await checkReputation("https://example.com/", {
 			key: KEY,
 			fetch: webRisk(() => new Response("{}", { status })),
+			warn: () => {},
 		});
 		assertEquals(answer, { status: "unavailable" }, `HTTP ${status}`);
 	}
@@ -338,6 +365,13 @@ Deno.test("Web Risk: a non-2xx answer or a 2.5 s stall is unavailable", async ()
 	});
 	const waited = Date.now() - started;
 	assert(waited >= 2_400 && waited < 10_000, `gave up after ${waited} ms`);
+});
+
+Deno.test("Web Risk: production with no key warns once at boot; elsewhere, or with a key, it is quiet", () => {
+	const line = linkReputationBootWarning("production", null);
+	assert(line?.includes("LINK_SAFETY_API_KEY") && line.includes("unscannable"), line ?? "no line");
+	assertEquals(linkReputationBootWarning("production", KEY), null);
+	assertEquals(linkReputationBootWarning("development", null), null);
 });
 // #endregion
 
@@ -540,7 +574,7 @@ Deno.test("with the gate down nothing touches the network, and the test threat h
 		"blocked",
 	);
 	const plain = await scanLink("https://example.com/pricing-plans", offline);
-	assertEquals([plain.verdict, plain.title], ["safe", "Pricing plans"]);
+	assertEquals([plain.verdict, plain.title], ["unscannable", "Pricing plans"]);
 });
 
 Deno.test("a verdict is remembered; one link is scanned once", async () => {
@@ -563,6 +597,97 @@ Deno.test("a verdict is remembered; one link is scanned once", async () => {
 	]);
 	await scanLink("https://once.example/", deps);
 	assertEquals(scans, 1);
+});
+// #endregion
+
+// #region No check, no "safe" (LK1)
+Deno.test("LK1 (a): offline, an ordinary https link is not checked, so never safe", async () => {
+	clearScanCache();
+	const scan = await scanLink("https://example.com/", {
+		live: false,
+		reputation: () => Promise.reject(new Error("network")),
+	});
+	assertEquals(scan.verdict, "unscannable");
+	assertEquals(scan.reason, LINK_CHECKS_OFF);
+	assertEquals(scan.title, "example.com", "the card still has a title, read off the URL");
+	assertEquals([scan.description, scan.faviconUrl, scan.imageUrl], [null, null, null]);
+});
+
+Deno.test("LK1 (b): live, a page that answers without a reputation answer is unscannable", async () => {
+	clearScanCache();
+	const rehosted: string[] = [];
+	const scan = await scanLink("https://studio.example/work", {
+		live: true,
+		transport: fakeTransport({ "studio.example": ["93.184.216.34"] }, {
+			"https://studio.example/work": html(PAGE),
+		}),
+		reputation: () => Promise.resolve({ status: "unavailable" }),
+		rehost: (icon) => {
+			rehosted.push(icon);
+			return Promise.resolve("https://cdn/x.png");
+		},
+		rehostImage: (image) => {
+			rehosted.push(image);
+			return Promise.resolve("https://cdn/card.webp");
+		},
+	});
+	assertEquals(scan.verdict, "unscannable");
+	assertEquals(scan.reason, REPUTATION_UNCHECKED);
+	assertEquals(scan.title, "Work", "the URL's title, not the unchecked page's own");
+	assertEquals([scan.description, scan.faviconUrl, scan.imageUrl], [null, null, null]);
+	assertEquals(rehosted, [], "an unchecked page's pictures are never fetched");
+});
+
+Deno.test("LK1 (c): live, a clean reputation and a page that answers is safe, as before", async () => {
+	clearScanCache();
+	const scan = await scanLink("https://studio.example/work", {
+		live: true,
+		transport: fakeTransport({ "studio.example": ["93.184.216.34"] }, {
+			"https://studio.example/work": html(PAGE),
+		}),
+		reputation: () => Promise.resolve({ status: "clean" }),
+		rehost: () => Promise.resolve(null),
+	});
+	assertEquals([scan.verdict, scan.reason], ["safe", null]);
+	assertEquals(scan.title, "Brand Identity & Strategy");
+});
+
+Deno.test("LK1 (d): offline, Google's test threat host is still blocked", async () => {
+	clearScanCache();
+	const scan = await scanLink("https://testsafebrowsing.appspot.com/s/malware.html", {
+		live: false,
+		reputation: () => Promise.reject(new Error("network")),
+	});
+	assertEquals(scan.verdict, "blocked");
+});
+
+Deno.test("LK1: live, a listed site stays blocked; with no key every page reads unscannable", async () => {
+	clearScanCache();
+	const transport = fakeTransport({ "studio.example": ["93.184.216.34"] }, {
+		"https://studio.example/work": html(PAGE),
+	});
+	const listed = await scanLink("https://studio.example/work", {
+		live: true,
+		transport,
+		reputation: () => Promise.resolve({ status: "listed", threat: "malware" }),
+	});
+	assertEquals(listed.verdict, "blocked");
+	clearScanCache();
+	const keyless = await scanLink("https://studio.example/work", {
+		live: true,
+		transport,
+		reputation: (url) => checkReputation(url, { key: "" }),
+		rehost: () => Promise.resolve(null),
+	});
+	assertEquals([keyless.verdict, keyless.reason], ["unscannable", REPUTATION_UNCHECKED]);
+});
+
+Deno.test("LK1: an unscannable verdict is remembered for minutes, not the safe hour", async () => {
+	clearScanCache();
+	const at = Date.parse("2026-11-30T12:00:00Z");
+	await scanLink("https://example.com/", { live: false, now: () => at });
+	assertEquals(cachedScan("https://example.com/", at + 9 * 60_000)?.verdict, "unscannable");
+	assertEquals(cachedScan("https://example.com/", at + 11 * 60_000), null);
 });
 // #endregion
 

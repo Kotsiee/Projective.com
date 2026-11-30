@@ -44,8 +44,8 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | Tier             |   Score | Rows counted | ✅ | 🟡 | ❌ | Critical ❌ |
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **82%** |           14 | 11 |  0 |  3 |           1 |
-| **UAT**          | **79%** |           73 | 51 |  9 | 13 |           2 |
-| **Production**   | **58%** |          167 | 76 | 33 | 58 |          10 |
+| **UAT**          | **80%** |           73 | 52 |  9 | 12 |           2 |
+| **Production**   | **59%** |          167 | 77 | 33 | 57 |          10 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -54,7 +54,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | A. Product surfaces & navigation   |   10 |  4 |  0 |  6 |   38% |
 | B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
 | C. Security & access control       |   40 | 21 |  6 | 13 |   65% |
-| D. Trust, safety & moderation      |   15 |  3 |  1 | 11 |   23% |
+| D. Trust, safety & moderation      |   15 |  4 |  1 | 10 |   29% |
 | E. Communications & delivery       |   21 |  9 |  7 |  5 |   64% |
 | F. Money, ledger & reconciliation  |   25 | 16 |  6 |  3 |   77% |
 | G. Scheduled jobs & operations     |   10 |  6 |  2 |  2 |   68% |
@@ -168,8 +168,8 @@ Work orders for every open row, with the run order:
 | PRD-D1  | P0s E1–E8 closed (client bucket writes, comms definers, search definers) | ✅     | Critical | UAT  | `TRUST_SAFETY_BUILD_PROMPTS.md` §0 (E8 `dd4206d3`)                                                                    | E1–E8    |
 | PRD-D2  | Upload admission: magic-byte sniff, full decode, sanitised SVG           | ✅     | High     | UAT  | Wave 0; #396                                                                                                          | —        |
 | PRD-D3  | A malware scan before an upload leaves quarantine                        | ❌     | Critical | UAT  | `services/files/live-uploads.ts:36-49, 349` promotes after sniff and decode only; contact attachments the same        | SN1      |
-| PRD-D4  | The link scan fails closed                                               | ❌     | High     | UAT  | Offline, it returns `safe` for any https URL (`services/files/link-scan.ts:203`) and `attachLink` stores that verdict | LK1      |
-| PRD-D5  | Link reputation is live                                                  | 🟡     | Normal   | PROD | Web Risk built (W1); without `LINK_SAFETY_API_KEY` no lookup runs                                                     | W1, LK1  |
+| PRD-D4  | The link scan fails closed                                               | ✅     | High     | UAT  | Built (LK1, #624, `LK1SHA`): no check, no `safe`. Offline an https link is `unscannable` ("link checks are off in this environment"); live, a page is `safe` only after Web Risk answers `clean`, else `unscannable`, through `/exit`; a stored `unscannable` verdict is rescanned after 30 min (`link-rescan.ts`). `link-scan.test.ts` LK1 (a)–(d) | LK1      |
+| PRD-D5  | Link reputation is live                                                  | 🟡     | Normal   | PROD | Web Risk built (W1). Its code half is done (LK1, #624, `LK1SHA`): without `LINK_SAFETY_API_KEY` every link reads `unscannable`, never `safe`, and production prints one boot warning. Missing: a key in each hosted environment and a recorded live lookup of the test threat URL | you      |
 | PRD-D6  | Tier 2 SQL masking floor (`comms.mask_pii`)                              | ✅     | High     | UAT  | Built; L8's new categories open                                                                                       | —        |
 | PRD-D7  | Tier 1 in-process leakage pre-filter                                     | ❌     | High     | PROD | Not built                                                                                                             | P1d      |
 | PRD-D8  | Public copy masked; protected phase widened                              | ❌     | High     | PROD | Not built                                                                                                             | P2a–P2c  |
@@ -544,3 +544,4 @@ Work orders for every open row, with the run order:
 | 2026-11-30 | IDENTITY ERA3 (#623, `1f5c2e86`): no row flips; PRD-C19 narrowed (scheduling an erasure leaves every seat, a switch to client the team seats behind a team-owner blocker, and the stake redistributes by the split rule; the vault remains, ERA4) | 82% | 79% | 58% |
 | 2026-11-30 | T&S R4 (#625, `976f0752`): no row flips; PRD-D9 narrowed (an actioned report writes one Standing penalty on its author, sized by per-reason dials under a ceiling, and an operator can reverse one but nobody can delete it; the reviewer, Standing link and report route remain, R5 → R3 → R2) | 82% | 79% | 58% |
 | 2026-11-30 | LEGAL LG7's page check (#529, `db47ac37`): PRD-M6 🟡 → ✅ (an operator reads each AML signal kind with its facts on `/admin/ledger` at 1440 and 390 px; a member gets 404) | 82% | 79% | 58% |
+| 2026-11-30 | T&S LK1 (#624, `LK1SHA`): PRD-D4 ✅ (no path answers `safe` without a clean Web Risk lookup: offline and keyless links read `unscannable` and open through `/exit`, and a stored `unscannable` verdict is rescanned after 30 minutes); PRD-D5 narrowed to its human half (a key per hosted environment) | 82% | 80% | 59% |

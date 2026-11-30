@@ -1868,8 +1868,16 @@ after the caller's session has proved the library and the folder, one row per ob
 Attaching a link means **the server fetches a URL a stranger chose** — an SSRF primitive by
 construction. `services/files/link-scan.ts` keeps the outbound fetch behind `FILES_BACKEND_LIVE`;
 until then it answers offline (the Safe Browsing test host is `blocked`, a suspicious shape is
-`suspicious`, `http:` is `unscannable`, anything else `safe` with a title from its path) and touches no
-network. The live path (Decision #128) is split so each requirement is auditable: `link-guards.ts`
+`suspicious`, anything else `unscannable`, "link checks are off in this environment", with a title
+from its path) and touches no network. **No check, no `safe` (Decision #624, LK1):** live, a page
+that answers is `safe` only when Web Risk answered `clean`; with no `LINK_SAFETY_API_KEY`, a timeout
+or an error it is `unscannable` ("We couldn't check this site's reputation"), titled from its URL,
+and its pictures are never fetched. Every link that is not `safe` opens through `/exit`. A stored
+`unscannable` verdict in `/files` is rescanned in the background by the next read once it is 30
+minutes old (`link-rescan.ts`, the service role, compare-and-set; a constant until a SQL lane makes it
+the `link_rescan_minutes` dial). Production with no key prints one boot warning, and a key Web Risk
+refuses (401 / 403) is logged once, by its status alone. The live path
+(Decision #128) is split so each requirement is auditable: `link-guards.ts`
 parses IPv4/IPv6 itself (mapped, NAT64, 6to4 and Teredo forms included) and refuses loopback,
 link-local (including `169.254.169.254`), private, CGNAT, unique-local, multicast, reserved and
 unspecified ranges, IP literals, credentials in the URL, lookalike hosts and non-standard ports;
@@ -4797,8 +4805,9 @@ S3_PLATFORM_ACCOUNT_ID=XXXX-XXXX
 
 # Link safety — a Google Web Risk API key (files/link-reputation.ts; Decision #340, ruling T5), read
 # at call time, sent only in the x-goog-api-key header and never inlined; absent or the placeholder
-# → no reputation lookup (the scan's own guards still run). The lookup sends the full URL to Google
-# (Decision #128).
+# → no reputation lookup, so no link is ever `safe`: each reads `unscannable` and opens through /exit
+# (Decision #624); production prints one boot warning. The scan's own guards still run. The lookup
+# sends the full URL to Google (Decision #128).
 LINK_SAFETY_API_KEY=XXXX-XXXX
 
 # Discovery embeddings — Voyage AI voyage-4 (Decision #179). EMBEDDINGS_ENABLED is a boolean, default

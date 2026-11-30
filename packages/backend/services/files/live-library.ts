@@ -43,6 +43,7 @@ import {
 	toAssetItem,
 } from "./asset-row.ts";
 import { assetMatches, nameMatches, needleOf } from "./list-filter.ts";
+import { rescanStaleLinks } from "./link-rescan.ts";
 import { sealArchivedPage } from "./archived-drive.ts";
 import { libraryTree } from "./library-tree.ts";
 
@@ -58,6 +59,9 @@ import { libraryTree } from "./library-tree.ts";
  * memory. That is what makes a folder's subtree size and a location's breadcrumbs answerable without a
  * recursive query per row, and it is the honest trade at the size a personal or team library reaches;
  * the bound is stated rather than silent.
+ *
+ * One read causes a write: a listed or opened link whose stored verdict is `unscannable` and older
+ * than its dial starts a background rescan (`link-rescan.ts`, LK1) that the read does not await.
  */
 
 type Actor = ReadActor & { accessToken: string };
@@ -513,6 +517,8 @@ async function listLibrary(
 	const folderId = folder?.id ?? null;
 
 	const here = lib.items.filter((it) => it.folder_id === folderId);
+	// A stored "could not check" verdict is asked again once it is old enough; never awaited.
+	void rescanStaleLinks(here);
 	const childRows = lib.folders.filter((f) => f.parent_folder_id === folderId);
 	const [downloaded, slugs, quota] = await Promise.all([
 		downloadedOf(actor, here.map((it) => it.id)),
@@ -774,6 +780,7 @@ export async function readAsset(actor: Actor, id: string): Promise<AssetItem | n
 	}
 	const row = data as unknown as ItemRow | null;
 	if (!row) return null;
+	void rescanStaleLinks([row]);
 	const [downloaded, slugs, folderPath] = await Promise.all([
 		downloadedOf(actor, [row.id]),
 		shareSlugsOf(actor, [row.id], []),

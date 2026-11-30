@@ -1,13 +1,13 @@
 import { assert, assertEquals } from "@std/assert";
 import type { ReadActor } from "../read-actor.ts";
-import { clearScanCache } from "../files/link-scan.ts";
+import { clearScanCache, LINK_CHECKS_OFF } from "../files/link-scan.ts";
 import { LinkPreviewBackendService } from "./LinkPreviewBackendService.ts";
 
 /*
  * What a link inside a message shows its reader, and what the `/exit` interstitial says about it.
  * These run with the files backend off, so the scanner answers offline: the Safe Browsing test host
- * is blocked, a link's suspicious shape is judged locally, and an ordinary https link reads safe
- * with a title drawn from its path.
+ * is blocked, a link's suspicious shape is judged locally, and an ordinary https link reads
+ * unscannable: nothing checked it, so nothing calls it safe (LK1).
  */
 
 const HOST = "localhost:5373";
@@ -19,7 +19,7 @@ const reader = (userId: string): ReadActor => ({
 const GUEST = reader("");
 const BLOCKED = "https://testsafebrowsing.appspot.com/s/phishing.html";
 
-Deno.test("previews: a guest is refused; a reader gets verdicts, with metadata only for a safe link", async () => {
+Deno.test("previews: a guest is refused; a reader gets verdicts, and offline no link is safe", async () => {
 	clearScanCache();
 	const refused = await LinkPreviewBackendService.previews([BLOCKED], GUEST, HOST);
 	assertEquals(refused.status, 401);
@@ -42,11 +42,11 @@ Deno.test("previews: a guest is refused; a reader gets verdicts, with metadata o
 	assertEquals([blocked.title, blocked.description, blocked.faviconUrl], [null, null, null]);
 	assert(blocked.reason);
 
-	const safe = previews["https://example.com/case-studies/design-system-docs"];
-	assert(safe?.kind === "external");
-	assertEquals(safe.verdict, "safe");
-	assertEquals(safe.title, "Design system docs");
-	assertEquals(safe.reason, null);
+	const unchecked = previews["https://example.com/case-studies/design-system-docs"];
+	assert(unchecked?.kind === "external");
+	assertEquals(unchecked.verdict, "unscannable");
+	assertEquals([unchecked.title, unchecked.description, unchecked.faviconUrl], [null, null, null]);
+	assertEquals(unchecked.reason, LINK_CHECKS_OFF);
 
 	const odd = previews["https://example.com:8443/login"];
 	assert(odd?.kind === "external");

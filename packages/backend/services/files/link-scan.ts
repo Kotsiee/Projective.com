@@ -24,11 +24,14 @@ export { MAX_FAVICON_BYTES } from "./link-favicon.ts";
  * 2. **Reputation** (Google Web Risk, `link-reputation.ts`): a listed site is `blocked`.
  * 3. **The page** (`link-fetch.ts`, every SSRF rule on every hop): a hop the guards refuse is
  *    `suspicious` — the link leads somewhere the platform will not go; a network that fails is
- *    `unscannable` — "we could not reach it" is not "we found something"; a page that answers is
- *    `safe`, with its title, description and a RE-HOSTED icon and share image (`link-favicon.ts`).
- *    The icon is asked of Google's favicon service first, for its 128px answer, and of the page's
- *    own declared icon after. That request leaves from OUR egress and names only the domain: a
- *    reader's browser never contacts Google or the site for either picture (Decision #396).
+ *    `unscannable` — "we could not reach it" is not "we found something".
+ * 4. **No check, no `safe`.** A page that answers is `safe` only when Web Risk answered `clean`.
+ *    Without that answer (no `LINK_SAFETY_API_KEY`, a timeout, an error) it is `unscannable`,
+ *    titled from its URL. A `safe` page gets its title, description and a RE-HOSTED icon and share
+ *    image (`link-favicon.ts`). The icon is asked of Google's favicon service first, for its 128px
+ *    answer, and of the page's own declared icon after. That request leaves from OUR egress and
+ *    names only the domain: a reader's browser never contacts Google or the site for either picture
+ *    (Decision #396). An unchecked page's pictures are never fetched.
  *
  * Plain `http:` is never fetched (anyone on the path chooses what would be stored), so it is
  * `unscannable` unless its reputation already blocked it.
@@ -38,7 +41,8 @@ export { MAX_FAVICON_BYTES } from "./link-favicon.ts";
  * Every network step sits behind `FILES_BACKEND_LIVE`, as the asset hub's other outbound work does.
  * With the gate down the scan touches no network: the face-value checks still flag, Google's own
  * Safe Browsing test host is reported `blocked` so the warning path is exercisable, and anything else
- * is `safe` with a title read off its path.
+ * is `unscannable` ("link checks are off in this environment"), with a title read off its path.
+ * Nothing is called `safe` that nothing checked, so every such link opens through `/exit`.
  *
  * ## Caching
  *
@@ -132,6 +136,13 @@ export function titleFromUrl(raw: string, domain: string): string {
 /** Google's published Safe Browsing test host — flagged even with the gate down. */
 const TEST_THREAT_HOST = "testsafebrowsing.appspot.com";
 
+/** Why a link is `unscannable` with the gate down: nothing checked it, so nothing calls it safe. */
+export const LINK_CHECKS_OFF =
+	"Link checks are off in this environment, so this link wasn't checked.";
+
+/** Why a page that answered is still `unscannable`: no reputation answer, so no `safe`. */
+export const REPUTATION_UNCHECKED = "We couldn't check this site's reputation.";
+
 function result(
 	url: string,
 	verdict: LinkScan["verdict"],
@@ -200,7 +211,10 @@ async function runScan(url: string, deps: ScanDeps): Promise<Scanned> {
 				reason: "This link is not secure (http), so it was not opened.",
 			});
 		}
-		return result(url, "safe", started, { title: titleFromUrl(url, domain) });
+		return result(url, "unscannable", started, {
+			title: titleFromUrl(url, domain),
+			reason: LINK_CHECKS_OFF,
+		});
 	}
 
 	const deadline = started + FETCH_TIMEOUT_MS;
@@ -233,6 +247,12 @@ async function runScan(url: string, deps: ScanDeps): Promise<Scanned> {
 	const page = fetched.page;
 	if (page.status >= 400) {
 		return result(url, "unscannable", now(), { reason: `The page answered ${page.status}.` });
+	}
+	if (reputation.status !== "clean") {
+		return result(url, "unscannable", now(), {
+			title: titleFromUrl(url, domain),
+			reason: REPUTATION_UNCHECKED,
+		});
 	}
 	const type = (page.headers.get("content-type") ?? "").toLowerCase();
 	const isHtml = type.includes("text/html") || type.includes("application/xhtml+xml");

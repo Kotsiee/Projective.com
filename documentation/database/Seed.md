@@ -272,3 +272,9 @@ extension, does not know `.avif`, and the storage API refuses `application/octet
 - Seeded images carry no WebP tiers (`files.item_variants` is empty for them): the generator copies
   originals rather than running the media pipeline, so a seeded avatar, showcase slot or cover is
   served at its original size with no `srcset` until its owner re-uploads through the pipeline.
+- **A seeded `safe` link was never scanned.** The generator writes no link asset. The hand-written
+  populate snippets (`supabase/snippets/populate_03_teams.sql`, `populate_04_businesses.sql`) write
+  their team and business drive links with `link_scan_status = 'safe'` set by hand, so they skip
+  `/exit` and show the safe face. They stay seed truth: a live link is `safe` only after a clean
+  Web Risk lookup, and only a stored `unscannable` verdict is ever rescanned (Decision #624, LK1).
+  Re-attach one to see what the scan really says.

@@ -26,6 +26,8 @@ export type Reputation =
 export interface ReputationDeps {
 	key?: string;
 	fetch?: typeof fetch;
+	/** Where the one "the key is refused" line goes; `console.warn` by default. */
+	warn?: (line: string) => void;
 }
 
 const ENDPOINT = "https://webrisk.googleapis.com/v1/uris:search";
@@ -66,7 +68,37 @@ export function readLookup(json: unknown): Reputation {
 	};
 }
 
-/** Check one URL. Never throws: no key, a timeout or an error answer is `unavailable`. */
+// #region Boot
+/**
+ * The one boot line a production server prints when it has no usable Web Risk key, or null. Links
+ * still work without one: every external link reads `unscannable` ("not checked") and opens through
+ * `/exit`, never a false `safe` (LK1).
+ */
+export function linkReputationBootWarning(appEnv: string, key: string | null): string | null {
+	if (appEnv !== "production" || key) return null;
+	return "[links] LINK_SAFETY_API_KEY is missing or a placeholder: no link reputation lookup runs, " +
+		"so every external link reads unscannable (not checked) and opens through /exit.";
+}
+
+/** Print {@link linkReputationBootWarning} once; `apps/web/main.ts` calls it at boot. */
+export function warnIfLinkReputationOff(): void {
+	const line = linkReputationBootWarning(serverEnv().appEnv, linkSafetyKey());
+	if (line) console.warn(line);
+}
+// #endregion
+
+let refusalWarned = false;
+
+/** Forget that the refused-key line was printed (tests). */
+export function resetRefusalWarning(): void {
+	refusalWarned = false;
+}
+
+/**
+ * Check one URL. Never throws: no key, a timeout or an error answer is `unavailable`. A key Web
+ * Risk refuses (401 / 403: the API not enabled, billing off, a wrong restriction) is said once per
+ * process, with the status alone, because every link then reads `unscannable` until it is fixed.
+ */
 export async function checkReputation(url: string, deps: ReputationDeps = {}): Promise<Reputation> {
 	const key = deps.key ?? linkSafetyKey();
 	if (!key) return { status: "unavailable" };
@@ -77,6 +109,13 @@ export async function checkReputation(url: string, deps: ReputationDeps = {}): P
 		});
 		if (!response.ok) {
 			await response.body?.cancel();
+			if ((response.status === 401 || response.status === 403) && !refusalWarned) {
+				refusalWarned = true;
+				(deps.warn ?? console.warn)(
+					`[links] Web Risk refused LINK_SAFETY_API_KEY (HTTP ${response.status}): no link reputation ` +
+						"lookup runs, so every external link reads unscannable until the key is fixed.",
+				);
+			}
 			return { status: "unavailable" };
 		}
 		return readLookup(await response.json());
