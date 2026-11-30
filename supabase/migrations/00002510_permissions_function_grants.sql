@@ -2838,6 +2838,19 @@ REVOKE ALL ON FUNCTION security.fn_prune_security_logs (integer, timestamptz) FR
 GRANT EXECUTE ON FUNCTION security.fn_prune_security_logs (integer, timestamptz) TO service_role;
 REVOKE ALL ON FUNCTION security.fn_retention_period (text, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION security.fn_log_retention_fallback (text, text, text, text, jsonb) FROM PUBLIC, anon, authenticated;
+-- The legal hold, the tombstone and the replay (ERA4, Decision #631): the purge, the replay and the
+-- bucket copy's two doors are the service role's; the capture and its helpers run only inside the erasure.
+REVOKE ALL ON FUNCTION security.fn_purge_legal_holds (timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION security.fn_purge_legal_holds (timestamptz) TO service_role;
+REVOKE ALL ON FUNCTION security.replay_erasures (timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION security.replay_erasures (timestamptz) TO service_role;
+REVOKE ALL ON FUNCTION security.claim_unexported_tombstones (integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION security.claim_unexported_tombstones (integer) TO service_role;
+REVOKE ALL ON FUNCTION security.confirm_tombstones_exported (jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION security.confirm_tombstones_exported (jsonb) TO service_role;
+REVOKE ALL ON FUNCTION security.fn_has_retained_records (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION security.fn_capture_legal_hold (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION security.fn_legal_hold_due_at (uuid) FROM PUBLIC, anon, authenticated, service_role;
 -- #endregion
 
 -- #region Data export (00001061, Decision #450)

@@ -194,9 +194,11 @@ export class AccountLifecycleBackendService {
 	/**
 	 * Run every erasure that has come due (`security.purge_due_account_deletions`), then delete the
 	 * stored bytes of the files those erasures let go and confirm each one ({@link runErasureSweep};
-	 * ERA1, Decision #616). The scheduler's door — never reachable from a person's session. Answers how
-	 * many requests completed and how many erased files' bytes were confirmed gone or handed back for
-	 * the next run; a request whose blockers came back is deferred by the definer, not forced.
+	 * ERA1, Decision #616), then copy the erasure tombstones off the database (ERA4, Decision #631). The
+	 * scheduler's door — never reachable from a person's session. Answers how many requests completed,
+	 * how many erased files' bytes were confirmed gone or handed back for the next run, and how many
+	 * tombstones the external bucket confirmed or still waits for; a request whose blockers came back is
+	 * deferred by the definer, not forced.
 	 */
 	static async sweepDue(limit = 100): Promise<ServiceResult<ErasureSweepReport>> {
 		if (!isAuthBackendLive()) {

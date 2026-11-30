@@ -1481,13 +1481,18 @@ override, never a constant. **Built (IDENTITY ERA2, Decision #620):** each dial 
 it; the values stay ⚖️ until counsel confirms them. The keys: `retention_ledger_years` (DE and FR
 10), `retention_legal_hold_years`, `retention_tax_reporting_years` (the 27 EU member states 10),
 `retention_dispute_years`, `retention_consent_years`, `retention_security_log_months` and
-`retention_search_query_log_days`. The legal-hold purge that reads the ledger, hold, tax and dispute
-periods is IDENTITY ERA4.
+`retention_search_query_log_days`. **Built (IDENTITY ERA4, Decision #631):** the legal-hold purge
+reads the ledger, hold, tax and dispute periods with the hold's jurisdiction. A hold is captured at
+the account erasure for a person with money or verification records, and `security-legal-hold-purge`
+destroys it daily once the latest period that applies has passed: 5 years after the relationship ends;
+the ledger period from the end of the last ledger row's financial year (a calendar year until counsel
+says otherwise, #631 flag (a)); for a seller, the tax-reporting period; and the dispute period from the
+last close. An unusable dial keeps the hold.
 
 | Record class                                                                                 | Retain for                                                          | Basis                                                                          |
 | :------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ | :----------------------------------------------------------------------------- |
 | Ledger, escrow, payouts, invoices, orders, fees                                              | 7 years after the end of the financial year                         | UK statutory 6 years, plus a buffer; stricter where required (DE/FR: 10 years) |
-| Legal-hold identity set (legal name, DoB, country, Stripe/KYC references)                    | 5 years after the relationship ends, or the ledger period if longer | MLR 2017 reg. 40 (AML-ready)                                                   |
+| Legal-hold identity set (legal name, DoB, country, Stripe/KYC references)                    | 5 years after the relationship ends, or the ledger period if longer. Built: one Vault secret per hold, destroyed by `security-legal-hold-purge` (ERA4, #631) | MLR 2017 reg. 40 (AML-ready)                                                   |
 | AML monitoring signals (`finance.aml_signals`, Decision #529; append-only, HOLD under erasure) | 5 years after the relationship ends, or the ledger period if longer. Recorded; no deletion job yet | MLR 2017 reg. 40 (AML-ready): the monitoring half of the transaction record     |
 | Seller tax-reporting data (platform reporting)                                               | 6 years (UK), 10 years (EU sellers, DAC7)                           | Digital-platform reporting rules                                               |
 | Dispute record and its evidence (Evidence Vault, the messages attached to it, presence data) | 6 years after the dispute closes                                    | UK limitation period for contract claims                                       |
@@ -1506,7 +1511,8 @@ explicit erasure of the freelancer data) waits **30 days**, `erasure_account_day
 Both are `security.platform_params` dials with the person's confirmed country as the override key;
 a missing or invalid one gives 30 days (IDENTITY ERA2, Decision #620; `PRODUCT_MANAGEMENT.md` §3.5,
 Scheduled removal). The legal-hold
-vault that keeps the identity set above is `PRODUCT_SPEC.md` §Identity, Taxes & Compliance's.
+vault that keeps the identity set above is `PRODUCT_SPEC.md` §Identity, Taxes & Compliance's (built,
+ERA4, Decision #631).
 
 **Data export windows** (Decision #450; `PRODUCT_SPEC.md` §Settings — Downloading your data): an
 archive downloads for **7 days**; a person asks at most **once per 24 hours** (a failed copy does not

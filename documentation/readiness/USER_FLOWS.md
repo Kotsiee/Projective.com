@@ -33,9 +33,9 @@ signed-in person).
 
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
-| **Investor MVP** | **90%** |            61 | 50 |  10 |  1 |               9 |
-| **UAT**          | **83%** |           193 | 132 |  57 |  4 |              15 |
-| **Production**   | **76%** |           254 | 145 |  86 | 23 |              25 |
+| **Investor MVP** | **91%** |            61 | 50 |  11 |  0 |               9 |
+| **UAT**          | **84%** |           193 | 132 |  58 |  3 |              15 |
+| **Production**   | **76%** |           254 | 145 |  87 | 22 |              25 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -43,14 +43,14 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
-| ID — Identity, account, profile & public site    |    56 | 29 | 23 |  2 |  2 |   74% |
+| ID — Identity, account, profile & public site    |    56 | 29 | 24 |  1 |  2 |   75% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 56 | 17 |  3 |  2 |   86% |
 | MW — Money, workspaces, legal & operator         |    64 | 28 | 22 | 12 |  2 |   67% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
-- **MVP:** ID-31 ❌ · PJ-17, 26, 49, 57 · MW-01, 15, 33, 38
+- **MVP:** ID-31 · PJ-17, 26, 49, 57 · MW-01, 15, 33, 38
 - **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-14, 59
 - **PROD:** ID-11, 15, 24, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌
 
@@ -63,7 +63,7 @@ PRODUCTION_READINESS.md.
 | :--------------------------------------------------------------- | :--------------------- | :---------------------------------------------------------------------------- |
 | No email, push or SMS reaches anyone; in-app only                | PRD-E4, E5, E6, E7, E9 | ID-06, 16, 20, 38, 42 · MK-13, 16, 50 · PJ-17, 60, 61, 62, 71 · MW-16, 20, 33 |
 | Chat has no live delivery and no single send door                | PRD-E2, E3             | PJ-47, 49, 50                                                                 |
-| `/home` is a placeholder; every sign-in lands there              | PRD-A1                 | ID-25, 31                                                                     |
+| `/home` built (#633), not yet walked signed in                   | PRD-A1 🟡              | ID-25, 31                                                                     |
 | ~~Fixtures served under a live gate~~ — closed by LD1 (#495)     | PRD-B1 ✅              | None now. A failed read in PJ-01 – PJ-42 is a 401 / 503 with Try again, never fixtures; no row's status rested on it alone |
 | No malware scan (the link scan fails closed since LK1, PRD-D4 ✅) | PRD-D3                 | ID-50 · PJ-56, 63 · MK-37                                                     |
 | No MFA or step-up before money and ownership moves               | PRD-C17                | ID-24 · MW-12, 15, 39                                                         |
@@ -106,13 +106,13 @@ PRODUCTION_READINESS.md.
 | ID-22 | Legacy auth aliases                                     | Guest            | `/register`, `/reset`, `/onboarding`                               | 🟡     | Normal   | PROD | `/register` and `/reset` 404 (LOW1-6); the PRODUCT_SPEC sitemap still lists them (#444 (c))                                               |
 | ID-23 | Enterprise SSO                                          | Enterprise owner | `/login` SsoPanel, `/api/auth/sso`                                 | ⏸      | Normal   | UAT  | Ruled hidden (#336 S7 (b)); hidden behind `AUTH_SSO_ENABLED` since SSO1 (#613; PRD-C18 closed); the SAML roadmap is X1                    |
 | ID-24 | Two-step verification (TOTP) and step-up                | Any              | Settings → Account                                                 | 🟡     | Critical | PROD | Built (MFA1, #612, `9e1f5ccc`): turn on an authenticator from Settings → Account (a backup offered), the code at sign-in, removal behind a code, recovery by an operator reset after re-verification. Left: the step-up and the live-session check on the six actions (MFA2), AAL2 in the payout doors and the reset hold (MFA3) (PRD-C17) |
-| ID-25 | Individual onboarding wizard                            | Guest            | `/join`                                                            | ✅     | Critical | MVP  | Ends on the `/home` placeholder (ID-31)                                                                                                   |
+| ID-25 | Individual onboarding wizard                            | Guest            | `/join`                                                            | ✅     | Critical | MVP  | Ends on `/home`, the command center (ID-31)                                                                                               |
 | ID-26 | Enterprise onboarding (multi-step, owner date of birth) | Guest            | `/join` (enterprise)                                               | 🟡     | High     | UAT  | Initial stakeholder invites missing from `EnterpriseJoinSchema`; no enterprise console (MW-52); KYB deferred                              |
 | ID-27 | An owner without a profile completes step 1.6           | Enterprise owner | `/join?complete=owner`                                             | ✅     | High     | UAT  | — (OWN1, OWN2)                                                                                                                            |
 | ID-28 | Under-13 block                                          | Guest            | `/join`                                                            | 🟡     | Critical | PROD | The page ignores the `pj_join_age_lock` cookie in a new tab (LOW1-5); the server lock holds                                               |
 | ID-29 | 13–17 restricted experience                             | Minor            | app-wide (`restricted-surfaces.ts`, `age-gate.ts`, the DB)         | 🟡     | Critical | PROD | the adult-only Settings payloads are refused (`6b4cf32b`, IW-L5); under-16 marketing rule unbuilt (MIN1); private names readable (IW-M13) |
 | ID-30 | An adult proxy for minors in businesses                 | Minor            | —                                                                  | ⏸      | Normal   | PROD | Pending counsel (#336 I4); business seats only (#611); the DB refuses every minor seat                                                    |
-| ID-31 | Post-login home                                         | Any              | `/home`                                                            | ❌     | Critical | MVP  | A `PagePlaceholder`, yet the default redirect and every bounce target (PRD-A1)                                                            |
+| ID-31 | Post-login home                                         | Any              | `/home`                                                            | 🟡     | Critical | MVP  | The command center renders (#633) at the default redirect and every bounce target (PRD-A1): the identity band, the setup checklist, the attention queue, active work, the next 48 hours and the basket, with the Analytics and Activity tabs. ✅ once a signed-in walk against the live database passes |
 | ID-32 | Switch acting context                                   | Any              | account menu, `/api/context/{switch,enterprises}`                  | ✅     | Critical | MVP  | Service and route unit-tested (`e8b563b8`, IW-L4)                                                                                                                     |
 | ID-33 | Become a freelancer / partner                           | Client           | `/become-partner`, `/api/user/freelancer`                          | ✅     | Critical | MVP  | —                                                                                                                                         |
 | ID-34 | Freelancer back to client (90-day restore)              | Freelancer       | Settings → Account, `/api/user/lifecycle`                          | ✅     | Normal   | PROD | The window is a dial, and erasing the seller data is its own path, done within 30 days (ERA2, #620, `ecca30ec`). The seller half deletes the portfolio and forgets the seller row in search (ERA1, #616, `daafc08b`). Switching leaves the team seats, and a team owner hands the team over first (ERA3, #623, `1f5c2e86`) |
@@ -132,7 +132,7 @@ PRODUCTION_READINESS.md.
 | ID-43 | Messaging preferences (receipts, away replies)               | Any     | Settings → Messaging                                | ✅     | Normal   | UAT  | —                                                                                                           |
 | ID-44 | Scheduling and call terms                                    | Any     | Settings → Scheduling                               | ✅     | Normal   | UAT  | —                                                                                                           |
 | ID-45 | Screen-sharing privacy mode                                  | Any     | Settings → Privacy, ⌘⇧S                             | ❌     | Normal   | PROD | ST3–ST4 built (#297 amended 2026-11-18): cookie + `localStorage` carriers, pre-paint restorer, `ScreenShareBridge` (cross-tab, sweep, announcement), `ui-obscure` tiers, masked `MoneyView` and money fields with a hold-to-Show, charts and Gantt. No switch yet: ST5's sweep (`tests/e2e/screen-share.spec.ts`) must pass first, then the Settings section, menu row, chord and indicator ship |
-| ID-46 | Delete account (30 days, cancellable)                        | Any     | Settings → Account, job `account-erasures`          | 🟡     | Critical | PROD | Erasure reaches every personal row and sweeps the files' bytes (ERA1, #616, `daafc08b`); scheduling it leaves every seat (ERA3, #623, `1f5c2e86`); there is no legal-hold vault (ERA4) (PRD-C19) |
+| ID-46 | Delete account (30 days, cancellable)                        | Any     | Settings → Account, job `account-erasures`          | ✅     | Critical | PROD | Erasure reaches every personal row and sweeps the files' bytes (ERA1, #616, `daafc08b`); scheduling it leaves every seat (ERA3, #623, `1f5c2e86`); a person with money records leaves only a legal hold in Vault, destroyed when its periods pass, and a restore replays the erasure from its tombstone (ERA4, #631, `ERA4SHA`) (PRD-C19) |
 | ID-47 | Personal data export                                         | Any     | Settings → Account, job `account-data-exports`      | 🟡     | High     | PROD | Built (#450): request (recent sign-in, one a day) → ZIP of 15 domains → 7-day download, proved live on the shared stack; the hosted job dispatch waits on PRD-G6, the email on NT3 (PRD-E5) |
 
 ### Profile & saved
@@ -633,9 +633,11 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | SBP S7 (#619, `50ebbacd`): no row flips; ID-04 narrowed (every "Pricing" link, in the header, the mobile drawer and the footer, and the `/features` pricing section lead to `/pricing`; choosing a plan waits for S4) | 88% | 82% | 74% |
 | 2026-11-30 | SBP S4 partly (#618, `55ef2414`): no row flips; MW-27 narrowed (a plan can be bought and managed through the API in test mode; no page offers it yet) | 88% | 82% | 74% |
 | 2026-11-30 | IDENTITY ERA3 (#623, `1f5c2e86`): ID-34 🟡 → ✅ (switching to client leaves the team seats, behind a team-owner blocker), MW-36 🟡 → ✅ (scheduling an erasure leaves every seat and the stake redistributes by the split rule); ID-46 narrowed (seats left at scheduling; the legal-hold vault remains, ERA4) | 89% | 82% | 74% |
-| 2026-11-30 | LEGAL LG7's page check (#529, `db47ac37`): MW-58 🟡 → ✅ (an operator reads each AML signal kind on `/admin/ledger` at 1440 and 390 px; a member gets 404); the tier board recounted over the committed rows | 89% | 82% | 75% |
 | 2026-11-30 | T&S LK1 (#624, `c0840d7f`): PJ-54 🟡 → ✅ and PJ-64 🟡 → ✅ (no link is `safe` without a clean Web Risk lookup; offline or keyless links read "not checked" and open through `/exit`, and a filed link's "not checked" verdict is rescanned after 30 minutes) | 89% | 82% | 75% |
+| 2026-11-30 | LEGAL LG7's page check (#529, `db47ac37`): MW-58 🟡 → ✅ (an operator reads each AML signal kind on `/admin/ledger` at 1440 and 390 px; a member gets 404); the tier board recounted over the committed rows | 89% | 82% | 75% |
+| 2026-11-30 | COMMS gaps (#627): PJ-47 🟡 → ✅ (a reaction added or taken back reaches every reader with the chat open through its long-poll, PRD-E20, the row's last gap; T&S P2d closed the archive gate and the caps, #630) | 90% | 83% | 76% |
 | 2026-11-30 | SBP S4 done (#618, `86c9048c`): MW-27 ❌ → ✅ (buy, change or cancel a plan from `/pricing`), MW-29 ❌ → ✅ (Agency and the annual prices bought there), MW-25 🟡 → ✅ (caps and threshold are Business Pro's, now buyable); MW-20, MW-38, MK-07 and MK-24 narrowed (their plan gaps closed; other gaps remain); the "Plans enforced but nothing can be bought" gap row closed | 89% | 83% | 76% |
 | 2026-11-30 | T&S SN1 (#621, `bb65fc3e`): no row flips; PJ-56 and PJ-63 narrowed (every upload is scanned for malware on the safety node before it is admitted; a hosted node is PRD-D3's, the one admission contract and the stale-upload sweep SN2's) | 89% | 83% | 76% |
 | 2026-11-30 | T&S P2d (#630, `8ce2941c`): no row flips; PJ-47 narrowed (an archived room refuses a post at the database; a body is at most 8,000 characters and a sender's 61st message in a minute is refused, across processes and direct writes; reactions still reach other readers only on their next load, PRD-E20) | 89% | 83% | 76% |
-| 2026-11-30 | COMMS gaps (#627): PJ-47 🟡 → ✅ (a reaction added or taken back reaches every reader with the chat open through its long-poll, PRD-E20, the row's last gap; T&S P2d closed the archive gate and the caps, #630) | 90% | 83% | 76% |
+| 2026-11-30 | IDENTITY ERA4 (#631, `ERA4SHA`): ID-46 🟡 → ✅ (a person with money records leaves only a legal hold of their identity set in Vault, destroyed when its periods pass, and a restore replays every erasure it undid from a PII-free tombstone kept off the database too) | 89% | 83% | 76% |
+| 2026-11-30 | HOME (#633): ID-31 ❌ → 🟡 (the command center renders at `/home`, with the Analytics and Activity tabs; ✅ once a signed-in walk passes) | 91% | 84% | 76% |

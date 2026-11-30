@@ -371,6 +371,71 @@ const RETENTION_ERASURE_WINDOWS: LegalClause = {
 	],
 };
 
+/**
+ * Version 1.3 of {@link RETENTION} (IDENTITY ERA4, Decision #631; ⚖️ pending legal review): the
+ * legal-hold record replaces "kept, anonymised" (Decision #336, ruling I1 (a)), and the backup
+ * statement (ruling I1's restore promise). The periods are the seeded `security.platform_params`
+ * dials (`retention_legal_hold_years`, `retention_ledger_years`), finance-model.md §17, pending counsel;
+ * the 30-day backup ceiling is the hosting plan's, SYSTEM_ARCHITECTURE.md §Backups, restores and the
+ * erasure replay.
+ */
+const RETENTION_LEGAL_HOLD: LegalClause = {
+	id: "retention",
+	heading: "How long we keep it",
+	tldr:
+		"Until you delete your account, then 30 days. Ask us to erase your freelancer data and it is done within 30 days. If money moved through your account, the law makes us keep the financial records and a minimal identity record, locked away, typically for five to seven years.",
+	body: [
+		{
+			type: "table",
+			caption: "Retention",
+			head: ["Data", "Kept for"],
+			rowHeaders: true,
+			rows: [
+				["Your account and profile", "Until you delete your account, then erased within 30 days"],
+				[
+					"A freelancer profile you give up by switching to a client account",
+					"Kept for 90 days in case you come back, then erased",
+				],
+				[
+					"Your freelancer data, when you ask us to erase it",
+					"Erased within 30 days of your request",
+				],
+				[
+					"Records of money that moved",
+					"Kept as financial regulation requires, typically seven years after the end of the financial year, linked to an anonymous record instead of your profile",
+				],
+				[
+					"Your legal name, date of birth, country, and the references of your payout account and identity check, if money moved through your account",
+					"Kept after your account is erased, encrypted and readable only by Projective's own systems, for 5 years after you leave or as long as the financial records above if that is longer, then destroyed",
+				],
+				[
+					"Dispute evidence and report snapshots",
+					"Kept unchanged for as long as the case and its record are needed",
+				],
+				[
+					"Attendance records for a session or call",
+					"13 months, or as long as a dispute about it needs them",
+				],
+				[
+					"Security and sign-in logs",
+					"12 months. After that, a record of a consent or an account change is kept without your network address or device details, and the rest is deleted",
+				],
+				["Your searches on Projective", "90 days, and erased with your account"],
+				[
+					"A copy of your data you asked for",
+					"7 days from when it is ready, then deleted",
+				],
+				["A refused under-13 sign-up", "Nothing is kept"],
+			],
+		},
+		{
+			type: "p",
+			content:
+				"Backups: data we erase survives only in our encrypted backups until they expire, at most 30 days later. We never use a backup for ordinary access. If we ever restore one, we erase again everything that was erased since, from a record of the erasures that holds no personal data, before the service goes back online.",
+		},
+	],
+};
+
 /** PRODUCT_SPEC.md §Data Privacy (GDPR/CCPA "Right to be Forgotten") · §Settings (Account) · §Age guardrails (UK DPA 2018, ICO Children's Code). */
 const YOUR_RIGHTS: LegalClause = {
 	id: "your-rights",
@@ -487,6 +552,31 @@ const CHANGES: LegalClause = {
 
 /** The Privacy Policy, newest version first. */
 export const PRIVACY_VERSIONS = defineLegalVersions([
+	{
+		id: "privacy-policy",
+		slug: "privacy",
+		title: "Privacy Policy",
+		summary:
+			"What personal data Projective stores, why, who processes it for us, how long we keep it and the rights you have over it.",
+		version: "1.3",
+		updatedAt: "2026-11-30",
+		effectiveDate: "2026-11-30",
+		reviewedAt: null,
+		changeSummary:
+			"How long we keep it: if money moved through your account, a minimal identity record (legal name, date of birth, country, payout and identity-check references) is kept, encrypted, after your account is erased, for as long as the law requires, then destroyed; financial records are linked to an anonymous record. Backups: erased data survives only in encrypted backups for at most 30 days, and a restore erases it again before the service goes back online.",
+		sections: [
+			WHO_WE_ARE,
+			WHAT_WE_COLLECT,
+			HOW_WE_USE_V2,
+			YOUNG_PEOPLE,
+			SHARING,
+			IDENTITY_DATA,
+			RETENTION_LEGAL_HOLD,
+			YOUR_RIGHTS_ERASE_FREELANCER,
+			SECURITY,
+			CHANGES,
+		],
+	},
 	{
 		id: "privacy-policy",
 		slug: "privacy",

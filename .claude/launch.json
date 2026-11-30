@@ -2,6 +2,57 @@
 	"version": "0.0.1",
 	"configurations": [
 		{
+			"name": "web-r3",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14632'; deno task dev --port 14632 --strictPort"
+			],
+			"port": 14632
+		},
+		{
+			"name": "web-lg7",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14529'; deno task dev --port 14529 --strictPort"
+			],
+			"port": 14529,
+			"autoPort": false
+		},
+		{
+			"name": "web-era2",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14620'; deno task dev --port 14620 --strictPort"
+			],
+			"port": 14620
+		},
+		{
+			"name": "web-s5-pricing",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14355'; deno task dev --port 14355 --strictPort"
+			],
+			"port": 14355
+		},
+		{
+			"name": "web-s3-pricing",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14333'; deno task dev --port 14333 --strictPort"
+			],
+			"port": 14333
+		},
+		{
 			"name": "web-ex3",
 			"runtimeExecutable": "powershell",
 			"runtimeArgs": [

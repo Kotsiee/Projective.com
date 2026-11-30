@@ -184,10 +184,10 @@ Finance-relevant keys:
 | `public_metrics_min_n`             | `10`    | The public site's publication threshold (`00005001` `[about_metrics]`, Decision #277): a live figure on `/about` or the landing page whose underlying count is below it — protected escrows, delivered stages, delivered stages with a funding-to-approval interval — is withheld by `finance.public_metrics()`, never padded. Missing or not a number ≥ 1, the literal default 10 applies and `PublicMetricsService` logs it. |
 | `erasure_freelancer_profile_days`  | object  | Days a switch to client keeps the freelancer profile before its erasure runs (Decision #336, ruling I1 (b)); seeded `{"default": 90, "by_country": {}}`. Read by `org.fn_erasure_window` for `org.schedule_freelancer_removal` and `org.get_account_lifecycle`, with the person's confirmed country (`org.user_preferences.country`) as the override key. Missing or invalid: 30 days, recorded on the request as `window_fallback`. |
 | `erasure_account_days`             | object  | Days before an explicit erasure runs: an account deletion, or an explicit erasure of the freelancer data; seeded `{"default": 30, "by_country": {}}`. Never longer than 30 (GDPR Art. 12(3)): a larger value, a missing one or an invalid one gives 30 days, recorded as `window_fallback`. |
-| `retention_ledger_years`           | object  | Ledger, escrow, payout, invoice, order and fee rows, after the end of their financial year; seeded `{"default": 7, "by_country": {"DE": 10, "FR": 10}}`. For ERA4's legal-hold purge. |
-| `retention_legal_hold_years`       | object  | The legal-hold identity set after the relationship ends (or the ledger period if longer); seeded `{"default": 5, "by_country": {}}`. For ERA4. |
-| `retention_tax_reporting_years`    | object  | A seller's platform tax-reporting data; seeded default 6, the 27 EU member states 10 (DAC7). For ERA4. |
-| `retention_dispute_years`          | object  | A dispute record, its evidence and attached messages, after it closes; seeded `{"default": 6, "by_country": {}}`. For ERA4. |
+| `retention_ledger_years`           | object  | Ledger, escrow, payout, invoice, order and fee rows, after the end of their financial year; seeded `{"default": 7, "by_country": {"DE": 10, "FR": 10}}`. Read by `security.fn_legal_hold_due_at` (ERA4), from a hold's `ledger_year_ended_at`. |
+| `retention_legal_hold_years`       | object  | The legal-hold identity set after the relationship ends (or the ledger period if longer); seeded `{"default": 5, "by_country": {}}`. Read by `security.fn_legal_hold_due_at` (ERA4), with the hold's `jurisdiction`. |
+| `retention_tax_reporting_years`    | object  | A seller's platform tax-reporting data; seeded default 6, the 27 EU member states 10 (DAC7). Read by `security.fn_legal_hold_due_at` (ERA4) for a hold whose `is_seller` is true. |
+| `retention_dispute_years`          | object  | A dispute record, its evidence and attached messages, after it closes; seeded `{"default": 6, "by_country": {}}`. Read by `security.fn_legal_hold_due_at` (ERA4) from a hold's `dispute_closed_at`. |
 | `retention_consent_years`          | object  | Consent and terms-acceptance records, counted from the end of the account; seeded `{"default": 6, "by_country": {}}`. |
 | `retention_security_log_months`    | object  | Security and auth logs; seeded `{"default": 12, "by_country": {}}`. Read only by `security.fn_prune_security_logs`, the daily `security-log-retention` job ([Functions.md](Functions.md)), and only its `default`. Missing or invalid: 12 months and a warning (`ops.log_entries`, scope `security.retention`). |
 | `retention_search_query_log_days`  | object  | Days a `search.query_logs` row is kept (OPS4); seeded `{"default": 90, "by_country": {}}`. Read only by `search.fn_prune_query_logs`, the daily `search-query-log-retention` job ([search/Functions.md](../search/Functions.md)), and only its `default`: a query log has no country. If it is missing, not a whole number or below 1, the prune keeps 90 days and logs a warning (`ops.log_entries`, scope `search.retention`). |
@@ -201,6 +201,51 @@ The nine erasure and retention dials (IDENTITY ERA2, Decision #620; `00005001` `
 `n` is a whole number ≥ 1 in the unit the key ends in (`_days`, `_months`, `_years`), and an ISO 3166-1
 alpha-2 key overrides the default for that jurisdiction. `security.fn_retention_period(class, country)`
 is their one reader ([Functions.md](Functions.md) § Retention periods and sweeps).
+
+---
+
+## ⚖️ The legal hold and the erasure tombstone (IDENTITY ERA4, Decision #631)
+
+`00000012` `[erasure_hold]`; Decision #336, ruling I1 (a) and its backup statement, ⚖️ pending
+counsel; the off-database copy is Decision #610 (B). RLS is on with **no policy**, and no client role
+holds a grant (`00002520`): `service_role` may `SELECT` all three, and every write is a definer in
+`00001060` §8 ([Functions.md](Functions.md) § The legal hold, the erasure tombstone and the restore
+replay). Runbook: `SYSTEM_ARCHITECTURE.md` §Backups, restores and the erasure replay.
+
+### `security.legal_hold_identities`
+
+One per erased person who has money or KYC records a retention class keeps. The identity set itself
+(legal name, date of birth, country, the Stripe payout-account and verification-case references) is a
+**Supabase Vault secret**, encrypted at rest and read through `vault.decrypted_secrets` by the service
+role alone; this row holds only its id, the jurisdiction and the dates the classes run from, never a
+computed purge date, so a changed dial applies at the next purge.
+
+| Column                  | Type        | Notes                                                                                                                                   |
+| :---------------------- | :---------- | :-------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | uuid        | PK, `gen_random_uuid()`.                                                                                                                |
+| `subject_id`            | uuid        | UNIQUE, FK → `auth.users.id` **ON DELETE RESTRICT** (the banned tombstone identity stays, ERA1).                                        |
+| `vault_secret_id`       | uuid        | The `vault.secrets` row holding the identity set (named `legal-hold:<subject_id>`).                                                     |
+| `jurisdiction`          | char(2)     | ISO 3166-1 alpha-2 (`ck_legal_hold_jurisdiction`), the key each dial's `by_country` is read with; NULL reads the defaults.               |
+| `relationship_ended_at` | timestamptz | NOT NULL: the erasure. The legal-hold and tax-reporting classes run from it.                                                            |
+| `ledger_year_ended_at`  | timestamptz | The end of the calendar year of the person's last ledger row (⚖️ a calendar financial year, #631 flag (a)); NULL with none. The ledger class. |
+| `dispute_closed_at`     | timestamptz | The latest `finance.disputes.resolved_at` over an escrow they paid or were paid from; NULL with none. The dispute class.                 |
+| `is_seller`             | boolean     | NOT NULL DEFAULT false: a freelancer profile or a payee escrow, so the seller tax-reporting class (DAC7) applies.                         |
+| `created_at`            | timestamptz | NOT NULL DEFAULT `now()`.                                                                                                               |
+
+### `security.erasure_log`
+
+The erasure tombstone: one row per completed erasure, `(subject_id uuid, scope text, erased_at
+timestamptz)`, all NOT NULL, PK on all three, `ck_erasure_log_scope` (`freelancer_profile` |
+`account`). No personal data and **no FK**: the log must outlive anything it names, a restore included.
+Written only by `org.fn_purge_due_deletions`, in the erasure's own transaction. Index
+`idx_erasure_log_erased_at (erased_at)` (`00004002`), for the claim and the replay.
+
+### `security.erasure_log_exports`
+
+The external bucket's confirmations, beside the log so the log keeps its three columns: the same
+three columns plus `exported_at timestamptz NOT NULL DEFAULT now()`, PK on the three, FK →
+`security.erasure_log` on all three **ON DELETE RESTRICT**. Written only by
+`security.confirm_tombstones_exported`; a tombstone with no row here is sent again.
 
 ---
 

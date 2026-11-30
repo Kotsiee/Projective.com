@@ -11,7 +11,7 @@ import { Avatar } from "@projective/ui/display";
 import { Tooltip } from "@projective/ui/feedback";
 import { TabMenu } from "@projective/ui/navigation";
 import { NavIcon } from "@web/features/shell/core/nav-icons.tsx";
-import { canUseTeams } from "@web/features/shell/core/restricted-surfaces.ts";
+import { switcherCreateLink, switcherKinds } from "@web/features/shell/core/switcher-model.ts";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
 
 /** Props for {@link ContextSwitcherView}. */
@@ -45,19 +45,14 @@ const PANEL_ID = "shell-ctx-panel";
  */
 export function ContextSwitcherView(props: ContextSwitcherViewProps): JSX.Element {
 	const { effCtx, memberships, enterprises, switching } = props;
-	const restricted = effCtx.restricted;
-	const kinds: WorkspaceKind[] = [
-		...(canUseTeams(effCtx) ? ["team" as const] : []),
-		...(restricted ? [] : ["business" as const]),
-	];
+	// One rule with Home's switcher and the Create menu (`switcher-model.ts`, Decision #633 (a)).
+	const kinds = switcherKinds(effCtx);
 	const startKind: WorkspaceKind = effCtx.contextType === "business" && kinds.includes("business")
 		? "business"
 		: kinds[0] ?? "team";
 	const tab = useSignal<WorkspaceKind>(startKind);
 	const kind = kinds.includes(tab.value) ? tab.value : startKind;
 	const activeIndex = useSignal(Math.max(0, kinds.indexOf(kind)));
-	const canCreateTeam = kinds.includes("team") && effCtx.contextType !== "enterprise";
-	const canCreateBusiness = !restricted && effCtx.isFreelancer;
 
 	const row = (
 		key: string,
@@ -110,11 +105,7 @@ export function ContextSwitcherView(props: ContextSwitcherViewProps): JSX.Elemen
 		);
 	};
 
-	const create = kind === "team"
-		? canCreateTeam ? { href: "/teams/create", label: "Create a team" } : null
-		: canCreateBusiness
-		? { href: "/businesses/create", label: "Create a business" }
-		: null;
+	const create = kinds.includes(kind) ? switcherCreateLink(effCtx, kind) : null;
 
 	return (
 		<div class="shell-subview">

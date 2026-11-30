@@ -5,8 +5,9 @@ import { AccountLifecycleBackendService } from "@server/services/user/AccountLif
 /**
  * `POST /api/user/cron/erasures` — the scheduler's entry point for scheduled erasures: runs every
  * `org.deletion_requests` row that has come due (`security.purge_due_account_deletions`), then deletes
- * the stored bytes of the files those erasures let go (`security.claim_erased_objects`, ERA1). Answers
- * `ErasureSweepReport`: `{ completed, files: { purged, failed } }`.
+ * the stored bytes of the files those erasures let go (`security.claim_erased_objects`, ERA1), then
+ * copies the erasure tombstones to the external bucket (`ERASURE_TOMBSTONE_*`, ERA4). Answers
+ * `ErasureSweepReport`: `{ completed, files: { purged, failed }, tombstones: { exported, pending } }`.
  *
  * Authenticated by a bearer token (`ACCOUNT_CRON_SECRET`, ≥ 32 characters), compared in constant
  * time; anything else is a 404, as the deposits cron. Safe to call as often as the scheduler likes: a

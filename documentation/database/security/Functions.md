@@ -394,6 +394,75 @@ the lock, at most 20 batches a run; a run that stops at the cap with rows still 
 never touched; `p_now` moves the clock for probes. Answers `{"audit_logs_blanked": n,
 "auth_audit_deleted": n}`. Pinned by `supabase/probes/erasure_windows.sql`.
 
+## The legal hold, the erasure tombstone and the restore replay (IDENTITY ERA4, Decision #631)
+
+**Migration:** [`00001060_functions_org_account_lifecycle.sql`](../../../supabase/migrations/00001060_functions_org_account_lifecycle.sql)
+§8 · every function `SECURITY DEFINER`, `SET search_path = ''` · **Grants** (`00002510`): the four
+doors `service_role` only (`REVOKE ALL` from `PUBLIC`, `anon`, `authenticated`); the three internal
+helpers no role at all, `service_role` included. Decision #336, ruling I1 (a) and its backup
+statement, ⚖️ pending counsel. The tables are [Tables.md](Tables.md) § The legal hold and the erasure
+tombstone; the runbook is `SYSTEM_ARCHITECTURE.md` §Backups, restores and the erasure replay. Pinned
+by `supabase/probes/legal_hold_vault.sql`.
+
+### `security.fn_has_retained_records(p_user uuid) → boolean` — internal
+
+`STABLE`. Whether the person has a record a retention class keeps: an escrow they paid or were paid
+from, a ledger row or payout on their own wallets, a payout account, an order they own, or a
+verification case. A person with none leaves no hold.
+
+### `security.fn_capture_legal_hold(p_user uuid) → uuid` — internal
+
+Called by `org.fn_erase_account` **first**, before anything is blanked. For a person with retained
+records it stores the identity set (legal name, date of birth, country from the confirmed preference
+or else the profile, the Stripe payout-account references, the verification-case references) as one
+Vault secret (`vault.create_secret`, named `legal-hold:<subject_id>`), and one
+`security.legal_hold_identities` row with the jurisdiction (an ISO country only), `relationship_ended_at
+= now()`, `ledger_year_ended_at` (the end of the calendar year of the last ledger row), the last
+dispute close and `is_seller`. Answers the hold's id; NULL with no retained records. A second call for
+the same person changes nothing, so a replayed erasure never writes a second hold.
+
+### `security.fn_legal_hold_due_at(p_hold uuid) → timestamptz` — internal
+
+`STABLE`. When a hold has served every class it applies to, from the **current** dials read with its
+`jurisdiction`: `retention_legal_hold_years` from the relationship's end; `retention_ledger_years` from
+`ledger_year_ended_at`; for a seller, `retention_tax_reporting_years` from the relationship's end; and
+`retention_dispute_years` from `dispute_closed_at`. The latest of them. **NULL (never due)** when a dial
+that applies is unusable or the sum overflows: a broken dial keeps a hold, never purges it early.
+
+### `security.fn_purge_legal_holds(p_now timestamptz = NULL) → integer` — service role and scheduler only
+
+The daily `security-legal-hold-purge` job (`00005060`, 05:03 UTC, registered with the `to_regproc`
+guard). Each hold due by `p_now` (default `now()`), locked `FOR UPDATE SKIP LOCKED`, loses:
+
+- its **`vault.secrets` row** (the identity set), and
+- its **`security.legal_hold_identities` row**.
+
+Both are **lawful hard deletes under the legal-hold class** (`finance-model.md` §17: 5 years after the
+relationship ends, or the ledger, tax-reporting or dispute period if longer): the purpose of the hold
+is spent, so the identity set is destroyed. One `security.audit_logs` row per purge (`action =
+'security.legal_hold_purged'`, the hold's id and its due date, no personal data). Answers how many
+were purged. A restore that brings a purged hold back is purged again by the next run.
+
+### `security.replay_erasures(p_since timestamptz) → integer` — service role only
+
+The restore replay. Re-runs every `security.erasure_log` row after `p_since`, oldest first, through the
+same idempotent functions the sweep uses (`org.fn_erase_account`, `org.fn_erase_freelancer_profile`),
+and marks a request the restore brought back as `scheduled` completed at its logged time. A NULL
+`p_since` raises `22023 replay_since_required`. Answers how many tombstones it replayed. The runbook
+imports the exported or bucket-held tombstones into the log first.
+
+### `security.claim_unexported_tombstones(p_limit integer = 100) → TABLE(subject_id uuid, scope text, erased_at timestamptz)` — service role only
+
+`STABLE`. The logged erasures with no `security.erasure_log_exports` row, oldest first, at most
+`p_limit` (1–1000). The erasure sweep (`account-erasures`, `runErasureSweep`) PUTs each to the
+`ERASURE_TOMBSTONE_*` bucket.
+
+### `security.confirm_tombstones_exported(p_rows jsonb) → integer` — service role only
+
+Records the tombstones the bucket accepted: `p_rows` is an array of `{subject_id, scope, erased_at}`;
+each that matches a log row exactly gets its `security.erasure_log_exports` row (`ON CONFLICT DO
+NOTHING`). Answers how many were new.
+
 ## Personal data exports (Decision #450)
 
 **Migration:** [`00001061_functions_org_data_export.sql`](../../../supabase/migrations/00001061_functions_org_data_export.sql)

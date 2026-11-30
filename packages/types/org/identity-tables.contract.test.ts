@@ -18,6 +18,11 @@ import {
 } from "../workspace/rows.ts";
 import { EnterpriseMemberSchema, EnterpriseSchema } from "./enterprises.ts";
 import { FreelancerProfileRowSchema, UsersPublicRowSchema } from "./identity.ts";
+import {
+	ErasureLogExportRowSchema,
+	ErasureLogRowSchema,
+	LegalHoldIdentityRowSchema,
+} from "./legal-hold.ts";
 
 const ORG_SQL = readRepoFile("supabase/migrations/00000011_tables_org.sql");
 const SECURITY_SQL = readRepoFile("supabase/migrations/00000012_tables_security.sql");
@@ -34,6 +39,9 @@ const ROWS: readonly [sql: string, table: string, schema: z.ZodObject][] = [
 	[ORG_SQL, "org.enterprises", EnterpriseSchema],
 	[ORG_SQL, "org.enterprise_members", EnterpriseMemberSchema],
 	[SECURITY_SQL, "security.session_context", SessionContextRowSchema],
+	[SECURITY_SQL, "security.legal_hold_identities", LegalHoldIdentityRowSchema],
+	[SECURITY_SQL, "security.erasure_log", ErasureLogRowSchema],
+	[SECURITY_SQL, "security.erasure_log_exports", ErasureLogExportRowSchema],
 ];
 
 for (const [sql, table, schema] of ROWS) {

@@ -80,3 +80,60 @@ CREATE TABLE security.penalties (
     expires_at timestamp with time zone,
     reversed_at timestamp with time zone
 );
+
+-- #region [erasure_hold] The legal-hold vault and the erasure tombstone (IDENTITY ERA4, Decision #631)
+-- Decision #336, ruling I1 (a): an erasure keeps one minimal, encrypted identity record per person who
+-- has retained money or KYC records, linked to those rows, readable by the service role only, and
+-- purged once every retention class it serves has run out. The identity set itself (legal name, date
+-- of birth, country, the Stripe and KYC references) is a Supabase Vault secret, encrypted at rest; this
+-- row holds only its id, the jurisdiction and the dates the classes run from, never a computed purge
+-- date, so a changed dial applies at the next purge (security.fn_legal_hold_due_at). One hold per
+-- person; the FK is RESTRICT, since the banned tombstone identity stays.
+CREATE TABLE security.legal_hold_identities (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    subject_id uuid NOT NULL,
+    vault_secret_id uuid NOT NULL,
+    -- ISO 3166-1 alpha-2, the key every retention dial's by_country override is read with; NULL reads
+    -- the defaults.
+    jurisdiction char(2),
+    -- When the relationship ended: the erasure. The legal-hold, tax-reporting classes run from it.
+    relationship_ended_at timestamptz NOT NULL,
+    -- The end of the financial year of the person's last ledger row (a calendar year, ⚖️); NULL when
+    -- they have none. The ledger class runs from it.
+    ledger_year_ended_at timestamptz,
+    -- When the last dispute over their money closed; NULL when there was none. The dispute class.
+    dispute_closed_at timestamptz,
+    -- They sold on the platform, so the seller tax-reporting class (DAC7) applies.
+    is_seller boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT legal_hold_identities_pkey PRIMARY KEY (id),
+    CONSTRAINT legal_hold_identities_subject_key UNIQUE (subject_id),
+    CONSTRAINT legal_hold_identities_subject_fkey FOREIGN KEY (subject_id) REFERENCES auth.users (id) ON DELETE RESTRICT,
+    CONSTRAINT ck_legal_hold_jurisdiction CHECK (jurisdiction IS NULL OR jurisdiction ~ '^[A-Z]{2}$')
+);
+
+-- The erasure tombstone (ruling I1, ⚖️): one row per completed erasure, the subject's id, its scope and
+-- when it ran, and nothing else, so it holds no personal data. A PITR restore rolls this table back with
+-- every other, so the runbook exports it before a restore and the erasure sweep copies each row to an
+-- external write-only bucket (Decision #610 (B)); security.replay_erasures re-applies the rows after a
+-- restore. No FK: the log must outlive anything it names.
+CREATE TABLE security.erasure_log (
+    subject_id uuid NOT NULL,
+    scope text NOT NULL,
+    erased_at timestamptz NOT NULL,
+    CONSTRAINT erasure_log_pkey PRIMARY KEY (subject_id, scope, erased_at),
+    CONSTRAINT ck_erasure_log_scope CHECK (scope IN ('freelancer_profile', 'account'))
+);
+
+-- Which tombstones the external bucket has confirmed (#610 flag (a)): a confirmation beside the log, so
+-- the log itself keeps its three columns. The sweep re-sends every tombstone with no row here.
+CREATE TABLE security.erasure_log_exports (
+    subject_id uuid NOT NULL,
+    scope text NOT NULL,
+    erased_at timestamptz NOT NULL,
+    exported_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT erasure_log_exports_pkey PRIMARY KEY (subject_id, scope, erased_at),
+    CONSTRAINT erasure_log_exports_log_fkey FOREIGN KEY (subject_id, scope, erased_at)
+        REFERENCES security.erasure_log (subject_id, scope, erased_at) ON DELETE RESTRICT
+);
+-- #endregion

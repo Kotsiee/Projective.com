@@ -48,3 +48,8 @@ CREATE UNIQUE INDEX uq_reports_pending_per_reporter ON ops.reports (reporter_use
     WHERE status = 'pending' AND reporter_user_id IS NOT NULL;
 -- #endregion
 -- #endregion
+
+-- #region [erasure_hold] The erasure tombstone (IDENTITY ERA4, Decision #631): the replay reads it from a restore
+-- point onwards, and the sweep's copy oldest first.
+CREATE INDEX idx_erasure_log_erased_at ON security.erasure_log USING btree (erased_at);
+-- #endregion

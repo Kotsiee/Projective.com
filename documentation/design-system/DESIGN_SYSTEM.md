@@ -2769,6 +2769,64 @@ verbatim because every component depends only on the token contract (Part A) —
 > Stripe, one `InlineNotice` under the lede says what happened. Feature components, not
 > `@projective/ui` roster entries, until a second surface needs them.
 
+> **The `/home` command center (feature components, Decision #633).** `HomePage`
+> (`features/home/components/`) is one page over three addressable tabs, `/home`, `/home/analytics`
+> and `/home/activity`, all read by the one `loadHomeData` view-model, so no island reads anything.
+> `HomeBand` is the identity band, centred: `ProfileProgressAvatar` (the setup ring), the name in
+> the display register beside its `VerificationStampBadge`, and ONE `MetaLine` of facts (`@handle` ·
+> standing · client trust · availability · how far set up). Under it sits the `HomeTabStrip` island,
+> the underlined `TabStrip` in link mode (Overview · Analytics · Activity; a 13–17 account has no
+> Analytics tab, and its `/home/analytics` answers 303 to `/home`). The `HomeHeaderActions` island
+> is the band's right edge. The acting-as switcher is a tier-5 `ActionMenu` trigger, drawn only when
+> the viewer has more than one context, its entries from `switcherKinds`. The **wallet pill** is a
+> tier-4 `neutral` outlined `rounded` link to `/wallet` holding the available balance in `MoneyView`;
+> it takes the pill as a chip-like read-out (§B.8.4), recorded here as the surface's choice. The
+> kebab `ActionMenu` holds Top up wallet · View profile · Wallet & payouts · Account settings.
+> **+ Create** is the band's one fill: `LaneCreateButton` (tier 2), a link when the context offers
+> one action, else an `ActionMenu` of `createMenuOptions`, the shell's own rule (Decision #633 (a)).
+> A restricted home draws no pill and no money row. The body below the band is ONE decision region.
+> Each section is a `HomeSection`: an unboxed region with `--space-7` above its overline title,
+> `--space-3` below it, and at most one tier-5 link (arrow-right `Icon`) at the title's end. The
+> Overview's sections, in order:
+>
+> - **Get set up**: a `ProgressBar` reading "X of Y complete" and the open steps as hairline rows.
+>   The highest-priority step (the setup RPC's `nextSuggestedAction`, Decision #155) is the body's
+>   one fill, through `setupCtaTone`: the tier-1 accent pill for a money step (a payout method, a
+>   business's fund step), tier 3 `primary` otherwise. The section is absent once every step is done.
+> - **Needs you**: the unread-notifications row to `/notifications` on one solid `--surface-1` step,
+>   then the urgency-ranked rows (overdue · due within 24 h · open). Each row is an `Icon`, a title,
+>   a `MetaLine` of project · stage · time remaining with any amount in `MoneyView`, and one tier-5
+>   action.
+> - **Active work**: up to four `HomeProjectCard`s, each a solid `--surface-1` article with no
+>   border. A card holds its title; a `MetaLine` of role · scope · counterparty, where a client's
+>   name is `Obscure tier="omit"` for a seller-side viewer; the stage rollup; and Board · Timeline ·
+>   Discussion links. Then "View all projects", and the proposal allowance as `MetaLine` text.
+> - **Next 48 hours**: rows by day. The room's address is `Obscure tier="omit"`. A tier-5 **Join**
+>   appears once the join window opens, and "Join opens …" until then.
+> - **In your basket**: a `ScrollRail` with prices in `MoneyView` and "Proceed to checkout" as the
+>   section's tier-5 link. The commit itself is tier 1 on `/checkout`, so the rail does not spend
+>   the body's fill. The section is absent when the basket is empty and on a restricted home.
+>
+> `HomeAnalyticsView` has an unboxed `StatTileRow` (seller: In escrow · Clearing (7 days) ·
+> Available; buyer: Active escrow · Available pool · Active engagements) and the 30-day series in
+> the `HomeSeriesChart` island (`AreaChart`, values in `MoneyView`, ticks through `compactMoney`).
+> Under them come the pipeline, and the Standing pillars or the bench's rehire ratio as
+> `ProgressBar`s; a pillar with no source reads "Not measured yet". `HomeActivityView` opens with a
+> `HomeTabStrip` of filters (All · Escrow & payouts · Stages & submissions · Team & membership).
+> There is no money filter on a restricted home, and Team & membership appears only on a team or
+> business home. The events follow by day, each an `Icon`, a title, a `MetaLine` of details and
+> time, and a signed `MoneyView` where money moved. **Older activity** is a tier-4 `neutral`
+> outlined link carrying the opaque cursor. Every figure is a `MoneyView`, so Screen Sharing Mode
+> masks the wallet, the tiles, the basket and the activity amounts. The zero-UI `HomeStyleAnchor`
+> island and `HomeHeaderActions` carry `styles/home.css` and the primitives' sheets (classes
+> `home-*`, token-only, container queries in `rem`). Two tests hold the gates.
+> `styles/home.gate.test.ts` runs the common sheet gates, forbids a four-sided border, and allows
+> only `--hairline` as a line; in the markup it forbids a pill around metadata, raw `<svg>`, a symbol
+> glyph, an inline style, a hand-joined middot, a hand-placed fill and an island importing server
+> code. `components/home-ui.test.tsx` renders the page: one fill per region, masking and omission
+> under screen sharing, and the restricted strip. Feature components, not `@projective/ui` roster
+> entries, until a second surface needs them.
+
 > **The Universal Invite modal (app composite, Decisions #318, #405).** `UniversalInviteModal`
 > (`apps/web/features/invites/components/`) is the ONE invite surface for a project, a team and a
 > business, laid out as an access list — props `targetType` (`project · team · business`) ·

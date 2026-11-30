@@ -320,6 +320,8 @@ export const ActivityEntrySchema = z.object({
 	actor: z.string().max(120).nullable(),
 	actorAvatar: z.string().max(400).nullable(),
 	at: z.string().max(40),
+	/** When it happened (ISO) — what `at`'s relative label was made from; absent on a hand-made entry. */
+	occurredAt: z.string().max(40).optional(),
 	href: z.string().max(200).nullable().default(null),
 });
 export type ActivityEntry = z.infer<typeof ActivityEntrySchema>;

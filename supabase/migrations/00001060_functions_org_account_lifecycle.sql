@@ -17,6 +17,10 @@
 --   security.fn_retention_period                  a retention class's period for a jurisdiction (dials)
 --   search.fn_prune_query_logs                    (scheduler) deletes query logs past their retention
 --   security.fn_prune_security_logs               (scheduler) security logs past their retention
+--   security.fn_capture_legal_hold                the legal-hold identity set, kept in Vault (ERA4)
+--   security.fn_purge_legal_holds                 (scheduler) holds whose retention classes all ran out
+--   security.replay_erasures                      (service role) re-applies logged erasures after a restore
+--   security.claim_unexported_tombstones          (service role) the erasure log's copy for the bucket
 --
 -- Refusals are the exception MESSAGE with SQLSTATE `P0001` and are one of the `AccountRefusal`
 -- codes; a blocked schedule carries the blocker codes, comma-separated, in DETAIL. What an erasure
@@ -833,6 +837,8 @@ DECLARE
     v_tag text := substr(replace(p_user::text, '-', ''), 1, 12);
     v_addresses text[];
 BEGIN
+    -- The legal hold first, while the identity set still exists (ERA4, Decision #631; ruling I1 (a)).
+    PERFORM security.fn_capture_legal_hold(p_user);
     PERFORM org.fn_erase_freelancer_profile(p_user);
 
     -- The newsletter, while the person's addresses are still known. A row the mail provider never
@@ -969,6 +975,10 @@ BEGIN
      WHERE user_id = p_user AND status IN ('pending', 'building');
     UPDATE org.data_export_requests SET expires_at = now()
      WHERE user_id = p_user AND status = 'ready' AND expires_at > now();
+
+    -- ops: the person's per-day counts of their own Tier 1 refusals (T&S P1d, #628) are ERASE: no
+    -- text, no counterpart, no purpose once the account is a tombstone.
+    DELETE FROM ops.refusal_counts rc WHERE rc.user_id = p_user;
 END;
 $$;
 
@@ -1010,6 +1020,10 @@ BEGIN
         END IF;
 
         UPDATE org.deletion_requests SET status = 'completed', completed_at = now() WHERE id = v_req.id;
+        -- The tombstone a restore replays (ERA4): who, which scope, when, and nothing else.
+        INSERT INTO security.erasure_log (subject_id, scope, erased_at)
+        VALUES (v_req.user_id, v_req.scope, now())
+        ON CONFLICT DO NOTHING;
         INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
         VALUES (v_req.user_id, 'account.erasure_completed', 'org.deletion_requests', v_req.id,
                 jsonb_build_object('scope', v_req.scope));
@@ -1418,6 +1432,271 @@ BEGIN
     END IF;
 
     RETURN pg_catalog.jsonb_build_object('audit_logs_blanked', v_blanked, 'auth_audit_deleted', v_deleted);
+END;
+$$;
+-- #endregion
+
+-- #region 8. The legal hold, the erasure tombstone and the restore replay (ERA4, Decision #631)
+-- Decision #336, ruling I1 (a) and the backup statement (⚖️ pending counsel); the off-database copy is
+-- Decision #610 (B). Every function here is the service role's or internal.
+
+-- Whether the person has money or KYC records a retention class keeps: an escrow they paid or were paid
+-- from, ledger rows or payouts on their own wallets, a payout account, an order they own, or a
+-- verification case. A person with none leaves no hold.
+CREATE OR REPLACE FUNCTION security.fn_has_retained_records(p_user uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (SELECT 1 FROM finance.escrows e
+                    WHERE e.payer_user_id = p_user OR (e.payee_type = 'freelancer' AND e.payee_id = p_user))
+        OR EXISTS (SELECT 1 FROM finance.wallets w JOIN finance.transactions t ON t.wallet_id = w.id
+                    WHERE w.owner_type IN ('user', 'freelancer') AND w.owner_id = p_user)
+        OR EXISTS (SELECT 1 FROM finance.wallets w JOIN finance.payouts p ON p.wallet_id = w.id
+                    WHERE w.owner_type IN ('user', 'freelancer') AND w.owner_id = p_user)
+        OR EXISTS (SELECT 1 FROM finance.payout_accounts a
+                    WHERE a.owner_type IN ('user', 'freelancer') AND a.owner_id = p_user)
+        OR EXISTS (SELECT 1 FROM finance.orders o WHERE o.owner_type = 'user' AND o.owner_id = p_user)
+        OR EXISTS (SELECT 1 FROM finance.verification_cases v
+                    WHERE v.subject_type IN ('user', 'freelancer') AND v.subject_id = p_user);
+$$;
+
+-- Capture the hold BEFORE the erasure blanks the profile (org.fn_erase_account calls this first): the
+-- identity set as one Vault secret (legal name, date of birth, country, the Stripe payout-account
+-- references and the verification-case references), and the dates its classes run from. Writes nothing
+-- for a person with no retained records; a second call for the same person changes nothing. Answers the
+-- hold's id, or NULL. Internal.
+CREATE OR REPLACE FUNCTION security.fn_capture_legal_hold(p_user uuid)
+RETURNS uuid
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_id uuid;
+    v_set jsonb;
+    v_country text;
+    v_last_ledger timestamptz;
+    v_dispute timestamptz;
+    v_secret uuid;
+BEGIN
+    SELECT h.id INTO v_id FROM security.legal_hold_identities h WHERE h.subject_id = p_user;
+    IF FOUND OR NOT security.fn_has_retained_records(p_user) THEN
+        RETURN v_id;
+    END IF;
+
+    SELECT p.country INTO v_country FROM org.user_preferences p WHERE p.user_id = p_user;
+
+    SELECT jsonb_build_object(
+        'subject_id', p_user,
+        'legal_name', NULLIF(btrim(concat_ws(' ', u.first_name, u.last_name)), ''),
+        'date_of_birth', u.dob,
+        'country', COALESCE(v_country, u.country),
+        'stripe', COALESCE((
+            SELECT jsonb_agg(jsonb_build_object('provider', a.provider, 'account_id', a.account_id,
+                                                'owner_type', a.owner_type) ORDER BY a.account_id)
+              FROM finance.payout_accounts a
+             WHERE a.owner_type IN ('user', 'freelancer') AND a.owner_id = p_user), '[]'::jsonb),
+        'kyc', COALESCE((
+            SELECT jsonb_agg(jsonb_build_object('provider', v.provider, 'reference', v.provider_ref,
+                                                'status', v.status, 'subject_type', v.subject_type)
+                             ORDER BY v.provider, v.provider_ref)
+              FROM finance.verification_cases v
+             WHERE v.subject_type IN ('user', 'freelancer') AND v.subject_id = p_user), '[]'::jsonb)
+    ) INTO v_set
+      FROM org.users_public u
+     WHERE u.user_id = p_user;
+    IF v_set IS NULL THEN
+        v_set := jsonb_build_object('subject_id', p_user, 'legal_name', NULL, 'date_of_birth', NULL,
+                                    'country', v_country, 'stripe', '[]'::jsonb, 'kyc', '[]'::jsonb);
+    END IF;
+
+    SELECT max(t.created_at) INTO v_last_ledger
+      FROM finance.wallets w JOIN finance.transactions t ON t.wallet_id = w.id
+     WHERE w.owner_type IN ('user', 'freelancer') AND w.owner_id = p_user;
+    SELECT max(d.resolved_at) INTO v_dispute
+      FROM finance.disputes d JOIN finance.escrows e ON e.id = d.escrow_id
+     WHERE e.payer_user_id = p_user OR (e.payee_type = 'freelancer' AND e.payee_id = p_user);
+
+    v_secret := vault.create_secret(v_set::text, 'legal-hold:' || p_user::text,
+                                    'IDENTITY ERA4 legal-hold identity set (Decision #631; ruling I1 (a))');
+
+    INSERT INTO security.legal_hold_identities (subject_id, vault_secret_id, jurisdiction, relationship_ended_at,
+                                                ledger_year_ended_at, dispute_closed_at, is_seller)
+    VALUES (
+        p_user,
+        v_secret,
+        CASE WHEN v_country ~ '^[A-Z]{2}$' THEN v_country END,
+        now(),
+        CASE WHEN v_last_ledger IS NOT NULL
+             THEN date_trunc('year', v_last_ledger AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' + interval '1 year' END,
+        v_dispute,
+        EXISTS (SELECT 1 FROM org.freelancer_profiles f WHERE f.user_id = p_user)
+            OR EXISTS (SELECT 1 FROM finance.escrows e WHERE e.payee_type = 'freelancer' AND e.payee_id = p_user)
+    )
+    RETURNING id INTO v_id;
+    RETURN v_id;
+END;
+$$;
+
+-- When a hold has served every class it applies to, from the CURRENT dials read with its jurisdiction:
+-- the legal-hold class from the relationship's end; the ledger class from the end of its last financial
+-- year; for a seller, the tax-reporting class from the relationship's end; and the dispute class from
+-- the last close. The latest of them; NULL (never due) when an applicable dial is unusable, so a broken
+-- dial keeps the hold rather than purging it early. STABLE; internal.
+CREATE OR REPLACE FUNCTION security.fn_legal_hold_due_at(p_hold uuid)
+RETURNS timestamptz
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    h security.legal_hold_identities;
+    v_hold interval;
+    v_ledger interval;
+    v_tax interval;
+    v_dispute interval;
+BEGIN
+    SELECT * INTO h FROM security.legal_hold_identities x WHERE x.id = p_hold;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    v_hold := security.fn_retention_period('legal_hold', h.jurisdiction);
+    v_ledger := CASE WHEN h.ledger_year_ended_at IS NOT NULL THEN security.fn_retention_period('ledger', h.jurisdiction) END;
+    v_tax := CASE WHEN h.is_seller THEN security.fn_retention_period('tax_reporting', h.jurisdiction) END;
+    v_dispute := CASE WHEN h.dispute_closed_at IS NOT NULL THEN security.fn_retention_period('dispute', h.jurisdiction) END;
+    IF v_hold IS NULL
+       OR (h.ledger_year_ended_at IS NOT NULL AND v_ledger IS NULL)
+       OR (h.is_seller AND v_tax IS NULL)
+       OR (h.dispute_closed_at IS NOT NULL AND v_dispute IS NULL) THEN
+        RETURN NULL;
+    END IF;
+    BEGIN
+        RETURN GREATEST(
+            h.relationship_ended_at + v_hold,
+            h.ledger_year_ended_at + v_ledger,
+            h.relationship_ended_at + v_tax,
+            h.dispute_closed_at + v_dispute
+        );
+    EXCEPTION WHEN datetime_field_overflow THEN
+        RETURN NULL;
+    END;
+END;
+$$;
+
+-- The daily security-legal-hold-purge job: every hold due by p_now (default now()) loses its Vault secret
+-- and its row: the purpose of the hold is spent, so the identity set is destroyed (a lawful hard delete
+-- under the legal-hold class, named in database/security/Functions.md). One audit row per purge,
+-- `security.legal_hold_purged`, naming no personal data. Holds are locked SKIP LOCKED. Answers how many
+-- were purged. Service role and scheduler only.
+CREATE OR REPLACE FUNCTION security.fn_purge_legal_holds(p_now timestamptz DEFAULT NULL)
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_now timestamptz := COALESCE(p_now, now());
+    h record;
+    v_due timestamptz;
+    v_done integer := 0;
+BEGIN
+    FOR h IN
+        SELECT x.id, x.subject_id, x.vault_secret_id
+          FROM security.legal_hold_identities x
+         ORDER BY x.created_at
+           FOR UPDATE SKIP LOCKED
+    LOOP
+        v_due := security.fn_legal_hold_due_at(h.id);
+        CONTINUE WHEN v_due IS NULL OR v_due > v_now;
+        DELETE FROM vault.secrets s WHERE s.id = h.vault_secret_id;
+        DELETE FROM security.legal_hold_identities x WHERE x.id = h.id;
+        INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
+        VALUES (h.subject_id, 'security.legal_hold_purged', 'security.legal_hold_identities', h.id,
+                jsonb_build_object('due_at', v_due));
+        v_done := v_done + 1;
+    END LOOP;
+    RETURN v_done;
+END;
+$$;
+
+-- After a PITR restore (the SYSTEM_ARCHITECTURE runbook): re-apply every erasure the log holds after
+-- p_since, oldest first, through the same idempotent erasure functions (ERA1), and mark a request the
+-- restore brought back as `scheduled` completed at its logged time. The runbook first imports the
+-- exported or bucket-held tombstones into security.erasure_log. Answers how many tombstones were
+-- replayed. Service role only.
+CREATE OR REPLACE FUNCTION security.replay_erasures(p_since timestamptz)
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    r security.erasure_log;
+    v_done integer := 0;
+BEGIN
+    IF p_since IS NULL THEN
+        RAISE EXCEPTION 'replay_since_required' USING ERRCODE = '22023';
+    END IF;
+    FOR r IN
+        SELECT * FROM security.erasure_log l WHERE l.erased_at > p_since ORDER BY l.erased_at, l.subject_id
+    LOOP
+        IF r.scope = 'account' THEN
+            PERFORM org.fn_erase_account(r.subject_id);
+        ELSE
+            PERFORM org.fn_erase_freelancer_profile(r.subject_id);
+        END IF;
+        UPDATE org.deletion_requests d
+           SET status = 'completed', completed_at = r.erased_at
+         WHERE d.user_id = r.subject_id AND d.scope = r.scope AND d.status = 'scheduled';
+        v_done := v_done + 1;
+    END LOOP;
+    RETURN v_done;
+END;
+$$;
+
+-- The erasure sweep's copy of the tombstone (Decision #610 (B)): the logged erasures no export has
+-- confirmed, oldest first, at most p_limit (1–1000), and the confirmation of the ones the external
+-- bucket accepted. A tombstone is re-sent until confirmed; the PUT is idempotent (one object per
+-- tombstone). Service role only.
+CREATE OR REPLACE FUNCTION security.claim_unexported_tombstones(p_limit integer DEFAULT 100)
+RETURNS TABLE (subject_id uuid, scope text, erased_at timestamptz)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT l.subject_id, l.scope, l.erased_at
+      FROM security.erasure_log l
+     WHERE NOT EXISTS (SELECT 1 FROM security.erasure_log_exports x
+                        WHERE x.subject_id = l.subject_id AND x.scope = l.scope AND x.erased_at = l.erased_at)
+     ORDER BY l.erased_at, l.subject_id
+     LIMIT LEAST(GREATEST(COALESCE(p_limit, 100), 1), 1000);
+$$;
+
+CREATE OR REPLACE FUNCTION security.confirm_tombstones_exported(p_rows jsonb)
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_n integer;
+BEGIN
+    INSERT INTO security.erasure_log_exports (subject_id, scope, erased_at)
+    SELECT l.subject_id, l.scope, l.erased_at
+      FROM jsonb_to_recordset(COALESCE(p_rows, '[]'::jsonb)) AS x (subject_id uuid, scope text, erased_at timestamptz)
+      JOIN security.erasure_log l ON l.subject_id = x.subject_id AND l.scope = x.scope AND l.erased_at = x.erased_at
+    ON CONFLICT DO NOTHING;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    RETURN v_n;
 END;
 $$;
 -- #endregion

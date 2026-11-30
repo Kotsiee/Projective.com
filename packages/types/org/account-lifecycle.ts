@@ -233,6 +233,15 @@ export const ErasureSweepReportSchema = z.object({
 		purged: z.number().int().min(0),
 		failed: z.number().int().min(0),
 	}),
+	/**
+	 * The erasure tombstones' off-database copy (IDENTITY ERA4, Decision #610 (B)): how many the
+	 * external bucket confirmed this run, and how many are still waiting (the bucket unset, a refused
+	 * PUT, or past this run's share). A waiting tombstone is sent again by the next run.
+	 */
+	tombstones: z.object({
+		exported: z.number().int().min(0),
+		pending: z.number().int().min(0),
+	}),
 });
 export type ErasureSweepReport = z.infer<typeof ErasureSweepReportSchema>;
 // #endregion

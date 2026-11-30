@@ -4272,9 +4272,12 @@ Projective treats sensitive identity data with "Zero-Trust" principles.
 - **A copy on request is self-serve.** A person downloads a copy of their own data from Settings →
   Account; nobody has to ask support (§Settings — Downloading your data; Decision #450).
 - **Erasure keeps only a legal-hold record.** When an account is erased, the platform keeps a
-  minimal, encrypted identity record (legal name, date of birth, country, verification references),
-  linked to the money records it must retain, readable only by the platform's own service, and
-  purged when the retention period ends (Decision #336, ruling I1 (a)).
+  minimal, encrypted identity record (legal name, date of birth, country, payout-account and
+  verification references), linked to the money records it must retain, readable only by the
+  platform's own service, and destroyed once every period it serves has ended: the hold's own, and the
+  money, seller-tax and dispute periods where they apply, each read with the person's country
+  (Decision #336, ruling I1 (a); the periods in `finance-model.md` §17). A person with no money or
+  verification records leaves no such record.
 - **Two windows.** A freelancer who switches to a client-only account keeps their freelancer profile
   for 90 days in case they come back; an explicit erasure request always completes within 30 days, on
   every path, an explicit erasure of a seller's data included. Both windows are platform settings with
@@ -4296,12 +4299,16 @@ Projective treats sensitive identity data with "Zero-Trust" principles.
   data (ruling I1 (d)).
 - **Backups.** Erased data survives only in encrypted backups until they expire (at most 30 days);
   backups are never used for ordinary access, and any restore re-applies every erasure, from a log
-  holding no personal data, before the system goes live (ruling I1, pending counsel).
+  holding no personal data, before the system goes live (ruling I1, pending counsel). A copy of that
+  log is kept outside the platform's database, so a restore cannot lose it (Decision #610 (B)).
 
-**Not built yet** (Decision #336, ruling I1): the legal-hold record and the backup statement. Seats
-are left at scheduling (Decision #623). The two windows and every retention period are built as platform settings,
-with the explicit erasure of a seller's data inside 30 days (Decision #620); their values stay
-pending counsel.
+**Built** (Decision #336, ruling I1): the legal-hold record and its purge, and the backup statement's
+erasure log, its copy outside the database and the restore replay (Decision #631; the runbook is
+`SYSTEM_ARCHITECTURE.md` §Backups, restores and the erasure replay). Seats are left at scheduling
+(Decision #623). The two windows and every retention period are built as platform settings, with the
+explicit erasure of a seller's data inside 30 days (Decision #620). The values, the hold's contents
+and the 30-day backup ceiling stay pending counsel, and the copy outside the database waits for its
+bucket to be configured.
 
 ### Screen Sharing & Privacy Mode
 
@@ -4584,8 +4591,12 @@ never accepted from a request body, never stored as a flag — and lifts on the 
 6. **Hidden, not refused.** Anything it cannot use is left out of the interface rather than shown and
    refused: Wallet, Businesses, the basket and checkout, the Catalogue (and creating services or
    products), Teams, Analytics, Become a Freelancer, Settings → Billing, Verification & payouts and
-   Scheduling & calls, and the IP workspace (`/legal/workspace`, Decision #270). A typed or stale link
-   to one of these goes to Home. Where a listing or project
+   Scheduling & calls, the IP workspace (`/legal/workspace`, Decision #270), Home's Analytics, and
+   every invitation link — to a stage, a seat, a team or a business, none of which it may join
+   (Decision #633 (a)). A typed or stale link to one of these goes to Home. Every menu that offers to
+   create or switch — the header's Create menu, Home's, the account switcher, the checkout's Add
+   Business — reads one rule, so none offers what another withholds: a restricted account is offered
+   Create Project (its projects are personal, and private, by default) and nothing else. Where a listing or project
    page would offer Buy, Book, Hire or Apply, one line explains that buying services and selling work
    unlock on the 18th birthday; Settings → Account names it a "Limited account". Choosing "I want to
    work" at sign-up starts the account as a client.
@@ -5041,7 +5052,9 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               | `/login`                  |                          | User login                                                                                     |
 |               | `/join`                   |                          | User registration (account creation — canonical; renamed from `/register`, 2026-07-13)         |
 |               | `/forgot-password`        |                          | Password recovery                                                                              |
-| **Dashboard** | `/home`                   |                          | Persona-adaptive engagement feed (recommended work, reels, activity, profile-setup tracker)    |
+| **Dashboard** | `/home`                   | `index`                  | **The command center** of whoever the session acts as — the person (as a freelancer or a client), a team, a business, or a 13–17 account's narrowed home (Decision #633). A header of who they are (setup ring, verification crest, availability, Standing rung or client trust), the principals they can switch to, the balance they can spend and what they can create; then the setup checklist for their kind of account, what needs them now (most urgent first, each with the deadline the platform enforces: a submission's auto-approval, a claim's lapse, a report's window), their four most recent live engagements with each stage's status, their proposal allowance (sellers), the sittings and discovery calls of the next 48 hours with a Join once the room opens, and their basket. A 13–17 account sees no money, selling or basket here. Overview · Analytics · Activity are one underlined tab strip under the header (Analytics never shown to a 13–17 account). The inbox (`/notifications`) and the saved items (`/saved`) stay top-level addresses of their own, never tabs of Home; `/dashboard` stays retired — Home is the dashboard (Decision #296 (B)) |
+|               | `/home`                   | `analytics`              | Money in flight (escrow held, clearing, available), workload against the cap, Standing and its terms, and the last 30 days — earnings and what is expected next for a seller; escrow, the pool, spend awaiting approval, spend and the bench's re-hire rate for a buyer. Never a 13–17 account's: it is sent to `/home` |
+|               | `/home`                   | `activity`               | Everything that happened to the acting account's money, submissions and (for a team or business) membership, newest first, a page at a time, filtered by All · Escrow & payouts · Stages & submissions · Team & membership                                                                                                                       |
 |               | `/become-partner`         |                          | Freelancer conversion funnel (Client/Operator → unlock freelancer suite)                       |
 |               | `/businesses`             | `index`                  | Show all businesses (any adult account — Decision #230 (a))                                   |
 |               | `/businesses/create`      |                          | Create a new business                                                                          |

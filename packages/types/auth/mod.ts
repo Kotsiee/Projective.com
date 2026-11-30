@@ -12,5 +12,5 @@ export * from "./identities.ts";
 export * from "./age.ts";
 export * from "./password.ts";
 export * from "./captcha.ts";
-export * from "./join.ts";
 export * from "./sso.ts";
+export * from "./join.ts";

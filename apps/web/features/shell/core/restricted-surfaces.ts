@@ -17,6 +17,13 @@ export const RESTRICTED_PATH_PREFIXES: readonly string[] = [
 	"/products",
 	"/teams",
 	"/analytics",
+	// Home's money and selling figures (PRD-A1): a restricted account keeps `/home` and its activity.
+	"/home/analytics",
+	// Every invitation landing — a stage or seat link, an email invitation, a team's or a business's
+	// link: a restricted account joins nobody's project, team or business (Decisions #192, #208), so
+	// none would offer it anything but a request it may not make or a freelancer profile it may not
+	// open (Decision #633 (a)).
+	"/invite",
 	"/become-partner",
 	"/settings/verification",
 	"/settings/billing",

@@ -1,6 +1,13 @@
-import { ErasedObjectSchema, type ErasureSweepReport } from "@projective/types/org";
+import {
+	ErasedObjectSchema,
+	type ErasureLogRow,
+	ErasureLogRowSchema,
+	type ErasureSweepReport,
+} from "@projective/types/org";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getServiceClient } from "../../core/supabase.ts";
+import { serverEnv } from "../../core/env.ts";
+import { tombstoneBucketConfig, tombstonePut } from "./erasure-tombstone-bucket.ts";
 
 /**
  * erasure-sweep — the scheduler's run of the erasures that have come due, and the deletion of the
@@ -13,6 +20,11 @@ import { getServiceClient } from "../../core/supabase.ts";
  * any more. A file whose objects are not all confirmed is handed back with `files.release_purge`, and
  * the run stops claiming, so the next run tries it again. A failure never un-erases anything: the
  * rows were erased before their bytes were claimed.
+ *
+ * Last, the tombstones (IDENTITY ERA4, Decision #610 (B)): every completed erasure's PII-free row in
+ * `security.erasure_log` that the external bucket has not confirmed is PUT there and confirmed
+ * (`security.confirm_tombstones_exported`), so a copy survives a PITR restore. A refused PUT, or a
+ * bucket left unset, keeps the tombstone for the next run; it never fails the erasures that already ran.
  */
 
 // #region Limits
@@ -20,6 +32,8 @@ import { getServiceClient } from "../../core/supabase.ts";
 export const ERASED_FILES_PER_CLAIM = 200;
 /** Claims one run makes at most, so a large erasure finishes over a few runs rather than one long one. */
 export const MAX_CLAIMS_PER_RUN = 5;
+/** Tombstones one run sends to the external bucket at most; the rest wait for the next run. */
+export const TOMBSTONES_PER_RUN = 500;
 // #endregion
 
 // #region Seams
@@ -41,6 +55,12 @@ export interface ErasureSweepDeps {
 	exists: (bucket: string, path: string) => Promise<boolean | null>;
 	/** Hand files back for the next run. */
 	release: (itemIds: string[]) => Promise<RpcAnswer<unknown>>;
+	/** The logged erasures the external bucket has not confirmed, oldest first. */
+	claimTombstones: (limit: number) => Promise<RpcAnswer<unknown>>;
+	/** The bucket's PUT of one tombstone, or `null` while the bucket is not configured. */
+	tombstoneBucket: () => ((t: ErasureLogRow) => Promise<boolean>) | null;
+	/** Record the tombstones the bucket accepted. */
+	confirmTombstones: (rows: ErasureLogRow[]) => Promise<RpcAnswer<unknown>>;
 }
 
 const LIVE: ErasureSweepDeps = {
@@ -76,6 +96,24 @@ const LIVE: ErasureSweepDeps = {
 		const { data, error } = await getServiceClient().schema("files").rpc("release_purge", {
 			p_item_ids: itemIds,
 		});
+		return { data, error };
+	},
+	claimTombstones: async (limit) => {
+		const { data, error } = await getServiceClient().schema("security").rpc(
+			"claim_unexported_tombstones",
+			{ p_limit: limit },
+		);
+		return { data, error };
+	},
+	tombstoneBucket: () => {
+		const config = tombstoneBucketConfig(serverEnv());
+		return config ? tombstonePut(config) : null;
+	},
+	confirmTombstones: async (rows) => {
+		const { data, error } = await getServiceClient().schema("security").rpc(
+			"confirm_tombstones_exported",
+			{ p_rows: rows },
+		);
 		return { data, error };
 	},
 };
@@ -116,8 +154,48 @@ async function removeAndConfirm(
 }
 
 /**
+ * Copy the unconfirmed tombstones to the external bucket, up to {@link TOMBSTONES_PER_RUN}. Never fails
+ * the run: what is not confirmed stays pending and is sent again next time.
+ */
+async function exportTombstones(
+	deps: ErasureSweepDeps,
+): Promise<{ exported: number; pending: number }> {
+	const claim = await deps.claimTombstones(TOMBSTONES_PER_RUN);
+	if (claim.error) {
+		console.error("[erasure:tombstone] claim", claim.error.message);
+		return { exported: 0, pending: 0 };
+	}
+	const rows = ErasureLogRowSchema.array().safeParse(claim.data ?? []);
+	if (!rows.success) {
+		console.error("[erasure:tombstone] the claim answered unreadable rows");
+		return { exported: 0, pending: 0 };
+	}
+	if (rows.data.length === 0) return { exported: 0, pending: 0 };
+
+	const put = deps.tombstoneBucket();
+	if (!put) {
+		console.warn(
+			`[erasure:tombstone] ERASURE_TOMBSTONE_BUCKET_URL is unset: ${rows.data.length} tombstone(s) wait for the off-database copy`,
+		);
+		return { exported: 0, pending: rows.data.length };
+	}
+	const accepted: ErasureLogRow[] = [];
+	for (const row of rows.data) {
+		if (await put(row)) accepted.push(row);
+	}
+	if (accepted.length === 0) return { exported: 0, pending: rows.data.length };
+	const confirmed = await deps.confirmTombstones(accepted);
+	if (confirmed.error) {
+		// The objects are in the bucket; the next run PUTs the same bytes again and confirms them then.
+		console.error("[erasure:tombstone] confirm", confirmed.error.message);
+		return { exported: 0, pending: rows.data.length };
+	}
+	return { exported: accepted.length, pending: rows.data.length - accepted.length };
+}
+
+/**
  * One sweep: every due erasure (at most `limit`), then the stored bytes of every erased file, up to
- * {@link MAX_CLAIMS_PER_RUN} claims of {@link ERASED_FILES_PER_CLAIM}.
+ * {@link MAX_CLAIMS_PER_RUN} claims of {@link ERASED_FILES_PER_CLAIM}, then the tombstones' copy.
  */
 export async function runErasureSweep(
 	limit: number,
@@ -132,19 +210,23 @@ export async function runErasureSweep(
 
 	let purged = 0;
 	let failed = 0;
+	// A files failure still lets the tombstones go out: the erasures they record already ran.
+	let filesFailure: ServiceResult<ErasureSweepReport> | null = null;
 	for (let round = 0; round < MAX_CLAIMS_PER_RUN; round++) {
 		const claim = await deps.claim(ERASED_FILES_PER_CLAIM);
 		if (claim.error) {
 			console.error("[erasure:sweep] claim", claim.error.message);
-			return fail(503, {
+			filesFailure = fail(503, {
 				message:
 					"The erasures ran, but their files could not be claimed. The next run tries again.",
 				details: { completed },
 			});
+			break;
 		}
 		const objects = ErasedObjectSchema.array().safeParse(claim.data ?? []);
 		if (!objects.success) {
-			return fail(502, { message: "The server answered with an unreadable file claim." });
+			filesFailure = fail(502, { message: "The server answered with an unreadable file claim." });
+			break;
 		}
 		if (objects.data.length === 0) break;
 
@@ -159,6 +241,9 @@ export async function runErasureSweep(
 		}
 		if (new Set(objects.data.map((o) => o.item_id)).size < ERASED_FILES_PER_CLAIM) break;
 	}
-	return ok({ completed, files: { purged, failed } });
+
+	const tombstones = await exportTombstones(deps);
+	if (filesFailure) return filesFailure;
+	return ok({ completed, files: { purged, failed }, tombstones });
 }
 // #endregion

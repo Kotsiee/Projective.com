@@ -400,6 +400,17 @@ SELECT 'security-log-retention', 'sql', '58 4 * * *', 'SELECT security.fn_prune_
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
 
+-- #region [security] The legal-hold purge (IDENTITY ERA4, Decision #631; finance-model.md §17 ⚖️)
+-- Daily at 05:03, after the night's retention sweeps; no other daily job runs in that hour. A hold goes
+-- once every retention class it serves has run out, read from the current dials; matched by name like
+-- the retention sweeps above.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description)
+SELECT 'security-legal-hold-purge', 'sql', '3 5 * * *', 'SELECT security.fn_purge_legal_holds();', NULL, NULL,
+       'Destroys each legal-hold identity set (its Vault secret and row) once every retention class it serves has run out under the current dials (finance-model.md §17).'
+ WHERE pg_catalog.to_regproc('security.fn_purge_legal_holds') IS NOT NULL
+ON CONFLICT (name) DO NOTHING;
+-- #endregion
+
 -- #region [scheduling] Attendance retention (finance-model.md §17; Decision #383, ruling R8)
 INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
     ('scheduling-presence-retention', 'sql', '41 4 * * *',

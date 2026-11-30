@@ -8,7 +8,8 @@ import { staticRouteServes } from "./route-tree.ts";
 
 Deno.test("staticRouteServes — finds a page in every route group, at any depth", () => {
 	assert(staticRouteServes("/"), "(public)/index.tsx");
-	assert(staticRouteServes("/home"), "(dashboard)/home.tsx");
+	assert(staticRouteServes("/home"), "(dashboard)/home/index.tsx");
+	assert(staticRouteServes("/home/analytics"), "(dashboard)/home/analytics.tsx");
 	assert(staticRouteServes("/explore"), "(public)/explore.tsx");
 	assert(staticRouteServes("/calendar"), "(dashboard)/calendar/index.tsx");
 	assert(staticRouteServes("/login"), "(public)/(auth)/login.tsx — a group inside a group");

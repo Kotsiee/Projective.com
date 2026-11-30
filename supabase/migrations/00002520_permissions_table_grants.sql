@@ -1128,3 +1128,15 @@ GRANT SELECT (
     created_at,
     updated_at
 ) ON projects.session_events TO authenticated;
+
+-- #region [erasure_hold] The legal hold and the erasure tombstone (IDENTITY ERA4, Decision #631)
+-- No client grant: every write is a security definer (00001060 §8), and only the service role reads,
+-- for the restore runbook and operator checks. The identity set itself is a Vault secret, readable
+-- through vault.decrypted_secrets by the service role alone.
+REVOKE ALL ON TABLE security.legal_hold_identities FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE security.erasure_log FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE security.erasure_log_exports FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE security.legal_hold_identities TO service_role;
+GRANT SELECT ON TABLE security.erasure_log TO service_role;
+GRANT SELECT ON TABLE security.erasure_log_exports TO service_role;
+-- #endregion

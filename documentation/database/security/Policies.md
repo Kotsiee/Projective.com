@@ -19,6 +19,15 @@ table owner, which RLS does not bind (no `FORCE`, as everywhere in the tree). IW
 `refresh_tokens` and `turnstile_verifications`, which nothing referenced; they were dropped
 (Decision #336, ruling Q0.2 (b); IDENTITY HK1, Decision #614).
 
+## `security.legal_hold_identities` · `erasure_log` · `erasure_log_exports` — service role only
+
+**RLS on, no policy** (`00002001`), and `REVOKE ALL` from `PUBLIC`, `anon` and `authenticated` with
+`GRANT SELECT` to `service_role` alone (`00002520`; IDENTITY ERA4, Decision #631). No person reads
+their own hold or tombstone: the hold exists because the account is gone, and the tombstone names no
+one. Every write is a `00001060` §8 definer ([Functions.md](Functions.md) § The legal hold, the erasure
+tombstone and the restore replay); the identity set itself sits in Supabase Vault, which only the
+service role reads.
+
 ## `security.session_context` — read-only to the client
 
 Migration [`00002019_policies_security_ops.sql`](../../../supabase/migrations/00002019_policies_security_ops.sql),

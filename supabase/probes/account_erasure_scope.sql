@@ -10,6 +10,8 @@
 --   1. Every foreign key onto a person is classified ERASE, HOLD or KEEP (KEEP-ANONYMISED), no
 --      classified column is stale, and every ERASE class has an expectation in region 2. A new table
 --      with a person foreign key fails here until it is classified, in this probe and in Functions.md.
+--      CAPTURE marks a row the erasure itself writes, the legal hold and the tombstone (ERA4, Decision
+--      #631): no class check here reads it, and legal_hold_vault.sql is its contract.
 --   2. Fixtures: a fresh freelancer with a row in every ERASE class, a HOLD row in each of several
 --      classes, a message, a revision and a file a dispute holds, and a newsletter row the mail
 --      provider holds a contact for.
@@ -217,6 +219,7 @@ INSERT INTO era_fk (tbl, col, class) VALUES
     ('search.query_logs', 'user_id', 'ERASE'),
     ('search.user_affinity', 'user_id', 'ERASE'),
     ('security.audit_logs', 'user_id', 'HOLD'),
+    ('security.legal_hold_identities', 'subject_id', 'CAPTURE'),
     ('security.penalties', 'issued_by', 'HOLD'),
     ('security.session_context', 'user_id', 'ERASE');
 
@@ -283,6 +286,8 @@ INSERT INTO era_poly (tbl, col, class) VALUES
     ('search.profiles_index', 'entity_id', 'ERASE'),
     ('search.talent_signals', 'entity_id', 'ERASE'),
     ('security.audit_logs', 'actor_profile_id', 'HOLD'),
+    ('security.erasure_log', 'subject_id', 'CAPTURE'),
+    ('security.erasure_log_exports', 'subject_id', 'CAPTURE'),
     ('security.audit_logs', 'entity_id', 'HOLD'),
     ('security.penalties', 'subject_id', 'HOLD'),
     ('security.session_context', 'active_profile_id', 'ERASE');

@@ -1,0 +1,674 @@
+import { asAuthenticatedContext, type UserContext } from "@projective/types/auth";
+import { encodeLedgerCursor, type WalletOverview } from "@projective/types/finance";
+import {
+	compareNewestFirst,
+	decodeActivityCursor,
+	encodeActivityCursor,
+	type HomeActivityPage,
+	type HomeAnalytics,
+	type HomeAttention,
+	type HomeChecklist,
+	type HomeContext,
+	type HomeHeader,
+	type HomeIdentity,
+	type HomeOverview,
+	type HomeRead,
+	type HomeTab,
+	homeTabRedirect,
+	type HomeViewModel,
+	mergeActivity,
+	pageInMemory,
+	rankAttention,
+	resolveHomeContext,
+} from "@projective/types/home";
+import type { ProjectFeedParams, ProjectSummary } from "@projective/types/projects";
+import type { AccountSetup, CurrentUser } from "@projective/types/user";
+import {
+	type ActingEnterprise,
+	type WorkspaceDetail,
+	workspaceHref,
+	type WorkspaceSummary,
+} from "@projective/types/workspace";
+import type { ServiceResult } from "@server/services/ServiceResult.ts";
+import type { ReadActor } from "@server/services/read-actor.ts";
+import { UserBackendService } from "@server/services/user/UserBackendService.ts";
+import { WorkspaceBackendService } from "@server/services/workspace/WorkspaceBackendService.ts";
+import { ContextBackendService } from "@server/services/context/ContextBackendService.ts";
+import { ProfileBackendService } from "@server/services/profile/ProfileBackendService.ts";
+import { WalletBackendService } from "@server/services/finance/WalletBackendService.ts";
+import { PaymentBackendService } from "@server/services/finance/PaymentBackendService.ts";
+import { BasketBackendService } from "@server/services/finance/BasketBackendService.ts";
+import { basketQueryFrom, defaultOwnerParam } from "@server/services/finance/basket-query.ts";
+import { basketHref } from "@features/checkout/core/basket-model.ts";
+import { NotificationInboxBackendService } from "@server/services/comms/NotificationInboxBackendService.ts";
+import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
+import { ProjectWorkloadService } from "@server/services/projects/ProjectWorkloadService.ts";
+import {
+	type AttentionDraft,
+	ProjectHomeService,
+	type SubmissionEventRow,
+} from "@server/services/projects/ProjectHomeService.ts";
+import { ScheduleBackendService } from "@server/services/scheduling/ScheduleBackendService.ts";
+import { CatalogueBackendService } from "@server/services/catalogue/CatalogueBackendService.ts";
+import { readActor, readUserSession } from "@web/utils/api-session.ts";
+import { isRestrictedRequest } from "@web/utils/age-gate.ts";
+import type { State } from "@web/utils/state.ts";
+import { DEFAULT_PROJECT_PARAMS } from "@features/projects/core/projects-state.ts";
+import {
+	defaultWalletParam,
+	walletHref,
+	walletQueryFrom,
+} from "@features/wallet/core/wallet-model.ts";
+import {
+	activeProjects,
+	activityCategories,
+	activityCategoryFrom,
+	allowanceView,
+	basketRail,
+	buyerAnalytics,
+	byRecent,
+	categorySources,
+	entityChecklist,
+	entityIdentity,
+	headerLinks,
+	homeCreateActions,
+	isActiveRow,
+	ledgerEvent,
+	memberEvent,
+	personChecklist,
+	personIdentity,
+	principalRows,
+	projectRefs,
+	publicEvent,
+	sellerAnalytics,
+	type StreamEvent,
+	submissionEvent,
+	switcherEntries,
+	upcomingItems,
+	walletSummary,
+	workspaceAttention,
+} from "./home-model.ts";
+
+/**
+ * home-ssr — `loadHomeData`, the one server-side loader behind `/home`, `/home/analytics` and
+ * `/home/activity` (PRD-A1). The routes are thin: they authenticate (the `(dashboard)` guard), call
+ * this, and hand its {@link HomeViewModel} to the page as plain JSON.
+ *
+ * Who the home is for is DERIVED from the session ({@link resolveHomeContext}): the person, the team
+ * or business they act as, or a 13–17 account's narrowed home — never from the address. Every read
+ * runs as the signed-in viewer (`readActor`), so row-level security, not this module, decides what
+ * any section may hold.
+ *
+ * Each section is its own read and fails alone: the page renders with that section's sentence in
+ * its place. The reads a tab needs run together; the ones it does not are never made.
+ */
+
+// #region Contract
+/** What a home address answers: its first paint, or where it sends the viewer instead (303). */
+export type HomePageResult = { redirect: string } | { home: HomeViewModel };
+
+/** The request facts the loader reads — a Fresh context satisfies it. */
+export interface HomeRequest {
+	req: Request;
+	url: URL;
+	state: State;
+}
+
+/** How far ahead "Upcoming" looks. */
+export const UPCOMING_HOURS = 48;
+
+/** How many engagements Active Work shows. */
+export const ACTIVE_PROJECT_LIMIT = 4;
+
+/** How many projects the attention reads span (newest activity first). */
+export const ATTENTION_PROJECT_LIMIT = 40;
+
+/** One activity page. */
+export const ACTIVITY_PAGE_SIZE = 30;
+// #endregion
+
+// #region Plumbing
+const UNAVAILABLE = "This couldn't be read just now. Try again in a moment.";
+
+/** A service answer as a section's read. */
+function readOf<T, U>(
+	res: ServiceResult<T>,
+	pick: (data: T) => U,
+	fallback = UNAVAILABLE,
+): HomeRead<U> {
+	if (res.ok && res.data !== undefined) return { ok: true, data: pick(res.data) };
+	return { ok: false, message: res.message ?? fallback };
+}
+
+/** The data of a service answer, or `null` when it failed. */
+function dataOf<T>(res: ServiceResult<T> | null): T | null {
+	return res && res.ok && res.data !== undefined ? res.data : null;
+}
+
+/** Run a read that must never throw out of the loader: a throw becomes a 503-shaped answer. */
+async function safely<T>(run: () => Promise<ServiceResult<T>>): Promise<ServiceResult<T>> {
+	try {
+		return await run();
+	} catch (error) {
+		console.warn(`[home] read failed: ${error instanceof Error ? error.message : String(error)}`);
+		return { ok: false, status: 503, message: UNAVAILABLE };
+	}
+}
+
+/** The viewer's whole project feed, both views, de-duplicated: projects they run and services they sell. */
+async function feedRows(
+	context: UserContext,
+	actor: ReadActor,
+): Promise<ServiceResult<ProjectSummary[]>> {
+	const base: ProjectFeedParams = { ...DEFAULT_PROJECT_PARAMS, scope: "global", scopeId: "" };
+	const views: ProjectFeedParams[] = context.isFreelancer
+		? [{ ...base, view: "projects" }, { ...base, view: "engagements" }]
+		: [{ ...base, view: "projects" }];
+	const answers = await Promise.all(
+		views.map((p) => safely(() => ProjectBackendService.list(p, actor))),
+	);
+	const failed = answers.find((a) => !a.ok);
+	if (failed) return { ok: false, status: failed.status, message: failed.message };
+	const seen = new Map<string, ProjectSummary>();
+	for (const answer of answers) for (const row of answer.data?.items ?? []) seen.set(row.id, row);
+	return { ok: true, status: 200, data: [...seen.values()] };
+}
+// #endregion
+
+// #region Shared reads
+/** The reads every tab's header stands on, started once per request. */
+interface HeaderSources {
+	user: Promise<CurrentUser | null>;
+	setup: Promise<AccountSetup | null>;
+	teams: Promise<ServiceResult<{ items: WorkspaceSummary[] }>>;
+	businesses: Promise<ServiceResult<{ items: WorkspaceSummary[] }>>;
+	enterprises: Promise<ServiceResult<{ enterprises: ActingEnterprise[] }>>;
+	detail: Promise<WorkspaceDetail | null>;
+	wallet: Promise<ServiceResult<{ overview: WalletOverview }>> | null;
+}
+
+function startHeaderReads(
+	home: HomeContext,
+	context: UserContext,
+	actor: ReadActor,
+	accessToken: string | undefined,
+): HeaderSources {
+	const session = { context, accessToken };
+	const entityKind = home.kind === "team" ? "team" : home.kind === "business" &&
+			context.contextType === "business"
+		? "business"
+		: null;
+	const restricted = home.kind === "restricted";
+	const none = Promise.resolve(
+		{ ok: true, status: 200, data: { items: [] } } as ServiceResult<{ items: WorkspaceSummary[] }>,
+	);
+	return {
+		user: safely(() => UserBackendService.me(session)).then((r) => dataOf(r)?.user ?? null),
+		setup: safely(() => UserBackendService.setup(session)).then((r) => dataOf(r)?.setup ?? null),
+		teams: restricted ? none : safely(() => WorkspaceBackendService.roster("team", actor)),
+		businesses: restricted ? none : safely(() => WorkspaceBackendService.roster("business", actor)),
+		enterprises: restricted || !accessToken
+			? Promise.resolve({ ok: true, status: 200, data: { enterprises: [] } })
+			: safely(() => ContextBackendService.enterprises({ context, accessToken })),
+		detail: entityKind
+			? safely(() => WorkspaceBackendService.detail(entityKind, home.principal.id, actor)).then(
+				dataOf,
+			)
+			: Promise.resolve(null),
+		wallet: restricted
+			? null
+			: safely(() =>
+				WalletBackendService.overview(walletQueryFrom(new URLSearchParams(), context), actor)
+			),
+	};
+}
+
+async function buildHeader(
+	home: HomeContext,
+	context: UserContext,
+	actor: ReadActor,
+	sources: HeaderSources,
+	now: number,
+): Promise<HomeHeader> {
+	const [user, setup, teams, businesses, enterprises, detail, wallet] = await Promise.all([
+		sources.user,
+		sources.setup,
+		sources.teams,
+		sources.businesses,
+		sources.enterprises,
+		sources.detail,
+		sources.wallet,
+	]);
+
+	let identity: HomeIdentity;
+	if (home.kind === "team" || home.kind === "business") {
+		const handle = detail?.handle ?? home.principal.handle;
+		const profile = handle
+			? dataOf(await safely(() => ProfileBackendService.overview(handle, actor)))?.profile ?? null
+			: null;
+		identity = entityIdentity({ home, detail, profile });
+	} else {
+		identity = personIdentity({ home, context, user, setup, now });
+	}
+
+	const rosterFailed = [teams, businesses, enterprises].find((r) => !r.ok);
+	const person = personIdentity({ home: { ...home, kind: "personal" }, context, user, setup, now });
+	const switcher: HomeHeader["switcher"] = rosterFailed
+		? { ok: false, message: rosterFailed.message ?? UNAVAILABLE }
+		: {
+			ok: true,
+			data: switcherEntries({
+				context,
+				person: { name: person.displayName, handle: person.handle, avatarUrl: person.avatarUrl },
+				teams: dataOf(teams)?.items ?? [],
+				businesses: dataOf(businesses)?.items ?? [],
+				enterprises: dataOf(enterprises)?.enterprises ?? [],
+			}),
+		};
+
+	const walletParam = defaultWalletParam(context);
+	const href = walletHref(walletParam);
+	const walletRead = wallet ? readOf(wallet, (d) => walletSummary(d.overview, href)) : null;
+	return {
+		identity,
+		links: headerLinks({
+			home,
+			identity,
+			walletParam,
+			canTopUp: walletRead?.ok === true && walletRead.data.canTopUp,
+		}),
+		switcher,
+		wallet: walletRead,
+		createActions: homeCreateActions(context),
+	};
+}
+
+/** The ids of every team, business and enterprise the viewer belongs to — the scopes a personal home leaves out. */
+async function entityIds(sources: HeaderSources): Promise<Set<string>> {
+	const [teams, businesses, enterprises] = await Promise.all([
+		sources.teams,
+		sources.businesses,
+		sources.enterprises,
+	]);
+	return new Set([
+		...(dataOf(teams)?.items ?? []).map((t) => t.id),
+		...(dataOf(businesses)?.items ?? []).map((b) => b.id),
+		...(dataOf(enterprises)?.enterprises ?? []).map((e) => e.id),
+	]);
+}
+
+/** The feed rows of the acting principal. */
+async function principalFeed(
+	home: HomeContext,
+	context: UserContext,
+	actor: ReadActor,
+	sources: HeaderSources,
+): Promise<ServiceResult<ProjectSummary[]>> {
+	const [feed, ids, detail] = await Promise.all([
+		feedRows(context, actor),
+		entityIds(sources),
+		sources.detail,
+	]);
+	if (!feed.ok || !feed.data) return feed;
+	const entityProjectIds = new Set((detail?.projects ?? []).map((p) => p.id));
+	return {
+		...feed,
+		data: byRecent(principalRows(feed.data, home, { entityIds: ids, entityProjectIds })),
+	};
+}
+// #endregion
+
+// #region Overview
+async function checklistFor(
+	home: HomeContext,
+	context: UserContext,
+	actor: ReadActor,
+	sources: HeaderSources,
+	rows: ProjectSummary[] | null,
+): Promise<HomeRead<HomeChecklist>> {
+	if (home.kind === "team" || home.kind === "business") {
+		const detail = await sources.detail;
+		return detail
+			? { ok: true, data: entityChecklist(detail) }
+			: { ok: false, message: "This workspace's setup couldn't be read just now." };
+	}
+	const setup = await sources.setup;
+	if (!setup) return { ok: false, message: "Your setup progress couldn't be read just now." };
+	const facts = {
+		handle: setup.handle,
+		progress: setup.progress,
+		payoutReady: null as boolean | null,
+		identityVerified: null as boolean | null,
+		hasOffer: null as boolean | null,
+		hasEngagement: null as boolean | null,
+	};
+	if (home.kind === "restricted") return { ok: true, data: personChecklist("restricted", facts) };
+
+	if (home.persona === "client") {
+		facts.hasEngagement = rows
+			? rows.some((r) => r.viewerRole === "owner" || r.viewerRole === "client")
+			: null;
+		return { ok: true, data: personChecklist("client", facts) };
+	}
+
+	const [verification, applications, listings] = await Promise.all([
+		safely(() => PaymentBackendService.verificationStatus(actor)),
+		safely(() => ProjectBackendService.sentApplications({}, actor)),
+		safely(() => CatalogueBackendService.list({ limit: 1 }, actor, context.displayCurrency)),
+	]);
+	const v = dataOf(verification);
+	facts.payoutReady = v ? v.payoutReady : null;
+	facts.identityVerified = v ? v.kycStatus === "verified" : null;
+	const sent = dataOf(applications);
+	const page = dataOf(listings)?.page ?? null;
+	const won = rows
+		? rows.some((r) =>
+			r.viewerRole === "freelancer" || (r.kind === "service" && r.viewerRole === "owner")
+		)
+		: null;
+	const live = page ? page.statusCounts.published + page.statusCounts.paused > 0 : null;
+	const known = [sent ? sent.length > 0 : null, won, live];
+	facts.hasOffer = known.some((k) => k === true)
+		? true
+		: known.every((k) => k === false)
+		? false
+		: null;
+	return { ok: true, data: personChecklist("freelancer", facts) };
+}
+
+async function overviewOf(
+	home: HomeContext,
+	context: UserContext,
+	actor: ReadActor,
+	sources: HeaderSources,
+	now: number,
+): Promise<HomeOverview> {
+	const seller = home.kind !== "restricted" && home.persona === "freelancer";
+	const feedPromise = principalFeed(home, context, actor, sources);
+
+	const attentionPromise = (async (): Promise<HomeAttention> => {
+		const [feed, detail] = await Promise.all([feedPromise, sources.detail]);
+		const unavailable: string[] = [];
+		let drafts: AttentionDraft[] = [];
+		if (feed.ok && feed.data) {
+			const rows = feed.data.filter((r) => r.status === "active" || r.status === "on_hold")
+				.slice(0, ATTENTION_PROJECT_LIMIT);
+			const read = await safely(() =>
+				ProjectHomeService.attention(actor, projectRefs(rows), {
+					invitations: home.kind === "personal",
+				})
+			);
+			if (read.ok && read.data) {
+				drafts = read.data.items;
+				unavailable.push(...read.data.unavailable);
+			} else unavailable.push("projects");
+		} else unavailable.push("projects");
+		if (detail) drafts = [...drafts, ...workspaceAttention(detail)];
+		else if (home.kind === "team" || home.kind === "business") {
+			unavailable.push("workspace requests");
+		}
+		const summary = await safely(() => NotificationInboxBackendService.summary(actor));
+		return {
+			items: rankAttention(drafts, now),
+			unavailable,
+			notifications: readOf(
+				summary,
+				(s) => ({ unread: s.unread, unseen: s.unseen, href: "/notifications" }),
+			),
+		};
+	})();
+
+	const projectsPromise = (async () => {
+		const feed = await feedPromise;
+		if (!feed.ok || !feed.data) return { ok: false as const, message: feed.message ?? UNAVAILABLE };
+		const active = feed.data.filter(isActiveRow);
+		const top = active.slice(0, ACTIVE_PROJECT_LIMIT);
+		const rollups = dataOf(
+			await safely(() => ProjectHomeService.stageRollups(actor, top.map((r) => r.id))),
+		);
+		return { ok: true as const, data: activeProjects(active, rollups, ACTIVE_PROJECT_LIMIT) };
+	})();
+
+	const allowancePromise = seller
+		? safely(() =>
+			WalletBackendService.getProposalAllowanceStatus(
+				actor,
+				home.kind === "team" ? { teamId: home.principal.id } : { personal: true },
+			)
+		).then((r) => readOf(r, allowanceView))
+		: Promise.resolve(null);
+
+	const upcomingPromise = Promise.all([
+		safely(() => ScheduleBackendService.upcoming(actor, UPCOMING_HOURS, now)),
+		ProjectHomeService.joinLeadMinutes(actor),
+	]).then(([page, lead]) => readOf(page, (d) => upcomingItems(d.page, lead, now, UPCOMING_HOURS)));
+
+	const basketPromise = home.kind === "restricted"
+		? Promise.resolve(null)
+		: safely(() => BasketBackendService.get(basketQueryFrom(new URLSearchParams(), context), actor))
+			.then((r) =>
+				readOf(r, (d) => basketRail(d.basket, basketHref(d.basket.id, defaultOwnerParam(context))))
+			);
+
+	const checklistPromise = feedPromise.then((feed) =>
+		checklistFor(home, context, actor, sources, feed.ok && feed.data ? feed.data : null)
+	);
+
+	const [checklist, attention, projects, allowance, upcoming, basket] = await Promise.all([
+		checklistPromise,
+		attentionPromise,
+		projectsPromise,
+		allowancePromise,
+		upcomingPromise,
+		basketPromise,
+	]);
+	return { checklist, attention, activeWork: { projects, allowance }, upcoming, basket };
+}
+// #endregion
+
+// #region Analytics
+async function analyticsOf(
+	home: HomeContext,
+	context: UserContext,
+	actor: ReadActor,
+	sources: HeaderSources,
+): Promise<HomeRead<HomeAnalytics>> {
+	if (!sources.wallet) return { ok: false, message: "There are no analytics for this account." };
+	const query = walletQueryFrom(new URLSearchParams(), context);
+	const seller = home.persona === "freelancer";
+	const [wallet, activity, workload, detail] = await Promise.all([
+		sources.wallet,
+		safely(() => WalletBackendService.activity(query, "30d", actor)),
+		seller && home.kind === "personal"
+			? safely(() => ProjectWorkloadService.mine(actor))
+			: Promise.resolve(null),
+		sources.detail,
+	]);
+	const overview = dataOf(wallet)?.overview;
+	if (!overview) {
+		return { ok: false, message: wallet.message ?? "Your wallet couldn't be read just now." };
+	}
+	const flow = dataOf(activity)?.activity ?? null;
+	if (seller) {
+		return {
+			ok: true,
+			data: sellerAnalytics({ overview, activity: flow, workload: dataOf(workload) }),
+		};
+	}
+	const bench = home.kind === "business" && detail && context.contextType === "business"
+		? dataOf(await safely(() => WorkspaceBackendService.bench(detail.id, actor)))
+		: null;
+	const feed = await principalFeed(home, context, actor, sources);
+	const activeEngagements = feed.ok && feed.data ? feed.data.filter(isActiveRow).length : null;
+	return {
+		ok: true,
+		data: buyerAnalytics({ overview, activity: flow, detail, bench, activeEngagements }),
+	};
+}
+// #endregion
+
+// #region Activity
+async function activityOf(
+	home: HomeContext,
+	context: UserContext,
+	actor: ReadActor,
+	sources: HeaderSources,
+	params: URLSearchParams,
+): Promise<HomeRead<HomeActivityPage>> {
+	const before = params.get("before");
+	const category = activityCategoryFrom(params.get("category"), home);
+	const reads = categorySources(category);
+	const cursor = decodeActivityCursor(before);
+	const query = walletQueryFrom(new URLSearchParams(), context);
+	const entityHome = home.kind === "team" || home.kind === "business";
+	// A source is read when the filter names it, the principal has it, and it is not spent.
+	const withLedger = reads.has("ledger") && home.kind !== "restricted" && cursor.ledger !== "end";
+	const withSubmissions = reads.has("submissions") && cursor.submissions !== "end";
+	const withMembers = reads.has("members") && entityHome && cursor.members !== "end";
+
+	const [ledger, feed, detail] = await Promise.all([
+		withLedger
+			? safely(() =>
+				WalletBackendService.transactions(query, {
+					cursor: cursor.ledger === "end" ? null : cursor.ledger,
+					limit: ACTIVITY_PAGE_SIZE,
+				}, actor)
+			)
+			: Promise.resolve(null),
+		withSubmissions ? principalFeed(home, context, actor, sources) : Promise.resolve(null),
+		withMembers ? sources.detail : Promise.resolve(null),
+	]);
+
+	const projects = feed && feed.ok && feed.data ? feed.data : [];
+	const byId = new Map(projects.map((p) => [p.id, { slug: p.slug, title: p.title }]));
+	const after = cursor.submissions === "end" ? null : cursor.submissions;
+	const submissions = withSubmissions && projects.length
+		? await safely(() =>
+			ProjectHomeService.submissionEvents(
+				actor,
+				projects.map((p) => p.id),
+				after,
+				ACTIVITY_PAGE_SIZE,
+			)
+		)
+		: null;
+
+	const ledgerPage = dataOf(ledger)?.page ?? null;
+	const subPage = dataOf(submissions);
+	// A source that failed is a failed page: the stream never silently drops one part of itself
+	// while reading as whole.
+	const ledgerFailed = withLedger && !ledgerPage;
+	const subsFailed = withSubmissions && projects.length > 0 && !subPage;
+	const membersFailed = withMembers && !detail;
+	if (ledgerFailed || subsFailed || membersFailed || (withSubmissions && feed && !feed.ok)) {
+		const message = (ledger && !ledger.ok ? ledger.message : null) ??
+			(submissions && !submissions.ok ? submissions.message : null) ??
+			(feed && !feed.ok ? feed.message : null) ?? UNAVAILABLE;
+		return { ok: false, message };
+	}
+
+	// The console's membership feed is held whole (its latest changes), so it pages in memory.
+	const console = detail ? workspaceHref(detail.kind, detail.handle) : "";
+	const memberEvents = detail
+		? detail.activity.flatMap((entry) => memberEvent(entry, console) ?? [])
+			.sort(compareNewestFirst)
+		: [];
+	const memberFrom = cursor.members === "end" ? null : cursor.members;
+	const memberPage = withMembers
+		? pageInMemory(memberEvents, memberFrom, ACTIVITY_PAGE_SIZE)
+		: null;
+
+	const merged = mergeActivity<StreamEvent>({
+		ledger: withLedger && ledgerPage
+			? {
+				events: ledgerPage.items.map(ledgerEvent),
+				more: ledgerPage.hasMore,
+				from: cursor.ledger === "end" ? null : cursor.ledger,
+			}
+			: null,
+		submissions: withSubmissions && subPage
+			? {
+				events: subPage.events.map((row: SubmissionEventRow) =>
+					submissionEvent(row, byId.get(row.projectId) ?? null)
+				),
+				more: subPage.more,
+				from: after,
+			}
+			: null,
+		members: memberPage ? { ...memberPage, from: memberFrom } : null,
+		limit: ACTIVITY_PAGE_SIZE,
+		resumeLedger: (last) => encodeLedgerCursor({ at: last.keysetAt, id: last.sourceId }),
+		resumeSubmissions: (last) => ({ at: last.keysetAt, id: last.sourceId }),
+		resumeMembers: (last) => ({ at: last.keysetAt, id: last.sourceId }),
+	});
+	return {
+		ok: true,
+		data: {
+			category,
+			categories: activityCategories(home),
+			events: merged.events.map(publicEvent),
+			cursor: before && before.length <= 200 ? before : null,
+			nextCursor: encodeActivityCursor(merged.next),
+		},
+	};
+}
+// #endregion
+
+// #region The loader
+/**
+ * Resolve the home of the signed-in viewer for `activeTab`: its context, the header every tab shares
+ * and the tab's own sections. A 13–17 account asking for analytics is sent to `/home` instead.
+ *
+ * `ctx` is the route's Fresh context; the `(dashboard)` guard has already authenticated it.
+ */
+export async function loadHomeData(ctx: HomeRequest, activeTab: HomeTab): Promise<HomePageResult> {
+	const context = asAuthenticatedContext(ctx.state.userContext);
+	const restricted = isRestrictedRequest(ctx.req, context);
+	const home = resolveHomeContext({ ...context, restricted });
+	const redirect = homeTabRedirect(home.kind, activeTab);
+	if (redirect) return { redirect };
+
+	const actor = readActor(ctx);
+	const { accessToken } = readUserSession(ctx);
+	const now = Date.now();
+	const sources = startHeaderReads(home, context, actor, accessToken);
+	// The restriction the request resolved (a development build's age override included) is the one
+	// the Create menu filters by, so the header never offers what the guard would refuse.
+	const headerPromise = buildHeader(home, { ...context, restricted }, actor, sources, now);
+	const viewerOf = async (calendarZone: string | null) => {
+		const setup = await sources.setup;
+		return {
+			locale: context.locale,
+			timeZone: calendarZone ?? setup?.hours?.timezone ?? "UTC",
+		};
+	};
+	const base = { context: home, generatedAt: new Date(now).toISOString() };
+
+	switch (activeTab) {
+		case "analytics": {
+			const [header, analytics, viewer] = await Promise.all([
+				headerPromise,
+				analyticsOf(home, context, actor, sources),
+				viewerOf(null),
+			]);
+			return { home: { ...base, viewer, tab: "analytics", header, analytics } };
+		}
+		case "activity": {
+			const [header, activity, viewer] = await Promise.all([
+				headerPromise,
+				activityOf(home, context, actor, sources, ctx.url.searchParams),
+				viewerOf(null),
+			]);
+			return { home: { ...base, viewer, tab: "activity", header, activity } };
+		}
+		default: {
+			const [header, overview] = await Promise.all([
+				headerPromise,
+				overviewOf(home, context, actor, sources, now),
+			]);
+			const viewer = await viewerOf(overview.upcoming.ok ? overview.upcoming.data.timeZone : null);
+			return { home: { ...base, viewer, tab: "overview", header, overview } };
+		}
+	}
+}
+// #endregion

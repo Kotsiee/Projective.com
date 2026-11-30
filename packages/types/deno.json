@@ -12,6 +12,7 @@
 		"./explore": "./explore/mod.ts",
 		"./explore/limits": "./explore/limits.ts",
 		"./files": "./files/mod.ts",
+		"./home": "./home/mod.ts",
 		"./integrations": "./integrations/mod.ts",
 		"./invites": "./invites/mod.ts",
 		"./legal": "./legal/mod.ts",

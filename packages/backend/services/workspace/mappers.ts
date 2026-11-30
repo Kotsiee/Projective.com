@@ -1133,6 +1133,7 @@ export function toActivity(
 		actor: person ? name : null,
 		actorAvatar: person ? avatarOf(person.avatar) || null : null,
 		at: clamp(relativeLabel(raw.at, nowMs), 40),
+		...(Number.isFinite(Date.parse(raw.at)) ? { occurredAt: new Date(raw.at).toISOString() } : {}),
 		href: null,
 	};
 }

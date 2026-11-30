@@ -439,6 +439,7 @@ INSERT INTO org.legal_document_versions (slug, version, effective_date, material
     ('terms', '2.0', '2026-10-17', false),
     ('terms', '1.0', '2026-08-01', false),
     ('acceptable-use', '1.0', '2026-10-17', false),
+    ('privacy', '1.3', '2026-11-30', false),
     ('privacy', '1.2', '2026-11-30', false),
     ('privacy', '1.1', '2026-11-18', false),
     ('privacy', '1.0', '2026-10-17', false),

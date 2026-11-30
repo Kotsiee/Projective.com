@@ -291,6 +291,27 @@ export class ScheduleBackendService {
 	}
 
 	/**
+	 * The acting account's next `hours` (Home's "Upcoming"): the same reader and the same redaction as
+	 * {@link personalCalendar}, over the window from `now` instead of the agenda's months either side,
+	 * so a sitting that is under way (started, not ended) is still in it. No clash counts: they belong
+	 * to the agenda page alone.
+	 */
+	static async upcoming(
+		actor: ReadActor,
+		hours: number,
+		now: number = Date.now(),
+	): Promise<ServiceResult<{ page: SchedulePage }>> {
+		if (!canReadLive(actor)) return signInRequired("view your schedule");
+		const span = Math.min(Math.max(1, Math.round(hours)), 24 * 14) * 3_600_000;
+		try {
+			const page = await readPersonalCalendar(actor, now, { from: now, to: now + span });
+			return ok({ page: projectPage(page, viewerOf(actor)) });
+		} catch (err) {
+			return calendarUnavailable(err);
+		}
+	}
+
+	/**
 	 * A `@handle`'s public availability (`/[handle]/availability`): their published working hours and
 	 * call windows, their time off, and masked busy blocks — read live from `scheduling.*`
 	 * (`live-schedule-page.ts`). `404` for a reserved or unknown handle, and for a profile that has

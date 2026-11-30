@@ -303,7 +303,8 @@ ruling for one, STOP and ask me; write nothing host-specific until they are answ
         public HTTPS notification URL (PROJECTS_BUILD_PROMPTS.md LP1).
   (e) Backups:
       PITR on production, and its window. ERA4's erasure statement is ⚖️: encrypted backups, kept
-        at most 30 days (IDENTITY_BUILD_PROMPTS.md, ERA4);
+        at most 30 days, so the window is ≤ 30 days (built, #631; the replay runbook is
+        SYSTEM_ARCHITECTURE.md §Backups, restores and the erasure replay);
       a nightly copy of the private Storage buckets, because PITR does not cover Storage
         (EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md :1789);
       a restore drill before launch.
@@ -371,10 +372,11 @@ STEPS:
      - Release: deploy:check → backup → schema delta → deploy → smoke → watch alerts for 30
        minutes.
      - Rollback. The app: redeploy the previous immutable image, tagged by sha. The database:
-       forward-fix by default; restore only for corruption, saying what a restore undoes (ERA4's
-       tombstone replay). A restored project fires its pg_cron and pg_net jobs at once, and
-       Storage is not copied: drill on staging only, and replace the scratch project's Vault
-       entries first (#512 (i)).
+       forward-fix by default; restore only for corruption, saying what a restore undoes, then run
+       ERA4's tombstone replay (SYSTEM_ARCHITECTURE.md §Backups, restores and the erasure
+       replay). A restored project fires its pg_cron and pg_net jobs at once, and Storage is not
+       copied: drill on staging only, and replace the scratch project's Vault entries first
+       (#512 (i)).
      - Secret rotation. Cron bearers: the app env first, then Vault, then OPS1's --check.
        ENCRYPTION_KEY: never rotate it until CFG2 (PRD-H2) lands; then link CFG2's runbook in
        SA §The token vault. Stripe and Resend keys.

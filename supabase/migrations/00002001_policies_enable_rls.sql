@@ -819,3 +819,10 @@ ALTER TABLE org.education_entries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org.experience_entries ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE org.user_languages ENABLE ROW LEVEL SECURITY;
+
+-- #region [erasure_hold] The legal hold and the erasure tombstone (IDENTITY ERA4, Decision #631): RLS on, no
+-- policy, so no client role reads a row; the service role and the definers bypass it.
+ALTER TABLE security.legal_hold_identities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE security.erasure_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE security.erasure_log_exports ENABLE ROW LEVEL SECURITY;
+-- #endregion

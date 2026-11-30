@@ -9,6 +9,7 @@ import CheckoutDetailsScreen from "@features/checkout/islands/CheckoutDetailsScr
 import { checkoutStepHref } from "@features/checkout/core/basket-model.ts";
 import { resolveCheckoutSession } from "@features/checkout/core/checkout-ssr.ts";
 import type { DetailsDepartments } from "@features/checkout/core/details-draft.ts";
+import { createMenuOptions } from "@features/shell/core/actions-model.ts";
 
 /**
  * `/checkout/details` — step 2: where the work goes, and who is invoiced for it.
@@ -75,8 +76,14 @@ export const handler = define.handlers({
 		);
 		const departments: DetailsDepartments = resolved.data?.departments ?? {};
 
+		// "Add Business" is the Create menu's own Create Business, offered where the menu offers it
+		// (an adult outside an enterprise context with room on the plan) — never a second rule
+		// (Decision #633 (a)).
+		const business = createMenuOptions(context).find((o) => o.key === "business");
+		const addBusinessHref = business?.href ?? null;
+
 		ctx.state.title = "Delivery & billing · Checkout · Projective";
-		return page({ bootstrap, departments });
+		return page({ bootstrap, departments, addBusinessHref });
 	},
 });
 
@@ -87,7 +94,7 @@ export default define.page<typeof handler>(function CheckoutDetailsPage({ data }
 			owner={data.bootstrap.owner}
 			display={data.bootstrap.display}
 			departments={data.departments}
-			addBusinessHref="/businesses/create"
+			addBusinessHref={data.addBusinessHref ?? undefined}
 		/>
 	);
 });

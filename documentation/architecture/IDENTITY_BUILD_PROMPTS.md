@@ -8,8 +8,8 @@
 > owns the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §C
 > (Security & access control); §0.6 maps each row to its prompt.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 10 open, 1 partly done, 14 done (§0 ledger).
-> Runnable now: ERA4, ARC1, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
+> **Verified against code 2026-11-23 at `f2e25929`.** 9 open, 1 partly done, 15 done (§0 ledger).
+> Runnable now: ARC1, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -50,16 +50,17 @@ IW-M10 (§0.0).
 | ERA1 | An account erasure reaches every personal row: every person foreign key classified ERASE · HOLD · KEEP-ANONYMISED in `account_erasure_scope.sql`; revisions emptied outside a dispute hold; the erased files' bytes swept and confirmed (IW-H6, K1, SEC G16 = CAS S17; #616) | `daafc08b` | `daafc08b^` |
 | ERA2 | Both erasure windows and every §17 retention period are dials read by `security.fn_retention_period`; an explicit freelancer erasure waits ≤ 30 days beside the 90-day switch, both wordings in Settings; `security-log-retention` blanks old audit-log network detail and deletes GoTrue's old trail; Privacy Policy 1.2 DRAFT (K2, F2, audit §6.5; OPS4 had built step 3; #620) | `ecca30ec` | `ecca30ec^` |
 | ERA3 | Scheduling an erasure leaves every seat (`org.fn_leave_all_seats`), a switch to client and the explicit erasure the team seats only, behind an `owns_teams` blocker; the stake redistributes by the split rule; Settings lists the seats before CONFIRM; a cancel restores none (IW-H5, K7, F3; #610 (A), #623) | `1f5c2e86` | `1f5c2e86^` |
+| ERA4 | The account erasure first captures a legal hold (the identity set as one Vault secret, service role only), destroyed by `security-legal-hold-purge` once its classes pass under the current dials; `security.erasure_log` takes a PII-free tombstone per completed erasure, which the erasure sweep PUTs to the `ERASURE_TOMBSTONE_*` bucket and confirms; `security.replay_erasures` and the SYSTEM_ARCHITECTURE restore runbook; Privacy Policy 1.3 DRAFT (K1, F1; #610 (B), #631) | `ERA4SHA` | `ERA4SHA^` |
 
 ### 0.1 Run order
 
 | Phase                     | Prompts                   | Lane                   | Why this order                                                                                                                                                      |
 | :------------------------ | :------------------------ | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **2 — Approved hygiene**  | ✅ HK1 (#614)             | SQL                    | Landed (§0.0).                                                                                                                                                      |
-| **3 — The erasure chain** | ✅ ERA1 (#616) → ✅ ERA2 (#620) → ✅ ERA3 (#623) → ERA4 | SQL | Serial on `00001060`: scope, windows and seats (landed, §0.0), then the vault, which captures the identity set before ERA1's erasure blanks it. ERA3's and ERA4's 🧑 are ruled (#610). |
+| **3 — The erasure chain** | ✅ ERA1 (#616) → ✅ ERA2 (#620) → ✅ ERA3 (#623) → ✅ ERA4 (#631) | SQL | Landed (§0.0): scope, windows, seats, then the vault, which captures the identity set before ERA1's erasure blanks it. |
 | **4 — SSO hidden**        | ✅ SSO1 (#613)            | app                    | Landed (§0.0).                                                                                                                                                      |
 | **5 — Archive**           | ARC1                      | SQL                    | After ERA3 (`00001020`; landed, #623).                                                                                                                                            |
-| **6 — MFA and the guard** | ✅ MFA1 (#612) → MFA2 → MFA3 | app · SQL+app · SQL    | MFA1 done (#612). MFA2 follows ARC1 and ERA4 (`00001020`, `00001060`). MFA3 runs inside the F·DB phase.                                        |
+| **6 — MFA and the guard** | ✅ MFA1 (#612) → MFA2 → MFA3 | app · SQL+app · SQL    | MFA1 done (#612). MFA2 follows ARC1 (`00001020`; ERA4 landed on `00001060`, #631). MFA3 runs inside the F·DB phase.                                        |
 | **7 — Minors**            | MIN1; MIN2                | app (+1 SQL step); SQL | MIN1 any time. MIN2 after MFA2 (`00001020`), ⚖️ off; its 🧑 is ruled A (#611): business seats only.                                                                 |
 | **8 — Last**              | RLS1                      | SQL                    | It breaks every invoker reader of other people's names, so every other track's readers move first.                                                                  |
 | **Any time**              | LOW1                      | app                    | The remaining Low findings: items 4–7 (`features/auth`), after SSO1.                                                                                                |
@@ -68,39 +69,32 @@ IW-M10 (§0.0).
 | **Last**                  | Z1                        | docs                   | Docs sweep and the audit status columns.                                                                                                                            |
 
 - **Part B names.** §B.3's steps map onto this file as:
-  - the erasure chain = ERA1 (done, §0.0) → ERA4;
+  - the erasure chain = ERA1 → ERA4 (all done, §0.0);
   - the F6 SSO-panel flag = SSO1 (done, §0.0);
   - IW-M5 = ARC1;
   - MFA + session guard = MFA1 (done, §0.0) → MFA3;
   - IW-M13 = RLS1.
   - Not in §B.3: HK1 (done, §0.0), MIN1, MIN2, LOW1, X1 and X2.
-- **One identity SQL session at a time.** The SQL chain (ERA4 → ARC1 →
+- **One identity SQL session at a time.** The SQL chain (ARC1 →
   MFA2 → MIN2 → RLS1) is serial, so the track holds at most one of the two shared-DB slots (§B.0
   rule 1). App-lane prompts (MIN1's app half, LOW1) run beside it.
 
 ### 0.2 May not run in parallel (same files)
 
-- ERA4 → MFA2: `00001060`, serial.
 - ARC1 / MFA2 / MIN2: `00001020`.
-- ERA4: `00005060` and `features/legal/core/content/privacy.ts` (with `packages/types/legal/manifest.ts`
-  and `00005050`'s version row, which a new privacy version needs, #620 flag (e)).
-- ERA4 / MFA2: `AccountLifecycleBackendService.ts` (ERA4's tombstone write joins `sweepDue`,
-  #610 (B)) and the Settings account blocks
-  (`features/settings/components/sections/account/`).
-- Every prompt that edits `00002510` (ERA4, MFA2, MFA3, MIN2): one at a time, across
-  **all** tracks.
+- Every prompt that edits `00002510` (MFA2, MFA3, MIN2): one at a time, across **all** tracks.
 
 ### 0.3 Cross-track conflicts (§B.0 hot files)
 
 | Hot file                             | Identity prompts                       | Other writers (§B.0)                              | Rule                                                                                                                                        |
 | :----------------------------------- | :------------------------------------- | :------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------ |
 | `00001240` (finance money)           | MFA3 (`finance.begin_payout`)          | FBP DB1–DB8, PM-WP4                               | MFA3 runs only in a slot of F's serial chain that the coordinator hands it.                                                                 |
-| `00005060` (jobs)                    | ERA4 (one row; ERA2's landed, #620)    | finance, comms, PM, scheduling, security          | One writer at a time. Use the `to_regproc` dormant-row guard jobs-sql uses. `search-query-log-retention` and `security-log-retention` are seeded: no edit. |
+| `00005060` (jobs)                    | none open (ERA2's and ERA4's rows landed, #620, #631) | finance, comms, PM, scheduling, security | One writer at a time. Use the `to_regproc` dormant-row guard jobs-sql uses. `search-query-log-retention`, `security-log-retention` and `security-legal-hold-purge` are seeded: no edit. |
 | `00001155` (sessions)                | —                                      | every SCH work package                            | No identity prompt touches it.                                                                                                              |
 | `00001020` (workspaces)              | ARC1, MFA2, MIN2 (ERA3's landed, #623) | SA G4 = F's payout gate (M4); also F·splits (M10) | Never at the same time as F's payout-gate or splits prompt.                                                                                 |
-| `00001060` (erasure)                 | ERA4, MFA2                             | SEC G16 (landed with ERA1, #616); T&S P1d's arm   | The T track never writes this file: P1d hands its `ops.refusal_counts` arm to this chain.                                                   |
+| `00001060` (erasure)                 | MFA2 (ERA1–ERA4 landed, #631)          | SEC G16 (landed with ERA1, #616); T&S P1d's arm (landed with ERA4, #631) | The T track never writes this file: P1d's `ops.refusal_counts` arm landed in this chain.                                    |
 | `00001300` (comms)                   | none open (ERA1 landed one exception, #616) | SEC L2/L4–L8, CAS messaging                  | The erasure's message clause lives in `00001060` and reads comms tables; ERA1 allowed it one change in `tg_message_revisions_append_only`. Its probe is the contract (§0.4). MIN1 edits `00001310`, M's notify file. |
-| `00002510` (grants)                  | ERA4, MFA2, MFA3, MIN2                 | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
+| `00002510` (grants)                  | MFA2, MFA3, MIN2                       | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
 | `stripe-webhook.ts` + `00001230`     | MFA3 (`finance.record_payout_account`) | SBP S4 (FBP DB6 landed, #532)                     | MFA3 never at the same time as S4.                                                                                                       |
 | `live-wallet.ts` / `wallet-scope.ts` | RLS1 (its `users_public` reads)        | RED WP2 (FBP SV5 merged, #588)                    | RLS1 after both.                                                                                                                            |
 | `features/devtools` + `dev-seam.ts`  | MIN1                                   | FBP UI3; SBP S4, S6                               | One writer at a time.                                                                                                                       |
@@ -140,8 +134,9 @@ Shared files outside §B.0 that still collide:
 
 ### 0.5 Open decisions and contradictions
 
-**⚖️ pending counsel on this track:** I1's retention values (dials built, ERA2, #620), the AML "No"
-and the PITR statement (ERA4, X2), and I4's proxy (MIN2).
+**⚖️ pending counsel on this track:** I1's retention values (dials built, ERA2, #620), the PITR
+statement and the legal hold's contents (built, ERA4, #631), the AML "No" (X2), and I4's proxy
+(MIN2).
 
 **🧑 stops in this file:**
 
@@ -151,7 +146,8 @@ and the PITR statement (ERA4, X2), and I4's proxy (MIN2).
    plus an `owns_teams` blocker on that scope. Built (#623).
 3. **ERA4.** Where the PII-free erasure tombstone lives outside the database. **Ruled (#610 (B),
    A′):** export it before any restore, and the erasure sweep writes each tombstone to an external
-   write-only bucket in the run that completes it.
+   write-only bucket in the run that completes it. Built (#631), with a confirmation-marker table
+   for #610 flag (a).
 4. **MFA1.** Recovery when an authenticator is lost. **Ruled A (#612)** and built: a second
    authenticator, plus an operator reset after re-verification; the reset's 72-hour withdrawal hold
    is its own live dial, which MFA3 builds.
@@ -180,8 +176,8 @@ and the PITR statement (ERA4, X2), and I4's proxy (MIN2).
 
 **Architect defaults** (confirm or override before the prompt runs; none blocks):
 
-- **ERA4.** The hold stores the dates its classes run from and the jurisdiction, never a computed
-  purge date, so a changed dial applies at the next purge.
+- **ERA4 (built as the default, #631).** The hold stores the dates its classes run from and the
+  jurisdiction, never a computed purge date, so a changed dial applies at the next purge.
 - **MFA2.** The SQL step-up helper also checks that the session is live.
 - **ARC1.** A `pending_funds` team-archive blocker sits beside `wallet_balance`.
 
@@ -197,7 +193,6 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 | PRD-C15 | PROD | High     | You: the hosted auth runbook              | Parity green; the hosted widget, keys and secret set; a dated refused token, live |
 | PRD-C16 | PROD | Normal   | You: the hosted auth runbook              | Parity green                                                                      |
 | PRD-C17 | PROD | Critical | MFA1 → MFA2 → MFA3 (§7)                   | MFA3 lands (⏳ the finance F·DB phase); 🟡 since MFA1 (#612)                      |
-| PRD-C19 | PROD | Critical | ERA4 (§4; ERA1 #616, ERA2 #620, ERA3 #623 done) | ERA4 lands (🟡 since ERA1)                                                        |
 | PRD-C20 | PROD | High     | MIN1 + MIN2 (§8); LOW1 item 3 done (`6b4cf32b`) | All three land (MIN2's flag built and **off**); MIN1 with LOW1 item 3 → 🟡        |
 | PRD-C21 | PROD | Normal   | RLS1 (§9), last of all                    | RLS1 lands                                                                        |
 | PRD-C24 | PROD | Normal   | LOW1 items 4, 5, 7 (§10)                  | LOW1 lands                                                                        |
@@ -205,7 +200,7 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 - **Done:** C6, C7, C9, C10, C26, C28, C29 (SAC1; C6's other claimant,
   [`TRUST_SAFETY_BUILD_PROMPTS.md`](TRUST_SAFETY_BUILD_PROMPTS.md) P2d step 4, is done with it), C8
   (SAC2), C11 (SAC3), C12 (SAC4), C22 and C25 (SAC5), C27 (`18e51318`, #482), C23 (HK1, #614),
-  C18 (SSO1, #613).
+  C18 (SSO1, #613), C19 (ERA1–ERA4, #616, #620, #623, #631).
 - **No work order yet** (no prompt in their Track cells at `f2e25929`): C31 and C32 (#478 (d), (e)),
   C33 (#482 (b)), C35 and C36; C41 (the other audit logs' sweep, found by ERA2, #620). C34 is
   [`MARKETPLACE_BUILD_PROMPTS.md`](../readiness/MARKETPLACE_BUILD_PROMPTS.md) SC6. C30 is ⏸ (#478
@@ -347,128 +342,6 @@ commit as the work:
 
 ---
 
-## 4. Phase 3 — The erasure chain on `00001060` (ruling I1 + SEC G16)
-
-### ERA4 — The legal-hold vault, the erasure tombstone and the restore replay (⚖️)
-
-```text
-PROMPT ERA4: The legal-hold vault, the erasure tombstone and the restore replay (⚖️)
-
-ROLE: Postgres security engineer, plus SRE for the restore runbook. SQL lane. ERA3 landed (#623).
-
-CONTEXT:
-  Findings: K1 / F1, what survives an erasure.
-  Ruled:
-  - A legal-hold vault: a minimal encrypted identity record linked to the retained ledger rows,
-    readable by the service role only, purged at the end of the statutory period. It holds the
-    AML-grade identity set: legal name, DoB, country, and the Stripe and KYC references (Decision
-    #336, ruling I1 (a)).
-  - The erasure statement covers PITR backups: they are encrypted, kept at most 30 days, and never
-    used for normal access. A restore re-applies every erasure from a tombstone log of erased
-    subject ids and times that holds no personal data (ruling I1, ⚖️ pending counsel).
-  The periods come from ERA2's dials (retention_legal_hold_years, retention_ledger_years,
-  retention_tax_reporting_years, retention_dispute_years); counsel confirms the values. Ruling
-  I1 (d) already landed in ERA1 with G16.
-
-  Ruled, the off-database copy (Decision #610 (B), Option A′): a PITR restore rolls back every
-  table, the tombstone included, so the replay needs a copy that lives outside the database.
-  - The runbook exports security.erasure_log from the live database before any restore.
-  - Erasures complete only in the daily account-erasures sweep (an http job into
-    AccountLifecycleBackendService.sweepDue). In that same run, sweepDue writes each completed
-    erasure's tombstone (subject id, scope and time; nothing else) to an external, write-only
-    S3-compatible bucket outside the Supabase project. There is no second job.
-  - A failed write never un-erases anything; it is retried on a later run until confirmed.
-  - The credential can only put objects (no read, list or delete). Its env keys use XXXX-XXXX
-    placeholders.
-
-FILES:
-  - supabase/migrations/00000012_tables_security.sql: security.legal_hold_identities and
-    security.erasure_log.
-  - supabase/migrations/00002001_policies_enable_rls.sql (RLS on both, no policy);
-    00002520_permissions_table_grants.sql (no client grant); 00004002_indexes_security.sql.
-  - supabase/migrations/00001060_functions_org_account_lifecycle.sql:
-    - fn_erase_account captures the hold BEFORE it anonymises, and writes erasure_log;
-    - security.replay_erasures(p_since timestamptz);
-    - security.fn_purge_legal_holds().
-  - supabase/migrations/00002510_permissions_function_grants.sql: service_role only.
-  - supabase/migrations/00005060_seed_scheduled_jobs.sql: ONE row, security-legal-hold-purge, with
-    the to_regproc guard. The tombstone copy needs no job (#610 (B)).
-  - packages/backend/services/user/AccountLifecycleBackendService.ts: sweepDue writes the
-    tombstones to the bucket and retries an unconfirmed write; its unit test covers a refused PUT.
-  - SYSTEM_ARCHITECTURE.md §Environment Variable Contract and .env.example: the bucket's keys.
-  - packages/types: row schemas for both tables beside identity.ts. Extend
-    identity-tables.contract.test.ts to cover them.
-  - supabase/probes/legal_hold_vault.sql (new).
-  - apps/web/features/legal/core/content/privacy.ts: a new ⚖️ DRAFT version with the hold and the
-    backup statement. "Financial records are kept, anonymised" becomes the legal-hold sentence.
-  - Docs:
-    - documentation/database/security/{Tables,Functions,Policies}.md;
-    - SYSTEM_ARCHITECTURE.md: a "Backups, restores and the erasure replay" subsection (the
-      runbook);
-    - PRODUCT_SPEC.md §Data Privacy: remove the remaining "Not built yet" for the vault and the
-      backups; keep ⚖️;
-    - PRODUCT_MANAGEMENT.md §3.5: the vault half;
-    - finance-model.md §17: the vault is built; its values stay ⚖️.
-
-STEPS:
-  1. legal_hold_identities columns:
-     - id;
-     - subject_id uuid NOT NULL, an FK onto auth.users with RESTRICT (the banned tombstone
-       identity stays);
-     - vault_secret_id uuid: the identity set as JSON, held in Supabase Vault by vault.create_secret
-       and encrypted at rest. If vault.create_secret is missing on the local image, enable
-       supabase_vault in 00000002 with the guarded DO-block pattern pg_cron uses;
-     - jurisdiction char(2);
-     - the dates each applicable class runs from: relationship_ended_at, the end of the financial
-       year of the last ledger row, and the close of the last dispute, plus a seller flag for the
-       tax-reporting class;
-     - created_at.
-     Write a row only when the person has retained money or KYC records: escrows, ledger rows,
-     payouts, payout_accounts, invoices, orders or verification references. A person with none
-     leaves no hold. No client role can read the table. Only the service role reads the secret,
-     through vault.decrypted_secrets.
-  2. A hold is due for purge once every applicable class has run out. Compute it at purge time
-     from the CURRENT dials (fn_retention_period with the jurisdiction), never from a stored date,
-     so a changed dial applies at the next run.
-  3. erasure_log holds subject_id, scope and erased_at, and nothing else. fn_purge_due_deletions
-     writes one row per completed erasure. security.replay_erasures(p_since) re-runs
-     fn_erase_account or fn_erase_freelancer_profile for every subject logged after p_since. It is
-     idempotent, per ERA1.
-  4. Per #610 (B), write the runbook into SYSTEM_ARCHITECTURE:
-     a. export the log (if the live database is lost, take the bucket's tombstones instead);
-     b. restore;
-     c. import the log into a temp table;
-     d. run replay_erasures(the restore point);
-     e. verify with account_erasure_scope.sql's assertions;
-     f. go live.
-     Build the bucket write in sweepDue. Step 3's "nothing else" still holds: choose between a
-     confirmation marker that holds no personal data and a re-send window (#610 flag (a)).
-  5. fn_purge_legal_holds() deletes the vault secret and the row once the hold is due: the purpose
-     of the hold is spent, so name the deletion in Functions.md. Register the daily job.
-  6. Probe legal_hold_vault.sql:
-     - an erased payee with ledger rows gets one hold row, whose secret decrypts (as the service
-       role) to exactly the identity set;
-     - a person with no money records gets none;
-     - authenticated and anon read nothing;
-     - the purge removes a hold only once its dials have run out, and shortening a dial inside
-       the rollback brings that forward;
-     - replay_erasures re-erases a "restored" profile.
-
-SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
-local DB at once, on disjoint migration files; announce each reset first. Finish with your own
-clean `deno task test:probes:fresh`.
-
-SAME CHANGE: migrations in place. Zod, the contract test and database/security/*. The PRODUCT_SPEC,
-PRODUCT_MANAGEMENT §3.5 and finance-model §17 markers. The SYSTEM_ARCHITECTURE runbook. The privacy
-draft (⚖️; this prompt never publishes it as final).
-
-ACCEPTANCE:
-  - legal_hold_vault.sql green; account_erasure_scope.sql still green.
-  - `deno task test:probes` green; your own clean `deno task test:probes:fresh`.
-```
-
----
-
 ## 6. Phase 5 — Workspace archive (IW-M5)
 
 ### ARC1 — An archived workspace holds no money rights and strands no money
@@ -545,7 +418,7 @@ ACCEPTANCE:
 PROMPT MFA2: The sensitive-route guard: an AAL2 step-up and a live-session check on six actions
 
 ROLE: Auth and security engineer. SQL lane for steps 2 and 3 (00001001, 00001020, 00001060); app
-lane for the rest. MFA1 done (#612); ⏳ ARC1 (00001020) and ERA4 (00001060).
+lane for the rest. MFA1 done (#612); ⏳ ARC1 (00001020). ERA4 landed on 00001060 (#631).
 
 CONTEXT:
   Findings: IW-M12 and F9. Access tokens live 1 hour and are verified locally, so a banned, erased
@@ -1001,7 +874,7 @@ Compliance 3 "Posture": the programme half is not built yet):
     finance.aml_signals (append-only, never visible to the subject, HOLD under erasure), read by
     operators through finance.read_aml_signals on /admin/ledger, and the Safety Hold in
     finance.begin_payout behind aml_safety_hold_enabled (off). ERA2 built the retention dials
-    (#620); ERA4 builds the AML-grade identity set.
+    (#620); ERA4 built the AML-grade identity set, the legal hold (#631).
   - The programme half stays dormant behind flags: an MLRO role, a suspicious-activity review
     queue, regulator registration, and reporting exports.
 

@@ -67,7 +67,7 @@ function removalCopy(kind: RemovalKind, windows: DeletionWindows): RemovalCopy {
 				consequences: [
 					"Your name, handle, photos, profile and email addresses are erased and can't be recovered.",
 					"Your listings are taken down now and archived for good after the waiting period.",
-					"Records of money that moved stay anonymised, as the law requires.",
+					"If money moved through your account, its records stay, and so do your legal name, date of birth and payout details, encrypted and locked away, for as long as the law requires.",
 					`You can cancel any time in the next ${erase} days from this page.`,
 				],
 				verb: "Delete my account",

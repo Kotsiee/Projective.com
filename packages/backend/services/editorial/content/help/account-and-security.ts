@@ -281,7 +281,7 @@ const changeYourHandleOrCloseYourAccount = helpArticle({
 				{
 					type: "p",
 					content:
-						"Delete your account from Settings → Account, after typing CONFIRM. Your profile is hidden straight away and your personal data is erased after 30 days; until then you can cancel from Settings. Records of money that moved are kept, anonymised, for as long as the law requires.",
+						"Delete your account from Settings → Account, after typing CONFIRM. Your profile is hidden straight away and your personal data is erased after 30 days; until then you can cancel from Settings. If money moved through your account, its records are kept, and so are your legal name, date of birth and payout details, encrypted and locked away, for as long as the law requires; then they are destroyed.",
 				},
 				{
 					type: "callout",

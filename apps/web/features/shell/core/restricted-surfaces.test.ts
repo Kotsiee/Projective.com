@@ -22,6 +22,8 @@ Deno.test("isRestrictedPath — money, selling and workspace surfaces, at any de
 			"/products/new",
 			"/teams/create",
 			"/analytics",
+			"/home/analytics",
+			"/invite/ab12cd34ef56ab12cd34ef56ab12cd34",
 			"/become-partner",
 			"/settings/verification",
 			"/settings/billing",
@@ -37,6 +39,9 @@ Deno.test("isRestrictedPath — a shared prefix is not a match, and personal sur
 		const path of [
 			"/walletish",
 			"/home",
+			"/home/activity",
+			"/home/analyticsish",
+			"/invites",
 			"/projects",
 			"/projects/prj-abc/board",
 			"/explore",

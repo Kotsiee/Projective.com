@@ -2741,7 +2741,7 @@ UPDATE ops.scheduled_jobs SET enabled = false WHERE name = 'account-erasures';  
 | `contact-attachment-sweep`          | hourly :25                        | `POST /api/contact/cron/attachments?limit=100` · `CONTACT_CRON_SECRET`   | Contact — `ContactBackendService.sweepAttachments` (#276)         | Each unsent contact upload older than 6 h is claimed once (`ops.fn_claim_stale_contact_attachments` soft-deletes it, `SKIP LOCKED`, so a file a submission or a Remove holds is skipped) and its object deleted through the Storage API; an object that fails to delete is logged — its row is already gone from every reader.                                                                                                                                                                         |
 | `files-av-rescan`                   | daily 05:17                       | `POST /api/files/cron/av-rescan?limit=200` · `FILES_CRON_SECRET`        | Files — `rescanRecentOriginals` (T&S SN1, SEC AV-3; Decision #621)  | Every original whose `metadata.av` was written within `av_rescan_days` (7) under an older ClamAV signature database than the safety node's current one is scanned again: clean refreshes `metadata.av`; a hit removes the object and its WebP tiers, quarantines the row and writes a `files.malware_scan` warn row. Scans nothing while `MALWARE_SCAN_LIVE` is off; a 503 when the node does not answer. |
 | `files-soft-delete-purge`           | daily 03:44                       | `POST /api/files/cron/purge?limit=100` · `OPS_CRON_SECRET`              | Files — `purgeDeletedFiles` (PROJECTS FL1, Decision #564)          | A file soft-deleted more than 30 days ago that nothing must keep (a submission, a dispute, an order version or line, an invoice, a statement, a sent /contact request) is claimed once (`files.claim_purge` stamps `purged_at`, `SKIP LOCKED`), and its object and WebP tiers are deleted through the Storage API; a file Storage refuses is handed back (`files.release_purge`) for the next run. The row stays. |
-| `account-erasures`                  | daily 04:10                       | `POST /api/user/cron/erasures?limit=100` · `ACCOUNT_CRON_SECRET`         | Account — `AccountLifecycleBackendService.sweepDue` (#156)        | A request completes once; one whose blockers came back is deferred, not forced. The same run deletes the erased files' stored bytes and confirms each; a file Storage does not confirm gone is handed back for the next run (ERA1, #616).                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `account-erasures`                  | daily 04:10                       | `POST /api/user/cron/erasures?limit=100` · `ACCOUNT_CRON_SECRET`         | Account — `AccountLifecycleBackendService.sweepDue` (#156)        | A request completes once; one whose blockers came back is deferred, not forced. The same run deletes the erased files' stored bytes and confirms each; a file Storage does not confirm gone is handed back for the next run (ERA1, #616). Last, it sends each unconfirmed erasure tombstone to the `ERASURE_TOMBSTONE_*` bucket and confirms the accepted ones; a refused or unset bucket keeps them pending for the next run and never fails the run (ERA4, #631; §Backups, restores and the erasure replay).                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `account-data-exports`              | :09, :24, :39, :54                | `POST /api/user/cron/data-exports?limit=5` · `ACCOUNT_CRON_SECRET`       | Account — `DataExportBackendService.sweep` (#450)                 | Claims with `SKIP LOCKED`; a build that throws goes back to pending (failing on its third attempt), an archive is settled once, and an expired one is marked only after its object is removed. Registered only where `security.claim_data_exports` exists.                                                                                                                                                                                                                                              |
 | `ops-watch-jobs`                    | every 10 min                      | `ops.fn_watch_jobs()`                                                    | Ops — the registry itself; the staleness and webhook passes (OPS5) | `SKIP LOCKED`; a dispatch is settled (and reported) once, a failed run is reported once (keyed by run id); a stale job is reported at most daily and a webhook burst at most hourly (signature bursts daily), each re-checked under its lock, and a pass that raises is logged while the others run.                                                                                                                                                                                                                                                                                                                                                                                             |
 | `comms-process-queue`               | every minute                      | `comms.fn_process_queue(500)`                                            | Comms — the notification engine (`00001310`)                      | Overlapping ticks skip each other's rows (`SKIP LOCKED`); a promise that fails three times is parked as failed.                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -2776,6 +2776,8 @@ UPDATE ops.scheduled_jobs SET enabled = false WHERE name = 'account-erasures';  
 | `scheduling-reminders`              | every 5 min                       | `scheduling.fn_enqueue_due_reminders()`                                  | Scheduling                                                        | Queues the upcoming sitting, call and calendar-entry reminders (Decision #388); a repeat is a no-op on each reminder's dedupe key. |
 | `scheduling-presence-retention`     | daily 04:41                       | `scheduling.fn_prune_presence()`                                         | Scheduling — `finance-model.md` §17                               | Deletes room attendance records past their period, keeping whatever a dispute or a held payment still needs; repeat-safe. |
 | `search-query-log-retention`        | daily 04:36                       | `SELECT search.fn_prune_query_logs();`                                   | Search — `finance-model.md` §17 (`00001060` §7, OPS4)             | Deletes `search.query_logs` rows older than `retention_search_query_log_days` (seeded 90 days), oldest first, in `SKIP LOCKED` batches of 5000 re-checked under the lock, at most 20 a run, so a re-run or an overlapping run deletes nothing twice. An invalid dial keeps 90 days, and a run that stops at its cap with rows due carries on next run; each writes a `warn` row (`scope = 'search.retention'`). Registered only where the function exists. |
+| `security-log-retention`            | daily 04:58                       | `SELECT security.fn_prune_security_logs();`                              | Security — `finance-model.md` §17 (`00001060` §7, IDENTITY ERA2, #620) | Blanks the IP and device on `security.audit_logs` rows older than `retention_security_log_months` (the row stays) and deletes older `auth.audit_log_entries`, in batches; a blanked row is not touched again. An unusable dial keeps 12 months and logs one `warn`. Registered only where the function exists. |
+| `security-legal-hold-purge`         | daily 05:03                       | `SELECT security.fn_purge_legal_holds();`                                | Security — the legal hold (`00001060` §8, IDENTITY ERA4, #631)    | Destroys a hold's Vault secret and row only once every class it serves has passed under the current dials, read with its jurisdiction; an unusable dial keeps the hold. Holds are locked `SKIP LOCKED`, and a destroyed hold has nothing left to destroy, so a re-run changes nothing. One `security.legal_hold_purged` audit row each. Registered only where the function exists. |
 | `reviews-reminders`                 | daily 09:21                       | `reviews.fn_send_review_reminders()`                                     | Reviews — Decision #487 ruling 6                  | Asks each client party and attendee once per completed engagement or session seat to review it (`review.reminder` → `/projects/<slug>?review=<slug>`), three days after it opened and inside its 30-day window, recorded in `reviews.review_reminders`; never writes a sitting's `review_asked_at`. Repeat-safe. |
 | `reviews-reveal`                    | hourly :44                        | `reviews.fn_reveal_due()`                                                | Reviews — Decision #486 (A), (B)                  | Reveals each double-blind engagement review whose 30-day window closed unanswered (`review.received` at reveal), then recomputes every Client Trust Score older than a day, so a lost dispute leaves it as it passes 12 months. Repeat-safe. |
 | `ops-prune-job-history`             | daily 04:53                       | `ops.fn_prune_job_history()`                                             | Ops — the registry itself                                         | Deletes pg_cron run history that ended more than 7 days ago; repeat-safe.                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -2827,6 +2829,64 @@ alert table. Schema and functions: [database/ops](../database/ops/Functions.md).
   alert has waited undelivered for 15 minutes; else 503 `{ok: false}`. An outside uptime monitor polls
   it every 5 minutes and alerts on its own channel (OPS6's runbook). Locally an unset channel keeps
   alerts pending, so the heartbeat reads 503 there; that is the honest answer.
+
+### Backups, restores and the erasure replay (IDENTITY ERA4, Decision #631)
+
+A restore of the Supabase project (a daily backup or point-in-time recovery) rolls back every table,
+so an erasure that completed after the restore point comes back undone. `PRODUCT_SPEC.md` §Data
+Privacy promises it never stays undone: backups are never used for ordinary access, and any restore
+re-applies every erasure before the system goes live (Decision #336, ruling I1; ⚖️ pending counsel).
+The project's backup retention is the Supabase plan's setting and must stay at 30 days or less, the
+figure that promise names. Schema and functions:
+[database/security](../database/security/Functions.md) §The legal hold, the erasure tombstone and
+the restore replay.
+
+- **The tombstone.** `org.fn_purge_due_deletions` writes one `security.erasure_log` row per completed
+  erasure (subject id, scope, time; no personal data) in the same transaction as the erasure itself.
+- **The off-database copy** (Decision #610 (B)). Each `account-erasures` run sends every tombstone
+  the external bucket has not confirmed (`security.claim_unexported_tombstones`) to the bucket
+  `ERASURE_TOMBSTONE_*` names, one object per tombstone at
+  `tombstones/<subject>/<scope>/<erased_at>.json`, and records the ones it accepted
+  (`security.confirm_tombstones_exported` → `security.erasure_log_exports`). The app's key may only
+  PUT; the bucket keeps versions or a retention lock, so neither the app nor a restore can remove a
+  tombstone. Unset, nothing is sent and each run reports the tombstones `pending`.
+- **The legal hold.** `org.fn_erase_account` first captures the identity set a retention class keeps
+  (`security.fn_capture_legal_hold`) as one Vault secret, and `security-legal-hold-purge` destroys
+  it once every class it applies to has passed. A restore can bring back a hold the purge had
+  already destroyed; the purge destroys it again on its next run, because a hold is due by its dates,
+  not by a flag.
+
+**The runbook.** The operator runs each SQL step as `postgres` (or with the service-role key); no app
+session can reach these doors.
+
+1. **Keep the tombstones.** Before restoring, while the live database still answers, export the
+   erasures logged after the restore point:
+   `\copy (SELECT subject_id, scope, erased_at FROM security.erasure_log WHERE erased_at > '<restore point>') TO 'tombstones.csv' WITH CSV HEADER`.
+   If the live database is lost, read the bucket instead, with the operator's own read credential
+   (never the app's put-only key): every object under `tombstones/` whose `erased_at` is after the
+   restore point.
+2. **Stop the app, then restore** the project to the restore point (Supabase dashboard, Database →
+   Backups). A restored project starts its pg_cron jobs the moment the restore completes, and they
+   cannot be paused; every http job and the notification trigger leave the database only through
+   the app (`CRON_APP_URL`), so with the app stopped nothing restored reaches a person (no mail to an
+   erased address). Keep it stopped until step 5 passes.
+3. **Bring the tombstones back.**
+   `CREATE TEMP TABLE t (subject_id uuid, scope text, erased_at timestamptz); \copy t FROM 'tombstones.csv' WITH CSV HEADER`,
+   then
+   `INSERT INTO security.erasure_log SELECT subject_id, scope, erased_at FROM t ON CONFLICT DO NOTHING;`.
+4. **Replay.** `SELECT security.replay_erasures('<restore point>');` re-runs every logged erasure
+   after that point, oldest first, through the same idempotent functions the sweep uses
+   (`org.fn_erase_account`, `org.fn_erase_freelancer_profile`), and marks a request the restore
+   brought back as completed at its logged time. It answers how many it replayed.
+5. **Verify.**
+   `SELECT count(*) FROM org.deletion_requests d JOIN security.erasure_log l ON l.subject_id = d.user_id AND l.scope = d.scope WHERE l.erased_at > '<restore point>' AND d.status = 'scheduled';`
+   answers 0, and for each replayed account `org.users_public` holds the blank tombstone profile
+   `supabase/probes/account_erasure_scope.sql` asserts. Then
+   `SELECT security.fn_purge_legal_holds();` destroys any hold the restore brought back past its
+   date.
+6. **Go live.** Start the app. The next `account-erasures` run sends the replayed tombstones to the bucket again
+   (their export confirmations were rolled back too); the PUT writes the same object, so nothing
+   doubles.
 
 ### Edge Functions & Webhooks
 
@@ -3577,7 +3637,8 @@ PostgreSQL RLS.
   provisioning stores it as `users_public.timezone`, UTC when unknown. The chrome hides every surface
   `isRestrictedPath` names (`apps/web/features/shell/core/restricted-surfaces.ts` — Wallet, Businesses,
   basket/checkout, Catalogue, Services/Products, Teams, Analytics, Become a Freelancer, Settings →
-  Billing / Verification) from the rail, the create menu and the account popover, and the
+  Billing / Verification, Home's Analytics, every `/invite/:token` landing) from the rail, the create
+  menu and the account popover, and the
   `(dashboard)` middleware's third gate 303s a direct visit home. In-page buy/sell controls are
   replaced by one `InlineNotice` (`/view` lane and body block, profile rig, project create modal,
   Settings → Account); islands read the flag through `useEffectiveContext` / `useRestricted`, routes
@@ -4915,6 +4976,18 @@ FX_FEED_API_KEY=XXXX-XXXX
 # Bearer token (≥ 32 characters) the scheduler presents to POST /api/user/cron/erasures, which runs the
 # account and freelancer-profile erasures that have come due (Decision #156); 404 otherwise.
 ACCOUNT_CRON_SECRET=XXXX-XXXX
+# The erasure tombstones' off-database copy (IDENTITY ERA4, Decisions #610 (B), #631): the erasure sweep
+# PUTs each completed erasure's tombstone (subject id, scope, time) to an S3-compatible bucket outside
+# the Supabase project, for the restore replay (§Backups, restores and the erasure replay). Read by
+# tombstoneBucketConfig (services/user/erasure-tombstone-bucket.ts). BUCKET_URL is the path-style
+# https://<endpoint>/<bucket>; REGION is the signing region (`auto` when unset). The key pair is
+# PUT-only on that bucket, which keeps versions or a retention lock. Unset (or placeholder), nothing is
+# sent and the tombstones wait, reported `pending`. Optional in `deploy:check` until the owner rules
+# (Decision #631 flag (f)). Server-only.
+ERASURE_TOMBSTONE_BUCKET_URL=XXXX-XXXX
+ERASURE_TOMBSTONE_REGION=auto
+ERASURE_TOMBSTONE_ACCESS_KEY_ID=XXXX-XXXX
+ERASURE_TOMBSTONE_SECRET_ACCESS_KEY=XXXX-XXXX
 # Bearer token (≥ 32 characters) the scheduler presents to POST /api/scheduling/cron/horizon, which
 # recompiles availability presets running short of their occurrence horizon (Decision #217); 404 otherwise.
 SCHEDULING_CRON_SECRET=XXXX-XXXX
