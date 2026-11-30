@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { timestamp } from "../comms/common.ts";
 import { HIRE_MESSAGE_MAX } from "./hire.ts";
 
 /**
@@ -59,6 +60,20 @@ export type ApplicantType = z.infer<typeof ApplicantType>;
 /** `projects.application_status`. */
 export const ApplicationStatus = z.enum(["pending", "accepted", "rejected", "withdrawn"]);
 export type ApplicationStatus = z.infer<typeof ApplicationStatus>;
+
+/**
+ * `projects.project_applications`' decision instant (T&S P2b): when the application was answered
+ * (rejected, withdrawn or accepted), null exactly while it is `pending`
+ * (`ck_project_applications_decided_at`). The database stamps it (`projects.tg_stamp_request_decision`),
+ * never a client, and a rejected or withdrawn application's cooling-off counts from it.
+ */
+export const ApplicationDecisionRowSchema = z.object({
+	status: ApplicationStatus,
+	decided_at: timestamp.nullable(),
+}).refine((row) => (row.status === "pending") === (row.decided_at === null), {
+	message: "An application carries a decision instant exactly when it has been answered.",
+});
+export type ApplicationDecisionRow = z.infer<typeof ApplicationDecisionRowSchema>;
 
 /**
  * One proposal the viewer sent (or one filed for a team they belong to) — a row of

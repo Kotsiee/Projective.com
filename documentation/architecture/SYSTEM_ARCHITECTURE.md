@@ -1244,7 +1244,8 @@ unchanged.
 first drops a `body_delta` that does not spell the stored `body` exactly (`comms.fn_delta_text`, in
 every phase), so a Delta cannot smuggle what the body hides (#340, SEC L2). Each then resolves the
 protected engagement (`projects.is_protected_phase` for a channel's project;
-`comms.fn_dm_protected_project` for a DM), runs the `STABLE` `comms.mask_pii(text)` (no client role
+`comms.fn_dm_is_protected` for a DM: an engagement, the marketplace window or a cooling-off, T&S
+P2b), runs the `STABLE` `comms.mask_pii(text)` (no client role
 executes it, SEC L9), and on any hit rewrites `body`, nulls `body_delta`, and sets `pii_masked` /
 `pii_categories`. It fires on every
 insert path, so a client that skips the services is still masked. A sender's edit

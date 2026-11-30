@@ -72,7 +72,7 @@ BEGIN
     JOIN comms.dm_participants p1 ON p1.thread_id = t.id AND p1.user_id = v_current_user_id
     JOIN comms.dm_participants p2 ON p2.thread_id = t.id AND p2.user_id = target_user_id
     WHERE t.kind IN ('dm', 'service_inquiry')
-    ORDER BY t.created_at
+    ORDER BY t.created_at, t.id
     LIMIT 1;
 
     IF v_thread_id IS NOT NULL THEN
@@ -80,6 +80,9 @@ BEGIN
             UPDATE comms.dm_threads t
                SET subject_listing_id = p_subject_listing
              WHERE t.id = v_thread_id AND t.kind = 'service_inquiry' AND t.subject_listing_id IS NULL;
+            -- A Contact on a live listing is a marketplace act: it re-arms the window between
+            -- unconnected people (T&S P2b, #622 (C)). A plain Message from a profile does not.
+            PERFORM comms.fn_rearm_dm_window(v_thread_id, v_current_user_id);
         END IF;
         -- Opening the pair's conversation again brings it back for the opener only, if they had deleted it
         -- for themselves (comms.set_dm_deleted, COMMS MS5); the other person's copy is theirs to keep.
@@ -778,15 +781,255 @@ BEGIN
 END;
 $$;
 
+-- #region The protected phase beyond an engagement (T&S P2b; Decision #340 ruling T1, #622 (B), (C))
+-- A conversation is protected while its people are working together (comms.fn_dm_protected_project,
+-- below) and in two more cases, read by the one predicate comms.fn_dm_is_protected:
+--   the marketplace window  a conversation whose people were not connected when it opened, or that a
+--                           marketplace act reopened between unconnected people, is protected for
+--                           `protected_marketplace_window_days` (30) from that moment, closing early
+--                           at the pair's first escrow funding after it (from then on the engagement
+--                           holds until the Unlock);
+--   the cooling-off         an application or invitation between them ended without the work going
+--                           ahead inside `protected_cooling_off_days` (projects.fn_cooling_off_projects).
+-- The database decides both from facts it holds, never from a client-supplied origin: the window is
+-- stamped on comms.dm_threads by comms.tg_arm_dm_window when a person joins a conversation, and
+-- re-armed by the openers that reuse a pair's thread for a marketplace reason
+-- (comms.fn_rearm_dm_window). Clients cannot write either column (trg_dm_threads_derived).
+
+-- The marketplace window, in days: security.platform_params `protected_marketplace_window_days`
+-- (00005001), 30 when it is missing, not a whole number, or out of 1..9999. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_marketplace_window_days()
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT (p.value #>> '{}')::integer
+          FROM security.platform_params p
+         WHERE p.key = 'protected_marketplace_window_days'
+           AND (p.value #>> '{}') ~ '^[1-9][0-9]{0,3}$'
+    ), 30);
+$$;
+
+-- Were two people connected at an instant (Decision #622 (C))? They share an active team, business or
+-- enterprise (as a member or its owner), have completed a project together, or follow each other with
+-- BOTH follows made at least `protected_marketplace_window_days` before that instant: a follow is two
+-- clicks and could be made a second before the conversation to skip the window. Memberships and
+-- projects are read as they stand. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_dm_pair_connected(
+    p_a uuid,
+    p_b uuid,
+    p_at timestamptz DEFAULT pg_catalog.now()
+) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT p_a IS NOT NULL AND p_b IS NOT NULL AND p_a <> p_b AND (
+        EXISTS (
+            SELECT 1
+              FROM (SELECT m.team_id FROM org.team_members m WHERE m.user_id = p_a AND m.status = 'active'
+                    UNION SELECT t.id FROM org.teams t WHERE t.owner_user_id = p_a) x
+             WHERE EXISTS (SELECT 1 FROM org.team_members m
+                            WHERE m.team_id = x.team_id AND m.user_id = p_b AND m.status = 'active')
+                OR EXISTS (SELECT 1 FROM org.teams t WHERE t.id = x.team_id AND t.owner_user_id = p_b)
+        )
+        OR EXISTS (
+            SELECT 1
+              FROM (SELECT m.business_id FROM org.business_members m WHERE m.user_id = p_a AND m.status = 'active'
+                    UNION SELECT b.id FROM org.business_profiles b WHERE b.owner_user_id = p_a) x
+             WHERE EXISTS (SELECT 1 FROM org.business_members m
+                            WHERE m.business_id = x.business_id AND m.user_id = p_b AND m.status = 'active')
+                OR EXISTS (SELECT 1 FROM org.business_profiles b WHERE b.id = x.business_id AND b.owner_user_id = p_b)
+        )
+        OR EXISTS (
+            SELECT 1
+              FROM (SELECT m.enterprise_id FROM org.enterprise_members m WHERE m.user_id = p_a AND m.status = 'active'
+                    UNION SELECT e.id FROM org.enterprises e WHERE e.owner_user_id = p_a) x
+             WHERE EXISTS (SELECT 1 FROM org.enterprise_members m
+                            WHERE m.enterprise_id = x.enterprise_id AND m.user_id = p_b AND m.status = 'active')
+                OR EXISTS (SELECT 1 FROM org.enterprises e WHERE e.id = x.enterprise_id AND e.owner_user_id = p_b)
+        )
+        OR EXISTS (
+            SELECT 1
+              FROM projects.projects p
+             WHERE p.status = 'completed'::public.project_status
+               AND p.id IN (SELECT e.project_id FROM projects.fn_engaged_projects(p_a) e)
+               AND p.id IN (SELECT e.project_id FROM projects.fn_engaged_projects(p_b) e)
+        )
+        OR (
+            EXISTS (SELECT 1 FROM org.profile_follows f
+                     WHERE f.follower_user_id = p_a AND f.target_entity_type = 'user' AND f.target_entity_id = p_b
+                       AND f.created_at <= p_at - pg_catalog.make_interval(days => comms.fn_marketplace_window_days()))
+            AND EXISTS (SELECT 1 FROM org.profile_follows f
+                         WHERE f.follower_user_id = p_b AND f.target_entity_type = 'user' AND f.target_entity_id = p_a
+                           AND f.created_at <= p_at - pg_catalog.make_interval(days => comms.fn_marketplace_window_days()))
+        )
+    );
+$$;
+
+-- Is someone in this conversation, other than p_user, a person p_user was not connected to at p_at?
+-- Internal.
+CREATE OR REPLACE FUNCTION comms.fn_dm_has_unconnected(p_thread_id uuid, p_user uuid, p_at timestamptz)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM comms.dm_participants o
+         WHERE o.thread_id = p_thread_id
+           AND o.user_id <> p_user
+           AND NOT comms.fn_dm_pair_connected(p_user, o.user_id, p_at)
+    );
+$$;
+
+-- Arm a conversation's marketplace window at p_at: `marketplace_window_armed_at` moves forward to it,
+-- and `marketplace_window_until` to p_at + the window unless it already reaches further
+-- (GREATEST(existing, p_at + dial), #622 (C)). Never an entity channel. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_arm_dm_window(p_thread_id uuid, p_at timestamptz)
+RETURNS void
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    UPDATE comms.dm_threads t
+       SET marketplace_window_armed_at = GREATEST(COALESCE(t.marketplace_window_armed_at, p_at), p_at),
+           marketplace_window_until = GREATEST(
+               COALESCE(t.marketplace_window_until, p_at + pg_catalog.make_interval(days => comms.fn_marketplace_window_days())),
+               p_at + pg_catalog.make_interval(days => comms.fn_marketplace_window_days())
+           )
+     WHERE t.id = p_thread_id
+       AND t.kind <> 'entity_channel'::comms.conversation_kind;
+$$;
+
+-- AFTER INSERT on comms.dm_participants (00001840): a person joining a conversation, at their
+-- `joined_at` (a seeded history keeps its own; a live join is now), arms its window when they and
+-- someone already in it were not connected then. A DM's two rows, a new group's members and a member
+-- added later all pass here, so no opener can skip it, and a group of strangers is held like a cold
+-- DM. Once the window is armed at that instant, the rest of the statement's rows are not checked
+-- again. Never an entity channel: its people are its workspace's members.
+CREATE OR REPLACE FUNCTION comms.tg_arm_dm_window()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_kind comms.conversation_kind;
+    v_armed timestamptz;
+    v_at timestamptz := LEAST(COALESCE(NEW.joined_at, pg_catalog.now()), pg_catalog.now());
+BEGIN
+    SELECT t.kind, t.marketplace_window_armed_at INTO v_kind, v_armed
+      FROM comms.dm_threads t WHERE t.id = NEW.thread_id;
+    IF v_kind IS NULL OR v_kind = 'entity_channel'::comms.conversation_kind THEN
+        RETURN NULL;
+    END IF;
+    IF v_armed IS NOT NULL AND v_armed >= v_at THEN
+        RETURN NULL;
+    END IF;
+    IF comms.fn_dm_has_unconnected(NEW.thread_id, NEW.user_id, v_at) THEN
+        PERFORM comms.fn_arm_dm_window(NEW.thread_id, v_at);
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+-- An opener that REUSES a pair's conversation for a marketplace reason (a Contact on a live listing,
+-- comms.send_request_message, a quote request) re-arms its window now when p_actor and someone in it
+-- are not connected now (#622 (C)). A plain "Message" from a profile never calls it. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_rearm_dm_window(p_thread_id uuid, p_actor uuid)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF p_actor IS NULL OR p_thread_id IS NULL THEN
+        RETURN;
+    END IF;
+    IF comms.fn_dm_has_unconnected(p_thread_id, p_actor, pg_catalog.now()) THEN
+        PERFORM comms.fn_arm_dm_window(p_thread_id, pg_catalog.now());
+    END IF;
+END;
+$$;
+
+-- Is a conversation inside its marketplace window for a message by p_sender? Until
+-- `marketplace_window_until`, unless the sender and another person in it are both parties to a project
+-- (projects.fn_engaged_projects) one of whose stages had an escrow funded after the window was last
+-- armed: from that funding the engagement's own phase holds, until the Unlock (#622 (C), P2b step 3).
+-- Internal.
+CREATE OR REPLACE FUNCTION comms.fn_dm_window_open(p_thread_id uuid, p_sender uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT t.marketplace_window_until > pg_catalog.now()
+               AND NOT EXISTS (
+                   SELECT 1
+                     FROM finance.escrows e
+                     JOIN projects.project_stages ps ON ps.id = e.project_stage_id
+                    WHERE e.created_at > t.marketplace_window_armed_at
+                      AND ps.project_id IN (SELECT x.project_id FROM projects.fn_engaged_projects(p_sender) x)
+                      AND EXISTS (
+                          SELECT 1
+                            FROM comms.dm_participants o
+                           CROSS JOIN LATERAL projects.fn_engaged_projects(o.user_id) y
+                           WHERE o.thread_id = t.id AND o.user_id <> p_sender AND y.project_id = ps.project_id
+                      )
+               )
+          FROM comms.dm_threads t
+         WHERE t.id = p_thread_id
+    ), false);
+$$;
+
+-- Is a conversation inside a cooling-off for a message by p_sender? An application or invitation
+-- between the sender and another person in it ended without the work going ahead inside
+-- `protected_cooling_off_days`: one of them made or received it (projects.fn_cooling_off_projects)
+-- and the other is a party to its project. Never an entity channel. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_dm_cooling_off(p_thread_id uuid, p_sender uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+          FROM comms.dm_participants o
+          JOIN comms.dm_threads t ON t.id = o.thread_id
+         WHERE o.thread_id = p_thread_id
+           AND o.user_id <> p_sender
+           AND t.kind <> 'entity_channel'::comms.conversation_kind
+           AND (
+               EXISTS (SELECT 1 FROM projects.fn_cooling_off_projects(p_sender) c
+                         JOIN projects.fn_engaged_projects(o.user_id) e ON e.project_id = c.project_id)
+               OR EXISTS (SELECT 1 FROM projects.fn_engaged_projects(p_sender) e
+                            JOIN projects.fn_cooling_off_projects(o.user_id) c ON c.project_id = e.project_id)
+           )
+    );
+$$;
+-- #endregion
+
 -- The protected engagement a DM falls under, or NULL. The message's own `project_id` when that
 -- project is still protected; otherwise a live, protected project the sender and another member of
 -- the thread are BOTH party to. A client cannot opt a message out: omitting `project_id` only sends
 -- the lookup to the derivation, and naming an unrelated project can only add masking.
 --
--- "Protected" is projects.is_protected_phase and nothing else, the predicate a stage room's mask
--- reads (SEC L4 (c)). Status is deliberately not part of it: a `cancelled` project an owner may set
--- at any time is not the Projective Unlock, and a status filter here let cancelling an engagement lift
--- its DM mask while its rooms stayed masked. Who counts as party to a project is
+-- "Protected" is projects.fn_dm_engagement_protected: the project's protected phase
+-- (projects.is_protected_phase, which only the Unlock ends), save that a cancelled project lifts once
+-- the cooling-off has run from its cancellation (T&S P2b, ruling T1). Cancelling never lifts it at
+-- once: an owner may set `cancelled` at any time, and the people they were negotiating with stay
+-- protected (SEC L4 (c)). Who counts as party to a project is
 -- projects.fn_engaged_projects, which includes the client business's active members (L4 (a)).
 CREATE OR REPLACE FUNCTION comms.fn_dm_protected_project(
     p_thread_id uuid,
@@ -800,10 +1043,10 @@ SET search_path = public, comms, projects
 AS $$
     SELECT COALESCE(
         (SELECT p.id FROM projects.projects p
-          WHERE p.id = p_project_id AND projects.is_protected_phase(p.id)),
+          WHERE p.id = p_project_id AND projects.fn_dm_engagement_protected(p.id)),
         (SELECT p.id
            FROM projects.projects p
-          WHERE projects.is_protected_phase(p.id)
+          WHERE projects.fn_dm_engagement_protected(p.id)
             AND p.id IN (SELECT e.project_id FROM projects.fn_engaged_projects(p_sender) e)
             AND p.id IN (
                 SELECT e.project_id
@@ -815,9 +1058,32 @@ AS $$
     );
 $$;
 
+-- THE protected-phase predicate for a direct message (T&S P2b step 5): the DM mask
+-- (comms.tg_mask_dm_message_pii), the send door's phase question (comms.fn_send_is_protected, Tier 1)
+-- and Tier 3's enqueue all read this one function, so Tier 1 refuses exactly where Tier 2 masks. A
+-- message by p_sender in p_thread_id, filed under p_project_id (or NULL), is protected when its
+-- people are working together on a protected engagement (comms.fn_dm_protected_project), when the
+-- conversation is inside its marketplace window (comms.fn_dm_window_open), or inside a cooling-off
+-- (comms.fn_dm_cooling_off). A stage room's phase is projects.is_protected_phase, unchanged. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_dm_is_protected(
+    p_thread_id uuid,
+    p_sender uuid,
+    p_project_id uuid
+) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT comms.fn_dm_protected_project(p_thread_id, p_sender, p_project_id) IS NOT NULL
+        OR comms.fn_dm_window_open(p_thread_id, p_sender)
+        OR comms.fn_dm_cooling_off(p_thread_id, p_sender);
+$$;
+
 -- BEFORE INSERT OR UPDATE gate for direct messages: the same mask + flag comms.tg_mask_message_pii applies to
--- a stage room, applied whenever the thread falls under a protected engagement — a hiring request,
--- an application, or two parties already working together. A masked body drops its formatting for
+-- a stage room, applied whenever comms.fn_dm_is_protected holds: a protected engagement (a hiring
+-- request, an application, two parties already working together), the conversation's marketplace
+-- window, or a cooling-off (T&S P2b). A masked body drops its formatting for
 -- the reason stated on that function: the Delta spells the unmasked words. A Delta that does not
 -- spell the body is dropped first, in every phase, for the Delta-smuggling reason given there.
 CREATE OR REPLACE FUNCTION comms.tg_mask_dm_message_pii()
@@ -839,7 +1105,7 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    IF comms.fn_dm_protected_project(NEW.thread_id, NEW.sender_user_id, NEW.project_id) IS NULL THEN
+    IF NOT comms.fn_dm_is_protected(NEW.thread_id, NEW.sender_user_id, NEW.project_id) THEN
         RETURN NEW;
     END IF;
 
@@ -866,14 +1132,16 @@ $$;
 --             protected while its project is (projects.is_protected_phase), the trigger
 --             comms.tg_mask_message_pii's own question;
 --   'thread'  p_container is a comms.dm_threads id the caller is an undeleted participant of, and
---             p_project the project the message is stamped with (or NULL): protected while the project
---             comms.tg_bind_dm_project would file it under (comms.fn_dm_bound_project) is a protected
---             engagement, the trigger comms.tg_mask_dm_message_pii's own question;
+--             p_project the project the message is stamped with (or NULL): protected while
+--             comms.fn_dm_is_protected holds for the project comms.tg_bind_dm_project would file it
+--             under (comms.fn_dm_bound_project), the trigger comms.tg_mask_dm_message_pii's own
+--             question;
 --   'request' p_container is the project a hiring request is about: its intro is stored on the request
 --             row and posted as the pair's opening DM, both masked while projects.is_protected_phase
 --             holds. That predicate is already a client RPC, so this kind reveals nothing new.
 -- Anything else raises (42501 for a conversation the caller cannot reach, 22023 for an unknown kind).
--- P2b widens the two predicates it reads; no caller changes then.
+-- T&S P2b widened the DM predicate to the marketplace window and the cooling-off
+-- (comms.fn_dm_is_protected); no caller changed.
 CREATE OR REPLACE FUNCTION comms.fn_send_is_protected(
     p_kind text,
     p_container uuid,
@@ -906,9 +1174,9 @@ BEGIN
         IF NOT comms.is_dm_participant(p_container) THEN
             RAISE EXCEPTION 'No such conversation.' USING ERRCODE = '42501';
         END IF;
-        RETURN comms.fn_dm_protected_project(
+        RETURN comms.fn_dm_is_protected(
             p_container, v_uid, comms.fn_dm_bound_project(p_container, v_uid, p_project)
-        ) IS NOT NULL;
+        );
     END IF;
 
     IF p_kind = 'request' THEN
@@ -2428,7 +2696,7 @@ BEGIN
     JOIN comms.dm_participants p1 ON p1.thread_id = t.id AND p1.user_id = v_me
     JOIN comms.dm_participants p2 ON p2.thread_id = t.id AND p2.user_id = p_recipient
     WHERE t.kind IN ('dm', 'service_inquiry')
-    ORDER BY t.created_at
+    ORDER BY t.created_at, t.id
     LIMIT 1;
 
     IF v_thread IS NULL THEN
@@ -2459,6 +2727,10 @@ BEGIN
             SELECT 1 FROM comms.dm_messages m
              WHERE m.thread_id = v_thread AND m.deleted_at IS NULL
         );
+
+        -- A hiring request is a marketplace act: it re-arms the window between unconnected people
+        -- (T&S P2b, #622 (C)). A thread it opens was armed as its people joined (comms.tg_arm_dm_window).
+        PERFORM comms.fn_rearm_dm_window(v_thread, v_me);
     END IF;
 
     IF v_opens THEN

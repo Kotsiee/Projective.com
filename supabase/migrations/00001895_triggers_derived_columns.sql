@@ -331,3 +331,15 @@ CREATE TRIGGER trg_enterprises_public_link
     FOR EACH ROW
     EXECUTE FUNCTION security.tg_refuse_public_link('website');
 -- #endregion
+
+-- #region the instant a request was answered (T&S P2b)
+-- An application's `decided_at` and an invitation's `revoked_at` are stamped here, never by a
+-- client: the instants a cooling-off counts from (projects.fn_cooling_off_projects, Decision #622 (B)).
+CREATE TRIGGER trg_project_applications_decided
+    BEFORE INSERT OR UPDATE ON projects.project_applications
+    FOR EACH ROW EXECUTE FUNCTION projects.tg_stamp_request_decision();
+
+CREATE TRIGGER trg_project_invitations_revoked
+    BEFORE INSERT OR UPDATE ON projects.project_invitations
+    FOR EACH ROW EXECUTE FUNCTION projects.tg_stamp_request_decision();
+-- #endregion

@@ -519,9 +519,12 @@ project's staffing authority (`can_manage_project_members`). What it applies to 
 | `invite_link_id`       | uuid                         | FK → `projects.stage_invite_links.id`. The link the request arrived through; NULL for a listing application. Provenance only (Decision #145). |
 | `created_at`           | timestamptz                  | NOT NULL `DEFAULT now()`.                                             |
 | `updated_at`           | timestamptz                  | NOT NULL `DEFAULT now()`.                                             |
+| `decided_at`           | timestamptz                  | When the application was answered (rejected, withdrawn or accepted); NULL exactly while `pending` (`ck_project_applications_decided_at`). Stamped by `projects.tg_stamp_request_decision` (`trg_project_applications_decided`), never by a client. A rejected or withdrawn application's cooling-off counts from it (T&S P2b). Zod: `ApplicationDecisionRowSchema`. |
 
 **Triggers:** `trg_meter_application_allowance` (AFTER INSERT: meters the applicant's entitlement
-allowance) · `trg_refund_withdrawn_application` (AFTER UPDATE OF `status`: refunds it on withdrawal).
+allowance) · `trg_refund_withdrawn_application` (AFTER UPDATE OF `status`: refunds it on withdrawal)
+· `trg_project_applications_decided` (BEFORE INSERT OR UPDATE: stamps `decided_at`). **Constraints:**
+`ck_project_applications_decided_at`.
 **Indexes:** `idx_project_applications_invite_link` (`invite_link_id` WHERE NOT NULL).
 
 ### `projects.project_application_targets`
@@ -566,11 +569,14 @@ Project-scoped invitations, deliberately **not** `org.org_invitations` (which is
 | `accepted_at`      | timestamptz | Set iff `status = 'accepted'` (`ck_project_invitations_accepted_at`). |
 | `declined_at`      | timestamptz | Set iff `status = 'declined'` (`ck_project_invitations_declined_at`). The invitee's refusal; the instant the **48-day re-invitation cooldown** counts from. |
 | `dismissed_at`     | timestamptz | The CLIENT took the record off their Invitations list (`ck_project_invitations_dismissed`: never on a `pending` row). Set by the client's "Dismiss" on a declined/expired record, and by `remove_project_member` retiring an accepted record whose member was removed. The answer underneath is kept — a dismissed decline still starts the cooldown (the cooldown read consults `declined_at`, never this column). An attribute, never a status. |
+| `revoked_at`       | timestamptz | When the inviter withdrew the offer: set iff `status = 'revoked'` (`ck_project_invitations_revoked_at`), stamped by `projects.tg_stamp_request_decision` (`trg_project_invitations_revoked`), never by a client. A withdrawn invitation's cooling-off counts from it (T&S P2b); a declined one counts from `declined_at`, an expired one from `expires_at`. Zod: `InvitationRevokedRowSchema`. |
 
 **Constraints:** `ck_project_invitations_addressee` · `ck_project_invitations_offer_price` ·
 `ck_project_invitations_answers_shape` · `project_invitations_role_check` ·
 `project_invitations_status_check` · `ck_project_invitations_accepted_at` ·
-`ck_project_invitations_declined_at` · `ck_project_invitations_dismissed`. **Indexes:**
+`ck_project_invitations_declined_at` · `ck_project_invitations_dismissed` ·
+`ck_project_invitations_revoked_at`. **Triggers:** `trg_project_invitations_revoked` stamps
+`revoked_at` when the inviter withdraws an offer (T&S P2b, Decision #636). **Indexes:**
 `idx_project_invitations_target_user` (`target_user_id, status` WHERE `target_user_id IS NOT NULL`)
 · `uq_project_invitations_open_seat` · `uq_project_invitations_open_email` (both below).
 

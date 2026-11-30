@@ -6,8 +6,8 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 13 open, 2 partly done, 17
-> done (§0 ledger). Runnable now: P2b, R2, SN3 (it follows SN2 in the same session, #621), H1; in
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 12 open, 2 partly done, 18
+> done (§0 ledger). Runnable now: R2, SN3 (it follows SN2 in the same session, #621), H1; in
 > `Projective-Safety`, N3's remux, N5 and N7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -59,12 +59,13 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | P2d | An archived stage room refuses a post at the database (G5); a message body is at most 8,000 characters and a signed-in sender's 61st message in a minute is refused `PR429`, counted over both message tables, which the send door answers as its own 429 (G6, #508 (h)); the eight search sync definers pin `search_path = ''` (G18); probe `trust_p2_grants.sql` (#630) | `8ce2941c` | `90d9e2ae` |
 | P2a | Public copy refused at the database floor: `security.tg_refuse_public_pii` and `tg_refuse_public_link` (00001001) on 11 public tables (00001895), every column and `jsonb` string, markup read as shown; the write services answer a field-named 422 (`publicCopyRefusal`); a social profile link passes (#634); probe `public_copy_refusal.sql` | `f215d561`                      | `7c8f1880` |
 | SN2 | One admission contract: three per-purpose policies over one sniff → scan → decode → envelope sequence (`services/files/admission.ts`, H1's `knownImageMatch` seam off); PDF, ZIP, OOXML, OLE2 sniffed; a macro file never Public, refused at the database; a bounded decode queue; the hourly `files-upload-sweep` and 20 unfinished uploads per person (#637) | `b9296167` | `b326a556` |
+| P2b | The protected phase reaches past an engagement: a window on `comms.dm_threads` armed as unconnected people join (`comms.tg_arm_dm_window`), re-armed by a Contact, a hiring request or a quote, closed by the pair's first funding; connected = a shared team, business or enterprise, a completed project, or mutual follows both 30 days old; a 30-day cooling-off after an application, invitation or project ends without going ahead; one predicate `comms.fn_dm_is_protected` for the mask and the send door; probe `protected_scope.sql` | `P2BSHA`                      | `b4c39ac3` |
 
 | Phase                        | Prompts                                                         | Why this order                                                                                                                                                                                                                                                                                                                      |
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1 — The leakage pipeline** | ✅ P1d → ✅ P2a → P2b → P2c; ✅ P2d                             | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
+| **1 — The leakage pipeline** | ✅ P1d → ✅ P2a → ✅ P2b → P2c; ✅ P2d                          | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
 | **2 — The moderation loop**  | (R4, R5, R3 done) R2                                              | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
-| **3 — The safety node**      | (SN1 ✅, #621; SN2 ✅, #637) SN3 → SN4 → SN5; SN6 after P2b (R3 landed, #632); H1 (SN2 ✅) | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate. |
+| **3 — The safety node**      | (SN1 ✅, #621; SN2 ✅, #637) SN3 → SN4 → SN5; SN6 after ✅ P2b (#636; R3 landed, #632); H1 (SN2 ✅) | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate.                                                                      |
 | **Last**                     | Z1                                                              | Docs sweep, the SEC status column and the decision rows.                                                                                                                                                                                                                                                                            |
 
 **Across this repo, the node repo and the people who act.** SQL steps take the gaps in §0.3's serial
@@ -73,11 +74,11 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
 | 1 (now) | ✅ P1d · ✅ P2d · ✅ SN1 · ✅ SN2             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
-| 2       | R2 · SN3 · H1 · ✅ P2a → P2b → P2c                                        | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); ✅ SN2, #637 (SN3, H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c) |
-| 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | ✅ P2a, #634 (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
+| 2       | R2 · SN3 · H1 · ✅ P2a → ✅ P2b → P2c                                     | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); ✅ SN2, #637 (SN3, H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c) |
+| 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | ✅ P2a, #634 (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and ✅ P2b (SN6); P1d and SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
-**SQL lane (Part B §B.0).** P2b, P2c,
+**SQL lane (Part B §B.0).** P2c,
 SN3, SN4 (dials) and SN6 run SQL (LK1 ran none, #624). At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
@@ -92,7 +93,6 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 
 | T prompt | Waits for                                               | Why                                                                                                                                                                                                                                                       |
 | :------- | :------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P2b      | ✅ PM-WP4b (#605)                                       | A cancelled project's cooling-off reads WP4b's lifecycle.                                                                                                                                                                                                 |
 | P2c      | ✅ PM-WP4b (#605), SCH-WP10                             | Ticket and submission text (`00000015`, `00001850`) and scheduling event text (`00001860`). SCH-WP10 is built as `8851d4dc` on `claude/sch-wp10-calendar`, which is not on main (SCHEDULING §0). Reactions are out: COMMS MS5 pinned them to one emoji set (#595). |
 | ✅ P1d   | I's erasure chain (coordinate)                          | Landed (#628): `ops.refusal_counts` is classified ERASE in `account_erasure_scope.sql` and org Functions.md; its one-line DELETE in `org.fn_erase_account` is the identity chain's (`00001060`). |
 | R2       | M·MS3 (#591), M·MS5 (#595) landed                       | The message menus live in the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
@@ -108,22 +108,22 @@ workload-verdict appeal on R1's sink, R4's reversal and R3's desk (all landed: #
 | :------------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------- |
 | `00005060` (jobs)                                       | SN6 (R5 landed, #629)                  | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
 | `00001060` (erasure)                                    | none (P1d's arm landed with I·ERA4, #628, #631) | I (MFA2; ERA1–ERA4 landed, #616, #620, #623, #631), SEC G16 (landed) |
-| `00001300` (comms)                                      | P2b, P2c, SN6                     | COMMS MS5 ✅ (#595); every CAS messaging step                 |
+| `00001300` (comms)                                      | P2c, SN6                               | COMMS MS5 ✅ (#595); every CAS messaging step                     |
 | `00002510` (grants)                                     | SN6 (R3 landed, #632)             | many                                                              |
 | `features/devtools` + `dev-seam.ts`                     | SN3 (R3 landed, #632)                  | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
 | `00002520` (table grants)                               | — (R5 landed, #629)                    | many                                                              |
 | `00000012` (security tables)                            | none (R4 landed, #625)                 | — (identity HK1's drops landed, #614)                             |
 | `00000013` (ops tables), `00001665` (R1's)              | SN6 (R3 landed, #632)                  | —                                                                 |
-| `00000016` (comms tables)                               | P2b                               | —                                                                 |
+| `00000016` (comms tables)                               | — (P2b landed, #636)                   | —                                                                 |
 | `00001840` (comms triggers)                             | P2c, SN6                          | COMMS                                                             |
-| `00005001` (platform params)                            | P2b, SN3, SN4, SN6                | F (FX margin and dials)                                           |
+| `00005001` (platform params)                            | SN3, SN4, SN6                          | F (FX margin and dials)                                           |
 | `00005010` (notification catalog)                       | SN3 (R3 landed, #632)                  | COMMS NT1–NT5                                                     |
 | `MessagingBackendService.ts`, `projects/live-writes.ts` | R2                                     | COMMS MS5 ✅ (#595); O D-06 / SC-9             |
 | `services/files/*`, `services/links/*`                  | SN3, H1 (LK1 landed, #624)             | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
 
 ### 0.3 These cannot run in parallel inside T
 
-- P2b / P2c / SN6 (`00001300`)
+- P2c / SN6 (`00001300`)
 - SN3 / SN5 / H1 (the upload and publish pipeline: `services/files/*`, `services/media/*`)
 - P2c / SN6 (`00001840`)
 
@@ -137,8 +137,6 @@ P2a's stop and P2b's two the same day (#622); every other stop holds its options
 
 | Prompt    | Question                                                                                                                                                                                      | Recommendation                                                                                                                                                                                   | Kind                                      |
 | :-------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------- |
-| P2b       | The cooling-off length (T1 names the window, not its length)                                                                                                                                  | 30 days, its own dial                                                                                                                                                                            | **Ruled #622 (B)**: 30 days, its own dial                             |
-| P2b       | A cold DM opened from a profile reached through Explore (T1 covers marketplace surfaces and connected people only)                                                                            | Protect a thread between people who were not connected when it opened                                                                                                                            | **Ruled #622 (C)**: protected, tightened (a mutual follow counts once 30 days older than the thread; a marketplace opener re-arms a reused thread)                                 |
 | SN3       | T3 (a) for a library file that is not an image or video                                                                                                                                       | Only images (and videos after SN5) may be made Public                                                                                                                                            | Ruled #621 (B): Option A                  |
 | SN4       | PRODUCT_SPEC §Messaging 1.C screens public text before publication and exempts nothing, but a hosted classifier cannot run in a trigger while clients hold direct write grants on public copy | Revoke the client write grants on public-copy columns (an approval like Q0.2 (a))                                                                                                                | Ruled #621 (C), #344 (b): Option A′, the doors closed to clients too |
 | SN4       | Sightengine's data-processing terms                                                                                                                                                           | A human signs them before `HOSTED_MODERATION_LIVE` is set                                                                                                                                        | Action                                    |
@@ -188,7 +186,7 @@ header's READINESS line).
 | PRD-D4  | UAT · High      | LK1 ✅ (#624)          | PJ-54, PJ-64 → ✅                        | Flipped ✅ by LK1: no path answers `safe` without a clean reputation lookup                                                     |
 | PRD-D5  | PROD · Normal   | you (W1, LK1 done)     | —                                        | ✅ when each hosted environment has a Web Risk key and a recorded live lookup of the test threat URL                            |
 | PRD-D7  | PROD · High     | P1d                    | PJ-57 (with P2a–P2c and SN6)             | ✅ on P1d                                                                                                                       |
-| PRD-D8  | PROD · High     | ✅ P2a → P2b → P2c     | PJ-57                                    | 🟡 on P2a (public copy); ✅ on P2c                                                                                              |
+| PRD-D8  | PROD · High     | ✅ P2a → ✅ P2b → P2c  | PJ-57                                    | 🟡 on P2a (public copy); ✅ on P2c                                                                                              |
 | PRD-D9  | PROD · Critical | (R1, R4, R5, R3 done) R2 | PJ-58 → ✅ on R2                         | 🟡 on R3 (a reviewer can act); ✅ on R2 (people can report)                                                                     |
 | PRD-D10 | PROD · Critical | SN2 ✅ (#637) → SN3     | PJ-49 (SN3 screens the group photo)      | ✅ on SN3                                                                                                                       |
 | PRD-D11 | PROD · High     | SN4                    | —                                        | ✅ on SN4                                                                                                                       |
@@ -328,81 +326,6 @@ commit as the work:
 
 ## 4. Phase 1 — The leakage pipeline
 
-### P2b — The protected phase: marketplace window and cooling-off (T1)
-
-```text
-PROMPT P2b: Marketplace conversations and ended engagements stay protected for their windows
-
-ROLE: Postgres + messaging engineer. SEC L4 (b), (d), §2.6; #340 (b) (Decision #340, ruling T1;
-PRODUCT_SPEC §Messaging 1 "The Protected Phase").
-DEPENDS: ✅ P1d (comms.fn_send_is_protected, #628). WAITS: ✅ PM-WP4b (#605; project cancellation). M·MS1 and
-M·MS2 (the openers behind the one door) have landed.
-
-RULED (Decision #622 (B), (C), 2026-11-30):
-  (1) The cooling-off is 30 days: protected_cooling_off_days = 30, its own dial beside
-      protected_marketplace_window_days = 30.
-  (2) A cold DM is protected. A dm or service_inquiry thread whose pair was not connected when
-      it opened gets the marketplace window. Connected: a shared active team / business /
-      enterprise membership, a shared completed project, or a mutual follow whose BOTH follows
-      are at least protected_marketplace_window_days older than the thread (a follow made just
-      before the thread does not count).
-      One thread per pair: an opener that REUSES the pair's thread for a marketplace reason (a
-      Contact on a live listing, send_request_message, MS2's door) re-arms the window when the
-      pair is not connected then (GREATEST(existing, now() + dial)); a plain profile Message
-      does not. Backfill threads that predate P2b from created_at + dial (#622 flag (b)).
-
-FILES:
-  - supabase/migrations/00000016_tables_comms.sql (comms.dm_threads.marketplace_window_until)
-  - supabase/migrations/00001300_functions_comms_channels.sql (the opener definers:
-    get_or_create_dm_thread, create_group_thread, send_request_message and MS2's door;
-    fn_dm_protected_project or one successor predicate, which fn_send_is_protected reads)
-  - supabase/migrations/00001100_functions_projects_read_access.sql (fn_engaged_projects: the
-    cooling-off arms)
-  - supabase/migrations/00005001_seed_platform_params.sql (protected_marketplace_window_days = 30;
-    protected_cooling_off_days per the ruling)
-  - packages/types/comms (the dm_threads row schema); supabase/probes/protected_scope.sql (new)
-  - documentation/database/{comms,projects}/*, PRODUCT_SPEC.md §Messaging 1, PRODUCT_MANAGEMENT.md
-    (wherever it says when a conversation is protected), SA §Tier 2
-
-STEPS:
-  1. Reproduce: a service inquiry carrying a phone number is stored unmasked, and so is a declined
-     applicant's DM to the project owner (L4 (b)).
-  2. The marketplace window: each opener definer stamps marketplace_window_until = now() + the
-     dial when it creates a service_inquiry thread or, per ruling (2), a thread whose people
-     were not connected at that moment, and re-arms a reused one as (2) says. The database decides from facts it holds, never from a
-     client-supplied origin. Clients cannot write the column (dm_threads has no client write
-     policy; add the derived-column guard anyway).
-  3. The window closes early at the parties' first escrow funding: the predicate looks for a
-     funded escrow on a project both are party to, funded after the window was last armed (its thread's creation, or a re-arm). Do not
-     edit the funding doors (00001240 / 00001150 belong to other tracks). From funding on, the
-     engagement's own phase holds until the Unlock, so the Unlock still lifts everything.
-  4. The cooling-off ("ends without the work going ahead"): fn_engaged_projects, or a sibling the
-     DM predicate reads, gains arms for invitations and applications declined, withdrawn or
-     expired within the dial, and a cancelled project's DMs stay protected for the dial after
-     cancellation, then lift. This replaces Wave 0's indefinite hold on a cancelled project
-     (L4 (c)) with ruling T1's window. Read each decision instant from its own row; add a
-     decided_at in place (Zod + docs) only where a table has none, after checking what PM-WP4b
-     shipped.
-  5. One predicate: the DM mask trigger, fn_send_is_protected (Tier 1) and later Tier 3's enqueue
-     all read the same function. A stage room's phase is unchanged.
-
-ACCEPTANCE:
-  - protected_scope.sql (backdating created_at and decision times inside the transaction): an
-    inquiry is masked on day 0 and not on day 31; it is masked until the pair's first funding,
-    then by the engagement until the Unlock, then not at all; a DM between long-standing mutual
-    followers is not masked; the cold DM follows ruling (2) (a follow made a minute before the
-    thread does not skip the window; a Contact that reuses an old DM re-arms it); a declined
-    applicant is masked
-    inside the cooling-off and not after it; a cancelled project's DM lifts after the cooling-off.
-  - Tier 1 refuses on exactly the threads Tier 2 masks (one probe row each way).
-SAME CHANGE: Zod + documentation/database/comms/* with 00000016; PRODUCT_SPEC §1's "**Not built
-yet** for the marketplace-conversation window and the cooling-off period" marker removed and both
-lengths stated; PRODUCT_MANAGEMENT.md if it describes the protected phase.
-SQL SESSION: at most two SQL sessions at once, on disjoint migration files; announce each
-`deno task db:reset`; run `deno task test:probes`; finish with your own clean
-`deno task test:probes:fresh`.
-```
-
 ### P2c — Counterparty-visible text masked inside the phase (L7)
 
 ```text
@@ -411,7 +334,7 @@ PROMPT P2c: Every counterparty-visible text in the protected phase is masked
 ROLE: Postgres engineer. SEC L7 (Decision #340, ruling T2; Decision #147). Reactions are out of
 scope: COMMS MS5 pinned comms.message_reactions to one emoji set (#595). org.profile_links is a public
 surface: P2a refuses its links (#622 (A)).
-DEPENDS: P2b. WAITS: ✅ PM-WP4b (#605; ticket and submission text), ⏳ SCH-WP10 (event text; built on
+DEPENDS: ✅ P2b (#636). WAITS: ✅ PM-WP4b (#605; ticket and submission text), ⏳ SCH-WP10 (event text; built on
 an unmerged branch, §0.1).
 
 FILES:
@@ -669,7 +592,7 @@ window
 ROLE: Backend + Postgres engineer. EPI §6.2; SEC §2.4, T3-1 to T3-4 (Decision #340, ruling T2
 with T2.2 and T2.3: a rolling window, protected phase only, no payload kept, an
 evasion_fragmentation report, a penalty only after review; ruling T4: one sink).
-DEPENDS: ✅ R3 (#632), P2b (the one predicate), ✅ P1d (the normaliser and the corpus, #628). N4 (Presidio) is
+DEPENDS: ✅ R3 (#632), ✅ P2b (the one predicate, `comms.fn_dm_is_protected`, #636), ✅ P1d (the normaliser and the corpus, #628). N4 (Presidio) is
 built in Projective-Safety (30c8bda, a4ccec5): its tests/fixtures/pii_corpus.json holds six
 recognisers tuned against presidio-analyzer 2.2.362, ported from pii.test.ts; port them here. Its
 README's tuning notes apply: a phone number scores 0.4 without a context word and the corpus runs
@@ -1302,7 +1225,7 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 ### 8.6 Order at a glance
 
 1. **Rulings:** made (§8.2).
-2. **This repo, now:** P2b, R2 and SN3 (§0; P2a done, #634; P2d done, #630; LK1 done, #624; SN1 landed, #621; SN2 landed, #637). SN2 folded SN1's three
+2. **This repo, now:** R2 and SN3 (§0; P2b done, #636; P2a done, #634; P2d done, #630; LK1 done, #624; SN1 landed, #621; SN2 landed, #637). SN2 folded SN1's three
    hook points into one admission sequence.
 3. **`Projective-Safety`:** §8.4's table. N3's remux, N5 and N7 run now (N0–N2 and N4 are done);
    N8 once OPS6 rules the app host; N9 after SN6 (P1d landed, #628); N10 after ruling A7.

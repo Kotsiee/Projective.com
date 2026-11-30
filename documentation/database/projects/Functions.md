@@ -187,8 +187,9 @@ id = p_project_id), true)` — true until the Projective Unlock, and **true for 
 PII mask fails closed. `LANGUAGE sql`, `STABLE`, `SECURITY DEFINER`, `search_path = public, projects`.
 `EXECUTE`: `authenticated`, `service_role` (`00002510`; it discloses one boolean per project id). No
 caller check. **The one protected-phase predicate** (SEC L4 (c)): the stage-room mask, the DM mask
-(`comms.fn_dm_protected_project`) and the request / invitation / application masks all read it, and
-only the Unlock ends the phase — `status` is not part of it, so `cancelled` does not lift the filter.
+(through `projects.fn_dm_engagement_protected`) and the request / invitation / application masks all
+read it, and only the Unlock ends the phase — `status` is not part of it, so `cancelled` does not
+lift the filter. A cancelled project's DMs lift once the cooling-off has run (T&S P2b, below).
 
 ### `projects.get_viewer_hired_teams(p_project_id uuid) → TABLE (team_id uuid, project_stage_id uuid)`
 
@@ -2996,7 +2997,9 @@ It reads ONLY rows the caller is a party to — the inviter or invitee, the appl
 `00001100`. Every project a user is engaged in — owner, participant, an active member (or the owner)
 of the client business through `project_participants` or `projects.client_business_id` (SEC L4 (a)),
 live assignee or team member, pending/accepted invitee or applicant. Read by the DM contact filter
-(`comms.fn_dm_protected_project`). **`EXECUTE`: owner only** — no client role and no `service_role`.
+(`comms.fn_dm_protected_project`, and through it `comms.fn_dm_is_protected`), the marketplace
+window's early close and the cooling-off pairing (T&S P2b). **`EXECUTE`: owner only** — no client
+role and no `service_role`.
 
 ### `projects.tg_mask_invitation_message()` — trigger
 
@@ -3308,3 +3311,35 @@ functions are documented in
 [security/Functions.md](../security/Functions.md#public-copy-refuses-contact-and-payment-details-00001001-ts-p2a-decision-634).
 Probe:
 [`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql).
+
+## The protected phase's cooling-off (`00001100` / `00001895`, T&S P2b, Decision #636)
+
+PRODUCT_SPEC §Messaging 1, ruling T1 (#340) and Decision #622 (B): when an application, an
+invitation or an engagement ends without the work going ahead, the conversation between its parties
+stays protected for `protected_cooling_off_days` (30) from the instant it ended, then lifts. The
+comms side is `comms.fn_dm_cooling_off` and `comms.fn_dm_is_protected`
+([comms/Functions.md](../comms/Functions.md)).
+
+- `projects.fn_cooling_off_days() → integer` — `security.platform_params`
+  `protected_cooling_off_days` (`00005001`, 30); 30 when it is missing, not a whole number, or out
+  of 1..9999.
+- `projects.fn_cooling_off_projects(p_user_id) → TABLE (project_id uuid)` — the projects a person's
+  request on ended without the work going ahead inside the cooling-off: an invitation to them
+  declined (`declined_at`), withdrawn by its inviter (`revoked_at`) or expired (`expires_at`), and
+  an application of theirs rejected or withdrawn (`decided_at`).
+- `projects.fn_dm_engagement_protected(p_project_id) → boolean` — a project is still a protected
+  engagement for its parties' direct messages: `projects.is_protected_phase`, except that a
+  cancelled project lifts once the cooling-off has run from its last move to `cancelled` in
+  `projects.project_status_history`. A cancelled project with no such row stays protected, so a
+  missing instant fails toward masking. Replaces Wave 0's indefinite hold on a cancelled project's
+  DMs (SEC L4 (c)); its stage rooms keep `is_protected_phase`.
+- `projects.tg_stamp_request_decision()` — `trg_project_applications_decided` and
+  `trg_project_invitations_revoked` (`00001895`), `BEFORE INSERT OR UPDATE`: an application's
+  `decided_at` is set when it leaves `pending` (and cleared if it returns), an invitation's
+  `revoked_at` when its inviter withdraws it. A row inserted already decided keeps a supplied
+  instant, else its `updated_at` (an application) or `created_at` (an invitation). A status change
+  always restamps; an edit that leaves the status alone cannot move the instant from a client role.
+  Not a definer.
+
+All are internal: no client role executes them. Probe:
+[`supabase/probes/protected_scope.sql`](../../../supabase/probes/protected_scope.sql).

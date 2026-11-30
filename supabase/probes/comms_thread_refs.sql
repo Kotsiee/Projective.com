@@ -92,6 +92,10 @@ BEGIN
     INSERT INTO comms.dm_participants (thread_id, user_id) VALUES (v_pdm, v_owner), (v_pdm, v_free);
     INSERT INTO comms.dm_threads (created_by_user_id) VALUES (v_x) RETURNING id INTO v_xdm;
     INSERT INTO comms.dm_participants (thread_id, user_id) VALUES (v_xdm, v_x), (v_xdm, v_a);
+    -- x and a were not connected when this DM opened, so it carries a marketplace window (T&S P2b,
+    -- Decision #636). Cleared here: its rows prove the engagement arm alone (a forged project).
+    UPDATE comms.dm_threads SET marketplace_window_armed_at = NULL, marketplace_window_until = NULL
+     WHERE id = v_xdm;
 
     PERFORM set_config('probe.dm', v_dm::text, true);
     PERFORM set_config('probe.a', v_a::text, true);

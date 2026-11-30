@@ -1441,8 +1441,8 @@ messaging channels.
   through Explore, is protected like a marketplace one. People are connected when they share an
   active team, business or enterprise, have completed a project together, or have followed each
   other for at least 30 days; a conversation reopened from a marketplace surface between people
-  who are not connected starts its window again (Decision #622). **Not built yet** for the
-  marketplace-conversation window, the cold-message rule and the cooling-off period.
+  who are not connected starts its window again (Decision #622). Both lengths are dials, 30 days
+  each: `protected_marketplace_window_days` and `protected_cooling_off_days` (T&S P2b, #636).
 - **Restricted Data:** Sharing of bank details, external social media handles, personal emails, or
   phone numbers is strictly prohibited.
 - **Consequences:** Attempting to circumvent the platform’s payment system results in severe
@@ -1464,7 +1464,7 @@ is authoritative: the other two may add checks but can never relax what the data
 | Tier | Where it runs | When | What it does | Status |
 | :--- | :------------ | :--- | :----------- | :----- |
 | **1 · Edge pre-filter** | In-process, inside the fat send services (Deno, TypeScript/WASM), before the insert | Synchronous, < 2 ms, $0 infrastructure | Normalises Unicode confusables/homoglyphs, extracts URLs and domains (`tldts` / `linkify-it`), Luhn-checks digit runs so a card number is caught and a long numeric reference is not; refuses a protected-phase message that carries a contact detail before it is stored, with a `422` naming what cannot be shared, shown in the composer; nothing of the text is kept, the refusal is counted per person and day (Decision #340, ruling T4) | **Shipped** (T&S P1d): `packages/types/comms/pii-detect.ts` at the one send door and at a hiring request's intro |
-| **2 · Database enforcement** | `BEFORE INSERT` triggers on `comms.project_messages` and `comms.dm_messages`, calling `comms.mask_pii` | Every insert, on every path (service, RPC or direct write) | While `projects.is_protected_phase` holds, rewrites each match to a category placeholder (`[email hidden]` · `[link hidden]` · `[handle hidden]` · `[wallet hidden]` · `[iban hidden]` · `[card hidden]` · `[phone hidden]`), the same categories Tier 1 refuses, and sets `pii_masked = true` + `pii_categories` | **Shipped** (`00001300` / `00001840`) |
+| **2 · Database enforcement** | `BEFORE INSERT` triggers on `comms.project_messages` and `comms.dm_messages`, calling `comms.mask_pii` | Every insert, on every path (service, RPC or direct write) | While the conversation is protected (`projects.is_protected_phase` for a stage room; `comms.fn_dm_is_protected` for a direct message: an engagement, the marketplace window or a cooling-off), rewrites each match to a category placeholder (`[email hidden]` · `[link hidden]` · `[handle hidden]` · `[wallet hidden]` · `[iban hidden]` · `[card hidden]` · `[phone hidden]`), the same categories Tier 1 refuses, and sets `pii_masked = true` + `pii_categories` | **Shipped** (`00001300` / `00001840`) |
 | **3 · Deep NLP** | Self-hosted Microsoft Presidio microservice (spaCy NER + rule matchers) | Asynchronous, after commit, off the send path | Scores obfuscated intent the regexes cannot see — spelled-out numerals, disguised handles, split addresses — and files the message for review | **Planned** |
 
 Rules that hold across the tiers:
@@ -1840,6 +1840,7 @@ protected; a timestamp once unlocked), read via `projects.is_protected_phase`.
    messages are covered too:** a DM between two people negotiating or working on a protected project
    — an open or accepted invitation or application between them, or a protected project both are on
    — is masked by the same rules (`comms.tg_mask_dm_message_pii`), and so is an invitation's intro.
+   So is a conversation inside its marketplace window or a cooling-off (§Messaging 1, T&S P2b).
    Neither side can opt out of it, because the contract the filter protects is not theirs alone.
 2. **The "Projective Unlock" (`handover_unlocked_at` set)**: When the **final escrow releases**
    (`projects.approve_stage` settles the last stage) — or its client completes it — the

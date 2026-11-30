@@ -3,6 +3,7 @@ import { ProjectFormat, ProjectPartySchema } from "./summary.ts";
 import { ChannelKind } from "./detail.ts";
 import { classifyInviteToken, InviteRecipientsSchema } from "../invites/recipients.ts";
 import { RemovalTicketOutcomeSchema } from "./settlement.ts";
+import { timestamp } from "../comms/common.ts";
 
 /**
  * projects.members — the Zod SSOT for the Members roster read (`/projects/[projectId]/members` and the
@@ -95,6 +96,32 @@ export type MemberScope = z.infer<typeof MemberScope>;
  */
 export const InviteStatus = z.enum(["pending", "accepted", "declined", "expired"]);
 export type InviteStatus = z.infer<typeof InviteStatus>;
+
+/**
+ * `projects.project_invitations.status` as the database holds it: {@link InviteStatus} plus `revoked`,
+ * which never renders but is the instant a withdrawn invitation's cooling-off counts from.
+ */
+export const InvitationRowStatus = z.enum([
+	"pending",
+	"accepted",
+	"declined",
+	"expired",
+	"revoked",
+]);
+export type InvitationRowStatus = z.infer<typeof InvitationRowStatus>;
+
+/**
+ * `projects.project_invitations.revoked_at` (T&S P2b): when the inviter withdrew the offer, set exactly
+ * when `status === "revoked"` (`ck_project_invitations_revoked_at`). The database stamps it
+ * (`projects.tg_stamp_request_decision`), never a client.
+ */
+export const InvitationRevokedRowSchema = z.object({
+	status: InvitationRowStatus,
+	revoked_at: timestamp.nullable(),
+}).refine((row) => (row.status === "revoked") === (row.revoked_at !== null), {
+	message: "A withdrawn invitation carries the instant it was withdrawn, and no other does.",
+});
+export type InvitationRevokedRow = z.infer<typeof InvitationRevokedRowSchema>;
 
 /** What a managing viewer may do to an invitation, decided by its status alone. */
 export const InviteAction = z.enum(["cancel", "dismiss", "remove"]);

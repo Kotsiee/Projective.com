@@ -120,9 +120,12 @@ BEGIN
       JOIN comms.dm_participants a ON a.thread_id = t.id AND a.user_id = p_request.host_user_id
       JOIN comms.dm_participants b ON b.thread_id = t.id AND b.user_id = p_request.requester_user_id
      WHERE t.kind IN ('dm', 'service_inquiry')
-     ORDER BY t.created_at
+     ORDER BY t.created_at, t.id
      LIMIT 1;
     IF v_thread IS NOT NULL THEN
+        -- A quote is a marketplace act: it re-arms the pair's window when they are not connected
+        -- (T&S P2b, #622 (C)). A thread opened below is armed as its people join.
+        PERFORM comms.fn_rearm_dm_window(v_thread, v_uid);
         RETURN v_thread;
     END IF;
     IF v_uid = p_request.requester_user_id THEN

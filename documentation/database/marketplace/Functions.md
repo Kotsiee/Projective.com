@@ -186,7 +186,8 @@ issue instants in UTC); `fn_quote_hash(terms)` its hex SHA-256. `trg_quote_offer
 detail)`, which appends one `quote_events` row with the offer's terms and hash and posts a quote card
 (`comms.dm_messages` with `quote_event_id`, sent as the mover) into the pair's `dm` /
 `service_inquiry` thread, opened if they have none (`fn_quote_thread`; a buyer's first ask opens it as
-an inquiry about the listing). Auto-replies never answer a quote card.
+an inquiry about the listing; a quote on the pair's existing thread re-arms its marketplace window
+between unconnected people, T&S P2b). Auto-replies never answer a quote card.
 
 **Reads.** `get_quotes_with(p_counterpart)` returns every request between the caller and one person
 in either role, newest first and at most 20. Each entry carries the caller's `role`, `origin`, the

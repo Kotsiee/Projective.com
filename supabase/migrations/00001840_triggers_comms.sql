@@ -151,11 +151,21 @@ CREATE TRIGGER trg_dm_messages_thread_summary
     FOR EACH ROW
     EXECUTE FUNCTION comms.tg_dm_thread_summary();
 
--- Only comms.tg_dm_thread_summary moves a thread's summary; a client write may not.
+-- Only comms.tg_dm_thread_summary moves a thread's summary, and only comms.tg_arm_dm_window and
+-- comms.fn_rearm_dm_window its marketplace window (T&S P2b); a client write may not.
 CREATE TRIGGER trg_dm_threads_derived
     BEFORE INSERT OR UPDATE ON comms.dm_threads
     FOR EACH ROW
-    EXECUTE FUNCTION security.fn_guard_derived_columns('last_message_at', 'last_message_id');
+    EXECUTE FUNCTION security.fn_guard_derived_columns(
+        'last_message_at', 'last_message_id', 'marketplace_window_armed_at', 'marketplace_window_until'
+    );
+
+-- A person joining a conversation arms its marketplace window when they and someone in it were not
+-- connected then (T&S P2b, Decision #622 (C)).
+CREATE TRIGGER trg_dm_participants_arm_window
+    AFTER INSERT ON comms.dm_participants
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_arm_dm_window();
 -- #endregion
 
 -- #region Message revisions are append-only (PROJECTS CH1, 00001300)

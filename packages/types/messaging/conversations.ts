@@ -206,6 +206,36 @@ export const DmThreadSummaryRowSchema = z.object({
 });
 export type DmThreadSummaryRow = z.infer<typeof DmThreadSummaryRowSchema>;
 
+/**
+ * `comms.dm_threads`' marketplace window (T&S P2b; Decision #622 (C)), as the database stamps it. A
+ * conversation whose people were not connected when it opened, or that a marketplace act (a Contact on
+ * a live listing, a hiring request, a quote) reopened between unconnected people, is protected until
+ * `marketplace_window_until`, closing early at the pair's first escrow funding after
+ * `marketplace_window_armed_at`. Both are null on a conversation between connected people and on every
+ * entity channel, and set together (`ck_dm_threads_window_pair`). Derived: no client writes either
+ * (`trg_dm_threads_derived`), and the app never decides the phase from them, because the send door
+ * asks `comms.fn_send_is_protected`.
+ */
+export const DmThreadMarketplaceWindowRowSchema = z.object({
+	marketplace_window_armed_at: timestamp.nullable(),
+	marketplace_window_until: timestamp.nullable(),
+}).refine(
+	(row) => (row.marketplace_window_armed_at === null) === (row.marketplace_window_until === null),
+	{ message: "A marketplace window is armed and bounded together." },
+);
+export type DmThreadMarketplaceWindowRow = z.infer<typeof DmThreadMarketplaceWindowRowSchema>;
+
+/**
+ * The protected phase's two dials in `security.platform_params` (00005001), each with the value the
+ * database reads when the row is missing or ill-shaped (T&S P2b; Decision #340 ruling T1, #622 (B),
+ * (C)). The marketplace window also sets how old both follows must be for a mutual follow to count as
+ * connected. Pinned to the migrations by `protected-phase.contract.test.ts`.
+ */
+export const PROTECTED_PHASE_DIALS = {
+	protected_marketplace_window_days: 30,
+	protected_cooling_off_days: 30,
+} as const;
+
 /** One row of `comms.inbox_tails` (00001300), column for column: a preview message of one thread. */
 export const InboxTailRowSchema = z.object({
 	thread_id: uuid,

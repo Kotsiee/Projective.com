@@ -187,6 +187,15 @@ CREATE TABLE comms.dm_threads (
     -- message, which is how an empty thread reads.
     last_message_at timestamptz,
     last_message_id uuid,
+    -- The marketplace window (T&S P2b; Decision #622 (C)): a conversation whose people were not
+    -- connected when it opened, or that a marketplace act reopened between unconnected people, is
+    -- protected until `marketplace_window_until`, closing early at the pair's first escrow funding
+    -- after `marketplace_window_armed_at` (comms.fn_dm_window_open). Derived: comms.tg_arm_dm_window
+    -- stamps it as people join and comms.fn_rearm_dm_window re-arms it; no client may write either
+    -- (trg_dm_threads_derived). Both NULL on a conversation between connected people and on every
+    -- entity channel.
+    marketplace_window_armed_at timestamptz,
+    marketplace_window_until timestamptz,
     created_by_user_id uuid NOT NULL,
     created_at timestamp
     with
@@ -195,6 +204,11 @@ CREATE TABLE comms.dm_threads (
         CONSTRAINT dm_threads_ref_key UNIQUE (ref),
         CONSTRAINT ck_dm_threads_ref_shape CHECK (ref ~ '^cht-[23456789abcdefghjkmnopqrstuvwxyz]{10}$'),
         CONSTRAINT ck_dm_threads_last_message_pair CHECK ((last_message_at IS NULL) = (last_message_id IS NULL)),
+        CONSTRAINT ck_dm_threads_window_pair CHECK (
+            (marketplace_window_armed_at IS NULL) = (marketplace_window_until IS NULL)
+            AND (marketplace_window_until IS NULL OR marketplace_window_until > marketplace_window_armed_at)
+        ),
+        CONSTRAINT ck_dm_threads_window_kind CHECK (kind <> 'entity_channel' OR marketplace_window_until IS NULL),
         CONSTRAINT ck_dm_threads_subject_inquiry CHECK (
             subject_listing_id IS NULL OR kind = 'service_inquiry'
         ),

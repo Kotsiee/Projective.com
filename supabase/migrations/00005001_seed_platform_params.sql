@@ -505,6 +505,19 @@ INSERT INTO security.platform_params (key, value, description) VALUES
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
+-- #region [messages] How long a conversation stays protected beyond an engagement (T&S P2b)
+-- Decision #340 ruling T1 and #622 (B), (C): a conversation between people who were not connected
+-- when it opened, or reopened from a marketplace surface, is protected for the marketplace window;
+-- one whose application, invitation or engagement ended without the work going ahead stays
+-- protected for the cooling-off. Two dials, so one sentence explains both.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('protected_marketplace_window_days', '30'::jsonb,
+        'Days a conversation between people who were not connected when it opened (or that a Contact on a listing, a hiring request or a quote reopened between them) stays protected, closing early at their first escrow funding (comms.fn_dm_window_open, T&S P2b, Decision #622 (C)). Also how old both follows must be for a mutual follow to count as connected. Missing, not a whole number or under 1, 30 applies.'),
+    ('protected_cooling_off_days', '30'::jsonb,
+        'Days the conversation between the parties of an application or invitation declined, withdrawn or expired, or of a cancelled project, stays protected after it ended (projects.fn_cooling_off_projects, projects.fn_dm_engagement_protected, T&S P2b, Decision #622 (B)). Missing, not a whole number or under 1, 30 applies.')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
+
 -- #region [invitations] Mailing an invitation to an address with no account (PROJECTS NO1 ⚖️)
 -- One transactional email per email invitation, to an address no verified account holds, naming the
 -- inviter and carrying the invitation's own link. Held OFF until counsel confirms the lawful basis for

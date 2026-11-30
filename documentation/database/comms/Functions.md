@@ -292,7 +292,8 @@ zone degrades to UTC instead of aborting the run for every other user.
 | `trg_project_messages_zz_notify` (AFTER)     | `comms.project_messages` | `comms.tg_notify_message()`                                               |
 | `trg_message_reactions_notify` (AFTER)       | `comms.message_reactions` | `comms.tg_notify_reaction()`                                             |
 | `trg_message_reactions_stamp_change` (AFTER) | `comms.message_reactions` | `comms.tg_stamp_reaction_change()` (INSERT and DELETE; #627)             |
-| `trg_dm_threads_derived`                     | `comms.dm_threads`       | `security.fn_guard_derived_columns('last_message_at', 'last_message_id')` |
+| `trg_dm_threads_derived`                     | `comms.dm_threads`       | `security.fn_guard_derived_columns('last_message_at', 'last_message_id', 'marketplace_window_armed_at', 'marketplace_window_until')` |
+| `trg_dm_participants_arm_window` (AFTER)     | `comms.dm_participants`  | `comms.tg_arm_dm_window()` (T&S P2b)                                      |
 | `trg_dm_threads_ref` (`00001890`)            | `comms.dm_threads`       | `security.fn_ref_guard('cht')`                                            |
 
 Every message trigger is `BEFORE` (`00001840`) except `trg_dm_messages_thread_summary`, the
@@ -473,7 +474,7 @@ Probe: `supabase/probes/email_bounce.sql` (rolled back).
 | `comms.open_private_rooms(p_stage_id uuid) → void` | CH2 | `SECURITY DEFINER`, `search_path = ''`, no caller grant (#477). Opens one `team_private` room per team holding an `assigned` / `accepted` seat on the stage and, when the project's client is a business, one `business_private` room, `INSERT … ON CONFLICT DO NOTHING` on `uq_project_channels_private_room`. Nothing for an archived stage, a Session or a Task. Decision #561. |
 | `comms.trg_open_private_rooms()` | CH2 | The trigger body (00001820): `trg_stage_assignments_open_rooms` (AFTER INSERT OR UPDATE OF status, a team seat going live), `trg_project_stages_open_rooms` (AFTER INSERT), `trg_projects_open_business_rooms` (AFTER UPDATE OF `client_business_id` to a business), each calling `open_private_rooms` in the same transaction. Probe: `supabase/probes/private_rooms.sql`. |
 | `comms.get_or_create_project_channel(...)` | 0112      | Idempotent project-channel provisioning.  |
-| `comms.get_or_create_dm_thread(target_user_id, p_subject_listing DEFAULT NULL)` | 0113      | Idempotent DM-thread provisioning. Excludes `group` threads since Decision #102 — a group holding both people is not their DM. With `p_subject_listing` (Decision #217(g)) the listing must be PUBLISHED and owned by the recipient (`22023` otherwise); a thread this call opens is a `service_inquiry` with that `subject_listing_id`, an existing inquiry without a subject gains it, and a thread already under way keeps its kind (one record per pair). Takes the pair lock (`comms.fn_lock_dm_pair`, CAS M5) before the lookup, so two first messages racing each other find one thread instead of minting two; refuses `42501` with no acting user and `22023 recipient: invalid` for oneself (a self-DM would be one participant row twice, which `dm_participants_thread_user_key` refuses). An existing thread the caller had deleted for themselves (`comms.set_dm_deleted`) comes back for the caller only: opening it again is their own act (COMMS MS5, Decision #595). **Returns `jsonb` `{ thread_id, thread_ref }`** (Decision #339, ruling N1): the thread and its `cht-` address, so a caller builds the conversation's URL without a second read. Zod: `OpenedDmThreadSchema`; the backend reads it through `openedThreadId` (`services/messaging/live-writes.ts`). |
+| `comms.get_or_create_dm_thread(target_user_id, p_subject_listing DEFAULT NULL)` | 0113      | Idempotent DM-thread provisioning. Excludes `group` threads since Decision #102 — a group holding both people is not their DM. With `p_subject_listing` (Decision #217(g)) the listing must be PUBLISHED and owned by the recipient (`22023` otherwise); a thread this call opens is a `service_inquiry` with that `subject_listing_id`, an existing inquiry without a subject gains it, and a thread already under way keeps its kind (one record per pair). Takes the pair lock (`comms.fn_lock_dm_pair`, CAS M5) before the lookup, so two first messages racing each other find one thread instead of minting two; refuses `42501` with no acting user and `22023 recipient: invalid` for oneself (a self-DM would be one participant row twice, which `dm_participants_thread_user_key` refuses). An existing thread the caller had deleted for themselves (`comms.set_dm_deleted`) comes back for the caller only: opening it again is their own act (COMMS MS5, Decision #595). The pair's thread is its oldest `dm` / `service_inquiry`, ties broken by id. A Contact (`p_subject_listing`) that reuses the pair's thread re-arms its marketplace window when the two are not connected (`comms.fn_rearm_dm_window`, T&S P2b); a plain call never does, and a thread this call opens is armed as its people join (`comms.tg_arm_dm_window`). **Returns `jsonb` `{ thread_id, thread_ref }`** (Decision #339, ruling N1): the thread and its `cht-` address, so a caller builds the conversation's URL without a second read. Zod: `OpenedDmThreadSchema`; the backend reads it through `openedThreadId` (`services/messaging/live-writes.ts`). |
 
 ## Who reads which DM messages (`00001300`, PRD-C33, Decision #509)
 
@@ -607,7 +608,9 @@ recipient had deleted, and — only when the request OPENS the thread (created, 
 from the recipient's deletion) — files it: the recipient's row in `requests` unless the two follow
 each other (`org.profile_follows` both ways), the sender's in `primary`. An existing conversation is
 never re-filed. The message is inserted with `project_id`, so the contact filter applies to it; the
-project stamp keeps it, because a pending invitee or applicant is a party to the project.
+project stamp keeps it, because a pending invitee or applicant is a party to the project. A request
+on the pair's existing thread re-arms its marketplace window when the two are not connected
+(`comms.fn_rearm_dm_window`, T&S P2b).
 Returns `{ thread_id, thread_ref, message_id, opened, routed_to }` (`thread_ref` is the thread's
 `cht-` address, Decision #339 ruling N1).
 
@@ -642,15 +645,17 @@ schedule with working-hours bands that do not cover `p_at` (`scheduling.fn_band_
 true, the rule's own window having already applied. `REVOKE`d from `PUBLIC`/`anon`/`authenticated`: a
 person's availability is theirs (the comms schema does not revoke PUBLIC by default, Decision #151(c)).
 
-### `comms.tg_mask_dm_message_pii()` · `comms.fn_dm_protected_project(thread, sender, project) → uuid`
+### `comms.tg_mask_dm_message_pii()` · `comms.fn_dm_protected_project(thread, sender, project) → uuid` · `comms.fn_dm_is_protected(thread, sender, project) → boolean`
 
 `BEFORE INSERT OR UPDATE OF body, body_delta ON comms.dm_messages` (no client `UPDATE` door exists;
 the trigger covers one anyway, with categories sticky as on a stage message). Applies `comms.mask_pii` to the body — the same rules as the
-stage-message filter (PRODUCT_SPEC §3 "Handover") — when the message falls under a protected
-engagement: the project the message names, while it is protected, or else a protected project the
-sender and the thread's other participant are both engaged in. "Protected" is
-`projects.is_protected_phase` — the stage rooms' own predicate; status is not part of it, so an owner
-setting `cancelled` does not lift the DM mask while the rooms stay masked (SEC L4 (c)). "Engaged" is
+stage-message filter (PRODUCT_SPEC §3 "Handover") — when `comms.fn_dm_is_protected` holds (T&S P2b,
+below): the message falls under a protected engagement (`comms.fn_dm_protected_project`: the project
+the message names, while it is protected, or else a protected project the sender and the thread's
+other participant are both engaged in), or the conversation is inside its marketplace window or a
+cooling-off. "Protected" is `projects.fn_dm_engagement_protected`: the stage rooms' own predicate
+(`projects.is_protected_phase`), save that a cancelled project lifts once the cooling-off has run
+from its cancellation; cancelling never lifts the mask at once (SEC L4 (c)). "Engaged" is
 `projects.fn_engaged_projects`: owner, participant, an active member of the client business (SEC
 L4 (a)), live assignee or team member,
 pending/accepted invitee or applicant). Sets `pii_masked` / `pii_categories`, and — like the stage
@@ -799,11 +804,12 @@ send into:
 | `p_kind`  | `p_container`                                                              | Protected when                                                                                                                                                                                       |
 | :-------- | :------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `room`    | a `comms.project_channels` id the caller can see (`comms.has_channel_access`) | `projects.is_protected_phase(channel's project)`, `comms.tg_mask_message_pii`'s own question                                                                                                          |
-| `thread`  | a `comms.dm_threads` id the caller is an undeleted participant of           | `comms.fn_dm_protected_project(thread, caller, comms.fn_dm_bound_project(thread, caller, p_project))` is not NULL: the project `tg_bind_dm_project` would file the message under, as `tg_mask_dm_message_pii` reads it |
+| `thread`  | a `comms.dm_threads` id the caller is an undeleted participant of          | `comms.fn_dm_is_protected(thread, caller, comms.fn_dm_bound_project(thread, caller, p_project))`: an engagement on the project `tg_bind_dm_project` would file the message under, the conversation's marketplace window, or a cooling-off, as `tg_mask_dm_message_pii` reads it (T&S P2b) |
 | `request` | the project a hiring request is about                                       | `projects.is_protected_phase(project)`: the request row's note and the opening DM are both masked then. That predicate is already a client RPC, so this kind reveals nothing new                       |
 
 A conversation the caller cannot reach (or a signed-out caller) is `42501`; an unknown kind `22023`.
-P2b widens the two predicates it reads; no caller changes then. Probe: `supabase/probes/pii_send_door.sql`.
+T&S P2b widened the DM predicate (`comms.fn_dm_is_protected`); no caller changed. Probe:
+`supabase/probes/pii_send_door.sql`.
 
 ### `comms.tg_mask_message_pii()` — trigger
 
@@ -815,7 +821,7 @@ there is none or `projects.is_protected_phase(project)` is false — i.e. once
 `projects.projects.handover_unlocked_at` is set (the final stage settling through
 `projects.approve_stage`, or `projects.tg_project_handover_on_complete` on a force-completion). `is_protected_phase` defaults to **true** for an unknown
 id, so a missing project fails toward masking. The DM equivalent is `comms.tg_mask_dm_message_pii`
-above, which resolves the phase through `comms.fn_dm_protected_project`.
+above, which resolves the phase through `comms.fn_dm_is_protected`.
 
 ### `comms.fn_delta_text(p_delta jsonb) → text` — Delta agreement (SEC L2)
 
@@ -1286,3 +1292,56 @@ team is `P0002`; `anon` holds no `EXECUTE`; a 61-character name is `22023`; blan
 | `comms.trg_dm_shield` | Exempt (above). |
 | `comms.add_dm_thread_members` | Refuses a channel (`22023`) — joining the entity is the only way in — and, since Decision #482, a `service_inquiry` too. `comms.set_group_photo` accepts a channel only from its editors (Decision #308). |
 | `comms.tg_mask_dm_message_pii` | **Unchanged**: a channel message is masked when the sender and another member share a protected engagement (`comms.fn_dm_protected_project`) — the same rule as a DM. Flagged on Decision #306. |
+
+## The protected phase beyond an engagement (`00001300` / `00001840`, T&S P2b, Decision #636)
+
+PRODUCT_SPEC §Messaging 1, ruling T1 (#340) and Decision #622 (B), (C). A direct message is
+protected while its people work together on a protected engagement (`comms.fn_dm_protected_project`)
+and in two more cases. The one predicate is `comms.fn_dm_is_protected`, read by the DM mask, by the
+send door's phase question and (once built) by Tier 3's enqueue, so Tier 1 refuses exactly where
+Tier 2 masks. A stage room's phase is unchanged (`projects.is_protected_phase`).
+
+- `comms.fn_dm_is_protected(p_thread_id, p_sender, p_project_id) → boolean` — the one predicate:
+  `fn_dm_protected_project(…)` is not NULL, or `fn_dm_window_open`, or `fn_dm_cooling_off`.
+- `comms.fn_dm_window_open(p_thread_id, p_sender) → boolean` — the marketplace window: until
+  `dm_threads.marketplace_window_until`, unless the sender and another person in the conversation
+  are both parties to a project (`projects.fn_engaged_projects`) one of whose stages had an escrow
+  funded after `marketplace_window_armed_at`. From that funding the engagement holds the phase until
+  the Unlock.
+- `comms.fn_dm_cooling_off(p_thread_id, p_sender) → boolean` — an application or invitation between
+  the sender and another person in the conversation ended without the work going ahead inside
+  `protected_cooling_off_days`: one of them made or received it (`projects.fn_cooling_off_projects`)
+  and the other is a party to its project. Never an entity channel.
+- `comms.fn_dm_pair_connected(p_a, p_b, p_at DEFAULT now()) → boolean` — were two people connected
+  at an instant: a shared active team, business or enterprise (as a member or its owner), a project
+  completed together, or a mutual follow whose BOTH follows are at least
+  `protected_marketplace_window_days` older than the instant. Memberships and projects are read as
+  they stand.
+- `comms.fn_dm_has_unconnected(p_thread_id, p_user, p_at) → boolean` — someone in the conversation
+  other than `p_user` was not connected to them at `p_at`.
+- `comms.fn_arm_dm_window(p_thread_id, p_at)` — arms the window at `p_at`:
+  `marketplace_window_armed_at` moves forward to it, and `marketplace_window_until` to `p_at` plus
+  the window unless it already reaches further (`GREATEST(existing, p_at + dial)`). Never an entity
+  channel.
+- `comms.tg_arm_dm_window()` — `trg_dm_participants_arm_window`,
+  `AFTER INSERT ON
+  comms.dm_participants`: a person joining a conversation, at their `joined_at`
+  (a seeded history keeps its own; a live join is now), arms its window when they and someone
+  already in it were not connected then. A DM's two rows, a new group's members and a member added
+  later all pass here, so no opener skips it, and a group with a stranger in it is held like a cold
+  DM.
+- `comms.fn_rearm_dm_window(p_thread_id, p_actor)` — re-arms now when the actor and someone in the
+  conversation are not connected now. Called by the openers that reuse a pair's thread for a
+  marketplace reason: `comms.get_or_create_dm_thread` with `p_subject_listing` (a Contact on a live
+  listing), `comms.send_request_message` and `marketplace.fn_quote_thread`. A plain Message from a
+  profile never re-arms.
+- `comms.fn_marketplace_window_days() → integer` — `security.platform_params`
+  `protected_marketplace_window_days` (`00005001`, 30); 30 when it is missing, not a whole number,
+  or out of 1..9999.
+
+The window's columns are derived (`trg_dm_threads_derived`), and every one of these functions is
+internal: no client role executes them (the deny-by-default region of `00002510`). The openers pick
+the pair's oldest `dm` / `service_inquiry`, ties broken by id, so two lookups in one transaction
+answer the same thread. Probe:
+[`supabase/probes/protected_scope.sql`](../../../supabase/probes/protected_scope.sql): each case
+asks the send door and the mask together.

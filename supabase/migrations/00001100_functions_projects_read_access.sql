@@ -2007,8 +2007,9 @@ $$;
 -- TRUE while the project is still in its protected phase (before the Projective Unlock). Defaults to
 -- TRUE for an unknown project id so the filter fails safe (masks) rather than open.
 --
--- The ONE protected-phase predicate: the stage-room mask, the DM mask (comms.fn_dm_protected_project)
--- and the request / invitation / application masks all read it. Only the Unlock ends the phase —
+-- The ONE protected-phase predicate: the stage-room mask, the DM mask (through
+-- projects.fn_dm_engagement_protected, which lifts a cancelled project's DMs once the cooling-off has
+-- run, T&S P2b) and the request / invitation / application masks all read it. Only the Unlock ends the phase —
 -- `status` is not part of it, because an owner can set `cancelled` at any time and that must not lift
 -- the contact filter on the people they were negotiating with (SEC L4 (c)).
 CREATE OR REPLACE FUNCTION projects.is_protected_phase(p_project_id uuid)
@@ -2075,6 +2076,129 @@ AS $$
     UNION
     SELECT a.project_id FROM projects.project_applications a
      WHERE a.applicant_user_id = p_user_id AND a.status IN ('pending', 'accepted');
+$$;
+-- #endregion
+
+-- #region The protected phase's cooling-off (T&S P2b; Decision #340 ruling T1, #622 (B))
+-- When an application, an invitation or an engagement ends without the work going ahead, the
+-- conversation between its parties stays protected for `protected_cooling_off_days` (30) from the
+-- instant it ended, then lifts (PRODUCT_SPEC §Messaging 1). Each instant is read from its own row:
+-- an invitation's `declined_at`, `revoked_at` (the inviter withdrew it) or `expires_at`; an
+-- application's `decided_at` (rejected or withdrawn); a project's move to `cancelled` in
+-- projects.project_status_history. The DM predicate reads these (comms.fn_dm_is_protected, 00001300);
+-- a stage room's phase is projects.is_protected_phase, unchanged.
+
+-- The cooling-off, in days: security.platform_params `protected_cooling_off_days` (00005001), 30 when
+-- it is missing, not a whole number, or out of 1..9999. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_cooling_off_days()
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT (p.value #>> '{}')::integer
+          FROM security.platform_params p
+         WHERE p.key = 'protected_cooling_off_days'
+           AND (p.value #>> '{}') ~ '^[1-9][0-9]{0,3}$'
+    ), 30);
+$$;
+
+-- The projects a person's request on ended without the work going ahead, inside the cooling-off: an
+-- invitation to them declined, withdrawn by its inviter (`revoked`) or expired, and an application
+-- of theirs rejected or withdrawn. The other side of each is a party to the project
+-- (projects.fn_engaged_projects), so comms.fn_dm_cooling_off pairs the two. An accepted request went
+-- ahead and is the engagement's own business. Internal: no client grant (00002510).
+CREATE OR REPLACE FUNCTION projects.fn_cooling_off_projects(p_user_id uuid)
+RETURNS TABLE (project_id uuid)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT i.project_id
+      FROM projects.project_invitations i
+     WHERE i.target_user_id = p_user_id
+       AND i.status IN ('declined', 'revoked', 'expired')
+       AND CASE i.status
+               WHEN 'declined' THEN i.declined_at
+               WHEN 'revoked' THEN i.revoked_at
+               ELSE COALESCE(i.expires_at, i.created_at)
+           END > pg_catalog.now() - pg_catalog.make_interval(days => projects.fn_cooling_off_days())
+    UNION
+    SELECT a.project_id
+      FROM projects.project_applications a
+     WHERE a.applicant_user_id = p_user_id
+       AND a.status IN ('rejected'::projects.application_status, 'withdrawn'::projects.application_status)
+       AND a.decided_at > pg_catalog.now() - pg_catalog.make_interval(days => projects.fn_cooling_off_days());
+$$;
+
+-- Is a project still a protected engagement for its parties' direct messages? Its protected phase
+-- (projects.is_protected_phase: only the Unlock ends it), except that a cancelled project lifts once
+-- the cooling-off has run from its cancellation. This replaces Wave 0's indefinite hold on a cancelled
+-- project (SEC L4 (c)) with ruling T1's window. The instant is the project's last move to `cancelled`
+-- in projects.project_status_history (every path lands it through projects.set_project_status); a
+-- cancelled project with no such row stays protected, so a missing instant fails toward masking.
+-- Internal.
+CREATE OR REPLACE FUNCTION projects.fn_dm_engagement_protected(p_project_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT projects.is_protected_phase(p_project_id)
+       AND NOT COALESCE((
+           SELECT p.status = 'cancelled'::public.project_status
+                  AND (SELECT pg_catalog.max(h.created_at)
+                         FROM projects.project_status_history h
+                        WHERE h.project_id = p.id AND h.to_status = 'cancelled'::public.project_status)
+                      <= pg_catalog.now() - pg_catalog.make_interval(days => projects.fn_cooling_off_days())
+             FROM projects.projects p
+            WHERE p.id = p_project_id
+       ), false);
+$$;
+
+-- BEFORE INSERT OR UPDATE on projects.project_applications and projects.project_invitations
+-- (00001895): the instant a request was answered, read by projects.fn_cooling_off_projects. An
+-- application's `decided_at` is set when it leaves `pending` and cleared if it returns there; an
+-- invitation's `revoked_at` when its inviter withdraws it (`revoked`). A row inserted already decided
+-- keeps a supplied instant, else its `updated_at` (an application) or `created_at` (an invitation).
+-- A status change always restamps; an edit that leaves the status alone cannot move the instant from
+-- a client role, while the platform's own writers may set it. Not a definer, so `current_user` is the
+-- writer's.
+CREATE OR REPLACE FUNCTION projects.tg_stamp_request_decision()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+    v_client boolean := current_user IN ('anon', 'authenticated');
+BEGIN
+    IF TG_TABLE_NAME = 'project_applications' THEN
+        IF NEW.status = 'pending'::projects.application_status THEN
+            NEW.decided_at := NULL;
+        ELSIF TG_OP = 'INSERT' THEN
+            NEW.decided_at := COALESCE(NEW.decided_at, NEW.updated_at, pg_catalog.now());
+        ELSIF OLD.status IS DISTINCT FROM NEW.status THEN
+            NEW.decided_at := pg_catalog.now();
+        ELSIF v_client OR NEW.decided_at IS NULL THEN
+            NEW.decided_at := OLD.decided_at;
+        END IF;
+    ELSE
+        IF NEW.status <> 'revoked' THEN
+            NEW.revoked_at := NULL;
+        ELSIF TG_OP = 'INSERT' THEN
+            NEW.revoked_at := COALESCE(NEW.revoked_at, NEW.created_at, pg_catalog.now());
+        ELSIF OLD.status IS DISTINCT FROM NEW.status THEN
+            NEW.revoked_at := pg_catalog.now();
+        ELSIF v_client OR NEW.revoked_at IS NULL THEN
+            NEW.revoked_at := OLD.revoked_at;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
 $$;
 -- #endregion
 

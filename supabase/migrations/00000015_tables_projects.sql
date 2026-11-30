@@ -1256,10 +1256,16 @@ CREATE TABLE projects.project_applications (
         updated_at timestamp
     with
         time zone NOT NULL DEFAULT now(),
+    -- When the application was answered: rejected, withdrawn or accepted. NULL exactly while it is
+    -- `pending` (`ck_project_applications_decided_at`); stamped by projects.tg_stamp_request_decision
+    -- (00001895), never by a client. The instant a rejected or withdrawn application's cooling-off
+    -- counts from (T&S P2b, projects.fn_cooling_off_projects).
+    decided_at timestamptz,
         CONSTRAINT project_applications_pkey PRIMARY KEY (id),
         CONSTRAINT project_applications_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects.projects (id),
         CONSTRAINT project_applications_user_id_fkey FOREIGN KEY (applicant_user_id) REFERENCES org.users_public (user_id),
-        CONSTRAINT project_applications_invite_link_id_fkey FOREIGN KEY (invite_link_id) REFERENCES projects.stage_invite_links (id)
+        CONSTRAINT project_applications_invite_link_id_fkey FOREIGN KEY (invite_link_id) REFERENCES projects.stage_invite_links (id),
+        CONSTRAINT ck_project_applications_decided_at CHECK ((status = 'pending') = (decided_at IS NULL))
 );
 
 CREATE TABLE projects.project_application_targets (
@@ -1384,6 +1390,12 @@ declined_at timestamp with time zone,
 -- because hiding a live offer from the one person who can withdraw it is not an acknowledgement.
 dismissed_at timestamp with time zone,
 
+-- When the INVITER withdrew the offer (`revoked`), stamped by projects.tg_stamp_request_decision
+-- (00001895) and paired with the status by `ck_project_invitations_revoked_at`. The instant a
+-- withdrawn invitation's cooling-off counts from (T&S P2b, projects.fn_cooling_off_projects); a
+-- declined one counts from `declined_at`, an expired one from `expires_at`.
+revoked_at timestamp with time zone,
+
   CONSTRAINT project_invitations_pkey PRIMARY KEY (id),
   CONSTRAINT project_invitations_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects.projects(id) ON DELETE CASCADE,
   CONSTRAINT project_invitations_project_stage_id_fkey FOREIGN KEY (project_stage_id) REFERENCES projects.project_stages(id) ON DELETE CASCADE,
@@ -1404,7 +1416,9 @@ dismissed_at timestamp with time zone,
   CONSTRAINT ck_project_invitations_declined_at CHECK ((status = 'declined') = (declined_at IS NOT NULL)),
   -- A dismissal is only ever of a record that is no longer an open offer. Dismissing a pending one
   -- would hide a live invitation from the one person who can withdraw it.
-  CONSTRAINT ck_project_invitations_dismissed CHECK (dismissed_at IS NULL OR status <> 'pending')
+  CONSTRAINT ck_project_invitations_dismissed CHECK (dismissed_at IS NULL OR status <> 'pending'),
+  -- A withdrawn invitation carries the instant it was withdrawn, and no other does.
+  CONSTRAINT ck_project_invitations_revoked_at CHECK ((status = 'revoked') = (revoked_at IS NOT NULL))
 );
 
 -- What still has to reach an invited address that no verified account holds (PROJECTS NO1). Written by
