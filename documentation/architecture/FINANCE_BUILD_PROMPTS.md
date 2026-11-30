@@ -100,7 +100,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | Later   | ✅ DB18 step 4 (#586) · **E3** (SCH-WP6 landed, #581)                                                                                                     | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
-**SBP ✅ S1 → ✅ S2 → ✅ S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
+**SBP ✅ S1 → ✅ S2 → ✅ S3 → ✅ S4** (F14, UAT; S4 `86c9048c`) run in Waves 2–3 as the second SQL session from
 another track: before each starts, check that its FILES are disjoint from the SQL-lane prompt
 running then.
 
@@ -141,9 +141,9 @@ Why this order:
 | `00001510` (scheduling)              | — (MR8b done, #607)                                      | every SCH work package                                             |
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
 | `00002510` (grants)                  | —                                                        | many                                                               |
-| `stripe-webhook.ts` + `00001230`     | — (MR8b done, #607)                                      | SBP S4                                                             |
+| `stripe-webhook.ts` + `00001230`     | — (MR8b done, #607)                                      | —                                                                  |
 | `live-wallet.ts` / `wallet-scope.ts` | SV8, UI3                                                 | RED WP2                                                            |
-| `features/devtools` + `dev-seam.ts`  | UI3                                                      | SBP S4, S6; IDG F6                                                 |
+| `features/devtools` + `dev-seam.ts`  | UI3                                                      | SBP S6; IDG F6                                                     |
 
 ### 0.4 Cross-track waits
 
@@ -237,7 +237,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F11   | High · PROD             | 🟡  | **SV8** step 3 (steps 1–2 done: who is told, the link)                  | ⚖️ M9 as built (no flag needed) |
 | PRD-F12   | High · PROD             | ✅  | MR3 done (#589; DB21 #542, #543; DB19 #511)                            | —                               |
 | PRD-F13   | Normal · PROD           | ✅  | DB13, DB20, DB13b and the quote-offer bonus done (#578, #579, #582)    | —                               |
-| PRD-F14   | High · UAT              | ❌  | SBP S1–S3 done; S4 partly (`55ef2414`) · **S4's open steps**          | ruled (#252 (f); #472)          |
+| PRD-F14   | High · UAT              | ✅  | SBP S1–S4 done (S4 `86c9048c`)                                        | ruled (#252 (f); #472)          |
 | PRD-F15   | Critical · PROD         | ❌  | No prompt: counsel (MR7 done wrote the brief, #473)                     | ⚖️ counsel + Stripe             |
 | PRD-F16   | High · PROD             | ✅  | MR8a + MR8b done (#607)                                                 | —                               |
 | PRD-F17   | Critical · PROD         | 🟡  | No prompt: a human's live run of MR6's preflight (MR6 done, #476)       | human Dashboard acts            |
@@ -574,7 +574,7 @@ ACCEPTANCE: each axis value renders the matching lock or none; screenshots of th
 
 SAME CHANGE: the Dev Context Switcher axes in full; the finance-model.md §13 pots marker removed.
 HOT: WalletDialogs.tsx (never beside UI5), live-wallet.ts + wallet-scope.ts (SV8;
-RED WP2), features/devtools + dev-seam.ts (SBP S4, S6; IDG F6). RED WP4 waits for this prompt.
+RED WP2), features/devtools + dev-seam.ts (SBP S6; IDG F6). RED WP4 waits for this prompt.
 ```
 
 ### UI4 — Ledger, analytics and charts: tabular, accessible, shape-coded, expandable
