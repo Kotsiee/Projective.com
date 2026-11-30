@@ -410,6 +410,11 @@ $$;
 
 -- Write the derived stamp onto the person's Standing row. A row is created only when there is a stamp
 -- to hold, so a person with no row reads as 'none' everywhere.
+--
+-- A row this creates has never been scored: its `reliability_efficiency` holds the column default
+-- (0.5) rather than the baseline a recompute reads, and search ranks on it (COMMS SR4, Decision #615
+-- flag (a)). So a new row also marks its subject for the Standing sweep, which scores it within 15
+-- minutes (Decision #609); the KYC webhook and the payout sync run no Standing math themselves.
 CREATE OR REPLACE FUNCTION org.fn_refresh_verification_stamp(p_user_id uuid)
 RETURNS text
 LANGUAGE plpgsql
@@ -418,6 +423,7 @@ SET search_path = ''
 AS $$
 DECLARE
     v_stamp text := org.fn_verification_stamp (p_user_id);
+    v_created boolean;
 BEGIN
     IF v_stamp = 'none' THEN
         UPDATE org.entity_standing es
@@ -430,7 +436,12 @@ BEGIN
         VALUES ('freelancer'::org.standing_subject, p_user_id, v_stamp)
         ON CONFLICT (subject_type, subject_id) DO UPDATE
         SET verification_stamp = EXCLUDED.verification_stamp
-        WHERE es.verification_stamp IS DISTINCT FROM EXCLUDED.verification_stamp;
+        WHERE es.verification_stamp IS DISTINCT FROM EXCLUDED.verification_stamp
+        RETURNING (es.xmax = 0) INTO v_created;
+        IF v_created THEN
+            INSERT INTO org.standing_refresh_queue (subject_type, subject_id)
+            VALUES ('freelancer'::org.standing_subject, p_user_id);
+        END IF;
     END IF;
     RETURN v_stamp;
 END;

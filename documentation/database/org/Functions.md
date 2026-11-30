@@ -815,7 +815,10 @@ every recompute (the stamp for a `freelancer` subject only), so the sweep keeps 
   `none` (also for a person with no seller row).
 - **`org.fn_refresh_verification_stamp(user_id) → text`** — writes that stamp onto the person's
   `freelancer` Standing row: an `INSERT … ON CONFLICT DO UPDATE` when there is a stamp to hold (so a
-  row is never created just to say `none`), an `UPDATE` back to `none` otherwise.
+  row is never created just to say `none`), an `UPDATE` back to `none` otherwise. A row it creates
+  has never been scored, so it also marks the subject in `org.standing_refresh_queue`: the Standing
+  sweep replaces the `reliability_efficiency` default (0.5) with the baseline within 15 minutes
+  (Decision #609, closing #615 flag (a)). Probe: `reliability_inputs.sql` region 10.
 - **`org.trg_freelancer_profiles_verification_stamp() → trigger`** — attached `AFTER INSERT OR UPDATE
   OF kyc_status, payout_ready ON org.freelancer_profiles` (00001830); calls the refresher, so the
   crest moves in the same statement as the KYC webhook or `finance.sync_payout_account`.

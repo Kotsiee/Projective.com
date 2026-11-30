@@ -471,4 +471,49 @@ BEGIN
 END $$;
 -- #endregion
 
+-- #region 10. A row the KYC stamp creates is scored by the sweep, not left at the default (#615 flag (a))
+DO $$
+DECLARE
+    v_x uuid;
+    v_marks integer;
+    v_eff numeric;
+    v_baseline numeric;
+BEGIN
+    SELECT fp.user_id INTO v_x
+      FROM org.freelancer_profiles fp
+      JOIN org.users_public up ON up.user_id = fp.user_id
+     WHERE fp.user_id NOT IN (current_setting('probe.f')::uuid, current_setting('probe.g')::uuid)
+     ORDER BY fp.user_id LIMIT 1;
+    DELETE FROM org.standing_refresh_queue;
+    DELETE FROM org.entity_standing WHERE subject_type = 'freelancer' AND subject_id = v_x;
+
+    -- The KYC webhook's write: the stamp trigger creates the person's row.
+    UPDATE org.freelancer_profiles SET kyc_status = 'verified' WHERE user_id = v_x;
+    SELECT es.reliability_efficiency INTO v_eff
+      FROM org.entity_standing es WHERE es.subject_type = 'freelancer' AND es.subject_id = v_x;
+    SELECT count(*) INTO v_marks FROM org.standing_refresh_queue q
+     WHERE q.subject_type = 'freelancer' AND q.subject_id = v_x;
+    IF v_eff IS DISTINCT FROM 0.5 OR v_marks <> 1 THEN
+        RAISE EXCEPTION 'FAIL 10a the stamp''s new row: composite %, marks % — expected the 0.5 default and one mark', v_eff, v_marks;
+    END IF;
+
+    -- A refresh of an existing row creates nothing, so it marks nothing.
+    PERFORM org.fn_refresh_verification_stamp(v_x);
+    IF (SELECT count(*) FROM org.standing_refresh_queue q
+         WHERE q.subject_type = 'freelancer' AND q.subject_id = v_x) <> 1 THEN
+        RAISE EXCEPTION 'FAIL 10b a refresh of an existing row marked it again';
+    END IF;
+
+    v_baseline := org.fn_efficiency_baseline('on_time');
+    PERFORM org.fn_refresh_marked_standing(NULL);
+    SELECT es.reliability_efficiency INTO v_eff
+      FROM org.entity_standing es WHERE es.subject_type = 'freelancer' AND es.subject_id = v_x;
+    IF v_baseline = 0.5 OR v_eff IS DISTINCT FROM v_baseline
+       OR EXISTS (SELECT 1 FROM org.standing_refresh_queue) THEN
+        RAISE EXCEPTION 'FAIL 10c after the sweep the composite is % against the baseline % (it must differ from 0.5 here)', v_eff, v_baseline;
+    END IF;
+    RAISE NOTICE 'PASS 10 a row the KYC stamp creates is marked once, and the sweep replaces its 0.5 default with the baseline (%)', v_baseline;
+END $$;
+-- #endregion
+
 ROLLBACK;
