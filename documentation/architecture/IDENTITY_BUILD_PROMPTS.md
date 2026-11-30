@@ -46,7 +46,7 @@ IW-M10 (§0.0).
 | SAC6 | `deno task auth:parity` and the hosted auth runbook, the tooling for C13–C16 (#465)                | `6cc5611f`                                             | `f2e25929` (`readiness/SECURITY_ACCESS_BUILD_PROMPTS.md`) |
 | HK1  | IW-M6's two dead `security` tables dropped; the seven split-table CASCADEs and `enterprise_members.user_id` are ON DELETE RESTRICT (IW-M10, K11, IW-L7; #614) | `ea2765cf` | `ea2765cf^` |
 | SSO1 | The SSO entry exists only behind `AUTH_SSO_ENABLED` (off); `/api/auth/sso` answers 404 while off (IW-M11's panel, K8, F6; #613) | `67bd9e6e` | `67bd9e6e^` |
-| MFA1 | Opt-in TOTP for everyone: Settings enrolment (a backup offered), the sign-in code step that holds the session, `StepUpDialog`, the `aal` claim and dev axis, recovery by an operator reset after re-verification (IW-M12; #612) | `MFA1_COMMIT` | `MFA1_COMMIT^` |
+| MFA1 | Opt-in TOTP for everyone: Settings enrolment (a backup offered), the sign-in code step that holds the session, `StepUpDialog`, the `aal` claim and dev axis, recovery by an operator reset after re-verification (IW-M12; #612) | `9e1f5ccc` | `9e1f5ccc^` |
 
 ### 0.1 Run order
 
@@ -880,7 +880,7 @@ CONTEXT:
   - keep the 1-hour JWT, and check auth.sessions (KV-cached) on the same money, authority and
     erasure routes.
   The AAL2 checks inside the money RPCs are MFA3, ⏳ the F·DB phase.
-  Built by MFA1 (#612, `MFA1_COMMIT`): StepUpDialog + useStepUp + runWithStepUp (features/auth),
+  Built by MFA1 (#612, `9e1f5ccc`): StepUpDialog + useStepUp + runWithStepUp (features/auth),
   `aal` and `twoStep` on UserContext, readSessionAssurance and lastProvedAt (core/access-token.ts),
   the `two_step` throttle, the `aal` dev axis (utils/aal.ts requestAal), and the sign-in code step,
   which HOLDS an enrolled person's session until the code is given, so an enrolled person's app
