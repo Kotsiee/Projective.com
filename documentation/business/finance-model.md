@@ -97,7 +97,7 @@ subscription is `trialing` or `active`, and while `past_due` for `subscription_g
 row for every plan (a free plan's £0 included) and an annual row for Individual Pro, Pro Team and
 Business Pro; the Agency plan row; and each seat-priced plan's `included_seats` beside its
 `per_seat_cents` (Pro Team 10 + £3.50, Business Pro 10 managers + £4.00, Agency and Enterprise 15 +
-£6.00), whose seat count is never capped. **Built** (SBP S4, `S4_COMMIT`): plan checkout through Stripe
+£6.00), whose seat count is never capped. **Built** (SBP S4, `55ef2414`): plan checkout through Stripe
 Billing — by card, recurring; changed or cancelled in the customer portal, a downgrade or a
 cancellation waiting for the period end — and the seats held at purchase, billed with it. A plan's
 VAT is collected only while `tax_collection_enabled` is on (Decision #618 (1)). **Not built yet**: a

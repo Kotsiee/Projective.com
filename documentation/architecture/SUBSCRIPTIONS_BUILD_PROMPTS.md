@@ -186,7 +186,7 @@ Both prompts are done (§0.0); S2's text is at `ae70fa5b`.
 
 ### S4 — Plan checkout on Stripe Billing (#252 (f))
 
-> **Status 2026-11-30:** partly done (`S4_COMMIT`, Decision #618). Built and walked in Stripe test mode:
+> **Status 2026-11-30:** partly done (`55ef2414`, Decision #618). Built and walked in Stripe test mode:
 > `SubscriptionBackendService` with `POST /api/finance/subscriptions/checkout` and `…/portal` (one
 > portal configuration per audience), `finance.begin_plan_checkout` / `plan_billing_customer` /
 > `record_billing_customer`, the webhook's six plan events through `finance.apply_subscription_event`
@@ -197,9 +197,9 @@ Both prompts are done (§0.0); S2's text is at `ae70fa5b`.
 > page sells the plan. Open: the steps below.
 
 ```text
-PROMPT S4 (open steps): Buying a plan — what is left after S4_COMMIT
+PROMPT S4 (open steps): Buying a plan — what is left after 55ef2414
 
-ROLE: Payments engineer. Read Decision #618 (rulings (1)–(5)) and S4_COMMIT's message first: the
+ROLE: Payments engineer. Read Decision #618 (rulings (1)–(5)) and 55ef2414's message first: the
 checkout, portal and webhook door exist; build on them.
 
 SPEC:
