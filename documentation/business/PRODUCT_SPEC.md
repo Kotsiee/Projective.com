@@ -2418,7 +2418,8 @@ Anyone, signed in or not, can compare every plan at **`/pricing`** before they c
   period already paid for (Decision #252, ruling S5). Until that checkout exists, no plan offers a
   purchase button, and the Business Pro features (spending caps, an approval threshold, monthly
   invoicing, managers past the free plan's) are open to every Business, so no control asks for a
-  plan nobody can buy (Decision #472).
+  plan nobody can buy (Decision #472). Likewise, a paid plan's seats past the ones it includes are
+  neither capped nor billed until checkout can bill them (Decision #252, 2026-11-30).
 - **Which subscriptions keep a plan.** A trialing or active subscription, and a past-due one for 7
   grace days; a paused subscription falls back to the free plan (Decision #252, ruling S6).
 - **Your plan.** A signed-in visitor sees which plan the account or entity they are acting as holds.

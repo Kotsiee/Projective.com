@@ -219,6 +219,14 @@ SPEC:
   - Routes: POST /api/finance/subscriptions/checkout { planCode, cycle, subject } → 200 { url } |
     402 (PK402) | 403 (cannot bill this subject) | 409 (already on it); POST
     /api/finance/subscriptions/portal → the Stripe customer portal for cancel / card change.
+  - Seat billing (ruled: Decision #252 flag (a), 2026-11-30 — seats stay uncapped until this bills
+    them): a seat-priced plan (finance.plans.included_seats + per_seat_cents: Pro Team, Business Pro,
+    Agency, Enterprise) bills each seat past included_seats at per_seat_cents a month (an annual plan
+    at 12×, prorated from the day the seat is added, never discounted). The Stripe subscription
+    carries the seat count as a quantity, kept in step when a seat is filled or freed (on a team,
+    org.fn_team_seats_used; on a business, the business_managers count; on an enterprise, its
+    active members), and finance.subscriptions.seats records the count billed. The seat entitlement
+    stays is_unlimited: a seat is billed, never refused.
   - Dev Context Switcher: a `planCheckout` axis (auto · success · cancelled · payment_failed)
     simulating the return states without Stripe (DevOverrides + DEV_DEFAULTS, DevOption,
     DevContextPanel, reflect() set AND delete).
@@ -229,6 +237,8 @@ SPEC:
 ACCEPTANCE:
   - Unit tests on planStripeEvent for every new event; a probe replays the same event twice and
     finds one subscription_events row.
+  - A seat filled past included_seats raises the Stripe quantity and finance.subscriptions.seats; a
+    freed seat lowers both; nothing refuses the seat (#252 flag (a)).
   - Stripe test mode only, with test keys from .env.local; the four test cards for success,
     decline, 3DS and insufficient funds.
   - Readiness: closes PRD-F14 (USER_FLOWS MW-27, MW-20, MW-25, MK-07, MK-24). MK-24 → ✅ only once

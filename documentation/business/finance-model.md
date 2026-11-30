@@ -1101,7 +1101,8 @@ A team must hold **≥ 2 members** before it may send proposals.
 Pro Team's `team_seats` and Business Pro's `business_managers` are uncapped, with 10 included
 (`finance.plans.included_seats`). **Not built yet**: nothing bills a seat or manager above the
 included number until plan checkout exists (SBP S4), so until then a paid plan's extra seats are
-neither capped nor billed.
+neither capped nor billed — the owner's choice over an interim cap (Decision #252 flag (a), ruled
+2026-11-30). S4 bills each seat past `included_seats` at `per_seat_cents`.
 
 **Agency and Enterprise** — two plans with one price (Decision #252, ruling S2): **£89/mo** base
 with 15 seats included, then **£6.00 per seat a month**; annual by custom contract.
