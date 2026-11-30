@@ -398,10 +398,10 @@ is deny-by-default). **Refusals** are the exception MESSAGE with `P0001`, one `A
 | `org.fn_handle_is_own_hold(p_handle, p_user)` | `boolean` | The handle is free in the four tables and held only by `p_user`'s own change in the last 90 days — they may take it back. |
 | `org.get_handle_policy()` | `jsonb` | The caller's policy plus `handle`. |
 | `org.change_username(p_handle text)` | `jsonb` | Lower-cases + trims; refuses `handle_unchanged` · `account_closing` · `handle_locked` · `handle_refused` (`fn_handle_refusal`, except the caller's own hold; a racing `unique_violation` too). Writes `users_public.username`, a `handle_changes` row and `user.handle_changed` to the audit log; answers the new policy + `previous`. The token carries the handle, so the caller renews the session. |
-| `org.fn_account_blockers(p_user, p_scope)` | `text[]` | `escrow_held` (payee as a freelancer; payer too for `account`) · `live_work` (a live stage assignment on an active / on-hold project) · `wallet_balance` (a `freelancer` wallet; a `user` one too for `account`) · for `account` only, `active_projects` (owned, active / on hold) and `owns_workspaces` (an active owner seat on a live team, business or enterprise). |
-| `org.get_account_lifecycle()` | `jsonb` | `{is_freelancer, has_freelancer_profile, freelancer_removal, account_deletion, freelancer_blockers, account_blockers, windows: {freelancer_profile_days, erasure_days}}`; a request reads `{id, scope, status, requested_at, scheduled_for, explicit}` (`org.fn_deletion_request_json`). `windows` is what scheduling would wait now (`org.fn_erasure_window`), so Settings states the dials, never a constant. |
-| `org.schedule_freelancer_removal(p_confirmation, p_explicit boolean DEFAULT false)` | `jsonb` | Requires `CONFIRM`; `already_scheduled` · `not_freelancer` · `blocked`. Pauses the person's own published listings and unpublishes their own services (ids recorded in `metadata`), sets `is_freelancer = false`, returns the session context to personal, and schedules the erasure. `p_explicit` false is a switch to client, restorable, after the `erasure_freelancer_profile_days` dial (**90**); true is an explicit erasure of the seller data, after `erasure_account_days` (**30**, never longer), recorded as `metadata.explicit` (Decision #336, ruling I1 (b); ERA2, Decision #620). `metadata` also records `window_days` and `window_fallback`. |
-| `org.schedule_account_deletion(p_confirmation)` | `jsonb` | Requires `CONFIRM`; `already_scheduled` · `blocked`. Pauses listings, hides the profile (`visibility = 'private'`, the prior value recorded) and schedules the erasure after the `erasure_account_days` dial (**30**, never longer; `window_days`, `window_fallback` in `metadata`). |
+| `org.fn_account_blockers(p_user, p_scope)` | `text[]` | `escrow_held` (payee as a freelancer; payer too for `account`) · `live_work` (a live stage assignment on an active / on-hold project) · `wallet_balance` (a `freelancer` wallet; a `user` one too for `account`) · for `freelancer_profile` only, `owns_teams` (an active owner seat on a team that is not archived: a team needs the freelancer persona, #610 (A), ERA3) · for `account` only, `active_projects` (owned, active / on hold) and `owns_workspaces` (an active owner seat on a live team, business or enterprise). |
+| `org.get_account_lifecycle()` | `jsonb` | `{is_freelancer, has_freelancer_profile, freelancer_removal, account_deletion, freelancer_blockers, account_blockers, windows: {freelancer_profile_days, erasure_days}}`; a request reads `{id, scope, status, requested_at, scheduled_for, explicit}` (`org.fn_deletion_request_json`). `windows` is what scheduling would wait now (`org.fn_erasure_window`), so Settings states the dials, never a constant. `seats` is `{freelancer_profile, account}`, each a list of `{kind, handle, name}` from `org.fn_erasure_seats`: the seats each scope would leave (ERA3, #623). |
+| `org.schedule_freelancer_removal(p_confirmation, p_explicit boolean DEFAULT false)` | `jsonb` | Requires `CONFIRM`; `already_scheduled` · `not_freelancer` · `blocked`. Pauses the person's own published listings and unpublishes their own services (ids recorded in `metadata`), sets `is_freelancer = false`, returns the session context to personal, leaves every team seat (`org.fn_leave_all_seats`, #610 (A); the business and enterprise seats stay), and schedules the erasure. `p_explicit` false is a switch to client, restorable, after the `erasure_freelancer_profile_days` dial (**90**); true is an explicit erasure of the seller data, after `erasure_account_days` (**30**, never longer), recorded as `metadata.explicit` (Decision #336, ruling I1 (b); ERA2, Decision #620). `metadata` also records `window_days`, `window_fallback` and `seats_left`. |
+| `org.schedule_account_deletion(p_confirmation)` | `jsonb` | Requires `CONFIRM`; `already_scheduled` · `blocked`. Leaves every team, business and enterprise seat (`org.fn_leave_all_seats`, ruling I1 (c); `metadata.seats_left`), pauses listings, hides the profile (`visibility = 'private'`, the prior value recorded) and schedules the erasure after the `erasure_account_days` dial (**30**, never longer; `window_days`, `window_fallback` in `metadata`). |
 | `org.fn_erasure_window(p_user, p_class)` | `jsonb` | `{days, fallback}` for `erasure_freelancer_profile` or `erasure_account` (any other class raises `22023`): `security.fn_retention_period` with the person's confirmed country (`org.user_preferences.country`) as the override key. A missing or invalid dial gives **30** days, and so does an `erasure_account` dial above 30 (GDPR Art. 12(3)); either way `fallback` is true. `STABLE`; internal. |
 | `org.cancel_deletion_request(p_scope)` / `org.fn_cancel_deletion(p_user, p_scope)` | `jsonb` / `boolean` | Republishes exactly what was paused, restores the persona (freelancer scope) or the visibility (account scope), and marks the request `cancelled`. `not_scheduled` · `scope_invalid`. |
 | `org.fn_pause_personal_listings` / `org.fn_restore_personal_listings` | `jsonb` / `void` | The pause and its inverse — personal listings only (`owner_team_id IS NULL`); team listings belong to the team. |
@@ -557,7 +557,7 @@ owner or subject). Columns not listed are not people.
 | `ops.contact_requests` |  | `user_id` |  | a sent /contact request (FL1 #564 legal record; ⚖️ period with counsel) |
 | `ops.log_entries` |  | `user_id` |  | security and audit log (12 months; no sweep yet, PRD-C41) |
 | `ops.reports` |  | `reported_user_id`, `reporter_user_id`, `resolved_by`, `reported_subject_id†` |  | moderation record (⚖️ period with counsel) |
-| `org.business_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; ERA3 leaves seats) |
+| `org.business_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; the seat is left when the erasure is scheduled, ERA3, #623) |
 | `org.business_profiles` |  |  | `owner_user_id` | a workspace's own record |
 | `org.certifications` | `user_id` |  |  | profile content (deleted) |
 | `org.create_mastery` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
@@ -565,7 +565,7 @@ owner or subject). Columns not listed are not people.
 | `org.deletion_requests` |  |  | `user_id` | the record that an erasure or an export ran |
 | `org.education_entries` | `user_id` |  |  | profile content (deleted) |
 | `org.email_verification_tokens` | `user_id` |  |  | credentials and tokens (deleted) |
-| `org.enterprise_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; ERA3 leaves seats) |
+| `org.enterprise_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; the seat is left when the erasure is scheduled, ERA3, #623) |
 | `org.enterprises` |  |  | `owner_user_id` | a workspace's own record |
 | `org.entity_achievements` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
 | `org.entity_standing` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
@@ -585,7 +585,7 @@ owner or subject). Columns not listed are not people.
 | `org.recent_views` | `user_id` |  | `entity_id†` | preferences and saved lists (deleted); other people's record that names the person |
 | `org.standing_events` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
 | `org.standing_refresh_queue` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
-| `org.team_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; ERA3 leaves seats) |
+| `org.team_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; the seat is left when the erasure is scheduled, ERA3, #623) |
 | `org.teams` |  |  | `owner_user_id` | a workspace's own record |
 | `org.user_bookmark_collections` | `user_id` |  |  | preferences and saved lists (deleted) |
 | `org.user_bookmarks` | `user_id` |  | `entity_id†` | preferences and saved lists (deleted); other people's record that names the person |
@@ -1411,6 +1411,18 @@ pending request that asked for it is not a blocker (the approval picks a live ro
   redistributes it over the remaining UNHELD active stakes in proportion to their size (`policy.ts`
   `rebalanceSplit`; a held stake is immovable), the rounding remainder to the largest absorber; with
   nobody to absorb it, the owner does. The split still totals exactly 10000.
+- **`fn_erasure_seats(user, kinds text[]) → TABLE(kind, seat_id, entity_id, handle, name)`** — internal,
+  `STABLE`. Every ACTIVE seat of the person, of the kinds named (`team`, `business`, `enterprise`), in a
+  workspace they do not own, with its handle and display name. Read by `get_account_lifecycle` so
+  Settings lists the seats before the typed CONFIRM (IDENTITY ERA3, Decision #623).
+- **`fn_leave_all_seats(user, kinds text[]) → jsonb`** — internal; called only by the two schedule doors
+  in their transaction (Decision #336 ruling I1 (c), #610 (A)). Each of `fn_erasure_seats`' seats is left
+  with a self-leave's effects: `status 'left'` (with `left_at`, grants and revokes cleared, `reports_to`
+  cleared on the seat and on every seat that reported to it, for a team or a business); a team's stake
+  through `fn_rebalance_departed_stake` (M10 (b)); the vault re-projected; the membership flags
+  refreshed; one audit row per seat, `<kind>.member_left` with `metadata.reason = 'erasure_scheduled'`; no
+  notification. An unknown kind raises `22023 seat_kinds_invalid`. Returns the seats left. A cancelled
+  erasure does not restore them.
 - **`update_workspace_member(kind, member, patch) → {id}` or `{id, status: 'left'}`** —
   `authenticated`. Patch keys: `role_id`, `granted` / `revoked` (text[]), `title`, `reports_to`
   (member id or null), `can_spend`, `spend_limit_minor`, `per_transaction_minor`, `period`,

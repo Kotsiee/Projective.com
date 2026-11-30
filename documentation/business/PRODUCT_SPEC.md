@@ -4269,8 +4269,11 @@ Projective treats sensitive identity data with "Zero-Trust" principles.
   every path, an explicit erasure of a seller's data included. Both windows are platform settings with
   a per-country override, and a missing or broken one falls back to 30 days, never longer (ruling
   I1 (b); the settings in `finance-model.md` §17; Decision #620).
-- **Seats are left at once.** Scheduling an erasure leaves every team and business seat immediately,
-  and the person's stake is redistributed by each team's split rule (ruling I1 (c)).
+- **Seats are left at once.** Scheduling an erasure leaves every team, business and enterprise seat
+  immediately, and the person's stake is redistributed by each team's split rule (ruling I1 (c)). A
+  switch to client, or an explicit erasure of a seller's data, leaves the team seats only, since a team
+  seat needs the freelancer persona, and a team owner hands the team over or archives it first. A
+  cancelled erasure does not give a seat back (Decision #610 (A); Decision #623).
 - **Erasure reaches every personal row.** An erasure deletes or blanks everything that is the
   person's own and kept for no obligation: profile content, saved lists and settings, messages and
   their earlier versions, files and their stored bytes, connections, community posts, the newsletter
@@ -4284,8 +4287,8 @@ Projective treats sensitive identity data with "Zero-Trust" principles.
   backups are never used for ordinary access, and any restore re-applies every erasure, from a log
   holding no personal data, before the system goes live (ruling I1, pending counsel).
 
-**Not built yet** (Decision #336, ruling I1): leaving seats at scheduling; the legal-hold record; and
-the backup statement. The two windows and every retention period are built as platform settings,
+**Not built yet** (Decision #336, ruling I1): the legal-hold record and the backup statement. Seats
+are left at scheduling (Decision #623). The two windows and every retention period are built as platform settings,
 with the explicit erasure of a seller's data inside 30 days (Decision #620); their values stay
 pending counsel.
 
@@ -4694,8 +4697,10 @@ full **Settings console** (`/settings`), one page per section. One search finds 
   other people and the regulator rely on them. Becoming a freelancer again inside the 90 days restores
   everything. A freelancer who wants the seller data gone rather than kept can instead ask to **erase
   their freelancer data**: the same confirmation, the same consequences, but done within **30 days**,
-  and they can cancel until then. It cannot be done while money is held in escrow for them, while
-  they hold live work or while their wallet still holds money. Settings states each window from the
+  and they can cancel until then. Either way they leave their team seats at once (a team needs a
+  freelancer), and Settings lists them before the confirmation. It cannot be done while money is held in
+  escrow for them, while they hold live work, while their wallet still holds money or while they own a
+  team. Settings states each window from the
   platform settings, never a fixed number (Decision #620).
 - **Deleting an account.** Behind the same typed confirmation, a person may delete their account:
   their profile is hidden at once and their personal data is erased after **30 days**, during which

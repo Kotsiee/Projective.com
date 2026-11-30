@@ -5,8 +5,8 @@
 --   org.get_handle_policy / org.change_username   the @handle change policy: two changes inside a
 --                                                  three-day window, then a 90-day lock; a released
 --                                                  handle is held for 90 days so nobody else can take it
---   org.get_account_lifecycle                     what is scheduled, what blocks scheduling, and both
---                                                  windows
+--   org.get_account_lifecycle                     what is scheduled, what blocks scheduling, both
+--                                                  windows, and the seats scheduling would leave
 --   org.schedule_freelancer_removal               freelancer → client; the profile is erased after the
 --                                                  erasure_freelancer_profile_days dial (90), or, as an
 --                                                  explicit erasure, after erasure_account_days (30)
@@ -228,6 +228,17 @@ BEGIN
         v_out := array_append(v_out, 'wallet_balance');
     END IF;
 
+    -- A team needs the freelancer persona (Decision #228 (A)) and switching to client drops it at once,
+    -- so a team owner hands the team over or archives it first (Decision #610 (A), ERA3). Owning a
+    -- business does not block it: a business is the client side.
+    IF p_scope = 'freelancer_profile' AND EXISTS (
+        SELECT 1 FROM org.team_members tm JOIN org.teams t ON t.id = tm.team_id
+         WHERE tm.user_id = p_user AND tm.role = 'owner' AND tm.status = 'active'
+           AND t.status <> 'archived'
+    ) THEN
+        v_out := array_append(v_out, 'owns_teams');
+    END IF;
+
     IF p_scope = 'account' THEN
         IF EXISTS (
             SELECT 1 FROM projects.projects pr
@@ -305,6 +316,18 @@ BEGIN
         'windows', jsonb_build_object(
             'freelancer_profile_days', org.fn_erasure_window(v_uid, 'erasure_freelancer_profile') -> 'days',
             'erasure_days', org.fn_erasure_window(v_uid, 'erasure_account') -> 'days'
+        ),
+        -- The seats scheduling would leave at once (ERA3, Decision #610 (A)): team seats only for the
+        -- freelancer scope, every seat for the account.
+        'seats', jsonb_build_object(
+            'freelancer_profile', (
+                SELECT COALESCE(jsonb_agg(jsonb_build_object('kind', s.kind, 'handle', s.handle, 'name', s.name)), '[]'::jsonb)
+                  FROM org.fn_erasure_seats(v_uid, ARRAY['team']) s
+            ),
+            'account', (
+                SELECT COALESCE(jsonb_agg(jsonb_build_object('kind', s.kind, 'handle', s.handle, 'name', s.name)), '[]'::jsonb)
+                  FROM org.fn_erasure_seats(v_uid, ARRAY['team', 'business', 'enterprise']) s
+            )
         )
     );
 END;
@@ -420,6 +443,7 @@ DECLARE
     v_is_freelancer boolean;
     v_blockers text[];
     v_window jsonb;
+    v_seats jsonb;
     v_paused jsonb;
     v_id uuid;
 BEGIN
@@ -453,10 +477,14 @@ BEGIN
 
     v_window := org.fn_erasure_window(
         v_uid, CASE WHEN v_explicit THEN 'erasure_account' ELSE 'erasure_freelancer_profile' END);
+    -- Team seats are left now, a team seat needing the persona this drops (Decision #610 (A)); business
+    -- and enterprise seats stay. A cancel does not restore them.
+    v_seats := org.fn_leave_all_seats(v_uid, ARRAY['team']);
     v_paused := org.fn_pause_personal_listings(v_uid) || jsonb_build_object(
         'explicit', v_explicit,
         'window_days', v_window -> 'days',
-        'window_fallback', v_window -> 'fallback'
+        'window_fallback', v_window -> 'fallback',
+        'seats_left', v_seats
     );
     UPDATE org.users_public SET is_freelancer = false, updated_at = now() WHERE user_id = v_uid;
     PERFORM security.fn_set_session_context(NULL, NULL, NULL, NULL, v_uid);
@@ -473,7 +501,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION org.schedule_freelancer_removal(text, boolean) IS
-'Freelancer → client: requires the typed confirmation CONFIRM; refuses not_freelancer / already_scheduled / blocked (DETAIL = blocker codes). Pauses personal listings, drops the persona at once, and schedules the erasure after the erasure_freelancer_profile_days dial (90), or, with p_explicit, after erasure_account_days (30, never longer), recording metadata.explicit. Cancelled by org.cancel_deletion_request or by becoming a freelancer again.';
+'Freelancer → client: requires the typed confirmation CONFIRM; refuses not_freelancer / already_scheduled / blocked (DETAIL = blocker codes; owns_teams for a team owner). Leaves every team seat (org.fn_leave_all_seats; not restored by a cancel), pauses personal listings, drops the persona at once, and schedules the erasure after the erasure_freelancer_profile_days dial (90), or, with p_explicit, after erasure_account_days (30, never longer), recording metadata.explicit. Cancelled by org.cancel_deletion_request or by becoming a freelancer again.';
 
 CREATE OR REPLACE FUNCTION org.schedule_account_deletion(p_confirmation text)
 RETURNS jsonb
@@ -487,6 +515,7 @@ DECLARE
     v_visibility text;
     v_blockers text[];
     v_window jsonb;
+    v_seats jsonb;
     v_meta jsonb;
     v_id uuid;
 BEGIN
@@ -516,10 +545,14 @@ BEGIN
     END IF;
 
     v_window := org.fn_erasure_window(v_uid, 'erasure_account');
+    -- Every team, business and enterprise seat is left now (Decision #336, ruling I1 (c)); the owner
+    -- seats never reach here (owns_workspaces). A cancel does not restore them.
+    v_seats := org.fn_leave_all_seats(v_uid, ARRAY['team', 'business', 'enterprise']);
     v_meta := org.fn_pause_personal_listings(v_uid) || jsonb_build_object(
         'prior_visibility', v_visibility,
         'window_days', v_window -> 'days',
-        'window_fallback', v_window -> 'fallback'
+        'window_fallback', v_window -> 'fallback',
+        'seats_left', v_seats
     );
     UPDATE org.users_public SET visibility = 'private', updated_at = now() WHERE user_id = v_uid;
 
@@ -535,7 +568,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION org.schedule_account_deletion(text) IS
-'Schedules the caller''s account for erasure after the erasure_account_days dial (30, never longer): requires CONFIRM; refuses already_scheduled / blocked (DETAIL = blocker codes). Hides the profile and pauses personal listings at once; org.cancel_deletion_request restores both.';
+'Schedules the caller''s account for erasure after the erasure_account_days dial (30, never longer): requires CONFIRM; refuses already_scheduled / blocked (DETAIL = blocker codes). Leaves every team, business and enterprise seat (org.fn_leave_all_seats), hides the profile and pauses personal listings at once; org.cancel_deletion_request restores the profile and the listings, not the seats.';
 
 CREATE OR REPLACE FUNCTION org.cancel_deletion_request(p_scope text)
 RETURNS jsonb

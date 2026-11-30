@@ -45,6 +45,7 @@ function baseLifecycle(data: SettingsSectionDataOf<"account">): AccountLifecycle
 		freelancerBlockers: [],
 		accountBlockers: [],
 		windows: SEEDED_WINDOWS,
+		seats: { freelancerProfile: [], account: [] },
 	};
 }
 

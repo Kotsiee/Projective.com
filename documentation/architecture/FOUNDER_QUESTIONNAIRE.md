@@ -1034,7 +1034,7 @@ among them. SCH-WP7 came next because SCH-WP6, paid consultations, waited on it 
 | S·S1 (+ S·S2 for annual prices) | S·S3 → S·S5 ∥ S·S6 → S·S7 → S·S8 (S·S4 also needs F·DB2; never beside S·S6) |
 | ✅ PM-WP8 (#601)                | ✅ PM-WP9 (#604)                                                             |
 
-**Further out (no action yet):** the T·SN chain and H1 (the node, then H3); I·ERA3–ERA4 (ERA1 #616 and ERA2 #620 done) → ARC1 →
+**Further out (no action yet):** the T·SN chain and H1 (the node, then H3); I·ERA4 (ERA1 #616, ERA2 #620 and ERA3 #623 done) → ARC1 →
 MFA2 → MFA3, MIN2 and RLS1 (after I·HK1 and the F, P and C SQL steps); O·WP2, WP11, WP4, WP7, WP9,
 WP16, WP13, Q15, WP5b and WP6 (behind F·UI2/UI3/UI5 and PM-WP6; M·MS3 done, #591; F·SV5 done, #588);
 F·UI3, UI5, E1–E3 (F·SV7 is done); and every track's Z1, then B.4.

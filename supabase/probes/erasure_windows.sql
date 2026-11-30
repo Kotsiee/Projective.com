@@ -25,8 +25,9 @@
 --     < supabase/probes/erasure_windows.sql
 --
 -- A clean run prints only PASS notices (and the sweep's own WARNINGs from region 5); any failure raises
--- `FAIL …` and aborts. The people come from the seed: the first freelancer nothing blocks from switching
--- to client, and the first person nothing blocks from deleting their account. Windows are read as
+-- `FAIL …` and aborts. The people come from the seed: the first freelancer whose only blocker to
+-- switching to client is a wallet balance (emptied in the transaction), and the first person nothing
+-- blocks from deleting their account. Windows are read as
 -- scheduled_for − requested_at, which is exact: both are this transaction's now().
 -- =============================================================================================
 
@@ -37,12 +38,16 @@ SET LOCAL timezone = 'UTC';
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
 
 -- #region 0. Fixtures (as postgres)
+-- Since ERA3 (#610 (A)) a team owner cannot switch to client, and the seed's unblocked freelancers both
+-- own a team; so the freelancer is the first whose only blocker is a wallet balance, emptied here.
 SELECT set_config('probe.ew_freelancer', COALESCE((
     SELECT u.user_id::text FROM org.users_public u
      WHERE u.is_freelancer
-       AND pg_catalog.cardinality(org.fn_account_blockers(u.user_id, 'freelancer_profile')) = 0
+       AND org.fn_account_blockers(u.user_id, 'freelancer_profile') <@ ARRAY['wallet_balance']
        AND NOT EXISTS (SELECT 1 FROM org.deletion_requests d WHERE d.user_id = u.user_id AND d.status = 'scheduled')
      ORDER BY u.username LIMIT 1), ''), true);
+UPDATE finance.wallets SET balance_cents = 0
+ WHERE owner_type = 'freelancer' AND owner_id::text = current_setting('probe.ew_freelancer');
 SELECT set_config('probe.ew_account', COALESCE((
     SELECT u.user_id::text FROM org.users_public u
      WHERE pg_catalog.cardinality(org.fn_account_blockers(u.user_id, 'account')) = 0

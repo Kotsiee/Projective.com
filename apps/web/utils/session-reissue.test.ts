@@ -287,6 +287,7 @@ const LIFECYCLE: { lifecycle: AccountLifecycle } = {
 		freelancerBlockers: [],
 		accountBlockers: [],
 		windows: { freelancerProfileDays: 90, erasureDays: 30 },
+		seats: { freelancerProfile: [], account: [] },
 	},
 };
 

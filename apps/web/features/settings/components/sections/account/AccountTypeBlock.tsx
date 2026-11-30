@@ -48,7 +48,10 @@ export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
 			return;
 		}
 		props.lifecycle.value = res.data.lifecycle;
-		settle("Your freelancer profile is restored.", res.data.claimsStale === true);
+		settle(
+			"Your freelancer profile is restored. Team seats you left stay left.",
+			res.data.claimsStale === true,
+		);
 	}
 
 	function scheduled(next: AccountLifecycle, claimsStale: boolean): void {
@@ -82,7 +85,7 @@ export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
 			? (
 				<SettingsRow
 					label="Erasing your freelancer data"
-					description={`Your freelancer data will be erased on ${on}. Your listings are paused until then.`}
+					description={`Your freelancer data will be erased on ${on}. Your listings are paused until then; team seats you left stay left.`}
 					control={
 						<Button
 							severity="neutral"
@@ -98,7 +101,7 @@ export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
 			: (
 				<SettingsRow
 					label="Client only"
-					description={`Your freelancer profile will be permanently deleted on ${on}. Your listings are paused until then.`}
+					description={`Your freelancer profile will be permanently deleted on ${on}. Your listings are paused until then; team seats you left stay left.`}
 					control={
 						<Button
 							severity="neutral"
@@ -182,6 +185,7 @@ export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
 							kind="switch"
 							windows={life.windows}
 							blockers={life.freelancerBlockers}
+							seats={life.seats.freelancerProfile}
 							onScheduled={scheduled}
 						/>
 						<RemovalDialog
@@ -189,6 +193,7 @@ export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
 							kind="erase_freelancer"
 							windows={life.windows}
 							blockers={life.freelancerBlockers}
+							seats={life.seats.freelancerProfile}
 							onScheduled={scheduled}
 						/>
 					</>

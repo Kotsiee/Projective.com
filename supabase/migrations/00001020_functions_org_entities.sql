@@ -2851,6 +2851,93 @@ BEGIN
 END;
 $$;
 
+-- The seats scheduling an erasure would leave (or, called from fn_leave_all_seats, leaves): every ACTIVE
+-- seat of p_user, of the kinds in p_kinds, in a workspace p_user does not own, with the workspace's
+-- handle and display name. Read by org.get_account_lifecycle so Settings lists them before the typed
+-- CONFIRM. STABLE; internal.
+CREATE OR REPLACE FUNCTION org.fn_erasure_seats(p_user uuid, p_kinds text[])
+RETURNS TABLE (kind text, seat_id uuid, entity_id uuid, handle text, name text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT 'team'::text, m.id, t.id, t.slug, t.name
+      FROM org.team_members m
+      JOIN org.teams t ON t.id = m.team_id
+     WHERE 'team' = ANY (p_kinds) AND m.user_id = p_user AND m.status = 'active' AND t.owner_user_id <> p_user
+    UNION ALL
+    SELECT 'business'::text, m.id, b.id, b.slug, b.name
+      FROM org.business_members m
+      JOIN org.business_profiles b ON b.id = m.business_id
+     WHERE 'business' = ANY (p_kinds) AND m.user_id = p_user AND m.status = 'active' AND b.owner_user_id <> p_user
+    UNION ALL
+    SELECT 'enterprise'::text, m.id, e.id, e.handle, COALESCE(e.trading_name, e.legal_name)
+      FROM org.enterprise_members m
+      JOIN org.enterprises e ON e.id = m.enterprise_id
+     WHERE 'enterprise' = ANY (p_kinds) AND m.user_id = p_user AND m.status = 'active' AND e.owner_user_id <> p_user
+     ORDER BY 1, 5;
+$$;
+
+-- Every seat an erasure leaves when it is SCHEDULED (IDENTITY ERA3; Decision #336, ruling I1 (c);
+-- Decision #610 (A): the account scope leaves every kind, a switch to client and an explicit erasure of
+-- the freelancer data leave team seats only). For each ACTIVE seat the person holds in a workspace they
+-- do not own (owners never get here: owns_workspaces and owns_teams block scheduling), of the kinds in
+-- p_kinds ('team', 'business', 'enterprise'): the same effects as leaving it themselves — status
+-- 'left' (and left_at, the grants and revokes cleared, reports_to cleared on the seat and on every seat
+-- that reported to it, for a team or a business); for a team, the stake redistributes by the team's
+-- split rule (org.fn_rebalance_departed_stake, Decision #337 ruling M10 (b)); the vault is re-projected
+-- (org.fn_sync_vault_permissions) and the membership flags refreshed; and one audit row per seat,
+-- `<kind>.member_left` with metadata.reason = 'erasure_scheduled'. No notification. Returns the seats
+-- left as [{kind, seat_id, entity_id, handle, name}]. A cancelled erasure does not restore them (IDG
+-- F3). Internal: called only by the two schedule doors, in their transaction; no client grant.
+CREATE OR REPLACE FUNCTION org.fn_leave_all_seats(p_user uuid, p_kinds text[])
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    r record;
+    v_left jsonb := '[]'::jsonb;
+BEGIN
+    IF p_user IS NULL OR p_kinds IS NULL
+       OR EXISTS (SELECT 1 FROM unnest(p_kinds) k WHERE k NOT IN ('team', 'business', 'enterprise')) THEN
+        RAISE EXCEPTION 'seat_kinds_invalid' USING ERRCODE = '22023';
+    END IF;
+
+    FOR r IN SELECT * FROM org.fn_erasure_seats(p_user, p_kinds) LOOP
+        IF r.kind = 'team' THEN
+            UPDATE org.team_members
+               SET status = 'left', left_at = now(), granted_capabilities = '{}', revoked_capabilities = '{}',
+                   reports_to = NULL
+             WHERE id = r.seat_id AND status = 'active';
+            UPDATE org.team_members SET reports_to = NULL WHERE reports_to = r.seat_id;
+            PERFORM org.fn_rebalance_departed_stake(r.entity_id, p_user);
+            PERFORM org.fn_sync_vault_permissions('team', r.entity_id, p_user);
+        ELSIF r.kind = 'business' THEN
+            UPDATE org.business_members
+               SET status = 'left', left_at = now(), granted_capabilities = '{}', revoked_capabilities = '{}',
+                   reports_to = NULL
+             WHERE id = r.seat_id AND status = 'active';
+            UPDATE org.business_members SET reports_to = NULL WHERE reports_to = r.seat_id;
+            PERFORM org.fn_sync_vault_permissions('business', r.entity_id, p_user);
+        ELSE
+            UPDATE org.enterprise_members SET status = 'left' WHERE id = r.seat_id AND status = 'active';
+        END IF;
+        INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
+        VALUES (p_user, r.kind || '.member_left', 'org.' || r.kind || '_members', r.seat_id,
+                jsonb_build_object('entity', r.entity_id, 'reason', 'erasure_scheduled'));
+        v_left := v_left || jsonb_build_array(jsonb_build_object(
+            'kind', r.kind, 'seat_id', r.seat_id, 'entity_id', r.entity_id, 'handle', r.handle, 'name', r.name));
+    END LOOP;
+
+    PERFORM org.fn_refresh_membership_flags(p_user);
+    RETURN v_left;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION org.update_workspace_member(p_kind text, p_member uuid, p_patch jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql

@@ -84,8 +84,21 @@ export const DeletionBlocker = z.enum([
 	"wallet_balance",
 	"active_projects",
 	"owns_workspaces",
+	/** The freelancer scope only: a team needs the freelancer persona (Decision #610 (A)). */
+	"owns_teams",
 ]);
 export type DeletionBlocker = z.infer<typeof DeletionBlocker>;
+
+/**
+ * A seat scheduling would leave at once (`org.fn_erasure_seats`; IDENTITY ERA3, Decision #336 ruling
+ * I1 (c), #610 (A)). A cancel does not give it back.
+ */
+export const ErasureSeatSchema = z.object({
+	kind: z.enum(["team", "business", "enterprise"]),
+	handle: z.string(),
+	name: z.string(),
+});
+export type ErasureSeat = z.infer<typeof ErasureSeatSchema>;
 
 /** One open request. */
 export const DeletionRequestSchema = z.object({
@@ -140,6 +153,11 @@ export const AccountLifecycleSchema = z.object({
 	freelancerBlockers: z.array(DeletionBlocker),
 	accountBlockers: z.array(DeletionBlocker),
 	windows: DeletionWindowsSchema,
+	/** The seats each removal would leave now: team seats for the freelancer scope, every seat for the account. */
+	seats: z.object({
+		freelancerProfile: z.array(ErasureSeatSchema),
+		account: z.array(ErasureSeatSchema),
+	}),
 });
 export type AccountLifecycle = z.infer<typeof AccountLifecycleSchema>;
 
@@ -156,6 +174,10 @@ export const AccountLifecycleRowSchema = z
 			freelancer_profile_days: z.number().int().min(1),
 			erasure_days: z.number().int().min(1).max(ERASURE_CEILING_DAYS),
 		}),
+		seats: z.object({
+			freelancer_profile: z.array(ErasureSeatSchema),
+			account: z.array(ErasureSeatSchema),
+		}),
 	})
 	.transform((row): AccountLifecycle => ({
 		isFreelancer: row.is_freelancer,
@@ -168,6 +190,7 @@ export const AccountLifecycleRowSchema = z
 			freelancerProfileDays: row.windows.freelancer_profile_days,
 			erasureDays: row.windows.erasure_days,
 		},
+		seats: { freelancerProfile: row.seats.freelancer_profile, account: row.seats.account },
 	}));
 
 /**
@@ -244,5 +267,6 @@ export const DELETION_BLOCKER_COPY: Readonly<Record<DeletionBlocker, string>> = 
 	wallet_balance: "Your wallet still holds money. Withdraw it first.",
 	active_projects: "You own projects that are still running. Complete or close them first.",
 	owns_workspaces: "You own a team, business or enterprise. Transfer or archive it first.",
+	owns_teams: "You own a team, and a team needs a freelancer. Hand it over or archive it first.",
 };
 // #endregion

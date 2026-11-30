@@ -8,8 +8,8 @@
 > owns the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §C
 > (Security & access control); §0.6 maps each row to its prompt.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 11 open, 1 partly done, 13 done (§0 ledger).
-> Runnable now: ERA3, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
+> **Verified against code 2026-11-23 at `f2e25929`.** 10 open, 1 partly done, 14 done (§0 ledger).
+> Runnable now: ERA4, ARC1, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -49,15 +49,16 @@ IW-M10 (§0.0).
 | MFA1 | Opt-in TOTP for everyone: Settings enrolment (a backup offered), the sign-in code step that holds the session, `StepUpDialog`, the `aal` claim and dev axis, recovery by an operator reset after re-verification (IW-M12; #612) | `9e1f5ccc` | `9e1f5ccc^` |
 | ERA1 | An account erasure reaches every personal row: every person foreign key classified ERASE · HOLD · KEEP-ANONYMISED in `account_erasure_scope.sql`; revisions emptied outside a dispute hold; the erased files' bytes swept and confirmed (IW-H6, K1, SEC G16 = CAS S17; #616) | `daafc08b` | `daafc08b^` |
 | ERA2 | Both erasure windows and every §17 retention period are dials read by `security.fn_retention_period`; an explicit freelancer erasure waits ≤ 30 days beside the 90-day switch, both wordings in Settings; `security-log-retention` blanks old audit-log network detail and deletes GoTrue's old trail; Privacy Policy 1.2 DRAFT (K2, F2, audit §6.5; OPS4 had built step 3; #620) | `ecca30ec` | `ecca30ec^` |
+| ERA3 | Scheduling an erasure leaves every seat (`org.fn_leave_all_seats`), a switch to client and the explicit erasure the team seats only, behind an `owns_teams` blocker; the stake redistributes by the split rule; Settings lists the seats before CONFIRM; a cancel restores none (IW-H5, K7, F3; #610 (A), #623) | `ERA3SHA` | `ERA3SHA^` |
 
 ### 0.1 Run order
 
 | Phase                     | Prompts                   | Lane                   | Why this order                                                                                                                                                      |
 | :------------------------ | :------------------------ | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **2 — Approved hygiene**  | ✅ HK1 (#614)             | SQL                    | Landed (§0.0).                                                                                                                                                      |
-| **3 — The erasure chain** | ✅ ERA1 (#616) → ✅ ERA2 (#620) → ERA3 → ERA4 | SQL | Serial on `00001060`: scope and windows (landed, §0.0), then seats, then the vault, which captures the identity set before ERA1's erasure blanks it. ERA3's and ERA4's 🧑 are ruled (#610). |
+| **3 — The erasure chain** | ✅ ERA1 (#616) → ✅ ERA2 (#620) → ✅ ERA3 (#623) → ERA4 | SQL | Serial on `00001060`: scope, windows and seats (landed, §0.0), then the vault, which captures the identity set before ERA1's erasure blanks it. ERA3's and ERA4's 🧑 are ruled (#610). |
 | **4 — SSO hidden**        | ✅ SSO1 (#613)            | app                    | Landed (§0.0).                                                                                                                                                      |
-| **5 — Archive**           | ARC1                      | SQL                    | After ERA3 (`00001020`).                                                                                                                                            |
+| **5 — Archive**           | ARC1                      | SQL                    | After ERA3 (`00001020`; landed, #623).                                                                                                                                            |
 | **6 — MFA and the guard** | ✅ MFA1 (#612) → MFA2 → MFA3 | app · SQL+app · SQL    | MFA1 done (#612). MFA2 follows ARC1 and ERA4 (`00001020`, `00001060`). MFA3 runs inside the F·DB phase.                                        |
 | **7 — Minors**            | MIN1; MIN2                | app (+1 SQL step); SQL | MIN1 any time. MIN2 after MFA2 (`00001020`), ⚖️ off; its 🧑 is ruled A (#611): business seats only.                                                                 |
 | **8 — Last**              | RLS1                      | SQL                    | It breaks every invoker reader of other people's names, so every other track's readers move first.                                                                  |
@@ -73,17 +74,17 @@ IW-M10 (§0.0).
   - MFA + session guard = MFA1 (done, §0.0) → MFA3;
   - IW-M13 = RLS1.
   - Not in §B.3: HK1 (done, §0.0), MIN1, MIN2, LOW1, X1 and X2.
-- **One identity SQL session at a time.** The SQL chain (ERA3 → ERA4 → ARC1 →
+- **One identity SQL session at a time.** The SQL chain (ERA4 → ARC1 →
   MFA2 → MIN2 → RLS1) is serial, so the track holds at most one of the two shared-DB slots (§B.0
   rule 1). App-lane prompts (MIN1's app half, LOW1) run beside it.
 
 ### 0.2 May not run in parallel (same files)
 
-- ERA3 → ERA4 → MFA2: `00001060`, serial.
-- ERA3 / ARC1 / MFA2 / MIN2: `00001020`.
+- ERA4 → MFA2: `00001060`, serial.
+- ARC1 / MFA2 / MIN2: `00001020`.
 - ERA4: `00005060` and `features/legal/core/content/privacy.ts` (with `packages/types/legal/manifest.ts`
   and `00005050`'s version row, which a new privacy version needs, #620 flag (e)).
-- ERA3 / ERA4 / MFA2: `AccountLifecycleBackendService.ts` (ERA4's tombstone write joins `sweepDue`,
+- ERA4 / MFA2: `AccountLifecycleBackendService.ts` (ERA4's tombstone write joins `sweepDue`,
   #610 (B)) and the Settings account blocks
   (`features/settings/components/sections/account/`).
 - Every prompt that edits `00002510` (ERA4, MFA2, MFA3, MIN2): one at a time, across
@@ -96,8 +97,8 @@ IW-M10 (§0.0).
 | `00001240` (finance money)           | MFA3 (`finance.begin_payout`)          | FBP DB1–DB8, PM-WP4                               | MFA3 runs only in a slot of F's serial chain that the coordinator hands it.                                                                 |
 | `00005060` (jobs)                    | ERA4 (one row; ERA2's landed, #620)    | finance, comms, PM, scheduling, security          | One writer at a time. Use the `to_regproc` dormant-row guard jobs-sql uses. `search-query-log-retention` and `security-log-retention` are seeded: no edit. |
 | `00001155` (sessions)                | —                                      | every SCH work package                            | No identity prompt touches it.                                                                                                              |
-| `00001020` (workspaces)              | ERA3, ARC1, MFA2, MIN2                 | SA G4 = F's payout gate (M4); also F·splits (M10) | Never at the same time as F's payout-gate or splits prompt.                                                                                 |
-| `00001060` (erasure)                 | ERA3, ERA4, MFA2                       | SEC G16 (landed with ERA1, #616); T&S P1d's arm   | The T track never writes this file: P1d hands its `ops.refusal_counts` arm to this chain.                                                   |
+| `00001020` (workspaces)              | ARC1, MFA2, MIN2 (ERA3's landed, #623) | SA G4 = F's payout gate (M4); also F·splits (M10) | Never at the same time as F's payout-gate or splits prompt.                                                                                 |
+| `00001060` (erasure)                 | ERA4, MFA2                             | SEC G16 (landed with ERA1, #616); T&S P1d's arm   | The T track never writes this file: P1d hands its `ops.refusal_counts` arm to this chain.                                                   |
 | `00001300` (comms)                   | none open (ERA1 landed one exception, #616) | SEC L2/L4–L8, CAS messaging                  | The erasure's message clause lives in `00001060` and reads comms tables; ERA1 allowed it one change in `tg_message_revisions_append_only`. Its probe is the contract (§0.4). MIN1 edits `00001310`, M's notify file. |
 | `00002510` (grants)                  | ERA4, MFA2, MFA3, MIN2                 | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
 | `stripe-webhook.ts` + `00001230`     | MFA3 (`finance.record_payout_account`) | SBP S4 (FBP DB6 landed, #532)                     | MFA3 never at the same time as S4.                                                                                                       |
@@ -121,8 +122,9 @@ Shared files outside §B.0 that still collide:
   foreign key onto a person that its lists do not classify, MS1's tables included: a later window
   that adds one classifies it there and in `database/org/Functions.md` § Account lifecycle, and makes
   the erasure reach it if it is ERASE. T&S P1d's `ops.refusal_counts` joins it the same way.
-- **ERA3 ↔ F·splits (M10).** ERA3 reaches the split rule through `org.fn_rebalance_departed_stake`.
-  Whichever lands second keeps `erasure_seats.sql` and `workspace_member_stakes.sql` green.
+- **ERA3 ↔ F·splits (M10).** Met: ERA3 landed (#623) and reaches the split rule only through
+  `org.fn_rebalance_departed_stake`; a later change to that rule keeps `erasure_seats.sql` and
+  `workspace_member_stakes.sql` green.
 - **ARC1 → F.** A finance door that still admits an archived team is fixed in F's window (`00001210`
   / `00001240`): ARC1 writes the helper, F writes the call site.
 - **MFA2 ⏳ F·UI2/UI3** for the withdrawal dialog's submit hook (`WalletDialogs.tsx`,
@@ -146,7 +148,7 @@ and the PITR statement (ERA4, X2), and I4's proxy (MIN2).
 1. **HK1 (conditional).** Done (#614) without a stop: #335 (h) was still unruled, so the table was
    dropped as Q0.2 (b) rules.
 2. **ERA3.** Which seats the freelancer-profile scope leaves. **Ruled (#610 (A)):** team seats only,
-   plus an `owns_teams` blocker on that scope.
+   plus an `owns_teams` blocker on that scope. Built (#623).
 3. **ERA4.** Where the PII-free erasure tombstone lives outside the database. **Ruled (#610 (B),
    A′):** export it before any restore, and the erasure sweep writes each tombstone to an external
    write-only bucket in the run that completes it.
@@ -170,7 +172,7 @@ and the PITR statement (ERA4, X2), and I4's proxy (MIN2).
 - (b) **Team seats on a freelancer-profile give-up** (#344 (n)). Ruling I1 (c), PRODUCT_SPEC and
   `PRODUCT_MANAGEMENT.md` §3.5 cover the account erasure: it leaves every team and business seat.
   What switching to client does to a person's team seats was not ruled (ERA3's 🧑). **RULED
-  2026-11-30 (#610 (A)):** team seats only, plus an `owns_teams` blocker.
+  2026-11-30 (#610 (A)):** team seats only, plus an `owns_teams` blocker. Built (#623).
 - (c) **The proxy model vs the persona rules** (#344 (i)). PRODUCT_SPEC lets a proxied
   13–17-year-old "contribute within a Team or Business". Decision #228 (A) makes Teams the
   freelancer side (`org.fn_assert_team_persona`), and #190/#192 give nobody under 18 a freelancer
@@ -195,7 +197,7 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 | PRD-C15 | PROD | High     | You: the hosted auth runbook              | Parity green; the hosted widget, keys and secret set; a dated refused token, live |
 | PRD-C16 | PROD | Normal   | You: the hosted auth runbook              | Parity green                                                                      |
 | PRD-C17 | PROD | Critical | MFA1 → MFA2 → MFA3 (§7)                   | MFA3 lands (⏳ the finance F·DB phase); 🟡 since MFA1 (#612)                      |
-| PRD-C19 | PROD | Critical | ERA3 → ERA4 (§4; ERA1 #616, ERA2 #620 done) | ERA4 lands (🟡 since ERA1)                                                        |
+| PRD-C19 | PROD | Critical | ERA4 (§4; ERA1 #616, ERA2 #620, ERA3 #623 done) | ERA4 lands (🟡 since ERA1)                                                        |
 | PRD-C20 | PROD | High     | MIN1 + MIN2 (§8); LOW1 item 3 done (`6b4cf32b`) | All three land (MIN2's flag built and **off**); MIN1 with LOW1 item 3 → 🟡        |
 | PRD-C21 | PROD | Normal   | RLS1 (§9), last of all                    | RLS1 lands                                                                        |
 | PRD-C24 | PROD | Normal   | LOW1 items 4, 5, 7 (§10)                  | LOW1 lands                                                                        |
@@ -347,95 +349,12 @@ commit as the work:
 
 ## 4. Phase 3 — The erasure chain on `00001060` (ruling I1 + SEC G16)
 
-### ERA3 — Scheduling an erasure leaves every seat
-
-```text
-PROMPT ERA3: Scheduling an erasure leaves every seat, and the share redistributes by the split rule
-
-ROLE: Postgres workspace engineer, plus Settings frontend. SQL lane. ERA2 landed (#620). 00001020
-is a hot file: never run at the same time as F's payout-gate or splits prompt.
-
-CONTEXT:
-  Findings: IW-H5 / K7. Erasure leaves seats active, so splits keep crediting a tombstone's wallet
-  and seat counts stay inflated.
-  Ruled: every seat is left when the erasure is SCHEDULED, and the person's stake redistributes by
-  the team's split rule (Decision #336, ruling I1 (c); Decision #337, ruling M10 (b)).
-  Already true:
-  - Owner seats never reach this path: owns_workspaces already blocks scheduling
-    (fn_account_blockers, 00001060:184-268).
-  - A cancelled deletion does not restore seats (IDG F3).
-
-  Ruled, the freelancer scope (Decision #610 (A); RULES #344 (n), Option A plus a blocker):
-  - The account scope leaves every team, business and enterprise seat.
-  - The freelancer_profile scope ("switch to client", and ERA2's explicit freelancer erasure)
-    leaves team seats only, because a team seat needs the freelancer persona (Decision #228 (A)).
-    Business and enterprise seats stay: they are the client side.
-  - A new blocker, owns_teams: switching drops the persona at once (00001060:432), but
-    fn_account_blockers checks owns_workspaces for the account scope only, so a team owner could
-    switch and keep owning a team. For the freelancer_profile scope, an active owner seat on a
-    team that is not archived refuses the switch until the team is handed over or archived.
-    Business ownership does not block it.
-
-FILES:
-  - supabase/migrations/00001020_functions_org_entities.sql §13: a new
-    org.fn_leave_all_seats(p_user uuid, p_kinds text[]) beside fn_rebalance_departed_stake
-    (:2699). It reuses the removal block's effects (:2822-2850).
-  - supabase/migrations/00001060_functions_org_account_lifecycle.sql: schedule_account_deletion;
-    schedule_freelancer_removal per the ruling; fn_account_blockers gains owns_teams for the
-    freelancer_profile scope (#610); get_account_lifecycle lists the seats that would be left.
-  - packages/types/org/account-lifecycle.ts and AccountLifecycleBackendService.ts.
-  - apps/web/features/settings/components/sections/account/{DeleteAccountBlock,RemovalDialog}.tsx:
-    the dialog lists the seats before the typed CONFIRM, and says a cancel will not restore them.
-  - supabase/probes/erasure_seats.sql (new).
-  - Docs: documentation/database/org/Functions.md (§13 and § Account lifecycle);
-    PRODUCT_MANAGEMENT.md §3.5 (the seat half of "Not built yet") and its Workspace membership row;
-    PRODUCT_SPEC.md (the "Seats are left at once" marker).
-
-STEPS:
-  1. fn_leave_all_seats. For every ACTIVE non-owner seat the person holds (team_members,
-     business_members and enterprise_members, per p_kinds):
-     - set status 'left' and left_at; clear grants and revokes;
-     - clear reports_to on the seat, and on every row that reports to it;
-     - for a team, call org.fn_rebalance_departed_stake: the M10 (b) redistribution. F·splits owns
-       its rule; this prompt only calls it;
-     - call fn_sync_vault_permissions and fn_refresh_membership_flags;
-     - write one audit row per seat: '<kind>.member_left', with metadata.reason =
-       'erasure_scheduled'.
-     It has the same effects as a self-leave and adds no new notification type. It is internal: no
-     client grant.
-  2. Call it from schedule_account_deletion (every kind) in the same transaction, after the
-     blockers pass. Call it from schedule_freelancer_removal with team seats only, after the
-     owns_teams blocker passes (#610 (A)); the Settings blocker list names owns_teams.
-  3. get_account_lifecycle returns the seats that scheduling would leave (kind, entity handle,
-     name). Settings lists them, and the cancel copy says the seats stay left.
-  4. Probe: a person in two teams and a business schedules account deletion. Then:
-     - every seat is left;
-     - contribution_agreements still total 10000 bp without them;
-     - vault_permissions are '{}' for them;
-     - seat counts drop.
-     After a cancel, the seats stay left. An owner is still refused owns_workspaces.
-     Switching to client leaves the team seats and keeps the business seat; a team owner who
-     switches is refused owns_teams (#610 (A)).
-
-SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
-local DB at once, on disjoint migration files; announce each reset first. Finish with your own
-clean `deno task test:probes:fresh`.
-
-SAME CHANGE: migrations in place. Zod and the docs. PRODUCT_MANAGEMENT §3.5, and its Workspace
-membership row (a departure by erasure). The PRODUCT_SPEC marker.
-
-ACCEPTANCE:
-  - erasure_seats.sql green; vault_sync_backstop.sql and workspace_member_stakes.sql still green.
-  - Screenshots of the Settings dialog listing the seats, at 1440 and 390 px.
-  - `deno task test:probes` green; your own clean `deno task test:probes:fresh`.
-```
-
 ### ERA4 — The legal-hold vault, the erasure tombstone and the restore replay (⚖️)
 
 ```text
 PROMPT ERA4: The legal-hold vault, the erasure tombstone and the restore replay (⚖️)
 
-ROLE: Postgres security engineer, plus SRE for the restore runbook. SQL lane. ⏳ ERA3 (00001060).
+ROLE: Postgres security engineer, plus SRE for the restore runbook. SQL lane. ERA3 landed (#623).
 
 CONTEXT:
   Findings: K1 / F1, what survives an erasure.
@@ -557,7 +476,7 @@ ACCEPTANCE:
 ```text
 PROMPT ARC1: An archived workspace holds no money rights and strands no money
 
-ROLE: Postgres workspace engineer at the finance boundary. SQL lane. ⏳ ERA3 (00001020). 00001020
+ROLE: Postgres workspace engineer at the finance boundary. SQL lane. ERA3 landed (#623). 00001020
 is a hot file (§0.3).
 
 CONTEXT:

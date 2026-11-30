@@ -103,7 +103,7 @@ workload-verdict appeal on R1's sink (landed), R3 and R4.
 | File                                                    | T writers                              | Other writers                                                     |
 | :------------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------- |
 | `00005060` (jobs)                                       | SN1, SN2, R5, SN6                      | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
-| `00001060` (erasure)                                    | none (P1d's arm goes to I)            | I (ERA3, ERA4; ERA1 #616, ERA2 #620 landed), SEC G16 (landed)     |
+| `00001060` (erasure)                                    | none (P1d's arm goes to I)            | I (ERA4; ERA1 #616, ERA2 #620, ERA3 #623 landed), SEC G16 (landed)     |
 | `00001300` (comms)                                      | P1d, P2b, P2c, P2d, SN6                | COMMS MS5 ✅ (#595); every CAS messaging step                 |
 | `00002510` (grants)                                     | P1d, P2d, R3, R4, SN6                  | many                                                              |
 | `00002012` (comms policies)                             | P2d                                    | —                                                                |

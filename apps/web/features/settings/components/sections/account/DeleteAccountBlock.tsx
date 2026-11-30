@@ -43,7 +43,8 @@ export function DeleteAccountBlock(props: DeleteAccountBlockProps): JSX.Element 
 		props.lifecycle.value = res.data.lifecycle;
 		status.value = {
 			tone: "saved",
-			text: "Your account will not be deleted, and your profile is visible again.",
+			text:
+				"Your account will not be deleted, and your profile is visible again. Seats you left stay left.",
 		};
 	}
 
@@ -63,7 +64,7 @@ export function DeleteAccountBlock(props: DeleteAccountBlockProps): JSX.Element 
 						label="Deletion scheduled"
 						description={`Your account will be permanently deleted on ${
 							longDate(life.accountDeletion.scheduledFor, props.locale)
-						}. Your profile is hidden until then.`}
+						}. Your profile is hidden until then; seats you left stay left.`}
 						control={
 							<Button
 								severity="neutral"
@@ -99,6 +100,7 @@ export function DeleteAccountBlock(props: DeleteAccountBlockProps): JSX.Element 
 						kind="account"
 						windows={life.windows}
 						blockers={life.accountBlockers}
+						seats={life.seats.account}
 						onScheduled={(next) => {
 							props.lifecycle.value = next;
 							status.value = {

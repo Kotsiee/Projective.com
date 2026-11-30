@@ -11,6 +11,7 @@ import {
 	type DeletionBlocker,
 	type DeletionScope,
 	type DeletionWindows,
+	type ErasureSeat,
 } from "@projective/types/org";
 import { SettingsService } from "../../../core/SettingsService.ts";
 
@@ -74,6 +75,12 @@ function removalCopy(kind: RemovalKind, windows: DeletionWindows): RemovalCopy {
 	}
 }
 
+const SEAT_KIND: Readonly<Record<ErasureSeat["kind"], string>> = {
+	team: "team",
+	business: "business",
+	enterprise: "enterprise",
+};
+
 const SCOPE: Readonly<Record<RemovalKind, DeletionScope>> = {
 	switch: "freelancer_profile",
 	erase_freelancer: "freelancer_profile",
@@ -88,6 +95,8 @@ export interface RemovalDialogProps {
 	windows: DeletionWindows;
 	/** What would refuse the schedule right now — the confirm stays off while any remain. */
 	blockers: readonly DeletionBlocker[];
+	/** The seats scheduling leaves at once (IDENTITY ERA3): listed before the typed confirmation. */
+	seats: readonly ErasureSeat[];
 	/** `claimsStale`: the removal landed but the session could not be re-issued (Decision #193). */
 	onScheduled: (lifecycle: AccountLifecycle, claimsStale: boolean) => void;
 }
@@ -169,6 +178,24 @@ export function RemovalDialog(props: RemovalDialogProps): JSX.Element {
 				<ul class="stg-removal__list">
 					{copy.consequences.map((line) => <li key={line}>{line}</li>)}
 				</ul>
+				{props.seats.length > 0
+					? (
+						<div class="stg-removal__seats">
+							<p class="stg-removal__seats-title">Scheduling leaves these seats</p>
+							<ul class="stg-removal__list">
+								{props.seats.map((seat) => (
+									<li key={`${seat.kind}:${seat.handle}`}>
+										{seat.name} · {SEAT_KIND[seat.kind]}
+									</li>
+								))}
+							</ul>
+							<p class="stg-removal__seats-note">
+								Cancelling later won't give these seats back. Your stake in a team's payouts goes to
+								its other members, by the team's split rule.
+							</p>
+						</div>
+					)
+					: null}
 				{blocked
 					? (
 						<div class="stg-removal__blockers" role="status">
