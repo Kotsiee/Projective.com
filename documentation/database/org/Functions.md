@@ -773,6 +773,12 @@ the refresh and the sweep are also granted to `service_role`. Probe:
   `estimate_accuracy`, `load_resilience`): the platform median over the subjects whose
   `delivery_samples` reach the minimum history and whose record carries the term, else
   `standing_efficiency_baseline` (0.5).
+- **`org.fn_reliability_efficiency_baseline() → numeric`** — the newcomer's efficiency composite:
+  each efficiency term at its baseline, weighted as `fn_recompute_standing` weighs them (on time alone
+  while the other two weigh 0), so it equals what a recompute writes below the minimum history.
+  `org.profiles_index` reads it for a seller with no Standing row (closing #615 flag (a)); a view's
+  function calls are checked against its reader, so it is granted to `anon` and `authenticated`. It
+  reads only platform-wide figures. Probe: `reliability_inputs.sql` region 11.
 - **`org.fn_refresh_delivery_inputs(subject_type, subject_id) → integer`** — re-derives a provider's
   delivery inputs from their settled record and writes them (the backfill #58 (h) left open; the
   definitions the seed's first sweep uses). A person: the tickets they hold; a team: the tickets on the

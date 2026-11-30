@@ -64,7 +64,9 @@ FROM org.business_members bm
 -- computes it, baseline included (org.fn_recompute_standing), so this view only projects it, for the
 -- reason the rung is projected: a guest cannot read org.entity_standing. A freelancer reads their own
 -- row; a team reads its active members' mean, the way its workload sums its members' load; a seller
--- with no row yet reads the column's default (0.5), as one reads rung 1. NULL for a buyer.
+-- with no row yet reads the newcomer's baseline (org.fn_reliability_efficiency_baseline: each
+-- efficiency term at the platform median, Decision #609, closing #615 flag (a)), as one reads rung 1.
+-- NULL for a buyer.
 --
 -- Columns are APPENDED after the original set, never reordered: `CREATE OR REPLACE VIEW` may only add
 -- trailing columns, so reordering would make this file unappliable over a database that already has
@@ -159,7 +161,7 @@ u.active_project_count,
     ), 'none') as verification_stamp,
     NULL::text as contact_handle,
     NULL::text as contact_name,
-    CASE WHEN u.is_freelancer THEN COALESCE(es.reliability_efficiency, 0.5) END::numeric
+    CASE WHEN u.is_freelancer THEN COALESCE(es.reliability_efficiency, (SELECT org.fn_reliability_efficiency_baseline())) END::numeric
         as reliability_efficiency
 FROM org.users_public u
     LEFT JOIN org.freelancer_profiles f ON u.user_id = f.user_id
@@ -327,14 +329,14 @@ t.active_project_count,
     cu.username as contact_handle,
     NULLIF(btrim(concat_ws(' ', cu.first_name, cu.last_name)), '') as contact_name,
     -- Its active members' mean composite (Decision #587 (B)), each member at their own row or the
-    -- column default; a team with no active member falls back to its own row's figure.
+    -- newcomer's baseline; a team with no active member falls back to its own row's figure.
     COALESCE((
-        SELECT round(avg(COALESCE(es_m.reliability_efficiency, 0.5)), 4)
+        SELECT round(avg(COALESCE(es_m.reliability_efficiency, (SELECT org.fn_reliability_efficiency_baseline()))), 4)
           FROM org.team_members tm
           LEFT JOIN org.entity_standing es_m ON es_m.subject_type = 'freelancer'::org.standing_subject
                                             AND es_m.subject_id = tm.user_id
          WHERE tm.team_id = t.id AND tm.status = 'active'
-    ), es.reliability_efficiency, 0.5)::numeric as reliability_efficiency
+    ), es.reliability_efficiency, (SELECT org.fn_reliability_efficiency_baseline()))::numeric as reliability_efficiency
 FROM org.teams t
     LEFT JOIN org.users_public cu ON cu.user_id = t.owner_user_id
     LEFT JOIN org.entity_standing es ON es.subject_type = 'team'::org.standing_subject AND es.subject_id = t.id

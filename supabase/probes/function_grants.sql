@@ -106,6 +106,7 @@ INSERT INTO probe_anon_allow VALUES
     ('org.fn_today_in(text)',                                 'org.profiles_index helper; pure'),
     ('org.fn_valid_time_zone(text)',                          'org.profiles_index helper; pure'),
     ('org.fn_profile_visible(text,uuid)',                     'the SELECT policy of the profile detail tables'),
+    ('org.fn_reliability_efficiency_baseline()',              'org.profiles_index''s fallback for a seller with no Standing row; a platform-wide figure (#609)'),
     ('org.get_profile_cards(text[],uuid[])',                  'follower cards; drops every profile the caller may not see'),
     ('org.get_profile_experience(text)',                      'public profile read'),
     ('org.get_profile_owner(text)',                           'public profile read'),

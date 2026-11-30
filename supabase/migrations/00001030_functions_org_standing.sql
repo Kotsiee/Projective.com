@@ -744,6 +744,37 @@ AS $$
     ), 4);
 $$;
 
+-- The efficiency composite of a subject below the minimum history: each efficiency term at its
+-- baseline, weighted as org.fn_recompute_standing weighs them (on time alone while the other two weigh
+-- 0). It is what that recompute writes for a newcomer, and what search reads for a seller with no
+-- Standing row at all (org.profiles_index, COMMS SR4, Decision #615 flag (a); #609). It reads only
+-- platform-wide figures, so the view's readers may execute it.
+CREATE OR REPLACE FUNCTION org.fn_reliability_efficiency_baseline()
+RETURNS numeric
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH w AS (
+        SELECT GREATEST(0, org.fn_standing_dial('standing_weight_on_time', 25)) AS on_time,
+               GREATEST(0, org.fn_standing_dial('standing_weight_estimate_accuracy', 0)) AS estimate,
+               GREATEST(0, org.fn_standing_dial('standing_weight_load_resilience', 0)) AS resilience
+    ),
+    b AS (
+        SELECT org.fn_efficiency_baseline('on_time') AS on_time,
+               org.fn_efficiency_baseline('estimate_accuracy') AS estimate,
+               org.fn_efficiency_baseline('load_resilience') AS resilience
+    )
+    SELECT pg_catalog.round(LEAST(1, GREATEST(0, CASE
+        WHEN w.on_time + w.estimate + w.resilience > 0
+        THEN (w.on_time * b.on_time + w.estimate * b.estimate + w.resilience * b.resilience)
+             / (w.on_time + w.estimate + w.resilience)
+        ELSE b.on_time
+    END)), 4)
+      FROM w, b;
+$$;
+
 -- Re-derive a provider's delivery inputs from their settled record and write them to their Standing row
 -- (PM-WP5b; the backfill #58 (h) left open, and the same definitions the seed's first sweep uses). A
 -- person is a `freelancer` subject: the tickets they hold. A team: the tickets on the stages it holds a

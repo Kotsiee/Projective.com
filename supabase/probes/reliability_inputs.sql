@@ -516,4 +516,35 @@ BEGIN
 END $$;
 -- #endregion
 
+-- #region 11. A seller with no Standing row ranks on the newcomer's baseline, not 0.5 (#615 flag (a))
+DO $$
+DECLARE
+    v_y uuid;
+    v_eff numeric;
+    v_base numeric := org.fn_reliability_efficiency_baseline();
+BEGIN
+    SELECT fp.user_id INTO v_y
+      FROM org.freelancer_profiles fp
+      JOIN org.users_public up ON up.user_id = fp.user_id AND up.is_freelancer
+     WHERE fp.user_id NOT IN (current_setting('probe.f')::uuid, current_setting('probe.g')::uuid)
+     ORDER BY fp.user_id DESC LIMIT 1;
+    DELETE FROM org.entity_standing WHERE subject_type = 'freelancer' AND subject_id = v_y;
+    -- G is below the minimum history and was recomputed in region 4: the baseline is what that writes.
+    IF v_base = 0.5 OR v_base IS DISTINCT FROM (
+        SELECT es.reliability_efficiency FROM org.entity_standing es
+         WHERE es.subject_type = 'freelancer' AND es.subject_id = current_setting('probe.g')::uuid) THEN
+        RAISE EXCEPTION 'FAIL 11a the newcomer baseline % is not what a recompute writes below the minimum history', v_base;
+    END IF;
+    SELECT pi.reliability_efficiency INTO v_eff FROM org.profiles_index pi WHERE pi.entity_id = v_y;
+    IF v_eff IS DISTINCT FROM v_base THEN
+        RAISE EXCEPTION 'FAIL 11b a freelancer with no Standing row ranks on %, expected the baseline %', v_eff, v_base;
+    END IF;
+    PERFORM set_config('probe.y', v_y::text, true);
+    RAISE NOTICE 'PASS 11 a seller with no Standing row reads the newcomer baseline (%) in org.profiles_index', v_base;
+END $$;
+SET LOCAL ROLE anon;
+SELECT count(*) AS anon_reads FROM org.profiles_index WHERE entity_id = current_setting('probe.y')::uuid;
+RESET ROLE;
+-- #endregion
+
 ROLLBACK;

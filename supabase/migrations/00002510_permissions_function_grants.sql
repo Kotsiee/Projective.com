@@ -804,6 +804,10 @@ FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION org.fn_mark_ticket_standing () FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION org.fn_mark_stage_standing () FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION org.fn_refresh_marked_standing (integer) FROM PUBLIC, anon, authenticated;
+-- org.profiles_index (a guest's discovery read) falls back to it for a seller with no Standing row, and a
+-- view's function calls are checked against its reader: one platform-wide figure, no subject's data.
+REVOKE ALL ON FUNCTION org.fn_reliability_efficiency_baseline () FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.fn_reliability_efficiency_baseline () TO anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION org.fn_refresh_delivery_inputs (org.standing_subject, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION org.fn_refresh_marked_standing (integer) TO service_role;
 
