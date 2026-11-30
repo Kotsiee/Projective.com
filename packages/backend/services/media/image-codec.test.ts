@@ -98,6 +98,21 @@ Deno.test("decodeImage: refuses a decompression bomb from its header, before all
 	await assertRejects(() => decodeImage(bomb, "image/png"), ImageRejection, "too large");
 });
 
+Deno.test("decodeImage: a header whose size cannot be read is refused, never decoded unbounded (SEC V5)", async () => {
+	const png = await asPng(quadrants(8, 8));
+	await assertRejects(
+		() => decodeImage(png.slice(0, 20), "image/png"),
+		ImageRejection,
+		"size couldn't be read",
+	);
+	const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, ...new Array(20).fill(0)]);
+	await assertRejects(
+		() => decodeImage(jpeg, "image/jpeg"),
+		ImageRejection,
+		"size couldn't be read",
+	);
+});
+
 Deno.test("decodeImage: decodes PNG, JPEG and WebP to the same upright picture", async () => {
 	const img = quadrants(64, 48);
 	for (const [bytes, mime] of [

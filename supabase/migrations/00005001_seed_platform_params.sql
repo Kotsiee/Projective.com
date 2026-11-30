@@ -383,6 +383,20 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'When false, storage quota is NOT enforced — files.fn_check_storage_quota returns without raising and every upload is allowed (fail-open). Flip to true only after the storage_megabytes ladder has been tuned against real usage; it is a deliberate human decision that starts refusing uploads.')
 ON CONFLICT (key) DO NOTHING;
 
+-- #region [files] Uploads that never finish (T&S SN2, SEC V6; CAS F15)
+-- The hourly files-upload-sweep (00005060) marks a declared upload error once it has waited this long,
+-- releasing its quota reservation and deleting its quarantine object; the init steps refuse a new
+-- declaration while a person already has upload_pending_max_per_user of them waiting.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('upload_pending_max_hours', '24'::jsonb,
+        'Hours a declared upload (pending_upload) may wait for its bytes and its complete step before the hourly files-upload-sweep marks it error and deletes its quarantine object (services/files/upload-sweep.ts; T&S SN2, V6). A positive whole number; anything else reads as 24.'),
+    ('upload_scanning_max_minutes', '30'::jsonb,
+        'Minutes an upload may stay scanning (claimed by its complete step) before the sweep treats the claim as dead and marks it error (T&S SN2, V6). A positive whole number; anything else reads as 30.'),
+    ('upload_pending_max_per_user', '20'::jsonb,
+        'The most uploads one person may have waiting to finish (pending_upload or scanning) across /files, the media picker and /contact; a new declaration past it answers 429 (services/files/declarations.ts; T&S SN2, V6). A positive whole number; anything else reads as 20.')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
+
 -- #region [files] The malware rescan window (T&S SN1, SEC AV-3; Decision #621)
 -- How far back the daily files-av-rescan job (00005060) reaches: an original whose last scan is
 -- younger than this and was made under an older signature database is scanned again. Older files

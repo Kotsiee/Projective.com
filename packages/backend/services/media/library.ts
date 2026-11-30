@@ -1,12 +1,7 @@
 import type { SupabaseClient } from "supabaseClient";
 import {
-	ASSET_METADATA_VERSION,
 	type AssetMetadata,
-	durationLabelOf,
-	formatLimit,
 	imagePlaceholderOf,
-	LIBRARY_IMAGE_MAX_BYTES,
-	LIBRARY_VIDEO_MAX_BYTES,
 	type LibraryAsset,
 	libraryLocation,
 	mediaProxyHref,
@@ -16,10 +11,6 @@ import {
 	type LibraryUploadComplete,
 	type LibraryUploadInit,
 	type LibraryUploadTicket,
-	type Sniffed,
-	SNIFF_BYTES,
-	sniffBytes,
-	unsupportedReason,
 	VARIANT_TIERS,
 	variantObjectPath,
 	type VariantTier,
@@ -34,16 +25,9 @@ import {
 } from "../../core/storage-signed.ts";
 import { isPublicBucket, publicObjectUrl } from "../../core/storage-url.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
-import {
-	MALWARE_FOUND,
-	MALWARE_SCAN_TOO_LARGE,
-	MALWARE_SCAN_UNAVAILABLE,
-	type MalwareScanOutcome,
-	scanForMalware,
-	withMalwareRecord,
-} from "../files/malware-scan.ts";
-import type { EncodedImage, ImageJobResult } from "./image-jobs.ts";
-import { MediaPipeline, MediaRejectedError, MediaUnavailableError } from "./pipeline.ts";
+import { admitUpload, LIBRARY_MEDIA, markUpload, settleAdmission } from "../files/admission.ts";
+import { declarationRoom, TOO_MANY_PENDING } from "../files/declarations.ts";
+import type { EncodedImage } from "./image-jobs.ts";
 
 /**
  * library — a person's MEDIA LIBRARY, live: the quarantine upload, the processing step that admits
@@ -170,49 +154,7 @@ function mediaFacts(metadata: unknown): { width: number; height: number; duratio
 	};
 }
 
-/** The envelope written to `files.items.metadata` for a still the pipeline decoded. */
-export function imageEnvelope(result: ImageJobResult): AssetMetadata {
-	return {
-		version: ASSET_METADATA_VERSION as 1,
-		source: "server",
-		extractedAt: new Date().toISOString(),
-		media: {
-			kind: "image",
-			width: result.source.width,
-			height: result.source.height,
-			aspectRatio: Math.round((result.source.width / result.source.height) * 10_000) / 10_000,
-			blurhash: result.blurhash,
-			colors: result.colors,
-			animated: result.source.animated,
-			vector: false,
-			hasAlpha: result.source.hasAlpha,
-		},
-		notes: result.source.animated ? ["Animated: only the first frame is kept in the previews."] : [],
-	};
-}
-
-/** The envelope for a video, measured from its poster still (the server does not decode video). */
-function videoEnvelope(poster: ImageJobResult, durationMs: number): AssetMetadata {
-	return {
-		version: ASSET_METADATA_VERSION as 1,
-		source: "server",
-		extractedAt: new Date().toISOString(),
-		media: {
-			kind: "video",
-			width: poster.source.width,
-			height: poster.source.height,
-			aspectRatio: Math.round((poster.source.width / poster.source.height) * 10_000) / 10_000,
-			durationMs,
-			durationLabel: durationLabelOf(durationMs),
-			blurhash: poster.blurhash,
-			colors: poster.colors,
-			posterAtMs: 0,
-			// The poster is kept as the stored WebP tiers, not inline on the row.
-			posterDataUrl: null,
-		},
-		notes: ["Poster stored as image tiers."],
-	};
-}
+export { imageEnvelope } from "./envelopes.ts";
 
 // #endregion
 
@@ -455,6 +397,11 @@ export async function initLibraryUpload(
 	const assetId = crypto.randomUUID();
 	const path = quarantinePath(actor.userId, assetId, input.name);
 	try {
+		// A person may have only so many uploads waiting to finish (T&S SN2, SEC V6).
+		const room = await declarationRoom(actor.accessToken!, actor.userId);
+		if (!room.ok) {
+			return fail(429, { message: TOO_MANY_PENDING, errors: { file: "too_many_pending" } });
+		}
 		const db = getUserClient(actor.accessToken);
 		const { error } = await db.schema("files").from("items").insert({
 			id: assetId,
@@ -479,7 +426,7 @@ export async function initLibraryUpload(
 		}
 		const signed = await signedUploadUrl("quarantine", path);
 		if (!signed) {
-			await markRow(assetId, "error");
+			await markUpload(assetId, "error");
 			return fail(503, { message: UNAVAILABLE });
 		}
 		return ok({
@@ -496,48 +443,6 @@ export async function initLibraryUpload(
 // #endregion
 
 // #region Upload — complete
-
-/**
- * Set a row's processing status (service role), with the malware scan's envelope when it has one to
- * keep. Best-effort: a failure here is not the caller's.
- */
-async function markRow(
-	id: string,
-	status: "error" | "quarantined" | "pending_upload",
-	metadata?: AssetMetadata,
-): Promise<void> {
-	try {
-		await getServiceClient().schema("files").from("items")
-			.update({ status, ...(metadata ? { metadata } : {}), updated_at: new Date().toISOString() })
-			.eq("id", id);
-	} catch { /* the row stays in its previous state; the sweep finds it */ }
-}
-
-/**
- * Refuse a file that failed inspection: its bytes leave quarantine (they are never kept), and its
- * row records why — `quarantined` for a file that claimed to be something it is not, or that the
- * malware scan found infected (its record kept on the row as `metadata.av`).
- */
-async function refuse(
-	row: ItemRow,
-	sniffed: Sniffed | null,
-	message: string,
-	scan?: MalwareScanOutcome,
-): Promise<ServiceResult<never>> {
-	const infected = scan?.kind === "infected";
-	const hostile = infected || sniffed?.family === "executable" || sniffed?.family === "markup";
-	await removeObjects("quarantine", [row.storage_path]);
-	await markRow(
-		row.id,
-		hostile ? "quarantined" : "error",
-		infected ? withMalwareRecord(undefined, scan.record) : undefined,
-	);
-	return fail(422, { message, errors: { file: hostile ? "rejected" : "unsupported" } });
-}
-
-async function ingest(bytes: Uint8Array, mime: string): Promise<ImageJobResult> {
-	return await MediaPipeline.run({ kind: "ingest", bytes, mime });
-}
 
 /** Upload encoded tiers beside `path`, returning the rows to record; throws when storage refuses. */
 export async function writeTiers(
@@ -609,46 +514,30 @@ export async function completeLibraryUpload(
 
 		const bytes = await downloadObject("quarantine", row.storage_path);
 		if (!bytes || bytes.byteLength === 0) {
-			await markRow(row.id, "error");
+			await markUpload(row.id, "error");
 			return fail(422, { message: "The file didn't finish uploading. Try again.", errors: { file: "missing" } });
 		}
-		const sniffed = sniffBytes(bytes.subarray(0, SNIFF_BYTES));
-		const reason = unsupportedReason(sniffed, true);
-		if (reason || !sniffed) return await refuse(row, sniffed, reason ?? "This file can't be used.");
-		const limit = sniffed.family === "video" ? LIBRARY_VIDEO_MAX_BYTES : LIBRARY_IMAGE_MAX_BYTES;
-		if (bytes.byteLength > limit) {
-			return await refuse(row, sniffed, `This file is larger than ${formatLimit(limit)}.`);
+		const admission = await admitUpload({
+			policy: LIBRARY_MEDIA,
+			bytes,
+			rowId: row.id,
+			displayName: row.display_name,
+			declaredMime: row.mime_type,
+			poster: input.posterDataUrl ? decodeDataUrl(input.posterDataUrl) : null,
+			durationMs: input.durationMs ?? 0,
+			malwareOverride: actor.malwareOverride,
+		});
+		if (admission.kind !== "admitted") {
+			const settled = await settleAdmission(row, admission);
+			return fail(settled.status, {
+				message: settled.message,
+				...(settled.errors ? { errors: settled.errors } : {}),
+			});
 		}
-
-		// ClamAV on the safety node, on the bytes already in memory, before any decoder reads them.
-		const scan = await scanForMalware(bytes, { override: actor.malwareOverride, requestId: row.id });
-		if (scan.kind === "unavailable") {
-			await markRow(row.id, "pending_upload");
-			return fail(503, { message: MALWARE_SCAN_UNAVAILABLE });
+		const { sniffed, decoded, metadata } = admission;
+		if (!sniffed || !decoded) {
+			throw new Error("the media policy admitted a file with no decoded still");
 		}
-		if (scan.kind === "too_large") return await refuse(row, sniffed, MALWARE_SCAN_TOO_LARGE);
-		if (scan.kind === "infected") return await refuse(row, sniffed, MALWARE_FOUND, scan);
-
-		// Decode: the still itself, or the video's poster still (the one frame the server can read).
-		let result: ImageJobResult;
-		let metadata: AssetMetadata;
-		if (sniffed.family === "video") {
-			const poster = input.posterDataUrl ? decodeDataUrl(input.posterDataUrl) : null;
-			const posterSniff = poster ? sniffBytes(poster.subarray(0, SNIFF_BYTES)) : null;
-			if (!poster || posterSniff?.family !== "image") {
-				return await refuse(
-					row,
-					sniffed,
-					"We couldn't read a frame from this video. Try an MP4 or WebM that plays in your browser.",
-				);
-			}
-			result = await ingest(poster, posterSniff.mime);
-			metadata = videoEnvelope(result, input.durationMs ?? 0);
-		} else {
-			result = await ingest(bytes, sniffed.mime);
-			metadata = imageEnvelope(result);
-		}
-		if (scan.kind === "clean") metadata = withMalwareRecord(metadata, scan.record);
 
 		// Admit: the original moves into the owner's private library, its tiers beside it.
 		const location = libraryLocation(actor.userId, row.id, objectName(row.display_name, sniffed.ext));
@@ -656,7 +545,13 @@ export async function completeLibraryUpload(
 			throw new Error("storage refused the original");
 		}
 		written.push(location.path);
-		const tierRows = await writeTiers(location.bucket, location.path, result.tiers, written, false);
+		const tierRows = await writeTiers(
+			location.bucket,
+			location.path,
+			decoded.tiers,
+			written,
+			false,
+		);
 
 		const promoted = await service.schema("files").from("items").update({
 			bucket_id: location.bucket,
@@ -689,17 +584,13 @@ export async function completeLibraryUpload(
 		const asset = await readLibraryAsset(actor, row.id);
 		return asset ? ok(asset) : fail(503, { message: UNAVAILABLE });
 	} catch (error) {
+		console.error("[media:upload-complete]", error instanceof Error ? error.message : error);
 		if (claimed) {
 			if (written.length > 0) await removeObjects("personal", written);
-			if (error instanceof MediaRejectedError) {
-				return await refuse(claimed, null, error.message);
-			}
-			// The pipeline or storage failed, not the file: put the row back so a retry can finish it.
-			await markRow(claimed.id, error instanceof MediaUnavailableError ? "pending_upload" : "error");
+			// Storage failed, not the file: put the row back so a retry can finish it.
+			await markUpload(claimed.id, "pending_upload");
 		}
-		return fail(503, {
-			message: error instanceof MediaUnavailableError ? error.message : UNAVAILABLE,
-		});
+		return fail(503, { message: UNAVAILABLE });
 	}
 }
 

@@ -73,7 +73,7 @@ export const MAX_DECODE_EDGE = 12_000;
 
 /**
  * The canvas size a file's header CLAIMS, read without decoding, or `null` when the header is not
- * one this reads. Used only to refuse an oversized canvas before decoding it.
+ * one this reads. A `null` is refused before any decode, as is an oversized canvas.
  */
 export function peekDimensions(bytes: Uint8Array, mime: string): { width: number; height: number } | null {
 	const u16be = (i: number) => (bytes[i] << 8) | bytes[i + 1];
@@ -124,9 +124,12 @@ export function peekDimensions(bytes: Uint8Array, mime: string): { width: number
 	return null;
 }
 
-/** Refuse a canvas the pipeline will not decode. */
+/**
+ * Refuse a canvas the pipeline will not decode. A header this cannot read is refused too (T&S SN2, SEC
+ * V5): without a claimed size there is nothing to bound the decode's allocation by.
+ */
 function assertDecodable(dims: { width: number; height: number } | null): void {
-	if (!dims) return;
+	if (!dims) throw new ImageRejection("This picture's size couldn't be read.");
 	const { width, height } = dims;
 	if (width <= 0 || height <= 0) throw new ImageRejection("This picture's size couldn't be read.");
 	if (width > MAX_DECODE_EDGE || height > MAX_DECODE_EDGE || width * height > MAX_DECODE_PIXELS) {

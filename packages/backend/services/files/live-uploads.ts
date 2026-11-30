@@ -1,15 +1,10 @@
 import {
-	ASSET_METADATA_VERSION,
 	type AssetItem,
-	type AssetMetadata,
 	bucketMeta,
 	describeFile,
 	type DedupVerdict,
 	libraryLocation,
 	quarantineLocation,
-	sanitisedNote,
-	sniffBytes,
-	SNIFF_BYTES,
 	type StorageLocation,
 	type UploadComplete,
 	type UploadInit,
@@ -19,19 +14,10 @@ import {
 import { getServiceClient, getUserClient } from "../../core/supabase.ts";
 import { downloadObject, removeObjects, signedUploadUrl, uploadObject } from "../../core/storage-signed.ts";
 import type { ReadActor } from "../read-actor.ts";
-import { imageEnvelope, objectName, writeTiers } from "../media/library.ts";
-import { MediaPipeline, MediaRejectedError } from "../media/pipeline.ts";
+import { objectName, writeTiers } from "../media/library.ts";
 import { canFileInto, dedupVerdicts, type FilesOwner, readAsset, readQuota } from "./live-library.ts";
-import { sanitizeSvg } from "./svg-sanitize.ts";
-import {
-	MALWARE_FOUND,
-	MALWARE_SCAN_TOO_LARGE,
-	MALWARE_SCAN_UNAVAILABLE,
-	scanForMalware,
-	withMalwareRecord,
-	withoutMalwareRecord,
-} from "./malware-scan.ts";
-import { acceptUpload, UNDECODABLE } from "./upload-acceptance.ts";
+import { admitUpload, LIBRARY_ANY, markUpload, settleAdmission } from "./admission.ts";
+import { declarationRoom, TOO_MANY_PENDING } from "./declarations.ts";
 
 /**
  * live-uploads — the `/files` hub's upload handshake, live: declare → PUT → complete.
@@ -42,15 +28,11 @@ import { acceptUpload, UNDECODABLE } from "./upload-acceptance.ts";
  *     through an application request.
  *  2. The browser PUTs the file straight to storage.
  *  3. {@link completeUpload} claims the row (`pending_upload → scanning`, so two completes cannot both
- *     process one upload), reads the stored bytes, sniffs what they really are (a filename's type is a
- *     guess), refuses a program, scans the bytes for malware on the safety node (`malware-scan.ts`:
- *     infected is refused, no answer is a 503 and the row goes back to `pending_upload`), refuses a
- *     picture that will not decode, sanitises an SVG and files other
- *     markup as inert text (`upload-acceptance.ts`), re-digests the
- *     content in full (a client's hash is a hint, never
- *     evidence), processes a picture into WebP tiers and a BlurHash through the media pipeline, and
- *     promotes the original out of quarantine into the owner's private `personal` bucket (or the
- *     entity's `workspace`). Only then is it `uploaded`.
+ *     process one upload), reads the stored bytes once and runs them through the one admission
+ *     sequence under the `library_any` policy (`admission.ts`: sniff, policy, malware scan, decode,
+ *     envelope; T&S SN2), re-digests the content in full (a client's hash is a hint, never evidence),
+ *     writes a picture's WebP tiers, and promotes the original out of quarantine into the owner's
+ *     private `personal` bucket (or the entity's `workspace`). Only then is it `uploaded`.
  *
  * The promotion runs as the service role — it writes exactly the columns the pipeline guard withholds
  * from a client — and is reached only after the caller's session has proved the row is theirs.
@@ -103,6 +85,19 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 export async function initUpload(actor: Actor, input: UploadInit): Promise<Result<UploadTicket>> {
 	const owner: FilesOwner = { ownerType: input.ownerType, ownerId: input.ownerId };
 	if (!(await canFileInto(actor, owner))) return { ok: false, status: 403, message: DENIED_OWNER };
+	if (input.sizeBytes <= 0) {
+		return { ok: false, status: 422, message: "This file is empty.", errors: { file: "empty" } };
+	}
+	// A person may have only so many uploads waiting to finish (T&S SN2, SEC V6).
+	const room = await declarationRoom(actor.accessToken, actor.userId);
+	if (!room.ok) {
+		return {
+			ok: false,
+			status: 429,
+			message: TOO_MANY_PENDING,
+			errors: { file: "too_many_pending" },
+		};
+	}
 	const limit = maxBytesFor(owner);
 	if (input.sizeBytes > limit) {
 		return { ok: false, status: 422, message: `This file is larger than ${mib(limit)}.`, errors: { file: "too_large" } };
@@ -182,7 +177,7 @@ export async function initUpload(actor: Actor, input: UploadInit): Promise<Resul
 
 	const signed = await signedUploadUrl(location.bucket, location.path);
 	if (!signed) {
-		await markRow(assetId, "error");
+		await markUpload(assetId, "error");
 		return { ok: false, status: 503, message: UNAVAILABLE };
 	}
 	return {
@@ -219,49 +214,6 @@ interface PendingRow {
 	size_bytes: number | string;
 	status: string;
 	purpose: string;
-}
-
-/**
- * Set a row's processing status (service role), with the malware scan's envelope when it has one to
- * keep. Best-effort: the row then stays for a sweep to find.
- */
-async function markRow(
-	id: string,
-	status: "error" | "quarantined" | "pending_upload",
-	metadata?: AssetMetadata,
-): Promise<void> {
-	try {
-		await getServiceClient().schema("files").from("items")
-			.update({ status, ...(metadata ? { metadata } : {}), updated_at: new Date().toISOString() })
-			.eq("id", id);
-	} catch { /* the sweep finds it */ }
-}
-
-/** A file refused at inspection leaves quarantine (its bytes are never kept) and says why. */
-/** `AssetMetadataSchema` caps its notes here. */
-const MAX_METADATA_NOTES = 8;
-
-/** An envelope carrying one more note, created for a file the browser had nothing to say about. */
-function noted(metadata: AssetMetadata | undefined, note: string): AssetMetadata {
-	const base: AssetMetadata = metadata ?? {
-		version: ASSET_METADATA_VERSION,
-		source: "server",
-		extractedAt: new Date().toISOString(),
-		media: { kind: "generic" },
-		notes: [],
-	};
-	return { ...base, notes: [note, ...base.notes].slice(0, MAX_METADATA_NOTES) };
-}
-
-async function refuse(
-	row: PendingRow,
-	hostile: boolean,
-	message: string,
-	metadata?: AssetMetadata,
-): Promise<Result<never>> {
-	await removeObjects("quarantine", [row.storage_path]);
-	await markRow(row.id, hostile ? "quarantined" : "error", metadata);
-	return { ok: false, status: 422, message, errors: { file: hostile ? "rejected" : "unsupported" } };
 }
 
 /**
@@ -303,63 +255,54 @@ export async function completeUpload(actor: Actor, input: UploadComplete): Promi
 	try {
 		const bytes = await downloadObject("quarantine", row.storage_path);
 		if (!bytes || bytes.byteLength === 0) {
-			await markRow(row.id, "error");
+			await markUpload(row.id, "error");
 			return { ok: false, status: 422, message: "The file didn't finish uploading. Try again.", errors: { file: "missing" } };
 		}
 		const owner: FilesOwner = row.owner_type === "user"
 			? { ownerType: "user", ownerId: row.owner_user_id }
 			: { ownerType: row.owner_type as FilesOwner["ownerType"], ownerId: row.owner_entity_id ?? "" };
-		if (bytes.byteLength > maxBytesFor(owner)) {
-			return await refuse(row, false, `This file is larger than ${mib(maxBytesFor(owner))}.`);
-		}
 
-		const sniffed = sniffBytes(bytes.subarray(0, SNIFF_BYTES));
-		const verdict = acceptUpload(sniffed, input.metadata, row.display_name);
-		if (!verdict.ok) return await refuse(row, verdict.hostile, verdict.message);
-
-		// ClamAV on the safety node, on the bytes already in memory, before anything is decoded or written.
-		const scan = await scanForMalware(bytes, { override: actor.malwareOverride, requestId: row.id });
-		if (scan.kind === "unavailable") {
-			await markRow(row.id, "pending_upload");
-			return { ok: false, status: 503, message: MALWARE_SCAN_UNAVAILABLE };
+		const admission = await admitUpload({
+			policy: LIBRARY_ANY,
+			bytes,
+			rowId: row.id,
+			displayName: row.display_name,
+			declaredMime: row.mime_type,
+			clientMetadata: input.metadata ?? undefined,
+			malwareOverride: actor.malwareOverride,
+		});
+		if (admission.kind !== "admitted") {
+			const settled = await settleAdmission(row, admission);
+			return { ok: false, ...settled };
 		}
-		if (scan.kind === "too_large") return await refuse(row, false, MALWARE_SCAN_TOO_LARGE);
-		if (scan.kind === "infected") {
-			return await refuse(row, true, MALWARE_FOUND, withMalwareRecord(undefined, scan.record));
-		}
-		const mime = verdict.mime;
-		const ext = sniffed?.ext ?? ((/\.([a-z0-9]{1,8})$/i.exec(row.display_name)?.[1] ?? "bin").toLowerCase());
-		const destination = destinationFor(owner, row.owner_user_id, row.id, objectName(row.display_name, ext));
+		const { mime, stored, decoded } = admission;
+		const destination = destinationFor(
+			owner,
+			row.owner_user_id,
+			row.id,
+			objectName(row.display_name, admission.ext),
+		);
 
-		// A picture the pipeline can read gets its tiers and a measured envelope. Bytes that sniff as a
-		// picture but will not decode are refused, not stored; a pipeline outage is a 503 and a retry.
-		let metadata: AssetMetadata | undefined = withoutMalwareRecord(verdict.metadata);
 		let tiers: Awaited<ReturnType<typeof writeTiers>> = [];
-		if (verdict.decode) {
-			let result;
-			try {
-				result = await MediaPipeline.run({ kind: "ingest", bytes, mime });
-			} catch (error) {
-				if (error instanceof MediaRejectedError) return await refuse(row, false, UNDECODABLE);
-				throw error;
-			}
+		if (decoded) {
 			const tierPaths: string[] = [];
-			tiers = await writeTiers(destination.bucket, destination.path, result.tiers, tierPaths, false);
+			tiers = await writeTiers(
+				destination.bucket,
+				destination.path,
+				decoded.tiers,
+				tierPaths,
+				false,
+			);
 			for (const p of tierPaths) written.push({ bucket: destination.bucket, path: p });
-			metadata = imageEnvelope(result);
-		}
-
-		// What is stored and digested from here on: a cleaned SVG replaces what was uploaded.
-		let stored = bytes;
-		if (verdict.sanitize) {
-			const checked = sanitizeSvg(bytes);
-			if (!checked.ok) return await refuse(row, false, checked.reason);
-			stored = checked.bytes;
-			if (checked.changed) metadata = noted(metadata, sanitisedNote(checked.removed));
 		}
 
 		if (
-			!await uploadObject(destination.bucket, destination.path, stored, verdict.inert ? "text/plain" : mime)
+			!await uploadObject(
+				destination.bucket,
+				destination.path,
+				stored,
+				admission.inert ? "text/plain" : mime,
+			)
 		) {
 			throw new Error("storage refused the original");
 		}
@@ -377,10 +320,10 @@ export async function completeUpload(actor: Actor, input: UploadComplete): Promi
 			hash_algo: "sha-256",
 			hash_sampled: false,
 			status: "uploaded",
+			// Always the server's envelope: whatever the client declared with the row never survives.
+			metadata: admission.metadata,
 			updated_at: new Date().toISOString(),
 		};
-		if (scan.kind === "clean") metadata = withMalwareRecord(metadata, scan.record);
-		if (metadata) update.metadata = metadata;
 		const promoted = await service.from("items").update(update).eq("id", row.id);
 		if (promoted.error) throw new Error(promoted.error.message);
 
@@ -410,8 +353,8 @@ export async function completeUpload(actor: Actor, input: UploadComplete): Promi
 		for (const bucket of new Set(written.map((w) => w.bucket))) {
 			await removeObjects(bucket, written.filter((w) => w.bucket === bucket).map((w) => w.path));
 		}
-		// Storage or the pipeline failed, not the file: put the row back so a retry can finish it.
-		await markRow(row.id, "pending_upload");
+		// Storage failed, not the file: put the row back so a retry can finish it.
+		await markUpload(row.id, "pending_upload");
 		console.error("[files:upload-complete]", error instanceof Error ? error.message : error);
 		return { ok: false, status: 503, message: UNAVAILABLE };
 	}

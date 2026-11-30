@@ -227,6 +227,18 @@ INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
 
+-- #region [files] The sweep of uploads that never finished (T&S SN2, SEC V6; CAS F15)
+-- Hourly, a pending_upload row older than upload_pending_max_hours and a scanning row stuck past
+-- upload_scanning_max_minutes (00005001) become error, which releases their quota reservation, and
+-- their quarantine objects are deleted through the Storage API (objects cannot be deleted from SQL),
+-- so an http job, on the files jobs' bearer. Soft-deleted bytes are files-soft-delete-purge's (FL1).
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
+    ('files-upload-sweep', 'http', '29 * * * *',
+        NULL, '/api/files/cron/upload-sweep?limit=200', 'FILES_CRON_SECRET',
+        'Marks error every quarantine row still pending_upload past upload_pending_max_hours or scanning past upload_scanning_max_minutes, releasing its quota reservation, and deletes its quarantine object; a row a person is finishing meanwhile is left alone (sweepStaleUploads).')
+ON CONFLICT (name) DO NOTHING;
+-- #endregion
+
 -- #region [files] The malware rescan (T&S SN1, SEC AV-3; Decision #621)
 -- Daily, every original scanned within av_rescan_days (00005001) under an older ClamAV signature
 -- database than the safety node's current one is scanned again (services/files/av-rescan.ts): a hit

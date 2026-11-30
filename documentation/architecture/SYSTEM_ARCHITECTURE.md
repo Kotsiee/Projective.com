@@ -2609,6 +2609,19 @@ viruses.
    `av_rescan_days` under an older signature database, and `deno task files:av-backfill` scans those
    admitted before the scan existed (AV-3). Signatures older than 48 h write one
    `files.malware_scan` warn row an hour (Decision #345).
+   **One admission contract (T&S SN2, Decision #637; #339 (m)).** The three pipelines run one
+   sequence, `services/files/admission.ts` `admitUpload`: sniff (the leading magic, then the
+   container: PDF, ZIP, OOXML with its kind and any `vbaProject.bin`, OLE2) → the purpose's policy,
+   each with its size cap (`library_any` for the `/files` hub: anything but a program;
+   `library_media` for the media picker: processable stills and showcase videos; `contact`: pictures,
+   PDFs and plain text) → the scan → the decode (media only, in a bounded queue: 8 waiting jobs, 30 s
+   each, a header that cannot be read refused) → the known-image match (H1's seam, off) → the
+   server's own envelope. Each pipeline keeps only its claim and its promote. A file the node flags
+   `macros`, or whose container carries a VBA project, is admitted with `metadata.macros`, may be
+   shared privately or by link, and is never Public: the visibility route answers 422 and
+   `files.fn_guard_macros_private` refuses the row for every writer. An upload that never finishes
+   is swept hourly (`files-upload-sweep`: `pending_upload` past 24 h and `scanning` past 30 min
+   become `error` and lose their quarantine objects), and a person may have 20 waiting at most.
    In the `/files` hub markup is admitted rather than refused (Decision #396): an SVG is sanitised
    on the server (`svg-sanitize.ts`), HTML, XML and JS are stored byte-exact and only ever served as
    inert text, and markup under a binary format's name is refused. See `database/files/Storage.md`.
@@ -2739,6 +2752,7 @@ UPDATE ops.scheduled_jobs SET enabled = false WHERE name = 'account-erasures';  
 | `scheduling-forget-guest-addresses` | daily 04:25                       | `SELECT scheduling.fn_forget_guest_addresses()`                          | Scheduling — blanks a guest's address 30 days on (#391) |
 | `projects-invitation-mail`          | every minute                      | `POST /api/projects/cron/invitation-mail?limit=25` · `COMMS_DISPATCH_SECRET` | Projects — `EmailInvitationService.sendDue` (PROJECTS NO1, #566) | Sends the one email an email invitation owes an address no verified account holds, also sent straight after the invite. Leases a row for five minutes (`projects.claim_invitation_mail`, `SKIP LOCKED`), so a re-run never sends one twice; a refused send is retried and stops at the fifth. ⚖️ Hands out nothing while `security.platform_params.project_invite_mail_enabled` is off, which it is in every seed until counsel confirms the lawful basis; the owner switches it on per environment. |
 | `contact-attachment-sweep`          | hourly :25                        | `POST /api/contact/cron/attachments?limit=100` · `CONTACT_CRON_SECRET`   | Contact — `ContactBackendService.sweepAttachments` (#276)         | Each unsent contact upload older than 6 h is claimed once (`ops.fn_claim_stale_contact_attachments` soft-deletes it, `SKIP LOCKED`, so a file a submission or a Remove holds is skipped) and its object deleted through the Storage API; an object that fails to delete is logged — its row is already gone from every reader.                                                                                                                                                                         |
+| `files-upload-sweep`                | hourly :29                        | `POST /api/files/cron/upload-sweep?limit=200` · `FILES_CRON_SECRET`     | Files — `sweepStaleUploads` (T&S SN2, SEC V6, CAS F15; Decision #637) | A quarantine row still `pending_upload` past `upload_pending_max_hours` (24) or `scanning` past `upload_scanning_max_minutes` (30) is marked `error`, releasing its quota reservation, and its quarantine object is deleted; a row a person is finishing meanwhile is left alone, and a delete Storage refuses puts the rows back for the next run. The row stays. |
 | `files-av-rescan`                   | daily 05:17                       | `POST /api/files/cron/av-rescan?limit=200` · `FILES_CRON_SECRET`        | Files — `rescanRecentOriginals` (T&S SN1, SEC AV-3; Decision #621)  | Every original whose `metadata.av` was written within `av_rescan_days` (7) under an older ClamAV signature database than the safety node's current one is scanned again: clean refreshes `metadata.av`; a hit removes the object and its WebP tiers, quarantines the row and writes a `files.malware_scan` warn row. Scans nothing while `MALWARE_SCAN_LIVE` is off; a 503 when the node does not answer. |
 | `files-soft-delete-purge`           | daily 03:44                       | `POST /api/files/cron/purge?limit=100` · `OPS_CRON_SECRET`              | Files — `purgeDeletedFiles` (PROJECTS FL1, Decision #564)          | A file soft-deleted more than 30 days ago that nothing must keep (a submission, a dispute, an order version or line, an invoice, a statement, a sent /contact request) is claimed once (`files.claim_purge` stamps `purged_at`, `SKIP LOCKED`), and its object and WebP tiers are deleted through the Storage API; a file Storage refuses is handed back (`files.release_purge`) for the next run. The row stays. |
 | `account-erasures`                  | daily 04:10                       | `POST /api/user/cron/erasures?limit=100` · `ACCOUNT_CRON_SECRET`         | Account — `AccountLifecycleBackendService.sweepDue` (#156)        | A request completes once; one whose blockers came back is deferred, not forced. The same run deletes the erased files' stored bytes and confirms each; a file Storage does not confirm gone is handed back for the next run (ERA1, #616). Last, it sends each unconfirmed erasure tombstone to the `ERASURE_TOMBSTONE_*` bucket and confirms the accepted ones; a refused or unset bucket keeps them pending for the next run and never fails the run (ERA4, #631; §Backups, restores and the erasure replay).                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -5019,8 +5033,9 @@ OPS_ALERT_EMAIL=XXXX-XXXX
 # (OPS5, §Alerting & health): 200 {ok:true} or 503 {ok:false}; 404 otherwise. App-only, NOT a Vault
 # secret (nothing in the database reads it). Required in production, optional elsewhere.
 OPS_HEALTH_TOKEN=XXXX-XXXX
-# Bearer token (≥ 32 characters) of the malware rescan (T&S SN1, AV-3): the files-av-rescan job calls
-# POST /api/files/cron/av-rescan with it daily; 404 otherwise. Required hosted.
+# Bearer token (≥ 32 characters) of the files jobs: files-av-rescan calls POST /api/files/cron/av-rescan
+# with it daily (T&S SN1, AV-3) and files-upload-sweep POST /api/files/cron/upload-sweep hourly (SN2,
+# V6); 404 otherwise. Required hosted.
 FILES_CRON_SECRET=XXXX-XXXX
 # The safety node (Projective-Safety, Decision #345; §Storage Lifecycle step 2). MALWARE_SCAN_LIVE
 # switches the upload malware scan on; it needs SAFETY_NODE_URL (the node's origin: the private link's

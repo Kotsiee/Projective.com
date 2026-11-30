@@ -107,7 +107,8 @@ and not resolved:
 
 - (a) #391's guest mail never reads the comms suppression list.
 - (b) #391's 30-day guest retention is hard-coded, against ruling I1's dials.
-- (c) #396's inert markup and sanitised SVG are missing from TRUST SN2 and SN3.
+- (c) #396's inert markup and sanitised SVG are missing from TRUST SN3 (SN2 keeps them in its
+  `library_any` policy, #637).
 - (d) COMMS SR2's `pa-` key rule conflicts with the shipped T·W1.
 - (e) The catalogue prompts' focus ring conflicts with the no-focus-ring convention.
 - (f) TRUST P2a's refusal format conflicts with the catalogue doors' DETAIL field.

@@ -21,8 +21,11 @@ import type { ImageJob, ImageJobResult } from "./image-jobs.ts";
  *
  * {@link POOL_SIZE} workers, each handed ONE job at a time (a job's peak memory is a few full-size
  * RGBA copies, so two concurrent jobs per worker would double it for no throughput). Further jobs
- * queue in order. A job that exceeds {@link JOB_TIMEOUT_MS} is failed and its worker replaced — a
- * wedged decoder must not keep its slot. A worker that crashes fails its job and is replaced.
+ * queue in order, at most {@link MAX_QUEUED} of them: past that a job is refused at once as
+ * unavailable (a 503 and a retry for the uploader), so a burst cannot queue unbounded memory (T&S SN2,
+ * SEC V5). A queued job that has not started within {@link QUEUE_DEADLINE_MS} is failed the same way.
+ * A job that exceeds {@link JOB_TIMEOUT_MS} is failed and its worker replaced — a wedged decoder must
+ * not keep its slot. A worker that crashes fails its job and is replaced.
  */
 
 // #region Configuration
@@ -32,6 +35,15 @@ export const POOL_SIZE = 2;
 
 /** The longest a single job may run before its worker is replaced. */
 export const JOB_TIMEOUT_MS = 90_000;
+
+/** Jobs that may wait for a worker; one more is refused as unavailable (SEC V5). */
+export const MAX_QUEUED = 8;
+
+/** The longest a job may wait for a worker before it is failed as unavailable (SEC V5). */
+export const QUEUE_DEADLINE_MS = 30_000;
+
+/** What the uploader reads when the pipeline is full. */
+export const PIPELINE_BUSY = "We're processing a lot of pictures right now. Try again in a moment.";
 
 /** The worker module, relative to the repository root. */
 const WORKER_FROM_ROOT = "packages/backend/services/media/image-worker.ts";
@@ -106,6 +118,8 @@ interface Queued {
 	job: ImageJob;
 	resolve: (result: ImageJobResult) => void;
 	reject: (error: Error) => void;
+	/** Fails the job if it is still waiting at {@link QUEUE_DEADLINE_MS}. */
+	deadline: ReturnType<typeof setTimeout>;
 }
 
 const slots: Slot[] = [];
@@ -168,6 +182,7 @@ function pump(): void {
 			const url = workerUrl();
 			if (!url) {
 				for (const q of queue.splice(0)) {
+					clearTimeout(q.deadline);
 					q.reject(new MediaUnavailableError("Media processing isn't available on this server."));
 				}
 				return;
@@ -177,6 +192,7 @@ function pump(): void {
 		}
 		if (!slot) return;
 		const next = queue.shift()!;
+		clearTimeout(next.deadline);
 		const id = nextId++;
 		slot.busy = true;
 		slot.current = id;
@@ -203,7 +219,24 @@ export const MediaPipeline = {
 	 */
 	run(job: ImageJob): Promise<ImageJobResult> {
 		return new Promise((resolve, reject) => {
-			queue.push({ job, resolve, reject });
+			// A job no free worker can take now waits only while the queue has room (SEC V5).
+			const idle = slots.some((s) => !s.busy) || slots.length < POOL_SIZE;
+			if (!idle && queue.length >= MAX_QUEUED) {
+				reject(new MediaUnavailableError(PIPELINE_BUSY));
+				return;
+			}
+			const entry: Queued = {
+				job,
+				resolve,
+				reject,
+				deadline: setTimeout(() => {
+					const at = queue.indexOf(entry);
+					if (at === -1) return;
+					queue.splice(at, 1);
+					reject(new MediaUnavailableError(PIPELINE_BUSY));
+				}, QUEUE_DEADLINE_MS),
+			};
+			queue.push(entry);
 			pump();
 		});
 	},
@@ -211,7 +244,10 @@ export const MediaPipeline = {
 	/** Terminate every worker — for tests and a clean shutdown. Pending jobs are failed. */
 	shutdown(): void {
 		// The queue first: retiring a slot pumps the queue, which would otherwise spawn a replacement.
-		for (const q of queue.splice(0)) q.reject(new MediaUnavailableError("The media pipeline shut down."));
+		for (const q of queue.splice(0)) {
+			clearTimeout(q.deadline);
+			q.reject(new MediaUnavailableError("The media pipeline shut down."));
+		}
 		for (const slot of [...slots]) retire(slot, new MediaUnavailableError("The media pipeline shut down."));
 	},
 };

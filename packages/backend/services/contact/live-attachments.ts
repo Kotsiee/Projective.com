@@ -1,21 +1,15 @@
 import {
-	classifyContactBytes,
-	CONTACT_ATTACHMENT_MAX_BYTES,
 	type ContactAttachment,
 	type ContactAttachmentDiscarded,
 	type ContactAttachmentInit,
 	type ContactAttachmentSweep,
 	type ContactAttachmentTicket,
-	formatBytes,
 } from "@projective/types/contact";
 import {
-	type AssetMetadata,
 	contactLocation,
 	describeFile,
 	type MalwareOverride,
 	quarantineLocation,
-	SNIFF_BYTES,
-	sniffBytes,
 } from "@projective/types/files";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getServiceClient, getUserClient } from "../../core/supabase.ts";
@@ -26,13 +20,8 @@ import {
 	uploadObject,
 } from "../../core/storage-signed.ts";
 import { objectName } from "../media/library.ts";
-import {
-	MALWARE_FOUND,
-	MALWARE_SCAN_TOO_LARGE,
-	MALWARE_SCAN_UNAVAILABLE,
-	scanForMalware,
-	withMalwareRecord,
-} from "../files/malware-scan.ts";
+import { admitUpload, CONTACT, markUpload, settleAdmission } from "../files/admission.ts";
+import { declarationRoom, TOO_MANY_PENDING } from "../files/declarations.ts";
 
 /**
  * live-attachments — a `/contact` request's files, through the files upload pipeline (Decision #276).
@@ -77,6 +66,11 @@ export async function initContactUpload(
 	actor: Actor,
 	input: ContactAttachmentInit,
 ): Promise<ServiceResult<ContactAttachmentTicket>> {
+	// A person may have only so many uploads waiting to finish (T&S SN2, SEC V6).
+	const room = await declarationRoom(actor.accessToken, actor.userId);
+	if (!room.ok) {
+		return fail(429, { message: TOO_MANY_PENDING, errors: { file: "too_many_pending" } });
+	}
 	const assetId = crypto.randomUUID();
 	const ext = (/\.([a-z0-9]{1,8})$/i.exec(input.name)?.[1] ?? "bin").toLowerCase();
 	const location = quarantineLocation(actor.userId, assetId, objectName(input.name, ext));
@@ -107,7 +101,7 @@ export async function initContactUpload(
 
 	const signed = await signedUploadUrl(location.bucket, location.path);
 	if (!signed) {
-		await markRow(assetId, "error");
+		await markUpload(assetId, "error");
 		return fail(503, { message: UNAVAILABLE });
 	}
 	return ok({
@@ -131,31 +125,6 @@ interface PendingRow {
 	size_bytes: number | string;
 	status: string;
 	purpose: string;
-}
-
-/** Set a row's processing status (service role). Best-effort: the row then stays for a sweep to find. */
-async function markRow(
-	id: string,
-	status: "error" | "quarantined" | "pending_upload",
-	metadata?: AssetMetadata,
-): Promise<void> {
-	try {
-		await getServiceClient().schema("files").from("items")
-			.update({ status, ...(metadata ? { metadata } : {}), updated_at: new Date().toISOString() })
-			.eq("id", id);
-	} catch { /* the sweep finds it */ }
-}
-
-/** A refused file leaves quarantine (its bytes are never kept) and says why. */
-async function refuse(
-	row: PendingRow,
-	hostile: boolean,
-	message: string,
-	metadata?: AssetMetadata,
-): Promise<ServiceResult<never>> {
-	await removeObjects("quarantine", [row.storage_path]);
-	await markRow(row.id, hostile ? "quarantined" : "error", metadata);
-	return fail(422, { message, errors: { file: hostile ? "rejected" : "unsupported" } });
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
@@ -219,38 +188,29 @@ export async function completeContactUpload(
 	try {
 		const bytes = await downloadObject("quarantine", row.storage_path);
 		if (!bytes || bytes.byteLength === 0) {
-			await markRow(row.id, "error");
+			await markUpload(row.id, "error");
 			return fail(422, {
 				message: "The file didn't finish uploading. Try again.",
 				errors: { file: "missing" },
 			});
 		}
-		if (bytes.byteLength > CONTACT_ATTACHMENT_MAX_BYTES) {
-			return await refuse(
-				row,
-				false,
-				`This file is larger than ${formatBytes(CONTACT_ATTACHMENT_MAX_BYTES)}.`,
-			);
-		}
-		const sniffed = sniffBytes(bytes.subarray(0, SNIFF_BYTES));
-		const verdict = classifyContactBytes(sniffed, row.mime_type, bytes);
-		if (!verdict.ok) return await refuse(row, verdict.hostile, verdict.message);
-
-		// ClamAV on the safety node, on the bytes already in memory, before anything is written.
-		const scan = await scanForMalware(bytes, {
-			override: actor.malwareOverride,
-			requestId: row.id,
+		const admission = await admitUpload({
+			policy: CONTACT,
+			bytes,
+			rowId: row.id,
+			displayName: row.display_name,
+			declaredMime: row.mime_type,
+			malwareOverride: actor.malwareOverride,
 		});
-		if (scan.kind === "unavailable") {
-			await markRow(row.id, "pending_upload");
-			return fail(503, { message: MALWARE_SCAN_UNAVAILABLE });
+		if (admission.kind !== "admitted") {
+			const settled = await settleAdmission(row, admission);
+			return fail(settled.status, {
+				message: settled.message,
+				...(settled.errors ? { errors: settled.errors } : {}),
+			});
 		}
-		if (scan.kind === "too_large") return await refuse(row, false, MALWARE_SCAN_TOO_LARGE);
-		if (scan.kind === "infected") {
-			return await refuse(row, true, MALWARE_FOUND, withMalwareRecord(undefined, scan.record));
-		}
-
-		const ext = sniffed?.ext ?? (verdict.mime === "application/pdf" ? "pdf" : "txt");
+		const verdict = { mime: admission.mime };
+		const ext = admission.ext;
 		const destination = contactLocation(
 			row.owner_user_id,
 			row.id,
@@ -273,7 +233,8 @@ export async function completeContactUpload(
 			hash_sampled: false,
 			status: "uploaded",
 			purpose: "contact",
-			...(scan.kind === "clean" ? { metadata: withMalwareRecord(undefined, scan.record) } : {}),
+			// Always the server's envelope: whatever the client declared with the row never survives.
+			metadata: admission.metadata,
 			updated_at: new Date().toISOString(),
 		}).eq("id", row.id);
 		if (promoted.error) throw new Error(promoted.error.message);
@@ -291,7 +252,7 @@ export async function completeContactUpload(
 	} catch (error) {
 		if (written) await removeObjects("contact", [written]);
 		// Storage failed, not the file: put the row back so a retry can finish it.
-		await markRow(row.id, "pending_upload");
+		await markUpload(row.id, "pending_upload");
 		console.error("[contact:attachment-complete]", error instanceof Error ? error.message : error);
 		return fail(503, { message: UNAVAILABLE });
 	}

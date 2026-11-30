@@ -1,6 +1,14 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { encode as encodePngRaw } from "@jsquash/png";
-import { MediaPipeline, MediaRejectedError, workerUrl } from "./pipeline.ts";
+import {
+	MAX_QUEUED,
+	MediaPipeline,
+	MediaRejectedError,
+	MediaUnavailableError,
+	PIPELINE_BUSY,
+	POOL_SIZE,
+	workerUrl,
+} from "./pipeline.ts";
 
 Deno.test({
 	name: "MediaPipeline: jobs run in a Worker, in parallel, and a refusal names the input",
@@ -36,5 +44,30 @@ Deno.test({
 			MediaRejectedError,
 		);
 		MediaPipeline.shutdown();
+	},
+});
+
+Deno.test({
+	name:
+		"MediaPipeline: past MAX_QUEUED waiting jobs, one more is refused at once as unavailable (SEC V5)",
+	sanitizeOps: false,
+	sanitizeResources: false,
+	async fn() {
+		const data = new Uint8ClampedArray(1600 * 1200 * 4).map((_, i) => [20, 120, 220, 255][i % 4]);
+		const png = new Uint8Array(
+			await encodePngRaw({ data, width: 1600, height: 1200 } as unknown as ImageData),
+		);
+		const job = () => MediaPipeline.run({ kind: "ingest", bytes: png, mime: "image/png" });
+		// POOL_SIZE run at once and MAX_QUEUED wait; every one of them is settled (shutdown fails the rest).
+		const accepted = Array.from(
+			{ length: POOL_SIZE + MAX_QUEUED },
+			() => job().catch((e: Error) => e),
+		);
+		const refused = await job().then(() => null, (e: Error) => e);
+		assert(refused instanceof MediaUnavailableError, "the job past the bound is refused");
+		assertEquals(refused.message, PIPELINE_BUSY);
+		MediaPipeline.shutdown();
+		const settled = await Promise.all(accepted);
+		assertEquals(settled.length, POOL_SIZE + MAX_QUEUED);
 	},
 });

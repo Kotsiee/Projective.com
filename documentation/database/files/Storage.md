@@ -351,7 +351,23 @@ the service's checks: the magic-byte sniff, a ClamAV scan on the safety node (T&
 #621; EPI §6.4) and, for a picture, a full decode. An infected file is deleted from here and its row
 `quarantined`; a scan that could not run leaves the object here and the row `pending_upload` behind a
 503. The verdict is kept as `files.items.metadata.av` ([Tables.md](Tables.md)). It is the only bucket a
-client writes. The INSERT policy checks the path's first
+client writes.
+
+What each pipeline admits is one **admission policy** of `services/files/admission.ts` (T&S SN2,
+Decision #637; #339 (m)), run by one sequence (sniff → policy → scan → decode → known-image match →
+the server's envelope):
+
+| Policy          | Pipeline                                  | Admits                                                            | Largest            |
+| :-------------- | :---------------------------------------- | :---------------------------------------------------------------- | :----------------- |
+| `library_any`   | `/files` (`live-uploads.ts`)              | Anything but a program (an `.exe`, ELF, Mach-O or `.msi`); markup inert or sanitised (below) | 50 MB |
+| `library_media` | the media picker (`media/library.ts`)     | JPEG, PNG, GIF, WebP stills; MP4, WebM, MOV videos (with a poster) | 25 MB still, 50 MB video |
+| `contact`       | `/contact` (`contact/live-attachments.ts`) | Pictures, PDFs and plain text                                     | 10 MB              |
+
+The sniff names PDF, ZIP, OOXML (by `[Content_Types].xml`, its kind by `word/` · `xl/` · `ppt/`) and
+OLE2 (legacy Word, Excel, PowerPoint by stream name); a polyglot is judged by its leading magic. A
+file with a VBA project (an OOXML `vbaProject.bin`, an OLE2 `_VBA_PROJECT` / `Macros` storage) or that
+the node flags `macros` is admitted with `metadata.macros = true` and can be private, restricted or
+link-only, never Public ([Functions.md](Functions.md) `files.fn_guard_macros_private`). The INSERT policy checks the path's first
 segment against `auth.uid()` as well as `owner`, so a user cannot write under another user's prefix.
 
 ```text
@@ -644,17 +660,18 @@ an island can classify identically for instant UI.
   the sniff and the promote (`services/files/malware-scan.ts`; T&S SN1, Decision #621), and the daily
   `files-av-rescan` job rescans recent originals. It runs only where `MALWARE_SCAN_LIVE` is on and a
   node answers; until then production refuses every promote with a 503 and development skips it.
-  T&S SN2 folds the three hooks into one admission sequence. `files.items.target_bucket` is written only as the contact
+  The three hooks are one admission sequence since T&S SN2 (#637). `files.items.target_bucket` is written only as the contact
   pipeline's destination marker (`'contact'` at declare, cleared on promotion —
   `services/contact/live-attachments.ts`), and nothing writes `target_path`:
   `fn_guard_pipeline_columns` refuses a client INSERT naming any other target. The unauthenticated
   `scan-file` mock that streamed quarantine bytes to a row's `target_*` as the service role is
   deleted (SECURITY_MODERATION_AND_AI_GAPS E4).
-- **Abandoned uploads are never swept.** A `pending_upload` row whose browser went away before the
-  `PUT` finished keeps its quarantine row (and any partial object) and **reserves its declared size**
-  in `files.storage_usage` (see [Functions.md](Functions.md)). Harmless while
-  `storage_quota_enforced` is `false`; before it is flipped, a sweep that marks stale declarations
-  `error` (which releases the reservation) and deletes their quarantine objects is required.
+- **Abandoned uploads are swept (T&S SN2, #637).** A `pending_upload` row whose browser went away
+  reserves its declared size in `files.storage_usage` (see [Functions.md](Functions.md)) until the
+  hourly `files-upload-sweep` marks it `error` (past `upload_pending_max_hours`, 24; a `scanning`
+  row past `upload_scanning_max_minutes`, 30), which releases the reservation, and deletes its
+  quarantine object. A person may have `upload_pending_max_per_user` (20) uploads waiting; a new
+  declaration past that answers 429.
 - **The streaming proxy holds a request worker for the whole read.** The upload path keeps large
   bodies off application workers (a signed `PUT`); `/api/media/proxy/[fileId]` does the opposite for
   reads, so a long video occupies a worker for as long as it plays. Accepted for the inspector

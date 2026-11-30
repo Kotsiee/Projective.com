@@ -61,6 +61,14 @@ CREATE TRIGGER trg_files_items_guard_pipeline
     FOR EACH ROW EXECUTE FUNCTION files.fn_guard_pipeline_columns ();
 -- #endregion
 
+-- #region macro guard (T&S SN2, AV-5)
+-- BEFORE, on every INSERT/UPDATE: see files.fn_guard_macros_private (00001160) — a file whose
+-- metadata says macros is never Public, whoever writes the row.
+CREATE TRIGGER trg_files_items_macros_private
+    BEFORE INSERT OR UPDATE ON files.items
+    FOR EACH ROW EXECUTE FUNCTION files.fn_guard_macros_private ();
+-- #endregion
+
 -- #region folder guard (Decision #314)
 -- BEFORE, and on every INSERT/UPDATE: see files.fn_guard_folder_columns (00001160) — a client writes
 -- only native folders, under a live parent of the same library, carrying their true ancestry.

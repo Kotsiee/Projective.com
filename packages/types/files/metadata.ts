@@ -216,14 +216,20 @@ export const AssetMetadataSchema = z.object({
 	 * backfill's work list) or while a development build skips it.
 	 */
 	av: MalwareScanRecordSchema.optional(),
+	/**
+	 * A macro-bearing Office file (AV-5, T&S SN2; Decision #340, ruling T5): the node flagged `macros`,
+	 * or the container carries a VBA project. Admitted for private and link-only sharing; nothing may
+	 * make it Public (the database refuses `visibility = 'public'` on such a row). Server-written only.
+	 */
+	macros: z.literal(true).optional(),
 });
 export type AssetMetadata = z.infer<typeof AssetMetadataSchema>;
 
 /**
- * The envelope a browser may send with an upload: everything but `av`, which only the server's scan
- * writes. Zod drops unknown keys, so a client's `av` never reaches the row.
+ * The envelope a browser may send with an upload: everything but `av` and `macros`, which only the
+ * server's admission writes. Zod drops unknown keys, so neither from a client reaches the row.
  */
-export const ClientAssetMetadataSchema = AssetMetadataSchema.omit({ av: true });
+export const ClientAssetMetadataSchema = AssetMetadataSchema.omit({ av: true, macros: true });
 export type ClientAssetMetadata = z.infer<typeof ClientAssetMetadataSchema>;
 
 const SANITISED_NOTE = "Removed to keep this file safe: ";

@@ -4889,8 +4889,9 @@ for malware on the platform's own safety service. A document carrying macros (an
 macros) is admitted for private use only: it is recorded as such and never published (Decision #340,
 ruling T5). A file that matches known malware is refused, and the uploader is told why. Where the
 scan cannot run, the upload waits and can be finished later; it is never admitted unscanned
-(Decision #621). **Not built yet** for keeping a macro file from being published: the scan records
-it, but nothing yet bars it from Public.
+(Decision #621). A file with macros can be kept private, shared with specific people or by link,
+but never made Public (Decision #637). An upload that never finishes is cleared after a day, and a
+person can have only so many uploads waiting to finish at once.
 
 ### Storage quotas
 

@@ -663,6 +663,19 @@ export async function removeAssets(actor: Actor, input: DeleteAssets): Promise<R
 	};
 }
 
+/** The refusal a Public scope gets for a macro-bearing file, naming the field (AV-5). */
+export const MACROS_STAY_PRIVATE =
+	"Files with macros stay private. Share them by link or with specific people.";
+
+function macrosStayPrivate(): Result<never> {
+	return {
+		ok: false,
+		status: 422,
+		message: MACROS_STAY_PRIVATE,
+		errors: { visibility: MACROS_STAY_PRIVATE },
+	};
+}
+
 /**
  * Change the privacy scope of a mixed selection. Explicit, owner-only; elevation by attaching happens
  * elsewhere, so this is the only way a scope is ever lowered.
@@ -674,12 +687,25 @@ export async function setVisibility(actor: Actor, input: SetVisibility): Promise
 		if (links > 0) return tierDropRefusal(links);
 	}
 	const db = filesDb(actor);
+	// A macro-bearing Office file stays private or link-only (AV-5; Decision #340, ruling T5). The
+	// database refuses it too (files.fn_guard_macros_private), whatever writes the row.
+	if (input.visibility === "public" && input.assetIds.length > 0) {
+		const macro = await db.from("items").select("id").in("id", input.assetIds)
+			.eq("metadata->>macros", "true").limit(1);
+		if (macro.error && macro.error.code !== "22P02") {
+			throw new Error(`files.items macro read failed: ${macro.error.message}`);
+		}
+		if ((macro.data ?? []).length > 0) return macrosStayPrivate();
+	}
 	let touchedItems: string[] = [];
 	if (input.assetIds.length > 0) {
 		const res = await db.from("items").update({ visibility: input.visibility })
 			.in("id", input.assetIds).in("source", MANAGED_SOURCES).eq("owner_user_id", actor.userId)
 			.is("deleted_at", null).select("id");
 		if (res.error?.code === "42501") return { ok: false, status: 403, message: "Nothing could be changed." };
+		if (res.error?.code === "22023" && res.error.message.startsWith("visibility:")) {
+			return macrosStayPrivate();
+		}
 		if (res.error && res.error.code !== "22P02") throw new Error(`files.items update failed: ${res.error.message}`);
 		touchedItems = ((res.data ?? []) as Array<{ id: string }>).map((r) => r.id);
 	}

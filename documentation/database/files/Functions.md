@@ -186,6 +186,23 @@ anyone can open. Probe `file_purge.sql`.
   is not the safety node's current one, rescans their bytes, refreshes `metadata.av`, and on a hit
   removes the object and its tiers and sets the row `quarantined`. `deno task files:av-backfill` does
   the same, once, for rows with no `metadata.av`.
+- The hourly `files-upload-sweep` job (`POST /api/files/cron/upload-sweep`, `FILES_CRON_SECRET`; T&S
+  SN2, SEC V6, CAS F15) needs no function either: `services/files/upload-sweep.ts` marks `error`
+  every quarantine row still `pending_upload` past `upload_pending_max_hours` or `scanning` past
+  `upload_scanning_max_minutes` (only while it is still in that state), then deletes those rows'
+  quarantine objects through the Storage API; a refused delete puts the rows back for the next run.
+
+---
+
+## 🛡️ `files.fn_guard_macros_private()` → trigger
+
+`BEFORE INSERT OR UPDATE` on `files.items` (`trg_files_items_macros_private`, `00001880`), for every
+role, the service role included (T&S SN2, Decision #637; SEC AV-5, Decision #340 ruling T5): a row
+whose `metadata ->> 'macros'` is `'true'` (written only by the admission sequence) cannot be
+`visibility = 'public'`; the write raises `22023` `visibility: files with macros stay private`.
+Private, restricted and link-only stay open. `setVisibility` refuses first with a 422 naming
+`visibility`; this is the floor under every other writer. No column list, so a `metadata` change is
+checked too. Probe: `supabase/probes/files_macros_private.sql`.
 
 ---
 

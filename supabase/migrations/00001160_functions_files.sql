@@ -1857,6 +1857,30 @@ AS $$
 $$;
 -- #endregion
 
+-- #region 17. files.fn_guard_macros_private — a file with macros is never Public (AV-5)
+-- BEFORE INSERT OR UPDATE on files.items (00001880), for EVERY role, the service role included: a
+-- macro-bearing Office file (metadata.macros = true, written only by the admission sequence, T&S SN2)
+-- is admitted for private and link-only sharing and refused Public (Decision #340, ruling T5). The
+-- service's own check (live-library-writes.ts setVisibility) names the field first; this is the floor
+-- under any other writer. No column list on the trigger: a BEFORE trigger's own write would slip past
+-- UPDATE OF, and metadata changes too.
+CREATE OR REPLACE FUNCTION files.fn_guard_macros_private ()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    IF NEW.visibility = 'public'::files.file_visibility
+       AND NEW.metadata ->> 'macros' = 'true' THEN
+        RAISE EXCEPTION USING
+            ERRCODE = '22023',
+            MESSAGE = 'visibility: files with macros stay private';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+-- #endregion
+
 -- #region 16. files.list_shared_with_me — the files other people shared with the caller
 -- Decision #570 (#402 (d) ruled). Every file that reaches the caller through a live grant: one naming
 -- them, or one to a team or business they are an active member of or a project they are on. One row per

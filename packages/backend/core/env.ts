@@ -404,7 +404,8 @@ export interface ServerEnv {
 	safetyNodeToken: string | undefined;
 	/**
 	 * The bearer token the scheduler presents to `POST /api/files/cron/av-rescan`, the `files-av-rescan`
-	 * job (T&S SN1, AV-3), from `FILES_CRON_SECRET`. Vault holds the same value under the same name.
+	 * job (T&S SN1, AV-3), and to `POST /api/files/cron/upload-sweep`, the `files-upload-sweep` job
+	 * (T&S SN2, V6), from `FILES_CRON_SECRET`. Vault holds the same value under the same name.
 	 * Like the other cron routes it answers 404 to anything else, including every request while this is
 	 * unset, the `XXXX-XXXX` placeholder or shorter than 32 characters.
 	 */

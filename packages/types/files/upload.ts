@@ -50,7 +50,8 @@ export const UploadInitSchema = z.object({
 	name: z.string().min(1).max(200),
 	/** The browser's reported MIME type. Advisory only — the server re-sniffs during the scan. */
 	mimeType: z.string().min(1).max(160),
-	sizeBytes: z.number().int().min(0),
+	/** At least one byte: an empty declaration holds a quarantine row for nothing (T&S SN2, SEC V6). */
+	sizeBytes: z.number().int().min(1, "This file is empty."),
 	fingerprint: ContentFingerprintSchema.nullable(),
 	folderId,
 	ownerType: AssetOwnerType,

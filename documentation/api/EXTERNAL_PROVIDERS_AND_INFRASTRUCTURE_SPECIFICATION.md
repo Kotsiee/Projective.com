@@ -952,7 +952,8 @@ is ever enabled, it receives public-bound images only and becomes a listed sub-p
 > (AV-2), which only the server writes. The daily `files-av-rescan` job (`00005060`,
 > `FILES_CRON_SECRET`) rescans originals scanned within `av_rescan_days` (`00005001`, 7) under an
 > older signature database, and `deno task files:av-backfill` scans those admitted before the scan
-> existed (AV-3). SN2 folds the three hooks into one admission sequence.
+> existed (AV-3). SN2 folded the three hooks into one admission sequence (`services/files/admission.ts`,
+> #637), where the scan has its one call site.
 
 **Hook points:**
 

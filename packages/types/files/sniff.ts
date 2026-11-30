@@ -13,8 +13,11 @@
 
 // #region Types
 
-/** The families the platform processes. */
-export type SniffedFamily = "image" | "video" | "executable" | "markup";
+/**
+ * The families the platform processes. `document` is a PDF or an Office file (OOXML or legacy OLE2),
+ * `archive` a ZIP that is not an Office file (T&S SN2, SEC V3).
+ */
+export type SniffedFamily = "image" | "video" | "executable" | "markup" | "document" | "archive";
 
 /** A recognised format. */
 export interface Sniffed {
@@ -91,6 +94,23 @@ export function sniffBytes(head: Uint8Array): Sniffed | null {
 	}
 	// #endregion
 
+	// #region Documents and archives (V3): what the leading magic says; {@link refineSniff} reads further
+	if (ascii(0, "%PDF-")) return { mime: "application/pdf", family: "document", ext: "pdf" };
+	if (
+		at(0) === 0x50 && at(1) === 0x4b &&
+		((at(2) === 3 && at(3) === 4) || (at(2) === 5 && at(3) === 6) || (at(2) === 7 && at(3) === 8))
+	) {
+		return { mime: "application/zip", family: "archive", ext: "zip" };
+	}
+	if (
+		at(0) === 0xd0 && at(1) === 0xcf && at(2) === 0x11 && at(3) === 0xe0 && at(4) === 0xa1 &&
+		at(5) === 0xb1 &&
+		at(6) === 0x1a && at(7) === 0xe1
+	) {
+		return { mime: OLE2_MIME, family: "document", ext: "ole" };
+	}
+	// #endregion
+
 	// #region Refusable by name
 	if (at(0) === 0x4d && at(1) === 0x5a) return { mime: "application/x-msdownload", family: "executable", ext: "exe" };
 	if (at(0) === 0x7f && ascii(1, "ELF")) return { mime: "application/x-elf", family: "executable", ext: "elf" };
@@ -125,6 +145,152 @@ function leadingText(b: Uint8Array): string {
 
 // #endregion
 
+// #region Containers: what a ZIP or an OLE2 file really holds (V3, AV-5)
+
+/** An OLE2 compound file whose kind the directory did not tell (`refineSniff` names the rest). */
+export const OLE2_MIME = "application/x-ole-storage";
+
+/** A refined verdict: the format, and whether the file carries a VBA project (macros, AV-5). */
+export interface RefinedSniff extends Sniffed {
+	/** An OOXML `vbaProject.bin` part, or an OLE2 `_VBA_PROJECT` / `Macros` storage. */
+	macros: boolean;
+}
+
+const OOXML: Record<"word" | "xl" | "ppt", { plain: [string, string]; macro: [string, string] }> = {
+	word: {
+		plain: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"],
+		macro: ["application/vnd.ms-word.document.macroEnabled.12", "docm"],
+	},
+	xl: {
+		plain: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"],
+		macro: ["application/vnd.ms-excel.sheet.macroEnabled.12", "xlsm"],
+	},
+	ppt: {
+		plain: ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx"],
+		macro: ["application/vnd.ms-powerpoint.presentation.macroEnabled.12", "pptm"],
+	},
+};
+
+/** The most ZIP entries the refinement reads: enough for any Office file, bounded for a hostile one. */
+const MAX_ZIP_ENTRIES = 4096;
+
+/**
+ * The entry names of a ZIP, read from its central directory (the end-of-central-directory record in
+ * the last 64 KiB), or `null` when there is no well-formed directory. Bounded and allocation-free
+ * beyond the names, so a hostile archive costs a scan of its tail and nothing more.
+ */
+export function zipEntryNames(bytes: Uint8Array): string[] | null {
+	const u16 = (i: number) => bytes[i] | (bytes[i + 1] << 8);
+	const u32 = (i: number) =>
+		(bytes[i] | (bytes[i + 1] << 8) | (bytes[i + 2] << 16) | (bytes[i + 3] << 24)) >>> 0;
+	const floor = Math.max(0, bytes.length - 22 - 0xffff);
+	let eocd = -1;
+	for (let i = bytes.length - 22; i >= floor; i--) {
+		if (bytes[i] === 0x50 && bytes[i + 1] === 0x4b && bytes[i + 2] === 5 && bytes[i + 3] === 6) {
+			eocd = i;
+			break;
+		}
+	}
+	if (eocd === -1) return null;
+	const count = Math.min(u16(eocd + 10), MAX_ZIP_ENTRIES);
+	let at = u32(eocd + 16);
+	const names: string[] = [];
+	const decoder = new TextDecoder();
+	for (let n = 0; n < count; n++) {
+		if (at + 46 > bytes.length || u32(at) !== 0x02014b50) return names.length > 0 ? names : null;
+		const nameLength = u16(at + 28);
+		const extra = u16(at + 30);
+		const comment = u16(at + 32);
+		if (at + 46 + nameLength > bytes.length) break;
+		names.push(decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength)));
+		at += 46 + nameLength + extra + comment;
+	}
+	return names;
+}
+
+/** Whether `needle` occurs in `bytes` as UTF-16LE (how an OLE2 directory stores entry names). */
+function hasUtf16(bytes: Uint8Array, needle: string, limit = bytes.length): boolean {
+	const n = needle.length * 2;
+	outer: for (let i = 0; i + n <= limit; i++) {
+		for (let j = 0; j < needle.length; j++) {
+			if (bytes[i + j * 2] !== needle.charCodeAt(j) || bytes[i + j * 2 + 1] !== 0) continue outer;
+		}
+		return true;
+	}
+	return false;
+}
+
+/** The CLSID of an OLE2 file's root entry (its first directory entry), as 16 bytes, or `null`. */
+function ole2RootClsid(bytes: Uint8Array): Uint8Array | null {
+	if (bytes.length < 512) return null;
+	const shift = bytes[0x1e] | (bytes[0x1f] << 8);
+	if (shift !== 9 && shift !== 12) return null;
+	const sector = (bytes[0x30] | (bytes[0x31] << 8) | (bytes[0x32] << 16) | (bytes[0x33] << 24)) >>>
+		0;
+	const offset = (sector + 1) * (1 << shift);
+	if (offset + 0x60 > bytes.length) return null;
+	return bytes.subarray(offset + 0x50, offset + 0x60);
+}
+
+/** The Windows Installer CLSIDs (`.msi`, `.msp`, `.mst`): {000C108x-0000-0000-C000-000000000046}. */
+function isInstallerClsid(clsid: Uint8Array): boolean {
+	const tail = [0x00, 0x00, 0x00, 0x00, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46];
+	return (clsid[0] === 0x84 || clsid[0] === 0x86 || clsid[0] === 0x82) && clsid[1] === 0x10 &&
+		clsid[2] === 0x0c && clsid[3] === 0x00 && tail.every((b, i) => clsid[4 + i] === b);
+}
+
+/**
+ * The format from the WHOLE file, where the leading bytes cannot tell (T&S SN2, SEC V3): a ZIP whose
+ * central directory names `[Content_Types].xml` is an Office Open XML document (`word/`, `xl/` or
+ * `ppt/` decides which, and a `vbaProject.bin` part makes it macro-enabled); an OLE2 file is a legacy
+ * Word, Excel or PowerPoint file by its stream names, or a Windows Installer package by its root CLSID,
+ * which is refused as a program. Everything else passes through with `macros: false`.
+ *
+ * The leading magic always decides the family, so a polyglot is judged by what its first bytes are:
+ * a PDF with a ZIP appended is a PDF.
+ */
+export function refineSniff(sniffed: Sniffed | null, bytes: Uint8Array): RefinedSniff | null {
+	if (!sniffed) return null;
+	if (sniffed.mime === "application/zip") {
+		const names = zipEntryNames(bytes);
+		if (!names || !names.includes("[Content_Types].xml")) return { ...sniffed, macros: false };
+		const macros = names.some((n) => /(^|\/)vbaProject\.bin$/i.test(n));
+		const part = (["word", "xl", "ppt"] as const).find((p) =>
+			names.some((n) => n.startsWith(`${p}/`))
+		);
+		if (!part) {
+			return {
+				mime: "application/vnd.openxmlformats-package",
+				family: "document",
+				ext: "zip",
+				macros,
+			};
+		}
+		const [mime, ext] = macros ? OOXML[part].macro : OOXML[part].plain;
+		return { mime, family: "document", ext, macros };
+	}
+	if (sniffed.mime === OLE2_MIME) {
+		const clsid = ole2RootClsid(bytes);
+		if (clsid && isInstallerClsid(clsid)) {
+			return { mime: "application/x-msi", family: "executable", ext: "msi", macros: false };
+		}
+		const macros = hasUtf16(bytes, "_VBA_PROJECT") || hasUtf16(bytes, "Macros");
+		if (hasUtf16(bytes, "WordDocument")) {
+			return { mime: "application/msword", family: "document", ext: "doc", macros };
+		}
+		if (hasUtf16(bytes, "Workbook") || hasUtf16(bytes, "Book")) {
+			return { mime: "application/vnd.ms-excel", family: "document", ext: "xls", macros };
+		}
+		if (hasUtf16(bytes, "PowerPoint Document")) {
+			return { mime: "application/vnd.ms-powerpoint", family: "document", ext: "ppt", macros };
+		}
+		return { ...sniffed, macros };
+	}
+	return { ...sniffed, macros: false };
+}
+
+// #endregion
+
 // #region What the media pipeline accepts
 
 /** Still formats the pipeline can decode and re-encode. */
@@ -146,6 +312,11 @@ export function unsupportedReason(sniffed: Sniffed | null, allowVideo: boolean):
 	if (!sniffed) return "This file isn't a picture we can read. Upload a JPG, PNG, WebP or GIF.";
 	if (sniffed.family === "executable") return "Programs can't be uploaded here.";
 	if (sniffed.family === "markup") return "SVG, HTML and XML files can't be used as profile media.";
+	if (sniffed.family === "document" || sniffed.family === "archive") {
+		return `Documents and archives can't be used as profile media. Choose a picture${
+			allowVideo ? " or a video" : ""
+		}.`;
+	}
 	if (sniffed.family === "video") {
 		if (!allowVideo) return "This slot takes a still image. Choose a picture instead.";
 		return SHOWCASE_VIDEO_MIME.includes(sniffed.mime)
