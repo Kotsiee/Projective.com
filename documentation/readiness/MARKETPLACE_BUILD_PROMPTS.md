@@ -376,7 +376,7 @@ closing #312 (a), (e).
 
 ### SC8 — A rights-holder reports a listing; an operator takes it down; the seller answers
 
-> **Status 2026-11-30:** open and runnable: T&S R2 has landed (`R2SHA`, #635: `POST /api/reports`
+> **Status 2026-11-30:** open and runnable: T&S R2 has landed (`2e67a877`, #635: `POST /api/reports`
 > and a listing's Report entry). T&S R1 has landed (`00f8e1f9`, #533): `ops.reports`
 > carries the 'notice' source, its CHECKs and an empty strict `ReportNoticeSchema` for SC8 to fill.
 
