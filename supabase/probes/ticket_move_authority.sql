@@ -319,9 +319,14 @@ SAVEPOINT ungated;
 SELECT set_config('request.jwt.claims', '', true);
 -- No ticket is born in work (FBP DB14): written Ready, then handed to the owner and started by UPDATE,
 -- which holds its escrow through the work gates as a claim does.
-INSERT INTO projects.tickets (project_id, current_stage_id, status, title, text_description, unit_price_cents)
+-- A ticket carries no price of its own (Decision #598): it costs its stage's own Low price, kept small
+-- so no approval threshold is crossed.
+UPDATE projects.project_stages SET low_price_cents = 1000, intensity_locked = false
+ WHERE id = current_setting('probe.stage')::uuid;
+INSERT INTO projects.tickets (project_id, current_stage_id, status, title, text_description, required_stages)
 VALUES (current_setting('probe.project')::uuid, current_setting('probe.stage')::uuid,
-        'todo', 'probe own work', 'x', 1000)
+        'todo', 'probe own work', 'x',
+        jsonb_build_array(jsonb_build_object('stage_id', current_setting('probe.stage'), 'order', 0, 'intensity', 'low')))
 RETURNING set_config('probe.own_ticket', id::text, true) IS NOT NULL AS own_ticket;
 UPDATE projects.tickets SET current_assignee_id = current_setting('probe.owner')::uuid, status = 'in_progress'
  WHERE id = current_setting('probe.own_ticket')::uuid;

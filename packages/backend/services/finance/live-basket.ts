@@ -108,7 +108,7 @@ const PROJECT_COLS =
 	"allow_deadline_bonuses";
 const TICKET_COLS =
 	"id, slug, project_id, title, text_description, payment_status, current_stage_id, " +
-	"current_assignee_id, unit_price_cents, required_stages, due_date";
+	"current_assignee_id, required_stages, due_date";
 const REVISION_COLS = "id, status, price_cents, project_stage_id";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -189,7 +189,6 @@ export interface TicketFact {
 	payment_status: string;
 	current_stage_id: string | null;
 	current_assignee_id: string | null;
-	unit_price_cents: number | string | null;
 	/** `projects.tickets.required_stages` — where a New ticket is funded (Decision #428). */
 	required_stages?: unknown;
 	/** `projects.tickets.due_date`: with no stage date, what a deadline bonus is judged against. */
@@ -709,13 +708,16 @@ function orderedStageIds(raw: unknown): string[] {
 		.map(({ s }) => s.stageId);
 }
 
-/** What one ticket costs in one stage — `projects.fn_ticket_stage_price` (Decision #414) via {@link stageCostCents}. */
+/**
+ * What one ticket costs in one stage — `projects.fn_ticket_stage_price` (Decision #414) via
+ * {@link stageCostCents}: the stage's own price at the ticket's intensity there. A ticket carries no
+ * price of its own (Decision #598).
+ */
 export function ticketStagePriceCents(
-	ticket: Pick<TicketFact, "unit_price_cents" | "required_stages">,
+	ticket: Pick<TicketFact, "required_stages">,
 	stage: TicketStageFact,
 ): number | null {
-	const base = ticket.unit_price_cents === null ? stage.unitPriceCents : Number(ticket.unit_price_cents);
-	return stageCostCents(base, stageIntensityOf(ticket.required_stages, stage.id), {
+	return stageCostCents(stage.unitPriceCents, stageIntensityOf(ticket.required_stages, stage.id), {
 		intensityLocked: stage.intensityLocked === true,
 		lowPriceCents: stage.lowPriceCents ?? null,
 		highPriceCents: stage.highPriceCents ?? null,
@@ -752,7 +754,7 @@ export function ticketStageBonusCents(
  * funded in is held; a later one it lists is prepaid. `null` while it can be bought.
  */
 export function ticketStageRefusal(
-	ticket: Pick<TicketFact, "current_stage_id" | "required_stages" | "payment_status" | "unit_price_cents">,
+	ticket: Pick<TicketFact, "current_stage_id" | "required_stages" | "payment_status">,
 	stage: TicketStageFact,
 	escrows: TicketEscrowFacts = NO_ESCROWS,
 ): TicketStageRefusal | null {
@@ -788,11 +790,8 @@ export function ticketPurchase(
 	owner: Pick<ResolvedOwner, "ownerType" | "ownerId" | "isEntity">,
 	escrows: TicketEscrowFacts = NO_ESCROWS,
 ): { price: Price | null; closed: string | null } {
-	const base = stage
-		? ticketStagePriceCents(ticket, stage)
-		: ticket.unit_price_cents === null
-		? null
-		: Number(ticket.unit_price_cents);
+	// A ticket off any stage has no price: only a stage prices a hold (Decision #598).
+	const base = stage ? ticketStagePriceCents(ticket, stage) : null;
 	// The whole hold, as the database charges it: the price and its deadline bonus (FBP DB13).
 	const minor = base !== null && stage ? base + ticketStageBonusCents(ticket, stage.id, project, base) : base;
 	const price = minor !== null && minor > 0 ? { minor, currency: project.currency } : null;

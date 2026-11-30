@@ -29,7 +29,6 @@ function ticket(id: string, patch: Partial<TicketFact> = {}): TicketFact {
 		payment_status: "unpaid",
 		current_stage_id: STAGE.id,
 		current_assignee_id: "freelancer",
-		unit_price_cents: null,
 		...patch,
 	};
 }
@@ -41,33 +40,32 @@ function ledgerAfterBuying(tickets: TicketFact[], boughtId: string) {
 		t.id === boughtId ? { ...t, payment_status: "escrow_funded" } : t
 	);
 	const held = after.filter((t) => t.payment_status === "escrow_funded")
-		.map((t) => Number(t.unit_price_cents ?? STAGE.unitPriceCents));
+		.map((t) => ticketStagePriceCents(t, STAGE)!);
 	const owed = after.filter((t) => t.payment_status === "unpaid")
-		.map((t) => Number(t.unit_price_cents ?? STAGE.unitPriceCents));
+		.map((t) => ticketStagePriceCents(t, STAGE)!);
 	return { bought, after, held, owed };
 }
 // #endregion
 
 Deno.test("funding one ticket of three holds only that ticket's price; the stage stays partially funded", () => {
-	const tickets = [
-		ticket("a", { unit_price_cents: 10_000 }),
-		ticket("b"), // no own price → the stage's
-		ticket("c", { unit_price_cents: 30_000 }),
-	];
+	// A ticket carries no price of its own (Decision #598): tickets in one stage differ by intensity.
+	const at = (id: string, intensity: "low" | "standard" | "high") =>
+		ticket(id, { required_stages: [{ stage_id: STAGE.id, order: 0, intensity }] });
+	const tickets = [at("a", "low"), at("b", "standard"), at("c", "high")];
 	const { bought, after, held, owed } = ledgerAfterBuying(tickets, "b");
 
-	// The amount is B's alone (the stage's price, since B has none) — never the stage's 65,000 sum.
+	// The amount is B's alone (the stage's Standard price) — never the stage's 81,250 sum.
 	assertEquals(bought, { price: { minor: 25_000, currency: "USD" }, closed: null });
 	assertEquals(held, [25_000]);
-	assertEquals(owed, [10_000, 30_000]);
-	assertEquals(held.reduce((s, n) => s + n, 0) + owed.reduce((s, n) => s + n, 0), 65_000);
+	assertEquals(owed, [18_750, 37_500]);
+	assertEquals(held.reduce((s, n) => s + n, 0) + owed.reduce((s, n) => s + n, 0), 81_250);
 
-	// Partially funded: B can't be bought twice, A and C still can — each at its own price.
+	// Partially funded: B can't be bought twice, A and C still can — each at its price in the stage.
 	const again = (id: string) =>
 		ticketPurchase(after.find((t) => t.id === id)!, STAGE, PROJECT, OWNER);
 	assertEquals(again("b").closed, "This ticket is already paid for.");
-	assertEquals(again("a"), { price: { minor: 10_000, currency: "USD" }, closed: null });
-	assertEquals(again("c"), { price: { minor: 30_000, currency: "USD" }, closed: null });
+	assertEquals(again("a"), { price: { minor: 18_750, currency: "USD" }, closed: null });
+	assertEquals(again("c"), { price: { minor: 37_500, currency: "USD" }, closed: null });
 });
 
 Deno.test("the purchasing gate: a ticket with no description is not purchasable", () => {

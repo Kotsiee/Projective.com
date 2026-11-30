@@ -521,13 +521,15 @@ escrow rows stay payer-side under `View escrows`. The board's funding lines
 `00001120` §Intensity pricing (Decision #414). What one ticket costs in one stage — the one price rule
 every money path reads (`fn_hold_ticket_escrow`, `fund_ticket`, `fn_stage_funding_need` and so
 `fund_stage` and the card intent, `get_stage_finance`, `get_ticket_finance`, `place_wallet_order`'s
-ticket lines, the auto-fund queue and drain). The rate is `COALESCE(p_ticket_price,
-p_stage.unit_price_cents)`; a stage with `intensity_locked` costs that rate; otherwise the stage's
+ticket lines, the auto-fund queue and drain). The rate is the stage's own `unit_price_cents`:
+every stage holds escrow at its own price, and a ticket carries no price of its own (Decision #338
+ruling P6; Decision #598), so `p_ticket_price` stays in the signature and is never read; a stage with `intensity_locked` costs that rate; otherwise the stage's
 `low_price_cents` / `high_price_cents` answer a Low / High ticket where set, and the rate ×
 `fn_intensity_price_multiplier` the rest, rounded. The intensity is the ticket's `required_stages`
 element for the stage (absent = `standard`, so every ticket written before it priced as it did).
-`NULL` stage row → `p_ticket_price`; an unpriced stage → `NULL`. Mirrors `stageCostCents`
-(`@projective/types/projects`). `IMMUTABLE`, `search_path = ''`; `EXECUTE` revoked from every role
+`NULL` stage row → `NULL`; an unpriced stage → `NULL`, whatever the ticket says. Mirrors
+`stageCostCents` (`@projective/types/projects`), pinned to it by one truth table
+(`supabase/probes/stage_own_price.sql`, read by `stage-own-price.test.ts`). `IMMUTABLE`, `search_path = ''`; `EXECUTE` revoked from every role
 (read inside definer doors only).
 
 ### Deadline bonus terms — `projects.fn_ticket_stage_bonus_cutoff(p_ticket_id, p_stage_id) → timestamptz`, `projects.fn_deadline_bonus_minor(p_amount) → bigint`, `projects.fn_ticket_stage_bonus(p_ticket_id, p_stage_id, p_amount) → bigint`

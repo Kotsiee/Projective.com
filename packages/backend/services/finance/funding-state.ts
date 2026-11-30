@@ -30,7 +30,10 @@ export interface FundingTicketInput {
 	paymentStatus: string;
 	/** The purchasing gate: a title-only ticket can be neither priced for sale nor claimed. */
 	hasDescription: boolean;
-	/** What the hold takes: `COALESCE(tickets.unit_price_cents, project_stages.unit_price_cents)`. */
+	/**
+	 * What the hold takes: the stage's price (`projects.fn_ticket_stage_price`). A ticket carries no price
+	 * of its own (Decision #598).
+	 */
 	amountMinor: number | null;
 	currency: string;
 	/**
@@ -45,7 +48,6 @@ export interface FundingTicketRow {
 	status: string | null;
 	payment_status: string | null;
 	text_description: string | null;
-	unit_price_cents: number | string | null;
 }
 
 /** Postgres numerics arrive as strings through PostgREST. */
@@ -56,7 +58,8 @@ function minorOf(value: number | string | null | undefined): number | null {
 
 /**
  * One ticket row onto {@link FundingTicketInput}: the amount is what `fn_hold_ticket_escrow` takes —
- * the ticket's own rate, else its current stage's.
+ * its stage's price, `stagePriceMinor` (the resolved one where the caller has it). The ticket's own
+ * `unit_price_cents` is never read: it prices nothing (Decision #598).
  */
 export function fundingTicketOf(
 	row: FundingTicketRow,
@@ -68,7 +71,7 @@ export function fundingTicketOf(
 		status: status.success ? status.data : "backlog",
 		paymentStatus: row.payment_status ?? "unpaid",
 		hasDescription: (row.text_description ?? "").trim().length > 0,
-		amountMinor: minorOf(row.unit_price_cents) ?? minorOf(stagePriceMinor),
+		amountMinor: minorOf(stagePriceMinor),
 		currency,
 	};
 }

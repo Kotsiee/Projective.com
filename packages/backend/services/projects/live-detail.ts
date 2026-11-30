@@ -610,7 +610,7 @@ async function fetchStages(db: SupabaseClient, projectId: string): Promise<Stage
 async function fetchFundingRows(db: SupabaseClient, projectId: string): Promise<FundingRow[]> {
 	const { data, error } = await db
 		.from("tickets")
-		.select("status, payment_status, text_description, unit_price_cents, current_stage_id, current_assignee_id")
+		.select("status, payment_status, text_description, current_stage_id, current_assignee_id")
 		.eq("project_id", projectId)
 		// An archived ticket is history (PM-WP4b): it funds nothing and is owed nothing.
 		.is("archived_at", null);

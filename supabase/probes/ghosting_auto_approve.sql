@@ -381,11 +381,12 @@ BEGIN
     UPDATE projects.tickets
        SET required_stages = jsonb_build_array(
                jsonb_build_object('stage_id', pg_temp.s('b_stage'), 'order', 1),
-               jsonb_build_object('stage_id', v_next, 'order', 2)),
-           due_date = NULL,
-           -- Priced inside the seeded payer wallet, so the next stage's hold succeeds.
-           unit_price_cents = 100000
+               jsonb_build_object('stage_id', v_next, 'order', 2, 'intensity', 'low')),
+           due_date = NULL
      WHERE id = pg_temp.s('b_ticket')::uuid;
+    -- Priced inside the seeded payer wallet, so the next stage's hold succeeds. A ticket carries no price
+    -- of its own (Decision #598): the next stage's own Low price is set, and the ticket asks for Low there.
+    UPDATE projects.project_stages SET low_price_cents = 100000, intensity_locked = false WHERE id = v_next;
     UPDATE projects.stage_submissions SET sent_at = now() - interval '15 days' WHERE id = pg_temp.s('b_sub')::uuid;
     -- The chain's hold is a business spend like any other (BB3); this case is about the chain, so the
     -- payer's vault carries no approval threshold here (business_spend_gate.sql covers the threshold).

@@ -33,9 +33,9 @@ signed-in person).
 
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
-| **Investor MVP** | **87%** |            61 | 47 |  13 |  1 |              11 |
-| **UAT**          | **81%** |           193 | 124 |  64 |  5 |              17 |
-| **Production**   | **73%** |           253 | 133 |  94 | 26 |              27 |
+| **Investor MVP** | **88%** |            61 | 48 |  12 |  1 |              10 |
+| **UAT**          | **81%** |           193 | 125 |  63 |  5 |              16 |
+| **Production**   | **73%** |           253 | 134 |  93 | 26 |              26 |
 
 Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,12 +45,12 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 51 | 22 |  3 |  2 |   83% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 52 | 21 |  3 |  2 |   84% |
 | MW — Money, workspaces, legal & operator         |    64 | 22 | 26 | 13 |  3 |   62% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
-- **MVP:** ID-31 ❌ · PJ-17, 26, 29, 47, 49, 57 · MW-01, 15, 33, 38
+- **MVP:** ID-31 ❌ · PJ-17, 26, 47, 49, 57 · MW-01, 15, 33, 38
 - **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-14, 59
 - **PROD:** ID-11, 15, 24 ❌, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌
 
@@ -291,14 +291,14 @@ PRODUCTION_READINESS.md.
 
 | ID    | Flow                                                | Persona            | Entry                                        | Status | Crit     | Gate | What's missing                                                                                                      |
 | :---- | :-------------------------------------------------- | :----------------- | :------------------------------------------- | :----- | :------- | :--- | :------------------------------------------------------------------------------------------------------------------ |
-| PJ-22 | Create or edit a ticket (stages, intensity, dates)  | Client             | board, `/api/projects/board/ticket`          | ✅     | Critical | MVP  | A ticket's own price overrides its stages' (PM-P6, ruled #598)                                                      |
+| PJ-22 | Create or edit a ticket (stages, intensity, dates)  | Client             | board, `/api/projects/board/ticket`          | ✅     | Critical | MVP  | — (every hold is at its stage's own price; a ticket carries none: PM-P6, #598)                                      |
 | PJ-23 | Fund a ticket stage by stage (wallet or card)       | Client             | funding line → basket or Buy now             | ✅     | Critical | MVP  | Driven end to end in a browser on the live path (TK2, #557; `deno task test:e2e:funding`, two runs in a row on a fresh reset): one stage through the basket and the checkout narrowed to the ticket, paid from the business wallet; a stage held and two later ones prepaid in one Buy now, the freelancer seeing the marks; Buy now by a 3-D Secure card and a plain one, held after the signed webhook and after a reload; a short wallet and a paid-for stage refused. Open, not blocking: once the funding stage is held the ticket offers no later stage to buy (#557 (b)). TK1 (#556, `592ccfc0`): everyone on a ticket sees which stages are prepaid, never the amounts; a reservation keeps its price; the payer refunds one prepaid stage while unreached; a ticket sent back to New gives its reservations back (probe `stage_funding_prepaid.sql` 9–13; walked as Maris and Hannah Cole) |
 | PJ-24 | Claim a ticket                                      | Freelancer         | `/api/projects/ticket/claim`                 | ✅     | Critical | MVP  | — (seat, Ready, held escrow and capacity checked in SQL)                                                            |
 | PJ-25 | An expired claim releases and refunds               | System             | job `projects-release-expired-claims`        | ✅     | Critical | UAT  | PM-WP1 (#516, `07d853f6`, PRD-G2 ✅): every 15 minutes, a claim still only `claimed` after 24 hours goes back to the pool, skipped if its work is starting; the claimant and the client are told and one history row is written. An escrow held at the claim is refunded; a prepaid one is re-armed, the ticket back in Ready, still funded. Probes `claim_ttl_sweep.sql`, `claim_ttl_sweep_race.sql` |
 | PJ-26 | Move a ticket (drag, menus, drop refusals)          | Client, Freelancer | `/api/projects/ticket/move`                  | 🟡     | Critical | MVP  | Any participant moves unclaimed tickets; `canDrag` is not a server rule (PM-WP6)                                    |
 | PJ-27 | Submit a deliverable or a draft                     | Freelancer         | `/api/projects/submissions/create`           | ✅     | Critical | MVP  | — (drafts are their submitter's and their team's in RLS, realtime and the explorer, a client insert is a draft on its own ticket, stage and submitter with no review fields, every submission is numbered at insert, and a draft and its files are one write: PM-WP9, `17279158`, #604) |
 | PJ-28 | Request a revision or a paid revision               | Client             | `…/submissions/:sid/review`, `paid-revision` | ✅     | Critical | MVP  | —                                                                                                                   |
-| PJ-29 | Accept a submission → release and Chain Reaction    | Client             | `…/review`                                   | 🟡     | Critical | MVP  | A ticket's own price still overrides its later stages' (PM-P6). The next stage is the next live stage of its own project, and a freelancer with no seat or no room there leaves it unassigned and claimable (PM-D7a, #593) |
+| PJ-29 | Accept a submission → release and Chain Reaction    | Client             | `…/review`                                   | ✅     | Critical | MVP  | — (each stage is held at its own price: PM-P6, #598; the next stage is the next live stage of its own project, and a freelancer with no seat or no room there leaves it unassigned and claimable: PM-D7a, #593) |
 | PJ-30 | Approve a stage → release and handover unlock       | Client             | `…/stages/:id/approve`                       | ✅     | Critical | MVP  | — (a stage's status is derived from its work: In progress while its tickets are worked or in review, Completed once every ticket is done or it is paid, Disputed and Blocked; the stored status is the money doors' alone: PM-S3, `55334241`, #603) |
 | PJ-31 | A silent client's delivery auto-approves (ghosting) | System             | —                                            | ✅     | Critical | UAT  | Built (PM-GH1, #599, `d40c108e`): approved automatically 14 days after it was sent, through the reviewer's own Accept; the 7- and 13-day reminders ride the in-app engine, their email is PRD-E5's and the hosted send CD2's (PRD-F23) |
 | PJ-32 | Change a due date by agreement                      | Client, Freelancer | ticket modal                                 | ❌     | Normal   | UAT  | Either side edits alone (PM-WP6)                                                                                    |
@@ -623,3 +623,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-28 | PM-WP9 (#604, `17279158`): PJ-27 🟡 → ✅ (a draft is its submitter's and their team's: the "View submissions" policy, which realtime applies too, and the explorer's read show no one else a draft; a client insert is a draft on its own ticket, stage and submitter; every submission is numbered at insert; a draft and its files are one write), PJ-38 🟡 → ✅ (the tree is addressed `stg-…` · handle · number, both routes share one Zod-validated parser, and a uuid or unknown segment is a 404) | 87% | 80% |  72% |
 | 2026-11-28 | PM-WP4b (#605, `6ea1c942`): PJ-09 🟡 → ✅ (a touched stage is archived after a confirmation, its tickets settled and archived; no DELETE reaches a stage with history), PJ-21 🟡 → ✅ (a removal refunds unstarted work in full and ends started work at its Fair Exit floor, each ticket's outcome shown first), PJ-34 🟡 → ✅ (Delete archives a ticket with history after its refund or split, from the board and the ticket view) | 87% | 80% | 73% |
 | 2026-11-28 | PM-WP5a (#606, `b00e49b2`): PJ-33 ❌ → ✅ (a freelancer reports a ticket's workload from its menu and its work pauses; any of the client's reviewers answers by raising the W_i, which resumes it; a lapse penalises both sides at their dials; a settlement closes the report at once; nobody moves a hidden ticket); PJ-07's note clears ($W_i$ is the difficulty multiplier alone) | 87% | 81% | 73% |
+| 2026-11-30 | PM-P6 (#598, `(this change)`): PJ-29 🟡 → ✅ (every stage of a ticket's chain is held at that stage's own price; the next stage is validated and seated since PM-D7a, #593); PJ-22's note clears (a ticket carries no price of its own) | 88% | 81% | 73% |

@@ -9,8 +9,9 @@
 > owner's rulings on Decision #338 (#337 for the ghosting auto-approve). The USER_FLOWS PJ rows they
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 2 partly done, 15 done (§0 ledger).
-> Runnable now: PM-P6, PM-WP5b and PM-WP6 (PM-WP5a has landed, #606).
+> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 1 partly done, 16 done (§0 ledger).
+> Runnable now: PM-D7b (PM-D7a, PM-P6 and PM-GH1 have landed), PM-WP5b and PM-WP6 (PM-WP5a has
+> landed, #606).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -50,6 +51,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-D7a  | Dependency and route guards; "the stage above" stored by id; the Chain Reaction asks seat and capacity | `eac7c0c2`                | `ff2156be` |
 | PM-S3   | A stage's status derives from its work (§3.4 rollup, SQL twin, one truth table); stored one door-only  | `55334241` (#603)         | `5027f684` |
 | PM-GH1  | The 14-day ghosting auto-approve: one Accept body, an hourly sweep, 7/13-day reminders, on `sent_at`   | `d40c108e` (#599)     | `35670a39` |
+| PM-P6   | Every stage holds escrow at its own price; a ticket carries no price of its own (Option B)             | `(this change)` (#598) | `b3be553d` |
 
 ### 0.1 Readiness rows
 
@@ -64,7 +66,7 @@ the rows its session updates (§1's readiness duty).
 | **1 — Guards**                                     | D7a ✅ (#593)                    | The DL §2 cycle guard, which both answers to D7 needed, and the Chain Reaction's capacity and seat check. Landed; S3 and D7b no longer wait on it.                                                                                                                                                                                                                                                                 |
 | **2 — Money exits (the money lane)**               | GH1 ✅ (#599) → WP4a ✅ (#602) → WP4b ✅ (#605) | They took turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that held `00001200` or `00001240`. All three have landed (#599, #602, #605; DB6 ran first, #532): WP4b settles a removal or a deletion through WP4a's ticket-level door. |
 | **3 — Workload & reliability**                     | WP5a ✅ (#606) → WP5b             | WP5a has landed (#606): a settlement closes its report, and no move lifts a suspension. WP5b measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and WP4a's stage clock.                                                                                                                                                                                                                                                           |
-| **4 — Price, stage state & the dependency engine** | P6 (partly); S3 ✅ (#603) → D7b  | P6 no longer edits `00001200`, so it left the money lane for the second SQL slot. S3 landed (#603): a stage's display status derives from its work. D7b follows D7a (the guard, landed), P6 (each stage's own price) and GH1 (`00001150`, landed: #599).                                                                                                                                                                     |
+| **4 — Price, stage state & the dependency engine** | P6 ✅ (#598); S3 ✅ (#603) → D7b | P6 landed (#598): every stage holds escrow at its own price. S3 landed (#603): a stage's display status derives from its work. D7b follows D7a (the guard), P6 (each stage's own price) and GH1 (`00001150`), all landed (#593, #598, #599).                                                                                                                                                                                 |
 | **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9 ✅ (#604); WP6 (partly) | WP8 and WP9 have landed (#601, #604): a view a type does not answer is a 303, and a submission's address is its stage, handle and number. WP6's wait on WP5a is met (#606, `00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
 | **Last**                                           | Z1                               | The docs sweep and the audit's Status column.                                                                                                                                                                                                                                                                                                                                              |
 
@@ -100,16 +102,16 @@ hot-file table lists that file's writers of the same files.
 Inside this track:
 
 - `00000015`: WP5b, D7b, WP6.
-- `00001150`: P6's callers, D7b.
+- `00001150`: D7b.
 - `00001130`: D7b.
-- `00001120`: P6, D7b, WP6.
+- `00001120`: D7b, WP6.
 - `00001110`: WP6.
 - `00001140`: D7b.
 - `00001100`: D7b. `00001850`: WP5b.
 - The board files (`packages/types/projects/board.ts`, `live-board.ts`, `ProjectBoard.island.tsx`,
-  `board-state.ts`): P6, D7b and WP6; O·WP6 follows WP6. `00001110` and
+  `board-state.ts`): D7b and WP6; O·WP6 follows WP6. `00001110` and
   `00001140` are also O·WP5b's, which follows WP6 too.
-- `ProjectBackendService.ts`: WP6. `live-writes.ts`: P6 and D7b.
+- `ProjectBackendService.ts`: WP6. `live-writes.ts`: D7b.
 
 ### 0.5 Open decisions (🧑)
 
@@ -289,90 +291,8 @@ PM-D7a landed (§0.0 ledger, Decision #593); nothing in this phase is open.
 
 ## 3. Phase 2 — Money exits
 
-PM-WP4a landed (§0.0 ledger, Decision #602).
-
-### PM-P6 — Every stage holds escrow at its own price
-
-> **Status 2026-11-28:** step 1 is reproduced (rolled back, Decision #598 (1)) and the 🧑 is ruled
-> (Decision #598: Option B, a ticket carries no price of its own). Step 2's single pricing function
-> landed with #414 (`44382c08`). Steps 2–4 are open; the owner ruled that this prompt waits for a
-> second-slot SQL turn (PM-GH1 has landed, #599, and never edited `00001120`).
-
-```text
-PROMPT PM-P6: Every stage holds escrow at its own price
-
-ROLE: Postgres engineer.
-
-CONTEXT: DL S11 (its second half); audit X13; #338 flag (k) (Decision #338, ruling P6: "per stage —
-each stage holds escrow at its own price"); Decision #598 (RULES #344 (e), Option B). Since #414 one
-function prices every hold: projects.fn_ticket_stage_price (00001120:31-79), called from
-00001200:961 and :1300; 00001150:727, :850, :864, :873, :1209 and :2308; 00001210:2124;
-00001230:374; 00001240:3021; 00001250:128, :177 and :243; 00001175:244; and 00001120:245 and :393
-(cites at 8d00b3b1). Its base (:48) is still COALESCE(p_ticket_price, p_stage.unit_price_cents), so
-tickets.unit_price_cents overrides every stage price in its Chain Reaction. No product path sets a
-ticket price that differs from its stages': the composer has no price field, and
-resolveTicketStages (live-writes.ts:2537-2593) writes the stages' shared rate, else NULL; only a
-direct PostgREST write by a ticket manager can (#598 (3)). The board's "ticket rate wins"
-(live-board.ts:876-878) feeds the TS mirror stageCostCents (packages/types/projects/board.ts:180),
-and live-basket.ts:793 and funding-state.ts read the column too. The probe intensity_pricing.sql
-exists. A live reservation (#430) keeps the price it was bought at: never reprice one (ruled #556
-(c); stage_funding_prepaid.sql §10 pins the rule, so keep it green). Second SQL slot, not the money
-lane.
-
-RULED (Decision #598, 2026-11-28): what a ticket-level price still means (was PM §0.5 #4; #344
-(e)). PRODUCT_SPEC.md:2030-2033 (ruling P6) says a price set on the ticket never overrides the
-stages it passes through; PRODUCT_SPEC.md:3009-3011 (Purchase Methods, as built) holds a ticket "at
-its own price (else its stage's)". The owner chose Option B, over a ticket price on a one-stage
-ticket only (A) and on its first stage only (C): a ticket carries no price of its own, and every
-hold is at its stage's price under the intensity terms as built. tickets.unit_price_cents stays (the
-Additive Rule) and prices nothing. The run order is ruled too (#598 ruling 2): this prompt waits for
-a second-slot SQL turn (PM-GH1 has landed, #599).
-
-FILES:
-  - supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql (fn_ticket_stage_price's
-    base, :48, and its stage-less branch, :45-47; get_ticket_finance's installments, :393, follow
-    through the function)
-  - grep the migrations for COALESCE(t.unit_price_cents and COALESCE(tk.unit_price_cents to catch
-    any copy that bypasses the function (none at 8d00b3b1)
-  - packages/types/projects/board.ts (stageCostCents :180, the pure mirror) + a parity test against
-    a SQL probe (ruling P5 (e))
-  - packages/backend/services/projects/live-board.ts (:876-878, and the funding override at :1396),
-    live-writes.ts (resolveTicketStages :2537-2593), finance/live-basket.ts (:793) and
-    finance/funding-state.ts
-  - supabase/probes/stage_own_price.sql (new), or extend intensity_pricing.sql; chain_reaction.sql
-    (its fixture, #598 (a))
-  - supabase/seeds/06_projects.sql (the tickets' unit_price_cents: clear them, or leave them inert)
-
-STEPS:
-  2. fn_ticket_stage_price stays the one pricing rule. Its base becomes the stage's
-     unit_price_cents, and it no longer reads p_ticket_price for a real stage (keep the signature,
-     so no caller changes); the intensity terms are unchanged. Its stage-less branch (:45-47, today
-     RETURN p_ticket_price) answers NULL: a ticket off any stage has no price; check that each
-     caller reads NULL as unpriced. Re-fixture chain_reaction.sql (#598 (a)): case A sizes the payer
-     wallet to the next stage's own price, and case B refuses the hold without a ticket price (the
-     stage's price above the wallet). Prove a live reservation is never repriced. Write
-     stage_own_price.sql red before the fix: a two-stage ticket priced 50 000 on stages priced
-     30 000 and 80 000 holds stage two at 50 000 today (reproduced, #598 (1)).
-  3. resolveTicketStages writes unit_price_cents NULL, and every TS reader prices from the stage
-     (the board's rate, live-basket.ts, funding-state.ts); the parity test pins stageCostCents to
-     the SQL rule, and the mirror serves display only. The claimed-terms freeze is unchanged.
-  4. The seeds load (deno task db:reset), and tkt-rj58w3hrg2's next stage is held at its own
-     1 600 000 or waits Needs funding.
-
-SAME CHANGE: database/projects/Functions.md. PRODUCT_SPEC.md:2030-2033 loses its **Not built yet**,
-and :3009-3011 says "at its stage's price". PRODUCT_MANAGEMENT.md §3.6 loses its marker (:577-578).
-flows/Projects.md §4.5 follows if it states the rule. No schema change; no Dev axis.
-
-DB LANE: one local DB. At most 2 SQL sessions run at once, on disjoint migration files; announce
-each `deno task db:reset`. Run probes with `deno task test:probes` while you iterate, and finish
-with your own clean `deno task test:probes:fresh`.
-
-ACCEPTANCE: stage_own_price.sql holds stage two at 80 000, a one-stage ticket at its stage's price
-whatever its own column says, and a live reservation at its bought price; chain_reaction.sql,
-stage_funding_prepaid.sql and finance_invariants.sql pass; the parity test is green.
-
-READINESS: PJ-29 → ✅ (PM-D7a's half landed, #593); PJ-22's note clears.
-```
+PM-WP4a landed (§0.0 ledger, Decision #602), and PM-P6 (Decision #598); nothing in this phase is
+open.
 
 ---
 
@@ -492,7 +412,7 @@ cycle guard and priced per ruling P6); PRODUCT_SPEC.md:3037-3041; PRODUCT_MANAGE
 (:475-477). Today the form collects a dependency and a delay per stage, and nothing reads them
 (C3). A stage completes when approve_stage (00001150:2329) marks it paid and stamps completed_at
 (:2444).
-It follows PM-D7a (the guard, landed: #593), PM-P6 (each stage's own price) and PM-GH1 (00001150, landed: #599).
+It follows PM-D7a (the guard, landed: #593), PM-P6 (each stage's own price, landed: #598) and PM-GH1 (00001150, landed: #599).
 PM-S3 (landed, #603) derives a stage's display status: projects.fn_stage_display_status and
 get_stage_display_statuses (00001100 §4) say when a stage's work is completed before it is paid, and
 fn_guard_stage_status keeps project_stages.status for the definer doors, so the engine writes it

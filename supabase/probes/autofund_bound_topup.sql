@@ -167,10 +167,15 @@ BEGIN
     UPDATE finance.wallets SET approval_threshold_cents = NULL WHERE id = v_wallet;
     UPDATE security.platform_params SET value = '{"default": 0}'::jsonb WHERE key = 'vault_approval_threshold_cents';
 
+    -- A ticket carries no price of its own (Decision #598): the queued ticket costs its stage's own Low
+    -- price, 20000, so the wallet and the product are sized to that.
+    UPDATE projects.project_stages ps SET low_price_cents = 20000, intensity_locked = false
+      FROM projects.tickets t WHERE t.id = v_staffed AND ps.id = t.current_stage_id;
     INSERT INTO projects.tickets (project_id, title, description, text_description, current_stage_id, current_assignee_id,
-                                  unit_price_cents, payment_status, created_at)
+                                  required_stages, payment_status, created_at)
     SELECT t.project_id, 'Probe queued ticket', t.description, t.text_description, t.current_stage_id, t.current_assignee_id,
-           20000, 'needs_funding', pg_catalog.now() - interval '1 hour'
+           jsonb_build_array(jsonb_build_object('stage_id', t.current_stage_id, 'order', 0, 'intensity', 'low')),
+           'needs_funding', pg_catalog.now() - interval '1 hour'
       FROM projects.tickets t WHERE t.id = v_staffed
     RETURNING id INTO v_queued;
     SELECT projects.fn_ticket_stage_price(t.required_stages, t.unit_price_cents, ps) INTO v_price
@@ -265,9 +270,9 @@ DECLARE
 BEGIN
     UPDATE finance.wallets SET balance_cents = 0 WHERE id = pg_temp.id('wallet');
     INSERT INTO projects.tickets (project_id, title, description, text_description, current_stage_id, current_assignee_id,
-                                  unit_price_cents, payment_status)
+                                  required_stages, payment_status)
     SELECT t.project_id, 'Probe locked ticket', t.description, t.text_description, t.current_stage_id, t.current_assignee_id,
-           t.unit_price_cents, 'needs_funding'
+           t.required_stages, 'needs_funding'
       FROM projects.tickets t WHERE t.id = pg_temp.id('queued')
     RETURNING id, current_stage_id INTO v_ticket, v_stage;
     PERFORM pg_temp.act(pg_temp.id('buyer'));

@@ -292,6 +292,14 @@ UPDATE projects.tickets
            jsonb_build_object('stage_id', :'f_next', 'order', 2)),
        due_date = NULL
  WHERE id = :'f_ticket';
+-- The next stage is held at its own price (Decision #598), so it is priced inside the seeded wallet.
+-- Someone may already be seated on it, which locks its price (trg_stage_price_lock), so the fixture
+-- lifts triggers for this one statement.
+SET LOCAL session_replication_role = replica;
+UPDATE projects.project_stages
+   SET unit_price_cents = 10000, intensity_locked = false, low_price_cents = NULL, high_price_cents = NULL
+ WHERE id = :'f_next';
+SET LOCAL session_replication_role = origin;
 
 -- F1. No live seat on the next stage: unassigned, claimable, held as a prepayment, both told.
 SAVEPOINT f1;

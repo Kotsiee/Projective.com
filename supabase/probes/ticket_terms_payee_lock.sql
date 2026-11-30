@@ -19,8 +19,10 @@
 -- PRODUCT_SPEC §Editing & Reordering Restrictions: once claimed, ticket details (title, description,
 -- budget) are locked; §Post-Onboarding Immutability: the ticket price is frozen as each stage is staffed.
 --
--- What is asserted: approving a stage holds the next one at the price the client agreed, whatever the
--- payee tried first; every write by the payee to the terms, the stage pointer or the payment
+-- Since Decision #598 a hold reads the stage's own price alone and a ticket carries no price of its own,
+-- so the price the client agreed for the next stage is that stage's; the ticket's column stays a locked
+-- term all the same. What is asserted: approving a stage holds the next one at the price the client
+-- agreed, whatever the payee tried first; every write by the payee to the terms, the stage pointer or the payment
 -- bookkeeping is refused (42501) on the table path and through move_ticket, and so is a self-assigned
 -- INSERT; another freelancer on the project cannot move the ticket to another stage through
 -- move_ticket either; the payee's restated row and status moves within the stage still pass; the client is still
@@ -73,9 +75,12 @@ BEGIN
         PERFORM set_config('probe.next_stage', c.next_stage::text, true);
         PERFORM set_config('probe.assignee', c.assignee::text, true);
         PERFORM set_config('probe.owner', c.owner::text, true);
-        -- What the client agreed to hold for the next stage: the hold's own pricing rule.
-        PERFORM set_config('probe.agreed', COALESCE(c.ticket_price,
-            (SELECT s.unit_price_cents FROM projects.project_stages s WHERE s.id = c.next_stage))::text, true);
+        -- What the client agreed to hold for the next stage: the hold's own pricing rule, the next stage's
+        -- own price (Decision #598).
+        PERFORM set_config('probe.agreed', (
+            SELECT projects.fn_ticket_stage_price(
+                       jsonb_build_array(jsonb_build_object('stage_id', c.next_stage, 'order', 2)), NULL, s)
+              FROM projects.project_stages s WHERE s.id = c.next_stage)::text, true);
 
         -- The chain's hold is a business spend like any other (BB3); this probe is about the price it
         -- holds, so the payer's vault carries no approval threshold and the owner no envelope here
@@ -95,11 +100,13 @@ BEGIN
         DELETE FROM finance.spending_limits WHERE wallet_id = v_wallet AND member_user_id = c.owner;
         UPDATE security.platform_params SET value = '{"default": 0}'::jsonb WHERE key = 'vault_approval_threshold_cents';
 
-        -- Two installments: the stage under way, then the next one.
+        -- Two installments: the stage under way, then the next one. The ticket's own price prices nothing
+        -- (Decision #598) but stays a locked term; it is set so every payee write to it below is a change.
         UPDATE projects.tickets
            SET required_stages = jsonb_build_array(
                    jsonb_build_object('stage_id', c.stage, 'order', 1),
-                   jsonb_build_object('stage_id', c.next_stage, 'order', 2))
+                   jsonb_build_object('stage_id', c.next_stage, 'order', 2)),
+               unit_price_cents = COALESCE(unit_price_cents, current_setting('probe.agreed')::bigint)
          WHERE id = c.ticket;
 
         RAISE NOTICE 'fixture ticket=% project=% stage=% next_stage=% assignee=% owner=% agreed=%',

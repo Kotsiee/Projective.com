@@ -326,7 +326,7 @@ async function fetchAssignments(
 	const { data, error } = await projectsDb(actor)
 		.from("tickets")
 		.select(
-			"id, title, status, current_stage_id, due_date, updated_at, payment_status, text_description, unit_price_cents",
+			"id, title, status, current_stage_id, due_date, updated_at, payment_status, text_description",
 		)
 		.eq("project_id", projectId)
 		.eq("current_assignee_id", actor.userId)

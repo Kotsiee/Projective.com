@@ -11,11 +11,14 @@
 --   · a stage sold at one fixed intensity (`intensity_locked`) costs its rate, whatever is asked;
 --   · otherwise the seller's own Low / High price where the stage sets one;
 --   · otherwise the rate (the Standard price) × the intensity's price multiplier, rounded.
--- The rate is COALESCE(ticket.unit_price_cents, stage.unit_price_cents) — the figure every reader
--- used before intensity priced anything, so an element with no `intensity` (every ticket written
--- before it was stored) prices at Standard, exactly as it did. The intensity is the ticket's
--- `required_stages` element for the stage; `$W_i$` reads the same choice on its own scale
--- (0.5 / 1 / 2) and is not touched here.
+-- The rate is the stage's own `unit_price_cents`: every stage of a ticket's chain holds escrow at
+-- its own price, and a ticket carries no price of its own (Decision #338 ruling P6; Decision #598,
+-- Option B). `p_ticket_price` stays in the signature so no caller changes, and is never read: a
+-- ticket's `unit_price_cents` prices nothing. A ticket off any stage has no price (NULL). An element
+-- with no `intensity` (every ticket written before it was stored) prices at Standard. The intensity
+-- is the ticket's `required_stages` element for the stage; `$W_i$` reads the same choice on its own
+-- scale (0.5 / 1 / 2) and is not touched here. A reservation (#430) keeps the amount it was bought
+-- at: it is activated on arrival, never re-priced here (#556 (c)).
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION projects.fn_intensity_price_multiplier(p_intensity text)
 RETURNS numeric
@@ -43,9 +46,9 @@ DECLARE
     v_intensity text;
 BEGIN
     IF p_stage IS NULL OR p_stage.id IS NULL THEN
-        RETURN p_ticket_price;
+        RETURN NULL;
     END IF;
-    v_base := COALESCE(p_ticket_price, p_stage.unit_price_cents);
+    v_base := p_stage.unit_price_cents;
     IF COALESCE(p_stage.intensity_locked, false) THEN
         RETURN v_base;
     END IF;

@@ -9,7 +9,9 @@
 --
 -- Three tickets are added to one stage of a seeded individual-owner pipeline project; each money path
 -- funds ONE of them. After each, exactly that ticket's escrow is held, the wallet moved by exactly its
--- price and the stage's status did not move (it is partially funded). A clean run prints only PASS.
+-- price and the stage's status did not move (it is partially funded). A ticket carries no price of its
+-- own (Decision #598), so A and C differ from B by intensity: the stage's own Low (10000) and High
+-- (30000) prices against its Standard 25000. A clean run prints only PASS.
 -- =============================================================================================
 
 BEGIN;
@@ -54,17 +56,23 @@ BEGIN
     SELECT fp.user_id INTO v_freelancer FROM org.freelancer_profiles fp WHERE fp.user_id <> v_owner ORDER BY fp.user_id LIMIT 1;
     IF v_freelancer IS NULL THEN RAISE EXCEPTION 'FAIL fixture: no freelancer'; END IF;
 
-    UPDATE projects.project_stages SET unit_price_cents = 25000 WHERE id = v_stage;
-    INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
-    VALUES (v_project, v_stage, v_freelancer, 'Probe A', 'A description.', 10000) RETURNING id INTO v_a;
+    UPDATE projects.project_stages
+       SET unit_price_cents = 25000, low_price_cents = 10000, high_price_cents = 30000, intensity_locked = false
+     WHERE id = v_stage;
+    INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, required_stages)
+    VALUES (v_project, v_stage, v_freelancer, 'Probe A', 'A description.',
+            jsonb_build_array(jsonb_build_object('stage_id', v_stage, 'order', 0, 'intensity', 'low'))) RETURNING id INTO v_a;
     INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
     VALUES (v_project, v_stage, v_freelancer, 'Probe B', 'A description.', NULL) RETURNING id INTO v_b;
     INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
-    VALUES (v_project, v_stage, v_freelancer, 'Probe C', 'A description.', 30000) RETURNING id INTO v_c;
+    VALUES (v_project, v_stage, v_freelancer, 'Probe C', 'A description.', NULL) RETURNING id INTO v_c;
+    UPDATE projects.tickets
+       SET required_stages = jsonb_build_array(jsonb_build_object('stage_id', v_stage, 'order', 0, 'intensity', 'high'))
+     WHERE id = v_c;
     INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
-    VALUES (v_project, v_stage, v_freelancer, 'Probe bare', '', 5000) RETURNING id INTO v_bare;
+    VALUES (v_project, v_stage, v_freelancer, 'Probe bare', '', NULL) RETURNING id INTO v_bare;
     INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
-    VALUES (v_project, v_stage, NULL, 'Probe unclaimed', 'A description.', 5000) RETURNING id INTO v_free;
+    VALUES (v_project, v_stage, NULL, 'Probe unclaimed', 'A description.', NULL) RETURNING id INTO v_free;
 
     v_wtype := finance.fn_person_wallet_type(v_owner);
     v_wallet := finance.fn_ensure_wallet(v_wtype, v_owner, v_currency);

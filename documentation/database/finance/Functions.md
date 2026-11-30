@@ -1964,7 +1964,8 @@ nobody for money the business cannot take in.
   `fund_stage` asks (`PK403 not_funder`, BB2; it replaced a `has_project_access` + payer check); the
   amount is **never the caller's**: it is `projects.fn_stage_funding_need`'s
   `amount_cents` — every ticket in the stage that is `unpaid`/`needs_funding`, not finished and with
-  no held escrow, **claimed or not**, at `COALESCE(ticket.unit_price_cents, stage.unit_price_cents)` —
+  no held escrow, **claimed or not**, at its price in the stage (`projects.fn_ticket_stage_price`:
+  the stage's own, Decision #598) —
   the one definition `projects.fund_stage` holds by (Decision #197). A stage with any unpriced ticket
   is refused **here**, `PC409`, before anything is charged (before #197 the intent skipped it and
   `fund_stage` then refused the settled money, which stayed in the wallet). `p_expected_amount` is

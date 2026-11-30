@@ -7,8 +7,9 @@
 -- by hand. Each outcome writes one `chain_*` ticket_history row.
 --
 -- Fixture discovered from the seed: a ticket with a HELD individual-freelancer escrow whose project has
--- another open stage; its required_stages are rewritten in-transaction to [current, next]. One
--- transaction, ROLLED BACK. Run after `deno task db:reset`:
+-- another open stage nobody is onboarded on (so trg_stage_price_lock lets it be re-priced); its
+-- required_stages are rewritten in-transaction to [current, next]. The next stage is held at its own
+-- price (Decision #598), so it is priced inside the seeded wallet. One transaction, ROLLED BACK. Run after `deno task db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/chain_reaction.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -28,15 +29,20 @@ SELECT t.id AS ticket, t.project_id AS project, e.project_stage_id AS stage, e.i
        (SELECT s.id FROM projects.project_stages s
          WHERE s.project_id = p.id AND s.id <> e.project_stage_id AND s.archived_at IS NULL
            AND s.status IN ('open', 'assigned', 'in_progress')
+           AND NOT EXISTS (SELECT 1 FROM projects.stage_assignments sa
+                            WHERE sa.project_stage_id = s.id AND sa.status NOT IN ('declined', 'pending_funding'))
          ORDER BY s.sort_order, s.id LIMIT 1) AS next_stage
   FROM finance.escrows e
   JOIN projects.tickets t ON t.id = e.ticket_id
   JOIN projects.projects p ON p.id = t.project_id
  WHERE e.status = 'held' AND e.revision_id IS NULL AND e.payee_type = 'freelancer'
    AND t.current_assignee_id <> p.owner_user_id
+   AND p.structure_variation NOT IN ('single_task', 'single_stage')
    AND EXISTS (SELECT 1 FROM projects.project_stages s
                 WHERE s.project_id = p.id AND s.id <> e.project_stage_id AND s.archived_at IS NULL
-                  AND s.status IN ('open', 'assigned', 'in_progress'))
+                  AND s.status IN ('open', 'assigned', 'in_progress')
+                  AND NOT EXISTS (SELECT 1 FROM projects.stage_assignments sa
+                                   WHERE sa.project_stage_id = s.id AND sa.status NOT IN ('declined', 'pending_funding')))
  ORDER BY t.id
  LIMIT 1 \gset
 SELECT set_config('probe.ticket', :'ticket', false) IS NOT NULL AS _probe \gset
@@ -57,6 +63,10 @@ UPDATE projects.tickets
  WHERE id = :'ticket';
 SELECT pg_temp.check((SELECT chain_reaction FROM projects.project_stages WHERE id = :'next_stage'),
     'fixture: chain_reaction defaults on');
+-- Its own price, inside the seeded wallet: the ticket's price prices nothing (Decision #598).
+UPDATE projects.project_stages
+   SET unit_price_cents = 10000, intensity_locked = false, low_price_cents = NULL, high_price_cents = NULL
+ WHERE id = :'next_stage';
 -- The work carries on with the same freelancer only where they could claim it (Decision #593, PM §0.5
 -- #9): seat the payee on the next stage, as a hire would, unless they already hold a seat there.
 -- stage_dependency_guard.sql §F covers the payee with no seat, or no room, on the next stage.
@@ -88,7 +98,11 @@ ROLLBACK TO a;
 -- ── B. chain on, the hold is refused → Needs funding, approval still pays ───────────────────────
 SAVEPOINT b;
 SELECT set_config('request.jwt.claims', '', true);
-UPDATE projects.tickets SET unit_price_cents = 900000000000 WHERE id = :'ticket';
+-- Priced past the wallet, so the hold is refused (Decision #598: the stage's price is the hold). The
+-- payee's seat above locks the stage's price, so the fixture lifts triggers for this one statement.
+SET LOCAL session_replication_role = replica;
+UPDATE projects.project_stages SET unit_price_cents = 900000000000 WHERE id = :'next_stage';
+SET LOCAL session_replication_role = origin;
 SELECT set_config('request.jwt.claims', json_build_object('sub', :'owner', 'role', 'authenticated')::text, true);
 SET LOCAL ROLE authenticated;
 SELECT projects.force_complete_stage(:'ticket') AS b_next \gset

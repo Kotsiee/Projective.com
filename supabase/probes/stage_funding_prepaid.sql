@@ -17,7 +17,7 @@
 -- back to New gives its reservations back (12); a reservation on the stage a New ticket is funded in
 -- comes back (13). Before TK1, 9 and 11 found no reader and no door, and 12 and 13 kept the money.
 --
--- 14 is FCA N8 (FBP DB14): fund_stage takes the figure the payer confirmed. A ticket re-priced between
+-- 14 is FCA N8 (FBP DB14): fund_stage takes the figure the payer confirmed. A stage re-priced between
 -- the quote and the commit refuses PC409 `price_changed` and holds nothing, on the wallet path and the
 -- card settlement alike (the payment stays in the wallet). Before DB14, fund_stage held the new price.
 -- =============================================================================================
@@ -182,7 +182,8 @@ BEGIN
     RAISE NOTICE 'PASS 4 releasing an unbound escrow refunds the payer; ck_escrows_unbound refuses released';
     -- #endregion
 
-    -- #region 5. Unpriced tickets: both doors refuse before anything moves, then agree once priced
+    -- #region 5. Unpriced tickets: both doors refuse before anything moves, then agree once their stage is priced
+    -- A ticket's own price prices nothing (Decision #598): U1 carries one and is still unpriced here.
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE owner_type = 'business' AND owner_id = v_biz AND currency = v_currency;
     BEGIN
         PERFORM projects.fund_stage(v_project, v_s2, (projects.fn_stage_funding_need(v_s2) ->> 'amount_cents')::bigint); v_ok := true;
@@ -199,7 +200,7 @@ BEGIN
         RAISE EXCEPTION 'FAIL 5: a refused stage moved money';
     END IF;
 
-    UPDATE projects.tickets SET unit_price_cents = 15000 WHERE id = v_u2;
+    UPDATE projects.project_stages SET unit_price_cents = 12500 WHERE id = v_s2;
     v_out := projects.get_stage_funding_quote(v_project, v_s2);
     IF (v_out ->> 'amount_cents')::bigint <> 25000 OR (v_out ->> 'unpriced_count')::int <> 0
        OR (v_out ->> 'payer_scope') <> 'business' OR NOT (v_out ->> 'fundable')::boolean THEN
@@ -223,14 +224,14 @@ BEGIN
 
     -- #region 6. An in-progress stage funds a ticket added since; a finished stage refuses
     INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description, unit_price_cents)
-    VALUES (v_project, v_s2, 'Probe late', '{"t":"x"}', 'A description.', 7000) RETURNING id INTO v_t3;
+    VALUES (v_project, v_s2, 'Probe late', '{"t":"x"}', 'A description.', NULL) RETURNING id INTO v_t3;
     v_out := projects.fund_stage(v_project, v_s2, (projects.fn_stage_funding_need(v_s2) ->> 'amount_cents')::bigint);
     IF (v_out ->> 'funded_count')::int <> 1 OR v_out ->> 'stage_status' <> 'in_progress' THEN
         RAISE EXCEPTION 'FAIL 6: in-progress stage %', v_out;
     END IF;
     UPDATE projects.project_stages SET status = 'paid' WHERE id = v_s2;
     INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description, unit_price_cents)
-    VALUES (v_project, v_s2, 'Probe after', '{"t":"x"}', 'A description.', 7000);
+    VALUES (v_project, v_s2, 'Probe after', '{"t":"x"}', 'A description.', NULL);
     BEGIN
         PERFORM projects.fund_stage(v_project, v_s2, (projects.fn_stage_funding_need(v_s2) ->> 'amount_cents')::bigint); v_ok := true;
     EXCEPTION WHEN OTHERS THEN v_ok := false; v_code := SQLSTATE;
@@ -242,8 +243,9 @@ BEGIN
     -- #region 7. fund_ticket on an unclaimed ticket holds it prepaid
     INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description, unit_price_cents)
     VALUES (v_project, v_stage, 'Probe single', '{"t":"x"}', 'A description.', 9000) RETURNING id INTO v_t3;
+    -- Held at its stage's 50000: its own 9000 prices nothing (Decision #598).
     v_out := projects.fund_ticket(v_project, v_t3);
-    IF NOT (v_out ->> 'prepaid')::boolean OR (v_out ->> 'amount_cents')::bigint <> 9000 THEN
+    IF NOT (v_out ->> 'prepaid')::boolean OR (v_out ->> 'amount_cents')::bigint <> 50000 THEN
         RAISE EXCEPTION 'FAIL 7: fund_ticket %', v_out;
     END IF;
     RAISE NOTICE 'PASS 7 fund_ticket holds an unclaimed ticket prepaid';
@@ -467,8 +469,8 @@ BEGIN
     VALUES (v_project, v_n8, 'Probe N8 W1', '{"t":"x"}', 'A description.') RETURNING id INTO v_n8t;
     v_out := projects.get_stage_funding_quote(v_project, v_n8);
     IF (v_out ->> 'amount_cents')::bigint <> 20000 THEN RAISE EXCEPTION 'FAIL 14: quote %', v_out; END IF;
-    -- The client re-prices the ticket after the payer was shown 20000.
-    UPDATE projects.tickets SET unit_price_cents = 35000 WHERE id = v_n8t;
+    -- The seller re-prices the stage after the payer was shown 20000.
+    UPDATE projects.project_stages SET unit_price_cents = 35000 WHERE id = v_n8;
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
     BEGIN
         PERFORM projects.fund_stage(v_project, v_n8, (v_out ->> 'amount_cents')::bigint); v_ok := true;
@@ -507,14 +509,14 @@ BEGIN
     END IF;
     RAISE NOTICE 'PASS 14c the figure confirmed again (35000) funds the stage';
 
-    -- The card: the intent is made at 20000, the ticket is re-priced, then the payment settles.
+    -- The card: the intent is made at 20000, the stage is re-priced, then the payment settles.
     INSERT INTO projects.project_stages (project_id, name, sort_order, status, unit_price_cents)
     VALUES (v_project, 'Probe N8 card', 997, 'open', 20000) RETURNING id INTO v_n8;
     INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description)
     VALUES (v_project, v_n8, 'Probe N8 C1', '{"t":"x"}', 'A description.') RETURNING id INTO v_n8t;
     v_pay := finance.begin_card_payment('escrow_lock', NULL, v_project, v_n8, 20000, v_currency, 'probe-db14-key-a');
     PERFORM finance.attach_card_payment((v_pay ->> 'id')::uuid, 'pi_probe_db14_a');
-    UPDATE projects.tickets SET unit_price_cents = 35000 WHERE id = v_n8t;
+    UPDATE projects.project_stages SET unit_price_cents = 35000 WHERE id = v_n8;
     SELECT balance_cents INTO v_before FROM finance.wallets WHERE id = v_wallet;
     PERFORM set_config('request.jwt.claims', '', true);
     v_settle := finance.settle_card_payment('evt_probe_db14_a', 'pi_probe_db14_a', 20000, v_currency, false);

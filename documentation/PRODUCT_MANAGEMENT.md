@@ -605,8 +605,7 @@ ticket enters that stage **unassigned in Ready** (`todo`, open to claim): held a
 whoever claims it (Decision #197) when the hold is made, else Needs funding, or Draft with
 `chain_reaction` off. The history row carries `unassigned` (`no_seat` · `capacity`), and the
 previous payee and the client are told (`ticket.chain_unassigned`). **Each stage's hold is priced at that stage's own price** (Decision #338, ruling P6),
-and a ticket carries no price of its own (Decision #598) — **Not built yet**: today a ticket-level
-price overrides every stage price in its chain. **Stage
+and a ticket carries no price of its own (Decision #598). **Stage
 dependencies** (ruling P3 / DL D7) — **Not built yet**: a stage whose predecessors complete opens on
 its own and, with `chain_reaction` on, funds the same way (PM-D7b). The cycle guard it waits for has
 landed (Decision #593): a dependency never loops or leaves its project.

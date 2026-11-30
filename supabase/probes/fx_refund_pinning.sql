@@ -99,14 +99,20 @@ BEGIN
     SELECT fp.user_id INTO v_freelancer FROM org.freelancer_profiles fp WHERE fp.user_id <> v_owner ORDER BY fp.user_id LIMIT 1;
     v_pay := CASE WHEN v_ccy = 'GBP' THEN 'EUR' ELSE 'GBP' END;
     v_type := finance.fn_person_wallet_type(v_owner);
-    INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
-    VALUES (v_project, v_stage, v_freelancer, 'Probe FX refund A', 'A description.', 10000) RETURNING id INTO v_a;
-    INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
-    VALUES (v_project, v_stage, v_freelancer, 'Probe FX refund B', 'A description.', 10000) RETURNING id INTO v_b;
-    INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
-    VALUES (v_project, v_stage, v_freelancer, 'Probe FX refund C', 'A description.', 10000) RETURNING id INTO v_c;
-    INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
-    VALUES (v_project, v_stage, v_freelancer, 'Probe FX refund D', 'A description.', 10000) RETURNING id INTO v_d;
+    -- A ticket carries no price of its own (Decision #598): each costs the stage's own Low price.
+    UPDATE projects.project_stages SET low_price_cents = 10000, intensity_locked = false WHERE id = v_stage;
+    INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, required_stages)
+    VALUES (v_project, v_stage, v_freelancer, 'Probe FX refund A', 'A description.',
+            jsonb_build_array(jsonb_build_object('stage_id', v_stage, 'order', 0, 'intensity', 'low'))) RETURNING id INTO v_a;
+    INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, required_stages)
+    VALUES (v_project, v_stage, v_freelancer, 'Probe FX refund B', 'A description.',
+            jsonb_build_array(jsonb_build_object('stage_id', v_stage, 'order', 0, 'intensity', 'low'))) RETURNING id INTO v_b;
+    INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, required_stages)
+    VALUES (v_project, v_stage, v_freelancer, 'Probe FX refund C', 'A description.',
+            jsonb_build_array(jsonb_build_object('stage_id', v_stage, 'order', 0, 'intensity', 'low'))) RETURNING id INTO v_c;
+    INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, required_stages)
+    VALUES (v_project, v_stage, v_freelancer, 'Probe FX refund D', 'A description.',
+            jsonb_build_array(jsonb_build_object('stage_id', v_stage, 'order', 0, 'intensity', 'low'))) RETURNING id INTO v_d;
     v_pay_wallet := finance.fn_ensure_wallet(v_type, v_owner, v_pay);
     PERFORM finance.fn_wallet_credit(v_owner, v_type, v_pay, 100000, 'topup', 'probe', NULL);
     INSERT INTO finance.fx_rates (base, quote, rate, as_of, provider)

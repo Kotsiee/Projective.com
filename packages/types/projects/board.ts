@@ -173,7 +173,9 @@ export interface StageTierTerms {
 
 /**
  * What one stage of a ticket costs at an intensity, in minor units — the ONE price rule, mirrored in
- * SQL by `projects.fn_ticket_stage_price` so the composer quotes what an escrow holds.
+ * SQL by `projects.fn_ticket_stage_price` so the composer quotes what an escrow holds, and pinned to it
+ * by `stage-own-price.test.ts`. `unitPriceCents` is the STAGE's rate: every stage holds escrow at its
+ * own price, and a ticket carries no price of its own (Decision #338 ruling P6; Decision #598).
  *
  *  - A **locked** stage costs its rate exactly: the seller sold it at one intensity and price.
  *  - Otherwise the seller's own Low / High price wins where set, and the rate (the Standard price)

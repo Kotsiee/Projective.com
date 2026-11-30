@@ -29,7 +29,11 @@ import {
  * It drives a RUNNING dev server on the LIVE local database (`deno task dev`, FINANCE_BACKEND_LIVE on,
  * Stripe test keys in `.env.local`: the `web-checkout` launch config, port 13041). Each run inserts
  * its own tickets into Helia wallet redesign through `docker exec … psql` (titles start "E2E funding")
- * and leaves them: they hold escrow, and deleting money rows by hand would break the ledger. Run it on
+ * and leaves them: they hold escrow, and deleting money rows by hand would break the ledger. A ticket
+ * carries no price of its own (Decision #598), so the run prices its tickets through the stages' own
+ * Low and High prices: Low is set to US$500.00 on all three stages and High to US$20,000.00 on the
+ * first for the run, the fixture tickets ask for Low (the short-wallet one for High), and every
+ * stage's tier prices are put back when the run ends. Run it on
  * a fresh `deno task db:reset`; it re-runs on the same database. Each run takes US$2,500 from Helia
  * Finance's vault (the cards top it up by what they buy) and US$3,500 of Hannah Cole's monthly cap,
  * and leaves two more test cards on Helia's account, so a reset is due every few runs.
@@ -68,7 +72,7 @@ const CLIENT = "hannahcole";
 const FREELANCER = "marisdelacroix";
 /** Helia Finance's owner: the billing right that saves a business card (Seed.md). */
 const BILLING_OWNER = "priyaraman";
-/** Every fixture stage costs US$500.00; the short-wallet ticket costs more than the vault holds. */
+/** Every fixture stage costs US$500.00 at Low; the short-wallet ticket, at High, more than the vault holds. */
 const PRICE_CENTS = 50_000;
 const SHORT_PRICE_CENTS = 2_000_000;
 const RUN = Date.now().toString(36);
@@ -162,26 +166,47 @@ function spawnPsql(): Deno.ChildProcess {
 
 /**
  * A payable ticket on all three of the project's stages, sitting in the first, unclaimed: what a client
- * writes on the board. Its slug.
+ * writes on the board. It asks for `intensity` at every stage, so it costs that stage's tier price
+ * ({@link priceFixtureTiers}). Its slug.
  */
-async function insertTicket(label: string, unitPriceCents: number): Promise<string> {
+async function insertTicket(label: string, intensity: "low" | "high"): Promise<string> {
 	const [slug] = await sql(`
 		with p as (select id, owner_user_id from projects.projects where slug = '${PROJECT}'),
 		s as (
-			select jsonb_agg(jsonb_build_object('order', sort_order - 1, 'stage_id', id) order by sort_order) as stages,
+			select jsonb_agg(jsonb_build_object('order', sort_order - 1, 'stage_id', id, 'intensity', '${intensity}')
+					order by sort_order) as stages,
 				(array_agg(id order by sort_order))[1] as first
 			from projects.project_stages where project_id = (select id from p)
 		)
 		insert into projects.tickets (project_id, owner_user_id, title, description, text_description,
-			status, required_stages, unit_price_cents, current_stage_id)
+			status, required_stages, current_stage_id)
 		select p.id, p.owner_user_id, 'E2E funding ${RUN} · ${label}',
 			jsonb_build_object('text', 'A three-stage ticket the funding e2e buys stage by stage.'),
-			'A three-stage ticket the funding e2e buys stage by stage.', 'todo', s.stages, ${unitPriceCents},
-			s.first
+			'A three-stage ticket the funding e2e buys stage by stage.', 'todo', s.stages, s.first
 		from p, s
 		returning slug;`);
 	assertMatch(slug ?? "", /^tkt-[a-z0-9]{10}$/, `fixture ticket ${label}`);
 	return slug;
+}
+
+/**
+ * Price the run's tickets through the project's stages (Decision #598: a ticket carries no price of its
+ * own): Low = {@link PRICE_CENTS} on every stage and High = {@link SHORT_PRICE_CENTS} on the first. The
+ * stages' `unit_price_cents` stay untouched (the onboarding price lock guards them). Returns the
+ * statement that puts every stage's tier prices back as they were.
+ */
+async function priceFixtureTiers(): Promise<string> {
+	const before = await sql(`
+		select 'update projects.project_stages set low_price_cents = ' || coalesce(s.low_price_cents::text, 'null') ||
+			', high_price_cents = ' || coalesce(s.high_price_cents::text, 'null') || ' where id = ''' || s.id || ''';'
+		from projects.project_stages s join projects.projects p on p.id = s.project_id
+		where p.slug = '${PROJECT}';`);
+	await sql(`
+		update projects.project_stages s set low_price_cents = ${PRICE_CENTS},
+			high_price_cents = case when s.sort_order = (select min(x.sort_order) from projects.project_stages x
+				where x.project_id = s.project_id) then ${SHORT_PRICE_CENTS} else s.high_price_cents end
+		from projects.projects p where p.id = s.project_id and p.slug = '${PROJECT}';`);
+	return before.join("\n");
 }
 
 /** Each of the ticket's escrows as `status:stage slug`, in stage order. */
@@ -599,6 +624,7 @@ Deno.test({
 	sanitizeResources: false,
 	async fn(t) {
 		const since = Math.floor(Date.now() / 1000) - 5;
+		const restoreTiers = await priceFixtureTiers();
 		const browser = await launch();
 		let forwarded = 0;
 		try {
@@ -608,12 +634,12 @@ Deno.test({
 						`select name from projects.project_stages s join projects.projects p on p.id = s.project_id
 					where p.slug = '${PROJECT}' order by s.sort_order;`,
 					),
-					insertTicket("A", PRICE_CENTS),
-					insertTicket("B", PRICE_CENTS),
-					insertTicket("card 3DS", PRICE_CENTS),
-					insertTicket("card", PRICE_CENTS),
-					insertTicket("short", SHORT_PRICE_CENTS),
-					insertTicket("prepaid only", PRICE_CENTS),
+					insertTicket("A", "low"),
+					insertTicket("B", "low"),
+					insertTicket("card 3DS", "low"),
+					insertTicket("card", "low"),
+					insertTicket("short", "high"),
+					insertTicket("prepaid only", "low"),
 				]);
 			assertEquals(stages.length, 3, "Helia wallet redesign runs through three stages");
 			const [first, second, third] = stages;
@@ -886,6 +912,7 @@ Deno.test({
 			await client.context.close();
 		} finally {
 			await browser.close();
+			await sql(restoreTiers);
 			console.log(`ticket-funding.spec: ${forwarded} Stripe events forwarded`);
 		}
 	},

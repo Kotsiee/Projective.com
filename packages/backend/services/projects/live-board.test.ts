@@ -686,6 +686,32 @@ Deno.test("fetchBoardPage reads each stage's intensity and due date, a fixed sta
 	});
 });
 
+Deno.test("fetchBoardPage prices every stage at its own rate: a ticket's own price is never read (Decision #598)", async () => {
+	const priced = ticket(T1, {
+		current_stage_id: S1,
+		unit_price_cents: 50000,
+		required_stages: [{ stage_id: S1, order: 0 }, { stage_id: S2, order: 1 }],
+	});
+	const routes = boardRoutes({
+		"projects.project_stages": (req: FakeRequest) =>
+			req.query.get("select")?.includes("slug")
+				? STAGES
+				: STAGES.map((s) => ({ project_id: PROJECT_UUID, status: s.status })),
+		"projects.tickets": [priced],
+	});
+	await withPostgrest(routes, async () => {
+		const page = await fetchBoardPage(OWNER, { projectId: SLUG });
+		assert(page);
+		const card = page.cards.find((c) => c.id === T1);
+		assert(card);
+		const prices = card.stages.map((s) => [s.unitPriceCents, s.costCents]);
+		assertEquals(prices, [[10000, 10000], [20000, 20000]]);
+		assertEquals(card.budgetCents, 30000);
+		// The funding line quotes the hold: stage one's own 10,000, not the ticket's 50,000.
+		assertEquals(card.funding?.amountMinor ?? null, 10000);
+	});
+});
+
 Deno.test("fetchBoardPage applies query and priority filters after counting the full load", async () => {
 	await withPostgrest(boardRoutes(), async () => {
 		const page = await fetchBoardPage(OWNER, { projectId: SLUG, query: "AUDIT" });

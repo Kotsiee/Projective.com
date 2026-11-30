@@ -163,10 +163,18 @@ BEGIN
      ORDER BY p.id LIMIT 1;
     IF v_project IS NULL THEN RAISE EXCEPTION 'FAIL fixture: no business project owned by the admin'; END IF;
     UPDATE projects.projects SET auto_fund_override = 'from_wallet' WHERE id = v_project;
+    -- A ticket carries no price of its own (Decision #598): it costs its stage's own Low price, 600.00.
+    UPDATE projects.project_stages ps SET low_price_cents = 60000, intensity_locked = false
+      FROM projects.tickets t
+     WHERE ps.id = t.current_stage_id
+       AND t.id = (SELECT t2.id FROM projects.tickets t2
+                    WHERE t2.project_id = v_project AND t2.current_stage_id IS NOT NULL AND t2.current_assignee_id IS NOT NULL
+                    ORDER BY t2.id LIMIT 1);
     INSERT INTO projects.tickets (project_id, title, description, text_description, current_stage_id, current_assignee_id,
-                                  unit_price_cents, payment_status)
+                                  required_stages, payment_status)
     SELECT t.project_id, 'BB4 probe ticket', t.description, t.text_description, t.current_stage_id, t.current_assignee_id,
-           60000, 'needs_funding'
+           jsonb_build_array(jsonb_build_object('stage_id', t.current_stage_id, 'order', 0, 'intensity', 'low')),
+           'needs_funding'
       FROM projects.tickets t
      WHERE t.project_id = v_project AND t.current_stage_id IS NOT NULL AND t.current_assignee_id IS NOT NULL
      ORDER BY t.id LIMIT 1

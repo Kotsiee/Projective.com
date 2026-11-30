@@ -80,8 +80,8 @@ BEGIN
     rs := jsonb_build_array(jsonb_build_object('stage_id', s.id, 'order', 0));
     PERFORM pg_temp.check(projects.fn_ticket_stage_price(rs, NULL, s) = 40000,
         'an element storing no intensity prices at Standard, as every ticket did before');
-    PERFORM pg_temp.check(projects.fn_ticket_stage_price(rs, 35000, s) = 35000,
-        'the ticket''s own agreed rate stands in for the stage''s');
+    PERFORM pg_temp.check(projects.fn_ticket_stage_price(rs, 35000, s) = 40000,
+        'a ticket''s own price never stands in for the stage''s (Decision #598)');
     s.high_price_cents := 70000;
     rs := jsonb_build_array(jsonb_build_object('stage_id', s.id, 'order', 0, 'intensity', 'high'));
     PERFORM pg_temp.check(projects.fn_ticket_stage_price(rs, NULL, s) = 70000, 'the seller''s own High price wins');
@@ -92,8 +92,8 @@ BEGIN
     s.high_price_cents := NULL;
     s.unit_price_cents := NULL;
     PERFORM pg_temp.check(projects.fn_ticket_stage_price(rs, NULL, s) IS NULL, 'an unpriced stage stays unpriced');
-    PERFORM pg_temp.check(projects.fn_ticket_stage_price(rs, 12345, NULL) = 12345,
-        'with no stage row the ticket''s own price answers');
+    PERFORM pg_temp.check(projects.fn_ticket_stage_price(rs, 12345, NULL) IS NULL,
+        'with no stage row there is no price, whatever the ticket says (Decision #598)');
 END $$;
 -- #endregion
 

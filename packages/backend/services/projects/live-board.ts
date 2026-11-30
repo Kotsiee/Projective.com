@@ -849,17 +849,16 @@ function taskCompleterIds(raw: unknown): string[] {
  *    when it runs together only understates the pace, where the reverse promises a schedule the
  *    pipeline cannot keep.
  *
- * `unitPriceCents` is `COALESCE(ticket.unit_price_cents, stage.unit_price_cents)` — the Standard
- * rate — and `costCents` that rate at the stage's intensity terms, matching
- * `projects.fn_ticket_stage_price` exactly, so the board's total and the escrow cannot disagree
- * about what a ticket costs.
+ * `unitPriceCents` is the STAGE's `unit_price_cents` — the Standard rate; a ticket carries no price
+ * of its own, so `tickets.unit_price_cents` is never read (Decision #338 ruling P6; Decision #598) —
+ * and `costCents` that rate at the stage's intensity terms, matching `projects.fn_ticket_stage_price`
+ * exactly, so the board's total and the escrow cannot disagree about what a ticket costs.
  */
 function toStageRefs(
 	ticket: TicketRow,
 	stagesById: Map<string, StageRow>,
 ): TicketStageRef[] {
 	const raw = Array.isArray(ticket.required_stages) ? ticket.required_stages : [];
-	const ticketRate = intAtLeastZero(ticket.unit_price_cents);
 
 	const refs: TicketStageRef[] = [];
 	raw.forEach((entry, i) => {
@@ -871,9 +870,8 @@ function toStageRefs(
 		const order = intAtLeastZero(
 			typeof row.order === "number" || typeof row.order === "string" ? row.order : null,
 		) ?? i;
-		// The ticket's own agreed rate wins over the stage's list rate, because it is what this
-		// ticket was priced at; the stage's is only the default it was priced FROM.
-		const unitPriceCents = ticketRate ?? intAtLeastZero(stage?.unit_price_cents);
+		// Each stage holds escrow at its own price (Decision #598): the ticket's column prices nothing.
+		const unitPriceCents = intAtLeastZero(stage?.unit_price_cents);
 		const terms = stage ? stageTermsOf(stage) : null;
 		const stored = TicketIntensity.safeParse(row.intensity);
 		const intensity = terms?.intensityLocked
@@ -1357,8 +1355,8 @@ interface CardContext {
  * The funding line's amount is the current stage's resolved price — what
  * `finance.fn_hold_ticket_escrow` holds through `projects.fn_ticket_stage_price` — so "needs £X to
  * start" is the figure the hold will take. A ticket in the stage-less New lane is quoted at the first
- * stage it runs through ({@link ticketStartCents}); `unit_price_cents` is null on a ticket whose
- * stages carry different rates, so falling back to it alone read every such draft as unpriced.
+ * stage it runs through ({@link ticketStartCents}). The ticket's own `unit_price_cents` is never the
+ * amount: it prices nothing (Decision #598).
  */
 function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 	const stages = toStageRefs(ticket, ctx.stagesById);
@@ -1421,8 +1419,8 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 		funding: ctx.personal ? null : withBillingFacts(
 			deriveFundingState(
 				fundingTicketOf(
-					currentPrice === null ? ticket : { ...ticket, unit_price_cents: currentPrice },
-					ctx.stagesById.get(ticket.current_stage_id ?? "")?.unit_price_cents,
+					ticket,
+					currentPrice ?? ctx.stagesById.get(ticket.current_stage_id ?? "")?.unit_price_cents,
 					ctx.currency,
 				),
 				null,

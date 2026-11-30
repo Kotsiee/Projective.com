@@ -2039,8 +2039,7 @@ freelancer and the client are told why (Decision #593, PM_BUILD_PROMPTS §0.5 #9
 **Each stage holds its own price.** A ticket travelling its chain is held, on every stage, at that
 stage's own ticket price — each stage is different work for a different payee — and a price set on
 the ticket never overrides the stages it passes through (Decision #338, ruling P6): a ticket
-carries no price of its own (Decision #598). **Not built yet:** today a ticket-level price
-overrides every stage price in its chain.
+carries no price of its own (Decision #598).
 
 **Column lock (Decision #210).** A board's work columns (In Progress, Review) refuse a claimed ticket
 whose escrow is not held: the board shows those columns as locked while the card is dragged and says
@@ -3024,7 +3023,7 @@ for them (Decision #337, ruling P3).
   under the work-start gate (§Escrow, Wallets & Finance #2). Funding a whole stage remains a
   separate action.
   - **As built (2026-10-10).** One ticket is bought three ways, and every way holds exactly that
-    ticket's escrow at its own price (else its stage's) and leaves the stage's status alone — a
+    ticket's escrow at its stage's own price (Decision #598) and leaves the stage's status alone — a
     stage with some tickets funded is simply partially funded: **Buy Now by card** (an escrow lock
     naming the ticket), **Basket Checkout** (one basket line per ticket — the board's "Checkout N"
     adds each unfunded ticket — paid from the wallet, or by a card top-up of that wallet that the
@@ -3036,8 +3035,8 @@ for them (Decision #337, ruling P3).
     with no payee and the claim names one (§Escrow Lifecycle for Tickets). The basket's last
     "it can be bought once it's claimed" refusal was removed with Decision #428.
   - **Several stages (Decisions #428, #430).** A ticket that runs through more than one stage is
-    bought stage by stage: Buy now and Add to basket both list every stage at the ticket's own price
-    there, and the client ticks the stages they want (or all of them). The stage the ticket is in —
+    bought stage by stage: Buy now and Add to basket both list every stage at its price in that
+    stage, and the client ticks the stages they want (or all of them). The stage the ticket is in —
     or, for a ticket in New, the first stage it runs through — is held in escrow at once; each later
     stage ticked is **prepaid**: its money leaves the client's wallet now and is held in escrow the
     moment the ticket reaches that stage, with no second charge. A later stage left unticked is held

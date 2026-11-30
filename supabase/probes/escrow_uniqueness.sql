@@ -83,10 +83,15 @@ SELECT fp.user_id AS freelancer FROM org.freelancer_profiles fp
 
 BEGIN;
 UPDATE projects.project_stages SET status = 'assigned' WHERE id = :'stage';
-INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, unit_price_cents)
-VALUES (:'project', :'stage', :'freelancer', 'Escrow probe 1', 'A description.', 10000),
-       (:'project', :'stage', :'freelancer', 'Escrow probe 2', 'A description.', 10000),
-       (:'project', :'stage', :'freelancer', 'Escrow probe 3', 'A description.', 10000);
+-- A ticket carries no price of its own (Decision #598): each costs the stage's own Low price, 10000.
+UPDATE projects.project_stages SET low_price_cents = 10000, intensity_locked = false WHERE id = :'stage';
+INSERT INTO projects.tickets (project_id, current_stage_id, current_assignee_id, title, text_description, required_stages)
+VALUES (:'project', :'stage', :'freelancer', 'Escrow probe 1', 'A description.',
+        jsonb_build_array(jsonb_build_object('stage_id', :'stage', 'order', 0, 'intensity', 'low'))),
+       (:'project', :'stage', :'freelancer', 'Escrow probe 2', 'A description.',
+        jsonb_build_array(jsonb_build_object('stage_id', :'stage', 'order', 0, 'intensity', 'low'))),
+       (:'project', :'stage', :'freelancer', 'Escrow probe 3', 'A description.',
+        jsonb_build_array(jsonb_build_object('stage_id', :'stage', 'order', 0, 'intensity', 'low')));
 SELECT finance.fn_ensure_wallet(:'wtype', :'owner', 'USD') AS wallet \gset
 SELECT finance.fn_wallet_credit(:'owner', :'wtype', 'USD', 100000000, 'topup', 'probe', NULL);
 COMMIT;

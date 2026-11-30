@@ -104,11 +104,11 @@ PJ-74 are ⏸ (§0.4).
 
 | Row   | Now · Crit · Gate | Work order                | The row flips (or its note clears) when                                                                      |
 | :---- | :---------------- | :------------------------ | :----------------------------------------------------------------------------------------------------------- |
-| PJ-22 | ✅ · Crit · MVP   | PM-P6                     | One price rule: every hold is at its stage's own price, #598 (note clears)                                   |
+| PJ-22 | ✅ · Crit · MVP   | PM-P6 ✅ #598             | Note cleared: every hold is at its stage's own price; a ticket carries none                                   |
 | PJ-23 | ✅ · Crit · MVP   | TK1 ✅ #556, TK2 ✅ #557   | A payee sees which stages are prepaid; the funding line, basket and Buy now are driven by wallet and by card |
 | PJ-26 | 🟡 · Crit · MVP   | PM-WP6 (#596; ⏳ WP5a)    | Only the move matrix's roles move a ticket; `canMove` is a server flag                                       |
 | PJ-27 | ✅ · Crit · MVP   | PM-WP9 ✅ #604            | Flipped: drafts are private, in RLS and in realtime; inserts go through doors; draft + files are atomic      |
-| PJ-29 | 🟡 · Crit · MVP   | PM-P6 (PM-D7a ✅ #593)    | Each stage holds at its own price; the next stage is validated, and the assignee's capacity and seat are checked there (✅ PM-D7a) |
+| PJ-29 | ✅ · Crit · MVP   | PM-P6 ✅ #598, PM-D7a ✅ #593 | Flipped: each stage holds at its own price; the next stage is validated, and the assignee's capacity and seat are checked there |
 | PJ-30 | ✅ · Crit · MVP    | PM-S3 ✅ #603             | Flipped: a stage's status is derived from its work, and the stored status is the money doors' alone          |
 | PJ-31 | ✅ · Crit · UAT   | PM-GH1 ✅ #599            | A silent client's delivery auto-approves on its timer                                                        |
 | PJ-32 | ❌ · Normal · UAT | PM-WP6 step 6 (#596)      | A stage's date moves only by an accepted proposal                                                            |
@@ -238,7 +238,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 2. **PM-D7a** ✅ (#593), with its Chain Reaction capacity step: PJ-10 → 🟡, PJ-29 narrowed.
 3. **ST5** ✅ (#554): seats and participants are written only through their doors.
 4. **COMMS MS4** ✅ (#590): PJ-62. **COMMS MS3** ✅ (#591): PJ-47 and PJ-49's live delivery.
-5. **PM-P6** (no longer a money-lane prompt). **PM-S3** ✅ (#603): PJ-30 → ✅.
+5. **PM-P6** ✅ (#598): PJ-29 → ✅, PJ-22's note clears. **PM-S3** ✅ (#603): PJ-30 → ✅.
 6. **PM-WP9** ✅ (#604, `17279158`): PJ-27 and PJ-38 → ✅.
 7. **COMMS MS5** ✅ (#595): PJ-52 flipped. CH1 ✅ (#562) ran ahead of MS3 by your ruling; MS3's live
    delivery carries its edits and deletes.

@@ -2601,9 +2601,7 @@ async function resolveTicketOwner(
 }
 
 /**
- * Resolve the ticket's stage set against the project, and derive the rate the ticket is priced at.
- *
- * Two jobs in one read because they need the same rows and must not disagree.
+ * Resolve the ticket's stage set against the project.
  *
  * **The stage set is VALIDATED, not trusted.** `current_stage_id` and `required_stages` were written
  * from the payload verbatim, so a ticket could be pointed at a stage belonging to somebody else's
@@ -2611,20 +2609,12 @@ async function resolveTicketOwner(
  * `fn_hold_ticket_escrow` reads `current_stage_id` directly and would price the escrow against the
  * foreign stage. `move_ticket` has exactly this check and is skipped for a backlog create.
  *
- * **The rate is RESOLVED, not accepted.** `costCents` is a client field, and the column it fed —
- * `tickets.unit_price_cents` — is the first term of `COALESCE(t.unit_price_cents, ps.unit_price_cents)`
- * in `finance.fn_hold_ticket_escrow`, so the buyer was choosing their own escrow amount. Worse, the
- * value written was the ticket TOTAL while both the board read and `get_ticket_finance` treat the
- * column as a PER-STAGE rate, so a three-stage ticket priced itself at three times its own total.
- *
- * So the rate comes from `project_stages`, and only when every stage of the ticket carries the SAME
- * one — which is the only thing a single column can honestly say about a multi-stage ticket. Anything
- * else resolves to `null`, and each stage is then priced at its own rate on the read.
- *
- * **What that costs, stated:** the rate is no longer CAPTURED at agreement, so re-pricing a stage
- * restates every existing ticket that runs through it (root CLAUDE.md §8 Decision #65 wanted the
- * opposite). A column per ticket cannot hold a rate per stage, and letting the client supply the
- * number is not a way to buy that back — it is the money hole this replaces.
+ * **No price is written.** Every stage of a ticket's chain holds escrow at that stage's own price, and
+ * a ticket carries no price of its own (Decision #338 ruling P6; Decision #598, Option B), so the
+ * composer never writes `tickets.unit_price_cents`: `projects.fn_ticket_stage_price` reads the
+ * stage's rate alone. `costCents` stays a client field the server ignores. A claimed ticket's price is
+ * held still by the stage price lock (`trg_stage_price_lock`), and a reservation (#430) keeps the
+ * amount it was bought at.
  *
  * **A stage sold at one fixed intensity is held to it.** The returned stages carry the seller's
  * intensity wherever the stage is `intensity_locked`, whatever the payload asked, so the capacity
@@ -2636,27 +2626,26 @@ async function resolveTicketStages(
 	projectRowId: string,
 	stages: CommitTicket["stages"],
 	currentStageId: string | null,
-): Promise<{ rate: number | null; stages: CommitTicket["stages"] } | WriteRefusal> {
-	if (stages.length === 0 && currentStageId === null) return { rate: null, stages };
+): Promise<{ stages: CommitTicket["stages"] } | WriteRefusal> {
+	if (stages.length === 0 && currentStageId === null) return { stages };
 
 	const { data, error } = await projectsDb(actor)
 		.from("project_stages")
-		.select("id, unit_price_cents, default_intensity, intensity_locked")
+		.select("id, default_intensity, intensity_locked")
 		.eq("project_id", projectRowId)
 		.is("archived_at", null);
 	if (error) return refusalFrom(error.message, "stages");
 
-	const rates = new Map<string, number | null>();
+	const known = new Set<string>();
 	const locked = new Map<string, TicketIntensity>();
 	for (
 		const row of (data ?? []) as Array<{
 			id: string;
-			unit_price_cents: number | null;
 			default_intensity: string | null;
 			intensity_locked: boolean | null;
 		}>
 	) {
-		rates.set(row.id, row.unit_price_cents);
+		known.add(row.id);
 		if (row.intensity_locked === true) {
 			const fixed = TicketIntensity.safeParse(row.default_intensity);
 			locked.set(row.id, fixed.success ? fixed.data : "standard");
@@ -2671,7 +2660,7 @@ async function resolveTicketStages(
 	// is what `fn_hold_ticket_escrow` actually prices against, and a ticket can carry one without the
 	// other — so validating only `stages` would leave the escrow-bearing column unchecked.
 	const referenced = [...stages.map((s) => s.stageId), ...(currentStageId ? [currentStageId] : [])];
-	if (referenced.some((id) => !rates.has(id))) {
+	if (referenced.some((id) => !known.has(id))) {
 		return {
 			status: 422,
 			message: "That stage is not part of this project.",
@@ -2679,9 +2668,7 @@ async function resolveTicketStages(
 		};
 	}
 
-	if (stages.length === 0) return { rate: null, stages: held };
-	const distinct = new Set(stages.map((s) => rates.get(s.stageId) ?? null));
-	return { rate: distinct.size === 1 ? [...distinct][0] : null, stages: held };
+	return { stages: held };
 }
 
 /**
@@ -2764,7 +2751,6 @@ export async function commitTicketRow(
 		required_stages: requiredStages(stageSet.stages),
 		tasks: ticketTasks(input.tasks),
 		due_date: dueDate,
-		unit_price_cents: stageSet.rate,
 	};
 
 	// The row and its move are one transaction (DL S7): a move the database refuses used to leave the
