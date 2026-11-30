@@ -776,6 +776,10 @@ GRANT SELECT ON TABLE finance.plans TO authenticated;
 
 GRANT ALL ON TABLE finance.plans TO service_role;
 
+GRANT SELECT ON TABLE finance.plan_prices TO authenticated;
+
+GRANT ALL ON TABLE finance.plan_prices TO service_role;
+
 GRANT SELECT ON TABLE finance.plan_entitlements TO authenticated;
 
 GRANT ALL ON TABLE finance.plan_entitlements TO service_role;

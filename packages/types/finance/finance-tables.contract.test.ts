@@ -49,6 +49,7 @@ import {
 } from "./payments.ts";
 import {
 	NegotiatedRateSchema,
+	PlanPriceSchema,
 	PlanSchema,
 	StandingCommissionTierSchema,
 	SubscriptionEventSchema,
@@ -89,6 +90,7 @@ const ROWS: Readonly<Record<string, RowContract>> = {
 	"finance.payout_accounts": { schema: PayoutAccountSchema },
 	"finance.invoices": { schema: InvoiceSchema },
 	"finance.plans": { schema: PlanSchema },
+	"finance.plan_prices": { schema: PlanPriceSchema },
 	"finance.subscriptions": { schema: SubscriptionSchema },
 	"finance.spending_limits": { schema: SpendingLimitSchema },
 	"finance.invoice_line_items": { schema: InvoiceLineItemSchema },

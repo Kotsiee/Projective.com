@@ -100,7 +100,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | Later   | ✅ DB18 step 4 (#586) · **E3** (SCH-WP6 landed, #581)                                                                                                     | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
-**SBP ✅ S1 → S2 → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
+**SBP ✅ S1 → ✅ S2 → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
 another track: before each starts, check that its FILES are disjoint from the SQL-lane prompt
 running then.
 
@@ -237,7 +237,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F11   | High · PROD             | 🟡  | **SV8** step 3 (steps 1–2 done: who is told, the link)                  | ⚖️ M9 as built (no flag needed) |
 | PRD-F12   | High · PROD             | ✅  | MR3 done (#589; DB21 #542, #543; DB19 #511)                            | —                               |
 | PRD-F13   | Normal · PROD           | ✅  | DB13, DB20, DB13b and the quote-offer bonus done (#578, #579, #582)    | —                               |
-| PRD-F14   | High · UAT              | ❌  | SBP S1 done (`6e76132c`) · **S2 → S3 → S4**                              | ruled (#252 (f); #472)          |
+| PRD-F14   | High · UAT              | ❌  | SBP S1 (`6e76132c`), S2 (`S2_COMMIT`) done · **S3 → S4**                 | ruled (#252 (f); #472)          |
 | PRD-F15   | Critical · PROD         | ❌  | No prompt: counsel (MR7 done wrote the brief, #473)                     | ⚖️ counsel + Stripe             |
 | PRD-F16   | High · PROD             | ✅  | MR8a + MR8b done (#607)                                                 | —                               |
 | PRD-F17   | Critical · PROD         | 🟡  | No prompt: a human's live run of MR6's preflight (MR6 done, #476)       | human Dashboard acts            |

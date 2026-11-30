@@ -357,14 +357,39 @@ CREATE TABLE finance.plans (
     currency char(3) NOT NULL DEFAULT 'GBP' CHECK (currency ~ '^[A-Z]{3}$'),
     billing_interval finance.billing_interval NOT NULL DEFAULT 'monthly',
     is_custom_priced boolean NOT NULL DEFAULT false,
+    -- Seat pricing (Decision #252, ruling S2): `included_seats` seats come with `price_cents`, and each
+    -- further seat costs `per_seat_cents` a month (an annual plan bills it at 12×, prorated, never
+    -- discounted). On a business plan a seat is a manager (`business_managers`). A seat-priced plan
+    -- never caps its seat count — its seat entitlement is `is_unlimited` — so the two columns are the
+    -- bill, not the cap; a free plan names neither and keeps its cap.
     per_seat_cents bigint CHECK (per_seat_cents IS NULL OR per_seat_cents >= 0),
+    included_seats integer CHECK (included_seats IS NULL OR included_seats >= 0),
     is_default boolean NOT NULL DEFAULT false,
     is_public boolean NOT NULL DEFAULT true,
     sort_order smallint NOT NULL DEFAULT 0,
     provider text NOT NULL DEFAULT 'stripe',
     provider_price_ref text,
     pricing_note text,
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_plans_seat_pricing CHECK ((per_seat_cents IS NULL) = (included_seats IS NULL))
+);
+
+-- One price per plan and billing interval (Decision #252, ruling S2; SBP S2), so a plan keeps one code
+-- and one entitlement set whether it is bought monthly or annually. `price_cents` NULL = that
+-- interval is not offered; `provider_price_ref` is the Stripe Price (SBP S4). `finance.plans.price_cents`
+-- stays the catalogue's monthly headline and equals the active monthly row (probe `agency_plan.sql`;
+-- the seed is the only writer of both). A retired price is `is_active = false`, never deleted.
+CREATE TABLE finance.plan_prices (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    plan_id uuid NOT NULL REFERENCES finance.plans (id) ON DELETE RESTRICT,
+    billing_interval finance.billing_interval NOT NULL,
+    price_cents bigint CHECK (price_cents IS NULL OR price_cents >= 0),
+    currency char(3) NOT NULL DEFAULT 'GBP' CHECK (currency ~ '^[A-Z]{3}$'),
+    provider_price_ref text,
+    is_active boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_plan_prices_interval CHECK (billing_interval IN ('monthly', 'annual'))
 );
 
 CREATE TABLE finance.subscriptions (

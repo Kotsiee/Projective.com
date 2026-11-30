@@ -137,6 +137,9 @@ CREATE INDEX IF NOT EXISTS idx_idempotency_keys_expiry ON finance.idempotency_ke
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_plans_default_per_audience
     ON finance.plans (audience) WHERE is_default;
+-- One live price per plan and interval (SBP S2); a retired price is kept inactive beside it.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_plan_prices_plan_interval_active
+    ON finance.plan_prices (plan_id, billing_interval) WHERE is_active;
 CREATE INDEX IF NOT EXISTS idx_plan_entitlements_key ON finance.plan_entitlements (entitlement_key);
 CREATE INDEX IF NOT EXISTS idx_subscriptions_subject ON finance.subscriptions (subject_type, subject_id, state);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_subscription_active_subject

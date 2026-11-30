@@ -131,11 +131,18 @@ BEGIN
         org.fn_team_seats_used(v_team) = pg_temp.counted(v_team),
         format('helper = %s, counted = %s', org.fn_team_seats_used(v_team), pg_temp.counted(v_team)));
 
-    -- The cap refuses exactly the seat past `limit - used`.
-    IF v_limit IS NOT NULL THEN
+    -- The cap refuses exactly the seat past `limit - used`. The live invitation above may take a full
+    -- free team past its cap (Team Free holds 3 since Decision #252, ruling S2): a team over its cap,
+    -- as after a downgrade, keeps everyone and refuses even an acceptance (no extra seat).
+    IF v_limit IS NOT NULL AND (v_after ->> 'used')::integer > v_limit THEN
+        PERFORM pg_temp.check('a team over its cap refuses even an acceptance',
+            pg_temp.refuses(v_team, 0), format('limit = %s, used = %s', v_limit, v_after ->> 'used'));
+    ELSIF v_limit IS NOT NULL THEN
         PERFORM pg_temp.check('the seat cap admits up to limit - used more',
-            NOT pg_temp.refuses(v_team, GREATEST(v_limit - (v_after ->> 'used')::integer, 0)),
+            NOT pg_temp.refuses(v_team, v_limit - (v_after ->> 'used')::integer),
             format('limit = %s, used = %s', v_limit, v_after ->> 'used'));
+    END IF;
+    IF v_limit IS NOT NULL THEN
         PERFORM pg_temp.check('the seat cap refuses one past limit - used',
             pg_temp.refuses(v_team, v_limit - (v_after ->> 'used')::integer + 1),
             format('limit = %s, used = %s', v_limit, v_after ->> 'used'));

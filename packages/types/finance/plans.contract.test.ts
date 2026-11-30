@@ -2,6 +2,8 @@ import { assert, assertEquals } from "@std/assert";
 import {
 	HELD_PLAN_STATES,
 	holdsPlan,
+	PlanCode,
+	PlanPriceInterval,
 	subscriptionGraceDaysFrom,
 	SubscriptionState,
 } from "./plans.ts";
@@ -9,6 +11,8 @@ import {
 	parsePublicPlanCatalogue,
 	PublicPlanEntitlementRowSchema,
 	PublicPlanEntitlementSchema,
+	PublicPlanPriceRowSchema,
+	PublicPlanPriceSchema,
 	PublicPlanRowSchema,
 	PublicPlanSchema,
 } from "./plan-catalogue.ts";
@@ -21,7 +25,9 @@ import {
  *   (`00001220`), and {@link holdsPlan} applies its window, with the grace read from the seeded
  *   `subscription_grace_days` (`00005001`) — the cases `supabase/probes/plan_held_states.sql` runs;
  * - one catalogue shape: `finance.get_public_plan_catalogue()` builds exactly the keys
- *   `PublicPlanRowSchema` parses, and the mapper fills every key of `PublicPlanSchema`;
+ *   `PublicPlanRowSchema` parses — each plan's active `prices[]` included (SBP S2) — and the mapper
+ *   fills every key of `PublicPlanSchema`;
+ * - one plan list: the seed's plan codes are `PlanCode`, and a price row is monthly or annual (SBP S2);
  * - one door: the catalogue is granted to anon and authenticated, and anon holds no table read;
  * - the business plan gates are seeded off for UAT (#472).
  */
@@ -45,6 +51,8 @@ function functionBody(sql: string, name: string): string {
 
 const BILLING = migration("00001220_functions_finance_billing_entitlements.sql");
 const PARAMS = migration("00005001_seed_platform_params.sql");
+const PLAN_SEED = migration("00005030_seed_billing_plans_entitlements.sql");
+const FINANCE_TABLES = migration("00000017_tables_finance.sql");
 const DAY = 86_400_000;
 // #endregion
 
@@ -108,20 +116,28 @@ Deno.test("plans contract: a missing, negative or malformed grace reads as no gr
 // #endregion
 
 // #region The public catalogue
-/** The keys a `jsonb_build_object(…)` call names, in order. */
+/** The keys a `jsonb_build_object(…)` call names, in order (a one-letter alias, or a nested list). */
 function builtKeys(sql: string): string[] {
-	return [...sql.matchAll(/'([a-z_]+)', [a-z]\.[a-z_]+|'(entitlements)', COALESCE/g)].map((m) =>
-		m[1] ?? m[2]
-	);
+	return [...sql.matchAll(/'([a-z_]+)', [a-z]\.[a-z_]+|'(entitlements|prices)', COALESCE/g)].map((
+		m,
+	) => m[1] ?? m[2]);
 }
 
 Deno.test("plans contract: the catalogue RPC builds exactly the keys the row schemas parse", () => {
 	const body = functionBody(BILLING, "finance.get_public_plan_catalogue");
 	const split = body.indexOf("'entitlements', COALESCE");
+	const pricesAt = body.indexOf("'prices', COALESCE");
 	assert(split > 0, "the catalogue nests each plan's entitlements");
+	assert(pricesAt > 0 && pricesAt < split, "the catalogue nests each plan's prices");
 	const planKeys = builtKeys(body.slice(0, split + "'entitlements', COALESCE".length));
+	const priceSql = body.slice(pricesAt, split);
+	const priceKeys = [...priceSql.matchAll(/'([a-z_]+)', pp\.[a-z_]+/g)].map((m) => m[1]);
 	const entitlementKeys = builtKeys(body.slice(split + "'entitlements', COALESCE".length));
 	assertEquals([...planKeys].sort(), Object.keys(PublicPlanRowSchema.shape).sort());
+	assertEquals([...priceKeys].sort(), Object.keys(PublicPlanPriceRowSchema.shape).sort());
+	assert(/WHERE pp\.plan_id = p\.id AND pp\.is_active/.test(priceSql), "active prices only");
+	assert(/ORDER BY pp\.billing_interval/.test(priceSql), "monthly then annual");
+	assert(!priceSql.includes("provider_price_ref"), "no Stripe Price in a public catalogue");
 	assertEquals(
 		[...entitlementKeys].sort(),
 		Object.keys(PublicPlanEntitlementRowSchema.shape).sort(),
@@ -149,6 +165,10 @@ Deno.test("plans contract: the mapper fills every key of the camelCase catalogue
 		Object.keys(PublicPlanEntitlementRowSchema.shape).map(camel).sort(),
 		Object.keys(PublicPlanEntitlementSchema.shape).sort(),
 	);
+	assertEquals(
+		Object.keys(PublicPlanPriceRowSchema.shape).map(camel).sort(),
+		Object.keys(PublicPlanPriceSchema.shape).sort(),
+	);
 	const catalogue = parsePublicPlanCatalogue([{
 		code: "individual_pro",
 		label: "Pro",
@@ -159,7 +179,12 @@ Deno.test("plans contract: the mapper fills every key of the camelCase catalogue
 		billing_interval: "monthly",
 		is_custom_priced: false,
 		per_seat_cents: null,
+		included_seats: null,
 		pricing_note: null,
+		prices: [
+			{ billing_interval: "monthly", price_cents: 1299, currency: "GBP" },
+			{ billing_interval: "annual", price_cents: 9900, currency: "gbp " },
+		],
 		entitlements: [{
 			entitlement_key: "weekly_proposals",
 			kind: "limit",
@@ -173,9 +198,49 @@ Deno.test("plans contract: the mapper fills every key of the camelCase catalogue
 	assert(catalogue);
 	assertEquals(PublicPlanSchema.array().parse(catalogue), catalogue);
 	assertEquals(catalogue[0].priceCents, 1299);
+	assertEquals(catalogue[0].includedSeats, null);
+	assertEquals(catalogue[0].prices, [
+		{ billingInterval: "monthly", priceCents: 1299, currency: "GBP" },
+		{ billingInterval: "annual", priceCents: 9900, currency: "GBP" },
+	]);
 	assertEquals(catalogue[0].entitlements[0].entitlementKey, "weekly_proposals");
 	assertEquals(parsePublicPlanCatalogue({ plans: [] }), null);
 	assertEquals(parsePublicPlanCatalogue([{ code: "individual_pro" }]), null);
+	assertEquals(
+		parsePublicPlanCatalogue([{
+			code: "team_agency",
+			label: "Agency",
+			audience: "team",
+			tier: "enterprise",
+			price_cents: 8900,
+			currency: "GBP",
+			billing_interval: "monthly",
+			is_custom_priced: false,
+			per_seat_cents: 600,
+			included_seats: 15,
+			pricing_note: null,
+			prices: [{ billing_interval: "custom", price_cents: null, currency: "GBP" }],
+			entitlements: [],
+		}]),
+		null,
+		"a custom interval is a contract, never a price row",
+	);
+});
+
+Deno.test("plans contract: the seeded plans are PlanCode, and a price row is monthly or annual", () => {
+	const insert = PLAN_SEED.slice(
+		PLAN_SEED.indexOf("INSERT INTO finance.plans"),
+		PLAN_SEED.indexOf("ON CONFLICT (code) DO NOTHING;"),
+	);
+	const seeded = [...insert.matchAll(/^\s*\('([a-z_]+)',/gm)].map((m) => m[1]);
+	assertEquals([...seeded].sort(), [...PlanCode.options].sort());
+	const check = /CONSTRAINT ck_plan_prices_interval CHECK \(billing_interval IN \(([^)]*)\)\)/.exec(
+		FINANCE_TABLES,
+	);
+	assert(check, "00000017 declares ck_plan_prices_interval");
+	assertEquals([...check[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]), [
+		...PlanPriceInterval.options,
+	]);
 });
 
 Deno.test("plans contract: the catalogue is anon's door, and anon holds no plan table read", () => {

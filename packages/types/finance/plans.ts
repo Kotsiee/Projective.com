@@ -62,6 +62,8 @@ export const PlanCode = z.enum([
 	"individual_pro",
 	"team_free",
 	"team_pro",
+	/** Agency: the team tier above Pro Team (Decision #252, ruling S1). */
+	"team_agency",
 	"business_free",
 	"business_pro",
 	"enterprise_free",
@@ -84,9 +86,9 @@ export type SubscriptionSubject = z.infer<typeof SubscriptionSubject>;
 /**
  * A row of `finance.plans`.
  *
- * `priceCents` is `null` for a custom/negotiated plan (Enterprise) **and** for `business_pro`,
- * whose monthly rate is still TBD (flagged, root CLAUDE.md §8) — the entitlements are seeded, the
- * price is not.
+ * `priceCents` is the catalogue's monthly headline, equal to the plan's active monthly
+ * {@link PlanPriceSchema} row; `null` only for a custom-priced plan. Every seeded plan is priced
+ * (Decision #252, ruling S2), a free plan at 0.
  */
 export const PlanSchema = z.object({
 	id: uuid,
@@ -98,8 +100,18 @@ export const PlanSchema = z.object({
 	currency,
 	billingInterval: BillingInterval,
 	isCustomPriced: z.boolean(),
-	/** Seat-based pricing (Enterprise) keys off `org.employee_scale`. */
+	/**
+	 * The monthly price of each seat past {@link PlanSchema.shape.includedSeats} (on a business plan a
+	 * seat is a manager). Named exactly when `includedSeats` is; an annual plan bills a seat at 12×,
+	 * prorated, never discounted.
+	 */
 	perSeatCents: minorUnitsNonNeg.nullable(),
+	/**
+	 * The seats `priceCents` includes. A seat-priced plan never caps its seat count (its seat
+	 * entitlement is unlimited), so this and `perSeatCents` are the bill, not the cap; `null` on a
+	 * plan that is not seat-priced, which keeps its cap.
+	 */
+	includedSeats: z.number().int().min(0).nullable(),
 	/** The free plan every subject of this audience implicitly holds. */
 	isDefault: z.boolean(),
 	isPublic: z.boolean(),
@@ -111,6 +123,35 @@ export const PlanSchema = z.object({
 	createdAt: timestamp,
 });
 export type Plan = z.infer<typeof PlanSchema>;
+
+/**
+ * The intervals a plan may be priced for: `custom` is a contract, never a price row
+ * (`ck_plan_prices_interval`).
+ */
+export const PlanPriceInterval = BillingInterval.extract(["monthly", "annual"]);
+export type PlanPriceInterval = z.infer<typeof PlanPriceInterval>;
+
+/**
+ * A row of `finance.plan_prices` — one price per plan and billing interval (Decision #252, ruling
+ * S2), so a plan keeps one code and one entitlement set whichever way it is bought. `priceCents`
+ * `null`, or no row for an interval, means that interval is not offered; Agency and Enterprise have
+ * no annual row (annual by contract). One active row per plan and interval
+ * (`uq_plan_prices_plan_interval_active`); a retired price stays, inactive. GBP minor units, never
+ * converted at rest.
+ */
+export const PlanPriceSchema = z.object({
+	id: uuid,
+	planId: uuid,
+	billingInterval: PlanPriceInterval,
+	priceCents: minorUnitsNonNeg.nullable(),
+	currency,
+	/** The Stripe Price this interval is bought through (SBP S4) — `XXXX-XXXX` in docs. */
+	providerPriceRef: z.string().max(200).nullable(),
+	isActive: z.boolean(),
+	createdAt: timestamp,
+	updatedAt: timestamp,
+});
+export type PlanPrice = z.infer<typeof PlanPriceSchema>;
 // #endregion
 
 // #region Subscriptions

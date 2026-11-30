@@ -191,11 +191,13 @@ BEGIN
     END IF;
     IF (SELECT e.limit_value FROM finance.plan_entitlements e JOIN finance.plans p ON p.id = e.plan_id
          WHERE p.code = 'business_free' AND e.entitlement_key = 'business_managers') IS DISTINCT FROM 2
-       OR (SELECT e.limit_value FROM finance.plan_entitlements e JOIN finance.plans p ON p.id = e.plan_id
-         WHERE p.code = 'business_pro' AND e.entitlement_key = 'business_managers') IS DISTINCT FROM 15 THEN
-        RAISE EXCEPTION 'FAIL 0c business_managers is not 2 free / 15 pro';
+       OR (SELECT e.is_unlimited FROM finance.plan_entitlements e JOIN finance.plans p ON p.id = e.plan_id
+         WHERE p.code = 'business_pro' AND e.entitlement_key = 'business_managers') IS NOT TRUE
+       OR (SELECT p.included_seats FROM finance.plans p WHERE p.code = 'business_pro') IS DISTINCT FROM 10
+       OR (SELECT p.per_seat_cents FROM finance.plans p WHERE p.code = 'business_pro') IS DISTINCT FROM 400 THEN
+        RAISE EXCEPTION 'FAIL 0c business_managers is not 2 free / uncapped pro (10 included, then 400 a manager)';
     END IF;
-    RAISE NOTICE 'PASS 0 seeded: gates off (switched on for this run); businesses_owned 1 / 3; business_managers 2 / 15';
+    RAISE NOTICE 'PASS 0 seeded: gates off (switched on for this run); businesses_owned 1 / 3; business_managers 2 free / pro uncapped, 10 included + £4.00 each (Decision #252, ruling S2)';
 END $$;
 -- #endregion
 
@@ -261,7 +263,7 @@ BEGIN
 END $$;
 -- #endregion
 
--- #region 2. business_managers on Business Pro (ceiling 15), then a downgrade before an acceptance
+-- #region 2. business_managers on Business Pro (no ceiling: 10 included, each further one billed), then a downgrade before an acceptance
 SELECT pg_temp.pro(true);
 SELECT pg_temp.expect('2a pro: inviting X3 to the manage_projects role goes through', pg_temp.id('O'),
     pg_temp.invite_sql('X3', 'RP'), NULL);

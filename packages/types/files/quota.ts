@@ -125,11 +125,13 @@ export const PLAN_STORAGE_MIB: Record<PlanCode, number | null> = {
 	individual_pro: 153_600,
 	team_free: 25_600,
 	team_pro: 512_000,
+	/** 2 000 GiB, finite (Decision #252, ruled 2026-11-27): 4× Pro Team. */
+	team_agency: 2_048_000,
 	business_free: 25_600,
 	business_pro: 512_000,
 	enterprise_free: 25_600,
-	/** Enterprise is the negotiated tier — `is_unlimited = true` on its entitlement row. */
-	enterprise: null,
+	/** Agency's 2 000 GiB, finite: two plans with one price keep one footprint (ruled 2026-11-27). */
+	enterprise: 2_048_000,
 };
 
 // #endregion

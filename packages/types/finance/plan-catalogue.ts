@@ -6,14 +6,22 @@ import {
 	EntitlementScaling,
 	PlanEntitlementSchema,
 } from "./entitlements.ts";
-import { BillingInterval, PlanAudience, PlanSchema, PlanTier } from "./plans.ts";
+import {
+	BillingInterval,
+	PlanAudience,
+	PlanPriceInterval,
+	PlanPriceSchema,
+	PlanSchema,
+	PlanTier,
+} from "./plans.ts";
 
 /**
  * The public plan catalogue — what `finance.get_public_plan_catalogue()` (`00001220` §8) returns to
- * a guest or a signed-in caller: every public plan, audience then `sort_order`, each with its
- * entitlements (SBP S1, SUBSCRIPTIONS_AUDIT L13). It is a catalogue and nothing more: no plan id, and
- * nothing about a subscription, a grant or a subject. Prices are GBP minor units, never converted at
- * rest; a page renders them through `MoneyView` from that origin.
+ * a guest or a signed-in caller: every public plan, audience then `sort_order`, each with its active
+ * prices (monthly then annual, SBP S2) and its entitlements (SBP S1, SUBSCRIPTIONS_AUDIT L13). It is a
+ * catalogue and nothing more: no plan id, no Stripe Price, and nothing about a subscription, a grant
+ * or a subject. Prices are GBP minor units, never converted at rest; a page renders them through
+ * `MoneyView` from that origin. An interval with no price, or a `null` one, is not offered.
  *
  * Its own file because `entitlements.ts` already imports `plans.ts`: a plan schema that picks from
  * `PlanEntitlementSchema` inside `plans.ts` would be an import cycle.
@@ -32,6 +40,14 @@ export const PublicPlanEntitlementRowSchema = z.object({
 });
 export type PublicPlanEntitlementRow = z.infer<typeof PublicPlanEntitlementRowSchema>;
 
+/** One active price of a catalogue plan, as the RPC returns it. */
+export const PublicPlanPriceRowSchema = z.object({
+	billing_interval: PlanPriceInterval,
+	price_cents: minorUnitsNonNeg.nullable(),
+	currency,
+});
+export type PublicPlanPriceRow = z.infer<typeof PublicPlanPriceRowSchema>;
+
 /** One catalogue plan, as the RPC returns it. */
 export const PublicPlanRowSchema = z.object({
 	code: z.string().min(1).max(60),
@@ -43,7 +59,9 @@ export const PublicPlanRowSchema = z.object({
 	billing_interval: BillingInterval,
 	is_custom_priced: z.boolean(),
 	per_seat_cents: minorUnitsNonNeg.nullable(),
+	included_seats: z.number().int().min(0).nullable(),
 	pricing_note: z.string().nullable(),
+	prices: z.array(PublicPlanPriceRowSchema),
 	entitlements: z.array(PublicPlanEntitlementRowSchema),
 });
 export type PublicPlanRow = z.infer<typeof PublicPlanRowSchema>;
@@ -66,6 +84,14 @@ export const PublicPlanEntitlementSchema = PlanEntitlementSchema.pick({
 });
 export type PublicPlanEntitlement = z.infer<typeof PublicPlanEntitlementSchema>;
 
+/** One active price of a catalogue plan: a `finance.plan_prices` row without its ids or Stripe Price. */
+export const PublicPlanPriceSchema = PlanPriceSchema.pick({
+	billingInterval: true,
+	priceCents: true,
+	currency: true,
+});
+export type PublicPlanPrice = z.infer<typeof PublicPlanPriceSchema>;
+
 /** One public plan: a `finance.plans` row's public facts and its entitlements. */
 export const PublicPlanSchema = PlanSchema.pick({
 	code: true,
@@ -77,8 +103,11 @@ export const PublicPlanSchema = PlanSchema.pick({
 	billingInterval: true,
 	isCustomPriced: true,
 	perSeatCents: true,
+	includedSeats: true,
 	pricingNote: true,
 }).extend({
+	/** The active prices, monthly then annual; at most one per interval. */
+	prices: z.array(PublicPlanPriceSchema),
 	entitlements: z.array(PublicPlanEntitlementSchema),
 });
 export type PublicPlan = z.infer<typeof PublicPlanSchema>;
@@ -101,7 +130,13 @@ export function toPublicPlan(row: PublicPlanRow): PublicPlan {
 		billingInterval: row.billing_interval,
 		isCustomPriced: row.is_custom_priced,
 		perSeatCents: row.per_seat_cents,
+		includedSeats: row.included_seats,
 		pricingNote: row.pricing_note,
+		prices: row.prices.map((price) => ({
+			billingInterval: price.billing_interval,
+			priceCents: price.price_cents,
+			currency: price.currency.trim().toUpperCase(),
+		})),
 		entitlements: row.entitlements.map((entitlement) => ({
 			entitlementKey: entitlement.entitlement_key,
 			kind: entitlement.kind,

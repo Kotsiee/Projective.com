@@ -72,8 +72,10 @@ Metered against `(owner_type, owner_id)` via `files.storage_usage`, checked agai
 > … 500 GiB) inside 2,147,483,647.
 
 Ladder (MiB): `individual_free` 25600 · `individual_pro` 153600 · `team_free` 25600 · `team_pro`
-512000 · `business_free` 25600 · `business_pro` 512000 · `enterprise_free` 25600 · `enterprise`
-`is_unlimited = true`.
+512000 · `team_agency` 2048000 · `business_free` 25600 · `business_pro` 512000 · `enterprise_free`
+25600 · `enterprise` 2048000. Every rung is finite: Agency and Enterprise hold 2 000 GiB each
+(Decision #252, ruled 2026-11-27; SBP S2), and no plan stores unlimited bytes. The TS mirror is
+`PLAN_STORAGE_MIB` (`@projective/types/files`).
 
 **Enforcement ships fail-open** behind `security.platform_params.storage_quota_enforced` (seeded
 `false`) — see [Functions.md](Functions.md#-filesfn_check_storage_quota).

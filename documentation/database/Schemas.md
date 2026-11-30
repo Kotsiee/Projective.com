@@ -167,7 +167,8 @@ CREATE TYPE finance.entitlement_key     AS ENUM (
     'split_template_co_op', 'split_template_finders_fee', 'split_template_benevolent_dictator',
     'intervaled_invoicing',
     'sso_enabled', 'api_access', 'audit_log_retention_days', 'dedicated_support',
-    'negotiated_platform_fee'
+    'negotiated_platform_fee',
+    'custom_treasury_export'  -- Agency's tool flag (Decision #252, ruling S4; SBP S2)
 );
 ```
 

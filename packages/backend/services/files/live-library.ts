@@ -413,6 +413,7 @@ const PLAN_CODES: ReadonlySet<string> = new Set(Object.keys(PLAN_STORAGE_MIB));
 /** What the storage meter says for a plan code. */
 function tierLabelFor(plan: string): string {
 	if (plan === "enterprise") return "Enterprise";
+	if (plan === "team_agency") return "Agency";
 	return plan.endsWith("_pro") ? "Pro" : "Free";
 }
 

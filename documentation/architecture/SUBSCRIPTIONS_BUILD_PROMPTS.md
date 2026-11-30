@@ -8,8 +8,8 @@
 > OWNER RULINGS (2026-10-30; the table is [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md)
 > Part C), with #472 for UAT.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 8 open, 2 partly done, 2 done (§0 ledger).
-> Runnable now: S2, S3, X1 and X2.
+> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 2 partly done, 3 done (§0 ledger).
+> Runnable now: S3, X1 and X2.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -34,25 +34,25 @@
 | :- | :------------------------------------------------------------------------------------------------ | :--------- | :--------- |
 | S0 | #252's OWNER RULINGS recorded on the row; finance-model.md §16.1 numbers; PRODUCT_SPEC §7 wording | `94d22e84` | `f2e25929` |
 | S1 | One held-state rule in SQL and TS (past_due keeps the plan for the grace, paused falls back); a guest-readable `finance.get_public_plan_catalogue()`; the business plan gates seeded off for UAT (#472) | `6e76132c`  | `06525205` |
+| S2 | `finance.plan_prices` (a monthly row per plan, annual where ruled) and the catalogue's `prices[]`; seat pricing (`plans.included_seats` beside `per_seat_cents`, a paid plan's seats uncapped); the `team_agency` row; every plan re-seeded to #252's dials (Business Pro £39, Enterprise £89 + £6 and 2 000 GiB); `custom_treasury_export`; probe `agency_plan.sql` (#252, BUILT clause) | `S2_COMMIT` | `ae70fa5b` |
 
 ### 0.1 Run order
 
 | Phase                           | Prompts      | Why this order                                                                                                                                                                               |
 | :------------------------------ | :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1 — Database & seeds**        | ✅ S1 → S2   | S1 (done) made one held-state rule, added the public catalogue read and switched the business plan gates off for UAT (#472). S2 adds annual prices and the agency tier; its storage stop is ruled (#252 S2). |
+| **1 — Database & seeds**        | ✅ S1 → ✅ S2 | Both done. S1 made one held-state rule, added the public catalogue read and switched the business plan gates off for UAT (#472); S2 added the price table, seat pricing and the agency tier. |
 | **2 — Services & routes**       | S3 → S4      | The read service and `/api/finance/plans` first; the checkout (S4) needs S3's contract.                                                                                                      |
 | **3 — UI**                      | S5 → S6 → S7 | Fix the existing plan UI and the link helper; then the `/pricing` page; then the entry points.                                                                                               |
 | **4 — Verification**            | S8           | Playwright across viewports, currencies and contrast modes.                                                                                                                                  |
 | **Roadmap (not buildable yet)** | X1, X2       | Hierarchical treasury and agency importers: ruled, each still to be specified.                                                                                                               |
 | **Last**                        | Z1           | Docs sweep.                                                                                                                                                                                  |
 
-- **✅ S1 → S2 → S3 → S4 close PRD-F14** (High · UAT; USER_FLOWS MW-27, MW-20, MW-25,
+- **✅ S1 → ✅ S2 → S3 → S4 close PRD-F14** (High · UAT; USER_FLOWS MW-27, MW-20, MW-25,
   MK-07, MK-24). They run as the second SQL session beside `FINANCE_BUILD_PROMPTS.md` §0.1's finance
   SQL lane, in its Waves 2–3: before each starts, check that its FILES are disjoint from the
   SQL-lane prompt running then. FBP MR8b, which S4 never ran beside (`00001230` +
   `stripe-webhook.ts`), has landed (#607).
-- Prompts that may **not** run in parallel because they edit the same files: S2/S3
-  (`plan-catalogue.ts`: S2 adds `prices[]` to S1's catalogue, S3 reads it) · S5/S6
+- Prompts that may **not** run in parallel because they edit the same files: S5/S6
   (`features/pricing/`, `PlanBlock.tsx`). S7 needs S6.
 
 ## 1. Standard header — paste above EVERY prompt
@@ -175,104 +175,7 @@ commit as the work:
 
 ## 3. Phase 1 — Database & seeds
 
-### S2 — Annual prices, the agency tier and the treasury-export flag
-
-> **Status 2026-11-27:** open and runnable: S1 landed (`6e76132c`); its catalogue read
-> (`finance.get_public_plan_catalogue`, `PublicPlanRowSchema` in `plan-catalogue.ts`) is where
-> `prices[]` goes. Its storage stop is ruled (#252 S2). Unverified:
-> how "15 seats included, then £6 a seat" (and Pro Team's 10 + £3.50) is expressed beside
-> `team_seats` and `per_seat_cents`; the seeded plans still carry the earlier dials.
-
-```text
-PROMPT S2: Annual prices and the agency team tier — catalogue rows, not a new money model
-
-ROLE: Database + types engineer. Evidence: SUBSCRIPTIONS_AUDIT L3, L4, L5, §1.3, §2.1, §2.2.
-
-RULED (Decision #252 (a), (b), (c), (h), recorded by S0 in 94d22e84; the full matrix is
-finance-model.md §16.1): the agency tier is team_agency "Agency" (audience team), and it shares its
-figures with the seeded enterprise plan: £89/mo base, 15 seats included, then £6.00 a seat a month,
-annual by custom contract. Individual Pro is £12.99/mo or £99/yr; Pro Team £29/mo or £280/yr with
-10 seats included (+£3.50 a seat); Business Pro £39/mo or £380/yr with 10 managers included (+£4.00
-a manager); Team Free has 3 seats and a 50/wk shared proposal pool. An extra seat on an annual plan
-costs 12 × its monthly price, prorated, never discounted. Agency: 300 proposals a week plus
-proposal_buffer_per_10h 18, finite and never seat-scaled; unlimited public projects; 730-day audit
-retention. Re-seed the existing plans to these dials too (the "Not built yet" marker in §16.1).
-RULED (#252 ruling S2, 2026-11-27): Agency and Enterprise storage is 2 000 GiB each, finite: seed
-storage_megabytes 2048000 on both (Enterprise's seeded is_unlimited row becomes that figure).
-
-SPEC (per the rulings above):
-  (1) Annual prices — a child price table, so one plan keeps one code and one entitlement set:
-      supabase/migrations/00000017_tables_finance.sql (edited in place, beside finance.plans):
-
-        CREATE TABLE finance.plan_prices (
-          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-          plan_id uuid NOT NULL REFERENCES finance.plans (id),
-          billing_interval finance.billing_interval NOT NULL,
-          price_cents integer CHECK (price_cents IS NULL OR price_cents >= 0),
-          currency char(3) NOT NULL DEFAULT 'GBP',
-          provider_price_ref text,
-          is_active boolean NOT NULL DEFAULT true,
-          created_at timestamptz NOT NULL DEFAULT now(),
-          updated_at timestamptz NOT NULL DEFAULT now(),
-          CONSTRAINT ck_plan_prices_interval CHECK (billing_interval IN ('monthly', 'annual'))
-        );
-
-      00004005_indexes_finance.sql: CREATE UNIQUE INDEX uq_plan_prices_plan_interval_active ON
-      finance.plan_prices (plan_id, billing_interval) WHERE is_active;
-      00002016: RLS on; "Read plan prices" TO authenticated USING (true); the S1 catalogue read
-      returns prices[] per plan. 00002520: SELECT to authenticated, ALL to service_role.
-      00005030: one monthly row per priced plan (mirroring plans.price_cents) + annual rows ONLY
-      for ruled prices (NULL price = not offered). finance.plans.price_cents stays as the
-      catalogue's headline monthly figure; a trigger or a probe keeps the two equal — pick the
-      probe if a trigger would be the only writer.
-  (2) The agency tier — seed rows only, no enum change for the tier itself:
-      00005030: INSERT INTO finance.plans (code, label, audience, tier, price_cents, currency,
-      billing_interval, is_custom_priced, per_seat_cents, is_default, is_public, sort_order,
-      pricing_note) VALUES ('team_agency', 'Agency', 'team', 'enterprise', 8900, 'GBP', 'monthly',
-      false, 600, false, true, 30, '<15 seats included; annual by custom contract>');
-      Entitlements (plan_entitlements rows; Agency carries every Pro Team entitlement unless the
-      ruling says otherwise):
-        team_seats              limit  is_unlimited = true (15 included; each further seat bills
-                                       per_seat_cents, expressed as Pro Team's re-seed expresses it)
-        team_public_projects    limit  is_unlimited = true
-        weekly_proposals        limit  300 — FINITE, never is_unlimited, never scaled by seats (§2.2)
-        proposal_buffer_per_10h limit  18
-        storage_megabytes       limit  2048000 (2 000 GiB, ruled above) — finite, never is_unlimited
-        audit_log_retention_days limit 730
-        split_template_co_op / _finders_fee / _benevolent_dictator  flag true
-        promoted_placement      flag true
-        advanced_analytics      flag true
-        custom_treasury_export  flag true
-      NEVER seed discovery_boost on this plan (it would make ranking purchasable, Decision #178 (a)).
-      The seeded enterprise plan takes the same price, seats and storage (ruled S2).
-  (3) One new entitlement key: supabase/migrations/00000004_enums_domains.sql — add
-      'custom_treasury_export' to finance.entitlement_key IN PLACE (the CREATE TYPE list), and to
-      EntitlementKey in packages/types/finance/entitlements.ts. Do NOT add agency_seats (team_seats
-      expresses it) or nested_split_rules (ruled out by #252 M10 (c)).
-  (4) PlanCode in packages/types/finance/plans.ts gains team_agency.
-  (5) Enforcement (ruled: #252 (h)): team_public_projects stays in the fail-open footprint family;
-      custom_treasury_export is a tool flag enforced like split templates (PK402 → 402).
-
-DOCS (same change — paste and adapt):
-  documentation/database/finance/Tables.md §7:
-    - Table row: "`finance.plan_prices` | One price per plan and billing interval: `plan_id` FK,
-      `billing_interval` (monthly/annual), `price_cents` (NULL = not offered), `currency`,
-      `provider_price_ref` (the Stripe Price), `is_active`. Partial UNIQUE `(plan_id,
-      billing_interval) WHERE is_active`. `finance.plans.price_cents` stays the monthly headline."
-    - "The seeded plans": add the agency row ("team | £89/mo | 15 seats included, then £6 a seat;
-      a finite dedicated proposal pool; never buys capacity or Standing — Decision #252"), and
-      change "Seeded with the 8 plans" to 9.
-    - Entitlement matrix: a third team column for the agency tier with the values above.
-    - Add `custom_treasury_export` to the key list in §9 Enums.
-  documentation/business/finance-model.md §1.3 table + §16.1 team table: the agency column.
-  documentation/business/PRODUCT_SPEC.md §7 "Agency scale": drop "Planned" once the rows exist.
-
-ACCEPTANCE:
-  - supabase/probes/agency_plan.sql: the agency plan resolves team_seats NULL (unlimited),
-    weekly_proposals finite, and fn_effective_limit for discovery_boost = 0 on an agency team.
-  - The SQL and Zod entitlement_key lists are identical (an existing parity test, or add one).
-  - No ALTER TYPE / ALTER TABLE statement anywhere in the diff.
-```
+Both prompts are done (§0.0); S2's text is at `ae70fa5b`.
 
 ---
 
@@ -285,8 +188,9 @@ PROMPT S3: One read for the plan catalogue, shaped for display
 
 ROLE: Backend engineer. Evidence: SUBSCRIPTIONS_AUDIT L13, §4.2, §4.3. Needs S1 (done, `6e76132c`:
 the RPC finance.get_public_plan_catalogue(), parsed and mapped by parsePublicPlanCatalogue in
-@projective/types/finance; HELD_PLAN_STATES + holdsPlan for the held plan) and S2 for annual
-prices; without S2 every plan has one monthly price.
+@projective/types/finance; HELD_PLAN_STATES + holdsPlan for the held plan) and S2 (done,
+`S2_COMMIT`: each catalogue plan's active prices[] — monthly, and annual where ruled — and its
+includedSeats beside perSeatCents; a seat-priced plan never caps its seats).
 
 FILES:
   - packages/backend/services/finance/PricingBackendService.ts (new):

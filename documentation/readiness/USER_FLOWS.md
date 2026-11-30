@@ -35,9 +35,9 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **88%** |            61 | 48 |  12 |  1 |              10 |
 | **UAT**          | **81%** |           193 | 125 |  63 |  5 |              16 |
-| **Production**   | **74%** |           253 | 135 |  92 | 26 |              26 |
+| **Production**   | **73%** |           254 | 135 |  92 | 27 |              26 |
 
-Eight ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
+Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
 (delivery, safety, operations, compliance), which a flow inherits as 🟡 rather than ❌.
 
@@ -46,7 +46,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 52 | 21 |  3 |  2 |   84% |
-| MW — Money, workspaces, legal & operator         |    64 | 23 | 25 | 13 |  3 |   63% |
+| MW — Money, workspaces, legal & operator         |    64 | 23 | 25 | 14 |  2 |   62% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
@@ -67,7 +67,7 @@ PRODUCTION_READINESS.md.
 | ~~Fixtures served under a live gate~~ — closed by LD1 (#495)     | PRD-B1 ✅              | None now. A failed read in PJ-01 – PJ-42 is a 401 / 503 with Try again, never fixtures; no row's status rested on it alone |
 | No malware scan; the link scan fails open                        | PRD-D3, D4             | ID-50 · PJ-54, 56, 63, 64 · MK-37                                             |
 | No MFA or step-up before money and ownership moves               | PRD-C17                | ID-24 · MW-12, 15, 39                                                         |
-| Plans enforced but nothing can be bought                         | PRD-F14                | MW-20, 25, 27, 38 · MK-07, 24                                                 |
+| Plans enforced but nothing can be bought                         | PRD-F14                | MW-20, 25, 27, 29, 38 · MK-07, 24                                             |
 | Escrow can strand (no ghosting timer, archive)                   | F22, F23               | PJ-21, 31, 41, 42                                                             |
 
 ---
@@ -436,7 +436,7 @@ Refunds are MK-31.
 | MW-26 | See my plan (Settings → Billing)         | Any        | `/settings/billing`           | 🟡     | Normal | UAT  | Read-only; `formatMoney`; no upgrade link (SBP S5)                                       |
 | MW-27 | Buy, upgrade, downgrade or cancel a plan | Any        | —                             | ❌     | High   | UAT  | No Stripe Billing, plan checkout or `customer.subscription.*` handling (SBP S4; PRD-F14) |
 | MW-28 | Allowances and entitlements enforced     | Any        | `get_proposal_allowance`      | 🟡     | High   | PROD | Proposal, footprint and storage enforcement switched off; only business gates enforced   |
-| MW-29 | Agency tier and annual prices            | Team admin | —                             | ⏸      | Normal | PROD | Storage ruled 2026-11-27 (#252 S2); SBP S1 landed, S2 builds it                          |
+| MW-29 | Agency tier and annual prices            | Team admin | —                             | ❌     | Normal | PROD | Agency (`team_agency`) and the annual prices are catalogue rows (SBP S2, `S2_COMMIT`: `finance.plan_prices`, `get_public_plan_catalogue`'s `prices[]`); nothing can buy one (SBP S4; PRD-F14) or show one (`/pricing`, S6) |
 | MW-30 | Standing-tapered marketplace commission  | Freelancer | checkout `place_wallet_order` | ✅     | High   | UAT  | — (DB11)                                                                                 |
 | MW-64 | Every Standing rung is reachable         | Freelancer | `org.fn_recompute_standing`   | ✅     | Normal | PROD | A perfect record reaches Elite and a review moves its subject at once (RV3, #583, `standing_reviews.sql`); a settled ticket or stage marks its providers and the 15-minute Standing sweep refreshes every delivery input live (PM-WP5b, #609, `reliability_inputs.sql`) |
 
@@ -625,3 +625,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-28 | PM-WP5a (#606, `b00e49b2`): PJ-33 ❌ → ✅ (a freelancer reports a ticket's workload from its menu and its work pauses; any of the client's reviewers answers by raising the W_i, which resumes it; a lapse penalises both sides at their dials; a settlement closes the report at once; nobody moves a hidden ticket); PJ-07's note clears ($W_i$ is the difficulty multiplier alone) | 87% | 81% | 73% |
 | 2026-11-30 | PM-P6 (#598, `f8c334fe`): PJ-29 🟡 → ✅ (every stage of a ticket's chain is held at that stage's own price; the next stage is validated and seated since PM-D7a, #593); PJ-22's note clears (a ticket carries no price of its own) | 88% | 81% | 73% |
 | 2026-11-30 | PM-WP5b (#609, `d5c6b21f`): MW-64 🟡 → ✅ (a settled ticket or a completed stage marks its providers, and the 15-minute Standing sweep refreshes every delivery input live, no longer only in the seed; the Reliability Index measures deadline adherence, estimate accuracy and load resilience) | 88% | 81% | 74% |
+| 2026-11-30 | SBP S2 (#252, `S2_COMMIT`): MW-29 ⏸ → ❌ (the Agency tier and the annual prices are built as catalogue rows, so the flow is no longer deferred; a team admin can neither buy them, SBP S4 and PRD-F14, nor see them on `/pricing`, S6) | 88% | 81% | 73% |

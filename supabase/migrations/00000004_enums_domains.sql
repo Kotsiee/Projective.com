@@ -105,7 +105,10 @@ CREATE TYPE finance.entitlement_key AS ENUM (
     'api_access',
     'audit_log_retention_days',
     'dedicated_support',
-    'negotiated_platform_fee'
+    'negotiated_platform_fee',
+    -- A tool flag (Decision #252, ruling S4): ERP-format treasury exports, Agency's. Enforced like the
+    -- split templates (PK402 → 402) by the door that exports; it never buys capacity or Standing.
+    'custom_treasury_export'
 );
 
 -- The BASKET / checkout vocabulary (finance.baskets, finance.basket_items, finance.saved_cards).

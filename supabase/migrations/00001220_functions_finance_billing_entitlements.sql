@@ -886,12 +886,14 @@ $$;
 -- #endregion
 
 -- #region 8. The public plan catalogue — a guest's one read of the price list (SBP S1, audit L13)
--- Every public plan, audience then sort_order, each with its entitlements: what `/pricing` draws
+-- Every public plan, audience then sort_order, each with its active prices (one per billing interval,
+-- monthly then annual: SBP S2) and its entitlements: what `/pricing` draws
 -- (`PublicPlanCatalogueSchema`, @projective/types/finance). It is a catalogue and nothing more — no
--- plan id, and nothing about a subscription, a grant or a subject. A definer, so `anon` reads it with
--- no table grant on finance.plans or finance.plan_entitlements, whose RLS reads stay `TO
--- authenticated`; EXECUTE goes to anon and authenticated in 00002510. Prices are GBP minor units,
--- never converted here.
+-- plan id, no Stripe Price, and nothing about a subscription, a grant or a subject. A definer, so
+-- `anon` reads it with no table grant on finance.plans, finance.plan_prices or
+-- finance.plan_entitlements, whose RLS reads stay `TO authenticated`; EXECUTE goes to anon and
+-- authenticated in 00002510. Prices are GBP minor units, never converted here; a price row with a
+-- NULL `price_cents`, or no row for an interval, means that interval is not offered.
 CREATE OR REPLACE FUNCTION finance.get_public_plan_catalogue()
 RETURNS pg_catalog.jsonb
 LANGUAGE sql
@@ -911,7 +913,18 @@ AS $$
                 'billing_interval', p.billing_interval,
                 'is_custom_priced', p.is_custom_priced,
                 'per_seat_cents', p.per_seat_cents,
+                'included_seats', p.included_seats,
                 'pricing_note', p.pricing_note,
+                'prices', COALESCE(
+                    (SELECT pg_catalog.jsonb_agg(
+                                pg_catalog.jsonb_build_object(
+                                    'billing_interval', pp.billing_interval,
+                                    'price_cents', pp.price_cents,
+                                    'currency', pp.currency)
+                                ORDER BY pp.billing_interval)
+                       FROM finance.plan_prices pp
+                      WHERE pp.plan_id = p.id AND pp.is_active),
+                    '[]'::pg_catalog.jsonb),
                 'entitlements', COALESCE(
                     (SELECT pg_catalog.jsonb_agg(
                                 pg_catalog.jsonb_build_object(

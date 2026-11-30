@@ -55,6 +55,11 @@ SELECT TO authenticated USING (true);
 CREATE POLICY "Read public plans" ON finance.plans FOR
 SELECT TO authenticated USING (is_public OR security.is_admin ());
 
+-- A price is part of the published terms, like the plan it prices (SBP S2). A guest reads prices
+-- through finance.get_public_plan_catalogue(), never a table grant.
+CREATE POLICY "Read plan prices" ON finance.plan_prices FOR
+SELECT TO authenticated USING (true);
+
 CREATE POLICY "Read plan entitlements" ON finance.plan_entitlements FOR
 SELECT TO authenticated USING (true);
 

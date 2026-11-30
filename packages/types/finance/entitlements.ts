@@ -65,6 +65,9 @@ export const EntitlementKey = z.enum([
 	"audit_log_retention_days",
 	"dedicated_support",
 	"negotiated_platform_fee",
+	// A tool flag (Decision #252, ruling S4): ERP-format treasury exports, Agency's; refused PK402 → 402
+	// without it, like a split template
+	"custom_treasury_export",
 ]);
 export type EntitlementKey = z.infer<typeof EntitlementKey>;
 

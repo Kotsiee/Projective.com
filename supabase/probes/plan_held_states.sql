@@ -10,8 +10,9 @@
 --      grants no grace. `HELD_PLAN_STATES` (@projective/types/finance, plans.ts) is the TS twin.
 --   2. finance.get_public_plan_catalogue() is a guest's one door onto the price list: `anon` and
 --      `authenticated` may execute it, PUBLIC may not, and `anon` still cannot SELECT finance.plans
---      or finance.plan_entitlements. It returns every public plan (8 seeded), audience then
---      sort_order, each with its entitlements, and nothing about a subscription, grant or subject.
+--      or finance.plan_entitlements. It returns every public plan (9 seeded since SBP S2), audience
+--      then sort_order, each with its active prices and its entitlements, and nothing about a
+--      subscription, grant or subject (agency_plan.sql checks the prices themselves).
 --   3. business_plan_gates_enforced is seeded false (#472): a Business Free entity is not refused
 --      PK402 for monthly invoicing.
 --
@@ -217,18 +218,18 @@ BEGIN
     IF v_codes IS DISTINCT FROM v_expected THEN
         RAISE EXCEPTION 'FAIL 3c the catalogue lists % (expected the public plans by audience, sort_order: %)', v_codes, v_expected;
     END IF;
-    IF cardinality(v_codes) <> 8 THEN
-        RAISE EXCEPTION 'FAIL 3c % public plans (8 are seeded)', cardinality(v_codes);
+    IF cardinality(v_codes) <> 9 THEN
+        RAISE EXCEPTION 'FAIL 3c % public plans (9 are seeded)', cardinality(v_codes);
     END IF;
     IF 'probe_hidden_plan' = ANY (v_codes) THEN
         RAISE EXCEPTION 'FAIL 3c a non-public plan reached the catalogue';
     END IF;
-    RAISE NOTICE 'PASS 3c anon reads the 8 public plans, audience then sort_order: %', v_codes;
+    RAISE NOTICE 'PASS 3c anon reads the 9 public plans, audience then sort_order: %', v_codes;
 
     FOR v_plan IN SELECT e FROM jsonb_array_elements(v_cat) e LOOP
         IF (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(v_plan) k) IS DISTINCT FROM
-           ARRAY['audience', 'billing_interval', 'code', 'currency', 'entitlements', 'is_custom_priced',
-                 'label', 'per_seat_cents', 'price_cents', 'pricing_note', 'tier'] THEN
+           ARRAY['audience', 'billing_interval', 'code', 'currency', 'entitlements', 'included_seats',
+                 'is_custom_priced', 'label', 'per_seat_cents', 'price_cents', 'prices', 'pricing_note', 'tier'] THEN
             RAISE EXCEPTION 'FAIL 3d plan % carries keys % (a catalogue, nothing more)',
                 v_plan ->> 'code', (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(v_plan) k);
         END IF;

@@ -412,7 +412,8 @@ DECLARE
 BEGIN
     PERFORM pg_temp.pro(true);
     v_got := pg_temp.managers_of(pg_temp.detail('business', 'heliafinance', pg_temp.id('PRIYA')));
-    PERFORM pg_temp.check('3a on Business Pro the ceiling is 15', v_got = '1/15', v_got);
+    -- Business Pro bills managers past its 10 included rather than capping them (Decision #252, ruling S2).
+    PERFORM pg_temp.check('3a on Business Pro there is no ceiling (10 included, each further manager billed)', v_got = '1/null', v_got);
     PERFORM pg_temp.dev('free');
     v_got := pg_temp.managers_of(pg_temp.detail('business', 'heliafinance', pg_temp.id('PRIYA')));
     PERFORM pg_temp.check('3b Business Pro under the `free` header reads Business Free''s 2', v_got = '1/2', v_got);

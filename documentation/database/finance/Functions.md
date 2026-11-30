@@ -706,13 +706,17 @@ result.
 - **`finance.get_public_plan_catalogue() → jsonb`** — the public price list (SBP S1, audit L13).
   `SECURITY DEFINER`, `STABLE`, `search_path = ''`; EXECUTE to **`anon`** and `authenticated`,
   revoked from `PUBLIC` — the one finance function a guest may call, so a guest `/pricing` has a
-  read without an `anon` grant on either table. A JSON array of every `is_public` plan, ordered by
+  read without an `anon` grant on any plan table. A JSON array of every `is_public` plan, ordered by
   `audience` then `sort_order`, each `code`, `label`, `audience`, `tier`, `price_cents`, `currency`,
-  `billing_interval`, `is_custom_priced`, `per_seat_cents`, `pricing_note` and `entitlements[]`
-  (`entitlement_key`, `kind`, `limit_value`, `is_unlimited`, `flag_value`, `scaling`,
-  `multiplier_bp`). No plan id and nothing about a subscription, grant or subject. Prices are GBP
-  minor units, never converted. Parsed by `PublicPlanCatalogueRowSchema` and mapped by
-  `parsePublicPlanCatalogue` (`@projective/types/finance`, `plan-catalogue.ts`).
+  `billing_interval`, `is_custom_priced`, `per_seat_cents`, `included_seats`, `pricing_note`,
+  `prices[]` (SBP S2: the plan's **active** `finance.plan_prices` rows, monthly then annual, each
+  `billing_interval`, `price_cents`, `currency`; a `NULL` price or a missing interval is not
+  offered) and `entitlements[]` (`entitlement_key`, `kind`, `limit_value`, `is_unlimited`,
+  `flag_value`, `scaling`, `multiplier_bp`). No plan id, no Stripe Price and nothing about a
+  subscription, grant or subject. Prices are GBP minor units, never converted. Parsed by
+  `PublicPlanCatalogueRowSchema` and mapped by `parsePublicPlanCatalogue`
+  (`@projective/types/finance`, `plan-catalogue.ts`); probes `plan_held_states.sql` §3 and
+  `agency_plan.sql` §5.
 - **`finance.fn_subject_standing_level(subject_type, subject_id) → smallint`** — defers to
   `org.fn_standing_level` for earning subjects; buyer subjects (`business`/`enterprise`) resolve
   to rung `1`, because they carry the Client Trust Score rather than Standing. A person metered as

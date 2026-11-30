@@ -2423,13 +2423,15 @@ Anyone, signed in or not, can compare every plan at **`/pricing`** before they c
   grace days; a paused subscription falls back to the free plan (Decision #252, ruling S6).
 - **Your plan.** A signed-in visitor sees which plan the account or entity they are acting as holds.
 
-##### Agency scale — **Planned** (Decision #252)
+##### Agency scale (Decision #252)
 
 A large team (an agency) may pay for **Agency** (`team_agency`), the tier above Pro Team (Decision
 #252, ruling S1). Its price is a monthly base with a number of seats included and a price for each
 seat beyond them, an annual term by contract; Enterprise, the buyer-side column of the Business /
-Enterprise tab, carries the same figures (ruling S2; the figures are `finance-model.md` §16.1). What
-it buys is **footprint and tools**, never an edge over a solo freelancer in winning or doing work:
+Enterprise tab, carries the same figures (ruling S2; the figures are `finance-model.md` §16.1). The
+plan is in the catalogue; like every plan, it is bought once plan checkout exists (§Public pricing).
+What it buys is **footprint and tools**, never an edge over a solo freelancer in winning or doing
+work:
 
 - **What scales:** seats (no ceiling past the included ones, each paid for), concurrent public
   projects, stored assets, audit retention, treasury exports and analytics. API access and a
@@ -4822,8 +4824,8 @@ platform stores for an asset counts: the original and the smaller image sizes it
 | Free (individual, team, business, enterprise) | 25 GB                                                                           |
 | Individual Pro                                | 150 GB                                                                          |
 | Team Pro · Business Pro                       | 500 GB                                                                          |
-| Agency                                        | 2 000 GB (Decision #252, ruling S2; not seeded yet)                             |
-| Enterprise                                    | 2 000 GB, as Agency (Decision #252, ruling S2; not seeded yet)                  |
+| Agency                                        | 2 000 GB (Decision #252, ruling S2)                                             |
+| Enterprise                                    | 2 000 GB, as Agency (Decision #252, ruling S2)                                  |
 
 Consistent with every other footprint cap, the quota **meters and warns before it refuses**:
 enforcement is gated by a platform parameter that ships off, so exceeding a quota is visible long

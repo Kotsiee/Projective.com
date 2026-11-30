@@ -137,18 +137,19 @@ mutation flows through a `SECURITY DEFINER` function.
 | Table                               | SELECT                                                                             | Write                                                               |
 | :---------------------------------- | :--------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
 | `finance.plans`                     | `USING (is_public OR security.is_admin())` — the catalogue is a public price list. | Service-role only.                                                  |
+| `finance.plan_prices`               | `USING (true)` — "Read plan prices" (SBP S2): a price is part of the published terms. | Service-role only (the seed; the Stripe Price ref is SBP S4's).     |
 | `finance.plan_entitlements`         | `USING (true)` — what a plan grants must be inspectable before buying.             | Service-role only.                                                  |
 | `finance.subscriptions`             | `fn_owner_visible(subject_type, subject_id)`.                                      | Definer / service only (Stripe webhook owns the lifecycle).         |
 | `finance.subscription_events`       | `fn_owner_visible(subject_type, subject_id)`.                                      | Definer / service only.                                             |
 | `finance.entitlement_grants`        | `fn_owner_visible(subject_type, subject_id)`.                                      | Service-role only (a grant is an admin act).                        |
 | `finance.standing_commission_tiers` | `USING (true)` — the earned taper is a public promise.                             | Service-role only.                                                  |
 
-**A guest reads the catalogue through one door, not a table grant** (SBP S1, audit L13). Both
-plan reads above are `TO authenticated`, and `00002520` grants `SELECT` on `finance.plans` and
-`finance.plan_entitlements` to `authenticated` only, so `anon` reads neither table. A guest
-`/pricing` calls `finance.get_public_plan_catalogue()` instead: a `SECURITY DEFINER` read of the
-public plans and their entitlements, with no id and nothing about a subscription, grant or
-subject, granted `EXECUTE` to `anon` and `authenticated` and revoked from `PUBLIC` (`00002510`;
+**A guest reads the catalogue through one door, not a table grant** (SBP S1, audit L13). The
+three plan reads above are `TO authenticated`, and `00002520` grants `SELECT` on `finance.plans`,
+`finance.plan_prices` and `finance.plan_entitlements` to `authenticated` only, so `anon` reads
+none of them. A guest `/pricing` calls `finance.get_public_plan_catalogue()` instead: a
+`SECURITY DEFINER` read of the public plans, their active prices and their entitlements, with no id,
+no Stripe Price and nothing about a subscription, grant or subject, granted `EXECUTE` to `anon` and `authenticated` and revoked from `PUBLIC` (`00002510`;
 `Functions.md` § Plan resolution; probe `plan_held_states.sql` §3).
 | `finance.negotiated_rates`          | `fn_owner_visible(subject_type, subject_id)`.                                      | Service-role only; every row is admin-approved and time-boxed.      |
 | `finance.allowance_periods`         | `fn_owner_visible(subject_type, subject_id)`.                                      | Definer only — via `fn_current_allowance` / `fn_consume_allowance`. |

@@ -428,7 +428,8 @@ The **PAID ladder**. Zod SSOT: `packages/types/finance/plans.ts` + `entitlements
 
 | Table                                | Purpose & key columns                                                                                                                                                                                                                                                                                                |
 | :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `finance.plans`                      | The catalogue: `code` (UNIQUE), `audience`, `tier`, `price_cents`+`currency`, `billing_interval`, `is_custom_priced`, `per_seat_cents`, `is_default` (one per audience — partial UNIQUE index), `provider_price_ref`. Seeded with the 8 plans below.                                                                 |
+| `finance.plans`                      | The catalogue: `code` (UNIQUE), `audience`, `tier`, `price_cents`+`currency` (the monthly headline, equal to the plan's active monthly `plan_prices` row), `billing_interval`, `is_custom_priced`, `per_seat_cents` + `included_seats` (seat pricing: `included_seats` come with the price, each further seat costs `per_seat_cents` a month; on a business plan a seat is a manager; CHECK `ck_plans_seat_pricing`: both or neither), `is_default` (one per audience — partial UNIQUE index), `provider_price_ref`. Seeded with the 9 plans below. |
+| `finance.plan_prices`                | One price per plan and billing interval (SBP S2; Decision #252, ruling S2): `plan_id` FK (RESTRICT), `billing_interval` (monthly/annual; CHECK `ck_plan_prices_interval` — `custom` is a contract, never a price row), `price_cents` (NULL = not offered), `currency`, `provider_price_ref` (the Stripe Price, SBP S4), `is_active`, `created_at`/`updated_at`. Partial UNIQUE `uq_plan_prices_plan_interval_active` `(plan_id, billing_interval) WHERE is_active`; a retired price stays, inactive. `finance.plans.price_cents` stays the monthly headline; the seed writes both and probe `agency_plan.sql` holds them equal. |
 | `finance.plan_entitlements`          | What a plan grants: `entitlement_key`, `kind` (limit/flag), `limit_value`, `is_unlimited`, `flag_value`, `scaling` (none/standing_base/standing_bonus), `multiplier_bp`. `(plan, key)` UNIQUE.                                                                                                                       |
 | `finance.subscriptions` _(extended)_ | The 0009 skeleton gained `subject_type`/`subject_id`, `plan_id` FK, `state`, `billing_interval`, `current_period_start`/`_end`, `cancel_at_period_end`, `trial_ends_at`, `seats`, `price_cents`+`currency`, `provider`/`provider_ref`, `created_at`/`updated_at`. Partial UNIQUE: one live subscription per subject. |
 | `finance.subscription_events`        | Billing audit trail: `event_type` (started/upgraded/downgraded/renewed/payment_failed/paused/resumed/cancelled/expired), `from_plan_id`/`to_plan_id`, `amount_cents`, `provider_ref`.                                                                                                                                |
@@ -443,13 +444,21 @@ The **PAID ladder**. Zod SSOT: `packages/types/finance/plans.ts` + `entitlements
 | Code                | Audience     | Price              | Notes                                                                                                                                               |
 | :------------------ | :----------- | :----------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `individual_free`   | individual   | £0                 | The universal baseline. A freelancer is a superset of a client, so this carries the full buyer baseline too — there is **no separate client plan**. |
-| `individual_pro`    | individual   | £12.99/mo          | Accelerates footprint + distribution.                                                                                                               |
-| `team_free`         | team         | £0                 | A team needs ≥ 2 members to send proposals.                                                                                                         |
-| `team_pro`          | team         | £29/mo per team    | Pre-existing rate (`finance-model.md` §1.3).                                                                                                        |
+| `individual_pro`    | individual   | £12.99/mo · £99/yr | Accelerates footprint + distribution.                                                                                                               |
+| `team_free`         | team         | £0                 | 3 seats, a 50/wk proposal pool the team shares. A team needs ≥ 2 members to send proposals.                                                         |
+| `team_pro`          | team         | £29/mo · £280/yr   | 10 seats included, then £3.50 a seat a month.                                                                                                       |
+| `team_agency`       | team         | £89/mo             | Agency (tier `enterprise`): 15 seats included, then £6 a seat; annual by contract; a finite dedicated proposal pool; never buys capacity or Standing — Decision #252. |
 | `business_free`     | business     | £0                 | Pooled wallet in basic mode; KYB still gates operation.                                                                                             |
-| `business_pro`      | business     | **`NULL` (TBD)**   | ⚠️ Entitlements seeded, **price not set** — flagged, root `CLAUDE.md` §8.                                                                           |
+| `business_pro`      | business     | £39/mo · £380/yr   | 10 managers included, then £4.00 a manager a month.                                                                                                 |
 | `enterprise_free` | enterprise | £0                 | Free-to-draft; going active + adding seats needs the paid tier.                                                                                     |
-| `enterprise`      | enterprise | Custom, seat-based | Keyed to `org.employee_scale`. The only place the platform fee may flex.                                                                            |
+| `enterprise`      | enterprise | £89/mo             | Agency's figures (two plans, one price): 15 seats included, then £6 a seat; annual by contract. A contract may agree a rate only through `negotiated_rates`. |
+
+Every price is a `finance.plan_prices` row: a monthly row for each plan (a free plan's £0 is a real
+price) and an annual row only where the owner ruled one. A **seat-priced** plan (Pro Team, Agency,
+Business Pro, Enterprise) never caps its seat count — its seat entitlement (`team_seats`,
+`business_managers`, `enterprise_seats`) is `is_unlimited` — and bills each seat past
+`included_seats` at `per_seat_cents` (an annual plan at 12×, prorated, never discounted); nothing
+bills a seat until plan checkout exists (SBP S4). A free plan keeps a cap and names neither column.
 
 ### The entitlement matrix (starting dials)
 
@@ -474,26 +483,48 @@ promoted placement, a 7-day flight charged nothing, through `marketplace.promote
 dropped) but seeded `false` on every plan and read by nothing. The earned newcomer Discovery Boost is
 the `search.search_weights` coefficient of the same name, which no plan touches.
 
-| Lever                     | Team Free | Pro Team (£29)  | Lever                      | Business Free | Business Pro |
-| :------------------------ | :-------- | :-------------- | :------------------------- | :------------ | :----------- |
-| `team_seats`              | 4         | 15              | `business_public_projects` | 3             | 25           |
-| `team_public_projects`    | 2         | 15              | `business_managers`        | 2             | 15           |
-| `weekly_proposals` (pool) | 50        | 150 (dedicated) | `departments`              | 0             | 5            |
-| `split_template_co_op`    | ✅        | ✅              | `pooled_wallet_full`       | basic         | ✅           |
-| `split_template_finders_fee` · `split_template_benevolent_dictator` | — | ✅ |                    |               |              |
-| `promoted_placement`      | —         | ✅              | `intervaled_invoicing`     | —             | ✅           |
-| `storage_megabytes`       | 25600     | 512000          | `storage_megabytes`        | 25600         | 512000       |
+| Lever                     | Team Free   | Pro Team (£29)               | Agency (£89)                  |
+| :------------------------ | :---------- | :--------------------------- | :---------------------------- |
+| `team_seats`              | 3           | unlimited (10 included)      | unlimited (15 included)       |
+| `team_public_projects`    | 2           | 15                           | unlimited                     |
+| `weekly_proposals` (pool) | 50 (shared) | 150 (dedicated)              | 300 (dedicated) — finite      |
+| `proposal_buffer_per_10h` | —           | —                            | 18                            |
+| `split_template_co_op`    | ✅          | ✅                           | ✅                            |
+| `split_template_finders_fee` · `split_template_benevolent_dictator` | — | ✅               | ✅                            |
+| `promoted_placement` · `advanced_analytics` | — | ✅                       | ✅                            |
+| `custom_treasury_export`  | —           | —                            | ✅                            |
+| `audit_log_retention_days` | —          | —                            | 730                           |
+| `storage_megabytes`       | 25600       | 512000                       | 2048000 (2 000 GiB)           |
+
+Agency carries every Pro Team entitlement, raised where the owner ruled (Decision #252, rulings
+S1–S4 and the 2026-11-27 storage ruling). Its `weekly_proposals` (300, plus the rung bonus like
+every pool) is **finite and never scaled by seats**; it names **no** `discovery_boost` row, so
+`fn_effective_limit` answers 0 and ranking stays unpurchasable (Decision #178 (a), #454); API
+access and an account manager are Planned, so neither flag is seeded. `custom_treasury_export` is a
+tool flag: the export door (none is built yet) refuses it `PK402` → 402, like a split template;
+`team_public_projects` stays in the fail-open footprint family (ruling S4). Probe:
+`supabase/probes/agency_plan.sql`.
+
+| Lever                      | Business Free | Business Pro            |
+| :------------------------- | :------------ | :---------------------- |
+| `business_public_projects` | 3             | 25                      |
+| `business_managers`        | 2             | unlimited (10 included) |
+| `departments`              | 0             | 5                       |
+| `pooled_wallet_full`       | basic         | ✅                      |
+| `intervaled_invoicing`     | —             | ✅                      |
+| `storage_megabytes`        | 25600         | 512000                  |
 
 The three Business Pro levers `business_managers`, `pooled_wallet_full` and `intervaled_invoicing`
 are **enforced** (`PK402`) behind `security.platform_params.business_plan_gates_enforced`, seeded
-`true` (Decision #230 (e)): managers past the plan's (admins and holders of `manage_projects`,
+`false` for UAT (Decision #472; SBP S4 turns it on): managers past the plan's (admins and holders of `manage_projects`,
 pending invitations included), a spending ceiling or an approval threshold, and monthly invoicing.
 Where each is refused: [Functions.md § Business plan gates](Functions.md#-business-plan-gates-00001220-7-decision-230-b-e).
 
-The Enterprise tier is unlimited on seats/businesses/departments/projects and adds `sso_enabled`,
-`api_access`, `audit_log_retention_days` (730), `dedicated_support` and `negotiated_platform_fee`.
-`enterprise_free` carries 25600 MiB of draft-tier storage; the paid `enterprise` plan is the
-schema's only `storage_megabytes` row with `is_unlimited = true`.
+The Enterprise tier is unlimited on seats (15 included, then £6 a seat), businesses, departments
+and projects, and adds `sso_enabled`, `api_access`, `audit_log_retention_days` (730),
+`dedicated_support` and `negotiated_platform_fee`. `enterprise_free` carries 25600 MiB of
+draft-tier storage; the paid `enterprise` plan holds **2048000 MiB (2 000 GiB), finite**, Agency's
+figure (Decision #252, ruled 2026-11-27) — no plan stores unlimited bytes.
 
 ### `storage_megabytes` — the asset-management footprint lever
 
@@ -713,7 +744,9 @@ The buyer-facing **display projection** of a saved payment instrument.
 `finance.entitlement_scaling`, `finance.entitlement_key`, `finance.purchasable_item_kind`,
 `finance.card_brand`, `finance.payout_status`, `finance.inbound_payment_status`,
 `finance.order_status`, `finance.fulfilment_kind`. See [`../Schemas.md`](../Schemas.md) for the
-global enum registry.
+global enum registry. `finance.entitlement_key`'s last value is `custom_treasury_export` (SBP S2,
+Decision #252 ruling S4), a tool flag; `@projective/types` `EntitlementKey` lists the same values in
+the same order (`workspace.contract.test.ts`).
 
 ### `finance.payout_status` and `finance.inbound_payment_status`
 

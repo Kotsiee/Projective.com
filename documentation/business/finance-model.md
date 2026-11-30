@@ -93,9 +93,12 @@ an entity plan by the entity's owner or a co-owner, or on a business by a member
 `manage_billing`. A downgrade takes effect at the end of the paid period. A plan is kept while its
 subscription is `trialing` or `active`, and while `past_due` for `subscription_grace_days` (**7**);
 `paused` falls back to the free plan; the grace counts from the end of the paid period
-(`finance.fn_active_plan`, SBP S1). **Not built yet**: `finance.plan_prices`, the Agency plan row
-and plan checkout — the seed still carries one monthly `price_cents` per plan (Business Pro and
-Enterprise `NULL`).
+(`finance.fn_active_plan`, SBP S1). **Seeded** (SBP S2): `finance.plan_prices` holds a monthly
+row for every plan (a free plan's £0 included) and an annual row for Individual Pro, Pro Team and
+Business Pro; the Agency plan row; and each seat-priced plan's `included_seats` beside its
+`per_seat_cents` (Pro Team 10 + £3.50, Business Pro 10 managers + £4.00, Agency and Enterprise 15 +
+£6.00), whose seat count is never capped. **Not built yet**: plan checkout, and billing a seat past
+the included number (SBP S4).
 
 An Enterprise is **free to draft** — creating and configuring one costs nothing; going active and
 adding seats requires the subscription, the same draft-first pattern used everywhere else.
@@ -1026,7 +1029,7 @@ Governs shared wallets (Business / Team / Enterprise).
 
 ## 16. Subscriptions, Entitlements & the Standing Ladder
 
-Schema: `finance.plans` / `plan_entitlements` / `subscriptions` / `entitlement_grants` /
+Schema: `finance.plans` / `plan_prices` (SBP S2) / `plan_entitlements` / `subscriptions` / `entitlement_grants` /
 `standing_commission_tiers` / `negotiated_rates` / `allowance_periods` / `allowance_ledger`
 (migrations `20260724112000`, `20260724113000`) and `org.standing_levels` / `entity_standing` /
 `create_mastery` / `achievements` / `quality_streaks` (migration `20260724111000`). Zod SSOT:
@@ -1094,9 +1097,11 @@ always enforced when a Business is created — no switch governs it (`org.create
 
 A team must hold **≥ 2 members** before it may send proposals.
 
-**Not built yet** (Decision #252, ruling S2): the seeded entitlements still carry the earlier dials
-— Team Free 4 seats drawing on its members' proposal allowances, Pro Team 15 seats, Business Pro 15
-managers — and nothing bills a seat or manager above the included number.
+**Seeded** (Decision #252, ruling S2; SBP S2): Team Free caps 3 seats and draws on a 50/wk team pool;
+Pro Team's `team_seats` and Business Pro's `business_managers` are uncapped, with 10 included
+(`finance.plans.included_seats`). **Not built yet**: nothing bills a seat or manager above the
+included number until plan checkout exists (SBP S4), so until then a paid plan's extra seats are
+neither capped nor billed.
 
 **Agency and Enterprise** — two plans with one price (Decision #252, ruling S2): **£89/mo** base
 with 15 seats included, then **£6.00 per seat a month**; annual by custom contract.
@@ -1115,9 +1120,9 @@ with 15 seats included, then **£6.00 per seat a month**; annual by custom contr
 | Account manager            | Dedicated                                            | Dedicated                                          |
 | Service fee                | 5%; a rate only by contract (§16.4)                  | 5%; a rate only by contract (§16.4)                |
 
-Enterprise keeps consolidated cross-department invoicing. **Not built yet**: the Agency plan row and
-its entitlements, and Enterprise's base and seat prices (the seed carries a custom-priced
-`enterprise` row with unlimited seats and unlimited storage).
+Enterprise keeps consolidated cross-department invoicing. **Seeded** (SBP S2): the `team_agency`
+row and its entitlements, and Enterprise at £89 + £6.00 a seat with 2 048 000 MiB of storage, both
+with uncapped seats and no annual price row (annual is a contract); probe `agency_plan.sql`.
 
 **Uncapped joining is deliberate.** Owning entities is metered; _joining_ them is not. Joining is
 the viral motion of the platform, and capping it would suppress exactly the behaviour that grows
@@ -1133,8 +1138,9 @@ supply.
   buffer token, so a week's allowance can never be dumped into one hour of spam.
 - **Team pools** (Decision #252, rulings S2, S3): Team Free draws on a **50/wk shared** team pool,
   Pro Team on a **150/wk** dedicated pool, and Agency on **300/wk** with a buffer of **18 per 10h**
-  (`proposal_buffer_per_10h`) — finite, and never scaled by seats. **Not built yet**: Team Free's
-  shared pool and the Agency pool; today a free team spends its members' own allowances.
+  (`proposal_buffer_per_10h`) — finite, and never scaled by seats. A team's application spends the
+  team's own pool, never a member's (`projects.fn_meter_application_allowance`); the pools are
+  seeded (SBP S2).
 - **Withdrawing a proposal refunds the unit.** Selectivity should never be punished twice.
 - **Never sold à la carte.** A paid tier _raises_ the ceiling; it never removes it. The moment deep
   pockets can buy raw proposal volume, the anti-spam promise — the entire point of the mechanism
@@ -1308,9 +1314,9 @@ resource** one tenant occupies, which is the only category of thing this platfor
 | `team_pro`          |     512 000 | 500 GiB | Shared production assets: video, source files, delivery archives.         |
 | `business_free`     |      25 600 | 25 GiB  | The business pool gets its own 25 GiB, metered against the business.      |
 | `business_pro`      |     512 000 | 500 GiB | Matches Pro Team — a buyer accumulates briefs and deliverables comparably. |
-| `team_agency`       |   2 048 000 | 2 000 GiB | 4× Pro Team: an agency's shared production archive (Decision #252, ruling S2, 2026-11-27). Not seeded yet (SBP S2). |
+| `team_agency`       |   2 048 000 | 2 000 GiB | 4× Pro Team: an agency's shared production archive (Decision #252, ruling S2, 2026-11-27; seeded, SBP S2). |
 | `enterprise_free` |      25 600 | 25 GiB  | Draft tier: enough to configure and evaluate.                             |
-| `enterprise`      |   2 048 000 | 2 000 GiB | Agency's figure: two plans with one price keep one footprint (Decision #252, ruling S2, 2026-11-27). The seed still says `is_unlimited = true` until SBP S2. |
+| `enterprise`      |   2 048 000 | 2 000 GiB | Agency's figure: two plans with one price keep one footprint (Decision #252, ruling S2, 2026-11-27; seeded, SBP S2). |
 
 #### Five rules that make those numbers mean something
 
