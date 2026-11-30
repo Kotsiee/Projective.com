@@ -6,8 +6,8 @@ functions created later, so a client role holds only what `00002510` grants by n
 execute only `security.is_admin()`. The full allowlist, one reason per line, is in
 `supabase/probes/function_grants.sql`.
 
-Context resolution + JWT claim stamping for the `security` schema. Penalty aggregation remains
-`_Not yet documented._` until its section is written.
+Context resolution + JWT claim stamping for the `security` schema, and the penalty record
+(§ Penalties).
 
 ## `security.is_admin() → boolean`
 
@@ -441,6 +441,20 @@ identity — and it does not need to. The token is mailed to the row's OWN addre
 so issuing one for someone else's row gains the issuer nothing. `EmailsBackendService` passes only an
 id the caller's own token produced (`org.add_user_email`) or listed (`org.get_my_emails`). The rest of
 the handshake is in [`../org/Functions.md`](../org/Functions.md#-email-addresses-00001050).
+
+## Penalties (`00001001`)
+
+`security.penalties` ([Tables.md](Tables.md#securitypenalties)) is written only by definers. An actioned
+report costs its author Standing through the writer below (T&S R4; Decisions #148 (d), #340 T4, #625);
+the workload report and the courtesy no-show have their own writers (`projects`, `scheduling`).
+
+| Function | Grants | What it does |
+| :-- | :-- | :-- |
+| `security.fn_issue_content_penalty(p_report uuid, p_severity numeric = NULL, p_days integer = NULL) → uuid` | **none** (internal; revoked from `service_role` too) | Called only by R3's resolve door, as the owner, after it moves the report to `actioned`. Locks the report; refuses an unknown one (`P0002`), one that is not `actioned` (`55000`) and a second penalty (`23505`, held by `uq_penalties_report` against a race). Writes ONE `trust_score` row on the report's `reported_user_id`, as `freelancer` when they hold a freelancer profile, else as `user` (a freelancer's Standing row is keyed so; the no-show and workload precedent). `source_type` is `pii_violation` for `contact_leakage` and `evasion_fragmentation`, else `content_report`; `source_id` is the report; `issued_by` its `resolved_by`. A NULL severity or lapse takes the reason's `moderation_penalty_defaults` entry; an explicit one must sit inside `moderation_penalty_max` (above 0, 1..days; `22023 'severity: …'` / `'days: …'`), so a penalty never lapses only when its reason's default says `days: null`. A report whose author's account was erased writes nothing and returns NULL. |
+| `security.fn_reverse_penalty(p_penalty uuid, p_note text) → jsonb` | `authenticated` | Operators only (`security.is_admin()`, else `42501`). Requires a note of 1–2000 characters (`22023 'note: …'`), refuses an unknown penalty (`P0002`) and one that is not `active` (`55000`). Sets `status = 'reversed'` and `reversed_at`, deletes nothing, and writes one `security.audit_logs` row (`penalty.reversed`; `metadata`: `note`, `penaltyType`, `sourceType`, `severity`). Any source, not only reports. Returns `{id, status, reversedAt}`. |
+| `security.fn_recalc_penalty_aggregates()` | trigger | AFTER INSERT / UPDATE / DELETE on `security.penalties` (`00001800`): re-sums the subject's active, unlapsed `discovery_rank` severity into `search.profiles_index.discovery_penalty`, and a business's `trust_score` severity into `org.business_profiles.system_penalty_score`. |
+
+Each is a `SECURITY DEFINER`. Probe: `supabase/probes/content_penalty.sql`.
 
 ## Two-step resets — a lost authenticator (Decision #612 (A), IDENTITY MFA1; `00001001`)
 

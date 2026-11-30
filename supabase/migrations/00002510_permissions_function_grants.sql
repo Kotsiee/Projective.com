@@ -3369,3 +3369,12 @@ REVOKE ALL ON FUNCTION projects.fn_guard_stage_open_work () FROM PUBLIC, anon, a
 REVOKE ALL ON FUNCTION projects.fn_open_stage (uuid, uuid, timestamptz, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION projects.fn_open_due_dependants (uuid, uuid) FROM PUBLIC, anon, authenticated;
 -- #endregion
+
+-- #region [security] Content-report penalties (00001001, T&S R4)
+-- The issuing door is internal: only R3's resolve door, running as the owner, writes a content penalty,
+-- so no role holds EXECUTE, the service role included. The reversal is an operator door: granted to
+-- authenticated and refused inside to anyone but security.is_admin() (#625).
+REVOKE ALL ON FUNCTION security.fn_issue_content_penalty (uuid, numeric, integer) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION security.fn_reverse_penalty (uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION security.fn_reverse_penalty (uuid, text) TO authenticated;
+-- #endregion

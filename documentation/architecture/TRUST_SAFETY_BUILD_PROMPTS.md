@@ -6,8 +6,8 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 22 open, 2 partly done, 7
-> done (§0 ledger). Runnable now: LK1, P1d, P2d, R4, SN1 (its step 4 ruled, #621); in
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 21 open, 2 partly done, 8
+> done (§0 ledger). Runnable now: LK1, P1d, P2d, R5, SN1 (its step 4 ruled, #621); in
 > `Projective-Safety`, N3's remux, N5 and N7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -50,12 +50,13 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | N4 | Presidio analyzer and anonymizer routes and the Tier 3 corpus; the node holds no recognisers             | `30c8bda`, `a4ccec5`          | `f2e25929` |
 | N6 | Withdrawn: the app calls Sightengine itself (SN4; Decision #345)                                         | —                             | `f2e25929` |
 | R1 | `ops.reports`, the one review sink: `user` · `automated` · `notice` sources, the twelve-reason vocabulary (#533), `ops.file_report` and `ops.file_automated_finding`, `ReportsBackendService`, the `evidence` bucket | `00f8e1f9` | `de8ec700` |
+| R4 | The content-penalty writer `security.fn_issue_content_penalty` (internal; one `trust_score` row per actioned report, on the author as the freelancer they work as else as a person; `pii_violation` for the two leakage reasons, the new `content_report` source for the rest), the operator door `security.fn_reverse_penalty`, per-reason size and lapse dials under a ceiling, `@projective/types/security` (#625) | `R4SHA` | `7166fd35` |
 
 | Phase                        | Prompts                                                         | Why this order                                                                                                                                                                                                                                                                                                                      |
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Any time**                 | LK1                                                             | App only (`services/files/link-scan.ts`). It closes PRD-D4, one of the two §D rows UAT needs.                                                                                                                                                                                                                                       |
 | **1 — The leakage pipeline** | P1d → P2a → P2b → P2c; P2d                                      | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
-| **2 — The moderation loop**  | R4 → R5 → R3 → R2                                               | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
+| **2 — The moderation loop**  | (R4 done) R5 → R3 → R2                                          | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
 | **3 — The safety node**      | SN1 → SN2 → SN3 → SN4 → SN5; SN6 after R3 and P2b; H1 after SN2 | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 can start now: E8 has merged and the node's N1 and N2 are built. It is file-disjoint from phases 1–2 apart from `00005060`. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate. |
 | **Last**                     | Z1                                                              | Docs sweep, the SEC status column and the decision rows.                                                                                                                                                                                                                                                                            |
 
@@ -64,12 +65,12 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
-| 1 (now) | LK1 · R4 → R5 → R3 (SQL, serial) · P1d (SQL) · P2d (SQL) · SN1 → SN2       | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
+| 1 (now) | LK1 · R5 → R3 (SQL, serial) · P1d (SQL) · P2d (SQL) · SN1 → SN2       | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
 | 2       | R2 · SN3 · H1 · P2a → P2b → P2c                                           | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | R3 (R2; COMMS MS3 landed); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c)    |
 | 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | P2a (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
-**SQL lane (Part B §B.0).** P1d, P2a, P2b, P2c, P2d, R4, R5, R3, SN1 (its job), SN2 (its job),
+**SQL lane (Part B §B.0).** P1d, P2a, P2b, P2c, P2d, R5, R3, SN1 (its job), SN2 (its job),
 SN3, SN4 (dials) and SN6 run SQL, and LK1 does if it adds its dial. At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
@@ -90,13 +91,12 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 | P2d      | PROJECTS CH1 landed (#562)                          | CH1 removed the room UPDATE policy and every client UPDATE on the message tables; its doors refuse an archived room (PM423), so G5 is the INSERT gate only. COMMS SR1 pins `fn_nearest` / `fn_nearest_to_entity` (G18's function half), so P2d does only the sync triggers. |
 | P1d      | I's erasure chain (coordinate)                          | `ops.refusal_counts` is personal data. ERA1 landed (#616) and classified R1's `ops.reports` HOLD (a moderation record; its period is counsel's), so P1d classifies `ops.refusal_counts` in `account_erasure_scope.sql` and hands its erasure arm, if ERASE, to the identity chain on `00001060`. |
 | R2       | M·MS3 (#591), M·MS5 (#595) landed                       | The message menus live in the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
-| R4       | ✅ identity HK1 landed (#614)                           | Both edit `00000012_tables_security.sql`; HK1's Q0.2 (b) drops are in, so R4 edits after them.                                                                                                                                                                              |
 | R5       | not beside O's read-path work                           | `services/explore/live-catalog.ts` and `00002520`.                                                                                                                                                                                                        |
 | SN4      | ⏳ P2a and the owners of the public-copy write services | The text screen runs in the same doors.                                                                                                                                                                                                                   |
 
 **Others wait on T:** MARKETPLACE SC8 waits for R2 (R1 has landed with the `notice` source;
 Decision #496: a `notice` row is filed only by SC8's door), and PROJECTS EX4 builds its
-workload-verdict appeal on R1's sink (landed), R3 and R4.
+workload-verdict appeal on R1's sink and R4's reversal (both landed, #533, #625) and R3.
 
 ### 0.2 Hot files (Part B §B.0) and other shared files
 
@@ -105,16 +105,16 @@ workload-verdict appeal on R1's sink (landed), R3 and R4.
 | `00005060` (jobs)                                       | SN1, SN2, R5, SN6                      | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
 | `00001060` (erasure)                                    | none (P1d's arm goes to I)            | I (ERA4; ERA1 #616, ERA2 #620, ERA3 #623 landed), SEC G16 (landed)     |
 | `00001300` (comms)                                      | P1d, P2b, P2c, P2d, SN6                | COMMS MS5 ✅ (#595); every CAS messaging step                 |
-| `00002510` (grants)                                     | P1d, P2d, R3, R4, SN6                  | many                                                              |
+| `00002510` (grants)                                     | P1d, P2d, R3, SN6                      | many                                                              |
 | `00002012` (comms policies)                             | P2d                                    | —                                                                |
 | `features/devtools` + `dev-seam.ts`                     | SN1, SN3, R3                           | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
 | `00001400` (search functions)                           | P2d                                    | — (COMMS SR1–SR4 have landed, #615)                               |
 | `00002520` (table grants)                               | P2d, R5                                | many                                                              |
-| `00000012` (security tables)                            | R4                                     | — (identity HK1's drops landed, #614)                             |
+| `00000012` (security tables)                            | none (R4 landed, #625)                 | — (identity HK1's drops landed, #614)                             |
 | `00000013` (ops tables), `00001665` (R1's)              | P1d, R3, SN6                           | —                                                                 |
 | `00000016` (comms tables)                               | P2b, P2d                               | —                                                                 |
 | `00001840` (comms triggers)                             | P2c, P2d, SN6                          | COMMS                                                             |
-| `00005001` (platform params)                            | P2b, P2d, R4, SN1, SN2, SN3, SN4, SN6  | F (FX margin and dials)                                           |
+| `00005001` (platform params)                            | P2b, P2d, SN1, SN2, SN3, SN4, SN6      | F (FX margin and dials)                                           |
 | `00005010` (notification catalog)                       | R3, SN3                                | COMMS NT1–NT5                                                     |
 | `MessagingBackendService.ts`, `projects/live-writes.ts` | P1d, R2                                | COMMS MS5 ✅ (#595); O D-06 / SC-9             |
 | `services/files/*`, `services/links/*`                  | LK1, SN1, SN2, SN3, H1                 | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
@@ -122,7 +122,7 @@ workload-verdict appeal on R1's sink (landed), R3 and R4.
 ### 0.3 These cannot run in parallel inside T
 
 - P1d / P2b / P2c / P2d / SN6 (`00001300`)
-- P1d / P2d / R3 / R4 / SN6 (`00002510`)
+- P1d / P2d / R3 / SN6 (`00002510`)
 - P1d / R3 / SN6 (`00000013`, `00001665`)
 - SN1 / SN2 / R5 / SN6 (`00005060`)
 - R3 / SN1 / SN3 (devtools + `dev-seam.ts`)
@@ -196,7 +196,7 @@ header's READINESS line).
 | PRD-D5  | PROD · Normal   | LK1 + you (W1 done)    | —                                        | ✅ when each hosted environment has a Web Risk key and a recorded live lookup of the test threat URL                            |
 | PRD-D7  | PROD · High     | P1d                    | PJ-57 (with P2a–P2c and SN6)             | ✅ on P1d                                                                                                                       |
 | PRD-D8  | PROD · High     | P2a → P2b → P2c        | PJ-57                                    | 🟡 on P2a (public copy); ✅ on P2c                                                                                              |
-| PRD-D9  | PROD · Critical | (R1 done) R4 → R5 → R3 → R2 | PJ-58 → ✅ on R2                         | 🟡 on R3 (a reviewer can act); ✅ on R2 (people can report)                                                                     |
+| PRD-D9  | PROD · Critical | (R1, R4 done) R5 → R3 → R2 | PJ-58 → ✅ on R2                         | 🟡 on R3 (a reviewer can act); ✅ on R2 (people can report)                                                                     |
 | PRD-D10 | PROD · Critical | SN2 → SN3              | PJ-49 (SN3 screens the group photo)      | ✅ on SN3                                                                                                                       |
 | PRD-D11 | PROD · High     | SN4                    | —                                        | ✅ on SN4                                                                                                                       |
 | PRD-D12 | PROD · Normal   | N3 (the remux) → SN5   | —                                        | ✅ on SN5; N3's remux narrows it                                                                                                |
@@ -730,45 +730,6 @@ SQL SESSION: at most two SQL sessions at once, on disjoint migration files; anno
 
 ## 5. Phase 2 — The moderation loop
 
-### R4 — The content-penalty writer
-
-```text
-PROMPT R4: An actioned report writes a penalty, from a content source that now exists
-
-ROLE: Postgres engineer. SEC R4; Decision #148 (d) (Decision #340, ruling T4: content-report
-penalties land on the one Standing penalty term).
-DEPENDS: R1 (landed).
-
-FILES:
-  - supabase/migrations/00000012_tables_security.sql (security.penalties source_type CHECK, :92)
-  - supabase/migrations/00001001_functions_security_context.sql (the writer and the reversal)
-  - supabase/migrations/00005001_seed_platform_params.sql (moderation_penalty_defaults,
-    moderation_penalty_max); 00002510 (no client grant; state it)
-  - the Zod schema that mirrors security.penalties (grep penalty_type in packages/types)
-  - supabase/probes/content_penalty.sql (new); documentation/database/security/{Tables,Functions}.md
-
-STEPS:
-  1. source_type gains 'content_report', edited into the CHECK in place, with the Zod enum.
-  2. security.fn_issue_content_penalty(p_report uuid, p_severity numeric, p_days integer):
-     a definer with no client grant, called only from R3's resolve door. One row per actioned
-     report: subject 'user' = the report's reported_user_id; penalty_type 'trust_score';
-     source_id = the report; source_type 'pii_violation' for contact_leakage and
-     evasion_fragmentation, 'content_report' for every other reason; expires_at = now() + p_days
-     (NULL never expires).
-  3. Defaults per reason in moderation_penalty_defaults ({ reason: { severity, days } }); the
-     reviewer may change them up to moderation_penalty_max. They are tunable configuration.
-  4. security.fn_reverse_penalty(p_penalty uuid, p_note text): admin only; status 'reversed',
-     reversed_at set; never a DELETE.
-
-ACCEPTANCE: content_penalty.sql: issuing writes one row with the mapped source_type; issuing twice
-for one report is refused; a client cannot call either function; a reversal keeps the row.
-SAME CHANGE: Zod + documentation/database/security/* with 00000012.
-SQL SESSION: at most two SQL sessions at once, on disjoint migration files; announce each
-`deno task db:reset`; run `deno task test:probes`; finish with your own clean
-`deno task test:probes:fresh`.
-CROSS-TRACK: 00000012 carries identity HK1's Q0.2 (b) drops (landed, #614); edit after them.
-```
-
 ### R5 — Penalties move Standing; the discovery penalty stays server-side
 
 ```text
@@ -823,7 +784,7 @@ PROMPT R3: The reviewer desk — /admin/reports
 
 ROLE: Full-stack engineer. SEC R3; SA §Content moderation steps 3-4 (Decision #340, ruling T4;
 PRODUCT_SPEC §Messaging 1.C "Reporting" and "Consequences tie into Standing").
-DEPENDS: R4, R5 (R1 landed).
+DEPENDS: R5 (R1 and R4 landed, #625).
 
 FILES:
   - supabase/migrations/00001665_functions_ops_moderation.sql: ops.list_reports_for_review (admin
@@ -1844,7 +1805,7 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 ### 8.6 Order at a glance
 
 1. **Rulings:** made (§8.2).
-2. **This repo, now:** LK1, P1d, P2d, R4 and SN1 (§0). SN2 follows SN1: it folds SN1's three hook
+2. **This repo, now:** LK1, P1d, P2d, R5 and SN1 (§0). SN2 follows SN1: it folds SN1's three hook
    points into one.
 3. **`Projective-Safety`:** §8.4's table. N3's remux, N5 and N7 run now (N0–N2 and N4 are done);
    N8 once OPS6 rules the app host; N9 after P1d and SN6; N10 after ruling A7.

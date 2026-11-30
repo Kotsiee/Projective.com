@@ -66,7 +66,9 @@ CREATE TABLE security.penalties (
     subject_type text NOT NULL CHECK (subject_type IN ('freelancer', 'business', 'user', 'team')),
     subject_id uuid NOT NULL,
     penalty_type text NOT NULL CHECK (penalty_type IN ('discovery_rank', 'trust_score', 'monetary_fee', 'suspension')),
-    source_type text NOT NULL CHECK (source_type IN ('workload_report', 'dispute', 'no_show', 'pii_violation', 'manual')),
+    -- What earned it. `content_report` and `pii_violation` (the two leakage reasons) are written only by
+    -- security.fn_issue_content_penalty, and their source_id is the actioned ops.reports row (T&S R4).
+    source_type text NOT NULL CHECK (source_type IN ('workload_report', 'dispute', 'no_show', 'pii_violation', 'manual', 'content_report')),
     source_id uuid,
     severity numeric(6,2) NOT NULL DEFAULT 0,
     amount_cents bigint,

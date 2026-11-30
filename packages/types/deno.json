@@ -32,6 +32,7 @@
 		"./reviews": "./reviews/mod.ts",
 		"./richtext": "./richtext/mod.ts",
 		"./scheduling": "./scheduling/mod.ts",
+		"./security": "./security/mod.ts",
 		"./services": "./services/mod.ts",
 		"./settings": "./settings/mod.ts",
 		"./slugs": "./slugs/mod.ts",

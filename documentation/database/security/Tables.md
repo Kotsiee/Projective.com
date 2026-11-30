@@ -69,6 +69,38 @@ redeploying the backend.
 | `enabled` | boolean | Global toggle.                       |
 | `payload` | jsonb   | Extra configuration for the feature. |
 
+### `security.penalties`
+
+The penalty record (`00000012`; Zod SSOT `@projective/types/security`, `penalties.ts`). A row is issued,
+then lapses (`expired`) or is reversed by an operator; nothing deletes one. Active `trust_score` rows are
+the Standing penalty term, and active `discovery_rank` rows the discovery cache
+(`security.fn_recalc_penalty_aggregates`, the AFTER trigger in `00001800`). A subject reads its own rows
+and an operator reads all (`"View own penalties"`, `00002019`; `authenticated` holds SELECT only). Every
+write goes through a definer: the workload report (`projects.fn_charge_workload_penalty`), the courtesy
+no-show (`scheduling.fn_charge_call_no_show`) and the actioned report (`security.fn_issue_content_penalty`,
+T&S R4, Decision #625).
+
+| Column         | Type          | Notes |
+| :------------- | :------------ | :---- |
+| `id`           | uuid          | PK. |
+| `subject_type` | text          | `freelancer` · `business` · `user` · `team`. A freelancer's penalty is keyed by their user id, as their Standing row is. |
+| `subject_id`   | uuid          | The subject; not an FK (subjects span tables). |
+| `penalty_type` | text          | `discovery_rank` · `trust_score` · `monetary_fee` · `suspension`. |
+| `source_type`  | text          | `workload_report` · `dispute` · `no_show` · `pii_violation` · `manual` · `content_report`. An actioned report writes `pii_violation` for `contact_leakage` and `evasion_fragmentation`, `content_report` for every other reason (Decision #625). |
+| `source_id`    | uuid          | What earned it. For `content_report` and `pii_violation`, the `ops.reports` row; `uq_penalties_report` (`00004002`) holds one penalty per report. |
+| `severity`     | numeric(6,2)  | Points off the 0–100 Standing score for `trust_score`; the discovery cache's weight for `discovery_rank`. |
+| `amount_cents` / `currency` | bigint / text | A `monetary_fee`'s amount. |
+| `reason`       | text          | A plain sentence for the subject. Never who reported them. |
+| `status`       | text          | `active` → `expired` \| `reversed`, both final. Default `active`. |
+| `issued_by`    | uuid          | FK → `auth.users`: the reviewer who actioned the report, else NULL for an automatic penalty. |
+| `issued_at`    | timestamptz   | Default `now()`. |
+| `expires_at`   | timestamptz   | When it lapses; NULL never lapses. |
+| `reversed_at`  | timestamptz   | Set by `security.fn_reverse_penalty`, with an `audit_logs` row (`penalty.reversed`) naming the operator and the note. |
+
+**Indexes** (`00004002`): `idx_penalties_subject (subject_type, subject_id, status)`,
+`idx_penalties_source (source_type, source_id)`, and the partial unique
+`uq_penalties_report (source_id) WHERE source_type IN ('content_report', 'pii_violation')`.
+
 ---
 
 ## 📜 Auditability
@@ -157,6 +189,9 @@ Finance-relevant keys:
 | `retention_consent_years`          | object  | Consent and terms-acceptance records, counted from the end of the account; seeded `{"default": 6, "by_country": {}}`. |
 | `retention_security_log_months`    | object  | Security and auth logs; seeded `{"default": 12, "by_country": {}}`. Read only by `security.fn_prune_security_logs`, the daily `security-log-retention` job ([Functions.md](Functions.md)), and only its `default`. Missing or invalid: 12 months and a warning (`ops.log_entries`, scope `security.retention`). |
 | `retention_search_query_log_days`  | object  | Days a `search.query_logs` row is kept (OPS4); seeded `{"default": 90, "by_country": {}}`. Read only by `search.fn_prune_query_logs`, the daily `search-query-log-retention` job ([search/Functions.md](../search/Functions.md)), and only its `default`: a query log has no country. If it is missing, not a whole number or below 1, the prune keeps 90 days and logs a warning (`ops.log_entries`, scope `search.retention`). |
+
+| `moderation_penalty_defaults`      | object  | The Standing penalty an actioned report writes on its author, per report reason: `{reason: {severity, days}}`, every one of the twelve reasons (T&S R4, Decision #625). Severity is points off the 0–100 score; days is how long it stays active, `null` for never (seeded for `child_safety` alone). A reviewer who leaves either empty gets these. Read only by `security.fn_issue_content_penalty`. |
+| `moderation_penalty_max`           | object  | The most a reviewer may set on one content penalty, `{"severity": 50, "days": 730}`; more is `22023`. Missing: the same 50 and 730. Only a reason's default may never lapse. |
 
 The nine erasure and retention dials (IDENTITY ERA2, Decision #620; `00005001` `[erasure_retention]`;
 `finance-model.md` §17, ⚖️ pending counsel) share one shape, `{"default": n, "by_country": {"XX": n}}`:

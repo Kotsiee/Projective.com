@@ -684,3 +684,172 @@ $$;
 COMMENT ON FUNCTION security.record_mfa_reset(uuid, text) IS
 'Operators only (Decision #612 (A)): records the two-step reset of a person with an open request, by the re-verification their account needs (method_mismatch otherwise), BEFORE the service removes the factors; a repeat within the hour records nothing; writes one user.mfa_reset audit row (read by the mfa_reset_hold_hours withdrawal hold, MFA3) and the required account.mfa_reset notice.';
 -- #endregion
+
+-- #region 6. Content-report penalties (T&S R4)
+-- An actioned report (ops.reports, T&S R1) costs its author Standing (Decisions #148 (d), #340 T4,
+-- #625). The size and the lapse are the reviewer's, inside moderation_penalty_max (00005001); left
+-- NULL, each takes the reason's moderation_penalty_defaults entry, and only a default may say "never
+-- lapses" (days null). The author is penalised as the freelancer they work as, else as a person: a
+-- freelancer's Standing row is (freelancer, user_id), the courtesy no-show's and the workload report's
+-- rule. The two leakage reasons are pii_violation, every other reason content_report; source_id is
+-- the report either way, and uq_penalties_report (00004002) holds one penalty per report.
+
+-- Internal: R3's resolve door calls it, as the owner, after it moves the report to actioned. No role
+-- holds EXECUTE (00002510). Returns the penalty, or NULL when the author's account was erased (the
+-- report still resolves). Refusals: P0002 (no such report), 55000 (the report is not actioned),
+-- 23505 (it already carries a penalty), 22023 'severity: …' / 'days: …' (outside the ceiling, or no
+-- default to fall back on).
+CREATE OR REPLACE FUNCTION security.fn_issue_content_penalty(
+    p_report uuid,
+    p_severity numeric DEFAULT NULL,
+    p_days integer DEFAULT NULL
+)
+RETURNS uuid
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_report ops.reports%ROWTYPE;
+    v_default jsonb;
+    v_max jsonb;
+    v_max_severity numeric := 50;
+    v_max_days integer := 730;
+    v_severity numeric;
+    v_days integer;
+    v_subject text;
+    v_id uuid;
+BEGIN
+    SELECT * INTO v_report FROM ops.reports r WHERE r.id = p_report FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'penalty: no such report';
+    END IF;
+    IF v_report.status <> 'actioned' THEN
+        RAISE EXCEPTION USING ERRCODE = '55000',
+            MESSAGE = pg_catalog.format('penalty: only an actioned report carries a penalty; this one is %s', v_report.status);
+    END IF;
+    IF EXISTS (SELECT 1 FROM security.penalties p
+                WHERE p.source_id = p_report AND p.source_type IN ('content_report', 'pii_violation')) THEN
+        RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'penalty: this report already carries a penalty';
+    END IF;
+    IF v_report.reported_user_id IS NULL THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT pp.value -> v_report.reason INTO v_default
+      FROM security.platform_params pp WHERE pp.key = 'moderation_penalty_defaults';
+    SELECT pp.value INTO v_max
+      FROM security.platform_params pp WHERE pp.key = 'moderation_penalty_max';
+    IF pg_catalog.jsonb_typeof(v_max -> 'severity') = 'number' THEN
+        v_max_severity := (v_max ->> 'severity')::numeric;
+    END IF;
+    IF pg_catalog.jsonb_typeof(v_max -> 'days') = 'number' THEN
+        v_max_days := (v_max ->> 'days')::numeric::integer;
+    END IF;
+
+    IF p_severity IS NOT NULL THEN
+        v_severity := p_severity;
+    ELSIF pg_catalog.jsonb_typeof(v_default -> 'severity') = 'number' THEN
+        v_severity := (v_default ->> 'severity')::numeric;
+    ELSE
+        RAISE EXCEPTION USING ERRCODE = '22023',
+            MESSAGE = pg_catalog.format('severity: no default is set for %s, so give one', v_report.reason);
+    END IF;
+    IF v_severity <= 0 OR v_severity > v_max_severity THEN
+        RAISE EXCEPTION USING ERRCODE = '22023',
+            MESSAGE = pg_catalog.format('severity: must be above 0 and at most %s', v_max_severity);
+    END IF;
+
+    IF p_days IS NOT NULL THEN
+        IF p_days < 1 OR p_days > v_max_days THEN
+            RAISE EXCEPTION USING ERRCODE = '22023',
+                MESSAGE = pg_catalog.format('days: must be between 1 and %s', v_max_days);
+        END IF;
+        v_days := p_days;
+    ELSIF pg_catalog.jsonb_typeof(v_default -> 'days') = 'number' THEN
+        v_days := (v_default ->> 'days')::numeric::integer;
+    ELSIF pg_catalog.jsonb_typeof(v_default -> 'days') = 'null' THEN
+        v_days := NULL;
+    ELSE
+        RAISE EXCEPTION USING ERRCODE = '22023',
+            MESSAGE = pg_catalog.format('days: no default is set for %s, so give one', v_report.reason);
+    END IF;
+
+    v_subject := CASE
+        WHEN EXISTS (SELECT 1 FROM org.freelancer_profiles fp WHERE fp.user_id = v_report.reported_user_id)
+            THEN 'freelancer'
+        ELSE 'user'
+    END;
+
+    INSERT INTO security.penalties (
+        subject_type, subject_id, penalty_type, source_type, source_id, severity, reason, issued_by, expires_at
+    ) VALUES (
+        v_subject, v_report.reported_user_id, 'trust_score',
+        CASE WHEN v_report.reason IN ('contact_leakage', 'evasion_fragmentation') THEN 'pii_violation'
+             ELSE 'content_report' END,
+        p_report, v_severity,
+        pg_catalog.format('A reviewer upheld a report: %s', v_report.reason),
+        v_report.resolved_by,
+        CASE WHEN v_days IS NULL THEN NULL
+             ELSE pg_catalog.now() + pg_catalog.make_interval(days => v_days) END
+    )
+    RETURNING id INTO v_id;
+    RETURN v_id;
+EXCEPTION
+    WHEN unique_violation THEN
+        RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'penalty: this report already carries a penalty';
+END;
+$$;
+
+COMMENT ON FUNCTION security.fn_issue_content_penalty(uuid, numeric, integer) IS
+'One trust_score penalty for an actioned ops.reports row, on its author as the freelancer they work as else as a person; size and lapse default per reason and are capped by moderation_penalty_max. Internal: R3''s resolve door (T&S R4, #625).';
+
+-- An operator lifts a penalty that should not stand (any source, not only reports). Granted to
+-- authenticated, refused inside to anyone but security.is_admin(). The row stays: status 'reversed'
+-- and reversed_at, and one security.audit_logs row names the operator and their note. The AFTER
+-- trigger on security.penalties re-sums the subject's aggregates. Refusals: 42501 (not an operator),
+-- 22023 'note: …', P0002 (no such penalty), 55000 (not active). Returns {id, status, reversedAt}.
+CREATE OR REPLACE FUNCTION security.fn_reverse_penalty(p_penalty uuid, p_note text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_note text := pg_catalog.btrim(COALESCE(p_note, ''));
+    v_penalty security.penalties%ROWTYPE;
+    v_at timestamptz := pg_catalog.now();
+BEGIN
+    IF auth.uid() IS NULL OR NOT security.is_admin() THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'penalty: only a platform operator can reverse a penalty';
+    END IF;
+    IF pg_catalog.length(v_note) = 0 OR pg_catalog.length(v_note) > 2000 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'note: say why the penalty is reversed, in at most 2000 characters';
+    END IF;
+    SELECT * INTO v_penalty FROM security.penalties p WHERE p.id = p_penalty FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'penalty: no such penalty';
+    END IF;
+    IF v_penalty.status <> 'active' THEN
+        RAISE EXCEPTION USING ERRCODE = '55000',
+            MESSAGE = pg_catalog.format('penalty: only an active penalty can be reversed; this one is %s', v_penalty.status);
+    END IF;
+
+    UPDATE security.penalties p SET status = 'reversed', reversed_at = v_at WHERE p.id = p_penalty;
+    INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
+    VALUES (auth.uid(), 'penalty.reversed', 'security.penalties', p_penalty,
+            pg_catalog.jsonb_build_object(
+                'note', v_note,
+                'penaltyType', v_penalty.penalty_type,
+                'sourceType', v_penalty.source_type,
+                'severity', v_penalty.severity));
+    RETURN pg_catalog.jsonb_build_object('id', p_penalty, 'status', 'reversed', 'reversedAt', v_at);
+END;
+$$;
+
+COMMENT ON FUNCTION security.fn_reverse_penalty(uuid, text) IS
+'An operator reverses an active penalty with a note: status reversed, reversed_at set, audited; never a DELETE (T&S R4, #625).';
+
+-- #endregion

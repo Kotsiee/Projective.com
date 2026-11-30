@@ -481,3 +481,28 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'When true, an email invitation to an address no verified account holds is mailed once, with its /invite/<token> link (projects.invite_by_email queues it, projects.claim_invitation_mail sends it; PROJECTS NO1). Off until counsel confirms the lawful basis; the owner switches it on per environment.')
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
+
+-- #region [moderation] Content-report penalties (T&S R4, Decision #625)
+-- What an actioned report costs its author, per reason, in Standing points off the 0-100 score (rungs at
+-- 55 / 70 / 82 / 92), and the days before it lapses; days null never lapses. The reviewer may change
+-- both, up to moderation_penalty_max. Read only by security.fn_issue_content_penalty.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('moderation_penalty_defaults', '{
+        "contact_leakage": {"severity": 10, "days": 180},
+        "evasion_fragmentation": {"severity": 10, "days": 180},
+        "harassment": {"severity": 20, "days": 365},
+        "hate": {"severity": 25, "days": 365},
+        "sexual_content": {"severity": 15, "days": 180},
+        "child_safety": {"severity": 50, "days": null},
+        "violence": {"severity": 20, "days": 365},
+        "illegal_content": {"severity": 30, "days": 365},
+        "spam_or_scam": {"severity": 10, "days": 180},
+        "impersonation": {"severity": 15, "days": 180},
+        "intellectual_property": {"severity": 10, "days": 180},
+        "other": {"severity": 5, "days": 90}
+    }'::jsonb,
+        'The Standing penalty an actioned report writes on its author, per report reason: {reason: {severity, days}}. Severity is points off the 0-100 Reliability Index; days is how long it stays active, null for never. A reviewer who leaves either empty gets these (security.fn_issue_content_penalty; T&S R4, Decision #625).'),
+    ('moderation_penalty_max', '{"severity": 50, "days": 730}'::jsonb,
+        'The most a reviewer may set on one content penalty: severity points and days before it lapses (security.fn_issue_content_penalty refuses more with 22023). Missing: 50 and 730. Only a reason''s default may never lapse (T&S R4, Decision #625).')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
