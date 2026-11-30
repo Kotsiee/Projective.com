@@ -468,4 +468,5 @@ Decision #410 (`reference/decisions/decisions-122-126.md`, 2026-11-11; open):
   [`COMMUNICATIONS_ASSETS_SEARCH_AUDIT.md`](COMMUNICATIONS_ASSETS_SEARCH_AUDIT.md) §10.
 - **(h) Screening public copy before publication.** `PRODUCT_SPEC.md` §Messaging 1.C screens public
   text before it is published; a hosted classifier cannot run inside a trigger while clients hold
-  write grants on public copy (§2.5). Logged as Decision #344 (b), unruled (TRUST SN4).
+  write grants on public copy (§2.5). Logged as Decision #344 (b); ruled 2026-11-30, Option A′: the write
+  services become the only writers, their doors closed to clients (#621 (C)); TRUST SN4 builds it.

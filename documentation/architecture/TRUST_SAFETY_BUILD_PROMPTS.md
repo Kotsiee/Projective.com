@@ -7,7 +7,7 @@
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
 > **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 22 open, 2 partly done, 7
-> done (§0 ledger). Runnable now: LK1, P1d, P2d, R4, SN1 (🧑 to confirm at step 4); in
+> done (§0 ledger). Runnable now: LK1, P1d, P2d, R4, SN1 (its step 4 ruled, #621); in
 > `Projective-Safety`, N3's remux, N5 and N7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -66,7 +66,7 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
 | 1 (now) | LK1 · R4 → R5 → R3 (SQL, serial) · P1d (SQL) · P2d (SQL) · SN1 → SN2       | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
 | 2       | R2 · SN3 · H1 · P2a → P2b → P2c                                           | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | R3 (R2; COMMS MS3 landed); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c)    |
-| 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | P2a and a ruling on #344 (b) (SN4); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
+| 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | P2a (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
 **SQL lane (Part B §B.0).** P1d, P2a, P2b, P2c, P2d, R4, R5, R3, SN1 (its job), SN2 (its job),
@@ -137,16 +137,17 @@ rebases before it merges.
 
 ### 0.4 Open decisions and human actions the prompts stop at
 
-H1 is the ⚖️ item. No other stop here is ruled; each prompt holds its options.
+H1 is the ⚖️ item. SN1's stop, SN3's stop and SN4's first stop were ruled on 2026-11-30 (#621);
+every other stop holds its options.
 
 | Prompt    | Question                                                                                                                                                                                      | Recommendation                                                                                                                                                                                   | Kind                                      |
 | :-------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------- |
 | P2a       | Decision #147 flag (a): structured links (`org.profile_links`, a business's `website`) and article bodies                                                                                     | Structured links refuse only payment and messaging hosts; article bodies follow the free-text rule                                                                                               | Open since #147                           |
 | P2b       | The cooling-off length (T1 names the window, not its length)                                                                                                                                  | 30 days, its own dial                                                                                                                                                                            | Unruled value                             |
 | P2b       | A cold DM opened from a profile reached through Explore (T1 covers marketplace surfaces and connected people only)                                                                            | Protect a thread between people who were not connected when it opened                                                                                                                            | Gap in T1                                 |
-| SN1       | In production, with `MALWARE_SCAN_LIVE` off or the node unreachable, what happens to an upload                                                                                                | Architect default: it stays in quarantine and the uploader sees a 503 (OPERATIONS LD4's rule); development skips the scan                                                                        | Confirm or override                       |
-| SN3       | T3 (a) for a library file that is not an image or video                                                                                                                                       | Only images (and videos after SN5) may be made Public                                                                                                                                            | Gap in T3 (a)                             |
-| SN4       | PRODUCT_SPEC §Messaging 1.C screens public text before publication and exempts nothing, but a hosted classifier cannot run in a trigger while clients hold direct write grants on public copy | Revoke the client write grants on public-copy columns (an approval like Q0.2 (a))                                                                                                                | Logged as Decision #344 flag (b), unruled |
+| SN1       | In production, with `MALWARE_SCAN_LIVE` off or the node unreachable, what happens to an upload                                                                                                | Architect default: it stays in quarantine and the uploader sees a 503 (OPERATIONS LD4's rule); development skips the scan                                                                        | Ruled #621 (A): the default               |
+| SN3       | T3 (a) for a library file that is not an image or video                                                                                                                                       | Only images (and videos after SN5) may be made Public                                                                                                                                            | Ruled #621 (B): Option A                  |
+| SN4       | PRODUCT_SPEC §Messaging 1.C screens public text before publication and exempts nothing, but a hosted classifier cannot run in a trigger while clients hold direct write grants on public copy | Revoke the client write grants on public-copy columns (an approval like Q0.2 (a))                                                                                                                | Ruled #621 (C), #344 (b): Option A′, the doors closed to clients too |
 | SN4       | Sightengine's data-processing terms                                                                                                                                                           | A human signs them before `HOSTED_MODERATION_LIVE` is set                                                                                                                                        | Action                                    |
 | W1 (done) | Voyage's written no-training terms                                                                                                                                                            | A human obtains them before `EMBEDDINGS_ENABLED` is set (ruling T5)                                                                                                                              | Action                                    |
 | SN1       | The node's VM and private link (4 vCPU / 8 GB, ruling T5; §8.3 H3)                                                                                                                            | A human provisions them; nothing here deploys. For UAT, provision once SN1 passes against a local node: don't wait for N5 or N3's remux, which deploy onto the same box later with no app change | Action; the timing is yours               |
@@ -917,9 +918,9 @@ node's half); #340 (h) (Decision #340, ruling T5: the node, 4 vCPU / 8 GB).
 DEPENDS: met. E8 (AV-1) has merged, and the node's N1 (gateway, fea1e02) and N2 (ClamAV,
 d7e82a1) are built in Projective-Safety.
 
-🧑 DECISION — confirm or override the architect default in step 4 (§0.4): in production
-(DENO_ENV=production, or unset), a gate that is off refuses the promote rather than skipping the
-scan, following OPERATIONS LD4's rule. Development skips the scan as written.
+RULED (#621 (A)): in production (DENO_ENV=production, or unset), a gate that is off refuses the
+promote rather than skipping the scan, following OPERATIONS LD4's rule. Development skips the scan
+as written.
 
 FILES:
   - NOT the node: it lives in its own repo, Projective-Safety (§0.5), where N2 built clamd and
@@ -955,8 +956,7 @@ STEPS:
      clean → continue; infected → refuse(row, hostile = true) (the object deleted, the row
      quarantined, a person-readable reason); a typed 503 or no answer with MALWARE_SCAN_LIVE=true →
      the row back to pending_upload and a 503. Gate off: in production (DENO_ENV=production, or
-     unset) the row stays in quarantine and the uploader sees a 503 (the architect default the
-     🧑 above confirms); in development skip, with one log line.
+     unset) the row stays in quarantine and the uploader sees a 503 (ruled, #621 (A)); in development skip, with one log line.
   5. AV-2: files.items.metadata.av = { engine, db_version, verdict, signature?, flags?, at }.
   6. Staleness: a db_time older than 48 h writes an ops.log_entries warn row, scope
      files.malware_scan (not 24 h, which a healthy node crosses daily; Decision #345).
@@ -1049,15 +1049,10 @@ ROLE: Backend + infrastructure engineer. EPI §6.3; SEC §3.1-3.2, Z1, Z3, Z4, Z
 DEPENDS: SN2 (R1, the automated-finding door, has landed). MARKETPLACE SC4 has landed (#535):
 only the door publishes a listing, so this gate holds for every publish.
 
-🧑 DECISION — STOP before step 5. Ruling T3 (a) says a library file made public is served as "a
-screened, metadata-stripped copy, the original private", and is silent on files that are not
-images or videos:
-  Option A (recommended): only images, and videos once SN5 lands, may be made Public; any other
-  kind stays Private or Link-only, and /api/files/visibility refuses Public for it with a 422.
-  Option B: also allow PDFs as a flattened, re-rendered copy screened page by page; refuse the
-  rest.
-  Option C: allow any kind, ClamAV-scanned only, as its original bytes. This contradicts T3 (a);
-  not advised.
+RULED (#621 (B)): Option A. Ruling T3 (a) serves a library file made public as "a screened,
+metadata-stripped copy, the original private"; only images, and videos once SN5 lands, may be
+made Public. Any other kind stays Private or Link-only, and /api/files/visibility refuses Public
+for it with a 422.
 
 FILES:
   - NOT the node: N3 built POST /screen/image and POST /screen/video in Projective-Safety
@@ -1129,19 +1124,15 @@ ROLE: Integration engineer. SEC P-5 (the text half), Z6, §3.2 "open beyond EPI"
 Front material only).
 DEPENDS: SN3 (the gate and the frame set), P2a (the public-copy doors); R1 has landed.
 
-🧑 DECISION 1 — Decision #344 flag (b), unruled; stop before step 4. PRODUCT_SPEC §Messaging 1.C screens public
-text before publication and exempts nothing, and ruling T2 (b) makes the text classifier hosted.
-A hosted HTTP call cannot run inside a trigger, yet clients hold direct write grants on
-catalogue.listings / catalogue.products (00002520), marketplace.service_blueprints (00002018
-:35-37) and projects.projects (00002011 :193), so a direct PostgREST write publishes unscreened
-text. P2a's leakage trigger still holds; the gap is toxicity and hate only.
-  Option A (recommended): revoke the client write grants and policies on those public-copy
-  columns so the fat doors are the only writers, and screen in the doors. Removing a policy
-  changes behaviour, so it needs an approval like Q0.2 (a).
-  Option B: a screened-state column the trigger resets on every copy change; public reads show
-  only screened copy; the service stamps it after Sightengine answers.
-  Option C: screen in the doors only and record the direct-write gap.
-  Record the ruling on #344 (b) before building (root CLAUDE.md §8).
+DECISION 1 RULED (#621 (C); #344 (b), Option A′): the write services are the only writers of
+public copy. Clients hold direct write grants on catalogue.listings / catalogue.products /
+catalogue.articles (00002520 :960), marketplace.service_blueprints (00002018 :35-37) and
+projects.projects (00002011 :193), and catalogue.create_listing / save_listing are SECURITY
+INVOKER (00001170 :27, :280). Step 4 revokes the client grants and policies on the public-copy
+columns and EXECUTE on their write doors from authenticated; each door becomes SECURITY DEFINER
+(SET search_path = '') and checks the acting user it is passed; the service screens, then calls
+the door as service_role. The ruling is the approval Q0.2 (a)-style policy removal needs.
+#621 flag (a): catalogue.articles' body is included unless a human says otherwise.
 
 🧑 DECISION 2 (an action): a human signs Sightengine's data-processing terms and sets its
 retention and no-training options. HOSTED_MODERATION_LIVE stays false until then.
