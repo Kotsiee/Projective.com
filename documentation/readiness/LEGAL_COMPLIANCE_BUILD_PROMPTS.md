@@ -117,7 +117,7 @@ These facts shape the prompts. Each prompt re-verifies the ones it relies on.
 | 1    | — (LG1 landed, §0.0)                 | —                                                                                        | —                        | —                                                                  |
 | 2    | —                   | LG3 (landed, §0.0) → **LG4** → **LG5**                                                   | (LG4/LG5's UI halves)    | LG4 builds once LG2's brief is sent and LG3 and FINANCE DB6 land (#530 (g)); counsel rules text |
 | 3    | —                   | LG7 (built, #529; its page check is left, §3)                                            | — (LG6 landed, §0.0)     | LG7's page check: a dev server and a seeded DB                                                  |
-| 4    | —                   | **LG8**, in Queue M after CK4                                                            | —                        | CK4 (landed, #544)                                                                              |
+| 4    | —                   | **LG8**, in Queue M after CK4; in the LG4/LG5 session, after LG5 (#626)                   | —                        | CK4 (landed, #544)                                                                              |
 | Last | **LG9**             | —                                                                                        | —                        | Everything above that can land                                                                  |
 
 **Hot files.** LG4 and LG5 each edit
@@ -170,9 +170,10 @@ line to `00001240`, so it takes the finance SQL lane (FINANCE_BUILD_PROMPTS.md �
 8. **LG7:** ruled (#529): (a) A, Identity X2 builds only the dormant programme; (b) the dials as
    proposed (finance-model §13.1); (c) the Safety Hold ships switched off; (d) A, nothing new is
    captured and the second-account gap is PRD-M9. Built; its page check is left (§3).
-9. **LG8:** is the 5% fee VAT-inclusive (**A**, recommended: "flat 5%" stays true and payout maths
-   is unchanged) or is VAT added on top (**B**: it changes finance-model, every payout preview and
-   the landing's claims)?
+9. **LG8:** ruled A (owner, 2026-11-30, #626): the platform's own fees are tax-inclusive, so "flat
+   5%" stays true and no payout, preview or claim changes. LG8 builds in the LG4/LG5 session, after
+   LG5. Counsel and an accountant still answer the place of supply, the registrations and the reverse
+   charge (E2.23); the statement's supplier details wait for decision 3 (LG1 (b)).
 10. **#531 (A) and (B), found by LG1, ruled 2026-11-23:** card processing costs are absorbed at
     launch, and PRODUCT_SPEC §Dispute Resolution marks stage-work disputes **Not built yet**
     (USER_FLOWS PJ-43 tracks the build).
@@ -481,7 +482,9 @@ Readiness rows (§1.1): **PRD-M6** → ✅; **MW-58** → ✅.
 
 ### LG8 — Tax on the platform's own fees
 
-> **Status 2026-11-23:** open and runnable: MARKETPLACE CK4 has landed (#544), switch off.
+> **Status 2026-11-30:** open; its stop is ruled A, tax-inclusive (#626). It builds in the LG4/LG5
+> session after LG5, once the finance SQL lane has a slot (MARKETPLACE CK4 has landed, #544, switch
+> off).
 
 PRD-M7 → 🟡.
 
@@ -502,12 +505,12 @@ CONTEXT (verified at 197b0d0c; re-check every line):
     `packages/backend/services/finance/checkout-tax.ts` (#544), the platform's one Stripe Tax call.
     Stripe Tax is not active on the test account yet (`stripe_tax_inactive`).
 
-🧑 + ⚖️ STOP: A (recommended): the fee is tax-inclusive. The 5% stays 5%; where Projective must
-charge tax on it, the tax is inside it, so no payout, preview or claim changes and the
-statement shows the tax part. B: tax is added on top, which changes finance-model, every payout
-preview, the checkout fee line and the landing's claims. Either way, counsel and an accountant
-confirm Projective's place of supply, its registrations, and whether a business payer's
-reverse charge applies.
+RULED (Decision #626, owner, A): the fee is tax-inclusive. The 5% stays 5%; where Projective
+must charge tax on it, the tax is inside it, so no payout, preview or claim changes and the
+statement shows the tax part. ⚖️ Counsel and an accountant still confirm Projective's place of
+supply, its registrations, and whether a business payer's reverse charge applies (E2.23). The
+statement's supplier details (legal name, VAT number) wait for LG1 (b), the owner's; until then
+it says they are pending.
 
 STEPS (for A):
   1. Red: a unit test that, with the switch on, a GB consumer freelancer's 5% fee on a £100
