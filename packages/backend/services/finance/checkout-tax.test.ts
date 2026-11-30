@@ -2,8 +2,10 @@ import { assert, assertEquals } from "@std/assert";
 import type { BasketItem, BuyerDetails } from "@projective/types/finance";
 import { PRODUCT_TAX_CODES, SELLER_RESPONSIBLE_NOTE } from "@projective/types/finance";
 import {
+	calculateTax,
 	type CheckoutTaxDeps,
 	checkoutTaxFor,
+	productRefsOf,
 	quoteOf,
 	type TaxCalculationInput,
 	taxIdOf,
@@ -281,5 +283,73 @@ Deno.test("CK4: a VAT ID is typed by its country; one from elsewhere, or none, i
 	assertEquals(taxIdOf("FR", "FRXX123456789"), { type: "eu_vat", value: "FRXX123456789" });
 	assertEquals(taxIdOf("US", "12-3456789"), null);
 	assertEquals(taxIdOf("DE", ""), null);
+});
+
+Deno.test("CK4: each line's breakdown is asked for, so the checkout can name the tax and see a reverse charge", async () => {
+	const input: TaxCalculationInput = {
+		currency: "USD",
+		lines: [{ reference: "l1", amountMinor: 9500, taxCode: PRODUCT_TAX_CODES.download }],
+		customer: {
+			country: "US",
+			state: "WA",
+			city: "Seattle",
+			postcode: "98109",
+			line1: "",
+			taxId: null,
+		},
+	};
+	let sent: { expand?: string[] } | null = null;
+	const stripe = {
+		tax: {
+			calculations: {
+				create: (params: { expand?: string[] }) => {
+					sent = params;
+					return Promise.resolve(
+						calculation(input, { percent: "10.55", place: "Washington", name: "Sales Tax" }),
+					);
+				},
+			},
+		},
+	};
+	const quote = await calculateTax(stripe as never, input);
+	assert(sent!.expand?.includes("line_items.data.tax_breakdown"));
+	assertEquals(quote.jurisdiction, "Washington Sales Tax 10.55%");
+});
+
+Deno.test("CK4: a tax levied at several levels reads as one, named where it is broadest, its rates summed", () => {
+	const part = (amount: number, name: string, level: string, pct: string) => ({
+		amount,
+		jurisdiction: { country: "US", display_name: name, level, state: "WA" },
+		taxability_reason: "standard_rated",
+		tax_rate_details: { display_name: "Sales Tax", percentage_decimal: pct, tax_type: "sales_tax" },
+	});
+	const quote = quoteOf({
+		id: "taxcalc_wa",
+		currency: "usd",
+		tax_amount_exclusive: 1002,
+		expires_at: 1_800_000_000,
+		customer_details: { tax_ids: [] },
+		line_items: {
+			data: [{
+				reference: "l1",
+				amount: 9500,
+				amount_tax: 1002,
+				tax_breakdown: [
+					part(228, "King", "county", "2.4"),
+					part(617, "Washington", "state", "6.5"),
+					part(24, "Seattle", "city", "0.25"),
+					part(133, "King County Regional Transit Authority", "district", "1.4"),
+				],
+			}],
+		},
+	} as never);
+	assertEquals(quote.jurisdiction, "Washington Sales Tax 10.55%");
+});
+
+Deno.test("CK4: a line names its product by its prd- slug, so the format read takes slugs and ids apart", () => {
+	assertEquals(
+		productRefsOf(["prd-zz2dqxe2fc", "ab9f2cc0-769d-4eed-a8ba-6c4ed741b3e3", "prd-zz2dqxe2fc"]),
+		{ ids: ["ab9f2cc0-769d-4eed-a8ba-6c4ed741b3e3"], slugs: ["prd-zz2dqxe2fc"] },
+	);
 });
 // #endregion

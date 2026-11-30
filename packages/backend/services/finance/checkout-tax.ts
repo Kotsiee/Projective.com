@@ -89,8 +89,11 @@ export const NO_TAX: CheckoutTax = Object.freeze({ quote: null, note: null }) as
 /** What {@link checkoutTaxFor} asks of the database and Stripe; faked in tests. */
 export interface CheckoutTaxDeps {
 	settings(): Promise<TaxSettings>;
-	/** `catalogue.products.format` for each product id. */
-	formats(productIds: readonly string[]): Promise<Map<string, string>>;
+	/**
+	 * `catalogue.products.format` for each digital line's `itemId` — the product's `prd-…` slug
+	 * (Decision #88), or its id — keyed by that same reference.
+	 */
+	formats(productRefs: readonly string[]): Promise<Map<string, string>>;
 	cached(basketId: string, hash: string): Promise<TaxQuote | null>;
 	calculate(input: TaxCalculationInput): Promise<TaxQuote>;
 	record(
@@ -242,12 +245,54 @@ function customerOf(buyer: BuyerDetails): TaxCustomer | null {
 	};
 }
 
-/** "20.0" → "20", "6.250" → "6.25". */
-function percent(decimal: string | null | undefined): string {
-	return String(Number(decimal ?? "0"));
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Split digital lines' product references into ids and `prd-…` slugs, each once: a basket line names
+ * its product by slug (Decision #88), a line whose product is unavailable by its raw id.
+ */
+export function productRefsOf(refs: readonly string[]): { ids: string[]; slugs: string[] } {
+	const unique = [...new Set(refs)];
+	return {
+		ids: unique.filter((ref) => UUID_RE.test(ref)),
+		slugs: unique.filter((ref) => !UUID_RE.test(ref)),
+	};
 }
 
-/** Map Stripe's calculation (line items expanded) to a {@link TaxQuote}. Pure; exported for tests. */
+/** A rate summed in ten-thousandths of a percent, written as Stripe writes one: 10.55, 20. */
+function percent(tenThousandths: number): string {
+	return String(tenThousandths / 10_000);
+}
+
+/** Broadest first: a tax levied at several levels is named where it is broadest. */
+const LEVELS = ["country", "state", "county", "city", "district"];
+
+/**
+ * One line's taxes, each named once: the parts of one tax (a US sales tax is levied by the state, the
+ * county, the city and a district) read as the broadest jurisdiction's name with their rates summed —
+ * "Washington Sales Tax 10.55%" — so the note stays one short phrase the buyer can read.
+ */
+function taxNamesOf(parts: readonly Stripe.Tax.CalculationLineItem.TaxBreakdown[]): string[] {
+	const byTax = new Map<string, { where: string; level: number; rate: number }>();
+	for (const part of parts) {
+		if (part.amount <= 0 || !part.tax_rate_details) continue;
+		const tax = part.tax_rate_details.display_name;
+		const level = LEVELS.indexOf(part.jurisdiction?.level ?? "") >>> 0;
+		const rate = Math.round(Number(part.tax_rate_details.percentage_decimal ?? "0") * 10_000);
+		const held = byTax.get(tax);
+		if (!held) byTax.set(tax, { where: part.jurisdiction.display_name, level, rate });
+		else {
+			held.rate += rate;
+			if (level < held.level) Object.assign(held, { where: part.jurisdiction.display_name, level });
+		}
+	}
+	return [...byTax].map(([tax, { where, rate }]) => `${where} ${tax} ${percent(rate)}%`);
+}
+
+/**
+ * Map Stripe's calculation (line items and their tax breakdowns expanded) to a {@link TaxQuote}.
+ * Pure; exported for tests.
+ */
 export function quoteOf(calc: Stripe.Tax.Calculation): TaxQuote {
 	const lines: TaxQuote["lines"] = {};
 	const names = new Set<string>();
@@ -255,18 +300,13 @@ export function quoteOf(calc: Stripe.Tax.Calculation): TaxQuote {
 	let reverseWhere: string | null = null;
 	for (const item of calc.line_items?.data ?? []) {
 		if (item.reference) lines[item.reference] = { amount: item.amount, tax: item.amount_tax };
-		for (const part of item.tax_breakdown ?? []) {
-			if (part.taxability_reason === "reverse_charge") {
-				reverseCharge = true;
-				reverseWhere ??= part.jurisdiction?.display_name ?? null;
-			} else if (part.amount > 0 && part.tax_rate_details) {
-				names.add(
-					`${part.jurisdiction.display_name} ${part.tax_rate_details.display_name} ${
-						percent(part.tax_rate_details.percentage_decimal)
-					}%`,
-				);
-			}
+		const parts = item.tax_breakdown ?? [];
+		for (const part of parts) {
+			if (part.taxability_reason !== "reverse_charge") continue;
+			reverseCharge = true;
+			reverseWhere ??= part.jurisdiction?.display_name ?? null;
 		}
+		for (const name of taxNamesOf(parts)) names.add(name);
 	}
 	const jurisdiction = names.size > 0
 		? [...names].join(" + ")
@@ -331,7 +371,9 @@ export async function calculateTax(stripe: Stripe, input: TaxCalculationInput): 
 				? { tax_ids: [customer.taxId as Stripe.Tax.CalculationCreateParams.CustomerDetails.TaxId] }
 				: {}),
 		},
-		expand: ["line_items"],
+		// A line's tax breakdown is includable only (never returned unasked): without it the checkout
+		// could not name the tax, nor see a reverse charge.
+		expand: ["line_items", "line_items.data.tax_breakdown"],
 	});
 	return quoteOf(calc);
 }
@@ -375,12 +417,18 @@ export async function checkoutTaxFor(
 export function liveTaxDeps(accessToken: string): CheckoutTaxDeps {
 	return {
 		settings: () => taxSettings(accessToken),
-		formats: async (ids) => {
-			if (ids.length === 0) return new Map();
-			const { data, error } = await getUserClient(accessToken).schema("catalogue").from("products")
-				.select("id, format").in("id", [...ids]);
-			if (error) throw new Error(`catalogue.products format read failed: ${error.message}`);
-			return new Map((data ?? []).map((row) => [String(row.id), String(row.format)]));
+		formats: async (refs) => {
+			const { ids, slugs } = productRefsOf(refs);
+			const out = new Map<string, string>();
+			const db = getUserClient(accessToken).schema("catalogue");
+			for (const [column, values] of [["id", ids], ["slug", slugs]] as const) {
+				if (values.length === 0) continue;
+				const { data, error } = await db.from("products").select("id, slug, format")
+					.in(column, values);
+				if (error) throw new Error(`catalogue.products format read failed: ${error.message}`);
+				for (const row of data ?? []) out.set(String(row[column]), String(row.format));
+			}
+			return out;
 		},
 		cached: async (basketId, hash) => {
 			const { data, error } = await getServiceClient().schema("finance")

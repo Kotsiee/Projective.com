@@ -480,7 +480,8 @@ CONTEXT (verified at 197b0d0c; re-check every line):
     finance-model.md). The landing's claims gate (#281) holds every figure on / and /features.
   - CK4's Stripe Tax engine is the calculation to reuse: `calculateTax` in
     `packages/backend/services/finance/checkout-tax.ts` (#544), the platform's one Stripe Tax call.
-    Stripe Tax is not active on the test account yet (`stripe_tax_inactive`).
+    Stripe Tax is active on the test account since CK4's acceptance (#641: head office GB;
+    registrations GB, IE OSS non-Union, US WA).
 
 RULED (Decision #626, owner, A): the fee is tax-inclusive. The 5% stays 5%; where Projective
 must charge tax on it, the tax is inside it, so no payout, preview or claim changes and the

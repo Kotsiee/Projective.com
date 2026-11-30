@@ -519,7 +519,8 @@ Breakdown: System Fee (5%) → £50 to the Fee Collection Account; Team Vault (1
 seeded `false`, nothing in the code switches it on, and while it is off every order is placed exactly
 as before (no tax, no note, no Stripe call). Counsel confirms who is liable, where and on what before
 it goes on in any environment; the head-office address and the registrations are the owner's, set in
-the Stripe Dashboard (Stripe Tax is not active on the test account either).
+the Stripe Dashboard (on the test account they were set by API for CK4's acceptance, #641: head
+office GB; registrations GB, IE OSS non-Union and US WA).
 
 - **What is taxed (#490 (A)).** The platform collects only where it is the supplier: the kinds
   `tax_collected_kinds` names, `["digital_product"]` as seeded. A service engagement or a session is a

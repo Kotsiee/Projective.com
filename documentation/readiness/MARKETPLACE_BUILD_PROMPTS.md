@@ -6,7 +6,7 @@
 > MK-12 and MK-16. The owner's rulings are Decisions #485–#506 (one per prompt), #525 for SC10–SC13
 > and #393 for the asset-delivery phases.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 5 open, 4 partly done, 15 done (§0 ledger).
+> **Verified against code 2026-11-23 at `f2e25929`.** 5 open, 3 partly done, 16 done (§0 ledger).
 > Runnable now: RV1, RV2, SC6, SC9 (phase 6), SC12, SC13.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -35,6 +35,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | CK1 | Entitlements, product versions frozen into `originals`, the download route, the A8 box, Purchases   | `322c4dc9`, `82cdd7b7`, `197b0d0c` (#488) | `f2e25929` |
 | CK2 | Seller promo codes: issuer and listing scope, three doors, seller-only discounts, platform-funded platform codes, a throttled promo route, `/catalogue?view=promotions` | `3041e5ef` (step 3, #511); the rest #536 | `0cf50f7d` |
 | CK3 | `/checkout/orders`, keyset-paged, each line linked home; a block's receipt lists every sitting      | `f3ba4c3b` (#517)                         | `10bb9b20` |
+| CK4 | Tax at checkout on Stripe Tax behind `tax_collection_enabled` (off); accepted in test mode: a GB consumer, an EU business with a VAT ID and a US buyer, a refund reversed | `d8958235` (#544), `CK4ASHA` (#641) | `6635f524` |
 | CK5 | `comms.fn_enqueue_basket_nudges`: one Marketing email per idle basket; Marketing opt-in at the root | `630468cb` (#492)                         | `f2e25929` |
 | CK6 | `deno task stripe:domains`, a redirect return lands once, the Apple Pay path (off), the runbook     | `322c4dc9`, `0d58d084` (#504)             | `f2e25929` |
 | CK7 | `place_wallet_order` prices an accepted quote offer into its engagement; its expiry bounds payment  | `667196d5`, `67a5c305`, `e0231287` (#491) | `f2e25929` |
@@ -54,7 +55,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 
 | Row   | Now · Crit · Gate  | Work order                              | The row flips (or its note clears) when                                                                                                |
 | :---- | :----------------- | :-------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
-| MK-20 | 🟡 · Crit · PROD   | **CK4** (built #544, off; ⚖️)           | ✅ only once the tax switch is on in the target environment after counsel; CK4 has narrowed the note                                   |
+| MK-20 | 🟡 · Crit · PROD   | CK4 ✅ (#544, #641); ⚖️ counsel, then the switch | ✅ only once the tax switch is on in the target environment after counsel                                   |
 | MK-23 | 🟡 · High · UAT    | CK6 ✅ + you, on a hosted domain (§0.4) | Your device runs are recorded (Apple Pay on iOS Safari, Google Pay on Android Chrome, the PayPal return)                               |
 | MK-24 | 🟡 · Normal · UAT  | SBP S4 (S1 done)                        | A business buys Business Pro, sets monthly invoicing and places an on-account order                                                    |
 | MK-25 | ✅ · Normal · UAT  | COMMS NT3 (email)                       | The approval notice also emails (note clears)                                                                                          |
@@ -107,8 +108,8 @@ finance SQL lane (FINANCE §0); FINANCE's order wins on a conflict.
 1. CK2 — landed (#536).
 2. SC10 — landed (#642).
 3. FBP MR3 — landed (#589).
-4. **CK4** — built, not switched on (#544); ⚖️ counsel before the switch. LEGAL LG8 is next: it calls
-   `calculateTax` (`checkout-tax.ts`) for a fee line.
+4. CK4 — landed (#544), accepted in test mode (#641), not switched on; ⚖️ counsel before the switch.
+   LEGAL LG8 is next: it calls `calculateTax` (`checkout-tax.ts`) for a fee line.
 5. **SC7** — landed (#545), grants off: ⚖️ counsel's licence wording, then the owner switches
    `sale_grants_enabled` on.
 
@@ -322,26 +323,8 @@ rows from §0.1.
 
 ## 3. Basket, checkout & orders — new prompts
 
-### CK4 — Tax at checkout, built behind a switch that stays off
+No open prompts: CK4 landed (§0.0).
 
-> **Status 2026-11-23:** partly done. Steps 1–5 landed in `d8958235` (#544), behind
-> `tax_collection_enabled` (off): probe `checkout_tax.sql`, `checkout-tax.test.ts` and the CK4 cases
-> of `CheckoutBackendService.test.ts`. Left: the acceptance run against Stripe's own figures, which
-> waits for the owner to activate Stripe Tax in the Dashboard (head office, registrations; the test
-> account answers `stripe_tax_inactive`), and counsel's ruling before the switch goes on (⚖️). FBP MR3
-> refunds a top-up, never an order, so it has no tax to reverse.
-
-MK-20 stays 🟡 until the switch is on in the target environment.
-
-```text
-CK4 — what is left
-
-ACCEPTANCE (test mode, once the owner has activated Stripe Tax and with tax_collection_enabled on
-inside a disposable environment only): a GB consumer, an EU business with a VAT ID and a US buyer
-each get the tax Stripe returns, recorded on the order and shown at checkout; a refund reverses it
-(the finance-tax-records sweep records the reversal); finance_invariants.sql and
-conservation_identity.sql pass. Never switch it on in a shared or hosted environment.
-```
 ---
 
 ## 4. Reviews — new prompts

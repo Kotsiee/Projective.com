@@ -1770,14 +1770,19 @@ async function resolvePromo(
 		};
 	}
 	// The account the basket pays from, so a code it has already used up is refused here as checkout
-	// refuses it (`promo_already_used`, FBP DB19).
+	// refuses it (`promo_already_used`, FBP DB19). The door takes and answers product ids, while a
+	// line names its product by its `prd-…` slug (Decision #88), so each is translated both ways.
+	const productIds = new Map<string, string>();
+	for (const item of items) {
+		if (!isCheckoutEligible(item) || item.itemType !== "digital_product") continue;
+		const id = productIdOf(session.catalog, item.itemId);
+		if (id) productIds.set(item.id, id);
+	}
 	const { data, error } = await session.db.schema("finance").rpc("resolve_promo_code", {
 		p_code: code,
 		p_owner_type: session.owner.ownerType,
 		p_owner_id: session.owner.ownerId,
-		p_product_ids: items
-			.filter((item) => isCheckoutEligible(item) && item.itemType === "digital_product")
-			.map((item) => item.itemId),
+		p_product_ids: [...new Set(productIds.values())],
 	});
 	if (error) throw new Error(`finance.resolve_promo_code failed: ${error.message}`);
 	const promo = data as PromoJson | null;
@@ -1796,7 +1801,7 @@ async function resolvePromo(
 
 	const covers = new Set(promo.covers ?? []);
 	const covered = items.filter((item) =>
-		item.itemType === "digital_product" && covers.has(item.itemId)
+		item.itemType === "digital_product" && covers.has(productIds.get(item.id) ?? "")
 	);
 	const base = applyDiscounts(covered, 0).netMinor;
 	let raw = 0;
@@ -1832,6 +1837,18 @@ async function resolvePromo(
 				: "This code is worth more than your basket — it's been capped at the basket total."
 			: null,
 	};
+}
+
+/**
+ * The product id a digital line's `itemId` names: its `prd-…` slug read through the catalogue, or an
+ * id kept as it is (an unavailable product's line carries its raw id); `null` when neither resolves.
+ */
+export function productIdOf(
+	catalog: Pick<Catalog, "productBySlug"> | null,
+	itemId: string,
+): string | null {
+	if (UUID_RE.test(itemId)) return itemId;
+	return catalog?.productBySlug.get(itemId)?.id ?? null;
 }
 
 /**

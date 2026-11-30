@@ -174,7 +174,9 @@ BEGIN
              'escrow_hold', 'escrow_release', 'escrow_refund', 'fair_exit_release', 'fair_exit_refund',
              'team_split', 'team_finder_fee', 'escrow_release_vault_retention',
              'fair_exit_release_vault_retention', 'team_distribution', 'transfer_in', 'transfer_out',
-             'order_payment', 'product_sale', 'fx_conversion', 'fx_spread')),
+             'order_payment', 'product_sale', 'fx_conversion', 'fx_spread',
+             'order_refund', 'forfeit_refund', 'product_royalty', 'deadline_bonus_refund',
+             'card_refund_reversal')),
         '2 every ledger row carries a reason a door writes');
 END $$;
 -- #endregion
