@@ -150,6 +150,18 @@ SELECT 'finance-stripe-reconcile', 'http', '5 4 * * *', NULL, '/api/finance/cron
  WHERE pg_catalog.to_regprocedure('finance.record_stripe_reconciliation(jsonb)') IS NOT NULL
 ON CONFLICT (name) DO NOTHING;
 
+-- The seat sync (SBP S4; Decision #618 (4), #252 flag (a)): every 5 minutes, each seat-priced plan Stripe bills
+-- gets its seat quantity set to the seats its subject holds past the included ones, prorated, and the count
+-- recorded. An http job on the money crons' secret, registered only where its worklist door exists, beside
+-- its route (`POST /api/finance/cron/subscription-seats`), offset to minute 4 of each five. A subscription
+-- already in step is left alone, so a retry is safe.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description)
+SELECT 'finance-subscription-seats', 'http', '4-59/5 * * * *', NULL, '/api/finance/cron/subscription-seats?limit=50',
+       'FINANCE_CRON_SECRET',
+       'Keeps the billed seat count of every seat-priced plan in step with its subject: the Stripe seat item set (added, moved to the plan''s seat Price, or removed at zero; prorated) and finance.subscriptions.seats recorded (seat-sync.ts, finance.claim_subscription_seat_syncs).'
+ WHERE pg_catalog.to_regprocedure('finance.claim_subscription_seat_syncs(integer)') IS NOT NULL
+ON CONFLICT (name) DO NOTHING;
+
 -- 1-1 sessions (Decision #211). The handshake sweep reminds a provider once, a day before their block's
 -- earliest scheduling deadline, and lapses every set-session scheduling round still open at its
 -- deadline, so the pencilled-in time stands. Offset from the quarter hours the escrow sweep runs on.

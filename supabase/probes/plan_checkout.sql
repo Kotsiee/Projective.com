@@ -18,6 +18,8 @@
 --   5. A plan change with seats reads `downgraded` and records the billed seats; invoice.payment_failed
 --      records `payment_failed`; customer.subscription.deleted cancels, and the team falls back to
 --      Team Free.
+--   6. Seat sync: the worklist names a Stripe-billed seat plan whose seats past the included ones differ
+--      from the recorded count, until finance.record_subscription_seats records what the job set.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -249,5 +251,28 @@ SELECT pg_temp.check('5c'' the team falls back to Team Free',
 RESET ROLE;
 -- #endregion
 
+
+
+-- #region 6. Seat sync (#618 (4)): the worklist names a Stripe-billed plan whose seats past the included
+-- ones differ from the recorded count, until the job records what it set
+UPDATE finance.plans SET included_seats = 1 WHERE id = pg_temp.id('PRO');
+SET LOCAL ROLE service_role;
+SELECT pg_temp.check('6a a new Pro Team subscription with no seat item',
+    finance.apply_subscription_event('evt_probe_8', 'customer.subscription.created',
+        pg_temp.facts('sub_probe_3', 'cus_probeA', 'active', jsonb_build_array(pg_temp.item('price_probe_pro_m', 1))),
+        NULL, false) ->> 'outcome' = 'applied');
+SELECT pg_temp.check('6b the worklist names it, with the seats to bill past the one included',
+    EXISTS (SELECT 1 FROM jsonb_array_elements(finance.claim_subscription_seat_syncs(50)) w
+             WHERE w ->> 'provider_ref' = 'sub_probe_3' AND (w ->> 'billed')::int = 0
+               AND (w ->> 'wanted')::int = finance.fn_footprint_usage('team', pg_temp.id('T'), 'team_seats') - 1
+               AND w ->> 'seat_price_ref' = 'price_probe_pro_m_seat' AND w ->> 'price_ref' = 'price_probe_pro_m'));
+SELECT finance.record_subscription_seats(
+    (SELECT id FROM finance.subscriptions WHERE provider_ref = 'sub_probe_3'),
+    finance.fn_footprint_usage('team', pg_temp.id('T'), 'team_seats') - 1);
+SELECT pg_temp.check('6c once recorded, it leaves the worklist',
+    NOT EXISTS (SELECT 1 FROM jsonb_array_elements(finance.claim_subscription_seat_syncs(50)) w
+                 WHERE w ->> 'provider_ref' = 'sub_probe_3'));
+RESET ROLE;
+-- #endregion
 
 ROLLBACK;

@@ -86,6 +86,9 @@ BEGIN
     IF pg_catalog.to_regprocedure('finance.record_stripe_reconciliation(jsonb)') IS NOT NULL THEN
         v_expected := v_expected || ARRAY[ARRAY['finance-stripe-reconcile', '5 4 * * *']];
     END IF;
+    IF pg_catalog.to_regprocedure('finance.claim_subscription_seat_syncs(integer)') IS NOT NULL THEN
+        v_expected := v_expected || ARRAY[ARRAY['finance-subscription-seats', '4-59/5 * * * *']];
+    END IF;
     FOR i IN 1 .. pg_catalog.array_length(v_by_name, 1) LOOP
         IF pg_catalog.to_regproc(v_by_name[i][1]) IS NOT NULL THEN
             v_expected := v_expected || ARRAY[ARRAY[v_by_name[i][2], v_by_name[i][3]]];

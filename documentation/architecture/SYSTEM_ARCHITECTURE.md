@@ -3980,7 +3980,9 @@ It is a satellite of this section: where they differ, this section wins, and its
   by `scripts/stripe-plan-prices.ts`). The webhook re-reads every subscription and invoice before
   `finance.apply_subscription_event` records it; a paid invoice posts to the journal's
   `subscription_revenue` and the external reconciliation matches its charge. Changes and
-  cancellations go through the **customer portal**, one configuration per plan audience.
+  cancellations go through the **customer portal**, one configuration per plan audience. A seat-sync
+  job (`finance-subscription-seats`, every 5 minutes) keeps each seat-priced plan's seat quantity in
+  step with the seats its subject holds, prorated.
 - **Identity & readiness (KYC/KYB):** **Stripe Identity** performs the freelancer Level-2 gov-ID /
   liveness check; **Stripe Connect** onboarding performs business KYB. The verdicts are mirrored
   into the app-owned caches (`org.freelancer_profiles.kyc_*`, `org.business_profiles.kyb_*`) and the

@@ -193,8 +193,10 @@ Both prompts are done (§0.0); S2's text is at `ae70fa5b`.
 > (idempotent on the event id; a paid invoice is recorded in `finance.subscription_invoices`, posted to
 > the new `subscription_revenue` journal account and matched by the Stripe reconciliation), the seats
 > held at purchase billed as a seat Price (`plan_prices.seat_price_ref`), `scripts/stripe-plan-prices.ts`,
-> probe `plan_checkout.sql`, and the four test cards. The business plan gates stay off (#472) until a
-> page sells the plan. Open: the steps below.
+> probe `plan_checkout.sql`, and the four test cards. The seat sync followed (`S4B_COMMIT`, #618 (4)):
+> `finance.claim_subscription_seat_syncs` / `record_subscription_seats`, `seat-sync.ts` and the 5-minute
+> job `finance-subscription-seats`. The business plan gates stay off (#472) until a page sells the plan.
+> Open: the steps below.
 
 ```text
 PROMPT S4 (open steps): Buying a plan — what is left after 55ef2414
@@ -203,13 +205,6 @@ ROLE: Payments engineer. Read Decision #618 (rulings (1)–(5)) and 55ef2414's m
 checkout, portal and webhook door exist; build on them.
 
 SPEC:
-  - Seat sync (ruled: #618 (4); #252 flag (a)): a worklist finds subscriptions whose live seat count
-    (team: org.fn_team_seats_used; business: the business_managers count; enterprise: its active
-    members, all through finance.fn_footprint_usage) past the plan's included_seats differs from
-    finance.subscriptions.seats; a cron route (every 5 minutes, scheduled-jobs seed 00005060) sets the
-    Stripe seat item's quantity (adding the seat item when there is none, prorated) and the next
-    customer.subscription.updated records it. A plan change in the portal moves the seat item to the
-    new plan's seat Price. The seat entitlement stays is_unlimited: a seat is billed, never refused.
   - Team billing right (ruled: #618 (5)): manage_billing becomes an owner-reserved right on a team that
     the owner can grant to an admin, as on a business (only manage_billing is reserved on a team):
     org.fn_kind_capabilities, fn_reserved_capabilities, fn_assert_reserved_change,
@@ -227,8 +222,6 @@ SPEC:
     DevContextPanel, reflect() set AND delete).
 
 ACCEPTANCE:
-  - A seat filled past included_seats raises the Stripe quantity and finance.subscriptions.seats; a
-    freed seat lowers both; nothing refuses the seat (#252 flag (a)).
   - In Stripe test mode, a business buys Business Pro from /pricing and monthly invoicing unlocks.
   - Readiness: closes PRD-F14 (USER_FLOWS MW-27, MW-20, MW-25, MK-07, MK-24). MK-24 → ✅ only once
     an on-account order is walked live: finance.place_on_account_order (00001250:494) also needs a

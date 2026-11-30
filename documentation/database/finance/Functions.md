@@ -752,6 +752,15 @@ revenue, bought by card through Stripe Billing Checkout, never from a wallet.
   `subscription.started` / `changed` / `cancelled`; a paid invoice is recorded once in
   `finance.subscription_invoices` and posted to the journal (debit `stripe_platform_cash`, credit
   `subscription_revenue`, gross). Probe `plan_checkout.sql`.
+- **`finance.claim_subscription_seat_syncs(p_limit integer DEFAULT 50) → jsonb`** — service role, STABLE
+  (#618 (4)). The seat-sync worklist: each subscription Stripe bills (`trialing` / `active` /
+  `past_due`) on a seat-priced plan whose seats to bill — the subject's `team_seats` /
+  `business_managers` / `enterprise_seats` (`fn_footprint_usage`) past `included_seats` — differ from
+  `subscriptions.seats`, with its base and seat Prices. Job `finance-subscription-seats`
+  (`seat-sync.ts`) sets the Stripe seat item and records the count.
+- **`finance.record_subscription_seats(p_subscription_id, p_seats) → void`** — service role. Records the
+  seat count the job set at Stripe (0 is stored as none); the next `customer.subscription.updated`
+  confirms it through `apply_subscription_event`.
 - **`finance.fn_subject_standing_level(subject_type, subject_id) → smallint`** — defers to
   `org.fn_standing_level` for earning subjects; buyer subjects (`business`/`enterprise`) resolve
   to rung `1`, because they carry the Client Trust Score rather than Standing. A person metered as

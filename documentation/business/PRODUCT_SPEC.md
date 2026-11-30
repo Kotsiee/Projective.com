@@ -2424,8 +2424,8 @@ Anyone, signed in or not, can compare every plan at **`/pricing`** before they c
   shows a purchase button, and the Business Pro features (spending caps, an approval threshold,
   monthly invoicing, managers past the free plan's) stay open to every Business until one does, so
   no control asks for a plan nobody can buy (Decision #472). A paid plan's seats past the ones it
-  includes are never capped: the seats held when it is bought are billed with it, and the billed
-  count is not yet kept in step as seats change (Decision #252, 2026-11-30; #618).
+  includes are never capped, only billed: the seats held when it is bought are billed with it, and
+  the billed count follows the seats held within minutes (Decision #252, 2026-11-30; #618).
 - **Which subscriptions keep a plan.** A trialing or active subscription, and a past-due one for 7
   grace days; a paused subscription falls back to the free plan (Decision #252, ruling S6).
 - **Your plan.** A signed-in visitor sees which plan the account or entity they are acting as holds.

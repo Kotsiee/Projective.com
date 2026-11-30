@@ -3792,4 +3792,73 @@ BEGIN
         'event', v_event, 'invoice_id', v_invoice_id));
 END;
 $$;
+
+-- Seat sync (SBP S4; Decision #618 (4), #252 flag (a)). A seat-priced plan bills each seat past its
+-- `included_seats` as the quantity of its seat Price, and the count follows the subject: a team's seats
+-- (org.fn_team_seats_used), a business's managers, an enterprise's members, all as
+-- finance.fn_footprint_usage counts them. Nothing refuses a seat. The worklist below names each
+-- subscription Stripe bills whose count to bill differs from the one recorded; the seat-sync job sets the
+-- Stripe quantity (prorated) and records it here, and the next customer.subscription.updated confirms it.
+-- Service role only.
+CREATE OR REPLACE FUNCTION finance.claim_subscription_seat_syncs(p_limit integer DEFAULT 50)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE(pg_catalog.jsonb_agg(w.item ORDER BY w.subscription_id), '[]'::jsonb)
+      FROM (
+        SELECT s.id AS subscription_id, pg_catalog.jsonb_build_object(
+                   'subscription_id', s.id,
+                   'provider_ref', s.provider_ref,
+                   'subject_type', s.subject_type,
+                   'subject_id', s.subject_id,
+                   'plan_id', s.plan_id,
+                   'billing_interval', s.billing_interval,
+                   'billed', COALESCE(s.seats, 0),
+                   'wanted', c.wanted,
+                   'price_ref', pp.provider_price_ref,
+                   'seat_price_ref', pp.seat_price_ref) AS item
+          FROM finance.subscriptions s
+          JOIN finance.plans p ON p.id = s.plan_id
+          JOIN finance.plan_prices pp
+            ON pp.plan_id = s.plan_id AND pp.billing_interval = s.billing_interval AND pp.is_active
+          CROSS JOIN LATERAL (
+            SELECT GREATEST(finance.fn_footprint_usage(s.subject_type, s.subject_id,
+                       (CASE s.subject_type WHEN 'team' THEN 'team_seats'
+                                            WHEN 'business' THEN 'business_managers'
+                                            ELSE 'enterprise_seats' END)::finance.entitlement_key)
+                       - p.included_seats, 0) AS wanted
+          ) c
+         WHERE s.provider = 'stripe' AND s.provider_ref LIKE 'sub\_%'
+           AND s.state IN ('trialing', 'active', 'past_due')
+           AND s.subject_type IN ('team', 'business', 'enterprise')
+           AND p.included_seats IS NOT NULL AND p.per_seat_cents IS NOT NULL
+           AND pp.seat_price_ref IS NOT NULL
+           AND c.wanted IS DISTINCT FROM COALESCE(s.seats, 0)
+         ORDER BY s.id
+         LIMIT GREATEST(LEAST(COALESCE(p_limit, 50), 200), 1)
+      ) w;
+$$;
+
+-- Record the seat count the seat-sync job just set at Stripe (service role), so the next run does not
+-- name the subscription again before the webhook confirms it. 0 is stored as no seats.
+CREATE OR REPLACE FUNCTION finance.record_subscription_seats(p_subscription_id uuid, p_seats integer)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF p_seats IS NULL OR p_seats < 0 THEN
+        RAISE EXCEPTION 'seats: expected a count of 0 or more' USING ERRCODE = '22023';
+    END IF;
+    UPDATE finance.subscriptions SET seats = NULLIF(p_seats, 0) WHERE id = p_subscription_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'subscription: not found' USING ERRCODE = 'P0002';
+    END IF;
+END;
+$$;
 -- #endregion
