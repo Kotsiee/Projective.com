@@ -79,7 +79,7 @@
 - **HK1 (Decision #614):** IW-M6's two dead tables dropped; K11 / IW-L7's seven split-table
   cascades and IW-M10's `enterprise_members.user_id` cascade are ON DELETE RESTRICT (#410 (c)
   ruled yes); probe `identity_restrict.sql`.
-- **Done (ERA1, #616, `ERA1_COMMIT`):** IW-H6, K1 and SEC G16. An account erasure reaches every
+- **Done (ERA1, #616, `daafc08b`):** IW-H6, K1 and SEC G16. An account erasure reaches every
   personal row; `account_erasure_scope.sql` classifies every foreign key onto a person and fails on a
   new one.
 - **Open:** the erasure chain ERA2 → ERA4; ARC1; MFA2 → MFA3; MIN1; MIN2; RLS1 (last);

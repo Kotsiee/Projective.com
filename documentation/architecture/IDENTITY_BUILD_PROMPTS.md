@@ -47,7 +47,7 @@ IW-M10 (§0.0).
 | HK1  | IW-M6's two dead `security` tables dropped; the seven split-table CASCADEs and `enterprise_members.user_id` are ON DELETE RESTRICT (IW-M10, K11, IW-L7; #614) | `ea2765cf` | `ea2765cf^` |
 | SSO1 | The SSO entry exists only behind `AUTH_SSO_ENABLED` (off); `/api/auth/sso` answers 404 while off (IW-M11's panel, K8, F6; #613) | `67bd9e6e` | `67bd9e6e^` |
 | MFA1 | Opt-in TOTP for everyone: Settings enrolment (a backup offered), the sign-in code step that holds the session, `StepUpDialog`, the `aal` claim and dev axis, recovery by an operator reset after re-verification (IW-M12; #612) | `9e1f5ccc` | `9e1f5ccc^` |
-| ERA1 | An account erasure reaches every personal row: every person foreign key classified ERASE · HOLD · KEEP-ANONYMISED in `account_erasure_scope.sql`; revisions emptied outside a dispute hold; the erased files' bytes swept and confirmed (IW-H6, K1, SEC G16 = CAS S17; #616) | `ERA1_COMMIT` | `ERA1_COMMIT^` |
+| ERA1 | An account erasure reaches every personal row: every person foreign key classified ERASE · HOLD · KEEP-ANONYMISED in `account_erasure_scope.sql`; revisions emptied outside a dispute hold; the erased files' bytes swept and confirmed (IW-H6, K1, SEC G16 = CAS S17; #616) | `daafc08b` | `daafc08b^` |
 
 ### 0.1 Run order
 
@@ -352,7 +352,7 @@ commit as the work:
 > integer DEFAULT 5000, p_now timestamptz DEFAULT NULL)` is in
 > `00001060` §7, the `search-query-log-retention` job registers on reset, and
 > `retention_search_query_log_days` is seeded in `00005001`'s `[search_retention]` region. Steps 1,
-> 2 and 4–6 below are open. **2026-11-30:** ERA1 landed (#616, `ERA1_COMMIT`), so it runs now, with
+> 2 and 4–6 below are open. **2026-11-30:** ERA1 landed (#616, `daafc08b`), so it runs now, with
 > ERA3 and ERA4 after it in one session, in order, one commit each (#610 (C)).
 
 ```text
