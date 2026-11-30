@@ -8,8 +8,8 @@
 > OWNER RULINGS (2026-10-30; the table is [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md)
 > Part C), with #472 for UAT.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 5 open, 2 partly done, 5 done (§0 ledger).
-> Runnable now: S4, S6, X1 and X2.
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 2 partly done, 6 done (§0 ledger).
+> Runnable now: S4, S7, S8, X1 and X2.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -37,6 +37,7 @@
 | S2 | `finance.plan_prices` (a monthly row per plan, annual where ruled) and the catalogue's `prices[]`; seat pricing (`plans.included_seats` beside `per_seat_cents`, a paid plan's seats uncapped); the `team_agency` row; every plan re-seeded to #252's dials (Business Pro £39, Enterprise £89 + £6 and 2 000 GiB); `custom_treasury_export`; probe `agency_plan.sql` (#252, BUILT clause) | `03c48918` | `ae70fa5b` |
 | S3 | `PricingBackendService` (`catalogue`: the public catalogue as planes → audiences → plans, GBP figures, cached 5 minutes per isolate; `current`: the acting subject's plan through `PlanBackendService.current(actor, holder)`) and `GET · HEAD /api/finance/plans`; `pricing.ts` (`PricingCatalogueSchema`, `describeEntitlements`, `PricingQuerySchema`, `pricingHref`) and `planHolderFor` | `d9d3afac` | `5cdf7539` |
 | S5 | `PlanBlock` prices through `MoneyView` from their GBP origin (no `formatMoney` in `features/settings`); `get_proposal_allowance` names its upgrade by code (`upgrade_plan_code`), so the popover meter links to `pricingHref(<code>)`; the storage sentences link "upgrade" to `/pricing?target=<next plan>` through `nextPlanFor` (`NEXT_PLAN`); probe `allowance_upgrade_offer.sql` (#619) | `S5_COMMIT` | `c4d976c6` |
+| S6 | `/pricing`, lane-less: `pricingHeaderFor` → `PlaneSwitcher` (audience tabs + cycle, acting on the server-rendered page by `data-plane` / `data-cycle` and `replaceState`), unboxed `PlanColumn`s in the viewer's currency with the emphasised plan on `--surface-1` and "Your plan" as text, `PlanMatrix` (the `DataTable`, `<details>` below `--bp-md`, rows from the catalogue's new `levers`), `PricingPrinciples`; the `pricingViewer` dev axis; `/pricing` in the sitemap (#619) | `S6_COMMIT` | `c4d976c6` |
 
 ### 0.1 Run order
 
@@ -44,7 +45,7 @@
 | :------------------------------ | :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — Database & seeds**        | ✅ S1 → ✅ S2 | Both done. S1 made one held-state rule, added the public catalogue read and switched the business plan gates off for UAT (#472); S2 added the price table, seat pricing and the agency tier. |
 | **2 — Services & routes**       | ✅ S3 → S4    | S3 (done) built the read service and `/api/finance/plans`; the checkout (S4) builds on its contract.                                                                                         |
-| **3 — UI**                      | ✅ S5 → S6 → S7 | S5 (done) fixed the plan block's prices and routed every upgrade link through `pricingHref`; then the `/pricing` page; then the entry points.                                                                                               |
+| **3 — UI**                      | ✅ S5 → ✅ S6 → S7 | S5 and S6 (done) fixed the plan block, routed every upgrade link through `pricingHref` and built `/pricing`; the entry points (S7) are next.                                                                                               |
 | **4 — Verification**            | S8           | Playwright across viewports, currencies and contrast modes.                                                                                                                                  |
 | **Roadmap (not buildable yet)** | X1, X2       | Hierarchical treasury and agency importers: ruled, each still to be specified.                                                                                                               |
 | **Last**                        | Z1           | Docs sweep.                                                                                                                                                                                  |
@@ -54,7 +55,7 @@
   SQL lane, in its Waves 2–3: before each starts, check that its FILES are disjoint from the
   SQL-lane prompt running then. FBP MR8b, which S4 never ran beside (`00001230` +
   `stripe-webhook.ts`), has landed (#607).
-- S7 needs S6; S8 needs S6, and S4 for its checkout steps.
+- S7 and S8 needed S6 (done); S8 still needs S4 for its checkout steps.
 
 ## 1. Standard header — paste above EVERY prompt
 
@@ -251,80 +252,12 @@ ACCEPTANCE:
 
 ## 5. Phase 3 — UI
 
-### S6 — The public `/pricing` page
-
-```text
-PROMPT S6: /pricing — two planes, three audiences, one comparison, in the viewer's currency
-
-ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT §4, §5 (D1–D10). Needs S3 (done, `d9d3afac`). Read
-DESIGN_SYSTEM.md Part D (GuestShell, slot resolvers §D.7.5), §B.4, §B.8, §B.9, §B.11, §C.1.
-Ruled (#252 S1, (l)): the three tabs read Individual · Team / Agency · Business / Enterprise, and
-Enterprise is a priced column; the fee is one sentence ("5% on every plan") and the Standing taper
-one line linking to help; a negotiated rate is a contract term, never a plan perk or a /pricing
-claim.
-
-FILES:
-  - apps/web/routes/(public)/pricing.tsx — re-exports the controller.
-  - apps/web/features/pricing/routes/PricingScreen.tsx — handler: PricingQuerySchema.parse(url);
-    PricingBackendService.catalogue + current; resolve the default plane from the acting context
-    (team → team, business/enterprise → business, else individual); `target` implies its plane.
-    SEO: <title>Pricing — Projective</title>, a description, canonical /pricing.
-  - apps/web/features/pricing/core/pricing-header-slot.tsx — pricingHeaderFor(url, authed): pure,
-    synchronous, null for every path but /pricing; returns <PlaneSwitcher …/> (the audience TabMenu
-    + the cycle SelectButton, the latter rendered only when the plane has an annual price). It holds
-    NO figure and NO purchase control. Wire it into (public)/_layout.tsx beside viewHeaderFor
-    (first non-null wins). Do NOT add a pricingLaneFor: the page is lane-less (#252 (e)).
-  - apps/web/features/pricing/islands/PlaneSwitcher.island.tsx — signals for plane and cycle;
-    writes ?plane=&cycle= with replaceState and toggles [data-plane] / [data-cycle] on the
-    server-rendered page root so the switch acts on SSR DOM with no re-fetch and no VDOM flash
-    (§3.11: a control driving server-rendered DOM acts on the DOM). Every plane's columns are in the
-    SSR HTML; CSS shows the active one. Keyboard: TabMenu arrow keys; aria-controls on each tab.
-  - apps/web/features/pricing/components/PlanColumn.tsx — unboxed column: name (section header
-    register), price via MoneyView (display register, tabular-nums; monthly and annual both in the
-    DOM, shown by [data-cycle]), "per seat" / "custom" / "price coming soon" meta, MetaLine of
-    highlights, ONE commit:
-      * current plan → "Your plan" text (no button)
-      * priced + S4 landed → tier-3 <Button> "Choose {label}" → POST
-        /api/finance/subscriptions/checkout (guest → /join?redirectTo=/pricing?target=…)
-      * priced, S4 not landed → no button; the meta line "Plan changes open soon" (§3.11)
-      * custom-priced → tier-4 outlined "Talk to us" → contactHref("sales") (/contact reads
-        ?intent=, not topic=)
-      * price NULL → "Price coming soon", no button.
-    The emphasised plan (target, else the plane's paid tier) sits on a SOLID --surface-1 region —
-    never a nested card, never a translucent wash.
-  - apps/web/features/pricing/components/PlanMatrix.tsx — the comparison as @projective/ui DataTable
-    (Decision #224): rows = levers, columns = the plane's plans; included/excluded as icons with
-    visually-hidden text; limits as text. Below --bp-md one <details> per plan instead.
-  - apps/web/features/pricing/components/PricingPrinciples.tsx — four static sentences under the
-    matrix, unboxed: execution capacity is never sold; Standing is earned, never bought; every tier
-    has a proposal ceiling; the 5% service fee is the same on every plan. These are the platform's
-    promises (PRODUCT_SPEC §7), so they are text, not marketing chips.
-  - apps/web/features/pricing/styles/pricing.css — BEM `.pricing`, `.pricing-plan`,
-    `.pricing-matrix`; token-only; @container for the column count; both reduced-motion channels;
-    imported by the island that carries it (a server component's CSS import reaches no page) and
-    WRITTEN BEFORE it is imported.
-  - Dev Context Switcher: a `pricingViewer` axis (auto · guest · individual_free · individual_pro ·
-    team_free · team_pro · agency) that only changes which plan reads "Your plan" and which plane is
-    the default — never what is charged (DevOverrides + DEV_DEFAULTS, DevOption, DevContextPanel,
-    reflect() set AND delete).
-  - DESIGN_SYSTEM.md §C.1: PlaneSwitcher, PlanColumn, PlanMatrix (feature components — record them
-    in the feature roster, not packages/ui, unless a second surface needs them).
-  - ROUTING.md: drop "Planned" from the /pricing row. PRODUCT_SPEC.md sitemap: same.
-
-ACCEPTANCE:
-  - Guest and signed-in render the same body; signed-in adds "Your plan" on the held plan.
-  - /pricing?target=team_pro&cycle=annual opens the Team plane, emphasises Pro Team, and shows the
-    annual price if one exists (else cycle is dropped from the address).
-  - No layout shift on switching plane or cycle (CLS 0 in the WebVitals beacon).
-  - The DOM contains exactly one filled button per plan column at most, and none in the header band.
-```
-
 ### S7 — Entry points
 
 ```text
 PROMPT S7: Every "Pricing" link leads to /pricing
 
-ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT §0 row 3. Needs S6. It edits on top of
+ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT §0 row 3. Needs S6 (done, `S6_COMMIT`). It edits on top of
 PUBLIC_ROUTES P8 (landed, 73550174; text at f2e25929), which did the footer and megamenu sweep.
 
 FILES:
@@ -353,7 +286,7 @@ ACCEPTANCE:
 ```text
 PROMPT S8: apps/web/tests/e2e/pricing.spec.ts
 
-ROLE: Test engineer. Needs S6 (and S4 for the checkout steps, skipped otherwise). Follow the
+ROLE: Test engineer. Needs S6 (done, `S6_COMMIT`) (and S4 for the checkout steps, skipped otherwise). Follow the
 existing harness: Deno.test + t.step, npm:playwright-core@1.56.1 chromium,
 E2E_BASE_URL, a launch config of its own (copy web-catalogue-e2e on a new port), the seeded
 persona sign-in by email. Add the file to the test:e2e task in deno.json.

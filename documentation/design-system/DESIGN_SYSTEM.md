@@ -2747,6 +2747,20 @@ verbatim because every component depends only on the token contract (Part A) —
 > (`Hero`, `HowItWorks`, the landing-only cards…) were app components too and were never roster
 > entries.
 
+> **The `/pricing` composites (feature components, SBP S6, Decision #619).** `PlaneSwitcher`
+> (`features/pricing/islands/`) is the page's header band (`pricingHeaderFor`): the audience
+> `TabMenu` (Individual · Team / Agency · Business / Enterprise, tablist mode, one `aria-controls`
+> panel) and, while the plane has an annual price, the cycle `SelectButton` (links before
+> hydration). It holds no figure and no purchase control, and it acts on the server-rendered page by
+> writing `data-plane` / `data-cycle` on its root (§3.11). `PlanColumn` (`components/`) is one plan,
+> unboxed (§B.9): the name in the section-header register, the price in the display register
+> through `MoneyView` at `--fw-medium` (both cycles in one grid cell), the seat price, the highlights
+> as one `MetaLine`, and at most one commit, with the held plan reading "Your plan" as text and the
+> emphasised plan on a solid `--surface-1` region. `PlanMatrix` (`components/`, with the
+> `PlanMatrixTable` island) is the comparison: the `DataTable` from `--bp-md` with no sort, filter or
+> resize controls, and one `<details>` per plan below it. Feature components, not `@projective/ui`
+> roster entries, until a second surface needs them.
+
 > **The Universal Invite modal (app composite, Decisions #318, #405).** `UniversalInviteModal`
 > (`apps/web/features/invites/components/`) is the ONE invite surface for a project, a team and a
 > business, laid out as an access list — props `targetType` (`project · team · business`) ·

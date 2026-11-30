@@ -25,6 +25,7 @@ import type {
 	ContextRankingOverride,
 	EmbeddingsOverride,
 } from "@projective/types/explore";
+import type { PricingViewerSim } from "@features/pricing/core/pricing-sim.ts";
 import { IS_DEV } from "./dev.ts";
 
 // #region Contract
@@ -546,6 +547,14 @@ export type DevDiscoveryViewer = DiscoveryViewerSim;
 export type DevDiscoveryActivity = DiscoveryActivitySim;
 
 /**
+ * Who `/pricing` treats the viewer as (SBP S6): `auto` (the real session), a `guest`, or a holder of one
+ * plan. It moves only which plan reads "Your plan" and which plane opens first, never a price or what
+ * anyone is charged. SERVER-side: the switcher mirrors it into the `pj.dev.pricing` cookie
+ * (`features/pricing/core/pricing-sim.ts`) and `/pricing` re-renders.
+ */
+export type DevPricingViewer = PricingViewerSim;
+
+/**
  * Discovery's embeddings switch (Decision #179): `auto` follows `EMBEDDINGS_ENABLED`; `on` / `off`
  * override it for this browser. SERVER-side: the switcher mirrors it into the `pj.dev.embeddings`
  * cookie, which only a development build reads, and a discovery page reloads to apply it. Turning it
@@ -920,6 +929,8 @@ export interface DevSeamState {
 	discoveryViewer?: DevDiscoveryViewer;
 	/** The simulated discovery activity cold start. Optional like `walletAurora`; absent reads as `auto`. */
 	discoveryActivity?: DevDiscoveryActivity;
+	/** The simulated `/pricing` viewer. Optional like `walletAurora`; absent reads as `auto`. */
+	pricingViewer?: DevPricingViewer;
 	/** The embeddings switch override. Optional like `walletAurora`; absent reads as `auto`. */
 	embeddings?: DevEmbeddings;
 	/** The context-ranking override. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1236,6 +1247,15 @@ const SAVED_SIMS: readonly DevSaved[] = ["auto", "empty", "many"];
 const PROMO_DISMISSALS: readonly DevPromoDismissal[] = ["auto", "visible", "dismissed"];
 const DISCOVERY_VIEWERS: readonly DevDiscoveryViewer[] = ["auto", "no_history", "no_signals"];
 const DISCOVERY_ACTIVITIES: readonly DevDiscoveryActivity[] = ["auto", "quiet"];
+const PRICING_VIEWERS: readonly DevPricingViewer[] = [
+	"auto",
+	"guest",
+	"individual_free",
+	"individual_pro",
+	"team_free",
+	"team_pro",
+	"agency",
+];
 const EMBEDDINGS_MODES: readonly DevEmbeddings[] = ["auto", "on", "off"];
 const CONTEXT_RANKING_MODES: readonly DevContextRanking[] = ["auto", "on", "off"];
 const EMAIL_CONFIRMATIONS: readonly DevEmailConfirmation[] = [
@@ -1360,6 +1380,7 @@ export function readDevSeam(): DevSeamState | null {
 		promoDismissal: coerce(ds.devPromoDismissal, PROMO_DISMISSALS, "auto"),
 		discoveryViewer: coerce(ds.devDiscoveryViewer, DISCOVERY_VIEWERS, "auto"),
 		discoveryActivity: coerce(ds.devDiscoveryActivity, DISCOVERY_ACTIVITIES, "auto"),
+		pricingViewer: coerce(ds.devPricingViewer, PRICING_VIEWERS, "auto"),
 		embeddings: coerce(ds.devEmbeddings, EMBEDDINGS_MODES, "auto"),
 		contextRanking: coerce(ds.devContextRanking, CONTEXT_RANKING_MODES, "auto"),
 		emailConfirmation: coerce(ds.devEmailConfirmation, EMAIL_CONFIRMATIONS, "auto"),

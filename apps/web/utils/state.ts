@@ -5,6 +5,7 @@ import type { ProfileEditModel, ProfileView } from "@projective/types/profile";
 import type { DiscoveryRanking, DiscoveryRankingReason } from "@projective/types/explore";
 import type { A11yOverlays } from "@web/utils/a11y-context.ts";
 import type { PageMeta } from "@features/marketing/core/seo.ts";
+import type { PricingBand } from "@features/pricing/core/pricing-view.ts";
 import type {
 	ProjectAccess,
 	ProjectNavActivity,
@@ -144,6 +145,11 @@ export interface State {
 	discoveryRanking?: DiscoveryRanking;
 	/** Why that handler's search ranked heuristically when it could have ranked semantically (SR2). */
 	discoveryRankingReason?: DiscoveryRankingReason;
+	/**
+	 * `/pricing`'s band facts, resolved by its handler for the `(public)` layout's `pricingHeaderFor`
+	 * (SBP S6). Absent on every other route, and on `/pricing` when the catalogue could not be read.
+	 */
+	pricingBand?: PricingBand;
 }
 
 /** The typed `define` helper (`define.page` · `define.handlers` · `define.middleware`). */

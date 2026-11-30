@@ -35,7 +35,7 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **88%** |            61 | 48 |  12 |  1 |              10 |
 | **UAT**          | **82%** |           193 | 126 |  62 |  5 |              16 |
-| **Production**   | **74%** |           254 | 136 |  92 | 26 |              26 |
+| **Production**   | **74%** |           254 | 136 |  93 | 25 |              26 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -43,7 +43,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
-| ID — Identity, account, profile & public site    |    56 | 28 | 23 |  3 |  2 |   72% |
+| ID — Identity, account, profile & public site    |    56 | 28 | 24 |  2 |  2 |   73% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 53 | 20 |  3 |  2 |   85% |
 | MW — Money, workspaces, legal & operator         |    64 | 23 | 25 | 14 |  2 |   62% |
@@ -81,7 +81,7 @@ PRODUCTION_READINESS.md.
 | ID-01 | Front page (guest Explore Home; signed in → `/explore`) | Guest   | `/`                                                      | ✅     | High     | MVP  | — (#349)                                                                                                               |
 | ID-02 | Features index, demo stage, FAQ                         | Guest   | `/features`                                              | 🟡     | High     | PROD | Landing launch gate open: #303 (a) compression, (b) head placement (`flows/LANDING.md` §0)                             |
 | ID-03 | About with live platform metrics                        | Guest   | `/about`, `/api/public/metrics`                          | 🟡     | Normal   | PROD | Metrics would count seed and test-mode money (#303 (c)); founders band undrawn until real founders are supplied (#277) |
-| ID-04 | Public pricing                                          | Guest   | `/pricing`                                               | ❌     | High     | PROD | Planned (#252, SBP S6); no route                                                                                       |
+| ID-04 | Public pricing                                          | Guest   | `/pricing`                                               | 🟡     | High     | PROD | No "Pricing" link leads here yet (SBP S7); a plan cannot be bought from it (SBP S4, MW-27)                                                                                       |
 | ID-05 | Help centre, search, "Was this helpful?"                | Any     | `/help/[...path]`, `/api/help/{search,feedback}`         | ✅     | High     | UAT  | —                                                                                                                      |
 | ID-06 | Contact intake (sales, support, dispute, security)      | Any     | `/contact`, `/api/contact`, `/api/contact/attachments/*` | 🟡     | High     | UAT  | No acknowledgement mail; triage has no UI (MW-60); attachments unscanned (PRD-D3)                                      |
 | ID-07 | Feedback board: suggest, vote, follow                   | Any     | `/feedback`, `/api/feedback/ideas/*`                     | 🟡     | Normal   | UAT  | The status door is operator-API only, so every idea stays "Under review", visible to its author alone                  |
@@ -629,3 +629,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | PM-D7b (#617, `ad1fa620`): PJ-10 🟡 → ✅ (a stage that waits for another opens when it completes, after its delay or before its deadline for a negative one, and funds under the Chain Reaction at its own price; until then no work on it can be claimed, assigned or started, and the client opens one by hand) | 88% | 82% | 74% |
 | 2026-11-30 | IDENTITY MFA1 (#612, `9e1f5ccc`): ID-24 ❌ → 🟡 (opt-in TOTP from Settings, the code at sign-in and recovery by an operator reset; the step-up on the six actions is MFA2, the payout doors and the reset hold MFA3) | 88% | 82% | 74% |
 | 2026-11-30 | SBP S5 (#619, `S5_COMMIT`): no row flips; MW-26 narrowed (Settings → Billing prices every plan in the viewer's currency, re-projected from its GBP origin; every upgrade link opens `/pricing` on the plan it names) | 88% | 82% | 74% |
+| 2026-11-30 | SBP S6 (#619, `S6_COMMIT`): ID-04 ❌ → 🟡 (a guest compares every plan at `/pricing`, in their currency, with the comparison and what no plan buys; no "Pricing" link leads there yet, S7, and no plan can be bought from it, S4) | 88% | 82% | 74% |

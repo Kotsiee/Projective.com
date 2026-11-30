@@ -1,0 +1,461 @@
+/*
+ * /pricing (SBP S6; SUBSCRIPTIONS_AUDIT §4, §5 D1–D10). Token-only, strict BEM.
+ *
+ *   .pricing          the page root. It carries `data-plane` and `data-cycle`, written by the server
+ *                     and then by `PlaneSwitcher`, and CSS shows the plane and the cycle they name:
+ *                     every plane's plans and both cycles' prices are in the server HTML, so a switch
+ *                     re-fetches nothing and re-renders nothing (§3.11).
+ *   .pricing-plan     one plan: an UNBOXED column on the page ground (§B.9), separated from the next by
+ *                     spacing and one hairline; the emphasised plan sits on a SOLID `--surface-1` region,
+ *                     never a nested card and never a translucent wash (§B.4.2).
+ *   .pricing-matrix   the comparison: the `DataTable` (Decision #224) from `--bp-md`, one `<details>` per
+ *                     plan below it.
+ *   .pricing-band     the plane switcher in the shell's header band: no figure, no purchase control.
+ *
+ * Delivered by the `PlaneSwitcher` island, the one island every `/pricing` render mounts: a server
+ * component's stylesheet reaches no page.
+ */
+
+/* #region Page */
+.pricing {
+	container: pricing / inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-7);
+	inline-size: 100%;
+	max-inline-size: calc(var(--measure-wide) + var(--space-8) * 4);
+	margin-inline: auto;
+	padding-block: var(--space-6) var(--space-8);
+	padding-inline: var(--space-4);
+}
+
+/* A guest's switcher band floats over the body (`.guest-shell__subheader` is fixed and reserves no
+   room), so the page reserves its height in the server HTML: nothing moves when it paints. */
+.guest-shell[data-has-subheader="true"] .pricing {
+	padding-block-start: calc(var(--shell-midnav-header-h) + var(--space-6));
+}
+
+.pricing__head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	max-inline-size: var(--measure);
+}
+
+.pricing__title {
+	margin: 0;
+	color: var(--on-surface);
+	font-size: var(--text-3xl);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-tight);
+	letter-spacing: var(--tracking-tight);
+}
+
+.pricing__lede {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-base);
+	line-height: var(--leading-relaxed);
+}
+
+.pricing__plans {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-7);
+}
+
+.pricing__plane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-7);
+}
+
+.pricing__audience {
+	margin: 0 0 var(--space-3);
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+}
+
+/* Only the plane `data-plane` names is shown; the others stay in the HTML for the switch. */
+.pricing[data-plane="individual"] .pricing__plane:not([data-plane-panel="individual"]),
+.pricing[data-plane="team"] .pricing__plane:not([data-plane-panel="team"]),
+.pricing[data-plane="business"] .pricing__plane:not([data-plane-panel="business"]) {
+	display: none;
+}
+/* #endregion */
+
+/* #region Plan columns */
+.pricing__columns {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-5);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* Two plans a row on a tablet-wide page, one row of every plan from a desktop-wide one. */
+@container pricing (min-width: 600px) {
+	.pricing__columns {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@container pricing (min-width: 960px) {
+	.pricing__columns {
+		grid-template-columns: none;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+}
+
+.pricing-plan {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	padding: var(--space-5);
+	border-radius: var(--radius-container-lg);
+}
+
+/* One hairline between neighbouring plans in the single row, never beside the emphasised region:
+   one separation device per boundary (§B.9.3). */
+@container pricing (min-width: 960px) {
+	.pricing-plan + .pricing-plan:not([data-emphasis]) {
+		border-inline-start: var(--hairline);
+		border-start-start-radius: 0;
+		border-end-start-radius: 0;
+	}
+
+	.pricing-plan[data-emphasis] + .pricing-plan {
+		border-inline-start: none;
+	}
+}
+
+.pricing-plan[data-emphasis] {
+	background: var(--surface-1);
+}
+
+.pricing-plan__name {
+	margin: 0;
+	color: var(--on-surface);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	line-height: var(--leading-snug);
+	text-transform: uppercase;
+}
+
+/* Both cycles' prices share one grid cell, so switching the cycle swaps what is visible inside a box
+   whose size never changes (CLS 0). */
+.pricing-plan__prices {
+	display: grid;
+}
+
+.pricing-plan__price {
+	grid-area: 1 / 1;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.pricing[data-cycle="monthly"] [data-cycle-only="annual"],
+.pricing[data-cycle="annual"] [data-cycle-only="monthly"] {
+	visibility: hidden;
+}
+
+.pricing-plan__figure {
+	margin: 0;
+	color: var(--on-surface);
+	font-size: var(--text-3xl);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-tight);
+	letter-spacing: var(--tracking-tight);
+	font-variant-numeric: tabular-nums;
+}
+
+/* A converted price discloses its GBP origin beside it; at the display size that tail drops to the
+   meta register on its own line rather than shrinking the figure. */
+.pricing-plan__figure .ui-money__origin {
+	display: block;
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-normal);
+	letter-spacing: var(--tracking-normal);
+}
+
+.pricing-plan__per {
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	font-variant-numeric: tabular-nums;
+}
+
+.pricing-plan__highlights {
+	color: var(--text-secondary);
+	line-height: var(--leading-relaxed);
+}
+
+.pricing-plan__commit {
+	display: grid;
+	justify-items: start;
+	margin-block-start: auto;
+	padding-block-start: var(--space-3);
+}
+
+/* A commit that differs by cycle: both in one cell, the hidden one never focusable (`visibility`). */
+.pricing-plan__cycle {
+	grid-area: 1 / 1;
+}
+
+.pricing-plan__yours {
+	margin: 0;
+	color: var(--on-surface);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+}
+
+.pricing-plan__note {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+}
+/* #endregion */
+
+/* #region Comparison */
+.pricing-matrix {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.pricing-matrix__title {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+}
+
+/* The table needs a desktop's width; below it each plan's levers fold into one disclosure. */
+.pricing-matrix__table {
+	display: none;
+}
+
+.pricing-matrix__plans {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+@container pricing (min-width: 768px) {
+	.pricing-matrix__table {
+		display: block;
+	}
+
+	.pricing-matrix__plans {
+		display: none;
+	}
+}
+
+.pricing-matrix__plan + .pricing-matrix__plan {
+	border-block-start: var(--hairline);
+}
+
+.pricing-matrix__summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	padding-block: var(--space-3);
+	color: var(--on-surface);
+	font-size: var(--text-base);
+	font-weight: var(--fw-medium);
+	cursor: pointer;
+	list-style: none;
+	transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.pricing-matrix__summary::-webkit-details-marker {
+	display: none;
+}
+
+.pricing-matrix__summary:active {
+	transform: scale(var(--btn-press-scale));
+}
+
+.pricing-matrix__chevron {
+	color: var(--text-secondary);
+	transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.pricing-matrix__plan[open] .pricing-matrix__chevron {
+	transform: rotate(180deg);
+}
+
+.pricing-matrix__levers {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding-block-end: var(--space-4);
+	font-size: var(--text-sm);
+}
+
+.pricing-matrix__lever {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-4);
+}
+
+.pricing-matrix__levers dt {
+	color: var(--text-secondary);
+}
+
+.pricing-matrix__levers dd {
+	margin: 0;
+	color: var(--on-surface);
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+
+.pricing-matrix__mark {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	color: var(--on-surface);
+}
+
+.pricing-matrix__none {
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region Principles */
+.pricing-principles {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	max-inline-size: var(--measure);
+}
+
+.pricing-principles__title {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+}
+
+.pricing-principles__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding-inline-start: var(--space-5);
+	color: var(--on-surface);
+	font-size: var(--text-base);
+	line-height: var(--leading-relaxed);
+}
+
+.pricing-principles__taper {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+}
+
+.pricing-principles__link {
+	color: inherit;
+	font-weight: var(--fw-medium);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+/* #endregion */
+
+/* #region Switcher band */
+.pricing-band {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-4);
+	inline-size: 100%;
+	min-block-size: var(--shell-midnav-header-h);
+	padding-inline: var(--space-4);
+}
+
+.pricing-band__planes {
+	min-inline-size: 0;
+}
+
+.pricing-band__cycle {
+	flex: none;
+}
+
+/* The guest shell shows its floating band only while a profile header is condensed, and never on a
+   phone. The switcher is the page's navigation, so it keeps the shell's own band and glass at every
+   width (the glass is the shell's `::before`; nothing here adds a filter). */
+.guest-shell__subheader:has(> .pricing-band)::before {
+	opacity: 1;
+	border: var(--hairline);
+}
+
+.guest-shell__subheader:has(> .pricing-band) {
+	box-shadow: var(--elevation-medium);
+}
+
+/* Below `--bp-md` the three audience tabs need the band's whole width, so the cycle switch takes a
+   second row and the guest page reserves both. */
+@media (max-width: 767px) {
+	.guest-shell__subheader:has(> .pricing-band) {
+		display: block;
+		inset-inline: var(--guest-inset);
+	}
+
+	.pricing-band {
+		flex-wrap: wrap;
+		gap: 0;
+		padding-inline: var(--space-2);
+		padding-block-end: var(--space-2);
+	}
+
+	.pricing-band__planes {
+		flex: 1 1 100%;
+	}
+
+	.guest-shell[data-has-subheader="true"] .pricing {
+		padding-block-start: calc(var(--shell-midnav-header-h) * 2 + var(--space-6));
+	}
+}
+/* #endregion */
+
+/* #region Reduced motion — both channels */
+@media (prefers-reduced-motion: reduce) {
+	.pricing-matrix__summary,
+	.pricing-matrix__chevron {
+		transition: none;
+	}
+
+	.pricing-matrix__summary:active {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .pricing-matrix__summary,
+:root[data-motion="reduced"] .pricing-matrix__chevron {
+	transition: none;
+}
+
+:root[data-motion="reduced"] .pricing-matrix__summary:active {
+	transform: none;
+}
+/* #endregion */

@@ -69,6 +69,21 @@ export const PricingPricesSchema = z.object({
 });
 export type PricingPrices = z.infer<typeof PricingPricesSchema>;
 
+/**
+ * One lever a plan grants, as the comparison matrix draws it (SBP S6): the row it belongs to and the
+ * plan's grant in words. A lever the plan does not grant is absent, so the matrix marks it excluded.
+ */
+export const PricingLeverSchema = z.object({
+	/** The row's name: "Seats", "Storage", "Proposals a week", "Co-op splits". Unique within a plan. */
+	label: z.string().min(1).max(80),
+	/**
+	 * What the plan grants: "3", "10 included", "Unlimited", "500 GiB", "2× your Standing base",
+	 * "150 + your Standing bonus". `null` for a flag, which is simply included.
+	 */
+	value: z.string().min(1).max(80).nullable(),
+});
+export type PricingLever = z.infer<typeof PricingLeverSchema>;
+
 /** One plan as `/pricing` draws it. */
 export const PricingPlanSchema = z.object({
 	/** The catalogue's code: a string, so a plan the RPC adds is shown before `PlanCode` learns it. */
@@ -87,6 +102,8 @@ export const PricingPlanSchema = z.object({
 	perSeat: MoneyFigureSchema.optional(),
 	/** The plan's entitlements in words, from {@link describeEntitlements}. */
 	highlights: z.array(z.string().min(1).max(120)),
+	/** The same entitlements as comparison rows, from {@link describeLevers}, in the same order. */
+	levers: z.array(PricingLeverSchema),
 });
 export type PricingPlan = z.infer<typeof PricingPlanSchema>;
 
@@ -248,13 +265,20 @@ function describeCount(
 	return entitlement.scaling === "standing_bonus" ? `${counted} + your Standing bonus` : counted;
 }
 
-/** Storage in GiB (the column is MiB, `storage_megabytes`), or `null` when it grants none. */
-function describeStorage(entitlement: PublicPlanEntitlement): string | null {
-	if (entitlement.isUnlimited) return "Unlimited storage";
+/** A storage grant as an amount ("500 GiB", "Unlimited"; the column is MiB), or `null` for none. */
+function storageAmount(entitlement: PublicPlanEntitlement): string | null {
+	if (entitlement.isUnlimited) return "Unlimited";
 	const mebibytes = entitlement.limitValue;
 	if (mebibytes === null || mebibytes <= 0) return null;
-	if (mebibytes % 1024 === 0) return `${groupDigits(mebibytes / 1024)} GiB storage`;
-	return `${groupDigits(mebibytes)} MiB storage`;
+	if (mebibytes % 1024 === 0) return `${groupDigits(mebibytes / 1024)} GiB`;
+	return `${groupDigits(mebibytes)} MiB`;
+}
+
+/** Storage in GiB (the column is MiB, `storage_megabytes`), or `null` when it grants none. */
+function describeStorage(entitlement: PublicPlanEntitlement): string | null {
+	const amount = storageAmount(entitlement);
+	if (amount === null) return null;
+	return amount === "Unlimited" ? "Unlimited storage" : `${amount} storage`;
 }
 
 /** Audit-log retention, or `null` when it grants none. */
@@ -332,6 +356,72 @@ export function describeEntitlements(
 	}
 	return highlights;
 }
+
+/** A word's first letter in capitals: `"seats"` → `"Seats"`. */
+function capitalise(word: string): string {
+	return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+/** One count entitlement as a matrix cell ("3", "Unlimited", "2× your Standing base"), or `null`. */
+function countValue(entitlement: PublicPlanEntitlement): string | null {
+	if (entitlement.isUnlimited) return "Unlimited";
+	if (entitlement.scaling === "standing_base") {
+		if (entitlement.multiplierBp <= 0) return null;
+		const factor = factorOf(entitlement.multiplierBp);
+		return factor === "1" ? "Your Standing base" : `${factor}× your Standing base`;
+	}
+	const limit = entitlement.limitValue;
+	if (limit === null || limit <= 0) return null;
+	return entitlement.scaling === "standing_bonus"
+		? `${groupDigits(limit)} + your Standing bonus`
+		: groupDigits(limit);
+}
+
+/**
+ * A plan's entitlements as comparison rows (SBP S6): the same keys, order and omissions as
+ * {@link describeEntitlements}, each split into the row it belongs to ("Seats", "Storage", "Co-op
+ * splits") and the plan's grant ("10 included", "500 GiB", included). Two keys that name one row on a
+ * plan (Enterprise's two live public project keys) read once, the first winning, as a highlight does.
+ */
+export function describeLevers(
+	entitlements: readonly PublicPlanEntitlement[],
+	seats?: IncludedSeats,
+): PricingLever[] {
+	const byKey = new Map(
+		entitlements.map((entitlement) => [entitlement.entitlementKey, entitlement]),
+	);
+	const levers: PricingLever[] = [];
+	for (const key of HIGHLIGHT_ORDER) {
+		const entitlement = byKey.get(key);
+		const wording = ENTITLEMENT_WORDING[key];
+		if (!entitlement || !wording || wording.kind === "hidden") continue;
+		let lever: PricingLever | null = null;
+		if (wording.kind === "flag") {
+			lever = entitlement.kind === "flag" && entitlement.flagValue
+				? { label: wording.label, value: null }
+				: null;
+		} else if (entitlement.kind !== "limit") {
+			lever = null;
+		} else if (wording.kind === "count") {
+			const value = seats?.key === key && entitlement.isUnlimited
+				? `${groupDigits(seats.included)} included`
+				: countValue(entitlement);
+			lever = value ? { label: capitalise(wording.many), value } : null;
+		} else if (wording.kind === "storage") {
+			const amount = storageAmount(entitlement);
+			lever = amount ? { label: "Storage", value: amount } : null;
+		} else if (wording.kind === "retention") {
+			const days = entitlement.limitValue;
+			lever = entitlement.isUnlimited
+				? { label: "Audit log", value: "Kept indefinitely" }
+				: days !== null && days > 0
+				? { label: "Audit log", value: `${groupDigits(days)} days` }
+				: null;
+		}
+		if (lever && !levers.some((other) => other.label === lever.label)) levers.push(lever);
+	}
+	return levers;
+}
 // #endregion
 
 // #region Mapper
@@ -372,6 +462,7 @@ export function toPricingPlan(plan: PublicPlan): PricingPlan | null {
 		...(seatPriced && plan.includedSeats !== null ? { includedSeats: plan.includedSeats } : {}),
 		...(perSeat ? { perSeat } : {}),
 		highlights: describeEntitlements(plan.entitlements, seats),
+		levers: describeLevers(plan.entitlements, seats),
 	};
 }
 

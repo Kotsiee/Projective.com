@@ -32,6 +32,7 @@ import {
 } from "@features/projects/core/sale-request-sim.ts";
 import type { ReviewState } from "@projective/types/reviews";
 import { DISCOVERY_SIM_COOKIE, encodeDiscoverySim } from "@features/explore/core/discovery-sim.ts";
+import { encodePricingSim, PRICING_SIM_COOKIE } from "@features/pricing/core/pricing-sim.ts";
 import {
 	CONTEXT_RANKING_OVERRIDE_COOKIE,
 	EMBEDDINGS_OVERRIDE_COOKIE,
@@ -81,6 +82,7 @@ import {
 	type DevDiscoveryActivity,
 	type DevGroupSchedule,
 	type DevDiscoveryViewer,
+	type DevPricingViewer,
 	type DevDisputeState,
 	type DevSessionCancelWindow,
 	type DevTicketDispute,
@@ -190,6 +192,7 @@ export type {
 	DevDiscoveryActivity,
 	DevGroupSchedule,
 	DevDiscoveryViewer,
+	DevPricingViewer,
 	DevDisputeState,
 	DevSessionCancelWindow,
 	DevEmailConfirmation,
@@ -658,6 +661,12 @@ export interface DevOverrides {
 	 */
 	discoveryActivity: DevDiscoveryActivity;
 	/**
+	 * Who `/pricing` treats the viewer as: the real session, a guest, or a holder of one plan (SBP S6).
+	 * It moves only which plan reads "Your plan" and which plane opens first, never a price. Server-side,
+	 * mirrored into the `pj.dev.pricing` cookie, because the page decides both before it renders.
+	 */
+	pricingViewer: DevPricingViewer;
+	/**
 	 * Discovery's voyage-4 ranking (Decision #179): follow `EMBEDDINGS_ENABLED`, or force it on or off
 	 * for this browser — search re-ranking and the `/view` "Similar" rail. Server-side, through the
 	 * `pj.dev.embeddings` cookie; otherwise flipping it means editing the environment and restarting.
@@ -856,6 +865,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	promoDismissal: "auto",
 	discoveryViewer: "auto",
 	discoveryActivity: "auto",
+	pricingViewer: "auto",
 	embeddings: "auto",
 	contextRanking: "auto",
 	emailConfirmation: "auto",
@@ -1501,6 +1511,17 @@ export const DEV_DISCOVERY_ACTIVITIES: ReadonlyArray<DevOption<DevDiscoveryActiv
 	{ value: "quiet", label: "Quiet platform" },
 ];
 
+/** `/pricing` viewer options (SBP S6): who the page marks "Your plan" for, and which plane opens. */
+export const DEV_PRICING_VIEWERS: ReadonlyArray<DevOption<DevPricingViewer>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "guest", label: "Guest" },
+	{ value: "individual_free", label: "Free" },
+	{ value: "individual_pro", label: "Pro" },
+	{ value: "team_free", label: "Team" },
+	{ value: "team_pro", label: "Pro Team" },
+	{ value: "agency", label: "Agency" },
+];
+
 /** Discovery embeddings options (Decision #179). `Follow env` defers to `EMBEDDINGS_ENABLED`. */
 export const DEV_EMBEDDINGS: ReadonlyArray<DevOption<DevEmbeddings>> = [
 	{ value: "auto", label: "Follow env" },
@@ -1827,6 +1848,8 @@ function reflect(next: DevOverrides): void {
 		if (next.discoveryActivity !== "auto") {
 			root.dataset.devDiscoveryActivity = next.discoveryActivity;
 		} else delete root.dataset.devDiscoveryActivity;
+		if (next.pricingViewer !== "auto") root.dataset.devPricingViewer = next.pricingViewer;
+		else delete root.dataset.devPricingViewer;
 		if (next.embeddings !== "auto") root.dataset.devEmbeddings = next.embeddings;
 		else delete root.dataset.devEmbeddings;
 		if (next.contextRanking !== "auto") root.dataset.devContextRanking = next.contextRanking;
@@ -1946,6 +1969,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devPromoDismissal;
 		delete root.dataset.devDiscoveryViewer;
 		delete root.dataset.devDiscoveryActivity;
+		delete root.dataset.devPricingViewer;
 		delete root.dataset.devEmbeddings;
 		delete root.dataset.devContextRanking;
 		delete root.dataset.devEmailConfirmation;
@@ -1974,6 +1998,7 @@ function reflect(next: DevOverrides): void {
 	writeReviewStateCookie(next);
 	writeSaleRequestCookie(next);
 	writeDiscoveryCookie(next);
+	writePricingCookie(next);
 	writeEmbeddingsCookie(next);
 	writeContextRankingCookie(next);
 	writeAgeCookie(next);
@@ -2113,6 +2138,18 @@ function writeDiscoveryCookie(next: DevOverrides): void {
 	document.cookie = value
 		? `${DISCOVERY_SIM_COOKIE}=${encodeURIComponent(value)}; path=/; samesite=lax`
 		: `${DISCOVERY_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/**
+ * Mirror the `/pricing` viewer into the `pj.dev.pricing` cookie — the only channel that reaches the
+ * page's SERVER-side choice of the held plan and the opening plane (SBP S6). Written while simulation
+ * is on and the axis is not `auto`; removed otherwise. The server reads it only in development.
+ */
+function writePricingCookie(next: DevOverrides): void {
+	const value = next.enabled ? encodePricingSim(next.pricingViewer) : null;
+	document.cookie = value
+		? `${PRICING_SIM_COOKIE}=${value}; path=/; samesite=lax`
+		: `${PRICING_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 /**

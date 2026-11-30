@@ -554,6 +554,40 @@ Deno.test("sso — auto is inert; on and off reach the server through pj.dev.sso
 });
 // #endregion
 
+// #region pricingViewer (/pricing's held plan and opening plane, server-side through a cookie, SBP S6)
+const PRICING_VIEWER_ATTR = "data-dev-pricing-viewer";
+
+Deno.test("pricingViewer — auto is inert; every other position reaches /pricing through pj.dev.pricing", async () => {
+	assertEquals(ctx.DEV_DEFAULTS.pricingViewer, "auto");
+	assertEquals(ctx.DEV_PRICING_VIEWERS.map((o) => o.value), [
+		"auto",
+		"guest",
+		"individual_free",
+		"individual_pro",
+		"team_free",
+		"team_pro",
+		"agency",
+	]);
+	const last = (writes: readonly string[]) =>
+		writes.filter((w) => w.startsWith("pj.dev.pricing=")).at(-1);
+	await withCookieJar((root, writes) => {
+		ctx.patchDevContext({ enabled: true, pricingViewer: "agency" });
+		assertEquals(root.attributes.get(PRICING_VIEWER_ATTR), "agency");
+		assertEquals(seam.readDevSeam()?.pricingViewer, "agency");
+		assertEquals(last(writes), "pj.dev.pricing=agency; path=/; samesite=lax");
+
+		ctx.patchDevContext({ pricingViewer: "auto" });
+		assertFalse(root.attributes.has(PRICING_VIEWER_ATTR));
+		assertEquals(last(writes), "pj.dev.pricing=; path=/; max-age=0; samesite=lax");
+
+		ctx.patchDevContext({ pricingViewer: "guest" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(PRICING_VIEWER_ATTR));
+		assertEquals(last(writes), "pj.dev.pricing=; path=/; max-age=0; samesite=lax");
+	});
+});
+// #endregion
+
 // #region aal (a stub session's two-step assurance, server-side through a cookie, Decision #612)
 const AAL_ATTR = "data-dev-aal";
 

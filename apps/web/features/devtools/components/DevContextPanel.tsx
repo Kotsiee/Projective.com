@@ -23,6 +23,7 @@ import {
 	DEV_DATA_EXPORTS,
 	DEV_DISCOVERY_ACTIVITIES,
 	DEV_DISCOVERY_VIEWERS,
+	DEV_PRICING_VIEWERS,
 	DEV_DISPUTE_STATES,
 	DEV_SESSION_CANCEL_WINDOWS,
 	DEV_TICKET_DISPUTES,
@@ -147,6 +148,14 @@ function reloadExplorePage(): void {
  */
 function reloadProfilePage(): void {
 	if (globalThis.location?.pathname.startsWith("/@")) globalThis.location.reload();
+}
+
+/**
+ * Reload when the open page is `/pricing`, so the server re-decides which plan reads "Your plan" and
+ * which plane opens. Elsewhere nothing reads it until the next `/pricing` request.
+ */
+function reloadPricingPage(): void {
+	if (globalThis.location?.pathname === "/pricing") globalThis.location.reload();
 }
 
 function reloadDiscoveryPage(): void {
@@ -1267,6 +1276,19 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						onChange={(discoveryViewer) => {
 							patchDevContext({ discoveryViewer });
 							reloadExplorePage();
+						}}
+					/>
+				</Field>
+
+				<Field label="Pricing viewer" hint="/pricing · Your plan · reloads">
+					<Segment
+						name="Pricing viewer"
+						options={DEV_PRICING_VIEWERS}
+						value={o.pricingViewer}
+						disabled={!o.enabled}
+						onChange={(pricingViewer) => {
+							patchDevContext({ pricingViewer });
+							reloadPricingPage();
 						}}
 					/>
 				</Field>

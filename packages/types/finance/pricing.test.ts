@@ -4,6 +4,7 @@ import { planHolderFor } from "./plans.ts";
 import { EntitlementKey } from "./entitlements.ts";
 import {
 	describeEntitlements,
+	describeLevers,
 	HIGHLIGHT_ORDER,
 	parsePricingQuery,
 	planeOf,
@@ -204,6 +205,79 @@ Deno.test("describeEntitlements: lines follow the matrix order, not the input's"
 });
 // #endregion
 
+// #region describeLevers (SBP S6)
+Deno.test("describeLevers: each lever is a row label and the plan's grant, in matrix order", () => {
+	assertEquals(
+		describeLevers([
+			flag("promoted_placement", true),
+			limit("storage_megabytes", 512000),
+			limit("audit_log_retention_days", 730),
+			limit("weekly_proposals", 150, { scaling: "standing_bonus" }),
+			limit("team_seats", 3),
+		]),
+		[
+			{ label: "Seats", value: "3" },
+			{ label: "Proposals a week", value: "150 + your Standing bonus" },
+			{ label: "Storage", value: "500 GiB" },
+			{ label: "Promoted placement", value: null },
+			{ label: "Audit log", value: "730 days" },
+		],
+	);
+});
+
+Deno.test("describeLevers: billed seats read 'included', unlimited reads Unlimited", () => {
+	assertEquals(
+		describeLevers([limit("team_seats", null, { isUnlimited: true })], {
+			key: "team_seats",
+			included: 10,
+		}),
+		[{ label: "Seats", value: "10 included" }],
+	);
+	assertEquals(
+		describeLevers([
+			limit("team_public_projects", null, { isUnlimited: true }),
+			limit("storage_megabytes", null, { isUnlimited: true }),
+		]),
+		[{ label: "Live public projects", value: "Unlimited" }, {
+			label: "Storage",
+			value: "Unlimited",
+		}],
+	);
+});
+
+Deno.test("describeLevers: a Standing-scaled value is relative, never a number", () => {
+	assertEquals(
+		describeLevers([
+			limit("published_listings", 4, { scaling: "standing_base", multiplierBp: 20000 }),
+		]),
+		[{ label: "Published listings", value: "2× your Standing base" }],
+	);
+});
+
+Deno.test("describeLevers: what the plan does not grant, and hidden keys, are absent", () => {
+	assertEquals(
+		describeLevers([
+			flag("advanced_analytics", false),
+			limit("private_drafts", 0),
+			flag("negotiated_platform_fee", true),
+			flag("discovery_boost", true),
+			limit("api_access", 1),
+		]),
+		[],
+	);
+});
+
+Deno.test("describeLevers: two keys that name one row read once, the first winning", () => {
+	assertEquals(
+		describeLevers([
+			limit("active_public_projects", 5),
+			limit("business_public_projects", null, { isUnlimited: true }),
+		]),
+		[{ label: "Live public projects", value: "5" }],
+	);
+});
+// #endregion
+
 // #region Query and link
 Deno.test("PricingQuerySchema: unknown values parse to undefined, never a refusal", () => {
 	assertEquals(
@@ -286,6 +360,7 @@ Deno.test("toPricingPlan: a seat-priced plan names its included seats and the se
 	assertStrictEquals(shaped?.includedSeats, 15);
 	assertEquals(shaped?.perSeat, { minor: 600, currency: "GBP" });
 	assertEquals(shaped?.highlights, ["15 seats included"]);
+	assertEquals(shaped?.levers, [{ label: "Seats", value: "15 included" }]);
 	const capped = toPricingPlan(plan({ includedSeats: null, perSeatCents: null }));
 	assertStrictEquals(capped?.includedSeats, undefined);
 	assertStrictEquals(capped?.perSeat, undefined);

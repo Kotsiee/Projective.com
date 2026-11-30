@@ -8,6 +8,7 @@ import FeedbackHost from "@web/features/feedback/islands/FeedbackHost.island.tsx
 import { exploreFilterLaneFor } from "@features/explore/core/explore-lane-slot.tsx";
 import { viewLaneFor, viewLaneOptionsFor } from "@features/view/core/view-lane-slot.tsx";
 import { viewHeaderFor } from "@features/view/core/view-header-slot.tsx";
+import { pricingHeaderFor } from "@features/pricing/core/pricing-header-slot.tsx";
 import { publicFooterFor } from "@features/marketing/core/footer-slot.tsx";
 import { LandingShell } from "@features/landing/components/LandingShell.tsx";
 import LazyChatHost from "@features/landing/islands/LazyChatHost.island.tsx";
@@ -60,9 +61,11 @@ export default define.page(function PublicLayout(ctx) {
 	// exclusive by route, so the first non-null resolver wins.
 	const filterLane = exploreFilterLaneFor(ctx.url, !!ctx.state.isAuthenticated) ??
 		viewLaneFor(ctx.url, !!ctx.state.isAuthenticated, ctx.state.userContext);
-	// Every non-article Entity View mounts its scroll-migrated header in the middle-nav header band;
-	// every other route resolves to `null` (no band).
-	const viewHeader = viewHeaderFor(ctx.url, !!ctx.state.isAuthenticated, ctx.state.userContext);
+	// Every non-article Entity View mounts its scroll-migrated header in the middle-nav header band, and
+	// `/pricing` its plane switcher (SBP S6, from the facts its handler resolved); every other route
+	// resolves to `null` (no band). The two are exclusive by path, so the first non-null wins.
+	const viewHeader = viewHeaderFor(ctx.url, !!ctx.state.isAuthenticated, ctx.state.userContext) ??
+		pricingHeaderFor(ctx.url, !!ctx.state.isAuthenticated, ctx.state.pricingBand);
 	if (ctx.state.isAuthenticated) {
 		// The marketing footer is resolved per-URL and mounted in the canvas's footer slot, after its
 		// `<main>` (see `UserShell.pageFooter` for why that is the one mount point that is both the page's
