@@ -5,7 +5,15 @@ import {
 	type FileReportInput,
 	FileReportInputSchema,
 	REPORT_SUBJECT_ROWS,
+	type ReportDeskQuery,
+	type ReportDeskQueue,
+	ReportDeskQueueSchema,
+	type ReportResolved,
+	ReportResolvedSchema,
+	type ReportResolveInput,
 	type ReportSnapshot,
+	type ReportSubjectRead,
+	ReportSubjectReadSchema,
 	type ReportSubjectType,
 } from "@projective/types/ops";
 import { evidenceLocation } from "@projective/types/files";
@@ -229,3 +237,122 @@ export class ReportsBackendService {
 		}
 	}
 }
+
+// #region The reviewer's desk (T&S R3)
+/** The reviewer doors' live edge: an `ops` RPC under the operator's own JWT, swapped out by the tests. */
+export interface ReviewDeps {
+	rpc(accessToken: string, fn: string, args: Record<string, unknown>): Promise<DbAnswer<unknown>>;
+}
+
+const LIVE_REVIEW: ReviewDeps = {
+	async rpc(accessToken, fn, args) {
+		const { data, error } = await getUserClient(accessToken).schema("ops").rpc(fn, args);
+		return { data, error };
+	},
+};
+
+/** A reviewer door's refusal as a status. A `field: sentence` message names the field it is about. */
+function reviewRefusal(error: { code?: string; message?: string }): ServiceResult<never> {
+	const message = error.message ?? "That couldn't be done just now.";
+	switch (error.code) {
+		case "42501":
+			return fail(403, { message: "Only a platform operator can do that." });
+		case "P0002":
+			return fail(404, { message: "That report doesn't exist." });
+		case "55000":
+			return fail(409, { message: "Someone has already resolved this report." });
+		case "22023": {
+			const m = /^(\w+): (.+)$/.exec(message);
+			return fail(422, m ? { message: m[2], errors: { [m[1]]: m[2] } } : { message });
+		}
+		default:
+			console.error("[reports] review door failed", error.code);
+			return fail(503, {
+				message: "The review desk can't be reached right now. Try again in a moment.",
+			});
+	}
+}
+
+/**
+ * ReviewBackendService — the FAT reviewing side of `ops.reports` (T&S R3; Decisions #148, #340 T4,
+ * #533, #632), behind `/admin/reports`. Every call runs under the OPERATOR's own JWT: the doors refuse
+ * anyone but `security.is_admin()` (403 here, a 404 on the page), so nothing here decides who may
+ * review. The queue's evidence and the opened rows are returned to the desk and never logged.
+ */
+export class ReviewBackendService {
+	/** One status's reports (pending: child_safety first), the counts and the penalty dials. */
+	static async queue(
+		actor: ReadActor,
+		query: ReportDeskQuery,
+		deps: ReviewDeps = LIVE_REVIEW,
+	): Promise<ServiceResult<ReportDeskQueue>> {
+		if (!canReadLive(actor)) return fail(401, { message: "Sign in to continue." });
+		try {
+			const res = await deps.rpc(actor.accessToken, "list_reports_for_review", {
+				p_status: query.status,
+				p_source: query.source ?? null,
+				p_detector: query.detector ?? null,
+			});
+			if (res.error) return reviewRefusal(res.error);
+			const parsed = ReportDeskQueueSchema.safeParse(res.data);
+			if (!parsed.success) {
+				console.error("[reports] the queue did not match its schema");
+				return fail(503, {
+					message: "The review desk can't be reached right now. Try again in a moment.",
+				});
+			}
+			return ok(parsed.data);
+		} catch (error) {
+			return mocksForcedResult(error) ?? reviewRefusal({});
+		}
+	}
+
+	/** The rows a report names, read now (audited in the database). */
+	static async subject(
+		actor: ReadActor,
+		reportId: string,
+		deps: ReviewDeps = LIVE_REVIEW,
+	): Promise<ServiceResult<ReportSubjectRead>> {
+		if (!canReadLive(actor)) return fail(401, { message: "Sign in to continue." });
+		try {
+			const res = await deps.rpc(actor.accessToken, "read_report_subject", { p_report: reportId });
+			if (res.error) return reviewRefusal(res.error);
+			const parsed = ReportSubjectReadSchema.safeParse(res.data);
+			if (!parsed.success) return reviewRefusal({});
+			return ok(parsed.data);
+		} catch (error) {
+			return mocksForcedResult(error) ?? reviewRefusal({});
+		}
+	}
+
+	/** Resolve a pending report: dismissed, or actioned with the author's penalty and notice. Final. */
+	static async resolve(
+		actor: ReadActor,
+		reportId: string,
+		input: ReportResolveInput,
+		deps: ReviewDeps = LIVE_REVIEW,
+	): Promise<ServiceResult<ReportResolved>> {
+		if (!canReadLive(actor)) return fail(401, { message: "Sign in to continue." });
+		try {
+			const actioned = input.outcome === "actioned";
+			const res = await deps.rpc(actor.accessToken, "resolve_report", {
+				p_report: reportId,
+				p_outcome: input.outcome,
+				p_notes: input.notes,
+				p_severity: actioned ? input.severity ?? null : null,
+				p_days: actioned ? input.days ?? null : null,
+			});
+			if (res.error) return reviewRefusal(res.error);
+			const parsed = ReportResolvedSchema.safeParse(res.data);
+			if (!parsed.success) return reviewRefusal({});
+			return ok(parsed.data, {
+				message: parsed.data.status === "actioned"
+					? "Report actioned. The author has been told, and their Standing reflects the penalty."
+					: "Report dismissed. The person who reported it has been told it was reviewed.",
+			});
+		} catch (error) {
+			return mocksForcedResult(error) ?? reviewRefusal({});
+		}
+	}
+}
+// #endregion

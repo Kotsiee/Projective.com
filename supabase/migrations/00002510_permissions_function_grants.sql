@@ -3397,3 +3397,16 @@ REVOKE ALL ON FUNCTION security.fn_standing_penalty (text, uuid) FROM PUBLIC, an
 REVOKE ALL ON FUNCTION security.fn_expire_penalties (integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION security.fn_expire_penalties (integer) TO service_role;
 -- #endregion
+
+-- #region [reports] The reviewer's doors (00001665, T&S R3)
+-- Operator doors: granted to authenticated and refused inside to anyone but security.is_admin(), the
+-- dispute desk's pattern. The subject map and the person helper are internal.
+REVOKE ALL ON FUNCTION ops.list_reports_for_review (text, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION ops.list_reports_for_review (text, text, text) TO authenticated;
+REVOKE ALL ON FUNCTION ops.read_report_subject (uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION ops.read_report_subject (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION ops.resolve_report (uuid, text, text, numeric, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION ops.resolve_report (uuid, text, text, numeric, integer) TO authenticated;
+REVOKE ALL ON FUNCTION ops.fn_report_subject_source (text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION ops.fn_report_desk_person (uuid) FROM PUBLIC, anon, authenticated, service_role;
+-- #endregion

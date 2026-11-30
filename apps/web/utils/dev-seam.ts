@@ -670,6 +670,16 @@ export type DevAal = "auto" | "aal1" | "aal2";
 export type DevOperatorDesk = "auto" | "queue" | "empty";
 
 /**
+ * The reviewer desk (`/admin/reports`, T&S R3, Decision #632) — like the dispute desk, a capability only
+ * `ops.admin_users` holds. `auto` lets the database decide (a non-operator gets the 404); `samples`
+ * renders the desk with sample reports (a child-safety one first, a person's report, a detector's
+ * finding), `empty` with none. It grants nothing: a decision on a sample still goes to the database,
+ * which refuses it. Reaches the server through the `pj.dev.reports` cookie, which only a development
+ * build reads; the page reloads to apply it.
+ */
+export type DevReportsDesk = "auto" | "samples" | "empty";
+
+/**
  * The catalogue's Analytics read (plan §10): `auto` answers the fixture's rich default, `empty` no
  * events at all, `sparse` a trickle under the sufficiency thresholds ("Not enough data yet"), `rich`
  * a full year. Honoured only by the fixture path (`CATALOGUE_BACKEND_LIVE` off), which reads it as the
@@ -976,6 +986,8 @@ export interface DevSeamState {
 	aal?: DevAal;
 	/** The operator-desk preview. Optional like `walletAurora`; absent reads as `auto`. */
 	operatorDesk?: DevOperatorDesk;
+	/** The reviewer-desk preview. Optional like `walletAurora`; absent reads as `auto`. */
+	reportsDesk?: DevReportsDesk;
 	/** The simulated catalogue analytics. Optional like `walletAurora`; absent reads as `auto`. */
 	catalogueAnalytics?: DevCatalogueAnalytics;
 	/** The simulated client pipeline. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1302,6 +1314,7 @@ const MALWARE_MODES: readonly DevMalware[] = ["auto", "clean", "infected", "unav
 const SSO_MODES: readonly DevSso[] = ["auto", "on", "off"];
 const AAL_MODES: readonly DevAal[] = ["auto", "aal1", "aal2"];
 const OPERATOR_DESKS: readonly DevOperatorDesk[] = ["auto", "queue", "empty"];
+const REPORTS_DESKS: readonly DevReportsDesk[] = ["auto", "samples", "empty"];
 const CATALOGUE_ANALYTICS: readonly DevCatalogueAnalytics[] = ["auto", "empty", "sparse", "rich"];
 const CLIENT_PIPELINES: readonly DevClientPipeline[] = ["auto", "empty", "action_required", "busy"];
 const GROUP_SCHEDULES: readonly DevGroupSchedule[] = ["auto", "fixed_cohorts", "rolling_templates"];
@@ -1424,6 +1437,7 @@ export function readDevSeam(): DevSeamState | null {
 		sso: coerce(ds.devSso, SSO_MODES, "auto"),
 		aal: coerce(ds.devAal, AAL_MODES, "auto"),
 		operatorDesk: coerce(ds.devOperatorDesk, OPERATOR_DESKS, "auto"),
+		reportsDesk: coerce(ds.devReportsDesk, REPORTS_DESKS, "auto"),
 		catalogueAnalytics: coerce(ds.devCatalogueAnalytics, CATALOGUE_ANALYTICS, "auto"),
 		clientPipeline: coerce(ds.devClientPipeline, CLIENT_PIPELINES, "auto"),
 		groupSchedule: coerce(ds.devGroupSchedule, GROUP_SCHEDULES, "auto"),

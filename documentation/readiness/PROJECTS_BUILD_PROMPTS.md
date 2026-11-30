@@ -145,7 +145,7 @@ The operator's ruling is MW-59; it is not this file's row.
 | PJ-54 | ✅ · High · UAT   | T&S LK1 ✅ (#624)                                 | Flipped: a link nobody could check goes through `/exit`                                       |
 | PJ-56 | 🟡 · High · MVP   | CH4 ✅ (#559); T&S SN1 ✅ (#621) → SN2                   | Files are scanned (M15 and M18 closed by CH4)             |
 | PJ-57 | 🟡 · Crit · MVP   | ✅ T&S P1d (#628) → P2a → P2b → P2c; SN6          | Tiers 1–3, the marketplace window and the cooling-off run                                     |
-| PJ-58 | ❌ · High · PROD  | T&S R3 → R2 (R1, R4, R5 landed)                 | A message or a file can be reported and triaged                                               |
+| PJ-58 | ❌ · High · PROD  | T&S R2 (R1, R3, R4, R5 landed)                  | A message or a file can be reported and triaged                                               |
 
 **Notifications** (75%)
 
@@ -246,7 +246,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 9. **CH2** ✅ (#561): team and business rooms open with the seat and the stage.
 10. PM-WP5a ✅ (#606), then **PM-WP6**. **PM-D7b** ✅ (#617): PJ-10 → ✅.
 11. CH3 ✅ (#560), CH4 ✅ (#559) and NO2 ✅ (#565); FL4 ✅ (#570); NO1 ✅ (#566) and NO4 ✅ (#571); FL1 ✅ (#564); FL3 ✅ (#563).
-12. **EX4** (⏳ T&S R3; R4 ✅, #625; PM-WP5a ✅, #606; R1 landed).
+12. **EX4** (T&S R3 ✅, #632; R4 ✅, #625; PM-WP5a ✅, #606; R1 landed).
 
 **App lane** (up to three at once, file-disjoint):
 
@@ -266,7 +266,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 - COMMS NT5 (MS3 ✅, #591).
 - T&S SN1 ✅ (#621) → SN2 → SN3. The node repo `Projective-Safety` sits beside this one with N0–N4
   built; SN2 follows SN1 in the same session.
-- T&S ✅ P1d (#628) → P2a → P2b → P2c, ✅ P2d (#630), SN6, and R4 → R5 → R3 → R2 (R1 landed).
+- T&S ✅ P1d (#628) → P2a → P2b → P2c, ✅ P2d (#630), SN6, and R2 (R1, R3, R4, R5 landed).
 - OPS CFG2.
 
 **Hot files across this file:**
@@ -501,7 +501,7 @@ Both prompts landed: TK1 (#556) and TK2 (#557); their rows are in §0.0.
 Closes PJ-46 (🟡 → ✅); PM-WP4a's contest has landed (#602).
 
 **Status (2026-11-24, #552):** stop 20 is ruled: the moderator's bad-faith flag only, once, within 7
-days, to a different operator. Nothing is built: T&S R3 has not landed (R4 has, #625; PM-WP5a, #606). Premises
+days, to a different operator. Nothing is built yet; every wait has landed (T&S R3, #632; R4, #625; PM-WP5a, #606). Premises
 corrected below: the flag writes a `discovery_rank` penalty, so a successful appeal restores the
 Explore rank through R4's `fn_reverse_penalty` and leaves Standing alone, and the cites moved. #552
 (a) is ruled (2026-11-25): a client's keep penalises nobody and refers the report to a moderator.
@@ -511,7 +511,7 @@ Re-checked at `2a143020`: the three waits still have not landed.
 PROMPT EX4: A freelancer can appeal a moderator's bad-faith verdict on a workload report once,
 to a different operator, and a successful appeal reverses its penalty
 
-ROLE: Full-stack engineer. Queue S, after T&S R3 (R4, #625, PM-WP5a, #606, and R1 have landed).
+ROLE: Full-stack engineer. Queue S (T&S R3, #632, R4, #625, PM-WP5a, #606, and R1 have landed).
 
 CONTEXT (verified at e1ff027b, cites re-checked at 2a143020; re-check every line):
   - This is W8 (PM §0.6's last bullet; PROJECT_MANAGEMENT_COMPLETENESS_AUDIT.md:538, :667), with no

@@ -72,7 +72,7 @@ Migration [`00001665_functions_ops_moderation.sql`](../../../supabase/migrations
 trigger `00001897` (`trg_reports_guard`, BEFORE INSERT OR UPDATE); grants in `00002510` (region
 `[reports]`). Every function has `search_path = ''`. Both doors are the service role's alone:
 `ReportsBackendService` reads the subject under the reporter's JWT before it calls `file_report`, and
-the detectors run server-side. SC8 adds the notice door here; R3 the reviewer's resolve door.
+the detectors run server-side. SC8 adds the notice door here; the reviewer's doors follow below (R3).
 
 | Function | Returns | What it does |
 | :------- | :------ | :----------- |
@@ -84,6 +84,25 @@ Probe: [`supabase/probes/reports_sink.sql`](../../../supabase/probes/reports_sin
 bucket, both doors' grants, filing, one pending per subject, the closed and person-only reasons, the
 service role's missing write grants, who reads, the guard for the owner, erasure, the resolution rule,
 the three sources' reporter and notice rules, and the daily cap): 9 PASS groups in a rolled-back run.
+
+## The reviewer's doors (T&S R3; Decisions #148, #340 T4, #533, #632)
+
+Same migration, region `[reports] 5`; grants in `00002510` (region `[reports] The reviewer's doors`).
+The three doors are **operator doors**: granted to `authenticated` and refused inside (`42501`) to
+anyone but `security.is_admin()`, the dispute desk's pattern. `/admin/reports` calls them under the
+operator's own JWT (`ReviewBackendService`, `packages/backend/services/moderation/`).
+
+| Function | Returns | What it does |
+| :------- | :------ | :----------- |
+| `list_reports_for_review(status = 'pending', source = NULL, detector = NULL)` | `jsonb` | STABLE. One status's reports, at most 200: pending `child_safety` first, then oldest first (#533); resolved ones newest first. Each item: the report's columns, its `evidence_snapshot` and `notice`, the author and (for a person's report) the reporter as `{userId, handle, displayName}`, the author's last 30 days of `ops.refusal_counts`, their 10 newest `security.penalties` and their Standing penalty now (`security.fn_standing_penalty`). Also every status's count (`childSafety`: pending child-safety reports) and the two dials `moderation_penalty_defaults` / `_max`. An unknown status, source or detector is `22023`. The queue read is the page's gate. |
+| `read_report_subject(report)` | `jsonb` | `{subject, referenced}`: the subject's stored row now and every row a finding's evidence names by id (`ids`, at most 50, same subject type), with the columns the filing side freezes. Writes one `security.audit_logs` row (`report.subject_read`: the operator, the report, the subject type and how many rows; never the content). `P0002` for an unknown report. |
+| `resolve_report(report, outcome, notes, severity = NULL, days = NULL)` | `jsonb` | `pending` → `dismissed` \| `actioned`, once (`55000` after), with notes (1–2000, `22023 'notes: …'`); a size on a dismissal is `22023`. `resolution_notes`, `resolved_by` (the operator) and `resolved_at` are set in one statement. `actioned` calls `security.fn_issue_content_penalty` (its size and lapse refusals surface as `22023 'severity: …'` / `'days: …'`) and tells the author (`moderation.action`, mandatory, pointing at the penalty: what was upheld and its effect, never who reported). A person who reported is told `report.reviewed` ("A Projective reviewer looked at what you reported"), whatever the outcome. Returns `{id, status, penaltyId}`. |
+| `fn_report_subject_source(subject_type)`, `fn_report_desk_person(user)` | — | Internal: the fixed map of subject tables and columns, and a person as the desk names them. No role holds `EXECUTE`. |
+
+Probe: [`supabase/probes/report_desk.sql`](../../../supabase/probes/report_desk.sql) (no door for a
+guest or a non-operator; the queue's order, items and filters; the audited subject read; no notes, an
+unknown outcome or a sized dismissal refused; actioned once with one penalty, a demotion and one notice
+naming nobody; a dismissal telling only the reporter).
 
 ## Tier 1 refusal counts (T&S P1d; Decision #340, ruling T4)
 

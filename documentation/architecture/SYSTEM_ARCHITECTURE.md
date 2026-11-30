@@ -1346,13 +1346,20 @@ write doors as the Decision #147 public-copy leakage check, for hate speech and 
    through `fileAutomatedFinding` → `ops.file_automated_finding` (ids, categories and scores only).
 2. **Store** — one `ops.reports` row, `status = 'pending'`. The snapshot is immutable for every role
    (`ops.fn_guard_report`), and deleting or editing the original afterwards leaves it intact.
-3. **Review** — an `ops.admin_users` reviewer resolves it `dismissed` or `actioned` with
-   `resolution_notes`, through a `SECURITY DEFINER` door; the reporter's identity is never projected
-   to the reported party.
-4. **Penalise** — `actioned` writes a `security.penalties` row (`subject_type` · `subject_id` of the
-   author, `severity`, `source_id` = the report) and calls `org.fn_recompute_standing`, whose
-   `penalty` component subtracts active penalty severity; a lower score can demote the rung
-   (`org.standing_events` records `demoted`). The outcome is a mandatory notification.
+3. **Review** — an `ops.admin_users` reviewer works the queue at `/admin/reports` (T&S R3,
+   Decision #632): `ops.list_reports_for_review` (pending reports `child_safety` first, each with its
+   evidence, its author's refusal counts and penalties), `ops.read_report_subject` (the rows a report
+   names, read now and audited) and `ops.resolve_report`, which moves a `pending` report to
+   `dismissed` or `actioned` once, with `resolution_notes`, `resolved_by` and `resolved_at` in one
+   statement. All three are operator doors (`security.is_admin()` inside); the reporter's identity is
+   never projected to the reported party.
+4. **Penalise** — `actioned` calls `security.fn_issue_content_penalty` (T&S R4, #625): one
+   `trust_score` row on the author (as the freelancer they work as, else as a person), sized by the
+   reason's dial or the reviewer within a ceiling, `source_id` = the report. The penalties trigger
+   writes the one Standing sum to `org.entity_standing.penalty_severity` and recomputes (T&S R5, #629);
+   a lower score can demote the rung (`org.standing_events` records `demoted`). The author is told
+   through the mandatory `moderation.action` notice — what was upheld and the penalty's effect, never
+   who reported — and a person who reported is told only that it was reviewed (`report.reviewed`).
 
 **The `ops.reports` shape** (migrated by T&S R1 in `00000013_tables_ops`; columns, CHECKs and
 indexes in [`database/ops/Tables.md`](../database/ops/Tables.md), Zod SSOT

@@ -554,6 +554,32 @@ Deno.test("malware — auto is inert; clean, infected and unavailable reach the 
 });
 // #endregion
 
+// #region reportsDesk (the reviewer desk's preview, server-side through a cookie, T&S R3)
+const REPORTS_DESK_ATTR = "data-dev-reports-desk";
+
+Deno.test("reportsDesk — auto is inert; samples and empty reach the server through pj.dev.reports", async () => {
+	assertEquals(ctx.DEV_DEFAULTS.reportsDesk, "auto");
+	assertEquals(ctx.DEV_REPORTS_DESKS.map((o) => o.value), ["auto", "samples", "empty"]);
+	const last = (writes: readonly string[]) =>
+		writes.filter((w) => w.startsWith("pj.dev.reports=")).at(-1);
+	await withCookieJar((root, writes) => {
+		ctx.patchDevContext({ enabled: true, reportsDesk: "samples" });
+		assertEquals(root.attributes.get(REPORTS_DESK_ATTR), "samples");
+		assertEquals(seam.readDevSeam()?.reportsDesk, "samples");
+		assertEquals(last(writes), "pj.dev.reports=samples; path=/; samesite=lax");
+
+		ctx.patchDevContext({ reportsDesk: "auto" });
+		assertFalse(root.attributes.has(REPORTS_DESK_ATTR));
+		assertEquals(last(writes), "pj.dev.reports=; path=/; max-age=0; samesite=lax");
+
+		ctx.patchDevContext({ reportsDesk: "empty" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(REPORTS_DESK_ATTR));
+		assertEquals(last(writes), "pj.dev.reports=; path=/; max-age=0; samesite=lax");
+	});
+});
+// #endregion
+
 // #region sso (the Enterprise SSO entry, server-side through a cookie, Decision #336 S7 (b))
 const SSO_ATTR = "data-dev-sso";
 

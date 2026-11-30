@@ -173,6 +173,7 @@ export const KNOWN_NOTIFICATION_TYPES = [
 	"dispute.offer_made",
 	"report.filed",
 	"moderation.action",
+	"report.reviewed",
 	// marketing (opt-in only — a marketing type can never be mandatory)
 	"basket.abandoned",
 	"marketing.newsletter",

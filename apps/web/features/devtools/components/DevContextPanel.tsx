@@ -54,6 +54,7 @@ import {
 	DEV_NOTIFICATION_DELIVERIES,
 	DEV_NOTIFICATIONS,
 	DEV_OPERATOR_DESKS,
+	DEV_REPORTS_DESKS,
 	DEV_OPERATOR_MODES,
 	DEV_TERMS_ACCEPTANCES,
 	DEV_CAPTCHAS,
@@ -1475,6 +1476,21 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.operatorDesk}
 						disabled={!o.enabled}
 						onChange={(operatorDesk) => patchDevContext({ operatorDesk })}
+					/>
+				</Field>
+
+				{
+					/* The reviewer desk (`/admin/reports`, T&S R3): only an `ops.admin_users` row opens it.
+				    Server-side via `pj.dev.reports`; reload to apply. Grants nothing — a decision on a sample
+				    still meets the database refusal. */
+				}
+				<Field label="Reports desk" hint="/admin/reports">
+					<Segment
+						name="Reports desk"
+						options={DEV_REPORTS_DESKS}
+						value={o.reportsDesk}
+						disabled={!o.enabled}
+						onChange={(reportsDesk) => patchDevContext({ reportsDesk })}
 					/>
 				</Field>
 

@@ -1523,7 +1523,7 @@ Content is moderated by **where it is seen**, not by what it is. Two zones, two 
 | **Audience** | Anyone, signed in or not; cached at the edge | Only the parties to the engagement or conversation |
 | **Regime** | **Proactive.** Automated pre-screening before anything is published | **Reactive.** No automated content screening; moderation starts from a user report |
 | **Screened for** | Explicit content (nudity, sexual content, graphic violence, hate symbols and speech) and platform leakage (§1.B) | Nothing automatically, except the protected-phase contact filter (§1.A), which is platform integrity and still applies |
-| **Status** | **Planned** — no screening exists yet | Reporting **planned** — no report surface exists yet |
+| **Status** | **Planned** — no screening exists yet | Reporting: reports are reviewed at `/admin/reports` (Decision #632); the report button itself is **planned** (T&S R2) |
 
 **Public zone — screen, then publish.** An image only becomes public when the pipeline cuts its
 public rendition (an avatar, a showcase slot, a listing cover or gallery image); that is the moment

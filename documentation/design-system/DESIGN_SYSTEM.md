@@ -3931,6 +3931,30 @@ database's refusal). Model: `core/dispute-desk.ts` (tabs, counts, names, deadlin
 validity mirroring `DisputeResolveInputSchema`, the preview). Styles: `styles/dispute-desk.css`
 (`ddesk*`, `ddesk-row*`, `ddesk-dlg*`).
 
+**`ReportsDesk` + `ResolveReportDialog` (`features/admin/`, T&S R3, Decision #632).** The reviewer desk at
+`/admin/reports`, built on the dispute desk's frame: rendered only for `security.is_admin()` (the
+controller 404s anyone else). `ReportsDesk` (`islands/`, props `initial: ReportDeskQueue`, `preview`)
+is a page, not a card: the display title, a meta lede, a text **Refresh**, a danger `Message` while a
+child-safety report waits (a required disclosure), a `TabMenu` Pending · Actioned · Dismissed with the
+server's counts as badges, and two `sm` `Select`s filtering by source and by detector (each re-reads the
+queue). One hairline-separated row per report: a danger **Child safety** `Tag` on a pending child-safety
+report only, the reason as the title, then `--text-secondary` meta lines (where it came from, what it
+names, how long ago · the author and their record · when it was resolved) and a neutral outlined `sm`
+**Review** (**Open** once resolved). `ResolveReportDialog` (`components/`, `Dialog` 40rem; props `open`,
+`item`, `defaults`, `max`, `onResolved`): the origin line, a child-safety danger `Message`, the frozen
+evidence as a `dl` (a row's text, or a finding's categories, scores and ids), a neutral outlined
+**Open what it names** (the audited `ops.read_report_subject` read, rendered as plain text), the
+author and their record, the reporter for the operator only, and while pending the decision: a
+`SelectButton` (Dismiss — no violation · Action — violation verified), on Action two `NumberInput`s
+(Standing points, lapse in days; started from the reason's default, capped by the dial) with the effect
+sentence, a `Textarea` (2,000) for the notes, the form's first problem as meta text and **Record
+decision**, which opens an in-place confirm (warning `Message` saying what happens and who is told;
+**Back** · **Confirm and penalise** (danger) or **Confirm dismissal**). One filled button at a time. A
+resolved report shows its outcome `Tag`, when and the notes. The `reportsDesk` dev axis renders sample
+reports (`previewReportQueue`; a decision still meets the database's refusal). Model:
+`core/reports-desk.ts`; client: `core/ReportsDeskService.ts`. Styles: `styles/reports-desk.css`
+(`rdesk*`, `rdesk-row*`, `rdesk-dlg*`).
+
 **`CardRefundDialog` + the Unledgered payments section (`features/admin/`, FBP MR3, Decision #464).**
 The one money act on `/admin/ledger` (`LedgerHealth` island). The section is a `MetaLine` (how many
 payments await reconciliation · how many are refundable to card), a `DataTable` (the problem in words

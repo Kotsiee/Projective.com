@@ -1374,6 +1374,18 @@ ticket and keeps `?tkv=`, so the case itself has no address of its own (PROJECTS
 Dev Context Switcher's `operatorDesk` axis (`pj.dev.operator`) renders sample cases instead; it grants
 nothing.
 
+### Operator reviewer desk (T&S R3, Decision #632)
+
+`/admin/reports` (`routes/(dashboard)/admin/reports.tsx` → `features/admin/routes/ReportsDeskScreen.tsx`)
+is the platform operator's review queue for `ops.reports`, under the same reserved `admin` segment.
+**The queue read is the gate:** `ops.list_reports_for_review` refuses anyone but `security.is_admin()`
+and the controller turns that refusal, no session or no live database into a **404**, exactly as the
+dispute desk does. It has no query state: the status tab and the source / detector filters re-read
+`GET /api/admin/reports` in place. A report is **never a URL**: it opens in a dialog over the queue and
+is read and resolved through the API by id (Decision #88). In development the Dev Context Switcher's
+`reportsDesk` axis (`pj.dev.reports`: auto · samples · empty) renders sample reports instead; it
+grants nothing.
+
 ### Operator ledger page (FBP DB16)
 
 `/admin/ledger` (`routes/(dashboard)/admin/ledger.tsx` → `features/admin/routes/LedgerHealthScreen.tsx`)
@@ -1422,6 +1434,9 @@ password and sign-in-address code the request carries), asks the operator to con
 | `/api/finance/subscriptions/portal` (SBP S4) | `POST` `{ subject }` | `SubscriptionBackendService.portal` → `finance.plan_billing_customer`, then a Stripe customer-portal session on the subject's audience's configuration (cancel or change plan at the period end, change card) → 200 `{ url }` · 401 · 403 · 409 nothing bought yet |
 | `/api/finance/disputes` | `GET` `?status=open\|awaiting_response\|under_review` (optional) | `DisputeBackendService.queue` → `finance.list_disputes_for_review` (operator only, else 403) |
 | `/api/finance/disputes/[disputeId]` | `GET` | `DisputeBackendService.get` → `finance.get_dispute` (a party or an operator; 404 otherwise) |
+| `/api/admin/reports` (T&S R3, #632) | `GET` `?status=pending\|actioned\|dismissed&source=&detector=` (all optional; default pending) | `ReviewBackendService.queue` → `ops.list_reports_for_review` (operator only, else 403) |
+| `/api/admin/reports/[reportId]/subject` | `GET` | `ReviewBackendService.subject` → `ops.read_report_subject` (operator only, audited) |
+| `/api/admin/reports/[reportId]/resolve` | `POST` `{ outcome, notes, severity?, days? }` | `ReviewBackendService.resolve` → `ops.resolve_report` (operator only; 409 once resolved; 422 names the refused field) |
 | `/api/finance/disputes/[disputeId]/resolve` | `POST` `{ outcome, payeeShareBp, notes }` | `DisputeBackendService.resolve` → `finance.resolve_dispute` (operator only, else 403) |
 | `/api/finance/disputes` | `POST` `{ ticketId, stageId, reason, statement, fileIds? }` | `DisputeBackendService.open` → `finance.open_ticket_dispute` (PROJECTS EX2): either side raises a dispute on a ticket's stage money, held or still clearing. 404 for anyone else; 409 when nothing there can be disputed now or a case stands. Behind the money switch. |
 | `/api/finance/disputes/ticket/[ticketId]` | `GET` | `DisputeBackendService.ticketState` → `finance.ticket_dispute_state`: the live case on the ticket and whether the caller may raise one now, for the ticket view's dispute line. 404 for anyone who is neither side. |

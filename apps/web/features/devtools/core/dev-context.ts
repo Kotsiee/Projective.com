@@ -62,6 +62,7 @@ import {
 	PAYOUT_OVERRIDE_COOKIE,
 	PLAN_GATES_OVERRIDE_COOKIE,
 } from "@projective/types/finance";
+import { REPORT_DESK_OVERRIDE_COOKIE } from "@projective/types/ops";
 import { logger } from "@web/utils/logger.ts";
 import { readStored, removeStored, SessionKeys, writeStored } from "@web/utils/storage-keys.ts";
 import {
@@ -119,6 +120,7 @@ import {
 	type DevNotificationDelivery,
 	type DevNotifications,
 	type DevOperatorDesk,
+	type DevReportsDesk,
 	type DevOperatorMode,
 	type DevPayoutReadiness,
 	type DevTermsAcceptance,
@@ -223,6 +225,7 @@ export type {
 	DevNotificationDelivery,
 	DevNotifications,
 	DevOperatorDesk,
+	DevReportsDesk,
 	DevOperatorMode,
 	DevPayoutReadiness,
 	DevTermsAcceptance,
@@ -766,6 +769,12 @@ export interface DevOverrides {
 	 */
 	operatorDesk: DevOperatorDesk;
 	/**
+	 * The reviewer desk (T&S R3, Decision #632): let the database decide who is an operator, or render
+	 * `/admin/reports` with sample reports (`samples`) or none (`empty`) for anyone. Grants nothing — a
+	 * decision still goes to the database. Server-side, through the `pj.dev.reports` cookie.
+	 */
+	reportsDesk: DevReportsDesk;
+	/**
 	 * The catalogue's Analytics fixture (plan §10): the fixture default, no events, a trickle under
 	 * the sufficiency thresholds, or a full year. Reaches the fixture path as the `?sim=` the
 	 * Analytics fetch appends; live reads ignore it.
@@ -902,6 +911,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	sso: "auto",
 	aal: "auto",
 	operatorDesk: "auto",
+	reportsDesk: "auto",
 	catalogueAnalytics: "auto",
 	clientPipeline: "auto",
 	groupSchedule: "auto",
@@ -1651,6 +1661,13 @@ export const DEV_OPERATOR_DESKS: ReadonlyArray<DevOption<DevOperatorDesk>> = [
 	{ value: "empty", label: "Empty queue" },
 ];
 
+/** Reviewer-desk previews (T&S R3). `Database` lets `security.is_admin()` decide. */
+export const DEV_REPORTS_DESKS: ReadonlyArray<DevOption<DevReportsDesk>> = [
+	{ value: "auto", label: "Database" },
+	{ value: "samples", label: "Sample reports" },
+	{ value: "empty", label: "Empty desk" },
+];
+
 /** Catalogue Analytics fixture shapes (plan §10). `Fixture` keeps the fixture's rich default. */
 export const DEV_CATALOGUE_ANALYTICS: ReadonlyArray<DevOption<DevCatalogueAnalytics>> = [
 	{ value: "auto", label: "Fixture" },
@@ -1921,6 +1938,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devAal;
 		if (next.operatorDesk !== "auto") root.dataset.devOperatorDesk = next.operatorDesk;
 		else delete root.dataset.devOperatorDesk;
+		if (next.reportsDesk !== "auto") root.dataset.devReportsDesk = next.reportsDesk;
+		else delete root.dataset.devReportsDesk;
 		if (next.catalogueAnalytics !== "auto") {
 			root.dataset.devCatalogueAnalytics = next.catalogueAnalytics;
 		} else delete root.dataset.devCatalogueAnalytics;
@@ -2029,6 +2048,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devSso;
 		delete root.dataset.devAal;
 		delete root.dataset.devOperatorDesk;
+		delete root.dataset.devReportsDesk;
 		delete root.dataset.devCatalogueAnalytics;
 		delete root.dataset.devClientPipeline;
 		delete root.dataset.devGroupSchedule;
@@ -2059,6 +2079,7 @@ function reflect(next: DevOverrides): void {
 	writeSsoCookie(next);
 	writeAalCookie(next);
 	writeOperatorDeskCookie(next);
+	writeReportsDeskCookie(next);
 	writeCheckoutPaymentCookie(next);
 	writeFxCheckoutCookie(next);
 	writeNotificationDeliveryCookie(next);
@@ -2167,6 +2188,13 @@ function writeOperatorDeskCookie(next: DevOverrides): void {
 	document.cookie = next.enabled && next.operatorDesk !== "auto"
 		? `${OPERATOR_DESK_OVERRIDE_COOKIE}=${next.operatorDesk}; path=/; samesite=lax`
 		: `${OPERATOR_DESK_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/** Mirror the reviewer-desk axis into `pj.dev.reports` — the only channel `/admin/reports` reads. */
+function writeReportsDeskCookie(next: DevOverrides): void {
+	document.cookie = next.enabled && next.reportsDesk !== "auto"
+		? `${REPORT_DESK_OVERRIDE_COOKIE}=${next.reportsDesk}; path=/; samesite=lax`
+		: `${REPORT_DESK_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 /** Mirror the context-ranking axis into `pj.dev.context-ranking` — the only channel discovery reads. */
