@@ -56,7 +56,7 @@
 | DB15 | Payout-ready before earning without a ticket: publish, booking (HINT `seller`), paid calls; N14           | `9329d713`             | `86843081` |
 | DB16 | Per-currency conservation identity, checked nightly, read on `/admin/ledger`; the seed conserves (#483)   | `85e7d4e4`             | `f2e25929` |
 | DB17 | A daily FX feed: `record_fx_rates`, the `finance-fx-daily` job (#539); the Open Exchange Rates adapter (#573) | #539, #573             | `349afd3a` |
-| DB18 | Converting between one's own wallets at mid-market less the disclosed margin, built and locked behind `fx_checkout_enabled` (#586); the net per currency on `/admin/ledger` Conversions | `8c4f37b0`, `DB18_COMMIT` | `8c4f37b0^` |
+| DB18 | Converting between one's own wallets at mid-market less the disclosed margin, built and locked behind `fx_checkout_enabled` (#586); the net per currency on `/admin/ledger` Conversions | `8c4f37b0`, `0411698f` | `8c4f37b0^` |
 | DB19 | Order lines written `refunded` / `cancelled`, the order rolls up, one promo redemption per account (#511) | `3041e5ef`             | `f2e25929` |
 | DB20 | A team whose plan lacks its stored template's entitlement is paid out as co_op with the rule's vault cut (the rule kept); a finder who is not an active member is paid 0, the cut joining the members' split; `fn_team_shareholders` asks the same people (#579) | `ad5557e4` (#579)      | `d9d52fc9` |
 | DB21 | A buyer cancels a product while its sale clears, or reports a faulty one (earnings frozen, an operator rules); a forfeit given back | `6f11cc0a`, `4d0f928d` | `f2e25929` |
