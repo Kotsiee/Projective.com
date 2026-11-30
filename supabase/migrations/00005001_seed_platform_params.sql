@@ -480,6 +480,17 @@ INSERT INTO security.platform_params (key, value, description) VALUES
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
+-- #region [messages] How many messages one sender may send in a minute (T&S P2d, SEC G6)
+-- The database's own throttle on comms.project_messages and comms.dm_messages, counted across both:
+-- a client's 61st message inside any 60 seconds is refused PR429 (comms.tg_limit_send_rate). Twice the
+-- send door's own per-process limit (MESSAGE_SEND_RULE, 30), so the door answers first on one
+-- process, and this holds however many processes or direct PostgREST writes there are (#508 (h)).
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('message_rate_per_minute', '60'::jsonb,
+        'Messages one sender may send in any 60 seconds, room messages and DMs counted together; the next is refused PR429 (comms.tg_limit_send_rate, T&S P2d, SEC G6). Only a signed-in client''s own send is held to it (server writes, seeds and auto-replies never are), and every message the sender sent in the window counts. Missing, not a whole number or under 1, 60 applies.')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
+
 -- #region [invitations] Mailing an invitation to an address with no account (PROJECTS NO1 ⚖️)
 -- One transactional email per email invitation, to an address no verified account holds, naming the
 -- inviter and carrying the invitation's own link. Held OFF until counsel confirms the lawful basis for

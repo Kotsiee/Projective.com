@@ -139,7 +139,7 @@ The operator's ruling is MW-59; it is not this file's row.
 
 | Row   | Now · Crit · Gate | Work order                                        | The row flips when                                                                            |
 | :---- | :---------------- | :------------------------------------------------ | :-------------------------------------------------------------------------------------------- |
-| PJ-47 | 🟡 · Crit · MVP   | COMMS MS3 ✅ (#591), MS5 ✅ (#595); T&S P2d (G5, G6)    | An archived room refuses at the database (reactions persist, #595)           |
+| PJ-47 | 🟡 · Crit · MVP   | COMMS MS3 ✅ (#591), MS5 ✅ (#595); T&S P2d ✅ (#630); PRD-E20    | A reaction reaches every reader with the chat open (PRD-E20); the archive gate is in (#630)           |
 | PJ-49 | 🟡 · Crit · MVP   | COMMS MS3 ✅ (#591); T&S SN3                      | The group photo is screened                                                                   |
 | PJ-52 | ✅ · Normal · UAT | COMMS MS5 (#595)                                  | Flipped: mute and delete persist on the server                                                |
 | PJ-54 | ✅ · High · UAT   | T&S LK1 ✅ (#624)                                 | Flipped: a link nobody could check goes through `/exit`                                       |
@@ -190,14 +190,14 @@ after PM-WP1. The paths follow §0.2's order:
 | Tickets & delivery             |   73% | WP8 ✅ (#601), GH1 ✅ (#599) → P6 77% → S3 80% → WP9 ✅ (#604) 87% → WP4b ✅ (#605) 89% → WP5a ✅ (#606) 94% → WP6 100% (TK2 ✅, #557)               |
 | Completion & exit              |   85% | WP4a ✅ (#602) 100% (EX1 ✅, #569)                                                                                  |
 | Disputes                       |   75% | WP4a ✅ (#602) 81% → EX4 88% → LP1 100% (EX2 ✅, #548; EX3 ✅, #558)                                               |
-| Messaging                      |   61% | MS5 ✅ (#595) → P2d 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 ✅ (#624) 74% → CH4 ✅ (#559) + SN1 ✅ (#621) + SN2 78% → SN3 85% → T&S P-chain + SN6 91% → R2 100% |
+| Messaging                      |   61% | MS5 ✅ (#595) → P2d ✅ (#630) 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 ✅ (#624) 74% → CH4 ✅ (#559) + SN1 ✅ (#621) + SN2 78% → SN3 85% → T&S P-chain + SN6 91% → R2 100% |
 | Notifications                  |   75% | CD2 94% → NT5 100% (MS4 ✅, #590; NO2 ✅, #565; NO3 ✅, #567)                                                                    |
 | Files & assets                 |   64% | LK1 ✅ (#624) 68% → PJ-66's dialog note 77% (FL3 ✅, #563) → FL2 + you 82% → SN1 ✅ (#621) + SN2 91% → blocking (PJ-78, no work order) 100% (FL4 ✅, #570; FL1 ✅, #564)   |
 | Calendar, integrations & rooms |   68% | CFG2 75% → CD2 86% → LP1 100% (NO4 ✅, #571)                                                                    |
 
 **What MVP needs from this cluster:** the eight Critical · MVP rows not yet ✅, which are PJ-17,
 26, 27, 29, 30, 47, 49 and 57 (PJ-23 ✅, TK2). Their work orders, in order: D7a + P6, S3, WP9, WP6, CD2
-+ counsel (NO1 ✅, #566), and the chat chain (P2d, SN3, the T&S P-chain; CH1 ✅, #562; MS3 ✅,
++ counsel (NO1 ✅, #566), and the chat chain (SN3, the T&S P-chain; P2d ✅, #630; CH1 ✅, #562; MS3 ✅,
 #591; MS5 ✅, #595).
 
 **What UAT adds:** PJ-60 (CD2; NO2 ✅, #565) (PJ-21 ✅, WP4b, #605; PJ-31 ✅, GH1, #599; PJ-39 ✅, WP4a, #602; PJ-43 ✅, EX2 + EX3).
@@ -266,7 +266,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 - COMMS NT5 (MS3 ✅, #591).
 - T&S SN1 ✅ (#621) → SN2 → SN3. The node repo `Projective-Safety` sits beside this one with N0–N4
   built; SN2 follows SN1 in the same session.
-- T&S ✅ P1d (#628) → P2a → P2b → P2c, P2d, SN6, and R4 → R5 → R3 → R2 (R1 landed).
+- T&S ✅ P1d (#628) → P2a → P2b → P2c, ✅ P2d (#630), SN6, and R4 → R5 → R3 → R2 (R1 landed).
 - OPS CFG2.
 
 **Hot files across this file:**
@@ -279,7 +279,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 | `00001140` (claims, capacity, workload)                  | PM D7b                                                       | —                                                                 |
 | `00002011` (projects policies)                           | PM WP4b, WP9                                                 | —                                                                 |
 | `00000017` + `00001260` (disputes)                       | — (PM-WP4a ✅, #602)                                          | FBP DB21                                                          |
-| `00000016`, `00002012`, `00001300`, `00001840` (comms)   | —                                                            | COMMS MS5 ✅ (#595); T&S P2a–c, P2d (P1d ✅, #628)                 |
+| `00000016`, `00002012`, `00001300`, `00001840` (comms)   | —                                                            | COMMS MS5 ✅ (#595); T&S P2a–c (P1d ✅, #628; P2d ✅, #630)                 |
 | `00001310` (notification engine)                         | — (NO2 ✅, #565)                                            | T&S                                                               |
 | `00001160` (files)                                       | — (FL4 ✅, #570; FL1 ✅, #564; FL3 ✅, #563)               | T&S SN2 (LK1 ✅, #624, touched services only)                     |
 | `00005010` (notification catalogue)                      | PM WP6, D7b (FL4 ✅, #570)                             | — (COMMS MS4 ✅, #590)                                             |

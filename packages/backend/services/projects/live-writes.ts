@@ -2968,7 +2968,7 @@ export async function insertRoomMessage(
 			projectId: null,
 		}),
 	);
-	if (sent.error) return { refusal: sendRefusalFrom(sent.error.message) };
+	if (sent.error) return { refusal: sendRefusalFrom(sent.error) };
 	const messageId = typeof sent.data === "string" ? sent.data : null;
 	if (!messageId) return { refusal: refusalFrom("send_message returned no id", "text") };
 
@@ -3088,11 +3088,45 @@ function notAttached(): WriteRefusal {
 }
 
 /**
- * Map a `comms.send_message` failure onto the send's refusal: a refused file (PA422) names the
- * attachments, a malformed memo (`audio: …`, 22023) names the memo, a refused reply names the reply,
- * and anything else is {@link refusalFrom}'s on the text.
+ * The SQLSTATE `comms.tg_limit_send_rate` refuses a sender with once they already have
+ * `message_rate_per_minute` messages in the last 60 seconds (T&S P2d, SEC G6). DETAIL is the instant
+ * the oldest of them leaves the window.
  */
-export function sendRefusalFrom(message: string): WriteRefusal {
+export const SEND_RATE_SQLSTATE = "PR429";
+
+/** What a throttled sender reads: the send door's own limiter says the same (`MESSAGE_SEND_RULE`). */
+export const SEND_RATE_MESSAGE =
+	"You're sending messages too quickly. Wait a moment, then try again.";
+
+/** The part of a PostgREST error a send refusal reads. */
+export interface SendFailure {
+	message: string;
+	code?: string | null;
+	details?: string | null;
+}
+
+/**
+ * The database's send throttle as the send door's own 429: the same words, and `retryAt` from the
+ * instant DETAIL names when it parses (omitted when it does not, never invented).
+ */
+function sendRateRefusal(detail: string | null | undefined): WriteRefusal {
+	const at = detail ? Date.parse(detail) : Number.NaN;
+	return {
+		status: 429,
+		message: SEND_RATE_MESSAGE,
+		details: Number.isNaN(at) ? undefined : { retryAt: new Date(at).toISOString() },
+	};
+}
+
+/**
+ * Map a `comms.send_message` failure onto the send's refusal: the database's send throttle (PR429)
+ * is a 429 with `retryAt`, a refused file (PA422) names the attachments, a malformed memo (`audio: …`,
+ * 22023) names the memo, a refused reply names the reply, and anything else is {@link refusalFrom}'s
+ * on the text.
+ */
+export function sendRefusalFrom(error: SendFailure): WriteRefusal {
+	if (error.code === SEND_RATE_SQLSTATE) return sendRateRefusal(error.details);
+	const message = error.message;
 	if (message.includes(NOT_ATTACHED_MESSAGE)) return notAttached();
 	const memo = /^audio:\s*(.+)$/.exec(message.trim());
 	if (memo) {

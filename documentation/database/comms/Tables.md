@@ -444,7 +444,7 @@ The individual message entries for DMs.
 | `thread_id`       | uuid    | FK → `comms.dm_threads.id`. |
 | `sender_user_id`  | uuid    | FK → `org.users_public.user_id`. |
 | `project_id`      | uuid    | The project the DM is about (Decision #339, ruling N1), so the project's Private Messages group draws the same thread the inbox opens. **Settled by `comms.tg_bind_dm_project`** (`trg_dm_messages_bind_project`, BEFORE INSERT, sorting before the PII mask): a supplied id is kept only when the sender and every other undeleted participant are parties to it (`projects.fn_engaged_projects`); otherwise it is derived (`comms.fn_dm_protected_project(thread, sender, NULL)`, a protected project the sender and another member share) or NULL. An entity-channel message carries none. A hiring request keeps its project (a pending invitee or applicant is a party). No FK. Read by the PII filter. |
-| `body`            | text    | Message content — stored masked while the pair's engagement is protected. The one source of words: search, previews and the PII mask read it. |
+| `body`            | text    | Message content — stored masked while the pair's engagement is protected. The one source of words: search, previews and the PII mask read it. At most 8,000 characters (`dm_messages_body_length`, SEC G6). |
 | `body_delta`      | jsonb   | NULL, or the body's inline formatting as a Quill Delta (`MessageDeltaSchema` in `packages/types/projects/message-rich.ts`: runs of text with Bold · Italic · Underline · Strikethrough). Its runs, joined, spell `body` exactly — see [`comms.project_messages`](#commsproject_messages). `dm_messages_body_delta_object`: `NULL` or a JSON object. Nulled by `comms.tg_mask_dm_message_pii` when it rewrites the body, and on every write where it does not spell the body (`comms.fn_delta_text`, SEC L2). |
 | `reply_to_id`     | uuid    | NULL, or the message this one answers. **Self-FK** `dm_messages_reply_to_id_fkey` → `comms.dm_messages.id` `ON DELETE SET NULL`; must be in the same **thread** (`comms.tg_guard_dm_message_reply`). |
 | `has_attachments` | boolean | Flag for UI optimization. Advisory (no trigger maintains it); read only for a reply quote's `media` label. |
@@ -458,6 +458,8 @@ The individual message entries for DMs.
 
 Indexes (`00004006`): `idx_dm_messages_thread_recent (thread_id, created_at DESC)` — the latest page
 of a thread, its preview row and `comms.inbox_tails`' k > 1 walk;
+`idx_dm_messages_sender_recent (sender_user_id, created_at DESC)` — a sender's last minute, which
+the send throttle counts (see `comms.project_messages`), and an erasure's search by sender;
 `idx_dm_messages_reply_to
 (reply_to_id) WHERE reply_to_id IS NOT NULL` — the replies to a message,
 and the self-FK's `ON DELETE
@@ -470,7 +472,8 @@ thread's messages changed in place after a mark, which the chat long-poll asks a
 (`services/messaging/live-changes.ts`, Decision #339 ruling N2). Only changed rows are indexed.
 
 Triggers (`00001840`) besides the mask, reply guard, promotion, shield and auto-reply:
-`trg_dm_messages_bind_project` (BEFORE INSERT, `project_id` above) and
+`trg_dm_messages_bind_project` (BEFORE INSERT, `project_id` above),
+`trg_dm_messages_rate_limit` (BEFORE INSERT, the send throttle; see `comms.project_messages`) and
 `trg_dm_messages_thread_summary` (AFTER INSERT, the thread's `last_message_at` / `last_message_id`).
 
 ---
@@ -540,6 +543,7 @@ CREATE TABLE comms.project_messages (
     CONSTRAINT project_messages_sender_user_id_fkey FOREIGN KEY (sender_user_id) REFERENCES org.users_public (user_id),
     CONSTRAINT project_messages_body_delta_object
         CHECK (body_delta IS NULL OR jsonb_typeof(body_delta) = 'object'),
+    CONSTRAINT project_messages_body_length CHECK (char_length(body) <= 8000),
     CONSTRAINT project_messages_reply_to_id_fkey
         FOREIGN KEY (reply_to_id) REFERENCES comms.project_messages (id) ON DELETE SET NULL
 );
@@ -589,8 +593,19 @@ does, on `INSERT` and on `UPDATE OF reply_to_id, channel_id` (see [Functions.md]
 original keeps the link and quotes as unavailable — it exists so a privacy purge of an original is
 never blocked by a reply.
 
+**The send cap and the send throttle (SEC G6, T&S P2d, Decision #630).**
+`project_messages_body_length` and `dm_messages_body_length` hold a body to 8,000 characters, the
+send door's own limit (`MESSAGE_TEXT_MAX`), on insert and on edit, so a direct PostgREST write is
+bounded like a send. A signed-in client's message whose sender already has
+`message_rate_per_minute` (`00005001`, 60) messages in the last 60 seconds, the two tables counted
+together, is refused `PR429` by `comms.tg_limit_send_rate` (`trg_project_messages_rate_limit` /
+`trg_dm_messages_rate_limit`, BEFORE INSERT; [Functions.md](Functions.md) § The send throttle),
+which the send door answers as its own 429. Seeds, jobs, the service role and auto-replies are
+never held to it.
+
 Indexes (`00004006`): `idx_project_messages_channel_recent (channel_id, created_at DESC)` — the
-feed's keyset walk; `idx_project_messages_reply_to (reply_to_id) WHERE reply_to_id IS NOT NULL` —
+feed's keyset walk; `idx_project_messages_sender_recent (sender_user_id, created_at DESC)` — the
+send throttle's window and an erasure's search by sender; `idx_project_messages_reply_to (reply_to_id) WHERE reply_to_id IS NOT NULL` —
 the replies to a message, and the self-FK's `ON DELETE SET NULL` lookup;
 `idx_project_messages_channel_edited (channel_id, edited_at, id) WHERE edited_at IS NOT NULL` and
 `idx_project_messages_channel_deleted (channel_id, deleted_at, id) WHERE deleted_at IS NOT NULL` —

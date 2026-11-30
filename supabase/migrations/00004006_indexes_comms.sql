@@ -52,6 +52,15 @@ CREATE INDEX IF NOT EXISTS idx_dm_participants_folder
 CREATE INDEX IF NOT EXISTS idx_dm_messages_thread_recent
     ON comms.dm_messages (thread_id, created_at DESC);
 
+-- A sender's newest messages, one index per message table: the send throttle counts the last
+-- minute's on every client send (comms.tg_limit_send_rate, SEC G6), and an account erasure finds the
+-- person's messages by sender (org.fn_erase_account).
+CREATE INDEX IF NOT EXISTS idx_project_messages_sender_recent
+    ON comms.project_messages (sender_user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_dm_messages_sender_recent
+    ON comms.dm_messages (sender_user_id, created_at DESC);
+
 -- The messages of one chat changed in place after a mark: edited (edited_at) or deleted for everyone
 -- (deleted_at, PROJECTS CH1). The live-update long-poll asks it of every open chat at every look
 -- (GET /api/messaging/since, Decision #339 ruling N2; services/messaging/live-changes.ts), one probe

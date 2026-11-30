@@ -94,143 +94,162 @@ AS $$
 $$;
 -- #endregion
 
-CREATE OR REPLACE FUNCTION search.sync_team_to_index() RETURNS TRIGGER AS $$
+-- #region The index sync triggers (SEC G18)
+-- Eight triggers keep the search indexes in step with their sources (00001800). Each is SECURITY
+-- DEFINER: it fires on a write the caller may make and writes a search.*_index row the caller may not
+-- (00002500 grants `authenticated` only SELECT on this schema, and every index table has a SELECT-only
+-- policy), so an INVOKER sync would refuse the source write itself, from a statement the caller never
+-- wrote. The index is derived and internal: the platform maintains it, not whoever triggered it.
+--
+-- Each one pins `search_path = ''` and names every object by its schema, as the rest of this file
+-- does (SEC G18). A definer that resolves bare names through a path beginning with `public` runs
+-- whatever a role managed to create there under the same name, with the owner's rights. The index
+-- table carries an alias (`AS pi`, `AS ix`) so the ON CONFLICT arm reads the existing row by it.
+
+CREATE OR REPLACE FUNCTION search.sync_team_to_index()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 BEGIN
-    INSERT INTO search.profiles_index (
+    INSERT INTO search.profiles_index AS pi (
         entity_id, entity_type, display_name, fts, metadata,
         rating_average, rating_count, current_workload_intensity, available_since, is_active, updated_at
     )
     VALUES (
-        NEW.id, 'team', NEW.slug, to_tsvector('english', coalesce(NEW.slug, '')),
-        jsonb_build_object('payout_model', NEW.payout_model),
+        NEW.id, 'team', NEW.slug, pg_catalog.to_tsvector('english'::regconfig, COALESCE(NEW.slug, '')),
+        pg_catalog.jsonb_build_object('payout_model', NEW.payout_model),
         NEW.rating_average, NEW.rating_count, search.fn_team_live_workload(NEW.id), NEW.available_since,
-        NEW.status = 'active' AND NEW.visibility = 'public', now()
+        NEW.status = 'active' AND NEW.visibility = 'public', pg_catalog.now()
     )
     ON CONFLICT (entity_id, entity_type) DO UPDATE SET
         display_name = EXCLUDED.display_name, fts = EXCLUDED.fts,
-        metadata = search.profiles_index.metadata || EXCLUDED.metadata,
+        metadata = pi.metadata || EXCLUDED.metadata,
         rating_average = EXCLUDED.rating_average, rating_count = EXCLUDED.rating_count,
         current_workload_intensity = EXCLUDED.current_workload_intensity,
         available_since = EXCLUDED.available_since,
         is_active = EXCLUDED.is_active,
-        updated_at = now();
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, search, org;
-
-CREATE OR REPLACE FUNCTION search.sync_freelancer_to_index() RETURNS TRIGGER AS $$
-BEGIN
-    INSERT INTO search.profiles_index (
-        entity_id, entity_type, display_name, fts, metadata,
-        rating_average, rating_count, current_workload_intensity, available_since, is_active, updated_at
-    )
-    VALUES (
-        NEW.user_id, 'freelancer', 'Freelancer Profile', to_tsvector('english', array_to_string(NEW.skills, ' ')),
-        jsonb_build_object('skills', NEW.skills),
-        NEW.rating_average, NEW.rating_count, NEW.current_workload_intensity, NEW.available_since,
-        search.fn_freelancer_listed(NEW.user_id), now()
-    )
-    ON CONFLICT (entity_id, entity_type) DO UPDATE SET
-        fts = EXCLUDED.fts, metadata = search.profiles_index.metadata || EXCLUDED.metadata,
-        rating_average = EXCLUDED.rating_average, rating_count = EXCLUDED.rating_count,
-        current_workload_intensity = EXCLUDED.current_workload_intensity,
-        available_since = EXCLUDED.available_since,
-        is_active = EXCLUDED.is_active,
-        updated_at = now();
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, search, org;
-
--- ⚠️ THE SIX `sync_*_to_index` TRIGGERS ARE `INVOKER`, AND THAT MAKES THEM WRITE BLOCKERS.
---
--- Each one fires on a write to a table `authenticated` is supposed to be able to write, and each one
--- then writes a `search.*_index` row on that caller's behalf. But `00002500` grants `authenticated`
--- only SELECT on this schema, so an ordinary client UPDATE raises
--- `permission denied for table <x>_index` — inside a trigger, from a statement the caller never wrote.
--- Widening the grant does NOT fix it either: every index table has RLS on with a SELECT-only policy,
--- so DML then raises `new row violates row-level security policy`. Two layers, both blocking.
---
--- `SECURITY DEFINER` is the fix, and it is what every OTHER function in this file already is: the
--- index is derived, internal, and nobody's row-level property — it is maintained BY the platform, not
--- by whoever happened to trigger it.
---
--- Only the PROJECT sync is corrected here, because a client write to `projects.projects` is a live
--- path (the engagement editor's `PATCH /api/projects/[id]`) and was measurably failing on it.
--- `sync_team_to_index`, `sync_freelancer_to_index`, `sync_user_to_index`, `sync_business_to_index`
--- and `sync_service_to_index` carry the IDENTICAL defect and are latent only because their own client
--- write paths are still stub-first. They are not fixed here on purpose — each one gates a different
--- domain's writes and belongs to that domain's pass, not to this one.
-CREATE OR REPLACE FUNCTION search.sync_project_to_index() RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public, search, projects
-AS $$
-BEGIN
-    INSERT INTO search.projects_index (project_id, title, fts, industry_category_id, status, target_start_date, is_active, updated_at)
-    VALUES (
-        NEW.id, NEW.title, to_tsvector('english', NEW.status::text || ' ' || NEW.title),
-        NEW.industry_category_id, NEW.status::text, NEW.target_project_start_date,
-        NEW.status = 'active' AND NEW.visibility = 'public', now()
-    )
-    ON CONFLICT (project_id) DO UPDATE SET
-        title = EXCLUDED.title, fts = EXCLUDED.fts,
-        industry_category_id = EXCLUDED.industry_category_id,
-        status = EXCLUDED.status, target_start_date = EXCLUDED.target_start_date, 
-        is_active = EXCLUDED.is_active, updated_at = now();
+        updated_at = pg_catalog.now();
     RETURN NEW;
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION search.sync_user_to_index() RETURNS TRIGGER AS $$
+CREATE OR REPLACE FUNCTION search.sync_freelancer_to_index()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 BEGIN
-    INSERT INTO search.profiles_index (
+    INSERT INTO search.profiles_index AS pi (
+        entity_id, entity_type, display_name, fts, metadata,
+        rating_average, rating_count, current_workload_intensity, available_since, is_active, updated_at
+    )
+    VALUES (
+        NEW.user_id, 'freelancer', 'Freelancer Profile',
+        pg_catalog.to_tsvector('english'::regconfig, pg_catalog.array_to_string(NEW.skills, ' ')),
+        pg_catalog.jsonb_build_object('skills', NEW.skills),
+        NEW.rating_average, NEW.rating_count, NEW.current_workload_intensity, NEW.available_since,
+        search.fn_freelancer_listed(NEW.user_id), pg_catalog.now()
+    )
+    ON CONFLICT (entity_id, entity_type) DO UPDATE SET
+        fts = EXCLUDED.fts, metadata = pi.metadata || EXCLUDED.metadata,
+        rating_average = EXCLUDED.rating_average, rating_count = EXCLUDED.rating_count,
+        current_workload_intensity = EXCLUDED.current_workload_intensity,
+        available_since = EXCLUDED.available_since,
+        is_active = EXCLUDED.is_active,
+        updated_at = pg_catalog.now();
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION search.sync_project_to_index()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    INSERT INTO search.projects_index AS ix (
+        project_id, title, fts, industry_category_id, status, target_start_date, is_active, updated_at
+    )
+    VALUES (
+        NEW.id, NEW.title, pg_catalog.to_tsvector('english'::regconfig, NEW.status::text || ' ' || NEW.title),
+        NEW.industry_category_id, NEW.status::text, NEW.target_project_start_date,
+        NEW.status = 'active' AND NEW.visibility = 'public', pg_catalog.now()
+    )
+    ON CONFLICT (project_id) DO UPDATE SET
+        title = EXCLUDED.title, fts = EXCLUDED.fts,
+        industry_category_id = EXCLUDED.industry_category_id,
+        status = EXCLUDED.status, target_start_date = EXCLUDED.target_start_date,
+        is_active = EXCLUDED.is_active, updated_at = pg_catalog.now();
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION search.sync_user_to_index()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    INSERT INTO search.profiles_index AS pi (
         entity_id, entity_type, display_name, headline, fts, metadata,
         rating_average, rating_count, is_active, updated_at
     )
     VALUES (
-        NEW.user_id, 'user', coalesce(NEW.first_name, '') || ' ' || coalesce(NEW.last_name, ''), NEW.headline,
-        to_tsvector('english', coalesce(NEW.first_name, '') || ' ' || coalesce(NEW.last_name, '') || ' ' || coalesce(NEW.headline, '')),
-        jsonb_build_object('username', NEW.username),
+        NEW.user_id, 'user', COALESCE(NEW.first_name, '') || ' ' || COALESCE(NEW.last_name, ''), NEW.headline,
+        pg_catalog.to_tsvector('english'::regconfig,
+            COALESCE(NEW.first_name, '') || ' ' || COALESCE(NEW.last_name, '') || ' ' || COALESCE(NEW.headline, '')),
+        pg_catalog.jsonb_build_object('username', NEW.username),
         NEW.rating_average, NEW.rating_count,
-        CASE WHEN NEW.visibility = 'public' THEN true ELSE false END, now()
+        CASE WHEN NEW.visibility = 'public' THEN true ELSE false END, pg_catalog.now()
     )
     ON CONFLICT (entity_id, entity_type) DO UPDATE SET
         display_name = EXCLUDED.display_name, headline = EXCLUDED.headline, fts = EXCLUDED.fts,
-        metadata = search.profiles_index.metadata || EXCLUDED.metadata,
+        metadata = pi.metadata || EXCLUDED.metadata,
         rating_average = EXCLUDED.rating_average, rating_count = EXCLUDED.rating_count,
-        is_active = EXCLUDED.is_active, updated_at = now();
+        is_active = EXCLUDED.is_active, updated_at = pg_catalog.now();
 
     -- The person's freelancer row is listed by THIS row's visibility, which sync_freelancer_to_index
     -- reads only when the freelancer profile itself changes. So a profile turned private, or a person
     -- who stops being a freelancer, must take the freelancer row out here (SEC G12).
     UPDATE search.profiles_index pi
-       SET is_active = search.fn_freelancer_listed(NEW.user_id), updated_at = now()
+       SET is_active = search.fn_freelancer_listed(NEW.user_id), updated_at = pg_catalog.now()
      WHERE pi.entity_type = 'freelancer' AND pi.entity_id = NEW.user_id
        AND pi.is_active IS DISTINCT FROM search.fn_freelancer_listed(NEW.user_id);
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, search, org;
+$$;
 
-CREATE OR REPLACE FUNCTION search.sync_business_to_index() RETURNS TRIGGER AS $$
+CREATE OR REPLACE FUNCTION search.sync_business_to_index()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 BEGIN
-    INSERT INTO search.profiles_index (
+    INSERT INTO search.profiles_index AS pi (
         entity_id, entity_type, display_name, fts, metadata,
         rating_average, rating_count, is_active, updated_at
     )
     VALUES (
-        NEW.id, 'business', NEW.name, to_tsvector('english', coalesce(NEW.name, '')),
-        jsonb_build_object('plan', NEW.plan),
-        NEW.rating_average, NEW.rating_count, NEW.status = 'active' AND NEW.visibility = 'public', now()
+        NEW.id, 'business', NEW.name, pg_catalog.to_tsvector('english'::regconfig, COALESCE(NEW.name, '')),
+        pg_catalog.jsonb_build_object('plan', NEW.plan),
+        NEW.rating_average, NEW.rating_count, NEW.status = 'active' AND NEW.visibility = 'public', pg_catalog.now()
     )
     ON CONFLICT (entity_id, entity_type) DO UPDATE SET
         display_name = EXCLUDED.display_name, fts = EXCLUDED.fts,
-        metadata = search.profiles_index.metadata || EXCLUDED.metadata,
+        metadata = pi.metadata || EXCLUDED.metadata,
         rating_average = EXCLUDED.rating_average, rating_count = EXCLUDED.rating_count,
         is_active = EXCLUDED.is_active,
-        updated_at = now();
+        updated_at = pg_catalog.now();
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, search, org;
+$$;
+-- #endregion
 
 -- #region Listing fts (Decision #217(f))
 -- The one fts recipe for a listing's index row: the title at weight A, the seller's tags at B and the
@@ -294,7 +313,13 @@ END;
 $$;
 -- #endregion
 
-CREATE OR REPLACE FUNCTION search.sync_service_to_index() RETURNS TRIGGER AS $$
+-- One of the index sync triggers (SEC G18; see their region above): `search_path = ''`.
+CREATE OR REPLACE FUNCTION search.sync_service_to_index()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
     v_tags text[];
 BEGIN
@@ -304,32 +329,34 @@ BEGIN
           JOIN catalogue.listings l ON l.id = t.listing_id
          WHERE l.service_blueprint_id = NEW.id
     ), '{}'::text[]);
-    INSERT INTO search.services_index (
+    INSERT INTO search.services_index AS ix (
         service_id, title, tags, fts, is_public,
         rating_average, rating_count, updated_at
     )
     VALUES (
         NEW.id, NEW.title, v_tags, search.fn_listing_fts(NEW.title, v_tags, NEW.description_text),
-        NEW.is_published, NEW.rating_average, NEW.rating_count, now()
+        NEW.is_published, NEW.rating_average, NEW.rating_count, pg_catalog.now()
     )
     ON CONFLICT (service_id) DO UPDATE SET
         title = EXCLUDED.title, tags = EXCLUDED.tags, fts = EXCLUDED.fts, is_public = EXCLUDED.is_public,
         rating_average = EXCLUDED.rating_average, rating_count = EXCLUDED.rating_count,
-        updated_at = now();
+        updated_at = pg_catalog.now();
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, search, marketplace;
+$$;
 
 -- -----------------------------------------------------------------------------
 -- search.catalogue_index sync (Decision #179). A product's discovery facts live on
 -- its LISTING (title, description, status); an article is its own row. Visibility is
 -- the source's `published` status. Definers, for the reason given above the project
--- sync. The embedding columns are left alone: a stale text is caught by its hash.
+-- sync. The embedding columns are left alone: a stale text is caught by its hash. Both pin
+-- `search_path = ''` (SEC G18), as the index sync triggers above do.
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION search.sync_product_listing_to_index() RETURNS TRIGGER
+CREATE OR REPLACE FUNCTION search.sync_product_listing_to_index()
+RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, search, catalogue
+SET search_path = ''
 AS $$
 DECLARE
     v_tags text[];
@@ -338,32 +365,36 @@ BEGIN
         RETURN NEW;
     END IF;
     v_tags := search.fn_listing_tags(NEW.id);
-    INSERT INTO search.catalogue_index (entity_type, entity_id, title, tags, fts, is_public, updated_at)
+    INSERT INTO search.catalogue_index AS ix (entity_type, entity_id, title, tags, fts, is_public, updated_at)
     VALUES (
         'product', NEW.product_id, NEW.title, v_tags,
-        search.fn_listing_fts(NEW.title, v_tags, coalesce(NEW.description_text, '') || ' ' || coalesce(NEW.category, '')),
-        NEW.status = 'published', now()
+        search.fn_listing_fts(NEW.title, v_tags, COALESCE(NEW.description_text, '') || ' ' || COALESCE(NEW.category, '')),
+        NEW.status = 'published', pg_catalog.now()
     )
     ON CONFLICT (entity_type, entity_id) DO UPDATE SET
-        title = EXCLUDED.title, tags = EXCLUDED.tags, fts = EXCLUDED.fts, is_public = EXCLUDED.is_public, updated_at = now();
+        title = EXCLUDED.title, tags = EXCLUDED.tags, fts = EXCLUDED.fts, is_public = EXCLUDED.is_public,
+        updated_at = pg_catalog.now();
     RETURN NEW;
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION search.sync_article_to_index() RETURNS TRIGGER
+CREATE OR REPLACE FUNCTION search.sync_article_to_index()
+RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, search, catalogue
+SET search_path = ''
 AS $$
 BEGIN
-    INSERT INTO search.catalogue_index (entity_type, entity_id, title, fts, is_public, updated_at)
+    INSERT INTO search.catalogue_index AS ix (entity_type, entity_id, title, fts, is_public, updated_at)
     VALUES (
         'article', NEW.id, NEW.title,
-        to_tsvector('english', NEW.title || ' ' || coalesce(NEW.topic, '') || ' ' || coalesce(NEW.summary, '')),
-        NEW.status = 'published', now()
+        pg_catalog.to_tsvector('english'::regconfig,
+            NEW.title || ' ' || COALESCE(NEW.topic, '') || ' ' || COALESCE(NEW.summary, '')),
+        NEW.status = 'published', pg_catalog.now()
     )
     ON CONFLICT (entity_type, entity_id) DO UPDATE SET
-        title = EXCLUDED.title, fts = EXCLUDED.fts, is_public = EXCLUDED.is_public, updated_at = now();
+        title = EXCLUDED.title, fts = EXCLUDED.fts, is_public = EXCLUDED.is_public,
+        updated_at = pg_catalog.now();
     RETURN NEW;
 END;
 $$;

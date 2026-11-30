@@ -3947,3 +3947,81 @@ $$;
 COMMENT ON FUNCTION comms.tg_notify_reaction() IS
 'AFTER INSERT trigger on comms.message_reactions (COMMS MS5): tells the message''s author with message.reaction (in-app, collapsed per message by group key reaction:{message id}), titled with the reactor and the emoji, an empty body and payload, linked to the conversation (comms.fn_chat_notice_route). Not for one''s own message, an author who cannot read or muted the conversation, a deleted or system message, or a backdated reaction. Never raises.';
 -- #endregion
+
+-- #region The send throttle (T&S P2d, SEC G6; #508 (h))
+-- The send door limits a sender to thirty messages a minute (MESSAGE_SEND_RULE), but per process, and
+-- a client holding its own JWT can insert into either message table over PostgREST without passing
+-- the door at all. So the database bounds a sender too: at most `message_rate_per_minute` messages in
+-- any 60 seconds, room messages and DMs counted together. The count is the sender's own rows of the
+-- last minute (idx_project_messages_sender_recent, idx_dm_messages_sender_recent, 00004006) rather
+-- than a token bucket in a table of its own: it needs no person-keyed store for an account erasure
+-- to classify and reach (#616), and it is exact for every window, not an approximation of one.
+
+-- Messages one sender may send in any 60 seconds: security.platform_params `message_rate_per_minute`
+-- (00005001), 60 when it is missing, not a whole number, or out of 1..999999. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_message_rate_per_minute()
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT (p.value #>> '{}')::integer
+          FROM security.platform_params p
+         WHERE p.key = 'message_rate_per_minute'
+           AND (p.value #>> '{}') ~ '^[1-9][0-9]{0,5}$'
+    ), 60);
+$$;
+
+-- BEFORE INSERT on comms.project_messages and comms.dm_messages (00001840). A message a signed-in
+-- client sends as itself, directly or through a door it called (comms.send_message, a quote door),
+-- is refused PR429 once its sender already has `message_rate_per_minute` messages in the last 60
+-- seconds; DETAIL carries the instant the oldest of them leaves the window, which the send door
+-- returns as `retryAt`. The executing role tells a client from the platform: a definer keeps the
+-- session's `role` (`authenticated` for a PostgREST request) while it runs as its owner, so a seed, a
+-- migration, a scheduled job or the service role (`none`, `service_role`) is never held to it, and an
+-- auto-reply (sent as the recipient, not by the caller) neither is held to it nor counts. A per-sender
+-- transaction lock makes two concurrent sends by one person count each other.
+CREATE OR REPLACE FUNCTION comms.tg_limit_send_rate()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_limit integer;
+    v_sent integer;
+    v_oldest timestamptz;
+BEGIN
+    IF COALESCE(pg_catalog.current_setting('role', true), 'none') NOT IN ('authenticated', 'anon')
+       OR NEW.sender_user_id IS DISTINCT FROM auth.uid() THEN
+        RETURN NEW;
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('comms.send_rate:' || NEW.sender_user_id::text, 0));
+
+    v_limit := comms.fn_message_rate_per_minute();
+    SELECT pg_catalog.count(*)::integer, pg_catalog.min(w.created_at) INTO v_sent, v_oldest
+      FROM (
+          SELECT m.created_at FROM comms.project_messages m
+           WHERE m.sender_user_id = NEW.sender_user_id
+             AND m.created_at > pg_catalog.now() - interval '1 minute'
+          UNION ALL
+          SELECT m.created_at FROM comms.dm_messages m
+           WHERE m.sender_user_id = NEW.sender_user_id
+             AND m.created_at > pg_catalog.now() - interval '1 minute'
+             AND m.auto_response_id IS NULL
+      ) w;
+
+    IF v_sent >= v_limit THEN
+        RAISE EXCEPTION 'You''re sending messages too quickly. Wait a moment, then try again.'
+            USING ERRCODE = 'PR429',
+                  DETAIL = pg_catalog.to_char((v_oldest + interval '1 minute') AT TIME ZONE 'UTC',
+                                              'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+    END IF;
+    RETURN NEW;
+END;
+$$;
+-- #endregion

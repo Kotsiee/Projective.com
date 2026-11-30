@@ -331,6 +331,10 @@ CREATE TABLE comms.dm_messages (
         CONSTRAINT dm_messages_thread_id_fkey FOREIGN KEY (thread_id) REFERENCES comms.dm_threads (id),
         CONSTRAINT dm_messages_body_delta_object
             CHECK (body_delta IS NULL OR jsonb_typeof(body_delta) = 'object'),
+        -- The send cap (SEC G6): the app's own limit (MESSAGE_TEXT_MAX, SendMessageInput.text), held
+        -- here so a direct PostgREST insert is bounded like a send through the door, and an edit
+        -- (comms.edit_message) like a send.
+        CONSTRAINT dm_messages_body_length CHECK (char_length(body) <= 8000),
         CONSTRAINT dm_messages_reply_to_id_fkey
             FOREIGN KEY (reply_to_id) REFERENCES comms.dm_messages (id) ON DELETE SET NULL
 );
@@ -410,6 +414,8 @@ CREATE TABLE comms.project_messages (
         CONSTRAINT project_messages_sender_user_id_fkey FOREIGN KEY (sender_user_id) REFERENCES org.users_public (user_id),
         CONSTRAINT project_messages_body_delta_object
             CHECK (body_delta IS NULL OR jsonb_typeof(body_delta) = 'object'),
+        -- The send cap (SEC G6), as on comms.dm_messages.
+        CONSTRAINT project_messages_body_length CHECK (char_length(body) <= 8000),
         CONSTRAINT project_messages_reply_to_id_fkey
             FOREIGN KEY (reply_to_id) REFERENCES comms.project_messages (id) ON DELETE SET NULL
 );

@@ -45,6 +45,19 @@ CREATE TRIGGER trg_dm_messages_guard_reply
     FOR EACH ROW
     EXECUTE FUNCTION comms.tg_guard_dm_message_reply();
 
+-- The send throttle (T&S P2d, SEC G6; 00001300): a signed-in client's message past its sender's
+-- `message_rate_per_minute` in the last 60 seconds, room messages and DMs counted together, is refused
+-- PR429. INSERT only: an edit is not a send.
+CREATE TRIGGER trg_project_messages_rate_limit
+    BEFORE INSERT ON comms.project_messages
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_limit_send_rate();
+
+CREATE TRIGGER trg_dm_messages_rate_limit
+    BEFORE INSERT ON comms.dm_messages
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_limit_send_rate();
+
 CREATE TRIGGER trg_notification_types_touch
     BEFORE UPDATE ON comms.notification_types
     FOR EACH ROW EXECUTE FUNCTION comms.fn_touch_updated_at();

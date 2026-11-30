@@ -6,8 +6,8 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 17 open, 2 partly done, 13
-> done (§0 ledger). Runnable now: P2d, R3, SN2 (it follows SN1 in the same session, #621); in
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 16 open, 2 partly done, 14
+> done (§0 ledger). Runnable now: P2a, R3, SN2 (it follows SN1 in the same session, #621); in
 > `Projective-Safety`, N3's remux, N5 and N7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -55,10 +55,11 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | LK1 | No check, no `safe`: offline and keyless links read `unscannable` and open through `/exit`; `safe` needs Web Risk's `clean`; a stored `unscannable` verdict is rescanned after 30 minutes; a production boot warning (#624) | `c0840d7f` | `4bbe2422` |
 | P1d | Tier 1 at the one send door and a request's intro (`pii-detect.ts`, `tldts`; 422 naming the categories, nothing stored); `comms.fn_send_is_protected`; Tier 2's nine categories in `comms.mask_pii` / `fn_pii_categories` (`STABLE`, no client grant); one corpus run against both (`pii_corpus.sql`); `ops.refusal_counts` (#628) | `1bc5fa57` | `4cae0ca5` |
 | SN1 | ClamAV on the safety node scans every upload (the `/files` hub, the media picker, `/contact`) before it leaves quarantine, failing closed (production refuses with the gate off, #621 (A)); `metadata.av`; the daily `files-av-rescan` and `deno task files:av-backfill`; `pj.dev.malware` (#621) | `bb65fc3e` | `7aaf8559` |
+| P2d | An archived stage room refuses a post at the database (G5); a message body is at most 8,000 characters and a signed-in sender's 61st message in a minute is refused `PR429`, counted over both message tables, which the send door answers as its own 429 (G6, #508 (h)); the eight search sync definers pin `search_path = ''` (G18); probe `trust_p2_grants.sql` (#630) | `P2DSHA` | `90d9e2ae` |
 
 | Phase                        | Prompts                                                         | Why this order                                                                                                                                                                                                                                                                                                                      |
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1 — The leakage pipeline** | ✅ P1d → P2a → P2b → P2c; P2d                                      | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
+| **1 — The leakage pipeline** | ✅ P1d → P2a → P2b → P2c; ✅ P2d                                      | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
 | **2 — The moderation loop**  | (R4, R5 done) R3 → R2                                           | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
 | **3 — The safety node**      | (SN1 ✅, #621) SN2 → SN3 → SN4 → SN5; SN6 after R3 and P2b; H1 after SN2 | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate. |
 | **Last**                     | Z1                                                              | Docs sweep, the SEC status column and the decision rows.                                                                                                                                                                                                                                                                            |
@@ -68,12 +69,12 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
-| 1 (now) | R3 (SQL) · ✅ P1d · P2d (SQL) · SN2 (SN1 ✅)             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
+| 1 (now) | R3 (SQL) · ✅ P1d · ✅ P2d · SN2 (SN1 ✅)             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
 | 2       | R2 · SN3 · H1 · P2a → P2b → P2c                                           | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | R3 (R2; COMMS MS3 landed); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c)    |
 | 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | P2a (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
-**SQL lane (Part B §B.0).** P2a, P2b, P2c, P2d, R3, SN2 (its job),
+**SQL lane (Part B §B.0).** P2a, P2b, P2c, R3, SN2 (its job),
 SN3, SN4 (dials) and SN6 run SQL (LK1 ran none, #624). At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
@@ -91,7 +92,6 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 | P2a      | ✅ PM-WP4b (#605)                                       | `projects.projects` copy and its trigger file belong to the projects track while WP4b runs (WP4 split into WP4a → WP4b).                                                                                                                                  |
 | P2b      | ✅ PM-WP4b (#605)                                       | A cancelled project's cooling-off reads WP4b's lifecycle.                                                                                                                                                                                                 |
 | P2c      | ✅ PM-WP4b (#605), SCH-WP10                             | Ticket and submission text (`00000015`, `00001850`) and scheduling event text (`00001860`). SCH-WP10 is built as `8851d4dc` on `claude/sch-wp10-calendar`, which is not on main (SCHEDULING §0). Reactions are out: COMMS MS5 pinned them to one emoji set (#595). |
-| P2d      | PROJECTS CH1 landed (#562)                          | CH1 removed the room UPDATE policy and every client UPDATE on the message tables; its doors refuse an archived room (PM423), so G5 is the INSERT gate only. COMMS SR1 pins `fn_nearest` / `fn_nearest_to_entity` (G18's function half), so P2d does only the sync triggers. |
 | ✅ P1d   | I's erasure chain (coordinate)                          | Landed (#628): `ops.refusal_counts` is classified ERASE in `account_erasure_scope.sql` and org Functions.md; its one-line DELETE in `org.fn_erase_account` is the identity chain's (`00001060`). |
 | R2       | M·MS3 (#591), M·MS5 (#595) landed                       | The message menus live in the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
 | SN4      | ⏳ P2a and the owners of the public-copy write services | The text screen runs in the same doors.                                                                                                                                                                                                                   |
@@ -106,31 +106,29 @@ workload-verdict appeal on R1's sink and R4's reversal (both landed, #533, #625)
 | :------------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------- |
 | `00005060` (jobs)                                       | SN2, SN6 (R5 landed, #629)             | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
 | `00001060` (erasure)                                    | none (P1d's arm went to I, #628)      | I (ERA4; ERA1 #616, ERA2 #620, ERA3 #623 landed), SEC G16 (landed)     |
-| `00001300` (comms)                                      | P2b, P2c, P2d, SN6                     | COMMS MS5 ✅ (#595); every CAS messaging step                 |
-| `00002510` (grants)                                     | P2d, R3, SN6                           | many                                                              |
-| `00002012` (comms policies)                             | P2d                                    | —                                                                |
+| `00001300` (comms)                                      | P2b, P2c, SN6                     | COMMS MS5 ✅ (#595); every CAS messaging step                 |
+| `00002510` (grants)                                     | R3, SN6                           | many                                                              |
 | `features/devtools` + `dev-seam.ts`                     | SN3, R3                                | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
-| `00001400` (search functions)                           | P2d                                    | — (COMMS SR1–SR4 have landed, #615)                               |
-| `00002520` (table grants)                               | P2d (R5 landed, #629)                  | many                                                              |
+| `00002520` (table grants)                               | — (R5 landed, #629)                    | many                                                              |
 | `00000012` (security tables)                            | none (R4 landed, #625)                 | — (identity HK1's drops landed, #614)                             |
 | `00000013` (ops tables), `00001665` (R1's)              | R3, SN6                                | —                                                                 |
-| `00000016` (comms tables)                               | P2b, P2d                               | —                                                                 |
-| `00001840` (comms triggers)                             | P2c, P2d, SN6                          | COMMS                                                             |
-| `00005001` (platform params)                            | P2b, P2d, SN2, SN3, SN4, SN6           | F (FX margin and dials)                                           |
+| `00000016` (comms tables)                               | P2b                               | —                                                                 |
+| `00001840` (comms triggers)                             | P2c, SN6                          | COMMS                                                             |
+| `00005001` (platform params)                            | P2b, SN2, SN3, SN4, SN6           | F (FX margin and dials)                                           |
 | `00005010` (notification catalog)                       | R3, SN3                                | COMMS NT1–NT5                                                     |
 | `MessagingBackendService.ts`, `projects/live-writes.ts` | R2                                     | COMMS MS5 ✅ (#595); O D-06 / SC-9             |
 | `services/files/*`, `services/links/*`                  | SN2, SN3, H1 (LK1 landed, #624)        | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
 
 ### 0.3 These cannot run in parallel inside T
 
-- P2b / P2c / P2d / SN6 (`00001300`)
-- P2d / R3 / SN6 (`00002510`)
+- P2b / P2c / SN6 (`00001300`)
+- R3 / SN6 (`00002510`)
 - R3 / SN6 (`00000013`, `00001665`)
 - SN2 / SN6 (`00005060`)
 - R3 / SN3 (devtools + `dev-seam.ts`)
 - SN2 / SN3 / SN5 / H1 (the upload and publish pipeline: `services/files/*`, `services/media/*`)
 - P2a / SN4 (the public-copy write services)
-- P2c / P2d / SN6 (`00001840`)
+- P2c / SN6 (`00001840`)
 - R3 / SN3 (`00005010`)
 
 `00005001` is shared by eight T prompts, but each adds its own rows: two may overlap, and the second
@@ -203,7 +201,6 @@ header's READINESS line).
 | PRD-D13 | PROD · Normal   | SN6; N9 after it       | PJ-57 → ✅ once P1d–P2c have landed      | ✅ on SN6; N9 narrows it                                                                                                        |
 | PRD-D14 | PROD · Critical | H1                     | —                                        | 🟡 when H1 lands with its flag off; ✅ only after counsel, a signed provider agreement and the flag on in production            |
 | PRD-D15 | PROD · Critical | N5 → N7 → N8           | —                                        | 🟡 on N5; ✅ when N5, N7 and N8 have landed and a production host passes `smoke.sh` and `check-egress.sh`                       |
-| —       | —               | P2d                    | PJ-47 (G5, G6)                           | No §D row: G5, G6 and G18 are comms hardening, not "public copy masked", so P2d does not gate PRD-D8                            |
 
 **What UAT needs from §D:** only D3 (D4 closed by LK1, #624). D3's path: SN1 against a local node
 (D3 → 🟡, landed, #621), then SN2; then a human does §8.3 H1 (secrets) and H3 (host and private link) and turns on
@@ -523,53 +520,6 @@ ACCEPTANCE:
     the original attachment name.
 SAME CHANGE: a documentation/database/* entry for every trigger; PRODUCT_SPEC §1 if it lists the
 masked surfaces; Zod only if a shape changes.
-SQL SESSION: at most two SQL sessions at once, on disjoint migration files; announce each
-`deno task db:reset`; run `deno task test:probes`; finish with your own clean
-`deno task test:probes:fresh`.
-```
-
-### P2d — The remaining comms and search grant gaps (G5, G6, G18)
-
-> **Status 2026-11-23:** steps 3 and 4 landed (step 3, G13: SAC2 `67d9c9d2`, #462; step 4, G14: SAC1
-> `36b25912`, #477, which made `search.is_admin(uuid)` service-role only); steps 1, 2 and 5 below
-> are open.
-
-```text
-PROMPT P2d: Archived rooms, message size and rate, and the search sync triggers' search_path
-
-ROLE: Postgres security engineer. SEC G5, G6, G18 (the sync-trigger half). COMMS SR1 pins
-search_path on fn_nearest / fn_nearest_to_entity; skip those two. Re-check COMMS_BUILD_PROMPTS.md
-and PROJECTS_BUILD_PROMPTS.md on main and skip anything they have since claimed (CH1 landed, #562).
-
-FILES:
-  - supabase/migrations/00002012_policies_comms.sql (send_messages_if_member :60-64,
-    edit_own_messages :82-90)
-  - supabase/migrations/00000016_tables_comms.sql (body length CHECKs; an unlogged rate table)
-  - supabase/migrations/00001300 + 00001840 (the per-sender rate trigger function and triggers)
-  - supabase/migrations/00001400 (the sync triggers' search_path: sync_team_to_index,
-    sync_freelancer_to_index, sync_project_to_index, sync_user_to_index, sync_business_to_index,
-    sync_service_to_index, sync_product_listing_to_index, sync_article_to_index)
-  - supabase/migrations/00005001 (message_rate_per_minute = 60)
-  - supabase/probes/trust_p2_grants.sql (new); documentation/database/{comms,search}/*
-
-STEPS:
-  1. G5: the room INSERT policy also requires the channel's archived_at IS NULL. Today it asks
-     comms.has_channel_access (00001300:154-177), which ignores archived_at, so only a direct
-     PostgREST insert passes: the app's send door already refuses (projects/live-writes.ts
-     :2631-2637). The UPDATE half is done: PROJECTS CH1 (#562) removed that policy, and its doors
-     refuse an archived room (PM423).
-  2. G6: CHECK (char_length(body) <= 8000) on both message tables (confirm the app's own limit and
-     that no seed exceeds it), and a per-sender BEFORE INSERT rate trigger (a token bucket in an
-     unlogged table, refusing PR429 past the dial) so a direct PostgREST flood is bounded too. It
-     is also the fix for #508 (h): the send door's 30-a-minute limit is per process
-     (MessagingBackendService.ts MESSAGE_SEND_RULE).
-  5. G18: pin search_path = '' on the sync trigger functions and qualify every name.
-
-ACCEPTANCE: trust_p2_grants.sql: a post to, or an edit in, an archived room → refused; a
-9,000-character body → 23514; the 61st message in a minute → PR429; the search index still syncs
-on a profile edit. function_grants.sql and search_query_log_attribution.sql (steps 3 and 4) still
-pass.
-SAME CHANGE: documentation/database/{comms,search}/{Tables,Policies,Functions}.md.
 SQL SESSION: at most two SQL sessions at once, on disjoint migration files; announce each
 `deno task db:reset`; run `deno task test:probes`; finish with your own clean
 `deno task test:probes:fresh`.
@@ -1532,7 +1482,7 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 ### 8.6 Order at a glance
 
 1. **Rulings:** made (§8.2).
-2. **This repo, now:** P2d, R3 and SN2 (§0; LK1 done, #624; SN1 landed, #621). SN2 folds SN1's three hook
+2. **This repo, now:** P2a, R3 and SN2 (§0; P2d done, #630; LK1 done, #624; SN1 landed, #621). SN2 folds SN1's three hook
    points into one.
 3. **`Projective-Safety`:** §8.4's table. N3's remux, N5 and N7 run now (N0–N2 and N4 are done);
    N8 once OPS6 rules the app host; N9 after SN6 (P1d landed, #628); N10 after ruling A7.

@@ -25,6 +25,9 @@ import {
 	planAttachments,
 	planStageRoles,
 	refusalFrom,
+	SEND_RATE_MESSAGE,
+	SEND_RATE_SQLSTATE,
+	sendRefusalFrom,
 	stageStartPatch,
 	stageTermsPatch,
 	submissionRefusalFrom,
@@ -704,5 +707,38 @@ Deno.test("submissionRefusalFrom: the draft's INSERT policy is a 403 that names 
 	);
 	assertEquals([refusal.status, refusal.errors], [403, { ticketId: "not_permitted" }]);
 	assert(!refusal.message.includes("stage_submissions"));
+});
+// #endregion
+
+// #region The send throttle (T&S P2d, SEC G6)
+Deno.test("sendRefusalFrom: the database's send throttle is the send door's 429, with when to retry", () => {
+	const refusal = sendRefusalFrom({
+		code: SEND_RATE_SQLSTATE,
+		message: SEND_RATE_MESSAGE,
+		details: "2026-11-30T16:31:05.250Z",
+	});
+	assertEquals(refusal, {
+		status: 429,
+		message: SEND_RATE_MESSAGE,
+		details: { retryAt: "2026-11-30T16:31:05.250Z" },
+	});
+});
+
+Deno.test("sendRefusalFrom: a throttle refusal with no readable instant names no retryAt", () => {
+	const refusal = sendRefusalFrom({
+		code: SEND_RATE_SQLSTATE,
+		message: SEND_RATE_MESSAGE,
+		details: "soon",
+	});
+	assertEquals([refusal.status, refusal.details], [429, undefined]);
+});
+
+Deno.test("sendRefusalFrom: any other failure keeps its own refusal", () => {
+	const refusal = sendRefusalFrom({
+		code: "42501",
+		message: "new row violates row-level security policy",
+	});
+	assert(refusal.status !== 429);
+	assert(refusal.message !== SEND_RATE_MESSAGE);
 });
 // #endregion

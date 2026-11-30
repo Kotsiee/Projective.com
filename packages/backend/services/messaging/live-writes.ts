@@ -200,7 +200,7 @@ export async function insertThreadMessage(
 		}),
 	);
 	if (isAgeRestricted(sent.error)) return { refusal: { ...DM_SHIELDED } };
-	if (sent.error) return { refusal: sendRefusalFrom(sent.error.message) };
+	if (sent.error) return { refusal: sendRefusalFrom(sent.error) };
 	const messageId = typeof sent.data === "string" ? sent.data : null;
 	if (!messageId) return { refusal: refusalFrom("send_message returned no id", "text") };
 

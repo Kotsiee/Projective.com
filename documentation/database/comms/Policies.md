@@ -107,7 +107,7 @@ CLAUDE.md §6 — RLS is always on).
 | :------------------------------------ | :----------------------------------- | :------- | :-------------------------------------------------------------- |
 | _view_channels_if_member_             | `comms.project_channels`             | `SELECT` | `archived_at IS NULL` **AND** `comms.has_channel_access(id)` — Decision #163 |
 | _view_messages_if_member_             | `comms.project_messages`             | `SELECT` | `comms.has_channel_access(channel_id)`                          |
-| _send_messages_if_member_             | `comms.project_messages`             | `INSERT` | `sender_user_id = auth.uid()` **AND** channel access            |
+| _send_messages_if_member_             | `comms.project_messages`             | `INSERT` | `sender_user_id = auth.uid()` **AND** channel access **AND** a live room (G5)            |
 | _(none)_                              | `comms.project_messages`, `comms.dm_messages` | `UPDATE` | No policy and no privilege: `comms.edit_message` / `comms.delete_message` are the only writers (PROJECTS CH1) |
 | _(none)_                              | `comms.message_revisions`            | all      | RLS on, no policy, no grant: evidence the doors write and only definers read (PROJECTS CH1) |
 | _view_attachments_if_member_          | `comms.message_attachments`          | `SELECT` | Channel access (project messages); a DM message's rows from the reader's history start (`comms.dm_readable_from`, PRD-C33) |
@@ -135,6 +135,18 @@ named author made, so that is impersonation inside the one surface where a clien
 negotiate scope and agree changes. The feed renders the claimed sender verbatim; nothing downstream
 can tell the difference.
 
+### An archived room takes no post (SEC G5, T&S P2d, Decision #630)
+
+`send_messages_if_member` also asks for a live room: `EXISTS (SELECT 1 FROM comms.project_channels c
+WHERE c.id = project_messages.channel_id AND c.archived_at IS NULL)`. `comms.has_channel_access`
+ignores `archived_at` on purpose (the history stays readable), so the archive gate is its own arm.
+It asks for a live room rather than for the absence of an archived one: the subquery reads under
+`view_channels_if_member`, which already hides an archived room, so a "no archived row" test
+would find nothing and pass. It holds a direct PostgREST insert and `comms.send_message`, which is
+INVOKER; the send door refuses first, because an archived room does not resolve.
+`send_dm_messages_if_participant` has the same gate for an archived entity channel (Decision
+#306). Probe: `supabase/probes/trust_p2_grants.sql`.
+
 ### No `UPDATE` policy on either message table (PROJECTS CH1, Decision #562)
 
 Editing and deleting are the author's own acts and go through two definers in `00001300`,
@@ -146,8 +158,8 @@ a sender rewrite their own room message by a raw PostgREST `UPDATE` at any age, 
 mid-dispute, and the words were lost; its `WITH CHECK` arm (authorship re-asserted on the post-image)
 and its column grant went with it. `00002520` revokes `UPDATE` on both message tables from
 `authenticated`, so a direct write is refused `42501` rather than passing a policy (`project_messages`)
-or silently matching no row (`dm_messages`). The archive gate T&S P2d planned for this policy (G5)
-is the doors' `PM423`.
+or silently matching no row (`dm_messages`). An edit in an archived room is the doors' `PM423`; a
+post into one is refused by `send_messages_if_member` (SEC G5, above).
 
 INSERT is column-scoped the same way (SEC L5, `00002520` §2): `authenticated` holds `INSERT
 (channel_id, sender_user_id, body, body_delta, reply_to_id, has_attachments, is_audio)` on

@@ -57,10 +57,22 @@ USING (archived_at IS NULL AND comms.has_channel_access (id));
 -- surface where a client and a freelancer negotiate scope and agree changes. The
 -- feed renders the claimed sender verbatim; nothing downstream can tell the
 -- difference.
+--
+-- An archived room takes no new message (SEC G5): its history stays readable through
+-- comms.has_channel_access, which ignores archived_at on purpose (see view_channels_if_member), so the
+-- archive gate is its own arm. It asks for a LIVE room rather than for the absence of an archived
+-- one: the room is read under view_channels_if_member, which already hides an archived room, so a
+-- "no archived row" test would find nothing and pass. The send door refuses first (an archived room
+-- does not resolve), and comms.edit_message / delete_message refuse an edit there (PM423, PROJECTS
+-- CH1); this is the floor for a direct PostgREST insert and for comms.send_message, which is INVOKER.
 CREATE POLICY "send_messages_if_member" ON comms.project_messages FOR INSERT TO authenticated
 WITH CHECK (
     sender_user_id = auth.uid ()
     AND comms.has_channel_access (channel_id)
+    AND EXISTS (
+        SELECT 1 FROM comms.project_channels c
+         WHERE c.id = project_messages.channel_id AND c.archived_at IS NULL
+    )
 );
 
 CREATE POLICY "view_messages_if_member" ON comms.project_messages FOR SELECT TO authenticated

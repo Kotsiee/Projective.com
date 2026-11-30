@@ -54,6 +54,13 @@ duplicated by a second write. The bindings in `00001800` are named for their sou
 `trg_sync_user_search`, `trg_sync_business_search` (`org.business_profiles`),
 `trg_sync_service_search`, `trg_sync_product_listing_search` and `trg_sync_article_search`.
 
+All eight are `SECURITY DEFINER` with `search_path = ''`, every object named by its schema
+(`pg_catalog.to_tsvector`, `search.fn_listing_fts`, …) and the index table aliased for its
+`ON CONFLICT` arm (SEC G18, T&S P2d). A definer that resolved bare names through a path starting with
+`public` would run whatever a role had created there under the same name, with the owner's rights.
+Probe: `supabase/probes/trust_p2_grants.sql` (each one pinned, and a write to each source re-syncs its
+row).
+
 ### Index visibility is directory visibility (SEC E6 / G12)
 
 `is_active` is what makes a profile or project index row discoverable: the anon `SELECT` policies,
@@ -122,16 +129,11 @@ row-level property: it is maintained **by the platform**, not by whoever happene
 
 ### Current state
 
-- ✅ `search.sync_project_to_index` is
-  `SECURITY DEFINER SET search_path = public, search, projects`. Corrected because a client write to
-  `projects.projects` is a live path — the engagement editor's `PATCH /api/projects/[id]` — and was
-  measurably failing on it (reproduced as `authenticated` against a seeded project the caller owns,
-  then re-verified passing after the change).
-- ⚠️ The **other five remain `INVOKER`** and carry the identical defect. They are latent only
-  because their own client write paths are still stub-first, so nothing exercises them as
-  `authenticated` today. Each gates a different domain's writes (`org`, `marketplace`) and belongs
-  to that domain's pass. **A team, business, profile or service write path that goes live before its
-  sync trigger is made `SECURITY DEFINER` will fail exactly as the project one did.**
+- ✅ All eight sync functions are `SECURITY DEFINER` with `search_path = ''` (T&S P2d, SEC G18).
+  `search.sync_project_to_index` was corrected first, because a client write to `projects.projects`
+  is a live path (the engagement editor's `PATCH /api/projects/[id]`) and was measurably failing on
+  it; the team, freelancer, user, business, service, product-listing and article syncs followed as
+  definers, and P2d pinned all eight to an empty path. A new sync trigger is written the same way.
 
 ---
 

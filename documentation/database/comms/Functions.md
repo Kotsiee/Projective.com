@@ -864,6 +864,39 @@ message from another room would show that room's words to readers who may not be
 the guard's refusal of a cross-room reply and of a self-reply, an `UPDATE` moving a reply out of its
 room, a soft-deleted original accepted, and `body_delta` nulled by both mask triggers.
 
+## The send throttle (`00001300` / `00001840`, T&S P2d, SEC G6, Decision #630)
+
+The send door limits a sender to thirty messages a minute (`MESSAGE_SEND_RULE`), but per process,
+and a client holding its own JWT can insert into either message table over PostgREST without
+passing the door at all (#508 (h)). So the database bounds a sender too.
+
+### `comms.tg_limit_send_rate()` — trigger
+
+`trg_project_messages_rate_limit` and `trg_dm_messages_rate_limit`, BEFORE INSERT (`00001840`).
+`SECURITY DEFINER`, `search_path = ''`. A message a signed-in client sends as itself, directly or
+through a door it called (`comms.send_message`, a quote door), is refused `PR429` ("You're sending
+messages too quickly. Wait a moment, then try again.") once its sender already has
+`message_rate_per_minute` messages in the last 60 seconds, room messages and DMs counted together,
+auto-replies excluded. DETAIL is the instant the oldest of them leaves the window (ISO 8601, UTC),
+which the send door returns as `details.retryAt` with the same 429 its own limiter gives
+(`sendRefusalFrom`, `services/projects/live-writes.ts`).
+
+- **Who is held.** A send whose executing session `role` is `authenticated` or `anon` and whose
+  sender is `auth.uid()`. A definer keeps the session's `role` while it runs as its owner, so a door
+  a client calls is held, while a seed, a migration, a job or the service role (`none`,
+  `service_role`) and an auto-reply (sent as the recipient) never are.
+- **A count, not a bucket.** It counts the sender's own rows (`idx_project_messages_sender_recent`,
+  `idx_dm_messages_sender_recent`, `00004006`) rather than keeping a token bucket: no person-keyed
+  store for an account erasure to classify and reach (#616), and the count is exact for every
+  window. A per-sender transaction advisory lock makes two concurrent sends by one person count
+  each other.
+- **INSERT only.** An edit is not a send; the 8,000-character CHECK holds an edit
+  ([Tables.md](Tables.md#commsproject_messages)).
+
+Internal (no client grant; `comms` is deny-by-default in `00002510`):
+`comms.fn_message_rate_per_minute() → integer`, the dial (`00005001`), 60 when it is missing, not
+a whole number, or outside 1–999,999. Probe: `supabase/probes/trust_p2_grants.sql`.
+
 ## The send: a message and its files in one write (`00001300`, CAS M15, M18; PROJECTS CH4)
 
 ### `comms.send_message(p_kind text, p_target_id uuid, p_body text, p_body_delta jsonb, p_reply_to_id uuid, p_project_id uuid, p_copies uuid[], p_links uuid[], p_audio jsonb) → uuid`
