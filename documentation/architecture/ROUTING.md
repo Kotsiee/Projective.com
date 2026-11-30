@@ -672,7 +672,12 @@ Two link shapes are **fixed platform-wide**; every route, island, and link build
   renders `PurchasesView` in the library body's box, under the same lane, whose **Purchases** row
   (and the header band's Browse menu below 768px) is the entry. `&entitlement=ent-…` stands the page
   on one purchase (the confirmation's "Open in Purchases" for a bundle); an unrecognised value is
-  dropped. The library-only chrome stands down there: the band keeps only Browse, and no footer rig
+  dropped. `&review=ent-…` opens the review dialog on that purchase (Decision #487, RV1's product
+  arm): the product it bought, read by `reviews.get_reviewables` with the entitlement's slug. A
+  person's own purchase that is active and delivered at least once links it
+  (`purchaseReviewHref`, `@projective/types/catalogue`), and so do its line in `/checkout/orders`
+  and a review list's **Edit review** on a product review; closing the dialog drops the parameter
+  (`replaceState`), and a value that is not a purchase the viewer reviews for opens nothing. The library-only chrome stands down there: the band keeps only Browse, and no footer rig
   or inspector mounts. Each file's Download is `/api/downloads/[entitlement]/[fileId]`.
 - **What other people shared with the viewer is `/files?source=shared` (Decision #570).** Shared with
   me, a page state of the `/files` route like the purchases view (`isSharedView`; the href is
@@ -740,7 +745,8 @@ Two link shapes are **fixed platform-wide**; every route, island, and link build
   `placed_at`, verbatim, and its id); a token it did not mint reads as the newest page, so a mangled
   link lands somewhere true. Both are one-shot and never carried. Each row opens its receipt,
   `/checkout/confirmation?order=&owner=`, and each line links to its home: a download to the purchases
-  view on its purchase (`purchasesHref(ent-…)`), a session, block or seat to its session workspace
+  view on its purchase (`purchasesHref(ent-…)`), and a delivered one also to its review there
+  (`purchaseReviewHref(ent-…)`, the `&review=` state above), a session, block or seat to its session workspace
   (`/projects/prj-…`), an engagement to its project or stage. It is **not a fifth step**:
   `checkoutStepOf` answers `confirmation` for it, so it runs in that step's full chrome, lane and band,
   and the trail gains no entry. It lives under `/checkout` because a new top-level segment needs a

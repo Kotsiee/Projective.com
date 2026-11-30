@@ -6,8 +6,8 @@
 > MK-12 and MK-16. The owner's rulings are Decisions #485–#506 (one per prompt), #525 for SC10–SC13
 > and #393 for the asset-delivery phases.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 5 open, 3 partly done, 16 done (§0 ledger).
-> Runnable now: RV1, RV2, SC6, SC9 (phase 6), SC12, SC13.
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 2 partly done, 18 done (§0 ledger).
+> Runnable now: SC6, SC9 (phase 6), SC12, SC13.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -39,6 +39,8 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | CK5 | `comms.fn_enqueue_basket_nudges`: one Marketing email per idle basket; Marketing opt-in at the root | `630468cb` (#492)                         | `f2e25929` |
 | CK6 | `deno task stripe:domains`, a redirect return lands once, the Apple Pay path (off), the runbook     | `322c4dc9`, `0d58d084` (#504)             | `f2e25929` |
 | CK7 | `place_wallet_order` prices an accepted quote offer into its engagement; its expiry bounds payment  | `667196d5`, `67a5c305`, `e0231287` (#491) | `f2e25929` |
+| RV1 | The product arm: `submit_review` takes a delivered, active purchase's order line (PT501 gone); `get_reviewables` reads an `ent-` slug, so Purchases' and the order history's review links open the dialog; the seed's 16 product reviews on seeded, delivered purchases (the engagement and session arms: `b8958f1d`, #487) | `RV1COMMIT` (#640) | `7562c8ad` |
+| RV2 | Providers review the client back, double-blind; Client Trust Score v1, its `client_trust` demotion and the Informed Consent before Apply or a hire (on main in the owner's sweep `9329d713`); the ghosting term | `9329d713`, `RV1COMMIT` (#644) | `7562c8ad` |
 | RV3 | Standing reads the client track alone and a review recomputes the provider it rates, at once; a perfect record reaches Elite; `finance.ratings` reserved | `eab89151` (#583)                | `7043c03e` |
 | SC1 | `CatalogueListingRowSchema` pins all 30 columns; `parseListingRow` is the one read boundary         | `5a95dbac`, `f2abf8e2` (#501)             | `f2e25929` |
 | SC2 | A bought Pipeline's stages keep the CREATE category; a tiered Pipeline and a session plan seeded    | `a0671fbe` (#503)                         | `f2e25929` |
@@ -73,8 +75,8 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 
 | Row   | Now · Crit · Gate  | Work order                        | The row flips when                                                                                                          |
 | :---- | :----------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
-| MK-32 | 🟡 · High · UAT    | **RV1** (partly: the product arm) | A delivered purchase is reviewed and the signed-in walk is recorded (§0.4); the row cites T&S R2 for the Report entry point |
-| MK-33 | ❌ · Normal · PROD | **RV2** (#486)                    | Providers review clients, double-blind as ruled; the Client Trust Score and its warning run                                 |
+| MK-32 | 🟡 · High · UAT    | RV1 ✅ (#487, #640); T&S R2 (#635) | The signed-in walk is recorded (§0.4): an engagement and a product are reviewed and the seller replies; the row cites T&S R2 for the Report entry point |
+| MK-33 | 🟡 · Normal · PROD | RV2 ✅ (#644)                       | The signed-in walk is recorded (§0.4): a provider reviews the client back, a warned client's opening ranks lower, and Apply waits for the acknowledgement |
 | MW-64 | ✅ · Normal · PROD | RV3 ✅ (#583); PM-WP5b ✅ (#609)   | Flipped: Standing's delivery inputs refresh live through the Standing sweep, not only in the seed (PM-WP5b, #609)              |
 
 **Seller catalogue**
@@ -91,8 +93,8 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | MK-47 | ❌ · High · PROD   | T&S R2 → **SC8** (R1 landed); **SC9** × every #393 phase | 🟡 once SC8 and ASSET phase 2 land (phase 1 landed, #SC9P1); ✅ once every ASSET and ANTI_PIRACY phase lands |
 
 SC12 adds a new MK row in the change that lands it (#525); SC11 added MK-63 (#541) and SC10 MK-64 (#642). Section scores live
-in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4), RV1's product
-arm, SC6 step 3, CK6's device runs and SBP S4.
+in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4), SC6 step 3,
+CK6's device runs and SBP S4.
 
 ### 0.2 Run order
 
@@ -117,10 +119,8 @@ finance SQL lane (FINANCE §0); FINANCE's order wins on a conflict.
 is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 
 1. **SC6** step 3 — runs now (`00001170`, `00002020`): SC4 landed (#535); steps 1–2 landed (#537).
-2. **RV1**'s product arm — runs now.
-3. **RV2** — runs now (RV1's doors are in). RV3 landed (#583).
-4. **SC12** — stops at its 🧑 first (SC11 landed, #541).
-5. T&S **R2** (their track; R1 landed) → **SC8**; **SC9** once per #393 phase (phase 1 landed, #SC9P1; phase 6 runs now).
+2. **SC12** — stops at its 🧑 first (SC11 landed, #541).
+3. T&S **R2** (their track; R1 landed) → **SC8**; **SC9** once per #393 phase (phase 1 landed, #SC9P1; phase 6 runs now).
 
 **App lane** (up to three at once, file-disjoint): **SC13** now; **MKZ** last.
 
@@ -132,9 +132,9 @@ is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 | `00000017` (finance tables)                      | —                     | — (FBP MR8a done, #607)                                           |
 | `00001170` (catalogue doors, `save_listing`)     | SC6, SC12             | —                                                                 |
 | `00001155` (sessions, cohorts)                   | SC12 (a new function) | every SCH package                                                 |
-| `00005060` (jobs)                                | RV2                   | —                                                                 |
+| `00005060` (jobs)                                | —                     | —                                                                 |
 | `00002500` / `00002510` / `00002520` (grants)    | every SQL prompt here | one writer at a time across all tracks                            |
-| `supabase/seeds/gen/*` (+ `db:seed:generate`)    | RV1, RV2              | —                                                                 |
+| `supabase/seeds/gen/*` (+ `db:seed:generate`)    | —                     | —                                                                 |
 | `features/checkout/**`, `live-orders.ts`         | —                     | FBP UI5, UI6                                                      |
 | `USER_FLOWS.md`, `PRODUCTION_READINESS.md`       | every prompt          | every readiness track: edit your rows and the computed lines only |
 
@@ -173,7 +173,10 @@ check, #447). Record each run in its row's evidence; MKZ step 1 checks them.
   MK-16.
 - **SC3** (#498): the seller opens a cohort, and a buyer reserves a seat and checks out → MK-12,
   MK-40.
-- **RV1** (#487): complete → review → the seller is notified → replies, signed in → MK-32.
+- **RV1** (#487, #640): complete an engagement, and buy → download a product; review each → the seller
+  is notified → replies, signed in; both render on `/view` → MK-32.
+- **RV2** (#644): a provider reviews the client back and the pair reveals; Atlas Labs' warned
+  project ranks lower in Explore, and Apply waits for the acknowledgement; screenshots → MK-33.
 - **SC11** (#541): a seller switches a group session to Rolling weekly on `/plan` and sets each
   session's time, then a buyer picks a start on `/view` and checks out; screenshots of both at 1440,
   900 and 390 px in the four modes → MK-63.
@@ -329,126 +332,8 @@ No open prompts: CK4 landed (§0.0).
 
 ## 4. Reviews — new prompts
 
-### RV1 — A buyer reviews what they completed; the seller replies once
-
-> **Status 2026-11-23:** steps 1, 2, 4, 5, 7 and 9 landed in `b8958f1d` (#487, with `406fe3ac`) for
-> engagements and sessions, as ruled. Steps 3, 6 and 8 below are open for the product arm, which
-> ruling 5 held for CK1's delivery record; CK1 has landed (#488).
-
-Closes MK-32 (🟡 → ✅).
-
-```text
-PROMPT RV1: A buyer reviews what they completed — an engagement, a purchase or a session — and
-the seller replies once
-
-ROLE: Full-stack engineer (Postgres doors + services + one dialog). Queue C: 00001670 (the
-review doors), 00002510, the review seeds.
-
-CONTEXT (verified at f2e25929; re-check every line):
-  - The engagement and session arms are built (#487): every review carries exactly one anchor
-    (project_id · cohort_membership_id · order_line_id, ck_entity_reviews_one_anchor, 00000019);
-    the doors are 00001670 (submit_review … hide_review, get_reviewables, get_review_actions);
-    ReviewDialog opens at `?review=<projectSlug>` on the project Overview. submit_review refuses
-    an order_line anchor PT501 "product reviews open once a purchase records its delivery"
-    (00001670 ~:506).
-  - CK1 has landed (#488): catalogue.entitlements (order_line_id UNIQUE; status active ·
-    refunded · revoked; first_delivered_at) and `/files?source=purchases`. CK3's
-    `/checkout/orders` (f3ba4c3b) lists every order. Neither links `?review=` (#487 (c)).
-  - The 16 seeded product reviews wait in PRODUCT_REVIEWS_AWAITING_DELIVERY
-    (supabase/seeds/gen/reviews.ts; #487 (h)).
-
-The product arm (ruled: Decision #487, rulings 1–6 as recommended; ruling 5 held this arm for
-CK1): a buyer whose entitlement is active and has been delivered at least once reviews the
-product. The window, edits, the reply and one review per (anchor, party, target) are as for the
-other arms (rulings 2–4); the anchor completes at its first delivery. Nobody reviews their own
-product; a 13-17 account never writes one.
-
-STEPS:
-  3. The product arm in the doors: submit_review takes an order_line anchor whose entitlement is
-     active, delivered and held by the reviewer's party, in place of today's PT501; each refusal
-     keeps its own SQLSTATE. Extend supabase/probes/reviews_writer.sql red first.
-  6. Entry points: `?review=` from CK3's `/checkout/orders` rows and from the purchases view on a
-     delivered entitlement (in ROUTING.md).
-  8. The seed obeys the rule you ship: anchor the 16 PRODUCT_REVIEWS_AWAITING_DELIVERY reviews on
-     seeded, delivered entitlements (never relax the CHECK for seed data).
-     `deno task db:seed:generate`, then `deno task db:reset` (announce it).
-
-ACCEPTANCE: reviews_writer.sql: a review on a delivered entitlement succeeds and moves the
-product's average; an undelivered, refunded, revoked or foreign one is refused with its SQLSTATE;
-every seeded product review has an anchor. Live, as two seeded personas: buy → download → review
-→ the seller is notified → replies → both render on /view. Screenshots.
-
-SAME CHANGE: PRODUCT_SPEC.md §Reputation 3 (the product arm); documentation/database/reviews/*;
-Zod inputs; ROUTING.md; Seed.md; the decision row closing #487 (c) and (h).
-```
-
-§1.2 rows: **MK-32** 🟡 → ✅ once the product arm lands and the signed-in walk (§0.4) is recorded;
-the "What's missing" cell cites T&S R2 for the user-facing Report entry point.
-
-### RV2 — Providers review clients; the Client Trust Score and its warning
-
-> **Status 2026-11-23:** open, and runnable: RV1's doors are in (#487), which is all it waits for.
-
-Closes MK-33 (❌ → ✅).
-
-```text
-PROMPT RV2: The provider reviews the client too, double-blind; the Client Trust Score and its
-warning
-
-ROLE: Full-stack engineer. Queue C: 00001670 (RV1's doors), 00005060, the review seeds.
-
-CONTEXT (verified at b7280787; RV1's state at f2e25929):
-  - RV1 built the doors (00001670) and the one-anchor reviews (#487). #487 (g): the seed's
-    provider-to-client reviews left with RV1; RV2 re-seeds them through its door.
-  - PRODUCT_SPEC.md §Reputation 3: Reciprocity (ratings feed the "Client Trust Score") and a
-    Warning System (a search penalty, a warning modal, "Informed Consent" before a proposal or a
-    hire). :3419-3423: until the score's weighting is defined, a business shows its client rating
-    (#244). :3496-3498 names a "Business Trust Score": one score, or two? That is a new
-    contradiction.
-  - Decision #244 flag (c): the Client Trust Score "has no definition or weighting".
-  - org.get_profile_reviews already reads author_role = 'freelancer' (a provider reviewing a
-    client), and live-view.ts:504-560 shows a project owner's client reviews (#142).
-    packages/types/profile/tabs.ts:181 labels `freelancer` "fellow freelancer", which is wrong.
-  - finance-model.md §16.7: review_sentiment 1.75, review_count 1.00, a cold-start prior of 5
-    pseudo-reviews per track, volume saturating at 50.
-
-Ruled (Decision #486, 2026-11-18, all four as recommended):
-  1. Reveal: double-blind. Neither side's review of the other is visible until both have
-     submitted or the window closes, so neither can retaliate. It becomes a spec rule.
-  2. Client Trust Score v1: the Bayesian mean of providers' ratings of the client, k = 5 at the
-     client-track mean; −0.25 per dispute the client opened and lost (resolved_release) in 12
-     months, capped at −1.00; ghosting −0.10 each, capped at −0.50, dormant until #337 P3's
-     auto-approve is built; floor 1.00; shown from 3 reviews.
-  3. The warning: below 3.00 with at least 3 reviews, a demotion weight in Explore's
-     project-opening ranking (search.search_weights; the `client_trust` coefficient is unset,
-     #486 (c), proposal 2.50), and a modal a freelancer must acknowledge before applying or
-     accepting a hire (logged: that is the Informed Consent).
-  4. One score per client party, a person or a business, under one name (the Client vs Business
-     Trust Score contradiction is logged in #486).
-
-STEPS:
-  1. Red first: a provider cannot review a client today, and the SELECT policy shows every
-     review at once.
-  2. RV1's doors take the provider → client direction on the same anchors (a released seat, a
-     completed engagement), targeting the client party.
-  3. Reveal: the SELECT policy and the readers hide an unrevealed review from everyone but its
-     author; the second submit, or a job at the window's close, reveals the pair; review.received
-     fires at reveal.
-  4. The score: a definer computes it and stores it where the profile and Explore read it,
-     recomputed on reveal; readers show it per the ruling (MetaLine text, no new badge).
-  5. The warning: the ranking weight, and the acknowledgement modal (one dialog at a time).
-  6. Fix tabs.ts's label; live-view.ts's `reciprocal` becomes real.
-
-ACCEPTANCE: a probe: a provider's review stays hidden until the client's arrives or the window
-closes; the scores match a hand-computed fixture. A client under the bar demotes in a seeded
-search, and the modal blocks Apply until acknowledged. Screenshots.
-
-SAME CHANGE: PRODUCT_SPEC.md §Reputation 3 (reveal, score, warning); finance-model.md §16.7 if a
-weight is added; documentation/database/{reviews,search}/*; Zod; the decision row closing #244
-(c).
-```
-
-§1.2 rows: **MK-33** ❌ → ✅.
+None open: RV1 (#487, #640), RV2 (#644) and RV3 (#583) have landed (§0 ledger); their live
+runs are §0.4's.
 
 ---
 

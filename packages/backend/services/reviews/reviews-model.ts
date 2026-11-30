@@ -55,8 +55,6 @@ export function reviewRefusal<T>(
 		case "22023":
 		case "PT422":
 			return fail(422, { message: sentence });
-		case "PT501":
-			return fail(501, { message: sentence });
 		case "PT428":
 			return fail(428, { message: sentence });
 		default:

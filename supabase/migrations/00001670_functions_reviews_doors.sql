@@ -12,16 +12,20 @@
 --            provider. Each provider who worked on an engagement reviews its client party back on the
 --            same anchor (#486). A business client is one party, and so is a team provider. Nobody
 --            reviews themselves, their own team or their own business, and a 13–17 account never
---            writes one. A product review waits for CK1's delivery record (ruling 5).
+--            writes one. A product's buyer reviews the product on the order line that bought it, once
+--            the purchase's entitlement is active and has been delivered at least once (ruling 5, CK1's
+--            `first_delivered_at`); a business's purchase is one party, written for by a member
+--            holding `purchase`.
 --   reveal   double-blind on an engagement: each side's review is its author's alone until the other
 --            side's arrives (the second submit reveals the pair) or the window closes (the
---            `reviews-reveal` job); a session review reveals on submit. `review.received` fires at
---            reveal.
+--            `reviews-reveal` job); a session or product review reveals on submit. `review.received`
+--            fires at reveal.
 --   trust    the Client Trust Score v1 of a client party, recomputed on reveal, on the edit,
 --            withdrawal or hiding of a revealed review, when a dispute resolves, and daily; below
 --            3.00 from 3 reviews it warns, and a proposal or a hire acceptance needs the
 --            freelancer's acknowledgement first.
---   when     30 days from the anchor's completion; the author edits until then or until the target
+--   when     30 days from the anchor's completion (a purchase completes at its first delivery); the
+--            author edits until then or until the target
 --            replies, whichever comes first; the author withdraws at any time (kept, hidden).
 --   reply    one public reply by the target's owner or a member holding its profile or listing
 --            capability, editable for 7 days.
@@ -30,15 +34,14 @@
 --   42501  not signed in; hide_review by anyone but an operator
 --   PM403  a 13–17 account
 --   22023  a rating, title, comment or reply outside its bounds; an unknown anchor kind
---   PT404  no such anchor, or nothing on it this target can be reviewed for; a withdrawn or hidden
---          review
---   PT403  the caller is not the anchor's reviewing party, not the review's author, or may not answer
---          for its target
---   PT422  a review of oneself, one's own team or one's own business
---   PT410  the window is closed (a review, an edit, a reply edit)
+--   PT404  no such anchor, or nothing on it this target can be reviewed for (a purchase not yet
+--          delivered, a target other than the product it bought); a withdrawn or hidden review
+--   PT403  the caller is not the anchor's reviewing party (a purchase held by someone else), not the
+--          review's author, or may not answer for its target
+--   PT422  a review of oneself, one's own team or one's own business (one's own product)
+--   PT410  the window is closed (a review, an edit, a reply edit); a purchase refunded or revoked
 --   PT409  a review by this party of this target on this anchor exists; an edit after the reply; a
 --          second reply
---   PT501  a product review, until CK1 records a delivery
 --   PT428  a proposal to, or acceptance of a hire on, a warned client's project before the
 --          freelancer acknowledged the warning (reviews.fn_assert_client_trust_consent)
 --
@@ -345,6 +348,31 @@ BEGIN
 END;
 $$;
 
+/**
+ * The party `p_user` reviews a purchase for (catalogue.entitlements, CK1): themselves when they hold
+ * it, the business when it holds it and `p_user` is an active member holding `purchase`, else NULL. A
+ * team's or an enterprise's purchase has no reviewing party yet.
+ */
+CREATE OR REPLACE FUNCTION reviews.fn_purchase_party(
+    p_holder_type files.owner_kind,
+    p_holder_id uuid,
+    p_user uuid
+)
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT CASE
+        WHEN p_user IS NULL THEN NULL
+        WHEN p_holder_type = 'user' AND p_holder_id = p_user THEN p_user
+        WHEN p_holder_type = 'business'
+             AND 'purchase'::org.workspace_capability = ANY (org.fn_member_capabilities('business', p_holder_id, p_user))
+            THEN p_holder_id
+    END;
+$$;
+
 /** Whether `p_user` IS the target, or belongs to it: a review of it would be a self-review. */
 CREATE OR REPLACE FUNCTION reviews.fn_is_own_target(
     p_target_type reviews.review_target_type,
@@ -559,8 +587,9 @@ $$;
 /**
  * Writes the caller's review of a target on an anchor. `p_anchor_kind` is `project` (an engagement:
  * the client reviews a provider, or a provider the client), `cohort_membership` (a session) or
- * `order_line` (a product — PT501 until CK1). A session review is public and its target told at once;
- * an engagement review waits for its counterpart (fn_reveal). Returns the review's id.
+ * `order_line` (a product: the purchase's buyer reviews the product it bought, once its entitlement is
+ * active and delivered). A session or product review is public and its target told at once; an
+ * engagement review waits for its counterpart (fn_reveal). Returns the review's id.
  */
 CREATE OR REPLACE FUNCTION reviews.submit_review(
     p_anchor_kind text,
@@ -584,10 +613,12 @@ DECLARE
     v_opened timestamptz;
     v_project uuid;
     v_membership uuid;
+    v_line uuid;
     v_listing uuid;
     v_id uuid;
     v_p projects.projects;
     v_cm projects.cohort_memberships;
+    v_ent catalogue.entitlements;
     v_is_client boolean;
     v_team uuid;
     v_pair uuid;
@@ -604,8 +635,28 @@ BEGIN
     END IF;
 
     IF p_anchor_kind = 'order_line' THEN
-        RAISE EXCEPTION 'review refused: product reviews open once a purchase records its delivery'
-            USING ERRCODE = 'PT501';
+        SELECT * INTO v_ent FROM catalogue.entitlements e WHERE e.order_line_id = p_anchor_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'review refused: no such purchase' USING ERRCODE = 'PT404';
+        END IF;
+        IF reviews.fn_purchase_party(v_ent.holder_type, v_ent.holder_id, v_uid) IS NULL THEN
+            RAISE EXCEPTION 'review refused: only whoever bought it reviews this purchase' USING ERRCODE = 'PT403';
+        END IF;
+        IF reviews.fn_is_own_target(p_target_type, p_target_id, v_uid) THEN
+            RAISE EXCEPTION 'review refused: a review of yourself or your own workspace' USING ERRCODE = 'PT422';
+        END IF;
+        IF p_target_type <> 'product' OR p_target_id IS DISTINCT FROM v_ent.product_id THEN
+            RAISE EXCEPTION 'review refused: a purchase reviews the product it bought' USING ERRCODE = 'PT404';
+        END IF;
+        IF v_ent.status <> 'active'::catalogue.entitlement_status THEN
+            RAISE EXCEPTION 'review refused: this purchase was %', v_ent.status USING ERRCODE = 'PT410';
+        END IF;
+        IF v_ent.first_delivered_at IS NULL THEN
+            RAISE EXCEPTION 'review refused: download the purchase before reviewing it' USING ERRCODE = 'PT404';
+        END IF;
+        v_opened := v_ent.first_delivered_at;
+        v_line := v_ent.order_line_id;
+        v_business := CASE WHEN v_ent.holder_type = 'business' THEN v_ent.holder_id END;
     ELSIF p_anchor_kind = 'project' THEN
         SELECT * INTO v_p FROM projects.projects p WHERE p.id = p_anchor_id;
         IF NOT FOUND THEN
@@ -671,18 +722,20 @@ BEGIN
     BEGIN
         INSERT INTO reviews.entity_reviews (
             target_entity_id, target_entity_type, reviewer_user_id, reviewer_business_id, reviewer_team_id,
-            project_id, stage_assignment_id, cohort_membership_id, session_event_id,
+            project_id, stage_assignment_id, cohort_membership_id, session_event_id, order_line_id,
             service_blueprint_id, window_closes_at, rating, title, comment, revealed_at
         ) VALUES (
             p_target_id, p_target_type, v_uid, v_business, v_team,
-            v_project, v_seat, v_membership, v_sitting,
+            v_project, v_seat, v_membership, v_sitting, v_line,
             v_listing, v_opened + reviews.fn_review_window(), p_rating,
             NULLIF(pg_catalog.btrim(p_title), ''), pg_catalog.btrim(p_comment),
             -- An engagement is reviewed both ways, so its reviews wait for each other (#486 (A)).
             CASE WHEN v_project IS NULL THEN pg_catalog.now() END
         ) RETURNING id INTO v_id;
     EXCEPTION WHEN unique_violation THEN
-        RAISE EXCEPTION 'review refused: this engagement already has your review of that party'
+        RAISE EXCEPTION 'review refused: %', CASE WHEN v_line IS NOT NULL
+                THEN 'this purchase already has your review'
+                ELSE 'this engagement already has your review of that party' END
             USING ERRCODE = 'PT409';
     END;
 
@@ -896,7 +949,10 @@ $$;
 -- #endregion
 
 -- #region Reads
-/** A target's public face for the dialog: name, `@handle`, avatar. */
+/**
+ * A target's public face for the dialog: name, `@handle`, avatar. A product is named by its title and
+ * shown with its seller's handle and avatar (the owning team's when a team sells it).
+ */
 CREATE OR REPLACE FUNCTION reviews.fn_target_card(p_target_type reviews.review_target_type, p_target_id uuid)
 RETURNS jsonb
 LANGUAGE sql
@@ -919,15 +975,27 @@ AS $$
             SELECT pg_catalog.jsonb_build_object('name', b.name, 'handle', '@' || b.slug,
                        'avatar', files.fn_public_media_ref(b.logo_file_id))
               FROM org.business_profiles b WHERE b.id = p_target_id)
+        WHEN p_target_type = 'product' THEN (
+            SELECT pg_catalog.jsonb_build_object(
+                'name', pr.title,
+                'handle', '@' || COALESCE(t.slug, u.username),
+                'avatar', files.fn_public_media_ref(COALESCE(t.avatar_file_id, u.avatar_file_id)))
+              FROM catalogue.products pr
+              JOIN org.users_public u ON u.user_id = pr.owner_user_id
+              LEFT JOIN org.teams t ON t.id = pr.owner_team_id
+             WHERE pr.id = p_target_id)
     END;
 $$;
 
 /**
- * What the caller may review on one project (`/projects/:slug?review=:slug`): as its client party,
+ * What the caller may review on one project (`/projects/:slug?review=:slug`) or one purchase (an
+ * `ent-` slug: `/files?source=purchases&entitlement=:ent&review=:ent`): as a project's client party,
  * each provider of the engagement; as a provider who worked on it, its client party (Decision #486);
- * on a session, the provider of each of the caller's seats. Each with the window and the party's
- * review if one exists (`revealed` false while it waits for the other side's). NULL for a project
- * that does not exist; `[]` for a 13–17 account and for anyone who is none of those.
+ * on a session, the provider of each of the caller's seats; on a delivered purchase the caller reviews
+ * for (reviews.fn_purchase_party), the product it bought, closed once refunded or revoked. Each with
+ * the window and the party's review if one exists (`revealed` false while it waits for the other
+ * side's). NULL for a project or purchase that does not exist; `[]` for a 13–17 account and for anyone
+ * who is none of those.
  */
 CREATE OR REPLACE FUNCTION reviews.get_reviewables(p_project_slug text)
 RETURNS jsonb
@@ -939,14 +1007,24 @@ AS $$
 DECLARE
     v_uid uuid := auth.uid();
     v_project uuid;
+    v_ent catalogue.entitlements;
+    v_party uuid;
     v_out jsonb;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION 'reviewables refused: not signed in' USING ERRCODE = '42501';
     END IF;
-    SELECT p.id INTO v_project FROM projects.projects p WHERE p.slug = p_project_slug;
-    IF v_project IS NULL THEN
-        RETURN NULL;
+    IF p_project_slug LIKE 'ent-%' THEN
+        SELECT * INTO v_ent FROM catalogue.entitlements e WHERE e.slug = p_project_slug;
+        IF NOT FOUND THEN
+            RETURN NULL;
+        END IF;
+        v_party := reviews.fn_purchase_party(v_ent.holder_type, v_ent.holder_id, v_uid);
+    ELSE
+        SELECT p.id INTO v_project FROM projects.projects p WHERE p.slug = p_project_slug;
+        IF v_project IS NULL THEN
+            RETURN NULL;
+        END IF;
     END IF;
     IF org.fn_is_minor(v_uid) THEN
         RETURN '[]'::jsonb;
@@ -954,20 +1032,25 @@ BEGIN
 
     WITH items AS (
         SELECT 'project'::text AS anchor_kind, v_project AS anchor_id, t.target_type, t.target_id,
-               t.opened_at, COALESCE(t.business_id, v_uid) AS party
+               t.opened_at, COALESCE(t.business_id, v_uid) AS party, true AS live
           FROM reviews.fn_engagement_targets(v_project, v_uid) t
          WHERE NOT reviews.fn_is_own_target(t.target_type, t.target_id, v_uid)
         UNION ALL
-        SELECT 'project', v_project, t.target_type, t.target_id, t.opened_at, COALESCE(t.team_id, v_uid)
+        SELECT 'project', v_project, t.target_type, t.target_id, t.opened_at, COALESCE(t.team_id, v_uid), true
           FROM reviews.fn_client_targets(v_project, v_uid) t
          WHERE NOT reviews.fn_is_own_target(t.target_type, t.target_id, v_uid)
         UNION ALL
-        SELECT 'cohort_membership', cm.id, t.target_type, t.target_id, t.opened_at, v_uid
+        SELECT 'cohort_membership', cm.id, t.target_type, t.target_id, t.opened_at, v_uid, true
           FROM projects.cohort_memberships cm
           JOIN projects.cohorts c ON c.id = cm.cohort_id AND c.project_id = v_project
           CROSS JOIN LATERAL reviews.fn_session_targets(cm.id, v_uid) t
          WHERE cm.user_id = v_uid
            AND NOT reviews.fn_is_own_target(t.target_type, t.target_id, v_uid)
+        UNION ALL
+        SELECT 'order_line', v_ent.order_line_id, 'product'::reviews.review_target_type, v_ent.product_id,
+               v_ent.first_delivered_at, v_party, v_ent.status = 'active'::catalogue.entitlement_status
+         WHERE v_party IS NOT NULL AND v_ent.product_id IS NOT NULL AND v_ent.first_delivered_at IS NOT NULL
+           AND NOT reviews.fn_is_own_target('product', v_ent.product_id, v_uid)
     )
     SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
                'anchor_kind', i.anchor_kind,
@@ -977,7 +1060,7 @@ BEGIN
                'target', reviews.fn_target_card(i.target_type, i.target_id),
                'opened_at', i.opened_at,
                'closes_at', i.opened_at + reviews.fn_review_window(),
-               'open', pg_catalog.now() < i.opened_at + reviews.fn_review_window(),
+               'open', i.live AND pg_catalog.now() < i.opened_at + reviews.fn_review_window(),
                'review', (
                    SELECT pg_catalog.jsonb_build_object(
                        'id', r.id, 'rating', r.rating, 'title', r.title, 'comment', r.comment,
@@ -993,7 +1076,7 @@ BEGIN
                      FROM reviews.entity_reviews r
                     WHERE r.target_entity_type = i.target_type AND r.target_entity_id = i.target_id
                       AND COALESCE(r.reviewer_business_id, r.reviewer_team_id, r.reviewer_user_id) = i.party
-                      AND COALESCE(r.project_id, r.cohort_membership_id) = i.anchor_id
+                      AND COALESCE(r.project_id, r.cohort_membership_id, r.order_line_id) = i.anchor_id
                     LIMIT 1)
            ) ORDER BY i.opened_at DESC, i.target_id), '[]'::jsonb)
       INTO v_out
@@ -1004,7 +1087,8 @@ $$;
 
 /**
  * What the caller may do to each of a list of reviews: edit or withdraw it (its author), reply or edit
- * the reply (whoever answers for its target), and where the author's dialog lives. `[]` signed out.
+ * the reply (whoever answers for its target), and where the author's dialog lives: the project's
+ * Overview, or the purchases view standing on the purchase (`purchaseReviewHref`). `[]` signed out.
  */
 CREATE OR REPLACE FUNCTION reviews.get_review_actions(p_ids uuid[])
 RETURNS jsonb
@@ -1029,13 +1113,16 @@ BEGIN
                    'can_edit_reply', r.replied_at IS NOT NULL
                                      AND pg_catalog.now() < r.replied_at + reviews.fn_reply_edit_window()
                                      AND reviews.fn_can_answer(r.target_entity_type, r.target_entity_id, v_uid),
-                   'edit_href', CASE WHEN r.reviewer_user_id = v_uid THEN (
+                   'edit_href', CASE WHEN r.reviewer_user_id = v_uid THEN COALESCE((
                        SELECT '/projects/' || p.slug || '?review=' || p.slug
                          FROM projects.projects p
                         WHERE p.id = COALESCE(r.project_id, (
                             SELECT c.project_id FROM projects.cohort_memberships cm
                               JOIN projects.cohorts c ON c.id = cm.cohort_id
-                             WHERE cm.id = r.cohort_membership_id))) END)
+                             WHERE cm.id = r.cohort_membership_id))), (
+                       SELECT '/files?source=purchases&entitlement=' || e.slug || '&review=' || e.slug
+                         FROM catalogue.entitlements e
+                        WHERE e.order_line_id = r.order_line_id)) END)
                 ORDER BY r.created_at DESC)
           FROM reviews.entity_reviews r
          WHERE r.id = ANY (p_ids)
@@ -1295,6 +1382,7 @@ DECLARE
     v_n integer;
     v_sum numeric;
     v_lost integer;
+    v_ghosted integer;
     v_base numeric(3, 2);
     v_ded numeric(3, 2);
 BEGIN
@@ -1323,8 +1411,21 @@ BEGIN
                 ELSE e.payer_business_id IS NULL AND e.payer_user_id = p_id AND d.opened_by_profile = p_id
            END;
 
+    -- Ghosting (Decision #486 (B)): each submission the 14-day sweep approved because nobody on the
+    -- party's side reviewed it (#599; `ticket_history` `auto_approved`), on an engagement the party is
+    -- the client of. The ruling sets no window, so every one counts, up to the cap.
+    SELECT pg_catalog.count(*) INTO v_ghosted
+      FROM projects.ticket_history th
+      JOIN projects.tickets t ON t.id = th.ticket_id
+      JOIN projects.projects p ON p.id = t.project_id
+     WHERE th.action_type = 'auto_approved'
+       AND CASE WHEN p_type = 'business'
+                THEN p.client_business_id = p_id
+                ELSE p.client_business_id IS NULL AND COALESCE(p.client_user_id, p.owner_user_id) = p_id
+           END;
+
     v_base := pg_catalog.round((5 * v_m + v_sum) / (5 + v_n), 2);
-    v_ded := LEAST(0.25 * v_lost, 1.00);
+    v_ded := LEAST(0.25 * v_lost, 1.00) + LEAST(0.10 * v_ghosted, 0.50);
     INSERT INTO reviews.client_trust_scores AS s
         (subject_type, subject_id, review_count, base, lost_disputes, deduction, score, computed_at)
     VALUES (p_type, p_id, v_n, v_base, v_lost, v_ded, GREATEST(1.00, v_base - v_ded), p_now)

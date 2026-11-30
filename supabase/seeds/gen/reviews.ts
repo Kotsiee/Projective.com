@@ -206,12 +206,14 @@ export const LISTING_REVIEWS: Record<string, ListingReview[]> = {
 };
 
 /**
- * The product reviews, held out of the seed until CK1 records a delivery (Decision #487 ruling 5:
- * a product review needs an entitlement delivered at least once). CK1's seed anchors each on the
- * order line that bought it and emits it; until then nothing reads this table.
+ * The product reviews, keyed by product corpus key (Decision #487 ruling 5: a product review needs an
+ * entitlement that is active and was delivered at least once). Each rests on its own seeded purchase
+ * ({@link productReviewPurchases}): an order the reviewer placed, whose line's entitlement was
+ * downloaded the day before the review was written. `emit-finance.ts` places the orders and mints the
+ * entitlements; `emit-reviews.ts` (`emitProductReviews`) writes the reviews on their order lines.
  */
-export const PRODUCT_REVIEWS_AWAITING_DELIVERY: Record<string, ListingReview[]> = {
-	// #region Products (held until CK1)
+export const PRODUCT_REVIEWS: Record<string, ListingReview[]> = {
+	// #region Products
 	"pr-aurora-ui-kit": [
 		[
 			"juno",
@@ -347,6 +349,32 @@ export const PRODUCT_REVIEWS_AWAITING_DELIVERY: Record<string, ListingReview[]> 
  * Completed engagements bought from a listing that nobody has reviewed yet: the live path's starting
  * point (sign in as the client, review it from its Overview, then as the seller reply on `/view`).
  */
+/** A product review's purchase was placed, and first downloaded, this many days before the review. */
+export const PRODUCT_REVIEW_LEAD_DAYS = 1;
+
+/** One purchase a product review rests on: its seeded order, buyer and when it was delivered. */
+export interface ProductReviewPurchase {
+	/** The order's key (`finance.orders.idempotency_key` is `seed:<key>`). */
+	orderKey: string;
+	product: string;
+	/** Persona key: the buyer, who writes the review. */
+	buyer: string;
+	/** When the order was placed and its entitlement first delivered. */
+	deliveredDaysAgo: number;
+}
+
+/** Every product review's purchase, in {@link PRODUCT_REVIEWS} order. */
+export function productReviewPurchases(): ProductReviewPurchase[] {
+	return Object.entries(PRODUCT_REVIEWS).flatMap(([product, reviews]) =>
+		reviews.map(([buyer, , , , daysAgo]) => ({
+			orderKey: `rv-${product}-${buyer}`,
+			product,
+			buyer,
+			deliveredDaysAgo: daysAgo + PRODUCT_REVIEW_LEAD_DAYS,
+		}))
+	);
+}
+
 export const UNREVIEWED_ENGAGEMENTS: Array<
 	{ listing: string; client: string; completedDaysAgo: number }
 > = [

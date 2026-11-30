@@ -31,7 +31,8 @@ had an **engagement** with what they review and is not its owner. That path is t
 [`00001670`](../../../supabase/migrations/00001670_functions_reviews_doors.sql) — `submit_review`,
 `edit_review`, `withdraw_review`, `reply_to_review`, `edit_reply`, `hide_review` — which check the
 anchor: a completed project or a seat released on it after work began, a completed sitting or cohort
-membership, and, once CK1 records a delivery, the `finance.order_lines` row that bought a product.
+membership, and the `finance.order_lines` row that bought a product, once its entitlement is active
+and delivered.
 
 There is no client write policy, and since Decision #487 no client write **privilege** either:
 `00002500` grants the schema USAGE only and `00002520` grants SELECT on `entity_reviews` by name.

@@ -24,16 +24,18 @@ import "../styles/reviews.css";
  * ReviewDialog — where a client reviews what they completed (Decision #487; DESIGN_SYSTEM §C.1).
  * Addressable: `?review=<project slug>` on the engagement's Overview opens it (ROUTING.md), so the
  * reminder notice, the Overview's Reviews block and a review list's **Edit review** all link the same
- * place. One dialog per page, a bottom sheet below `--bp-md`.
+ * place; `&review=<ent- slug>` on the purchases view opens it on a delivered purchase, linked from the
+ * purchase and from its line on `/checkout/orders`. One dialog per page, a bottom sheet below `--bp-md`.
  *
- * It renders the reviewables `reviews.get_reviewables` answered — each provider of the engagement, and
- * the provider of each of the viewer's session seats — and branches on each one's state: `open` writes
+ * It renders the reviewables `reviews.get_reviewables` answered — each provider of the engagement, the
+ * provider of each of the viewer's session seats, or the product a purchase bought — and branches on
+ * each one's state: `open` writes
  * a review, `reviewed` edits or withdraws it, `locked` (replied to, or its window closed) shows it,
  * `withdrawn` and `closed` say so. One filled control per state. The island decides nothing: the
  * doors refuse what the database would not allow, and the refusal is shown above the footer.
  */
 export interface ReviewDialogProps {
-	/** The engagement's slug — the page's own and the `?review=` value that opens the dialog. */
+	/** The engagement's or purchase's slug — the `?review=` value that opens the dialog. */
 	slug: string;
 	items: Reviewable[];
 	/** Open on first paint: the URL asked for it. */
@@ -85,7 +87,9 @@ export default function ReviewDialog(
 	const item = items[index.value] ?? items[0];
 	const state = reviewStateOf(item);
 	const asClient = item.target_type === "user" || item.target_type === "business";
-	const name = item.target?.name ?? (asClient ? "this client" : "this provider");
+	const product = item.target_type === "product";
+	const name = item.target?.name ??
+		(asClient ? "this client" : product ? "this product" : "this provider");
 	const length = comment.value.trim().length;
 	// An engagement is reviewed both ways, double-blind (Decision #486 (A)): nobody reads a review on
 	// one until the other side's arrives or the window closes.
@@ -245,9 +249,9 @@ export default function ReviewDialog(
 				{confirmWithdraw.value
 					? (
 						<p class="rv-dialog__lead">
-							Withdraw your review of{" "}
-							{name}? It leaves their profile and the listing, and it stays withdrawn: you can't
-							write another for this engagement.
+							{product
+								? `Withdraw your review of ${name}? It leaves the product's page, and it stays withdrawn: you can't write another for this purchase.`
+								: `Withdraw your review of ${name}? It leaves their profile and the listing, and it stays withdrawn: you can't write another for this engagement.`}
 						</p>
 					)
 					: writing
@@ -260,6 +264,8 @@ export default function ReviewDialog(
 									}, or until they reply.${
 										item.review?.revealed ? "" : ` Nobody reads it ${whenPublic}.`
 									}`
+									: product
+									? `How is ${name} working for you? Your review shows on its page for every buyer after you.`
 									: asClient
 									? `How was working with ${name} as a client? Your review counts toward their Client Trust Score and shows on their profile ${whenPublic}.`
 									: `How was working with ${name}? Your review shows on their profile${
@@ -282,7 +288,9 @@ export default function ReviewDialog(
 									value={title}
 									maxLength={REVIEW_TITLE_MAX}
 									fluid
-									placeholder="The one line the next client should read"
+									placeholder={product
+										? "The one line the next buyer should read"
+										: "The one line the next client should read"}
 								/>
 							</div>
 							<div class="rv-dialog__field">
@@ -296,7 +304,9 @@ export default function ReviewDialog(
 									maxLength={REVIEW_COMMENT_MAX}
 									fluid
 									aria-describedby="rv-dialog-count"
-									placeholder="What was delivered, how it went, and what the next client should know."
+									placeholder={product
+										? "What you used it for, how it held up, and what the next buyer should know."
+										: "What was delivered, how it went, and what the next client should know."}
 								/>
 								<span
 									id="rv-dialog-count"

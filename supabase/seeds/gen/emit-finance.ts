@@ -55,6 +55,7 @@ import {
 	localAt,
 	minutesOf,
 	q,
+	slugFor,
 	splitName,
 	uuidFor,
 } from "./sql.ts";
@@ -66,11 +67,13 @@ import {
 	BUYER_DETAILS,
 	CARDS,
 	ORDERS,
+	type OrderSpec,
 	PAYOUTS,
 	PROMO_CODES,
 	TOPUPS,
 } from "./world.ts";
 import { SCHEDULES } from "./schedules.ts";
+import { productReviewPurchases } from "./reviews.ts";
 
 
 const VAULT_BP = 1000;
@@ -654,7 +657,22 @@ export function emitFinance(world: World): string {
 		const principal = world.principals.get(item.owner)!;
 		return { item, principal, isService: corpusId.startsWith("sv-") };
 	};
-	ORDERS.forEach((o, oi) => {
+	// Each product review's purchase (`reviews.ts`), after the world's own orders so their references
+	// keep their numbers: paid by card at checkout, the card saved only by a buyer who keeps one, and
+	// downloaded at once (Decision #487 ruling 5: the review rests on a delivered entitlement).
+	const reviewOrders: OrderSpec[] = productReviewPurchases().map((p) => ({
+		key: p.orderKey,
+		buyer: p.buyer,
+		placedBy: p.buyer,
+		items: [p.product],
+		daysAgo: p.deliveredDaysAgo,
+		cardLast4: CARDS[p.buyer]?.[1] ?? "4242",
+		status: "confirmed",
+		downloaded: true,
+	}));
+	/** Every product line's entitlement, as `place_wallet_order` mints it in the same transaction. */
+	const entitlementRows: string[][] = [];
+	[...ORDERS, ...reviewOrders].forEach((o, oi) => {
 		const buyer = party(world, o.buyer);
 		const buyerOwnerType = buyer.kind === "user" ? "user" : buyer.kind;
 		const buyerOwnerId = buyer.kind === "user" ? buyer.persona.userId : buyer.entity.entityId;
@@ -719,6 +737,26 @@ export function emitFinance(world: World): string {
 			// A service line is paid by the escrow its engagement holds (Decision #457), and no seeded
 			// service order has one, so it moves no money here.
 			if (isService) return;
+			// The line's entitlement (Decision #488): held by the order's owner; frozen to the product's
+			// version 1, with the delivery terms accepted at checkout, when the product sells files
+			// (`emit-catalogue.ts` seeds a version for those only); refunded with its order; delivered an
+			// hour after the purchase when the buyer downloaded it.
+			const lineKey = `${o.key}:${corpusId}`;
+			const versioned = world.productFiles.has(corpusId);
+			entitlementRows.push([
+				id(uuidFor("entitlement", lineKey)),
+				q(slugFor("ent", lineKey)),
+				id(uuidFor("order_line", lineKey)),
+				id(world.productId(corpusId)),
+				id(versioned ? world.productVersionId(corpusId) : null),
+				q(buyerOwnerType),
+				id(buyerOwnerId),
+				q((item as (typeof PRODUCTS)[number]).licence),
+				q(o.status === "refunded" ? "refunded" : "active"),
+				versioned ? ago(o.daysAgo) : "NULL",
+				o.downloaded && o.status !== "refunded" ? ago(o.daysAgo - 1 / 24) : "NULL",
+				ago(o.daysAgo),
+			]);
 			productPaid += price;
 			feeTotal += lineFee;
 			// Seller side: ONE `product_sale` credit net of the commission to the seller's own wallet, a
@@ -812,9 +850,9 @@ export function emitFinance(world: World): string {
 			q(
 				o.fromWallet
 					? `${buyer.kind === "user" ? "Wallet" : buyer.entity.name + " vault"}`
-					: `${CARDS[o.buyer]?.[0] ?? "card"} •••• ${o.cardLast4}`,
+					: `${CARDS[o.buyer]?.[0] ?? "Card"} •••• ${o.cardLast4}`,
 			),
-			o.fromWallet ? "NULL" : id(uuidFor("saved_card", o.buyer)),
+			o.fromWallet || !CARDS[o.buyer] ? "NULL" : id(uuidFor("saved_card", o.buyer)),
 			q(`seed:${o.key}`),
 			ago(o.daysAgo),
 		]);
@@ -1206,6 +1244,26 @@ export function emitFinance(world: World): string {
 				"position",
 			],
 			orderLineRows,
+		),
+	);
+	out.push(
+		insert(
+			"catalogue.entitlements",
+			[
+				"id",
+				"slug",
+				"order_line_id",
+				"product_id",
+				"version_id",
+				"holder_type",
+				"holder_id",
+				"licence",
+				"status",
+				"delivery_terms_accepted_at",
+				"first_delivered_at",
+				"created_at",
+			],
+			entitlementRows,
 		),
 	);
 	// Every settled card payment and the ledger credit it is (Decision #200), after the orders their

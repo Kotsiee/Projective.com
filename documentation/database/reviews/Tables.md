@@ -26,7 +26,7 @@ signed-out visitor. No client role holds a write privilege on any table here (`0
 | `stage_assignment_id`                              | uuid → `projects.stage_assignments`      | The released seat that opened the review before the engagement completed (with `project_id` only).                                                                    |
 | `cohort_membership_id`                             | uuid → `projects.cohort_memberships`     | **Anchor:** the attendee's session seat.                                                                                                                              |
 | `session_event_id`                                 | uuid → `projects.session_events`         | The completed sitting that opened it (with `cohort_membership_id` only).                                                                                              |
-| `order_line_id`                                    | uuid → `finance.order_lines`, nullable   | **Anchor:** the product purchase. No door writes it until CK1 records a delivery (ruling 5).                                                                          |
+| `order_line_id`                                    | uuid → `finance.order_lines`, nullable   | **Anchor:** the product purchase, written by `submit_review` once the line's entitlement is active and delivered (ruling 5; RV1's product arm).                                                                          |
 | `service_blueprint_id`                             | uuid → `marketplace.service_blueprints`  | The listing the engagement was bought from, stamped by the door from the anchor, so the listing reads its provider's reviews without reading the provider's projects. |
 | `window_closes_at`                                 | timestamptz NOT NULL                     | 30 days from the anchor's completion: the author edits until then, or until the reply.                                                                                |
 | `rating`                                           | numeric(3,2), 1.0–5.0                    | The dialog offers half stars.                                                                                                                                         |
@@ -71,7 +71,7 @@ aggregate (`reviews.fn_recount_rating` filters on it):
 | `freelancer`         | a person, **as a provider** | the client party of an engagement or session | `org.freelancer_profiles.rating_*`                                                                                              |
 | `team`               | a team, as a provider       | the client party of an engagement or session | `org.teams.rating_*`                                                                                                            |
 | `service_blueprint`  | a service listing           | no door writes it                            | `marketplace.service_blueprints.rating_*` — recomputed from every visible review carrying the listing in `service_blueprint_id` |
-| `product`            | a digital product           | its buyer, once CK1 lands                    | `catalogue.products.rating_*`                                                                                                   |
+| `product`            | a digital product           | its buyer, once the purchase is delivered    | `catalogue.products.rating_*`                                                                                                   |
 
 A review of a provider bought through a listing targets the PROVIDER and names the listing, so the
 provider's profile and the listing's card are two views of the same rows (Decision #487 ruling 1).
@@ -91,7 +91,7 @@ score is shown from 3 reviews); no client writes it.
 | `review_count`                | integer                                 | n: the party's revealed, visible reviews by providers.                                                                    |
 | `base`                        | numeric(3,2), 1–5                       | (5·m + Σ ratings) / (5 + n), m being the client track's corpus mean over the same population.                            |
 | `lost_disputes`               | integer                                 | Disputes the party opened that were ruled `resolved_release` in the trailing 12 months.                                  |
-| `deduction`                   | numeric(3,2), 0–1.5                     | 0.25 per lost dispute (capped at 1.00) + 0.10 per ghosting auto-approval (capped at 0.50; dormant until #337 P3 builds it). |
+| `deduction`                   | numeric(3,2), 0–1.5                     | 0.25 per lost dispute (capped at 1.00) + 0.10 per submission the 14-day ghosting sweep approved on the party's engagements (capped at 0.50; #599). |
 | `score`                       | numeric(3,2), 1–5                       | max(1.00, base − deduction). Warns below 3.00 from 3 reviews.                                                             |
 | `computed_at`                 | timestamptz                             | Recomputed on a reveal, an edit, withdrawal or hiding of a revealed review, a dispute ruling, and daily (`reviews-reveal`). |
 
@@ -149,7 +149,10 @@ and the pair is revealed at the later submit (Decision #486). Atlas Labs' five p
 (`WARNED_CLIENT`) carry low provider reviews revealed at their windows' close, so its Client Trust
 Score warns; the file ends by computing every client party's score through
 `reviews.fn_recompute_client_trust`. One more completed
-engagement is left unreviewed for the live path. The 16 product reviews wait for CK1
-(`PRODUCT_REVIEWS_AWAITING_DELIVERY`), and a world project's own reviews are emitted only once it is
-completed. The generator refuses a self-review, a review of one's own team, a comment under 100
-characters and a reply outside 1–1,000.
+engagement is left unreviewed for the live path. The 16 product reviews (`PRODUCT_REVIEWS`) follow
+the finance seed in `supabase/seeds/07_product_reviews.sql` (`emitProductReviews`): each rests on the
+order line of its own seeded purchase, placed and first downloaded the day before the review
+(`productReviewPurchases`; `07_finance.sql` mints every product line's entitlement), targets the
+product and is public at once. A world project's own reviews are emitted only once it is
+completed. The generator refuses a self-review, a review of one's own team or product, a review by a persona
+under 18, a comment under 100 characters and a reply outside 1–1,000.

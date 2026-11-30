@@ -148,8 +148,8 @@ CREATE TABLE reviews.client_trust_scores (
     base numeric(3, 2) NOT NULL CHECK (base BETWEEN 1 AND 5),
     -- Lost disputes in the trailing 12 months: opened by the party and ruled `resolved_release`.
     lost_disputes integer NOT NULL DEFAULT 0 CHECK (lost_disputes >= 0),
-    -- −0.25 per lost dispute (capped at −1.00) plus −0.10 per ghosting auto-approval (capped at −0.50,
-    -- dormant until Decision #337 P3 records one), stored as a positive figure.
+    -- −0.25 per lost dispute (capped at −1.00) plus −0.10 per submission the 14-day ghosting sweep
+    -- approved on the party's engagements (capped at −0.50; Decision #599), stored as a positive figure.
     deduction numeric(3, 2) NOT NULL DEFAULT 0 CHECK (deduction BETWEEN 0 AND 1.5),
     score numeric(3, 2) NOT NULL CHECK (score BETWEEN 1 AND 5),
     computed_at timestamptz NOT NULL DEFAULT now(),

@@ -1405,7 +1405,7 @@ party, a person or a business, kept in `reviews.client_trust_scores`.
 | :-------------- | :------------------------------------------------------------------------------------------------------- |
 | Base            | (k·m + Σ ratings) / (k + n): n the party's revealed, visible provider reviews, m the client track's corpus mean, k = 5 |
 | Lost disputes   | −0.25 for each dispute the party opened and lost (`resolved_release`) in the trailing 12 months, capped at −1.00; a split or refund costs nothing |
-| Ghosting        | −0.10 per submission approved by the 14-day ghosting auto-approve, capped at −0.50; the auto-approve is built (#599) and writes a `ticket_history` `auto_approved` row, but the term reads 0 until the score's recompute counts those rows (#599 flag (b)) |
+| Ghosting        | −0.10 per submission approved by the 14-day ghosting auto-approve (#599, a `ticket_history` `auto_approved` row) on an engagement the party is the client of, capped at −0.50; no window, so every one counts; picked up by the daily recompute (RV2, #644) |
 | Floor           | 1.00                                                                                                     |
 | Shown           | From 3 reviews; below that the score is hidden                                                           |
 | Warning         | A shown score below 3.00: the `client_trust` demotion above, and the Informed Consent before a proposal or a hire |

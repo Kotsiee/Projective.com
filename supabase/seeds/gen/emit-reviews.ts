@@ -15,7 +15,8 @@
  * The review targets the listing's PROVIDER (the freelancer, or the team) and carries the listing in
  * `service_blueprint_id`; it is dated after its anchor completed and inside the 30-day window. A world
  * project's own reviews (`world.ts` PROJECTS) are emitted only for a completed project. Product
- * reviews wait for CK1 (`PRODUCT_REVIEWS_AWAITING_DELIVERY`).
+ * reviews follow the finance seed, in `07_product_reviews.sql` (`emitProductReviews`): each rests on
+ * the order line of a purchase `emit-finance.ts` placed and delivered.
  *
  * Decision #486: an engagement is reviewed both ways, double-blind. Every engagement review here is
  * answered by its provider (`PROVIDER_REVIEWS_OF_CLIENTS`, the team's when a team sold it), and both
@@ -25,11 +26,13 @@
  * `reviews.fn_recompute_client_trust`, the score's one writer.
  */
 
-import { SERVICES } from "./corpus.ts";
+import { PRODUCTS, SERVICES } from "./corpus.ts";
 import { ENTITIES } from "./world.ts";
 import {
 	LISTING_REVIEWS,
 	type ListingReview,
+	PRODUCT_REVIEWS,
+	productReviewPurchases,
 	PROVIDER_REVIEWS_OF_CLIENTS,
 	UNREVIEWED_ENGAGEMENTS,
 	WARNED_CLIENT,
@@ -701,3 +704,97 @@ export function emitReviews(world: World): string {
 
 	return out.join("\n");
 }
+
+// #region Product reviews
+/** Whole years between a persona's date of birth and today: reviews unlock at 18. */
+function ageOf(dob: string): number {
+	const born = new Date(dob);
+	const now = new Date();
+	let years = now.getUTCFullYear() - born.getUTCFullYear();
+	const before = now.getUTCMonth() < born.getUTCMonth() ||
+		(now.getUTCMonth() === born.getUTCMonth() && now.getUTCDate() < born.getUTCDate());
+	if (before) years--;
+	return years;
+}
+
+/**
+ * `07_product_reviews.sql`: every product review (`reviews.ts` PRODUCT_REVIEWS), on the order line of
+ * the purchase it rests on. It loads after `07_finance.sql`, which places each purchase and mints its
+ * entitlement, active and delivered a day before the review (`productReviewPurchases`), exactly as
+ * `reviews.submit_review` requires (Decision #487 ruling 5). The review targets the product, is public
+ * as it is written (a purchase is reviewed one way) and closes its window 30 days after the delivery;
+ * the rating trigger moves the product's average. The generator refuses a review by the product's
+ * seller or a member of the selling team, and one by a persona under 18.
+ */
+export function emitProductReviews(world: World): string {
+	const out: string[] = [
+		HEADER(
+			"07_product_reviews.sql — product reviews, each on the delivered purchase that proves it",
+			"Decision #487 ruling 5: a product's buyer reviews it once the purchase's entitlement is active and delivered. Each review rests on its order line (07_finance.sql placed the order and minted the entitlement, first delivered a day before the review), targets the product, is public at once and closes its window 30 days after the delivery.",
+		),
+	];
+	const purchases = productReviewPurchases();
+	const rows: string[][] = [];
+	let i = 0;
+	for (const [productKey, reviews] of Object.entries(PRODUCT_REVIEWS)) {
+		const product = PRODUCTS.find((p) => p.key === productKey);
+		if (!product) throw new Error(`reviews: unknown product "${productKey}"`);
+		const barred = conflictedReviewers(world, product.owner);
+		for (const r of reviews) {
+			const [reviewer, rating, heading, comment, daysAgo, reply] = r;
+			checkReview(productKey, r, barred);
+			const who = world.personas.get(reviewer);
+			if (!who) throw new Error(`reviews: unknown reviewer persona "${reviewer}"`);
+			if (ageOf(who.dob) < 18) {
+				throw new Error(`reviews: ${reviewer} is under 18 and writes no review`);
+			}
+			const purchase = purchases[i++];
+			if (!purchase || purchase.product !== productKey || purchase.buyer !== reviewer) {
+				throw new Error(`reviews: the purchase of ${productKey} by ${reviewer} is out of step`);
+			}
+			const line = uuidFor("order_line", `${purchase.orderKey}:${productKey}`);
+			rows.push([
+				id(uuidFor("review", `product:${productKey}:${reviewer}`)),
+				id(world.productId(productKey)),
+				"'product'",
+				id(who.userId),
+				id(line),
+				ago(purchase.deliveredDaysAgo - 1 / 24 - WINDOW_DAYS),
+				rating.toFixed(2),
+				q(heading),
+				q(comment),
+				reply ? q(reply.body) : "NULL",
+				reply ? id(world.principals.get(product.owner)!.accountUserId) : "NULL",
+				reply ? ago(reply.daysAgo) : "NULL",
+				ago(daysAgo),
+				ago(daysAgo),
+				ago(daysAgo),
+			]);
+		}
+	}
+	out.push(
+		insert(
+			"reviews.entity_reviews",
+			[
+				"id",
+				"target_entity_id",
+				"target_entity_type",
+				"reviewer_user_id",
+				"order_line_id",
+				"window_closes_at",
+				"rating",
+				"title",
+				"comment",
+				"reply_comment",
+				"reply_user_id",
+				"replied_at",
+				"created_at",
+				"updated_at",
+				"revealed_at",
+			],
+			rows,
+		),
+	);
+	return out.join("\n");
+}
+// #endregion

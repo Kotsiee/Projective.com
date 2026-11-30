@@ -38,7 +38,7 @@ export type ReviewTargetType = z.infer<typeof ReviewTargetTypeSchema>;
 
 /**
  * What a review rests on: an engagement (`project`), a session seat (`cohort_membership`) or a
- * product purchase (`order_line`, refused until CK1 records a delivery).
+ * product purchase (`order_line`: the line whose entitlement is active and delivered at least once).
  */
 export const ReviewAnchorKindSchema = z.enum(["project", "cohort_membership", "order_line"]);
 export type ReviewAnchorKind = z.infer<typeof ReviewAnchorKindSchema>;

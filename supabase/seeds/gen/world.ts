@@ -2006,6 +2006,11 @@ export interface OrderSpec {
 	fromWallet?: boolean;
 	/** A session order: when the sitting is booked for, in the SELLER's zone (see `schedules.ts`). */
 	scheduledAt?: WeekSlot;
+	/**
+	 * Its products were downloaded an hour after the purchase, so each entitlement records its first
+	 * delivery (`catalogue.entitlements.first_delivered_at`, Decision #488) and may be reviewed.
+	 */
+	downloaded?: boolean;
 }
 
 export const ORDERS: OrderSpec[] = [
@@ -2017,6 +2022,7 @@ export const ORDERS: OrderSpec[] = [
 		daysAgo: 25,
 		cardLast4: "4242",
 		status: "confirmed",
+		downloaded: true,
 	},
 	{
 		key: "o2",
@@ -2026,6 +2032,7 @@ export const ORDERS: OrderSpec[] = [
 		daysAgo: 12,
 		cardLast4: "1881",
 		status: "confirmed",
+		downloaded: true,
 	},
 	{
 		key: "o3",
@@ -2036,6 +2043,7 @@ export const ORDERS: OrderSpec[] = [
 		cardLast4: "0005",
 		status: "confirmed",
 		fromWallet: true,
+		downloaded: true,
 	},
 	{
 		key: "o4",

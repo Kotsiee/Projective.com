@@ -3886,8 +3886,13 @@ the purchasers.
   permitted. Ruled (Decision #487, closing #244 (e)): **one review per (anchor, reviewing party,
   target)** — a business client is one party however many of its members took part, and any of its
   members holding hiring authority on the engagement may write it.
-- **Products:** a product is reviewed once its purchase has been delivered at least once; until the
-  delivery record exists (CK1), product reviews stay closed.
+- **Products:** a product's buyer reviews the product once the purchase has been delivered at least
+  once and is still active (Decision #487 ruling 5, built by RV1's product arm on CK1's delivery
+  record). The window runs 30 days from that first download; edits, the seller's one reply and one
+  review per purchase follow the rules above. A refunded or revoked purchase opens no review; nobody
+  reviews their own product; a business's purchase is one party, written for by a member allowed to
+  buy for it. A product review is public as it is written and moves the product's average. The buyer
+  reaches it from the purchase in Purchases and from its line in the order history.
 - **One reminder:** each client party and attendee is asked once per engagement or session to review
   it, three days after it completed.
 - **Reciprocity:** Freelancers and Teams provide ratings for Clients and Businesses. These ratings
@@ -3906,8 +3911,10 @@ the purchasers.
 One score per client party, a person or a business (Decision #486 (B), (D)). Over the party's
 revealed, visible reviews by providers, it is the Bayesian mean with a cold-start prior of 5
 pseudo-reviews at the client track's mean (finance-model §16.7), less a named deduction for each
-dispute the party opened and lost in the last 12 months, floored at 1.00. It is recomputed on every
-reveal, edit, withdrawal or hiding of a revealed review and every dispute ruling, and shown, as plain
+dispute the party opened and lost in the last 12 months and for each submission approved
+automatically because the party left it unreviewed for 14 days (ghosting, Decision #599), floored at
+1.00. It is recomputed on every reveal, edit, withdrawal or hiding of a revealed review, every dispute
+ruling, and daily, and shown, as plain
 text, only once 3 reviews stand behind it; below that a profile says how many reviews it has. The
 numbers are in finance-model §16.7.
 

@@ -13,13 +13,22 @@
 --      may EXECUTE each, anon none; reviews.recalculate_entity_rating stays callable by no client
 --   5  submit_review (Decision #487): no JWT 42501, a 13-17 account PM403, no anchor PT404, not the
 --      client party PT403, oneself PT422, a target with no completed seat PT404, a running seat
---      PT404, a product PT501 (until CK1), bad input 22023; a valid review carries its anchor and its
+--      PT404, bad input 22023; a valid review carries its anchor and its
 --      window, and on an engagement waits blind until the provider reviews the client back (Decision
 --      #486; reviews_reciprocal.sql), which moves the provider's average and tells them; a second on
 --      the same anchor is PT409; a
 --      released seat after work began and a completed sitting each open a review; the sitting's
 --      review_asked_at is never touched; past 30 days PT410; a listing's buyer moves the listing's
 --      average too and the provider is told at /view/svc-…#evp-reviews
+--   5P the product arm (RV1's product arm, Decision #487 ruling 5): a buyer whose entitlement is
+--      active and delivered reviews the product on its order line, which moves the product's average,
+--      reveals at once and tells its seller at /view/prd-…#evp-reviews; the window runs 30 days from the
+--      first delivery (PT410 after); an unknown line or another target PT404, undelivered PT404,
+--      refunded PT410, revoked PT410, someone else's PT403, the seller's own PT422, a 13-17 holder
+--      PM403, a second review PT409; a business's purchase is reviewed once for the business by a
+--      member holding `purchase` and refused (PT403) to one who does not; get_reviewables reads the
+--      purchase by its `ent-` slug, get_review_actions sends its author back to the purchases view, and
+--      the seller replies
 --   6  edits (author only, PT403), one reply (PT403 for anyone else, PT409 for a second, 22023 over
 --      1,000 characters, PT410 to edit after 7 days), no edit after the reply (PT409), hiding (an
 --      operator's; 42501 otherwise) moves the average back and hides the row from a guest but keeps
@@ -334,8 +343,6 @@ BEGIN
     PERFORM pg_temp.check(v = 'PT404', format('5f a target who held no seat is PT404 (got %L)', v));
     v := pg_temp.door(c, pg_temp.submit('project', v_run, 'freelancer', h::text));
     PERFORM pg_temp.check(v = 'PT404', format('5g a seat still taken on a running engagement is PT404 (got %L)', v));
-    v := pg_temp.door(c, pg_temp.submit('order_line', gen_random_uuid()::text, 'product', gen_random_uuid()::text));
-    PERFORM pg_temp.check(v = 'PT501', format('5h a product review is PT501 until CK1 (got %L)', v));
     v := pg_temp.door(c, pg_temp.submit('project', v_done, 'freelancer', f::text, 4, 'too short'));
     PERFORM pg_temp.check(v = '22023', format('5i a comment under 100 characters is 22023 (got %L)', v));
     v := pg_temp.door(c, pg_temp.submit('project', v_done, 'freelancer', f::text, 6));
@@ -419,6 +426,198 @@ BEGIN
                                     AND n.user_id = r.provider AND n.type = 'review.received'
                                     AND n.action_url LIKE '/view/svc-%#evp-reviews'),
         '5y the provider is told at the listing''s /view page, #evp-reviews');
+END $$;
+-- #endregion
+
+-- #region 5P. The product arm: a delivered purchase is reviewed on its order line
+-- A seeded product sold by one person (O), its own reviews set aside inside this transaction so the
+-- average asserted below is the probe's alone. Each fixture purchase is its own order and line, each
+-- with its entitlement: C's delivered one (reviewed), C's undelivered, refunded, revoked and
+-- delivered-31-days-ago ones, S's, O's own purchase of it, M's (15), and one bought by a seeded
+-- business with a member who holds `purchase` (B) and one who does not (N).
+DO $$
+BEGIN
+    PERFORM pg_temp.check(
+        EXISTS (SELECT 1 FROM reviews.entity_reviews r WHERE r.target_entity_type = 'product')
+        AND NOT EXISTS (
+            SELECT 1 FROM reviews.entity_reviews r
+             WHERE r.target_entity_type = 'product'
+               AND NOT EXISTS (
+                   SELECT 1 FROM catalogue.entitlements e
+                    WHERE e.order_line_id = r.order_line_id
+                      AND e.product_id = r.target_entity_id
+                      AND e.status = 'active' AND e.first_delivered_at IS NOT NULL
+                      AND e.first_delivered_at < r.created_at
+                      AND reviews.fn_purchase_party(e.holder_type, e.holder_id, r.reviewer_user_id)
+                          = COALESCE(r.reviewer_business_id, r.reviewer_user_id))),
+        '5P0 every seeded product review rests on an active, delivered purchase its author reviews for');
+END $$;
+
+DO $$
+DECLARE
+    c uuid := current_setting('probe.c'); s uuid := current_setting('probe.s');
+    m uuid := current_setting('probe.m');
+    v_product uuid; v_owner uuid; v_other uuid;
+    v_business uuid; v_b uuid; v_n uuid;
+    v_order uuid; v_line uuid; v_slug text;
+    r record;
+BEGIN
+    SELECT pr.id, pr.owner_user_id INTO v_product, v_owner FROM catalogue.products pr
+     WHERE pr.owner_team_id IS NULL AND pr.title NOT LIKE 'Probe%'
+       AND NOT org.fn_is_minor(pr.owner_user_id)
+     ORDER BY pr.title LIMIT 1;
+    SELECT pr.id INTO v_other FROM catalogue.products pr WHERE pr.id <> v_product ORDER BY pr.title LIMIT 1;
+    SELECT m1.business_id, m1.user_id, m2.user_id INTO v_business, v_b, v_n
+      FROM org.business_members m1
+      JOIN org.business_members m2 ON m2.business_id = m1.business_id AND m2.user_id <> m1.user_id
+                                  AND m2.status = 'active'
+     WHERE m1.status = 'active'
+       AND 'purchase' = ANY (org.fn_member_capabilities('business', m1.business_id, m1.user_id))
+       AND NOT ('purchase' = ANY (org.fn_member_capabilities('business', m2.business_id, m2.user_id)))
+       AND NOT org.fn_is_minor(m1.user_id) AND NOT org.fn_is_minor(m2.user_id)
+       AND m1.user_id <> v_owner AND m2.user_id <> v_owner
+     ORDER BY m1.business_id, m1.user_id, m2.user_id LIMIT 1;
+    IF v_product IS NULL OR v_other IS NULL OR v_business IS NULL THEN
+        RAISE EXCEPTION 'PROBE FAIL: fixture: no seeded product sold by one person, or no business with a buyer and a non-buyer (deno task db:reset)';
+    END IF;
+    DELETE FROM reviews.entity_reviews er WHERE er.target_entity_type = 'product' AND er.target_entity_id = v_product;
+
+    FOR r IN SELECT * FROM (VALUES
+        ('delivered', 'user', c, 'active', now() - interval '1 day'),
+        ('undelivered', 'user', c, 'active', NULL),
+        ('refunded', 'user', c, 'refunded', now() - interval '1 day'),
+        ('revoked', 'user', c, 'revoked', now() - interval '1 day'),
+        ('late', 'user', c, 'active', now() - interval '31 days'),
+        ('foreign', 'user', s, 'active', now() - interval '1 day'),
+        ('own', 'user', v_owner, 'active', now() - interval '1 day'),
+        ('minor', 'user', m, 'active', now() - interval '1 day'),
+        ('business', 'business', v_business, 'active', now() - interval '1 day')
+    ) AS x(tag, holder_type, holder, status, delivered)
+    LOOP
+        INSERT INTO finance.orders (reference, owner_type, owner_id, currency, subtotal_minor, platform_fee_bp,
+            total_minor, idempotency_key)
+        VALUES ('PRB-RV1-' || upper(r.tag), r.holder_type, r.holder, 'USD', 0, 0, 0, 'probe-rv1-' || r.tag)
+        RETURNING id INTO v_order;
+        INSERT INTO finance.order_lines (order_id, item_type, item_id, title, line_total_minor, currency, fulfilment)
+        VALUES (v_order, 'digital_product', v_product, 'Probe purchase: ' || r.tag, 0, 'USD', 'download')
+        RETURNING id INTO v_line;
+        INSERT INTO catalogue.entitlements (order_line_id, product_id, holder_type, holder_id, licence, status,
+            first_delivered_at)
+        VALUES (v_line, v_product, r.holder_type::files.owner_kind, r.holder, 'personal',
+                r.status::catalogue.entitlement_status, r.delivered)
+        RETURNING slug INTO v_slug;
+        PERFORM set_config('probe.line_' || r.tag, v_line::text, true);
+        PERFORM set_config('probe.ent_' || r.tag, v_slug, true);
+    END LOOP;
+    PERFORM set_config('probe.product', v_product::text, true);
+    PERFORM set_config('probe.product_other', v_other::text, true);
+    PERFORM set_config('probe.owner', v_owner::text, true);
+    PERFORM set_config('probe.biz', v_business::text, true);
+    PERFORM set_config('probe.biz_buyer', v_b::text, true);
+    PERFORM set_config('probe.biz_other', v_n::text, true);
+END $$;
+
+CREATE FUNCTION pg_temp.product_avg() RETURNS text LANGUAGE sql AS $$
+    SELECT pr.rating_average::text || '/' || pr.rating_count::text FROM catalogue.products pr
+     WHERE pr.id = current_setting('probe.product')::uuid;
+$$;
+
+DO $$
+DECLARE
+    c uuid := current_setting('probe.c'); s uuid := current_setting('probe.s');
+    m uuid := current_setting('probe.m'); o uuid := current_setting('probe.owner');
+    b uuid := current_setting('probe.biz_buyer'); n uuid := current_setting('probe.biz_other');
+    v_biz uuid := current_setting('probe.biz');
+    p text := current_setting('probe.product'); v_other text := current_setting('probe.product_other');
+    v text;
+    v_id uuid;
+    v_items jsonb;
+    v_actions jsonb;
+    v_ent text := current_setting('probe.ent_delivered');
+BEGIN
+    v := pg_temp.door(c, pg_temp.submit('order_line', gen_random_uuid()::text, 'product', p));
+    PERFORM pg_temp.check(v = 'PT404', format('5Pa no such purchase is PT404 (got %L)', v));
+    v := pg_temp.door(c, pg_temp.submit('order_line', current_setting('probe.line_undelivered'), 'product', p));
+    PERFORM pg_temp.check(v = 'PT404', format('5Pb an undelivered purchase is PT404 (got %L)', v));
+    v := pg_temp.door(c, pg_temp.submit('order_line', current_setting('probe.line_refunded'), 'product', p));
+    PERFORM pg_temp.check(v = 'PT410', format('5Pc a refunded purchase is PT410 (got %L)', v));
+    v := pg_temp.door(c, pg_temp.submit('order_line', current_setting('probe.line_revoked'), 'product', p));
+    PERFORM pg_temp.check(v = 'PT410', format('5Pd a revoked purchase is PT410 (got %L)', v));
+    v := pg_temp.door(c, pg_temp.submit('order_line', current_setting('probe.line_foreign'), 'product', p));
+    PERFORM pg_temp.check(v = 'PT403', format('5Pe someone else''s purchase is PT403 (got %L)', v));
+    v := pg_temp.door(o, pg_temp.submit('order_line', current_setting('probe.line_own'), 'product', p));
+    PERFORM pg_temp.check(v = 'PT422', format('5Pf the seller''s own product is PT422 (got %L)', v));
+    v := pg_temp.door(m, pg_temp.submit('order_line', current_setting('probe.line_minor'), 'product', p));
+    PERFORM pg_temp.check(v = 'PM403', format('5Pg a 13-17 holder is PM403 (got %L)', v));
+    v := pg_temp.door(c, pg_temp.submit('order_line', current_setting('probe.line_late'), 'product', p));
+    PERFORM pg_temp.check(v = 'PT410', format('5Ph 31 days after the first delivery the window is closed: PT410 (got %L)', v));
+    v := pg_temp.door(c, pg_temp.submit('order_line', current_setting('probe.line_delivered'), 'product', v_other));
+    PERFORM pg_temp.check(v = 'PT404', format('5Pi another product on the purchase is PT404 (got %L)', v));
+    v := pg_temp.door(c, pg_temp.submit('order_line', current_setting('probe.line_delivered'), 'freelancer', o::text));
+    PERFORM pg_temp.check(v = 'PT404', format('5Pj the seller as a freelancer on a purchase is PT404 (got %L)', v));
+
+    PERFORM pg_temp.check(pg_temp.product_avg() = '0.00/0', format('5Pk the product starts unrated (%s)', pg_temp.product_avg()));
+    v := pg_temp.door(c, pg_temp.submit('order_line', current_setting('probe.line_delivered'), 'product', p, 4));
+    PERFORM pg_temp.check(v = '' AND pg_temp.product_avg() = '4.00/1',
+        format('5Pl the buyer reviews the delivered purchase and the product''s average moves to 4.00 over 1 (got %L, %s)',
+               v, pg_temp.product_avg()));
+    SELECT r.id INTO v_id FROM reviews.entity_reviews r
+     WHERE r.order_line_id = current_setting('probe.line_delivered')::uuid AND r.reviewer_user_id = c;
+    PERFORM pg_temp.check(EXISTS (SELECT 1 FROM reviews.entity_reviews r
+                                   JOIN catalogue.entitlements e ON e.order_line_id = r.order_line_id
+                                  WHERE r.id = v_id AND r.is_visible AND r.project_id IS NULL
+                                    AND r.cohort_membership_id IS NULL AND r.service_blueprint_id IS NULL
+                                    AND r.reviewer_business_id IS NULL
+                                    AND r.window_closes_at = e.first_delivered_at + interval '30 days'),
+        '5Pm the review rests on the order line alone, is public at once, and its window runs 30 days from the first delivery');
+    PERFORM pg_temp.check(EXISTS (SELECT 1 FROM comms.notifications n WHERE n.user_id = o
+                                    AND n.type = 'review.received' AND n.entity_id = v_id
+                                    AND n.action_url LIKE '/view/prd-%#evp-reviews'),
+        '5Pn the seller is told, at the product''s /view page, #evp-reviews');
+    v := pg_temp.door(c, pg_temp.submit('order_line', current_setting('probe.line_delivered'), 'product', p, 2));
+    PERFORM pg_temp.check(v = 'PT409', format('5Po a second review of the purchase is PT409 (got %L)', v));
+
+    v := pg_temp.door(n, pg_temp.submit('order_line', current_setting('probe.line_business'), 'product', p, 5));
+    PERFORM pg_temp.check(v = 'PT403', format('5Pp a business member without `purchase` is PT403 (got %L)', v));
+    v := pg_temp.door(b, pg_temp.submit('order_line', current_setting('probe.line_business'), 'product', p, 5));
+    PERFORM pg_temp.check(v = '' AND pg_temp.product_avg() = '4.50/2',
+        format('5Pq a member holding `purchase` reviews the business''s purchase (got %L, %s)', v, pg_temp.product_avg()));
+    PERFORM pg_temp.check(EXISTS (SELECT 1 FROM reviews.entity_reviews r
+                                  WHERE r.order_line_id = current_setting('probe.line_business')::uuid
+                                    AND r.reviewer_business_id = v_biz),
+        '5Pr that review is the business''s');
+
+    PERFORM pg_temp.act('authenticated', c);
+    v_items := reviews.get_reviewables(v_ent);
+    v_actions := reviews.get_review_actions(ARRAY[v_id]);
+    PERFORM pg_temp.act(NULL);
+    PERFORM pg_temp.check(jsonb_array_length(v_items) = 1
+                          AND v_items -> 0 ->> 'anchor_kind' = 'order_line'
+                          AND v_items -> 0 ->> 'anchor_id' = current_setting('probe.line_delivered')
+                          AND v_items -> 0 ->> 'target_type' = 'product'
+                          AND v_items -> 0 ->> 'target_id' = p
+                          AND v_items -> 0 -> 'target' ->> 'name' <> ''
+                          AND (v_items -> 0 -> 'review' ->> 'mine')::boolean,
+        format('5Ps get_reviewables reads the purchase by its slug, with the buyer''s review (%s)', v_items));
+    PERFORM pg_temp.check(v_actions -> 0 ->> 'edit_href'
+                          = format('/files?source=purchases&entitlement=%s&review=%s', v_ent, v_ent),
+        format('5Pt the author''s Edit review returns to the purchases view (%s)', v_actions));
+    PERFORM pg_temp.act('authenticated', s);
+    v_items := reviews.get_reviewables(v_ent);
+    PERFORM pg_temp.act(NULL);
+    PERFORM pg_temp.check(v_items = '[]'::jsonb, format('5Pu someone else reads nothing on the purchase (%s)', v_items));
+    PERFORM pg_temp.act('authenticated', c);
+    v_items := reviews.get_reviewables('ent-2222222222');
+    PERFORM pg_temp.act(NULL);
+    PERFORM pg_temp.check(v_items IS NULL, format('5Pv an unknown purchase reads NULL (%s)', v_items));
+    PERFORM pg_temp.act('authenticated', c);
+    v_items := reviews.get_reviewables(current_setting('probe.ent_refunded'));
+    PERFORM pg_temp.act(NULL);
+    PERFORM pg_temp.check(jsonb_array_length(v_items) = 1 AND NOT (v_items -> 0 ->> 'open')::boolean,
+        format('5Pw a refunded purchase reads as closed (%s)', v_items));
+
+    v := pg_temp.door(o, format('SELECT reviews.reply_to_review(%L, %L)', v_id, 'Thank you for the kind words.'));
+    PERFORM pg_temp.check(v = '', format('5Px the seller replies (got %L)', v));
 END $$;
 -- #endregion
 

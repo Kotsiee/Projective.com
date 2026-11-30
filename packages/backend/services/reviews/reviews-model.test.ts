@@ -17,7 +17,7 @@ Deno.test("reviews: every door refusal maps to its own status and keeps the data
 		["PT410", 410],
 		["PT422", 422],
 		["22023", 422],
-		["PT501", 501],
+		["PT428", 428],
 	];
 	for (const [code, status] of cases) {
 		const r = reviewRefusal({ code, message: "review refused: the review window closed" });

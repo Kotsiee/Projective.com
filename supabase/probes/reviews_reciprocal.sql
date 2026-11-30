@@ -12,7 +12,8 @@
 --   3  Client Trust Score v1: the Bayesian mean (k = 5 at the client track's corpus mean) of the
 --      party's revealed, visible provider reviews, less 0.25 per dispute it opened and lost in 12
 --      months; matches a hand-computed fixture; a refunded or split dispute costs nothing; hidden
---      below 3 reviews; a withdrawal recomputes it
+--      below 3 reviews; a withdrawal recomputes it; 0.10 per auto-approved submission on the party's
+--      projects (#599), capped at 0.50
 --   4  the warning: below 3.00 with 3 reviews, a freelancer applying to, or accepting a hire on, the
 --      party's project is PT428 until reviews.acknowledge_client_trust logs the score once; the
 --      `client_trust` ranking weight is seeded in the opportunity scope
@@ -329,7 +330,7 @@ DECLARE
     p3 uuid := pg_temp.person('p3', true);
     v_x3 uuid;
     v_stage uuid; v_dproject uuid := gen_random_uuid(); v_escrow uuid; v_escrow2 uuid;
-    v_dispute uuid; v_refund uuid;
+    v_dispute uuid; v_refund uuid; v_ticket uuid;
 BEGIN
     DELETE FROM reviews.entity_reviews r WHERE r.target_entity_type IN ('user', 'business');
     DELETE FROM reviews.client_trust_scores;
@@ -380,6 +381,34 @@ BEGIN
     PERFORM pg_temp.check(pg_temp.trust(y) = '3.53/3/1', format('3h a refunded dispute costs nothing (%s)', pg_temp.trust(y)));
     PERFORM reviews.fn_recompute_client_trust('user', y, now() + interval '13 months');
     PERFORM pg_temp.check(pg_temp.trust(y) = '3.78/3/0', format('3i after 12 months the lost dispute no longer counts (%s)', pg_temp.trust(y)));
+    PERFORM reviews.fn_recompute_client_trust('user', y);
+
+    -- Ghosting (Decision #486 (B), live since the auto-approve, #599): each submission the 14-day sweep
+    -- approved on one of Y's projects costs 0.10, capped at 0.50. Y: 3.78 − 0.25 − 0.20 = 3.33 with two;
+    -- seven reach the cap: 3.78 − 0.25 − 0.50 = 3.03. A business client's auto-approval is not Y's.
+    INSERT INTO projects.tickets (id, project_id, current_stage_id, title)
+    VALUES (gen_random_uuid(), v_dproject, v_stage, 'RV2 probe: ghosted') RETURNING id INTO v_ticket;
+    INSERT INTO projects.ticket_history (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id)
+    SELECT v_ticket, y, 'auto_approved', v_stage, v_stage FROM generate_series(1, 2);
+    PERFORM reviews.fn_recompute_client_trust('user', y);
+    PERFORM pg_temp.check(pg_temp.trust(y) = '3.33/3/1'
+                          AND (SELECT s.deduction FROM reviews.client_trust_scores s
+                                WHERE s.subject_type = 'user' AND s.subject_id = y) = 0.45,
+        format('3j two auto-approvals cost Y 0.20 beside its lost dispute: 3.33, deduction 0.45 (%s)', pg_temp.trust(y)));
+    INSERT INTO projects.ticket_history (ticket_id, actor_id, action_type, previous_stage_id, new_stage_id)
+    SELECT v_ticket, y, 'auto_approved', v_stage, v_stage FROM generate_series(1, 5);
+    PERFORM reviews.fn_recompute_client_trust('user', y);
+    PERFORM pg_temp.check(pg_temp.trust(y) = '3.03/3/1'
+                          AND (SELECT s.deduction FROM reviews.client_trust_scores s
+                                WHERE s.subject_type = 'user' AND s.subject_id = y) = 0.75,
+        format('3k seven auto-approvals are capped at 0.50: 3.03, deduction 0.75 (%s)', pg_temp.trust(y)));
+    UPDATE projects.projects SET client_business_id = (SELECT b.id FROM org.business_profiles b ORDER BY b.id LIMIT 1)
+     WHERE id = v_dproject;
+    PERFORM reviews.fn_recompute_client_trust('user', y);
+    PERFORM pg_temp.check(pg_temp.trust(y) = '3.53/3/1',
+        format('3l an auto-approval on a business client''s project is the business''s, not Y''s (%s)', pg_temp.trust(y)));
+    UPDATE projects.projects SET client_business_id = NULL WHERE id = v_dproject;
+    DELETE FROM projects.ticket_history th WHERE th.ticket_id = v_ticket;
     PERFORM reviews.fn_recompute_client_trust('user', y);
 
     PERFORM set_config('probe.x', x::text, true);

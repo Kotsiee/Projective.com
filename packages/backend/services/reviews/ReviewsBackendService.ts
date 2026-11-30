@@ -39,12 +39,13 @@ const UNREACHABLE = "We couldn't reach reviews just now. Try again in a moment."
 
 export class ReviewsBackendService {
 	/**
-	 * What the signed-in person may review on one project — each provider of the engagement, and the
-	 * provider of each of their session seats on it — with their party's review where one exists.
-	 * `[]` when they are not its client party or attendee; 404 for a project that does not exist.
+	 * What the signed-in person may review on one project (`prj-…`) — each provider of the engagement,
+	 * and the provider of each of their session seats on it — or on one purchase (`ent-…`): the product
+	 * it bought, once delivered. Each with their party's review where one exists. `[]` when there is
+	 * nothing for them to review; 404 for a project or purchase that does not exist.
 	 */
 	static async reviewables(
-		projectSlug: string,
+		slug: string,
 		actor: ReadActor,
 	): Promise<ServiceResult<Reviewable[]>> {
 		if (!isExploreBackendLive()) return ok([]);
@@ -52,10 +53,14 @@ export class ReviewsBackendService {
 		try {
 			const db = getUserClient(actor.accessToken);
 			const { data, error } = await db.schema("reviews").rpc("get_reviewables", {
-				p_project_slug: projectSlug,
+				p_project_slug: slug,
 			});
 			if (error) return reviewRefusal(error);
-			if (data === null) return fail(404, { message: "No such project." });
+			if (data === null) {
+				return fail(404, {
+					message: slug.startsWith("ent-") ? "No such purchase." : "No such project.",
+				});
+			}
 			return ok(toReviewables(data));
 		} catch (error) {
 			console.error("[reviews:reviewables]", error instanceof Error ? error.message : error);
