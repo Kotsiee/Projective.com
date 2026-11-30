@@ -2,8 +2,13 @@ import { assert, assertEquals } from "@std/assert";
 import type { UserContext } from "@projective/types/auth";
 import { SettingsSectionKey } from "@projective/types/settings";
 import {
+	isRestrictedPath,
+	RESTRICTED_PATH_PREFIXES,
+} from "@features/shell/core/restricted-surfaces.ts";
+import {
 	anchorId,
 	entryByAnchor,
+	isAdultOnlySection,
 	normalizeQuery,
 	resolveSectionKey,
 	searchSettings,
@@ -166,4 +171,17 @@ Deno.test("a restricted (13–17) account sees no Billing, no Verification & pay
 	const adult = person({ restricted: false });
 	assert(visibleSections(adult).some((s) => s.key === "billing"));
 	assert(sectionEntries("workspaces", adult).some((e) => e.anchor === "businesses"));
+});
+
+Deno.test("the adult-only sections are exactly the Settings pages the dashboard guard refuses a minor", () => {
+	const adultOnly = SETTINGS_SECTION_KEYS.filter(isAdultOnlySection);
+	assertEquals([...adultOnly].sort(), ["billing", "scheduling", "verification"]);
+	// Hidden from a minor in the lane, refused by the API (IW-L5) and by the page guard: one rule.
+	for (const key of SETTINGS_SECTION_KEYS) {
+		const hidden = !visibleSections(person({ restricted: true })).some((s) => s.key === key);
+		assertEquals(isAdultOnlySection(key), hidden, key);
+		assertEquals(isRestrictedPath(settingsHref(key)), isAdultOnlySection(key), key);
+	}
+	const guarded = RESTRICTED_PATH_PREFIXES.filter((p) => p.startsWith("/settings/"));
+	assertEquals(guarded.map((p) => sectionOfPath(p)).sort(), [...adultOnly].sort());
 });

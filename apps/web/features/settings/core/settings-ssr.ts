@@ -37,6 +37,8 @@ import { resolveConnections } from "@features/files/core/integrations-ssr.ts";
 import type { A11yOverlays } from "@web/utils/a11y-context.ts";
 import { readCookies } from "@web/utils/auth-cookies.ts";
 import { isDevelopmentEnv } from "@web/utils/app-env.ts";
+import { refuseIfRestricted } from "@web/utils/age-gate.ts";
+import { isAdultOnlySection } from "./settings-registry.ts";
 
 /**
  * settings-ssr — the server-only composer behind every Settings surface (Decision #150): ONE read per
@@ -96,6 +98,21 @@ export function withDeliverability(
 // #endregion
 
 // #region Sections
+/**
+ * The age gate on one section's read: the `403` a restricted (13–17) account is answered for an
+ * adult-only section (the registry's `adultOnly` gate: billing, verification, scheduling), or `null`
+ * to carry on. Every reader of a section's payload calls it first, so a minor is refused the payload
+ * itself, not only the link to it (IW-L5). The `(dashboard)` guard already refuses the console pages
+ * by path (`RESTRICTED_PATH_PREFIXES`); this is the same rule for the modal's `GET /api/settings/:section`.
+ */
+export function refuseRestrictedSection(
+	key: SettingsSectionKey,
+	req: Request,
+	context: UserContext | null | undefined,
+): Response | null {
+	return isAdultOnlySection(key) ? refuseIfRestricted(req, context) : null;
+}
+
 /** Read one section's payload. Total: never throws, never 500s a page. */
 export async function resolveSettingsSection(
 	key: SettingsSectionKey,

@@ -743,6 +743,15 @@ export function sectionMeta(key: SettingsSectionKey): SettingsSectionMeta {
 	return SECTION_BY_KEY.get(key) ?? SETTINGS_SECTIONS[0];
 }
 
+/**
+ * Whether a section is closed to a restricted (13–17) account: its gate is {@link adultOnly}. The
+ * server refuses such a section's payload on its own (`refuseRestrictedSection` in `settings-ssr.ts`),
+ * so hiding it here is never the only gate.
+ */
+export function isAdultOnlySection(key: SettingsSectionKey): boolean {
+	return sectionMeta(key).gate === adultOnly;
+}
+
 /** Narrow an untrusted value to a section key, falling back to the default section. */
 export function resolveSectionKey(value: unknown): SettingsSectionKey {
 	return isSettingsSectionKey(value) ? value : DEFAULT_SETTINGS_SECTION;
