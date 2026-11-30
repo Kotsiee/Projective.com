@@ -389,6 +389,12 @@ Full predicate, path convention and the metering consequence:
   `data_exports/{user_id}/{request_id}.zip`; a person downloads their own through a 60-second link the
   server mints after reading their request under their own JWT ([Storage.md](Storage.md)).
 
+## `storage.objects` — the `audit_packs` bucket (LEGAL LG5, Decision #646)
+
+- **No policy at all** — service-role only, like `data_exports`. The audit pack job writes and removes
+  `audit_packs/{project_id}/{pack_id}.zip`; the requester downloads their own through the app, which
+  reads the pack under their own JWT first ([Storage.md](Storage.md)).
+
 ## `storage.objects` — the `evidence` bucket (T&S R1)
 
 - **No policy at all** — service-role only, like `verification`. The reports service copies a reported

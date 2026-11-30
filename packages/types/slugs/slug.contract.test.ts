@@ -181,6 +181,14 @@ const SLUGGED_TABLES: readonly SluggedTable[] = [
 		unique: "ip_transfer_deeds_slug_key",
 		file: "supabase/migrations/00000017_tables_finance.sql",
 	},
+	{
+		entity: "auditPack",
+		table: "projects.audit_packs",
+		column: "slug",
+		constraint: "ck_audit_packs_slug_shape",
+		unique: "audit_packs_slug_key",
+		file: "supabase/migrations/00000017_tables_finance.sql",
+	},
 ];
 
 // #region The minter

@@ -486,11 +486,19 @@ AS $$
                'keyId', k.key_id, 'publicKey', k.public_key, 'firstUsed', k.first_used, 'lastUsed', k.last_used)
            ORDER BY k.first_used), '[]'::jsonb)
       FROM (
-        SELECT d.key_id, d.public_key, pg_catalog.min(d.issued_at) AS first_used,
-               pg_catalog.max(d.issued_at) AS last_used
-          FROM projects.ip_transfer_deeds d
-         WHERE d.state = 'issued'
-         GROUP BY d.key_id, d.public_key
+        SELECT u.key_id, u.public_key, pg_catalog.min(u.used_at) AS first_used,
+               pg_catalog.max(u.used_at) AS last_used
+          FROM (
+            SELECT d.key_id, d.public_key, d.issued_at AS used_at
+              FROM projects.ip_transfer_deeds d
+             WHERE d.state = 'issued'
+            UNION ALL
+            -- An audit pack's manifest is signed with the same key (LEGAL LG5, Decision #646).
+            SELECT a.key_id, a.public_key, a.ready_at
+              FROM projects.audit_packs a
+             WHERE a.status IN ('ready', 'expired') AND a.key_id IS NOT NULL
+          ) u
+         GROUP BY u.key_id, u.public_key
       ) k;
 $$;
 -- #endregion

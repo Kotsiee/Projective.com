@@ -36,6 +36,8 @@ export const KNOWN_NOTIFICATION_TYPES = [
 	"escrow.refunded",
 	"fair_exit.settled",
 	"ip_transfer.issued",
+	"audit_pack.ready",
+	"audit_pack.failed",
 	"order.line_refunded",
 	"escrow.disputed",
 	"payout.sent",

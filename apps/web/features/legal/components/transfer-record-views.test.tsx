@@ -99,7 +99,10 @@ Deno.test("the workspace index explains the record, shows the latest and how to 
 	assert(html.includes('href="/legal/workspace/transfers"'), "all records");
 	assert(html.includes(`href="${TRANSFER_CHECK_HREF}"`), "the public check");
 	assert(html.includes('href="/api/legal/transfer-keys"'), "the published keys");
-	assertFalse(html.includes("audit-packs"), "no link to a page that is not built");
+	assert(
+		html.includes('href="/legal/workspace/audit-packs"'),
+		"the index links the audit packs (LG5)",
+	);
 	assert(noDeed(html));
 });
 

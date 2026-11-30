@@ -4287,7 +4287,21 @@ Compliance doesn't end with money; it extends to the **Chain of Title** for Inte
   is the assignor's signature an assignment needs is counsel's (⚖️, FOUNDER_QUESTIONNAIRE E2.16).
 - **Verified Audit Trail:** In the event of a dispute or an acquisition, Projective can provide an
   "Audit Pack," which includes all contracts, invoices, and transfer records in a single,
-  verified bundle. **Not built yet** (LEGAL LG5, Decision #530 (B)).
+  verified bundle (LEGAL LG5, Decisions #530 (B), #646). A party requests one for a project at
+  `/legal/workspace/audit-packs`, and it is ready to download for 7 days, usually within minutes. **Who
+  gets which pack:** the **client party** (the client, or a member of the paying business who manages
+  its projects) gets the whole project: every transfer record, every party's acceptances of the
+  platform's documents, the NDA, every invoice that carries a line for the project's escrows (whole: a
+  consolidated invoice spans many projects, and is never cut), the escrows and the card payments that
+  funded them. A **payee** gets only their own: the transfer records they made (in person, or for a team
+  whose projects they manage), the documents they accepted, the NDA, and a statement of their own
+  payouts on the project, never a client invoice or another payee's payout (a team member's pack holds
+  their own share, not the others'). An **operator** may produce either for a dispute, and that is
+  recorded with the dispute and the reason. A pack holds a manifest of every file with its SHA-256,
+  signed with the key that signs the transfer records, so anyone holding it can check it without asking
+  Projective. A 13–17 account requests none; one a day per project, after a recent sign-in. The
+  project's IP setting is stated as it is now; each transfer record states the setting as at its issue,
+  and earlier changes to the setting are not stored.
 
 #### 5. Data Privacy & The "Vault"
 
@@ -5164,7 +5178,7 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               |                           | `[dispute id]`           |                                                                                                |
 |               | `/admin/disputes`         |                          | **Operator dispute desk** (Decision #212) — platform operators only (`ops.admin_users`); 404 for anyone else. The live queue by status (Under review · Awaiting response · Open), oldest-due first with overdue reviews flagged; a case opens in a dialog (never its own URL) to read the Evidence Vault and rule release · refund · split, with reasons both parties read |
 |               | `/legal/workspace`        | `index`                  | The IP chain-of-title workspace (signed in; moved from the bare `/legal`, which is now the public document hub — Decision #270): what a transfer record is, the latest ones, how to check one (Decision #643) |
-|               |                           | `audit-packs`            | A project's agreements, invoices and transfer records in one verified bundle (§Identity, Taxes & Compliance 4). Not built yet (LG5) |
+|               |                           | `audit-packs`            | A project's agreements, invoices and transfer records in one verified bundle, the client's or a payee's, requested here, ready to download for 7 days (§Identity, Taxes & Compliance 4; Decision #646) |
 |               |                           | `transfers`              | The signed transfer records the viewer is party to, issued once an escrow's money finally clears, each with its PDF and signed JSON (§Identity, Taxes & Compliance 4; Decision #643) |
 | **Public**    | `/index`                  |                          | Front page (Decision #349): a guest's Explore Home (the `/explore` feed); a signed-in visitor is sent on to `/explore`|
 |               | `/features`               |                          | Everything Projective does (L5, [`flows/LANDING.md`](../flows/LANDING.md) §2.5–§2.6, §4.12): an editorial chapter index — Find & hire · Run the work · Money · Trust · Coming soon — where each feature is a row with its one-line description, "Try it" (the landing's example demo, example data, no real money moves) only where a demo exists, and "Learn more" only where a help article exists; the Coming soon rows are static. After the index, the deep dives that left `/` (Decision #349): the demo stage, Payment protection, Pricing and the common questions. Off-system (`LandingShell`, Decision #280), indexable, listed in the sitemap, linked from the header, the footer and `/about` |

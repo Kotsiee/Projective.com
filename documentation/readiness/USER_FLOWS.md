@@ -35,7 +35,7 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **91%** |            61 | 50 |  11 |  0 |               9 |
 | **UAT**          | **84%** |           194 | 134 |  57 |  3 |              15 |
-| **Production**   | **78%** |           257 | 150 |  89 | 18 |              24 |
+| **Production**   | **78%** |           257 | 151 |  88 | 18 |              24 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -46,7 +46,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | ID — Identity, account, profile & public site    |    56 | 30 | 23 |  1 |  2 |   76% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 35 | 25 |  5 |  1 |   75% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 57 | 17 |  2 |  2 |   88% |
-| MW — Money, workspaces, legal & operator         |    64 | 28 | 24 | 10 |  2 |   68% |
+| MW — Money, workspaces, legal & operator         |    64 | 29 | 23 | 10 |  2 |   68% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
@@ -482,7 +482,7 @@ Public pricing is ID-04.
 
 | ID    | Flow                                                        | Persona                     | Entry                              | Status | Crit   | Gate | What's missing                                                   |
 | :---- | :---------------------------------------------------------- | :-------------------------- | :--------------------------------- | :----- | :----- | :--- | :--------------------------------------------------------------- |
-| MW-55 | Legal workspace: IP chain of title, audit packs             | Client, Freelancer          | `/legal/workspace`, `/audit-packs` | 🟡     | Normal | PROD | Built (LG4, #643): `/legal/workspace` explains the transfer record, shows the latest and how to check one; `/legal/workspace/transfers` lists every record the viewer is party to, with its PDF and signed JSON. Left: audit packs (LG5) |
+| MW-55 | Legal workspace: IP chain of title, audit packs             | Client, Freelancer          | `/legal/workspace`, `/audit-packs` | ✅     | Normal | PROD | Built (LG4, #643; LG5, #646): `/legal/workspace` explains the transfer record, shows the latest and how to check one; `/legal/workspace/transfers` lists every record the viewer is party to, with its PDF and signed JSON; `/legal/workspace/audit-packs` requests a project's audit pack, the client's or a payee's, shows its status and downloads it for 7 days, its manifest signed and every file's hash listed. Walked on the local stack: a client's and a team member's packs requested on the page, built, downloaded and verified |
 | MW-56 | A deed of transfer issued on escrow release                 | Client, Freelancer          | `/legal/workspace/transfers`       | 🟡     | High   | PROD | Built (LG4, #643): issued once the escrow's money has finally cleared, the files hashed on the server, signed (Ed25519), checkable at `/legal/verify`. Left: the deed's text pending counsel (PRD-M1), and your signing key in each hosted environment |
 | MW-57 | Tax documents (invoice tax, 1099 / W-9, VAT reverse charge) | Freelancer, Business member | —                                  | 🟡     | High   | PROD | Payout side built (LG6, `6e7487ea`, #527): a seller's private residence certificate shown to one client, Stripe Express pointed to, and the operator's reporting CSV; 1099 / W-9 not built (no Stripe path for this account). Invoice tax lines and reverse charge built with checkout tax, off pending counsel (CK4, #544; A9, PRD-M5)|
 | MW-58 | AML monitoring                                              | Operator                    | `/admin/ledger` (AML signals)      | ✅     | Normal | PROD | Built (LG7, #529): round trips and rapid churn are recorded at the money doors and an operator reads them, with their facts, on `/admin/ledger` (a member gets 404); the Safety Hold is built and off (⚖️). Seen 2026-11-30 (LG7's rest, db47ac37): rosalindqvist reads a seeded signal of each kind at 1440 and 390 px and a member gets 404. The reporting programme stays dormant by ruling (Identity X2; PRD-M6) |
@@ -656,3 +656,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | MARKETPLACE SC13's number half (#639, `da87301c`): no row flips; MK-36's note (a buyer question can follow a number above or below a figure, read from the seller's starting value when untouched; Above · Below · Between in the builder; the file answer is still open) | 91% | 84% | 77% |
 | 2026-11-30 | T&S R2 (#635, `2e67a877`): PJ-58 ❌ → ✅ (a message, a submission or a file is reported from where it is seen, never one's own, and waits for a reviewer at `/admin/reports` with its frozen snapshot, walked live); MK-47 narrowed (a signed-in person reports a listing from its page; SC8 is runnable). | 91% | 84% | 77% |
 | 2026-11-30 | RV1 and RV2 walk fixes (#640, #644, `52ff7867`): MK-33 🟡 → ✅ (a person client's profile shows the Client Trust Score); MK-66 🟡 → ✅ (a product review reads as a product's, the seller's notice names it, both review dialogs are bottom sheets on a phone) | 91% | 84% | 78% |
+| 2026-11-30 | LEGAL LG5 (#646, `LG5SHA`): MW-55 🟡 → ✅ (the IP workspace's audit packs: requested on the page, built, downloaded and verified, a payee's holding only their own) | 91% | 84% | 78% |

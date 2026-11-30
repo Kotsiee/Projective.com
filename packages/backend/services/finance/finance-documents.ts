@@ -59,7 +59,15 @@ export async function renderInvoicePdf(accessToken: string, invoiceId: string): 
 		.select("description, amount_cents, currency, ref_type")
 		.eq("invoice_id", invoiceId);
 	if (linesError) throw new Error(`finance.invoice_line_items read failed: ${linesError.message}`);
+	return invoiceDocument(inv, (lines ?? []) as Row[]);
+}
 
+/**
+ * One invoice's PDF from its stored row and lines (`finance.invoices`, `finance.invoice_line_items`),
+ * exactly as {@link renderInvoicePdf} serves it. Pure: a project's audit pack (LEGAL LG5) bundles this
+ * same document from the rows its job read.
+ */
+export function invoiceDocument(inv: Row, lines: readonly Row[]): RenderedDocument {
 	const currency = String(inv.currency ?? "USD");
 	const blocks: PdfBlock[] = [
 		{ kind: "row", left: { text: "Projective", size: 11, bold: true }, right: { text: "INVOICE", size: 11, bold: true } },
@@ -86,14 +94,14 @@ export async function renderInvoicePdf(accessToken: string, invoiceId: string): 
 		{ kind: "row", left: { text: "Description", size: 9, bold: true }, right: { text: "Amount", size: 9, bold: true } },
 		{ kind: "rule" },
 	];
-	for (const line of (lines ?? []) as Row[]) {
+	for (const line of lines) {
 		blocks.push({
 			kind: "row",
 			left: { text: String(line.description ?? "Line").slice(0, 90), size: 10 },
 			right: { text: money(line.amount_cents, String(line.currency ?? currency)), size: 10 },
 		});
 	}
-	if ((lines ?? []).length === 0) {
+	if (lines.length === 0) {
 		blocks.push({ kind: "row", left: { text: "Services", size: 10 }, right: { text: money(inv.amount_cents, currency), size: 10 } });
 	}
 	blocks.push(

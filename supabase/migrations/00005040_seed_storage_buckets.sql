@@ -131,6 +131,21 @@ VALUES (
     ) ON CONFLICT (id) DO NOTHING;
 -- #endregion
 
+-- #region [audit_packs] a project's audit pack (LEGAL LG5, Decision #646)
+-- One ZIP per projects.audit_packs row at `{project_id}/{pack_id}.zip`, written and removed by the
+-- `legal-audit-packs` job alone. No storage policy at all (00002017): the app streams it to the pack's
+-- requester only after projects.get_audit_pack_download has read it under their own JWT.
+INSERT INTO
+    storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+        'audit_packs',
+        'audit_packs',
+        false,
+        52428800,
+        ARRAY['application/zip']
+    ) ON CONFLICT (id) DO NOTHING;
+-- #endregion
+
 -- #region [originals] sale originals, frozen at publish (Decision #488, ruling A6)
 -- `{product_id}/{version_id}/{file_id}`: a published product version's files, copied here by the
 -- catalogue publish path as the service role and streamed to a buyer only by

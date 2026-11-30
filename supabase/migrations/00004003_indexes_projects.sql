@@ -202,3 +202,19 @@ CREATE INDEX IF NOT EXISTS idx_ip_transfer_deeds_assignee_business
     WHERE state = 'issued' AND assignee_business_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_ip_transfer_deeds_project
     ON projects.ip_transfer_deeds (project_id);
+
+-- Audit packs (LEGAL LG5): one open per requester and project; the requester's list newest first; the
+-- job claims open packs oldest first and expires ready ones by their date.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_audit_packs_one_open
+    ON projects.audit_packs (requested_by, project_id)
+    WHERE status IN ('pending', 'building');
+CREATE INDEX IF NOT EXISTS idx_audit_packs_requester
+    ON projects.audit_packs (requested_by, requested_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_packs_open
+    ON projects.audit_packs (requested_at)
+    WHERE status IN ('pending', 'building');
+CREATE INDEX IF NOT EXISTS idx_audit_packs_expiry
+    ON projects.audit_packs (expires_at)
+    WHERE status = 'ready';
+CREATE INDEX IF NOT EXISTS idx_audit_packs_project
+    ON projects.audit_packs (project_id);

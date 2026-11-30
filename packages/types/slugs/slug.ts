@@ -112,6 +112,11 @@ export const SLUG_PREFIXES = {
 	 * public check name it (`/legal/workspace/transfers/ipt-…`, `/legal/verify?record=ipt-…`).
 	 */
 	transferRecord: "ipt",
+	/**
+	 * A project's audit pack (`projects.audit_packs`, LEGAL LG5, Decision #646): its download names it
+	 * (`/legal/workspace/audit-packs/apk-…/download`).
+	 */
+	auditPack: "apk",
 } as const;
 
 /** An entity addressed by a prefixed slug. */

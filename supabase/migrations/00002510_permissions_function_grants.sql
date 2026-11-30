@@ -1727,6 +1727,40 @@ GRANT EXECUTE ON FUNCTION projects.verify_ip_transfer_deed (text, text) TO anon,
 REVOKE ALL ON FUNCTION projects.list_ip_deed_keys () FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION projects.list_ip_deed_keys () TO anon, authenticated, service_role;
 -- #endregion
+
+-- #region [audit_packs] A project's audit pack (00001181, LEGAL LG5, Decision #646)
+-- The party tests, the state and the failure are internal: only the doors below call them. A person's
+-- state, request and download doors are `authenticated`'s, each resolving the person from auth.uid();
+-- the operator's door is `authenticated`'s and refuses anyone security.is_admin() does not name. The
+-- claim, collect, complete, release and expiry doors are the `legal-audit-packs` job's, through the
+-- service role.
+REVOKE ALL ON FUNCTION projects.fn_audit_pack_client (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_audit_pack_wallets (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_audit_pack_payee (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_audit_pack_reader (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_audit_pack_state (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_fail_audit_pack (uuid, text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.get_audit_packs () FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.get_audit_packs () TO authenticated;
+REVOKE ALL ON FUNCTION projects.request_audit_pack (text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.request_audit_pack (text, text) TO authenticated;
+REVOKE ALL ON FUNCTION projects.get_audit_pack_download (text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.get_audit_pack_download (text) TO authenticated;
+REVOKE ALL ON FUNCTION projects.produce_audit_pack (uuid, text, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.produce_audit_pack (uuid, text, text, text) TO authenticated;
+REVOKE ALL ON FUNCTION projects.claim_audit_packs (integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.claim_audit_packs (integer) TO service_role;
+REVOKE ALL ON FUNCTION projects.collect_audit_pack (uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.collect_audit_pack (uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION projects.complete_audit_pack (uuid, text, bigint, integer, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.complete_audit_pack (uuid, text, bigint, integer, text, text, text) TO service_role;
+REVOKE ALL ON FUNCTION projects.release_audit_pack (uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.release_audit_pack (uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION projects.due_audit_pack_expiries (integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.due_audit_pack_expiries (integer) TO service_role;
+REVOKE ALL ON FUNCTION projects.expire_audit_pack (uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.expire_audit_pack (uuid) TO service_role;
+-- #endregion
 REVOKE ALL ON FUNCTION projects.fn_fair_exit_floor (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_fair_exit_floors (uuid, uuid, boolean) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_fair_exit_lowest_floor (jsonb) FROM PUBLIC, anon, authenticated, service_role;

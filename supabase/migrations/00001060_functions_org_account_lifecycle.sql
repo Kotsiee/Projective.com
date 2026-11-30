@@ -976,6 +976,13 @@ BEGIN
     UPDATE org.data_export_requests SET expires_at = now()
      WHERE user_id = p_user AND status = 'ready' AND expires_at > now();
 
+    -- Audit packs (LEGAL LG5, Decision #646): the same for each pack the person requested.
+    UPDATE projects.audit_packs
+       SET status = 'failed', failed_at = now(), failure_reason = 'account_erased'
+     WHERE requested_by = p_user AND status IN ('pending', 'building');
+    UPDATE projects.audit_packs SET expires_at = now()
+     WHERE requested_by = p_user AND status = 'ready' AND expires_at > now();
+
     -- ops: the person's per-day counts of their own Tier 1 refusals (T&S P1d, #628) are ERASE: no
     -- text, no counterpart, no purpose once the account is a tombstone.
     DELETE FROM ops.refusal_counts rc WHERE rc.user_id = p_user;

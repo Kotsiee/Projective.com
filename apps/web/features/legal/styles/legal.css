@@ -794,3 +794,18 @@
 	transition: none;
 }
 /* #endregion */
+
+/* #region Audit packs (LEGAL LG5, Decision #646)
+ * `/legal/workspace/audit-packs` reuses the workspace's column, rows, form and disclosure above. A ready
+ * pack names its manifest's SHA-256 in the Meta register, in the mono face so it reads and copies as one
+ * string; it is a fact, never a container (§B.11.2).
+ */
+.lgl-ws__hash {
+	margin: var(--space-1) 0 0;
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+	overflow-wrap: anywhere;
+}
+/* #endregion */

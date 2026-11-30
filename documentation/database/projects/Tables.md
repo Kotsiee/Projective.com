@@ -737,6 +737,44 @@ Indexes (`00004003`): `idx_ip_transfer_deeds_requested` (open requests, oldest f
 column over issued records (`…_assignor_user`, `…_assignor_team`, `…_assignee_user`, `…_assignee_business`),
 `idx_ip_transfer_deeds_project`.
 
+### `projects.audit_packs`
+
+A project's audit pack (LEGAL LG5, Decisions #530 (B), #646; written in `00000017` after
+`projects.ip_transfer_deeds`, whose records it bundles, and because it names `finance.disputes`). One
+row per request: the person's own (`projects.request_audit_pack`) or an operator's for a dispute
+(`projects.produce_audit_pack`). The `legal-audit-packs` job builds it into one ZIP in the
+service-only `audit_packs` bucket: the pack's files, a `manifest.json` listing each with its SHA-256
+and size (RFC 8785 canonical JSON), and a `signature.json` with the Ed25519 signature of the
+manifest's bytes under the transfer records' key. Lifecycle `pending → building → ready → expired`, or
+`failed` (PRODUCT_MANAGEMENT §3.13), on the data export's pattern (#450). RLS on with **no policy** and
+no client grant: every read and write is a `00001181` definer. Never deleted; KEEP under erasure.
+
+| Column             | Type        | Notes |
+| :----------------- | :---------- | :---- |
+| `id`               | uuid PK     | |
+| `slug`             | text UNIQUE | NOT NULL, `apk-` + 10 symbols (`ck_audit_packs_slug_shape`), minted by `security.fn_slug_guard('apk')` (`00001890`). The download names it. |
+| `project_id`       | uuid        | NOT NULL. FK → `projects.projects.id` ON DELETE RESTRICT. |
+| `side`             | text        | NOT NULL, `client` \| `payee`. Which pack (#530 (B)). |
+| `subject_user_id`  | uuid        | FK → `org.users_public.user_id` ON DELETE RESTRICT. The payee whose material a `payee` pack holds; set exactly when `side = 'payee'` (`ck_audit_packs_subject`). |
+| `requested_by`     | uuid        | NOT NULL. FK → `org.users_public.user_id` ON DELETE RESTRICT. The person who asked, or the operator; the only reader. |
+| `dispute_id`       | uuid        | FK → `finance.disputes.id` ON DELETE RESTRICT. An operator's pack only, with `operator_reason` (`ck_audit_packs_operator`). |
+| `operator_reason`  | text        | Why the operator produced it; non-blank. |
+| `status`           | text        | NOT NULL DEFAULT `pending`; `pending` · `building` · `ready` · `expired` · `failed`. |
+| `requested_at`     | timestamptz | NOT NULL DEFAULT now(). |
+| `started_at`       | timestamptz | The job's last claim. |
+| `attempts`         | integer     | NOT NULL DEFAULT 0. A pack fails after its third attempt. |
+| `ready_at`, `expires_at` | timestamptz | Set when built; `expires_at` 7 days on (brought forward to now by an erasure). |
+| `expired_at`, `failed_at` | timestamptz | The two ends. |
+| `failure_reason`   | text        | `build_failed` · `too_large` · `account_erased`. |
+| `storage_path`     | text        | `{project_id}/{id}.zip` in `audit_packs`, enforced by the completion door. |
+| `byte_size`, `file_count` | bigint, integer | The ZIP's size and its file count (manifest and signature included). |
+| `manifest_sha256`  | text        | SHA-256 of `manifest.json`'s bytes (64 hex). |
+| `key_id`, `public_key` | text | The key that signed the manifest, kept so `projects.list_ip_deed_keys` lists it. |
+
+`ck_audit_packs_state` holds each status's columns, as `org.data_export_requests`'s check does.
+Indexes (`00004003`): `uq_audit_packs_one_open` (one open pack per requester and project),
+`idx_audit_packs_requester`, `idx_audit_packs_open`, `idx_audit_packs_expiry`, `idx_audit_packs_project`.
+
 ### `projects.stage_invite_links`
 
 A stage's shareable invite link (Decision #145). Holding it lets a signed-in person **ask** to join

@@ -1827,6 +1827,84 @@ CREATE TABLE projects.ip_transfer_deeds (
 );
 -- #endregion
 
+-- #region Audit packs (LEGAL_COMPLIANCE LG5, Decisions #530 (B), #646)
+-- A project's audit pack: one ZIP of its transfer records, the agreements its parties accepted, its NDA,
+-- and either its invoices and receipts (the client's pack) or a statement of one payee's own payouts on
+-- it (a payee's pack), with a `manifest.json` listing every file and its SHA-256, signed with the
+-- transfer records' Ed25519 key (`LEGAL_DEED_SIGNING_KEY`), so the bundle is verifiable as a whole.
+-- Who gets which (Decision #530 (B), ruled A): `client` is the client party (the client person, or a
+-- member holding `manage_projects` in the client business or in a business that paid one of its
+-- escrows), who gets the whole project with every invoice carrying a line for its escrows, whole;
+-- `payee` is a person paid on the project, who gets their own records and payouts, the agreements they
+-- accepted and the NDA, never a client invoice or another payee's payout. An operator produces either
+-- for a dispute through projects.produce_audit_pack, which is audited (`dispute_id`, `operator_reason`).
+--
+-- The data export's pattern (Decision #450): lifecycle `pending → building → ready → expired`, or
+-- `failed` (out of build attempts, too large, or the account erased); one open per requester and
+-- project, one a day; a sign-in in the last 10 minutes; never a 13–17 account. The ZIP lives at
+-- `audit_packs/{project_id}/{id}.zip` in a service-only bucket for 7 days and is streamed through the
+-- app per read, so no storage link is minted or stored. Written only by the 00001181 doors and read only
+-- through them: RLS is on with no policy. Never deleted; an expired pack keeps its row as the record.
+--
+-- In the projects schema, written here after projects.ip_transfer_deeds, whose records it bundles, and
+-- because it names finance.disputes.
+CREATE TABLE projects.audit_packs (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    slug text NOT NULL,
+    project_id uuid NOT NULL REFERENCES projects.projects (id) ON DELETE RESTRICT,
+    side text NOT NULL CHECK (side IN ('client', 'payee')),
+    -- The payee whose material a `payee` pack holds: the requester, or the payee an operator named.
+    subject_user_id uuid REFERENCES org.users_public (user_id) ON DELETE RESTRICT,
+    requested_by uuid NOT NULL REFERENCES org.users_public (user_id) ON DELETE RESTRICT,
+    -- An operator's pack only: the dispute it was produced for, and the reason the operator gave.
+    dispute_id uuid REFERENCES finance.disputes (id) ON DELETE RESTRICT,
+    operator_reason text,
+    status text NOT NULL DEFAULT 'pending',
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    started_at timestamptz,
+    attempts integer NOT NULL DEFAULT 0,
+    ready_at timestamptz,
+    expires_at timestamptz,
+    expired_at timestamptz,
+    failed_at timestamptz,
+    failure_reason text,
+    storage_path text,
+    byte_size bigint,
+    file_count integer,
+    -- The SHA-256 of the signed `manifest.json`, and the key that signed it (kept, so a pack signed with
+    -- a key no transfer record used is still listed at /api/legal/transfer-keys).
+    manifest_sha256 text,
+    key_id text,
+    public_key text,
+    CONSTRAINT ck_audit_packs_slug_shape CHECK (slug ~ '^apk-[23456789abcdefghjkmnopqrstuvwxyz]{10}$'),
+    CONSTRAINT audit_packs_slug_key UNIQUE (slug),
+    CONSTRAINT ck_audit_packs_status CHECK (status IN ('pending', 'building', 'ready', 'expired', 'failed')),
+    CONSTRAINT ck_audit_packs_reason CHECK (
+        failure_reason IS NULL OR failure_reason IN ('build_failed', 'too_large', 'account_erased')
+    ),
+    CONSTRAINT ck_audit_packs_attempts CHECK (attempts >= 0),
+    CONSTRAINT ck_audit_packs_sizes CHECK (
+        (byte_size IS NULL OR byte_size >= 0) AND (file_count IS NULL OR file_count >= 0)
+    ),
+    CONSTRAINT ck_audit_packs_manifest CHECK (manifest_sha256 IS NULL OR manifest_sha256 ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_audit_packs_subject CHECK ((side = 'payee') = (subject_user_id IS NOT NULL)),
+    CONSTRAINT ck_audit_packs_operator CHECK (
+        (dispute_id IS NULL) = (operator_reason IS NULL)
+        AND (operator_reason IS NULL OR pg_catalog.length(pg_catalog.btrim(operator_reason)) > 0)
+    ),
+    CONSTRAINT ck_audit_packs_state CHECK (
+        (status = 'pending' AND ready_at IS NULL AND expired_at IS NULL AND failed_at IS NULL AND storage_path IS NULL)
+        OR (status = 'building' AND started_at IS NOT NULL AND ready_at IS NULL AND expired_at IS NULL AND failed_at IS NULL)
+        OR (status = 'ready' AND ready_at IS NOT NULL AND expires_at >= ready_at AND storage_path IS NOT NULL
+            AND byte_size IS NOT NULL AND file_count IS NOT NULL AND manifest_sha256 IS NOT NULL
+            AND key_id IS NOT NULL AND public_key IS NOT NULL AND expired_at IS NULL AND failed_at IS NULL)
+        OR (status = 'expired' AND ready_at IS NOT NULL AND expired_at IS NOT NULL AND failed_at IS NULL)
+        OR (status = 'failed' AND failed_at IS NOT NULL AND failure_reason IS NOT NULL AND ready_at IS NULL
+            AND expired_at IS NULL)
+    )
+);
+-- #endregion
+
 -- #region Inbound payments (Stripe fiat rails, Phase 1 — Decision #125)
 -- The EXECUTION log for money ENTERING the platform from an external instrument, and the twin of
 -- finance.payouts, which logs money leaving it.

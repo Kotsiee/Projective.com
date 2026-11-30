@@ -38,6 +38,7 @@ build storage paths through it rather than hardcoding bucket ids or path strings
 | `catalogue`     | Public      | 10 MiB · img     | `{seller_id}`      | Marketplace storefront media (products, service showcase). **Service-role write.**    |
 | `contact`       | Private     | 10 MiB · img,pdf,txt | `{user_id}`    | Files attached to a `/contact` request (Decision #276). **Operator read; service-role write.** |
 | `data_exports`  | **Service** | 50 MiB · zip     | `{user_id}`        | A person's copy of their own data (Decision #450). **Service-role only;** downloaded through a link minted per read. |
+| `audit_packs`   | **Service** | 50 MiB · zip     | `{project_id}`     | A project's audit pack (LEGAL LG5, Decision #646). **Service-role only;** streamed to its requester per read. |
 | `originals`     | **Service** | 50 MiB · any     | `{product_id}`     | Sale originals frozen at publish (Decision #488, ruling A6). **Service-role only;** streamed to a buyer only by `/api/downloads/[entitlement]/[fileId]`. |
 | `evidence`      | **Service** | 50 MiB · any     | `{report_id}` · `vault/{dispute_id}` | A reported file's bytes, frozen at filing (T&S R1), and a ticket dispute's Evidence Vault files, frozen at raise (PROJECTS EX3). **Service-role only;** read for a reviewer. |
 
@@ -293,6 +294,22 @@ the row.
 data_exports/
 └── [user_id]/
     └── [request_id].zip
+```
+
+### `audit_packs` (Service-role only — LEGAL LG5, Decision #646)
+
+One ZIP per `projects.audit_packs` row: the pack's files, `manifest.json` (every file with its SHA-256)
+and `signature.json` (the manifest signed with the transfer records' Ed25519 key). Written and removed
+only by the `legal-audit-packs` job (`AuditPackBackendService.sweep`); there is no storage policy at
+all. The requester downloads it through `/legal/workspace/audit-packs/:slug/download`, which reads the
+pack under their JWT (`projects.get_audit_pack_download`) and streams it through the app as an
+attachment, so no signed URL is minted. The job removes each archive 7 days after it is ready, or on its
+next run after an erasure, and keeps the row.
+
+```text
+audit_packs/
+└── [project_id]/
+    └── [pack_id].zip
 ```
 
 ### `originals` (Service-role only — Decision #488, ruling A6)

@@ -213,6 +213,10 @@ ALTER TABLE projects.fair_exit_windows ENABLE ROW LEVEL SECURITY;
 -- policy (00002011), and no client writes; only the projects definers do (00001180).
 ALTER TABLE projects.ip_transfer_deeds ENABLE ROW LEVEL SECURITY;
 
+-- Audit packs (LEGAL LG5, Decision #646): RLS on with NO policy. Every read and write is a 00001181
+-- definer, so no client reads or writes the table by any path.
+ALTER TABLE projects.audit_packs ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE projects.waitlists ENABLE ROW LEVEL SECURITY;
 
 

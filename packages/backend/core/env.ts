@@ -355,7 +355,8 @@ export interface ServerEnv {
 	searchCronSecret: string | undefined;
 	/**
 	 * The bearer token the scheduler presents to `POST /api/legal/cron/deeds`, the `legal-issue-deeds`
-	 * job (LEGAL LG4, Decision #643), from `LEGAL_CRON_SECRET`; LG5's audit packs will share it. Vault
+	 * job (LEGAL LG4, Decision #643), and to `POST /api/legal/cron/audit-packs`, the `legal-audit-packs`
+	 * job (LEGAL LG5, Decision #646), from `LEGAL_CRON_SECRET`. Vault
 	 * holds the same value under the same name. Like the other cron routes it answers 404 to anything
 	 * else, including every request while this is unset, the `XXXX-XXXX` placeholder or shorter than 32
 	 * characters.

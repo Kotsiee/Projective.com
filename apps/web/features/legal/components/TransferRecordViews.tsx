@@ -14,6 +14,7 @@ import {
 	transferJsonHref,
 	transferPdfHref,
 } from "../core/transfer-records.ts";
+import { AUDIT_PACKS_HREF } from "../core/audit-packs.ts";
 
 /**
  * The IP workspace's pages and the public check (LEGAL LG4, Decision #643): `/legal/workspace` (what a
@@ -27,7 +28,7 @@ import {
 
 // #region Shared pieces
 /** The page frame: eyebrow, display title, introduction, then the page's sections. */
-function WorkspaceFrame(
+export function WorkspaceFrame(
 	{ title, titleId, intro, styleAnchor, children }: {
 		title: string;
 		titleId: string;
@@ -149,6 +150,18 @@ export function LegalWorkspaceView(
 						</p>
 					)
 					: null}
+			</section>
+			<section class="lgl-ws__section" aria-labelledby="legal-workspace-packs">
+				<h2 class="lgl-ws__section-title" id="legal-workspace-packs">Audit packs</h2>
+				<div class="lgl-ws__prose">
+					<p>
+						An audit pack puts a project's transfer records, agreements and invoices, or your own
+						payouts on it, in one signed bundle you can keep or hand to an accountant or a lawyer.
+					</p>
+				</div>
+				<p class="lgl-ws__more">
+					<a class="lgl-link" href={AUDIT_PACKS_HREF}>Your audit packs</a>
+				</p>
 			</section>
 			<section class="lgl-ws__section" aria-labelledby="legal-workspace-check">
 				<h2 class="lgl-ws__section-title" id="legal-workspace-check">How a record is checked</h2>

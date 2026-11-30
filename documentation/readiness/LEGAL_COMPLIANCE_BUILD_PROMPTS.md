@@ -6,9 +6,9 @@
 > PRD-A4. The rulings it builds on are the legal library's (#270), the AML posture (#336 I1) and
 > checkout tax (#490).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 7 done (§0 ledger).
-> Runnable now: LG5 (LG4 landed, #643), then LG8 in the same session (#626); both take the finance
-> SQL lane's turn when it has a slot.
+> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 8 done (§0 ledger).
+> Runnable now: LG8 (LG5 landed, #646) in the LG4/LG5 session (#626); it takes the finance SQL
+> lane's turn when it has a slot.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -43,6 +43,7 @@ A landed prompt gets its row here.
 | LG1 | The eight legal drafts say what the product does: every newest draft corrected and the Cookie Policy matched to what the code stores (#531); a Copyright & Notice Policy and Marketplace Licence Terms (#540); the Privacy Policy names the AML monitoring signals and their basis, landed with LG7 (#529). Stop (b), the controller's identity, stays yours (§0.4) | `9325e5df`, `23d6adb9`, `9329d713` | `99eb8b9f` |
 | LG7 | AML monitoring signals at the money doors (a round trip at funding and release, rapid churn at withdrawal), read by operators on `/admin/ledger`; the 72-hour Safety Hold built, off (#529); the page check: an operator reads each kind at 1440 and 390 px, a member gets 404 | `9329d713`, `db47ac37` | `db47ac37^` |
 | LG4 | A signed transfer record once a ticket escrow's money has finally cleared (#530, #643): `projects.ip_transfer_deeds` requested in the clearing transaction (one PERFORM in each of `fn_mature_pending_releases` and the zero-day `fn_wallet_credit_pending`), the `legal-issue-deeds` job hashing the stored bytes and signing RFC 8785 JSON with Ed25519, a door that checks it against the database; `/legal/workspace`, `/transfers`, PDF, signed JSON, `/legal/verify`, `/api/legal/transfer-keys` | `8b7b3381` | `8b7b3381^` |
+| LG5 | A project's audit pack (#530 (B), #646): `projects.audit_packs` on the data export's pattern (a fresh sign-in, one open, one a day, never 13–17), each part decided by side in `projects.collect_audit_pack` (the client's whole project with every invoice carrying a line for it, whole; a payee's own records, acceptances, NDA and payouts), an operator's door for a dispute, audited; the `legal-audit-packs` job writing one ZIP with a manifest of every file's SHA-256 signed with LG4's key; `/legal/workspace/audit-packs` and its download | `LG5SHA` | `LG5SHA^` |
 
 ### 0.1 Row → work order
 
@@ -51,19 +52,19 @@ A landed prompt gets its row here.
 | PRD-M1 | PROD | Critical | LG1 (landed, §0.0) → ⚖️ counsel → you       | ✅ only when a human sets `reviewedAt` on every current version after counsel signs off, and the reconstructed 1.0 baselines are gone (#270 (b)). No agent sets `reviewedAt` |
 | PRD-M2 | PROD | Critical | — (✅, AU1 #446; LG3 landed, §0.0)   | — (LG3 extended it to the IP Transfer Deed and the Escrow Terms at first commit, #534; the gaps it found are PRD-M10)                                                     |
 | PRD-M3 | PROD | Normal   | OPS7 (OPERATIONS)                    | ✅ when `account-data-exports` returns a 2xx from the hosted scheduler                                                                                                       |
-| PRD-M4 | PROD | High     | LG3, LG4 (landed) → **LG5**          | 🟡 now (LG4 landed, #643; your signing key per environment) · ✅ on LG5 (audit packs)                                                                                         |
+| PRD-M4 | PROD | High     | LG3, LG4, LG5 (landed, §0.0)         | 🟡 now (records and audit packs built, #643, #646) · ✅ when your signing key and the legal bearer are set in each hosted environment and counsel rules E2.16 and E2.17                                                                                         |
 | PRD-M5 | PROD | High     | CK4 (#544) + LG6 (landed, §0.0)     | 🟡 now: CK4 built with its switch off · ✅ when counsel confirms the obligations and its switch is on in the target environment                                       |
 | PRD-M6 | PROD | Normal   | LG7 (landed, §0.0) + X2 | ✅ (LG7's page check ran 2026-11-30: an operator reads the signals on `/admin/ledger` and a member gets 404); X2's dormant programme stays ⚖️ |
 | PRD-M9 | PROD | Normal   | — (🧑 #529 (d))                      | ✅ when a card and payout-bank fingerprint is captured and a second-account round trip records a signal; needs its own decision row first                                    |
 | PRD-M7 | PROD | High     | **LG8** (CK4 landed, #544)          | 🟡 when built behind `platform_fee_tax_enabled` (off) · ✅ when counsel confirms and the switch is on                                                                        |
-| PRD-A4 | UAT  | Normal   | LG0 (landed, §0.0)                   | ✅ when no placeholder is reachable. It stayed ✅: LG4 opened two (#643), LG5 opens the third                                                                                    |
+| PRD-A4 | UAT  | Normal   | LG0 (landed, §0.0)                   | ✅ when no placeholder is reachable. It stayed ✅: LG4 opened two (#643), LG5 the third (#646)                                                                                    |
 
 **USER_FLOWS rows that move:**
 
 | Flow  | Crit     | Moves                                                                                                          |
 | :---- | :------- | :------------------------------------------------------------------------------------------------------------- |
 | ID-11 | Critical | 🟡 → ✅ with PRD-M1                                                                                            |
-| MW-55 | Normal   | 🟡 now (LG4 landed, #643: the workspace and its transfers page) · ✅ on LG5                                    |
+| MW-55 | Normal   | ✅ (LG4 and LG5 landed, #643, #646: the workspace, its transfers page and its audit packs)                  |
 | MW-56 | High     | 🟡 now (LG4 landed, #643) · ✅ once the IP Transfer Deed's text is counsel-reviewed (PRD-M1)                   |
 | MW-57 | High     | 🟡 now (CK4 built, switch off, #544; LG6 landed) · ✅ when the switch is on                                 |
 | MW-58 | Normal   | ✅ on LG7 (landed, §0.0; its page check ran 2026-11-30); the reporting programme stays dormant by ruling |
@@ -118,14 +119,14 @@ These facts shape the prompts. Each prompt re-verifies the ones it relies on.
 | Wave | Content / docs lane | SQL lane (serial)                                                                        | App lane                 | Waits for                                                                                       |
 | :--- | :------------------ | :--------------------------------------------------------------------------------------- | :----------------------- | :---------------------------------------------------------------------------------------------- |
 | 1    | — (LG1 landed, §0.0)                 | —                                                                                        | —                        | —                                                                  |
-| 2    | —                   | LG3, LG4 (landed, §0.0) → **LG5**                                                        | (LG5's UI half)          | LG5 after LG4 (landed, #643); counsel rules text                                                |
+| 2    | —                   | LG3, LG4, LG5 (landed, §0.0)                                                             | —                        | counsel rules text                                                                              |
 | 3    | —                   | LG7 (landed, §0.0)                                                                       | — (LG6 landed, §0.0)     | —                                                                                               |
-| 4    | —                   | **LG8**, in Queue M after CK4; in the LG4/LG5 session, after LG5 (#626)                   | —                        | CK4 (landed, #544)                                                                              |
+| 4    | —                   | **LG8**, in Queue M after CK4; in the LG4/LG5 session, now LG5 has landed (#626)          | —                        | CK4 (landed, #544)                                                                              |
 | Last | **LG9**             | —                                                                                        | —                        | Everything above that can land                                                                  |
 
-**Hot files.** LG5 edits `00002510` (one writer across all tracks) and `00005060` (jobs: one
-writer); LG4 did the same and added one enqueue line to each of two money doors in `00001240` (landed,
-#643). LG8 edits `00000017`. All three take the finance SQL lane (FINANCE_BUILD_PROMPTS.md §0).
+**Hot files.** LG4 and LG5 each edited `00002510` and `00005060` (landed, #643, #646); LG4 also added
+one enqueue line to each of two money doors in `00001240`. LG8 edits `00000017`, and takes the finance SQL
+lane (FINANCE_BUILD_PROMPTS.md §0).
 
 **§M score projection** (weights: Critical 3 · High 2 · Normal 1; total 14):
 
@@ -167,7 +168,8 @@ writer); LG4 did the same and added one enqueue line to each of two money doors 
 6. **LG5:** ruled (#530): A. The client party gets the whole project, with every consolidated
    invoice that carries a line for it. A payee gets their own records, the agreements they are party
    to and their own payout statement, never a client invoice. An operator produces either through an
-   audited door.
+   audited door. Landed (§0.0, #646): the capability is `manage_projects`, and a team member's pack holds
+   their own share, a lead's also the team's vault.
 7. **LG6:** ruled (#527 (D)): A, Stripe first, and landed (§0.0). It has no switch: an operator
    read and a seller's own upload change no legal posture. The US framing is #527 (A), for counsel.
 8. **LG7:** ruled (#529): (a) A, Identity X2 builds only the dormant programme; (b) the dials as
@@ -298,64 +300,11 @@ said nothing new, and X2's went to IDENTITY. Nothing is left here.
 
 ## 3. New prompts
 
-### LG5 — Audit packs
-
-> **Status 2026-11-30:** open and runnable: its stop is ruled (#530) and LG4 has landed (#643). The
-> client party's capability is LG4's, `manage_projects`; the manifest is signed with LG4's key
-> (`parseSigningKey`, `transfer-record-signing.ts`); the job shares `LEGAL_CRON_SECRET`.
-
-PRD-M4 → ✅, MW-55 → ✅.
-
-```text
-PROMPT LG5: A project's audit pack: its agreements, invoices and transfer records in one signed
-bundle, built in the background and downloaded through a short-lived link
-
-ROLE: Full-stack engineer. SQL lane (00002510, 00005060), after LG4.
-
-CONTEXT (verified at 197b0d0c; re-check every line):
-  - PRODUCT_SPEC §Identity, Taxes & Compliance 4: "all contracts, invoices, and IP deeds in a
-    single, verified bundle", for a dispute or an acquisition.
-  - The data export (#450) already does this shape: a request door (recent sign-in, one open,
-    one a day), the account-data-exports job (routes/api/user/cron/data-exports.ts,
-    DataExportBackendService.ts) writing a ZIP to a service-only bucket, and a 7-day per-read
-    link. Reuse the pattern and its helpers; don't fork them.
-  - Contents to gather: LG4's records (PDF + JSON); each party's legal acceptances
-    (org.legal_acceptances, LG3's if any); the project's NDA document if one is set
-    (projects.nda_document_id); the invoices and receipts for the project's money (finance; the
-    consolidated invoice PDF); the project's IP setting history if it is stored.
-  - A consolidated invoice spans many stages and projects (finance.invoices.project_stage_id
-    is nullable; its line items point at escrows), so no invoice belongs to one project.
-
-RULED (Decision #530, A): the client party (a person, or a business member holding the
-capability you name) gets the whole project, with every consolidated invoice that carries a
-line for the project's escrows, whole. A payee gets their own transfer records, the agreements
-they are party to and a statement of their own payouts on the project, never a client invoice
-or another payee's payout. An operator may produce either for a dispute, through an audited
-door.
-
-STEPS:
-  1. Red: probes that a payee's pack never contains a client invoice or another payee's
-     payout; that the client's holds every invoice with a line for the project; that a 13–17
-     account and a stranger are refused.
-  2. The request door and the job, on #450's pattern. The ZIP holds a manifest.json listing
-     every file with its SHA-256, and the manifest is signed with LG4's key, so the bundle is
-     "verified".
-  3. /legal/workspace/audit-packs: request, status, download. Undo LG0 for this page.
-
-ACCEPTANCE: a seeded client downloads a pack whose manifest verifies and whose hashes match
-its files; a payee's pack holds only their own material; the probes are green; screenshots at
-1440 and 390 px.
-SAME CHANGE: documentation/database/*; ROUTING.md; SYSTEM_ARCHITECTURE §Scheduled jobs;
-PRODUCT_SPEC (the rule on who gets which pack); the decision row.
-```
-
-Readiness rows (§1.1): **PRD-M4** → ✅; **MW-55** → ✅.
-
 ### LG8 — Tax on the platform's own fees
 
-> **Status 2026-11-30:** open; its stop is ruled A, tax-inclusive (#626). It builds in the LG4/LG5
-> session after LG5, once the finance SQL lane has a slot (MARKETPLACE CK4 has landed, #544, switch
-> off).
+> **Status 2026-11-30:** open and runnable; its stop is ruled A, tax-inclusive (#626). It builds in the
+> LG4/LG5 session now LG5 has landed (#646), once the finance SQL lane has a slot (MARKETPLACE CK4 has
+> landed, #544, switch off).
 
 PRD-M7 → 🟡.
 

@@ -17,6 +17,7 @@
 --   invoices      - read: owner on {owner_id}
 --   verification  - NO authenticated policy at all → service-role ONLY (RLS-bypass)
 --   data_exports  - NO authenticated policy at all → service-role ONLY; links minted per read (#450)
+--   audit_packs   - NO policy at all → service-role ONLY; streamed to the requester per read (LG5)
 --   originals     - NO policy at all → service-role ONLY; streamed only after the entitlement gate (#488)
 --   public_assets - public read
 --   avatars       - public read

@@ -1134,6 +1134,10 @@ GRANT SELECT (
     payload_canonical, payload_sha256, signature, key_id, public_key, issued_at
 ) ON projects.ip_transfer_deeds TO authenticated;
 
+-- Audit packs (LEGAL LG5, Decision #646): read and written only by the 00001181 definers, so the
+-- default grant is taken back from every client role.
+REVOKE ALL ON projects.audit_packs FROM anon, authenticated;
+
 GRANT SELECT (
     id,
     cohort_id,

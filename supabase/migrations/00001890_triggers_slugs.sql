@@ -107,3 +107,9 @@ DROP TRIGGER IF EXISTS trg_ip_transfer_deeds_slug ON projects.ip_transfer_deeds;
 CREATE TRIGGER trg_ip_transfer_deeds_slug
     BEFORE INSERT OR UPDATE ON projects.ip_transfer_deeds
     FOR EACH ROW EXECUTE FUNCTION security.fn_slug_guard('ipt');
+
+-- An audit pack's address (`apk-…`, LEGAL LG5, Decision #646): its download names it.
+DROP TRIGGER IF EXISTS trg_audit_packs_slug ON projects.audit_packs;
+CREATE TRIGGER trg_audit_packs_slug
+    BEFORE INSERT OR UPDATE ON projects.audit_packs
+    FOR EACH ROW EXECUTE FUNCTION security.fn_slug_guard('apk');

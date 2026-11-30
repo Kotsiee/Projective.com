@@ -528,6 +528,11 @@ read by nobody. No write policy and no client write grant: only the projects def
 column but the issue job's bookkeeping (`attempts`, `claimed_until`, `last_error`, `withdrawn_*`,
 `requested_at`, `pending_release_id`).
 
+
+`audit_packs` (LEGAL LG5, Decision #646) has RLS on and **no policy at all**, and `00002520` takes back
+the default grant from `anon` and `authenticated`: no client reads or writes it by any path. A person
+reads their own packs through `projects.get_audit_packs` and downloads one through
+`projects.get_audit_pack_download`, both definers that resolve them from `auth.uid()`.
 **Policy defects.**
 
 1. ~~🚨 **_View session events_ is open to any cohort member on the platform.**~~ — resolved

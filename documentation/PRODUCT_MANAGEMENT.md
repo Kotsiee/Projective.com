@@ -981,6 +981,31 @@ Requested ──(the job's claim finds the escrow did not finally release after 
 A 13–17 account never reads one. Nothing is deleted, and an issued or withdrawn record never changes
 (`projects.trg_ip_transfer_deeds_guard`). The record is HOLD under an account erasure.
 
+### 3.13 Audit pack lifecycle (per request)
+
+A legal domain lifecycle in the §3.5 sense (LEGAL LG5, Decisions #530 (B), #646), stored as
+`projects.audit_packs.status`, on the data export's pattern (#450). It is not a board state. Canonical
+business text: `PRODUCT_SPEC.md` §Identity, Taxes & Compliance 4 (who gets which pack).
+
+```text
+(a party requests one at /legal/workspace/audit-packs, or an operator for a dispute) ──► Pending
+Pending ──(the legal-audit-packs job claims it) ──────────────────────────────────────────► Building
+Building ──(every part read, the manifest signed, the ZIP stored) ─────────────────────────► Ready
+Building ──(the build throws, attempts left) ───────────────────────────────────────────────► Pending
+Pending / Building ──(three attempts used, too large, or the account erased) ───────────────► Failed
+Ready ──(7 days on, or an erasure, and the job has removed the archive) ────────────────────► Expired
+```
+
+| State | Meaning | Who can act | What unlocks the next state |
+| :-- | :-- | :-- | :-- |
+| **Pending** | Filed: one open per requester and project, one a day. | **The job** (service role). | A claim. |
+| **Building** | Claimed; its parts are being read, as its side allows. | **The job.** | A settled ZIP, or a failure. |
+| **Ready** | Stored for 7 days; its requester is told. | **Its requester** downloads it (still its party, never 13–17). | 7 days, or an erasure. |
+| **Expired** | The archive removed; the row stays as the record. Terminal. | Nobody. | — |
+| **Failed** | Out of attempts, too large to store, or overtaken by an erasure. Terminal; a new request may be filed. | Nobody. | — |
+
+Nothing is deleted. A 13–17 account files none and downloads none.
+
 ## 4. Estimation & Capacity (Workload Intensity)
 
 We estimate build work in the platform's own **Workload Intensity ($W_i$)** unit so the tracker and

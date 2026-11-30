@@ -17,6 +17,9 @@ import { refuseCrossSitePageWrite, refuseCrossSiteWrite } from "./csrf.ts";
 /** Every page route that accepts a write, by Fresh pattern, with the methods it handles. */
 const PAGE_WRITE_ROUTES: Record<string, string[]> = {
 	"/rsvp/:token": ["POST"],
+	// The audit pack request form (LEGAL LG5, Decision #646): one same-origin field, every rule the
+	// door's, answered with a 303 back to the page.
+	"/legal/workspace/audit-packs": ["POST"],
 };
 
 const WEB = new URL("../", import.meta.url);
@@ -145,7 +148,7 @@ Deno.test("the walk follows every page route's handler into its feature, so the 
 	);
 });
 
-Deno.test("every page route that answers a write is listed, and today that is /rsvp/:token", async () => {
+Deno.test("every page route that answers a write is listed: /rsvp/:token and /legal/workspace/audit-packs", async () => {
 	const found = await pageWriteRoutes();
 	assertEquals(
 		found,

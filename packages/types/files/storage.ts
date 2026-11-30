@@ -38,6 +38,7 @@ export const StorageBucket = z.enum([
 	"showcase",
 	"contact",
 	"data_exports",
+	"audit_packs",
 	"originals",
 	"evidence",
 ]);
@@ -174,6 +175,14 @@ export const BUCKETS: Readonly<Record<StorageBucket, BucketMeta>> = {
 		anchor: "user_id",
 		purpose:
 			"A person's copy of their own data (Decision #450) — written and removed by the export job, downloaded through a link minted per read.",
+	},
+	audit_packs: {
+		access: "service",
+		maxBytes: 50 * MiB,
+		allowedMime: ["application/zip"],
+		anchor: "project_id",
+		purpose:
+			"A project's audit pack (LEGAL LG5, Decision #646) — written and removed by the audit pack job, streamed to its requester per read.",
 	},
 	originals: {
 		access: "service",
@@ -409,6 +418,11 @@ export function contactLocation(
 /** `data_exports/{userId}/{requestId}.zip` — service-role ONLY (Decision #450). */
 export function dataExportLocation(userId: string, requestId: string): StorageLocation {
 	return { bucket: "data_exports", path: join(userId, `${requestId}.zip`) };
+}
+
+/** `audit_packs/{projectId}/{packId}.zip` — service-role ONLY (LEGAL LG5, Decision #646). */
+export function auditPackLocation(projectId: string, packId: string): StorageLocation {
+	return { bucket: "audit_packs", path: join(projectId, `${packId}.zip`) };
 }
 
 /**

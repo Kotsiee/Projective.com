@@ -170,6 +170,8 @@ INSERT INTO era_fk (tbl, col, class) VALUES
     ('projects.cohort_seat_holds', 'user_id', 'KEEP'),
     ('projects.cohorts', 'opened_by', 'KEEP'),
     ('projects.fair_exit_windows', 'opened_by', 'HOLD'),
+    ('projects.audit_packs', 'requested_by', 'KEEP'),
+    ('projects.audit_packs', 'subject_user_id', 'KEEP'),
     ('projects.ip_transfer_deeds', 'assignee_user_id', 'HOLD'),
     ('projects.ip_transfer_deeds', 'assignor_user_id', 'HOLD'),
     ('projects.lesson_progress', 'user_id', 'KEEP'),

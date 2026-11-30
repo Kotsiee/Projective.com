@@ -1661,10 +1661,37 @@ Every function is a definer with `search_path = ''`.
 | `projects.fail_ip_transfer_deed(p_deed uuid, p_error text) → void` | `service_role` | A failed attempt: keeps the error and backs the request off 5 minutes doubling per attempt, at most 12 hours. Nothing partial is ever written. |
 | `projects.fn_ip_deed_reader(p_assignor_user uuid, p_assignor_team uuid, p_assignee_user uuid, p_assignee_business uuid) → boolean` | `authenticated` (the policy) | Whether the caller is a party: the paid or paying person, or a member of the paid team or paying business holding `manage_projects`; never a 13–17 account (`org.fn_is_minor`). |
 | `projects.verify_ip_transfer_deed(p_slug text, p_sha256 text) → jsonb` | `anon`, `authenticated` | The public check (#530 (e)): `{valid: true, issuedAt}` for an issued record with that slug and payload hash (case-insensitive), else `{valid: false}`. Names no party, project or file. |
-| `projects.list_ip_deed_keys() → jsonb` | `anon`, `authenticated` | Every public key a record was signed with: key id, key, first and last use. `/api/legal/transfer-keys` adds the key in use now. |
+| `projects.list_ip_deed_keys() → jsonb` | `anon`, `authenticated` | Every public key a record, or an audit pack's manifest (LG5), was signed with: key id, key, first and last use. `/api/legal/transfer-keys` adds the key in use now. |
 | `projects.trg_ip_transfer_deeds_guard() → trigger` | trigger | The table's guard (`00001820`): DELETE and TRUNCATE refused; an issued or withdrawn row never changes; a request's subject columns never change (`55000`). |
 
 Probe: [`supabase/probes/ip_transfer_deeds.sql`](../../../supabase/probes/ip_transfer_deeds.sql).
+
+## A project's audit pack (`00001181`, LEGAL LG5, Decisions #530 (B), #646)
+
+`projects.audit_packs` (Tables.md), on the data export's pattern (#450). Who gets which pack is decided
+here, part by part, never by the job: the client party gets the whole project, with every invoice that
+carries a line for one of its escrows, whole; a payee gets their own records, their own acceptances,
+the NDA and their own clearing rows, never an invoice, an escrow list, a receipt or another payee's row.
+
+| Function | Who | What it does |
+| :-- | :-- | :-- |
+| `projects.fn_audit_pack_client(p_project uuid, p_user uuid) → boolean` | internal | The client party: `COALESCE(client_user_id, owner_user_id)` (#427), or a member holding `manage_projects` (LG4's capability, #643 (E)) in the client business or in a business that paid one of the project's escrows. |
+| `projects.fn_audit_pack_wallets(p_user uuid) → setof uuid` | internal | The wallets whose clearing rows are p_user's own payouts: their personal wallets, and the vault of each team in which they hold `manage_projects`. |
+| `projects.fn_audit_pack_payee(p_project uuid, p_user uuid) → boolean` | internal | Paid on the project: an escrow names them (or a team they manage) as payee, or a clearing row credits a wallet of theirs (a member's share, a finder's fee). |
+| `projects.fn_audit_pack_reader(p_pack uuid, p_user uuid) → boolean` | internal | May still download it: its requester, still the party it was filed as (an operator's pack: still an operator), never a 13–17 account. |
+| `projects.fn_audit_pack_state(p_user uuid) → jsonb` | internal | `{minor, projects: [{slug, title, sides, open, next_request_at}], packs: [...], sign_in_fresh, account_closing}`. A 13–17 account is offered nothing; a ready pack past its expiry reads `expired`. |
+| `projects.fn_fail_audit_pack(p_pack uuid, p_reason text) → void` | internal | Fails an open pack, tells the requester (`audit_pack.failed`, unless `account_erased`) and audits `legal.audit_pack_failed`. |
+| `projects.get_audit_packs() → jsonb` | `authenticated` | The caller's state. |
+| `projects.request_audit_pack(p_project text, p_side text) → jsonb` | `authenticated` | Files a `pending` pack for the project (its `prj-` slug) and audits `legal.audit_pack_requested`; refuses, in this order, `side_invalid`, `minor_refused` (13–17), `not_party` (one answer for no such project and not that side of it), `account_closing`, `already_pending` (one open per project), `rate_limited` (one a day per project, DETAIL the next moment; a failed one not counted) and `reauth_required` (no sign-in in the last 10 minutes). Under the account-lifecycle lock. |
+| `projects.get_audit_pack_download(p_pack text) → jsonb` | `authenticated` | The caller's ready, unexpired pack by slug (`storage_path`, `byte_size`, …) while `fn_audit_pack_reader` holds; NULL for every other case. |
+| `projects.produce_audit_pack(p_dispute uuid, p_side text, p_payee text, p_reason text) → jsonb` | `authenticated` (operators) | An operator's pack for a dispute: `security.is_admin()` else `not_operator`; the dispute names the project through its escrow, stage or ticket (`dispute_unknown` otherwise); a payee's pack names the payee by @handle (`not_party` unless they are one); a reason (`reason_required`); one open per operator and project; a fresh sign-in. Audits `legal.audit_pack_produced` with the dispute, side, payee and reason. |
+| `projects.claim_audit_packs(p_limit int) → jsonb` | `service_role` | Claims pending packs and builds stuck over 30 minutes, oldest first, `SKIP LOCKED`; one past three attempts fails. |
+| `projects.collect_audit_pack(p_pack uuid, p_part text) → jsonb` | `service_role` | One part of a building pack, by its side: `project`, `records` (issued, as signed), `agreements` (acceptances by person), `invoices` (whole, `on_project` marking the project's lines; never a draft), `escrows`, `receipts` (the escrow-lock card payments) and `payouts` (the payee's own clearing rows). `'[]'` for a part the side may not hold. |
+| `projects.complete_audit_pack(p_pack uuid, p_path text, p_bytes bigint, p_file_count int, p_manifest_sha256 text, p_key_id text, p_public_key text) → boolean` | `service_role` | Settles a built pack at its own path for 7 days and tells the requester (`audit_pack.ready`); false once it is no longer building, so the job removes its upload. |
+| `projects.release_audit_pack(p_pack uuid, p_reason text) → text` | `service_role` | Hands a claim back: `build_failed` with attempts left → `pending`; otherwise fails. |
+| `projects.due_audit_pack_expiries(p_limit int) → jsonb` / `projects.expire_audit_pack(p_pack uuid) → boolean` | `service_role` | Ready packs past their expiry; marks one `expired` once its archive is removed. |
+
+Probe: [`supabase/probes/audit_packs.sql`](../../../supabase/probes/audit_packs.sql).
 
 ## Assignment routing & workload (`00001140`)
 

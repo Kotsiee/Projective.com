@@ -340,12 +340,13 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gated: [
 			"re-accepting changed terms (off: answered, nothing stored)",
 			"the signed transfer records: issuing, a party's list, PDF and signed JSON, the public check (PROJECTS_BACKEND_LIVE; off: 503)",
+			"a project's audit packs: the request, the build job, the download (PROJECTS_BACKEND_LIVE; off: 503)",
 		],
 		ungated: [],
 		modules: [],
 		schemas: ["security", "projects"],
 		description:
-			"Recording a person's acceptance of the current legal documents, and the signed transfer record issued once a ticket escrow's money has cleared (LEGAL LG4, Decision #643).",
+			"Recording a person's acceptance of the current legal documents, the signed transfer record issued once a ticket escrow's money has cleared (LEGAL LG4, Decision #643), and a project's audit pack (LEGAL LG5, Decision #646).",
 	},
 	logging: {
 		domain: "logging",

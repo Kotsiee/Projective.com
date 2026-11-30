@@ -213,7 +213,8 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 
 	// The transfer records' signing key (LEGAL LG4, Decision #530 (c)): read by parseSigningKey
 	// (services/legal/transfer-record-signing.ts); unset, the legal-issue-deeds job issues nothing and
-	// reports signing_key_missing. The owner generates it; required in production.
+	// reports signing_key_missing, and the legal-audit-packs job builds no pack (LG5). The owner generates
+	// it; required in production.
 	app("LEGAL_DEED_SIGNING_KEY", "secret", PRODUCTION),
 
 	// The erasure tombstones' off-database copy (IDENTITY ERA4, Decisions #610 (B), #631): read by

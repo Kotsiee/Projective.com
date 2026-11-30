@@ -516,6 +516,16 @@ SELECT 'legal-issue-deeds', 'http', '3,13,23,33,43,53 * * * *', NULL, '/api/lega
        'Issues each requested transfer record: hashes the delivered files'' stored bytes, signs the record''s canonical JSON with the platform''s Ed25519 key and writes it once, telling both parties (IpTransferDeedBackendService.sweep).'
  WHERE pg_catalog.to_regprocedure('projects.claim_ip_transfer_requests(integer)') IS NOT NULL
 ON CONFLICT (name) DO NOTHING;
+
+-- A project's audit pack (LEGAL LG5, Decision #646): builds each requested pack into one signed ZIP and
+-- removes each archive past its 7 days. On the transfer records' bearer, every 5 minutes off the
+-- quarter-hours.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description)
+SELECT 'legal-audit-packs', 'http', '2,7,12,17,22,27,32,37,42,47,52,57 * * * *', NULL, '/api/legal/cron/audit-packs?limit=3',
+       'LEGAL_CRON_SECRET',
+       'Builds each requested audit pack: its records, agreements and invoices or payouts, a manifest of every file''s SHA-256 signed with the transfer records'' Ed25519 key, one ZIP for 7 days; then removes expired archives (AuditPackBackendService.sweep).'
+ WHERE pg_catalog.to_regprocedure('projects.claim_audit_packs(integer)') IS NOT NULL
+ON CONFLICT (name) DO NOTHING;
 -- #endregion
 
 -- #region [newsletter] The newsletter's provider sync (CD1 step 5, Decision #480 Q1 A)
