@@ -106,6 +106,11 @@ export interface AuthResult {
 	/** Whether the next step is email verification (`/verify`). */
 	requiresVerification?: boolean;
 	/**
+	 * Whether the next step is the two-step code (Decision #612 (C)): the password was right, and the
+	 * session is held until the code is given on `/login?step=two-step`.
+	 */
+	twoStep?: boolean;
+	/**
 	 * The account email `/verify` should address, returned with `requiresVerification` — the client
 	 * cannot know it when the reader signed in by username.
 	 */

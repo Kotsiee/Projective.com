@@ -162,7 +162,7 @@ Parenthesized folders group routes **without** adding a URL segment:
 | newsletter: confirm     | `(public)/newsletter/confirm.tsx`                           | `/newsletter/confirm?token=` (`&notice=throttled` after a throttled press) — where the newsletter's confirmation mail lands (PRD-E11, Decision #480). It shows the topics and one Confirm button, a plain form posting the token to `POST /api/newsletter/confirm`; a GET writes nothing. It shows the address's standing, never the address: confirm · expired (7 days after the mail; "subscribe again" to the footer form, `#newsletter`) · subscribed (a link to unsubscribe) · unsubscribed. An unknown token renders the calm not-found state with a real **404**. `noindex` + `no-referrer` + `no-store`. Handler in `features/marketing/newsletter/routes/link-handlers.ts` |
 | newsletter: unsubscribe | `(public)/newsletter/unsubscribe.tsx`                       | `/newsletter/unsubscribe?token=` — where a newsletter mail's unsubscribe link and a GET of its `List-Unsubscribe` URL land (PRD-E11). One Unsubscribe button posting to `POST /api/newsletter/unsubscribe` (or "Cancel the request" when a re-subscribe is pending on an address already unsubscribed); a GET writes nothing. Unknown token **404**. Same headers and handler module as the confirm page |
 | auth: join              | `(public)/(auth)/join.tsx`                                   | `/join` — account creation, the canonical sign-up route (individual quick form ⇄ enterprise wizard, the age gate); reads the return path, account type, initial intent and any Google OAuth pre-fill off the URL; `/join?oauth=…` finishes a federated sign-up and is exempt from the inverse guard. `/join?complete=owner&redirectTo=…` is the completion state: a signed-in enterprise owner with no profile gives the name and date of birth step 1.6 asks for, as a one-step wizard (Decision #336, ruling I2). It is exempt from the inverse guard too, and anyone else who opens it (a guest, an account with a profile) is sent `302` to the captured `redirectTo`. `/join?complete=terms&redirectTo=…` is the re-accept state (Decision #446): a signed-in, onboarded person whose token says `termsDue` (or the Dev Context Switcher's `pj.dev.terms=due`) sees the changed documents and the consent box, posts `{ type: "terms", acceptTerms: true }` and returns to the captured path; it is exempt from the inverse guard, and anyone not due is sent `302` to `redirectTo`. Every path's final step carries the unticked consent box, linking `/legal/terms`, `/legal/acceptable-use` and `/legal/privacy` in a new tab. It supersedes `/register`, which has **no route file**: `/register` and `/reset` exist only in `AUTH_PATHS` (`features/auth/core/redirect.ts`) as never-a-destination prefixes, so both answer `404` (IDG §4.5) |
-| auth: login             | `(public)/(auth)/login.tsx`                                  | `/login?redirectTo=` (`?notice=` e.g. after a reset) — Google OAuth, the Enterprise SSO entry and the email-or-`@handle` password sign-in; the return path is refused for any auth path |
+| auth: login             | `(public)/(auth)/login.tsx`                                  | `/login?redirectTo=` (`?notice=` e.g. after a reset) — Google OAuth, the Enterprise SSO entry and the email-or-`@handle` password sign-in; the return path is refused for any auth path. `?step=two-step` is the sign-in code step for a person who uses two-step verification (Decision #612 (C)): the password or Google was right and the session is held in `pj_two_step_pending` until the code is given; "Lost your authenticator?" opens the recovery request there |
 | auth: verify            | `(public)/(auth)/verify.tsx`                                 | `/verify?email=&sent=&redirectTo=` — email confirmation by a 6-digit code, the resend throttle and the confirmation poll (`GET /api/auth/verification-status`, Decision #185) |
 | auth: confirm link      | `(public)/(auth)/verify/confirm.tsx`                         | `/verify/confirm?token_hash=&type=email` (`&notice=throttled` after a throttled press) — where the confirmation email's button lands (Decision #445). It renders one Confirm button and spends nothing: the press posts a plain form to `POST /api/auth/confirm`, so a mail scanner opening the link leaves the token for the person. A malformed link **303→** `/login?notice=confirm_failed`. It reads no account (#185). `noindex` + `no-referrer` + `no-store`, because the token is in the URL. Handler in `features/auth/routes/confirm-handler.ts` |
 | auth: forgot password   | `(public)/(auth)/forgot-password.tsx`                        | `/forgot-password?step=` — two-step recovery: a code by email, then the code and a new password (plus the address, when the page didn't send the code itself); the recovery email links to `?step=reset` and never carries the address, and a stray `?email=` is 303'd away (Decision #448); returns to `/login` with the captured return path |
@@ -964,6 +964,22 @@ are in `SYSTEM_ARCHITECTURE.md` §Authentication & Identity.
 | `/api/auth/refresh`             | `POST` | Silent session renewal for the client 401 interceptor                                        |
 | `/api/auth/logout`              | `POST` | End the session                                                                              |
 
+**Two-step verification (`/api/auth/mfa/*`, Decision #336 ruling I3; Decision #612).** Thin routes over
+`MfaBackendService`, which calls GoTrue's factor API under the person's own token (`503` when the
+auth backend is the stub). A `401` with `stepUp: true` asks the caller to verify a code first: the
+island opens `StepUpDialog` and retries once (`features/auth/core/two-step-client.ts`).
+
+| Route                                  | Method | Purpose                                                                                                                                                                                       |
+| :------------------------------------- | :----- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/auth/mfa/factors`                | `GET`  | The person's authenticators (verified first) and the session's `aal`                                                                                                                         |
+| `/api/auth/mfa/enroll`                 | `POST` | `{ name }` → the QR code and secret, shown once; `name` taken 422, too many 409                                                                                                              |
+| `/api/auth/mfa/verify`                 | `POST` | `{ factorId, code }`: confirms an authenticator, answers the sign-in code step or steps up; the `two_step` throttle (every wrong code per account); the `aal2` session's cookies ride the answer |
+| `/api/auth/mfa/unenroll`               | `POST` | `{ factorId }`: removes one; a verified one from an `aal1` session is `401 { stepUp: true }`                                                                                                  |
+| `/api/auth/mfa/recovery`               | `POST` | `{ password, captchaToken? }`: a lost authenticator; the `reauth` throttle; mails a code to the sign-in address and sets `pj_two_step_recovery` (HttpOnly, `SameSite=Strict`, this path only, 10 min) |
+| `/api/auth/mfa/recovery/confirm`       | `POST` | `{ code }`: a right code records the reset request for an operator and drops the cookie; wrong 422, expired 410, none asked for 409                                                          |
+| `/api/auth/mfa/resets`                 | `GET`  | Operators: every open reset request (`security.list_mfa_reset_requests`; 403 otherwise)                                                                                                      |
+| `/api/auth/mfa/resets/[userId]`        | `POST` | Operators: `{ method, reverified: true }` resets one person (`security.record_mfa_reset`, then GoTrue's admin factor delete); no open request 409, wrong method 422                        |
+
 ### Profile and media API
 
 | Route                                      | Methods                  | Purpose                                                                                                   |
@@ -1379,6 +1395,18 @@ opens `ResolveItemDialog`, which commits a note to
 moves no money. **Journal** (`finance.get_ledger_health()`'s `journal` key, MR8b, Decision #463,
 #607) is the shadow journal tied to the books per currency, its trial balance, the wallets drifting
 from their subledger and the last 30 nightly journal checks; it has no control.
+
+### Operator two-step resets (Decision #612)
+
+`/admin/two-step` (`routes/(dashboard)/admin/two-step.tsx` → `features/admin/routes/TwoStepResetsScreen.tsx`)
+lists the open requests of people who lost their authenticator, under the same reserved `admin`
+segment. **The read is the gate:** `security.list_mfa_reset_requests` refuses anyone but
+`security.is_admin()`, and that refusal, no session or no live database is a **404**, as on the dispute
+desk. A request is **never a URL**: its **Reset…** opens a dialog that names the re-verification the
+person's account needs (their payout account's KYC when they have a verified one, otherwise the
+password and sign-in-address code the request carries), asks the operator to confirm it, and commits
+`POST /api/auth/mfa/resets/[userId]`. No query state. In development the `operatorDesk` axis
+(`pj.dev.operator`) renders sample requests here too; it grants nothing.
 
 | Path | Method / body | Delegates to |
 | :-- | :-- | :-- |

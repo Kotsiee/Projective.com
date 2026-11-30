@@ -16,6 +16,7 @@ import { PaymentBackendService } from "@server/services/finance/PaymentBackendSe
 import { IntegrationsBackendService } from "@server/services/integrations/IntegrationsBackendService.ts";
 import { AccountLifecycleBackendService } from "@server/services/user/AccountLifecycleBackendService.ts";
 import { DataExportBackendService } from "@server/services/user/DataExportBackendService.ts";
+import { MfaBackendService } from "@server/services/auth/MfaBackendService.ts";
 import { IdentitiesBackendService } from "@server/services/auth/IdentitiesBackendService.ts";
 import { PlanBackendService } from "@server/services/finance/PlanBackendService.ts";
 import { CardsBackendService } from "@server/services/finance/CardsBackendService.ts";
@@ -132,14 +133,16 @@ async function readSection(
 	const { actor, context } = input;
 	switch (key) {
 		case "account": {
-			const [identity, emails, policy, lifecycle, connected, dataExport] = await Promise.all([
-				SettingsBackendService.identity(actor),
-				EmailsBackendService.list(actor),
-				AccountLifecycleBackendService.handlePolicy(actor),
-				AccountLifecycleBackendService.lifecycle(actor),
-				IdentitiesBackendService.list(actor),
-				DataExportBackendService.state(actor),
-			]);
+			const [identity, emails, policy, lifecycle, connected, dataExport, twoStep] = await Promise
+				.all([
+					SettingsBackendService.identity(actor),
+					EmailsBackendService.list(actor),
+					AccountLifecycleBackendService.handlePolicy(actor),
+					AccountLifecycleBackendService.lifecycle(actor),
+					IdentitiesBackendService.list(actor),
+					DataExportBackendService.state(actor),
+					MfaBackendService.state(actor, context.aal ?? null),
+				]);
 			const data: SettingsSectionData = {
 				section: "account",
 				identity: identity.data?.identity ?? null,
@@ -151,6 +154,7 @@ async function readSection(
 				lifecycle: lifecycle.ok && lifecycle.data ? lifecycle.data.lifecycle : null,
 				connected: connected.ok && connected.data ? connected.data : null,
 				dataExport: dataExport.ok && dataExport.data ? dataExport.data.dataExport : null,
+				twoStep: twoStep.ok && twoStep.data ? twoStep.data : null,
 			};
 			const error = !emails.ok
 				? emails.message ?? "Your email addresses couldn't be loaded."

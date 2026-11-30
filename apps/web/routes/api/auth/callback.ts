@@ -3,6 +3,11 @@ import { readRedirect, withRedirect } from "@features/auth/core/redirect.ts";
 import { joinCompletionTarget } from "@features/auth/core/auth-routing.ts";
 import { oauthStoreCookies, readCookies, sessionSetCookies } from "@web/utils/auth-cookies.ts";
 import { AuthBackendService } from "@server/services/auth/AuthBackendService.ts";
+import {
+	holdSessionCookie,
+	needsTwoStep,
+	twoStepHref,
+} from "@features/auth/core/two-step-signin.ts";
 
 /**
  * A connect started from Settings → Account (`/api/user/identities/link/[provider]`) is already signed
@@ -55,6 +60,15 @@ export const handler = define.handlers({
 				failedLinkTarget(redirectTo) ?? withRedirect("/login?notice=oauth_failed", redirectTo),
 				clearVerifier,
 			);
+		}
+
+		// A person who uses two-step verification gives the code before Google's session becomes one
+		// (Decision #612 (C)): the session is held for the code step, which then returns to redirectTo.
+		if (needsTwoStep(result.session.accessToken)) {
+			return redirect(twoStepHref(redirectTo), [
+				...clearVerifier,
+				holdSessionCookie(ctx.req, result.session),
+			]);
 		}
 
 		const cookies = [...clearVerifier, ...sessionSetCookies(ctx.req, result.session)];

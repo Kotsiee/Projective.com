@@ -7,6 +7,8 @@ import {
 	JWKS_MIN_REFETCH_MS,
 	JWKS_TTL_MS,
 	jwksUrlFor,
+	lastProvedAt,
+	readSessionAssurance,
 } from "./access-token.ts";
 
 // #region Harness
@@ -277,5 +279,45 @@ Deno.test("access-token: asymmetric tokens without a project URL are refused as 
 		"unconfigured",
 	);
 	assertEquals(jwksUrlFor("https://project.example.test/"), JWKS_URL);
+});
+// #endregion
+
+// #region Session assurance
+Deno.test("access-token: an aal2 session reads its level, its methods and its session id", () => {
+	const assurance = readSessionAssurance({
+		aal: "aal2",
+		amr: [{ method: "password", timestamp: 1_700_000_000 }, {
+			method: "totp",
+			timestamp: 1_700_000_300,
+		}],
+		session_id: "7c1f0f5e-4a39-4d7b-9c8e-1d2e3f405162",
+	});
+	assertEquals(assurance.aal, "aal2");
+	assertEquals(assurance.amr.map((entry) => entry.method), ["password", "totp"]);
+	assertEquals(assurance.sessionId, "7c1f0f5e-4a39-4d7b-9c8e-1d2e3f405162");
+	assertEquals(lastProvedAt(assurance, ["totp"]), 1_700_000_300);
+	assertEquals(lastProvedAt(assurance, ["password", "oauth"]), 1_700_000_000);
+});
+
+Deno.test("access-token: absent assurance claims read as unknown, never stronger", () => {
+	const assurance = readSessionAssurance({ sub: "u", aud: "authenticated", exp: 1 });
+	assertEquals(assurance, { aal: null, amr: [], sessionId: null });
+	assertEquals(lastProvedAt(assurance, ["totp"]), null);
+});
+
+Deno.test("access-token: malformed assurance claims are dropped one by one", () => {
+	const assurance = readSessionAssurance({
+		aal: "aal3",
+		amr: [null, "totp", { method: "totp" }, { method: "", timestamp: 1 }, {
+			method: "oauth",
+			timestamp: 42,
+		}],
+		session_id: 7,
+	});
+	assertEquals(assurance, {
+		aal: null,
+		amr: [{ method: "oauth", timestamp: 42 }],
+		sessionId: null,
+	});
 });
 // #endregion

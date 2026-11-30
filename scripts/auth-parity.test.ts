@@ -5,6 +5,7 @@
  */
 import { assert, assertEquals, assertFalse, assertStringIncludes } from "@std/assert";
 import { parse } from "@std/toml";
+import { TWO_STEP_FACTOR_LIMIT } from "@projective/types/auth";
 import {
 	compareAuth,
 	lookup,
@@ -101,7 +102,7 @@ Deno.test("auth:parity: the fixture prints a clean table and exits 0", async () 
 	assertFalse(outcome.out.includes("DRIFT"));
 	assertStringIncludes(outcome.out, `${PARITY_KEYS.length} of ${PARITY_KEYS.length} keys match.`);
 	assertStringIncludes(rowOf(outcome, "auth.password_requirements"), "lower_upper_letters_digits");
-	assertStringIncludes(rowOf(outcome, "auth.mfa.totp.enroll_enabled"), "false (off until MFA1)");
+	assertStringIncludes(rowOf(outcome, "auth.mfa.totp.enroll_enabled"), "true (on since MFA1)");
 });
 
 Deno.test("auth:parity: each key changed alone exits 1 and names exactly that key", async () => {
@@ -170,11 +171,12 @@ Deno.test("auth:parity: password_requirements maps to the API's exact enum strin
 	assertEquals(REQUIRED_CHARACTERS.lower_upper_letters_digits_symbols.length, 98);
 });
 
-Deno.test("auth:parity: MFA TOTP is expected off until MFA1", () => {
-	assertEquals(lookup(CONFIG, "auth.mfa.totp.enroll_enabled"), false);
-	assertEquals(lookup(CONFIG, "auth.mfa.totp.verify_enabled"), false);
+Deno.test("auth:parity: MFA TOTP is on since MFA1, with five authenticators an account (#612)", () => {
+	assertEquals(lookup(CONFIG, "auth.mfa.totp.enroll_enabled"), true);
+	assertEquals(lookup(CONFIG, "auth.mfa.totp.verify_enabled"), true);
+	assertEquals(lookup(CONFIG, "auth.mfa.max_enrolled_factors"), TWO_STEP_FACTOR_LIMIT);
 	const totp = PARITY_KEYS.filter((k) => k.key.startsWith("auth.mfa.totp."));
-	assertEquals(totp.map((k) => k.note), ["off until MFA1", "off until MFA1"]);
+	assertEquals(totp.map((k) => k.note), ["on since MFA1", "on since MFA1"]);
 });
 // #endregion
 

@@ -26,6 +26,9 @@ import {
  * - **Re-authentication** (`reauth`: the password a signed-in person types to move their sign-in
  *   address, Decision #451) counts like a credential guess, its identifier the account's user id,
  *   so a stolen session cannot sweep the password.
+ * - **Two-step codes** (`two_step`: an authenticator code at enrolment, sign-in or step-up, and the
+ *   recovery code mailed to the sign-in address; Decision #612) count like a credential guess, their
+ *   identifier the account's user id, so a stolen password cannot sweep the six-digit space.
  *
  * Refusals are uniform: the same 429 and copy whether or not the identifier has an account, so the
  * limiter reveals nothing an attacker could not already see. Per process, like every limiter here
@@ -40,6 +43,7 @@ export type AuthAction =
 	| "verify"
 	| "confirm"
 	| "reauth"
+	| "two_step"
 	| "resend"
 	| "forgot"
 	| "reset"
@@ -71,6 +75,10 @@ export const AUTH_THROTTLE_RULES: Readonly<Record<AuthAction, AuthThrottleRule>>
 	},
 	confirm: { client: { max: 30, windowMs: 10 * MINUTE } },
 	reauth: {
+		client: { max: 30, windowMs: 10 * MINUTE },
+		identifier: { max: 5, windowMs: 15 * MINUTE, counts: "failure" },
+	},
+	two_step: {
 		client: { max: 30, windowMs: 10 * MINUTE },
 		identifier: { max: 5, windowMs: 15 * MINUTE, counts: "failure" },
 	},

@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import type { OtpInput } from "../hooks/useOtpInput.ts";
+import "../styles/otp-field.css";
 
 /**
  * OtpField — the segmented one-time-code entry (individual digit boxes). Renders one `<input>` per

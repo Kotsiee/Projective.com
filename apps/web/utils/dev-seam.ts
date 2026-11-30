@@ -628,6 +628,14 @@ export type DevCaptcha = "auto" | "pass" | "fail" | "interactive";
 export type DevSso = "auto" | "on" | "off";
 
 /**
+ * The session's two-step assurance (Decision #336, ruling I3; #612): `auto` follows the token's own
+ * `aal` claim; `aal1` (password only) and `aal2` (a code verified) stand in for it on a STUB session,
+ * whose hand-made token carries none. Reaches the server through the `pj.dev.aal` cookie, which only a
+ * development build reads. Grants nothing: a live GoTrue session's claim always wins.
+ */
+export type DevAal = "auto" | "aal1" | "aal2";
+
+/**
  * The operator dispute desk (`/admin/disputes`, Decision #212) — a capability only `ops.admin_users`
  * holds, which no page control grants. `auto` lets the database decide (a non-operator gets the 404);
  * `queue` renders the desk with sample cases (one per live status plus an overdue one), `empty` with
@@ -932,6 +940,8 @@ export interface DevSeamState {
 	captcha?: DevCaptcha;
 	/** The simulated SSO switch. Optional like `walletAurora`; absent reads as `auto`. */
 	sso?: DevSso;
+	/** The simulated session assurance. Optional like `walletAurora`; absent reads as `auto`. */
+	aal?: DevAal;
 	/** The operator-desk preview. Optional like `walletAurora`; absent reads as `auto`. */
 	operatorDesk?: DevOperatorDesk;
 	/** The simulated catalogue analytics. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1241,6 +1251,7 @@ const OPERATOR_MODES: readonly DevOperatorMode[] = ["auto", "on", "off"];
 const TERMS_ACCEPTANCES: readonly DevTermsAcceptance[] = ["auto", "due", "current"];
 const CAPTCHAS: readonly DevCaptcha[] = ["auto", "pass", "fail", "interactive"];
 const SSO_MODES: readonly DevSso[] = ["auto", "on", "off"];
+const AAL_MODES: readonly DevAal[] = ["auto", "aal1", "aal2"];
 const OPERATOR_DESKS: readonly DevOperatorDesk[] = ["auto", "queue", "empty"];
 const CATALOGUE_ANALYTICS: readonly DevCatalogueAnalytics[] = ["auto", "empty", "sparse", "rich"];
 const CLIENT_PIPELINES: readonly DevClientPipeline[] = ["auto", "empty", "action_required", "busy"];
@@ -1359,6 +1370,7 @@ export function readDevSeam(): DevSeamState | null {
 		termsAcceptance: coerce(ds.devTerms, TERMS_ACCEPTANCES, "auto"),
 		captcha: coerce(ds.devCaptcha, CAPTCHAS, "auto"),
 		sso: coerce(ds.devSso, SSO_MODES, "auto"),
+		aal: coerce(ds.devAal, AAL_MODES, "auto"),
 		operatorDesk: coerce(ds.devOperatorDesk, OPERATOR_DESKS, "auto"),
 		catalogueAnalytics: coerce(ds.devCatalogueAnalytics, CATALOGUE_ANALYTICS, "auto"),
 		clientPipeline: coerce(ds.devClientPipeline, CLIENT_PIPELINES, "auto"),

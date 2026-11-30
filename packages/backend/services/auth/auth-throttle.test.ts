@@ -24,6 +24,10 @@ const RULES: Record<AuthAction, AuthThrottleRule> = {
 		client: { max: 5, windowMs: 1_000 },
 		identifier: { max: 2, windowMs: 1_000, counts: "failure" },
 	},
+	two_step: {
+		client: { max: 5, windowMs: 1_000 },
+		identifier: { max: 2, windowMs: 1_000, counts: "failure" },
+	},
 	join: {
 		client: { max: 5, windowMs: 1_000 },
 		identifier: { max: 2, windowMs: 1_000, counts: "every" },
@@ -78,6 +82,25 @@ Deno.test("reauth: wrong passwords (422) close the account's re-authentication",
 	assertEquals(refused?.status, 429);
 	assertEquals(
 		throttle.admit("reauth", { clientKey: "ip-9", identifier: "another-user" }, 10),
+		null,
+	);
+});
+
+Deno.test("two_step: wrong codes (422) close the account's code entry, from every address", () => {
+	const throttle = new AuthThrottle(RULES);
+	const userId = "7d1f0c4e-0000-4000-8000-000000000002";
+	const wrong = fail(422, { message: "That code isn't right." });
+	for (let i = 0; i < 2; i++) {
+		const subject = { clientKey: `ip-${i}`, identifier: userId };
+		assertEquals(throttle.admit("two_step", subject, i), null);
+		throttle.record("two_step", subject, wrong, i);
+	}
+	assertEquals(
+		throttle.admit("two_step", { clientKey: "ip-9", identifier: userId }, 10)?.status,
+		429,
+	);
+	assertEquals(
+		throttle.admit("two_step", { clientKey: "ip-9", identifier: "another-user" }, 10),
 		null,
 	);
 });

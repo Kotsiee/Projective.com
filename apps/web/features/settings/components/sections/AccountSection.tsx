@@ -13,6 +13,7 @@ import { HandleBlock } from "./account/HandleBlock.tsx";
 import { AccountTypeBlock } from "./account/AccountTypeBlock.tsx";
 import { EmailsBlock } from "./account/EmailsBlock.tsx";
 import { PasswordBlock } from "./account/PasswordBlock.tsx";
+import { TwoStepBlock } from "./account/TwoStepBlock.tsx";
 import { ConnectedAccountsBlock } from "./account/ConnectedAccountsBlock.tsx";
 import { DataExportBlock } from "./account/DataExportBlock.tsx";
 import { DeleteAccountBlock } from "./account/DeleteAccountBlock.tsx";
@@ -23,8 +24,8 @@ import "../../styles/settings-account.css";
 
 /**
  * Settings → Account (Decisions #151, #156): the legal identity (read here), the @handle and its
- * change policy, freelancer or client, the email addresses, the password, the providers the person
- * signs in with, and deleting the account. Each block owns its own writes; the section shares the
+ * change policy, freelancer or client, the email addresses, the password, two-step verification
+ * (Decision #612), the providers the person signs in with, and deleting the account. Each block owns its own writes; the section shares the
  * two pieces of state more than one block reads — the addresses (the password reset goes to the
  * sign-in one) and the lifecycle (the account type and the deletion both change it).
  *
@@ -94,6 +95,7 @@ function AccountBlocks(props: AccountSectionProps): JSX.Element {
 			<AccountTypeBlock lifecycle={lifecycle} locale={props.locale} restricted={props.restricted} />
 			<EmailsBlock emails={emails} />
 			<PasswordBlock signIn={signIn} />
+			<TwoStepBlock state={props.data.twoStep ?? null} locale={props.locale} />
 			<ConnectedAccountsBlock connected={props.data.connected} />
 			<DataExportBlock dataExport={dataExport} locale={props.locale} />
 			<DeleteAccountBlock lifecycle={lifecycle} locale={props.locale} />

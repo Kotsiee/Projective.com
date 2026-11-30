@@ -17,6 +17,7 @@ import { AccountLifecycleSchema, HandlePolicySchema } from "../org/account-lifec
 import { DataExportStateSchema } from "../org/data-export.ts";
 import { SetupActionSchema } from "../org/onboarding.ts";
 import { ConnectedAccountsSchema } from "../auth/identities.ts";
+import { TwoStepStateSchema } from "../auth/mfa.ts";
 import { CurrentPlanSchema, SubscriptionState } from "../finance/plans.ts";
 
 /**
@@ -145,6 +146,11 @@ export const AccountSectionSchema = z.object({
 	connected: ConnectedAccountsSchema.nullable(),
 	/** The latest copy of their own data the person asked for (Decision #450). */
 	dataExport: DataExportStateSchema.nullable(),
+	/**
+	 * Two-step verification: the person's authenticators and the session's level (Decision #612).
+	 * `null` when GoTrue could not be asked (the stub auth backend); absent from an older payload.
+	 */
+	twoStep: TwoStepStateSchema.nullable().optional(),
 });
 
 /** Profile visibility and the public-page switches — saved through the profile editor's own route. */

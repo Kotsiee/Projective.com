@@ -88,7 +88,7 @@ the token's claims:
 1. **Raw top-level claims** — `active_profile_type`, `active_profile_id`, `active_team_id`,
    `active_enterprise_id` — the exact keys `security.current_context()` reads for RLS.
 2. **`app_metadata.active_context`** — the resolved presentation object
-   `{ type, id, role, handle, isClient, isFreelancer, isOperator, onboarded, isRestricted, termsDue, belongsToTeam, belongsToBusiness, businessHeadroom, displayCurrency, locale, dateFormat }` the web
+   `{ type, id, role, handle, isClient, isFreelancer, isOperator, onboarded, isRestricted, termsDue, belongsToTeam, belongsToBusiness, businessHeadroom, twoStep, displayCurrency, locale, dateFormat }` the web
    app decodes for chrome (`@projective/types/auth` `ActiveContextClaim` / `resolveUserContext`).
    `type` is the four-context matrix (`personal` | `team` | `business` | `enterprise`); `role`
    is `admin` for the owner and admin presets (the member row's derived `role`, maintained by
@@ -127,6 +127,13 @@ the token's claims:
 > `false` for a profile-less account. Derived from `users_public.dob` on every mint, so it clears at
 > the first refresh after the 18th birthday. Chrome only, like the rest: `resolveUserContext` reads
 > only an explicit `true`, and `org.fn_assert_adult` (`PM403`) is what refuses in every buy/sell door.
+
+> **`twoStep` — the two-step claim (Decision #612 (C)).** True when `auth.mfa_factors` holds a
+> VERIFIED factor for the user; an unverified one (an enrolment not yet confirmed) does not count. An
+> account fact, the same in every context. It decides routing only: the sign-in code step asks an
+> `aal1` session that carries it for a code before anything serves it. The hook never touches
+> GoTrue's own `aal`, `amr` and `session_id` claims, which it keeps through `jsonb_set`; a door that
+> needs `aal2` reads those from the verified token (proved by `supabase/probes/mfa_reset.sql`).
 
 > **`termsDue` — the re-accept claim (Decision #446).** `org.fn_needs_reacceptance(user_id)` at mint
 > time, `false` for a profile-less account: the person has accepted no version of the Terms or the
@@ -374,3 +381,23 @@ identity — and it does not need to. The token is mailed to the row's OWN addre
 so issuing one for someone else's row gains the issuer nothing. `EmailsBackendService` passes only an
 id the caller's own token produced (`org.add_user_email`) or listed (`org.get_my_emails`). The rest of
 the handshake is in [`../org/Functions.md`](../org/Functions.md#-email-addresses-00001050).
+
+## Two-step resets — a lost authenticator (Decision #612 (A), IDENTITY MFA1; `00001001`)
+
+GoTrue keeps no recovery codes, so a person who lost every authenticator asks for a reset, and a
+platform operator removes their factors after re-verifying them. These doors write only
+`security.audit_logs` (ids and the method, never an address) and one notice; nothing is deleted
+here. The factors themselves are removed by `MfaBackendService.reset` through GoTrue's admin API,
+after `security.record_mfa_reset` has recorded the reset.
+
+| Function | Grants | What it does |
+| :-- | :-- | :-- |
+| `security.record_mfa_reset_request(p_user uuid, p_proofs text[]) → timestamptz` | **service role only** | Records one open request (`user.mfa_reset_requested`, `metadata.proofs`) after the APP checked the person's password and a code mailed to their sign-in address; `p_proofs` must name both (`22023 proofs_missing`), an unknown user is `P0002 user_not_found`. A repeat while one is open returns the open one and records nothing. No client role may call it, so a session calling the database directly can open no request. |
+| `security.list_mfa_reset_requests() → TABLE (user_id, handle, display_name, requested_at, proofs jsonb, method)` | `authenticated` | Operators only (`security.is_admin()`, else `42501 not_operator`): every open request, oldest first, with the person's handle and name and the re-verification their reset needs. |
+| `security.record_mfa_reset(p_user uuid, p_method text) → void` | `authenticated` (reviewed in `function_grants.sql` (d)) | Operators only (`42501 not_operator`). Refuses a person with no open request (`P0001 no_open_request`) and a method other than theirs (`P0001 method_mismatch`). Writes ONE `user.mfa_reset` row (`metadata`: `method`, `operator_id`, `requested_at`) and the required critical `account.mfa_reset` notice, BEFORE the service removes the factors. A repeat within an hour of the reset records nothing, so a retry after a failed removal can carry on; after the hour, a reset needs a new request, so a stale click cannot remove an authenticator added since. The 72-hour withdrawal hold reads this row (`mfa_reset_hold_hours`, IDENTITY MFA3; **not built yet**). |
+| `security.fn_mfa_reset_method(p_user uuid) → text` | internal | `payout_kyc` when the person holds a VERIFIED personal payout account (`finance.payout_accounts`, `owner_type` `user`/`freelancer`), else `sign_in_address`. |
+| `security.fn_open_mfa_reset_request(p_user uuid) → timestamptz` | internal | When the person's open request was made: their newest `user.mfa_reset_requested` with no `user.mfa_reset` after it, or `NULL`. |
+
+Each function is a `SECURITY DEFINER` with `search_path = ''`. The two operator doors serialise per
+person on `pg_advisory_xact_lock(hashtext('mfa-reset:' || user))`. Probe:
+`supabase/probes/mfa_reset.sql`.

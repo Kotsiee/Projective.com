@@ -4200,7 +4200,10 @@ never sees it, and nothing acts on it except the Safety Hold below.
   after a sign-in change (Decision #451 (c)), after the card money behind rapid churn, after a round
   trip, or, for a new account, after any card payment. The withdrawal is refused with the time the
   person can try again, in plain words; no money moves and the escrow holding period is untouched. The
-  dials are in `finance-model.md` §13.1.
+  dials are in `finance-model.md` §13.1. Separately from that switch, a withdrawal also waits 72 hours
+  after an operator resets the person's two-step verification (§Authentication, a lost
+  authenticator; Decision #612 (B)). That wait is live whatever the switch says: it guards against an
+  account takeover, not money laundering. **Not built yet** (IDENTITY MFA3).
 - **Posture: not AML-obliged, AML-ready.** Projective operates as a platform that is not obliged
   under anti-money-laundering law, but it captures from day one the records an obliged platform
   would need — customer due-diligence and KYC references and the monitoring signals above — and
@@ -4383,12 +4386,27 @@ Enterprise plans only; this sits alongside the roadmap's Microsoft/GitHub/Apple 
 colleagues when someone signs up with it is off, and will return only for DNS-verified domains with
 free-mail domains excluded — **Planned** (ruling S7 (a)).
 
-**Two-step verification.** Anyone may turn on an authenticator-app code. A withdrawal, a change of
-payout account, an ownership transfer, a co-owner grant, an erasure and a change of sign-in address
-always ask for that second step first, and the same actions re-check that the session has not been
-signed out elsewhere, since a signed-out session can otherwise act for up to an hour (Decision #336,
-ruling I3; the sign-in address added by Decision #451). **Not built yet.** Until it is, a change of
-sign-in address asks for the current password instead (§Settings, Email addresses).
+**Two-step verification.** Anyone may turn on an authenticator-app code, from Settings → Account
+(Decision #336, ruling I3). Once it is on, signing in asks for the code after the password, or after
+Google, before anything else opens (Decision #612 (C)). Turning it on signs out every other device
+that signed in without a code. An account holds up to five authenticators.
+While it has only one, Settings suggests a backup, such as a password manager or a second device, so a
+lost phone is not a lock-out. Removing an authenticator asks for a code first.
+
+**A lost authenticator** (Decision #612 (A)). A person who has lost every authenticator asks for a
+reset: they confirm their password and a code emailed to their sign-in address. A Projective operator
+then re-verifies them and turns two-step verification off. A person with a verified payout account is
+re-verified against that account's identity check. The person gets a notice, and can add an
+authenticator again. After a reset, withdrawals wait 72 hours, whether or not the Safety Hold's
+switch is on, because a reset obtained by deception is an account-takeover path (Decision #612 (B)).
+**Not built yet:** that 72-hour wait (IDENTITY MFA3).
+
+**The sensitive actions.** A withdrawal, a change of payout account, an ownership transfer, a
+co-owner grant, an erasure and a change of sign-in address will always ask for the code first. The
+same actions re-check that the session has not been signed out elsewhere, since a signed-out session
+can otherwise act for up to an hour (ruling I3; the sign-in address added by Decision #451). **Not
+built yet:** the routes are IDENTITY MFA2, the payout doors MFA3. Until then, a change of sign-in
+address asks for the current password instead (§Settings, Email addresses).
 
 ### Onboarding step sequence (single-screen, non-scrolling wizard)
 

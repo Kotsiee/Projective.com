@@ -215,3 +215,68 @@ export function jwksUrlFor(supabaseUrl: string): string {
 	return `${supabaseUrl.replace(/\/+$/, "")}/auth/v1/.well-known/jwks.json`;
 }
 // #endregion
+
+// #region Session assurance
+/** One `amr` entry: how the session proved who it is, and when (epoch seconds). */
+export interface AuthMethodEntry {
+	method: string;
+	timestamp: number;
+}
+
+/**
+ * What a verified token says about the strength of its session (Decision #336, ruling I3):
+ *
+ * - `aal` — `aal1` after a password or Google sign-in, `aal2` once an authenticator code was
+ *   verified in this session; `null` when the token carries no recognisable level;
+ * - `amr` — every way the session proved itself, oldest first, malformed entries dropped;
+ * - `sessionId` — GoTrue's `session_id`, the `auth.sessions` row the token belongs to (MFA2's
+ *   revocation check keys on it); `null` when absent.
+ *
+ * GoTrue mints all three; the access-token hook edits claims with `jsonb_set`, which keeps them.
+ */
+export interface SessionAssurance {
+	aal: "aal1" | "aal2" | null;
+	amr: AuthMethodEntry[];
+	sessionId: string | null;
+}
+
+/**
+ * Read {@link SessionAssurance} off a token's claims. Pure and total: an absent or malformed claim
+ * reads as unknown (`null` / empty), never as a stronger session than the token proves.
+ *
+ * Call it only on claims {@link AccessTokenVerifier.verify} admitted (or a token GoTrue has just
+ * minted): an unverified decode is chrome, and an `aal2` read off one proves nothing.
+ */
+export function readSessionAssurance(payload: AccessTokenPayload): SessionAssurance {
+	const aal = payload.aal === "aal1" || payload.aal === "aal2" ? payload.aal : null;
+	const amr = Array.isArray(payload.amr)
+		? payload.amr.flatMap((entry): AuthMethodEntry[] => {
+			if (!entry || typeof entry !== "object") return [];
+			const { method, timestamp } = entry as Record<string, unknown>;
+			return typeof method === "string" && method && typeof timestamp === "number" &&
+					Number.isFinite(timestamp)
+				? [{ method, timestamp }]
+				: [];
+		})
+		: [];
+	const sessionId = typeof payload.session_id === "string" && payload.session_id
+		? payload.session_id
+		: null;
+	return { aal, amr, sessionId };
+}
+
+/**
+ * When the session last proved itself by `methods` (epoch seconds), or `null` when it never did.
+ * MFA2 asks "was an authenticator code entered recently?" with `["totp"]`; the recovery request asks
+ * "was the password typed recently?" with `["password"]`.
+ */
+export function lastProvedAt(
+	assurance: SessionAssurance,
+	methods: readonly string[],
+): number | null {
+	const times = assurance.amr.filter((entry) => methods.includes(entry.method)).map((entry) =>
+		entry.timestamp
+	);
+	return times.length ? Math.max(...times) : null;
+}
+// #endregion

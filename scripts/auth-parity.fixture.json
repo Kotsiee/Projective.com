@@ -19,7 +19,7 @@
 	"security_captcha_enabled": true,
 	"security_captcha_provider": "turnstile",
 	"security_captcha_secret": "XXXX-XXXX",
-	"mfa_max_enrolled_factors": 10,
-	"mfa_totp_enroll_enabled": false,
-	"mfa_totp_verify_enabled": false
+	"mfa_max_enrolled_factors": 5,
+	"mfa_totp_enroll_enabled": true,
+	"mfa_totp_verify_enabled": true
 }

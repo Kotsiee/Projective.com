@@ -98,7 +98,9 @@ export function CredentialsForm(
 		const dest = safeRedirect(result.redirectTo, redirectTo);
 		// A username sign-in cannot know its own email; the service returns it on this branch.
 		const verifyEmail = result.email ?? (isEmailIdentifier(typed) ? typed : null);
-		globalThis.location.href = result.requiresVerification
+		globalThis.location.href = result.twoStep
+			? withRedirect("/login?step=two-step", dest)
+			: result.requiresVerification
 			? withRedirect(
 				verifyEmail ? `/verify?email=${encodeURIComponent(verifyEmail)}` : "/verify",
 				dest,

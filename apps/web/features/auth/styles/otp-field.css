@@ -1,0 +1,52 @@
+/*
+ * otp-field — the segmented one-time-code entry (`components/OtpField.tsx`): one box per digit.
+ * Carried by OtpField itself, so every surface that renders it — `/verify`, the reset step of
+ * `/forgot-password`, the two-step code (StepUpDialog, the sign-in code step, Settings' enrolment) —
+ * gets the boxes without loading the full-screen auth frame. Token-only (DESIGN_SYSTEM.md).
+ */
+
+/* #region OTP boxes */
+.auth-otp-field {
+	margin-bottom: var(--space-4);
+}
+
+.auth-otp-field .auth-otp__label {
+	display: block;
+	font-size: var(--fld-label-fs);
+	font-weight: var(--fld-label-fw);
+	margin-bottom: var(--space-2);
+}
+
+.auth-otp {
+	display: flex;
+	gap: var(--space-2);
+	justify-content: space-between;
+}
+
+.auth-otp__box {
+	inline-size: 100%;
+	max-inline-size: 3.4rem;
+	aspect-ratio: 3 / 4;
+	text-align: center;
+	font-size: var(--text-xl);
+	font-weight: var(--fw-semibold);
+	font-variant-numeric: tabular-nums;
+	color: var(--on-surface);
+	background: var(--surface-2);
+	border: 0;
+	border-radius: var(--radius-lg);
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.auth-otp__box:focus-visible {
+	outline: none;
+	background: var(--surface);
+	box-shadow: var(--focus-ring-shadow), var(--elevation-low);
+}
+
+.auth-otp.is-invalid .auth-otp__box {
+	box-shadow: 0 0 0 var(--space-px) color-mix(in srgb, var(--danger) 60%, var(--bg));
+}
+/* #endregion */

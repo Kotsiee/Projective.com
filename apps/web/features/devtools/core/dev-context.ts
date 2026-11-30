@@ -45,6 +45,7 @@ import {
 	CAPTCHA_OVERRIDE_COOKIE,
 	OPERATOR_MODE_OVERRIDE_COOKIE,
 	SSO_OVERRIDE_COOKIE,
+	AAL_OVERRIDE_COOKIE,
 	TERMS_DUE_OVERRIDE_COOKIE,
 } from "@projective/types/auth";
 import {
@@ -71,6 +72,7 @@ import {
 	type DevBusinessPlanGates,
 	type DevCaptcha,
 	type DevSso,
+	type DevAal,
 	type DevCatalogueAnalytics,
 	type DevCheckoutGate,
 	type DevCheckoutPayment,
@@ -180,6 +182,7 @@ export type {
 	DevBusinessPlanGates,
 	DevCaptcha,
 	DevSso,
+	DevAal,
 	DevCatalogueAnalytics,
 	DevCheckoutGate,
 	DevCheckoutPayment,
@@ -719,6 +722,13 @@ export interface DevOverrides {
 	 */
 	sso: DevSso;
 	/**
+	 * The session's two-step assurance (Decision #336, ruling I3; #612): follow the token, or read a
+	 * STUB session as `aal1` (password only) or `aal2` (a code verified). Server-side, through the
+	 * `pj.dev.aal` cookie, and only for a token that carries no `aal` of its own: a live GoTrue
+	 * session always says what it proved. Grants nothing — GoTrue and the doors read the verified token.
+	 */
+	aal: DevAal;
+	/**
 	 * The operator dispute desk (Decision #212): let the database decide who is an operator, or render
 	 * `/admin/disputes` with sample cases (`queue`) or none (`empty`) for anyone. Grants nothing — a
 	 * ruling still goes to the database. Server-side, through the `pj.dev.operator` cookie.
@@ -856,6 +866,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	termsAcceptance: "auto",
 	captcha: "auto",
 	sso: "auto",
+	aal: "auto",
 	operatorDesk: "auto",
 	catalogueAnalytics: "auto",
 	clientPipeline: "auto",
@@ -1558,6 +1569,13 @@ export const DEV_CAPTCHAS: ReadonlyArray<DevOption<DevCaptcha>> = [
 ];
 
 /** Enterprise SSO entry positions (#336, ruling S7 (b)). `Follow env` defers to `AUTH_SSO_ENABLED`. */
+/** Session assurance positions (#612). `Token` follows the session's own `aal` claim. */
+export const DEV_AAL: ReadonlyArray<DevOption<DevAal>> = [
+	{ value: "auto", label: "Token" },
+	{ value: "aal1", label: "Password only" },
+	{ value: "aal2", label: "Code verified" },
+];
+
 export const DEV_SSO: ReadonlyArray<DevOption<DevSso>> = [
 	{ value: "auto", label: "Follow env" },
 	{ value: "on", label: "Shown" },
@@ -1831,6 +1849,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devCaptcha;
 		if (next.sso !== "auto") root.dataset.devSso = next.sso;
 		else delete root.dataset.devSso;
+		if (next.aal !== "auto") root.dataset.devAal = next.aal;
+		else delete root.dataset.devAal;
 		if (next.operatorDesk !== "auto") root.dataset.devOperatorDesk = next.operatorDesk;
 		else delete root.dataset.devOperatorDesk;
 		if (next.catalogueAnalytics !== "auto") {
@@ -1936,6 +1956,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devTerms;
 		delete root.dataset.devCaptcha;
 		delete root.dataset.devSso;
+		delete root.dataset.devAal;
 		delete root.dataset.devOperatorDesk;
 		delete root.dataset.devCatalogueAnalytics;
 		delete root.dataset.devClientPipeline;
@@ -1962,6 +1983,7 @@ function reflect(next: DevOverrides): void {
 	writeTermsCookie(next);
 	writeCaptchaCookie(next);
 	writeSsoCookie(next);
+	writeAalCookie(next);
 	writeOperatorDeskCookie(next);
 	writeCheckoutPaymentCookie(next);
 	writeFxCheckoutCookie(next);
@@ -2043,6 +2065,13 @@ function writeCaptchaCookie(next: DevOverrides): void {
 	document.cookie = next.enabled && next.captcha !== "auto"
 		? `${CAPTCHA_OVERRIDE_COOKIE}=${next.captcha}; path=/; samesite=lax`
 		: `${CAPTCHA_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/** Mirror the assurance axis into `pj.dev.aal`: what a stub session's `aal` reads on the server. */
+function writeAalCookie(next: DevOverrides): void {
+	document.cookie = next.enabled && next.aal !== "auto"
+		? `${AAL_OVERRIDE_COOKIE}=${next.aal}; path=/; samesite=lax`
+		: `${AAL_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 /** Mirror the SSO axis into `pj.dev.sso`: what `/login`, `[handle]` and `/api/auth/sso` read. */

@@ -35,7 +35,7 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **88%** |            61 | 48 |  12 |  1 |              10 |
 | **UAT**          | **82%** |           193 | 126 |  62 |  5 |              16 |
-| **Production**   | **74%** |           254 | 136 |  91 | 27 |              26 |
+| **Production**   | **74%** |           254 | 136 |  92 | 26 |              26 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -43,7 +43,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
-| ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
+| ID — Identity, account, profile & public site    |    56 | 28 | 23 |  3 |  2 |   72% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 53 | 20 |  3 |  2 |   85% |
 | MW — Money, workspaces, legal & operator         |    64 | 23 | 25 | 14 |  2 |   62% |
@@ -52,7 +52,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 
 - **MVP:** ID-31 ❌ · PJ-17, 26, 47, 49, 57 · MW-01, 15, 33, 38
 - **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-14, 59
-- **PROD:** ID-11, 15, 24 ❌, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌
+- **PROD:** ID-11, 15, 24, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌
 
 ## What breaks the most flows
 
@@ -106,7 +106,7 @@ PRODUCTION_READINESS.md.
 | ID-21 | Return-path redirect (`redirectTo`)                     | Any              | every auth surface                                                 | 🟡     | Normal   | PROD | `safeRedirect` accepts `/api/*` (LOW1-7)                                                                                                  |
 | ID-22 | Legacy auth aliases                                     | Guest            | `/register`, `/reset`, `/onboarding`                               | 🟡     | Normal   | PROD | `/register` and `/reset` 404 (LOW1-6); the PRODUCT_SPEC sitemap still lists them (#444 (c))                                               |
 | ID-23 | Enterprise SSO                                          | Enterprise owner | `/login` SsoPanel, `/api/auth/sso`                                 | ⏸      | Normal   | UAT  | Ruled hidden (#336 S7 (b)); hidden behind `AUTH_SSO_ENABLED` since SSO1 (#613; PRD-C18 closed); the SAML roadmap is X1                    |
-| ID-24 | Two-step verification (TOTP) and step-up                | Any              | Settings → Account                                                 | ❌     | Critical | PROD | TOTP off; MFA1–MFA3 not started (PRD-C17)                                                                                                 |
+| ID-24 | Two-step verification (TOTP) and step-up                | Any              | Settings → Account                                                 | 🟡     | Critical | PROD | Built (MFA1, #612, `MFA1_COMMIT`): turn on an authenticator from Settings → Account (a backup offered), the code at sign-in, removal behind a code, recovery by an operator reset after re-verification. Left: the step-up and the live-session check on the six actions (MFA2), AAL2 in the payout doors and the reset hold (MFA3) (PRD-C17) |
 | ID-25 | Individual onboarding wizard                            | Guest            | `/join`                                                            | ✅     | Critical | MVP  | Ends on the `/home` placeholder (ID-31)                                                                                                   |
 | ID-26 | Enterprise onboarding (multi-step, owner date of birth) | Guest            | `/join` (enterprise)                                               | 🟡     | High     | UAT  | Initial stakeholder invites missing from `EnterpriseJoinSchema`; no enterprise console (MW-52); KYB deferred                              |
 | ID-27 | An owner without a profile completes step 1.6           | Enterprise owner | `/join?complete=owner`                                             | ✅     | High     | UAT  | — (OWN1, OWN2)                                                                                                                            |
@@ -627,3 +627,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | PM-WP5b (#609, `d5c6b21f`): MW-64 🟡 → ✅ (a settled ticket or a completed stage marks its providers, and the 15-minute Standing sweep refreshes every delivery input live, no longer only in the seed; the Reliability Index measures deadline adherence, estimate accuracy and load resilience) | 88% | 81% | 74% |
 | 2026-11-30 | SBP S2 (#252, `03c48918`): MW-29 ⏸ → ❌ (the Agency tier and the annual prices are built as catalogue rows, so the flow is no longer deferred; a team admin can neither buy them, SBP S4 and PRD-F14, nor see them on `/pricing`, S6) | 88% | 81% | 73% |
 | 2026-11-30 | PM-D7b (#617, `ad1fa620`): PJ-10 🟡 → ✅ (a stage that waits for another opens when it completes, after its delay or before its deadline for a negative one, and funds under the Chain Reaction at its own price; until then no work on it can be claimed, assigned or started, and the client opens one by hand) | 88% | 82% | 74% |
+| 2026-11-30 | IDENTITY MFA1 (#612, `MFA1_COMMIT`): ID-24 ❌ → 🟡 (opt-in TOTP from Settings, the code at sign-in and recovery by an operator reset; the step-up on the six actions is MFA2, the payout doors and the reset hold MFA3) | 88% | 82% | 74% |

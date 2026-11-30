@@ -6,6 +6,7 @@ import {
 	toDisplayCurrency,
 } from "../finance/fx.ts";
 import { DateFormat } from "../org/preferences.ts";
+import { AssuranceLevel } from "./mfa.ts";
 
 /**
  * auth/user-context — the Zod SSOT for the **User Context Hydration** shape.
@@ -120,6 +121,21 @@ export const UserContextSchema = z.object({
 	belongsToBusiness: z.boolean().optional(),
 	/** The plan's `businesses_owned` allowance has room for one more business (BUSINESSES_AUDIT BF3). */
 	businessHeadroom: z.boolean().optional(),
+	/**
+	 * The person uses two-step verification: at least one VERIFIED authenticator
+	 * (`auth.mfa_factors`, stamped by the access-token hook at every mint). ABSENT means the token did
+	 * not say. An account fact like the three above; the sign-in code step reads it (Decision #612 (C)).
+	 */
+	twoStep: z.boolean().optional(),
+	/**
+	 * The session's authenticator assurance level (GoTrue's `aal` claim): `aal2` once an authenticator
+	 * code was verified in this session. ABSENT or `null` means the token did not say (a stub session,
+	 * unless the Dev Context Switcher's `aal` axis sets it in development).
+	 *
+	 * Chrome only, like the rest of this shape: it decides whether a screen asks for the code first.
+	 * The doors that need `aal2` read it from the VERIFIED token themselves (MFA2), never from here.
+	 */
+	aal: AssuranceLevel.nullable().optional(),
 	/** The authenticated user's id (`sub`), or `null` for guests. */
 	userId: z.string().max(64).nullable(),
 	/**
@@ -172,6 +188,12 @@ export interface AccessTokenClaims {
 	app_metadata?: Record<string, unknown>;
 	/** Onboarding/profile metadata (e.g. `objective: "freelancer" | "client"`). */
 	user_metadata?: Record<string, unknown>;
+	/** GoTrue's authenticator assurance level — see {@link UserContextSchema.shape.aal}. */
+	aal?: unknown;
+	/** GoTrue's authentication methods (`[{ method, timestamp }]`); the backend reads them verified. */
+	amr?: unknown;
+	/** GoTrue's `auth.sessions` id for this token. */
+	session_id?: unknown;
 }
 
 /**
@@ -209,6 +231,8 @@ export interface ActiveContextClaim {
 	belongsToBusiness?: boolean;
 	/** `businesses_owned` has room — see {@link UserContextSchema.shape.businessHeadroom}. */
 	businessHeadroom?: boolean;
+	/** A verified authenticator exists — see {@link UserContextSchema.shape.twoStep}. */
+	twoStep?: boolean;
 	/** `org.user_preferences.preferred_display_currency` — the viewer's money FORMATTING target. */
 	displayCurrency?: string;
 	/** `org.user_preferences.locale` — the BCP-47 locale `Intl` formats with. */
@@ -365,6 +389,8 @@ export function resolveUserContext(claims: AccessTokenClaims | null | undefined)
 	const locale = str(active.locale) ?? str(user.locale) ?? DEFAULT_LOCALE;
 	const dateFormat = DateFormat.safeParse(active.dateFormat).data ?? null;
 	const homeCurrency = currencyForCountry(str(active.country));
+	// GoTrue's own claim, top-level beside `sub`; an unknown level is left out, never guessed.
+	const aal = AssuranceLevel.safeParse(claims.aal).data;
 
 	return {
 		contextType,
@@ -379,6 +405,8 @@ export function resolveUserContext(claims: AccessTokenClaims | null | undefined)
 		belongsToTeam: fact(active.belongsToTeam),
 		belongsToBusiness: fact(active.belongsToBusiness),
 		businessHeadroom: fact(active.businessHeadroom),
+		...(typeof active.twoStep === "boolean" ? { twoStep: active.twoStep } : {}),
+		...(aal ? { aal } : {}),
 		handle,
 		userId,
 		displayCurrency,

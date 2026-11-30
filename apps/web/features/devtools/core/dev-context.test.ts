@@ -554,6 +554,32 @@ Deno.test("sso — auto is inert; on and off reach the server through pj.dev.sso
 });
 // #endregion
 
+// #region aal (a stub session's two-step assurance, server-side through a cookie, Decision #612)
+const AAL_ATTR = "data-dev-aal";
+
+Deno.test("aal — auto is inert; aal1 and aal2 reach the server through pj.dev.aal", async () => {
+	assertEquals(ctx.DEV_DEFAULTS.aal, "auto");
+	assertEquals(ctx.DEV_AAL.map((o) => o.value), ["auto", "aal1", "aal2"]);
+	const last = (writes: readonly string[]) =>
+		writes.filter((w) => w.startsWith("pj.dev.aal=")).at(-1);
+	await withCookieJar((root, writes) => {
+		ctx.patchDevContext({ enabled: true, aal: "aal2" });
+		assertEquals(root.attributes.get(AAL_ATTR), "aal2");
+		assertEquals(seam.readDevSeam()?.aal, "aal2");
+		assertEquals(last(writes), "pj.dev.aal=aal2; path=/; samesite=lax");
+
+		ctx.patchDevContext({ aal: "auto" });
+		assertFalse(root.attributes.has(AAL_ATTR));
+		assertEquals(last(writes), "pj.dev.aal=; path=/; max-age=0; samesite=lax");
+
+		ctx.patchDevContext({ aal: "aal1" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(AAL_ATTR));
+		assertEquals(last(writes), "pj.dev.aal=; path=/; max-age=0; samesite=lax");
+	});
+});
+// #endregion
+
 // #region notificationDelivery (Settings → Notifications' channel liveness, server-side through a cookie)
 const DELIVERY_ATTR = "data-dev-notification-delivery";
 const DELIVERY_COOKIE = "pj.dev.notification-delivery";

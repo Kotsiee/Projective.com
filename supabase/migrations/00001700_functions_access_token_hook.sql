@@ -64,6 +64,11 @@ DECLARE
   v_belongs_business boolean := false;
   v_business_limit integer;
   v_business_headroom boolean := true;
+  -- Whether the person uses two-step verification: a VERIFIED authenticator in auth.mfa_factors
+  -- (Decision #612 (C)). An account fact like the three above. Chrome and routing only: the sign-in
+  -- code step reads it to decide whether an aal1 session is asked for a code before anything serves it;
+  -- GoTrue's own aal and amr claims, which this function never touches, say what the session proved.
+  v_two_step boolean := false;
 
   -- Presentation preferences (org.user_preferences). Chrome-only: they decide which currency and
   -- locale the viewer's figures are FORMATTED in, never what any ledger row stores or settles at.
@@ -112,6 +117,8 @@ BEGIN
     v_business_headroom := v_business_limit IS NULL
       OR finance.fn_footprint_usage('user', v_user_id, 'businesses_owned'::finance.entitlement_key) < v_business_limit;
   END IF;
+  v_two_step := EXISTS (
+    SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = v_user_id AND f.status = 'verified');
 
   -- Raw active-context state.
   SELECT sc.active_profile_type::text, sc.active_profile_id, sc.active_team_id, sc.active_enterprise_id
@@ -262,6 +269,7 @@ BEGIN
       'belongsToTeam', v_belongs_team,
       'belongsToBusiness', v_belongs_business,
       'businessHeadroom', v_business_headroom,
+      'twoStep', v_two_step,
       'displayCurrency', v_display_currency,
       'locale', v_locale,
       'dateFormat', v_date_format,

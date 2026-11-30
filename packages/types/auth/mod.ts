@@ -7,6 +7,7 @@
  */
 export * from "./user-context.ts";
 export * from "./session-context.ts";
+export * from "./mfa.ts";
 export * from "./identities.ts";
 export * from "./age.ts";
 export * from "./password.ts";

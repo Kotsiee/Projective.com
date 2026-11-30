@@ -56,6 +56,7 @@ import {
 	DEV_TERMS_ACCEPTANCES,
 	DEV_CAPTCHAS,
 	DEV_SSO,
+	DEV_AAL,
 	DEV_PAYOUT_READINESS,
 	DEV_PROFILE_SETUPS,
 	DEV_PROJECT_ACCESSES,
@@ -1392,6 +1393,16 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.captcha}
 						disabled={!o.enabled}
 						onChange={(captcha) => patchDevContext({ captcha })}
+					/>
+				</Field>
+
+				<Field label="Two-step session" hint="stub session aal · reload">
+					<Segment
+						name="Two-step session"
+						options={DEV_AAL}
+						value={o.aal}
+						disabled={!o.enabled}
+						onChange={(aal) => patchDevContext({ aal })}
 					/>
 				</Field>
 

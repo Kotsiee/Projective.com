@@ -12,16 +12,20 @@ import { isSsoEnabled } from "@projective/backend/core/sso-gate.ts";
  * `notice`, e.g. after a password reset) and delegates the interactive flow to the LoginForm island,
  * handing it the Turnstile site key (Decision #447) and whether the Enterprise SSO entry exists
  * (`AUTH_SSO_ENABLED`, or the development `pj.dev.sso` cookie; Decision #336, ruling S7 (b)).
+ * `?step=two-step` is the sign-in code step (Decision #612 (C)): the session is held in a cookie only
+ * `/api/auth/mfa/*` receives, so the page renders the step and the island asks those routes.
  */
 export const handler = define.handlers({
 	GET(ctx) {
-		ctx.state.title = "Sign in · Projective";
+		const step = ctx.url.searchParams.get("step") === "two-step" ? "two-step" as const : null;
+		ctx.state.title = step ? "Enter your code · Projective" : "Sign in · Projective";
 		ctx.state.description = "Sign in to your Projective account.";
 		return page({
 			redirectTo: readRedirect(ctx.url.searchParams),
 			notice: ctx.url.searchParams.get("notice"),
 			captchaSiteKey: captchaSiteKeyFor(ctx.req),
 			ssoEnabled: isSsoEnabled(ctx.req),
+			step,
 		});
 	},
 });
@@ -34,6 +38,7 @@ export default define.page<typeof handler>(function LoginRoute({ data }) {
 				notice={data.notice}
 				captchaSiteKey={data.captchaSiteKey}
 				ssoEnabled={data.ssoEnabled}
+				step={data.step}
 			/>
 		</AuthShell>
 	);

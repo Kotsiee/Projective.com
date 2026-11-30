@@ -139,3 +139,17 @@ Deno.test("an absent or non-boolean account fact stays unknown", () => {
 	}
 });
 // #endregion
+
+Deno.test("user-context: the token's aal and the twoStep fact pass through; unknown values are left out", () => {
+	const stepped = resolveUserContext({
+		sub: "u-1",
+		aal: "aal2",
+		app_metadata: { active_context: { type: "personal", twoStep: true } },
+	});
+	assertEquals(stepped.aal, "aal2");
+	assertEquals(stepped.twoStep, true);
+
+	const plain = resolveUserContext({ sub: "u-1", aal: "aal9", app_metadata: {} });
+	assertEquals("aal" in plain, false);
+	assertEquals("twoStep" in plain, false);
+});

@@ -44,7 +44,8 @@ export interface ParityKey {
 /**
  * Every auth key the AU2 (`packages/types/auth/gotrue-config.contract.test.ts`) and AU3
  * (`apps/web/features/auth/core/captcha.contract.test.ts`) contract tests pin, plus the two
- * settings C14 and C16 name (Google on, manual linking reviewed and kept) and TOTP, off until MFA1.
+ * settings C14 and C16 name (Google on, manual linking reviewed and kept) and TOTP, on since MFA1
+ * (Decision #612) with at most five authenticators per account.
  * Field names are the Management API's `AuthConfigResponse` (verified against its OpenAPI
  * document, 2026-11-18).
  */
@@ -105,18 +106,24 @@ export const PARITY_KEYS: readonly ParityKey[] = [
 		requiredWhen: "auth.captcha.enabled",
 	},
 	{
+		key: "auth.mfa.max_enrolled_factors",
+		field: "mfa_max_enrolled_factors",
+		pin: "PRD-C17 · MFA1 · #612",
+		compare: "value",
+	},
+	{
 		key: "auth.mfa.totp.enroll_enabled",
 		field: "mfa_totp_enroll_enabled",
-		pin: "PRD-C17 · MFA1",
+		pin: "PRD-C17 · MFA1 · #612",
 		compare: "value",
-		note: "off until MFA1",
+		note: "on since MFA1",
 	},
 	{
 		key: "auth.mfa.totp.verify_enabled",
 		field: "mfa_totp_verify_enabled",
-		pin: "PRD-C17 · MFA1",
+		pin: "PRD-C17 · MFA1 · #612",
 		compare: "value",
-		note: "off until MFA1",
+		note: "on since MFA1",
 	},
 ];
 // #endregion

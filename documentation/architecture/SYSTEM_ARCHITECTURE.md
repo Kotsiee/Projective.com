@@ -3348,10 +3348,10 @@ PostgreSQL RLS.
 
     It must answer 400 with `"error_code":"captcha_failed"`; a credentials error instead means the
     CAPTCHA is off. Record the date and the environment in PRD-C15.
-  - **TOTP off until MFA1:** Supabase turns TOTP on in every new project, so switch enrolment and
-    verification off (Authentication → Multi-Factor; `mfa_totp_enroll_enabled` and
-    `mfa_totp_verify_enabled` false). Rows `auth.mfa.totp.*`. MFA1 turns them on in `config.toml`,
-    the check's fixture and this step together.
+  - **TOTP on, five factors (MFA1, Decision #612):** Authentication → Multi-Factor → Authenticator
+    app: enrolment and verification on (`mfa_totp_enroll_enabled`, `mfa_totp_verify_enabled` true),
+    and at most 5 factors per user (`mfa_max_enrolled_factors`). Phone and WebAuthn stay off. Rows
+    `auth.mfa.*`. TOTP is free on every plan.
 - **Enterprise SSO is SAML-first and flag-hidden.** The SSO entry (`SsoPanel` on `/login` and in
   the sign-in prompt, and `POST /api/auth/sso`) exists only while `AUTH_SSO_ENABLED` is on, and it
   is off: no identity provider can answer a domain yet (IDENTITY SSO1). The ruled roadmap is verified
@@ -3393,7 +3393,7 @@ PostgreSQL RLS.
   | `magic_link` · `email_change`           | GoTrue's public API only (`/otp`, `PUT /user`); GoTrue cannot switch them off | `{{ .SiteURL }}`, **no link or code** |
   | `password_changed` notification         | every recovery reset                                                          | `{{ .SiteURL }}`                      |
   | `identity_linked` · `identity_unlinked` | Settings → Connected accounts                                                 | `{{ .SiteURL }}`                      |
-  | `mfa_factor_enrolled` · `_unenrolled`   | wired ahead of MFA1 (TOTP enrolment is off)                                   | `{{ .SiteURL }}`                      |
+  | `mfa_factor_enrolled` · `_unenrolled`   | Settings → Two-step verification (add, remove; MFA1)                          | `{{ .SiteURL }}`                      |
 
   Not wired, so GoTrue keeps its default: `invite` (service role only, no caller), `email_changed`
   (follows a change `email_change.html` never confirms) and `phone_changed` (no SMS). GoTrue passes
@@ -3445,6 +3445,57 @@ PostgreSQL RLS.
   asks it again to tell a clash that slipped in between from an outage. Revoked sessions stop refreshing at once,
   but their access tokens live out their hour until MFA2's live-session check; this is the sixth
   step-up action (#336 ruling I3, amended by #451).
+- **Two-step verification is GoTrue TOTP, opt-in for everyone (Decision #336 ruling I3 (a);
+  Decision #612; IDENTITY MFA1).** `[auth.mfa.totp]` enrolment and verification are on and
+  `max_enrolled_factors` is 5 (`TWO_STEP_FACTOR_LIMIT`), pinned by `deno task auth:parity`.
+  - **Factors.** `MfaBackendService` (`services/auth/mfa.ts` over `mfa-live.ts`) calls GoTrue's
+    factor API (`/auth/v1/factors`, `/auth/v1/user`) with plain `fetch` under the person's own access
+    token, because supabase-js's MFA methods need a persisted client session. GoTrue therefore
+    decides what the session may do: it refuses to remove a verified factor from an `aal1` session,
+    which the routes answer `401 { stepUp: true }`. Enrolling first removes an abandoned unverified
+    attempt. A verified code returns the `aal2` session GoTrue minted, and `/api/auth/mfa/verify`
+    re-issues the cookies from it on the same response. A wrong code counts against the `two_step`
+    throttle (every miss per account, IW-H3).
+  - **Claims.** `core/access-token.ts` `readSessionAssurance` reads `aal`, `amr` and `session_id` off
+    a verified token. The access-token hook edits claims with `jsonb_set`, so it keeps all three
+    (proved by `supabase/probes/mfa_reset.sql`). It also stamps `active_context.twoStep`, true when a
+    VERIFIED `auth.mfa_factors` row exists. `UserContext` carries `aal` and `twoStep` as chrome; a
+    door that needs `aal2` reads the verified token itself (MFA2).
+  - **Sign-in (Decision #612 (C)).** A person with a verified factor gives the code after the
+    password or after Google, before anything serves them. The `aal1` session GoTrue mints is never
+    a session here: `POST /api/auth/login` and `/api/auth/callback` see `twoStep` on a token that is
+    not `aal2` (`features/auth/core/two-step-signin.ts` `needsTwoStep`) and HOLD it in
+    `pj_two_step_pending` (HttpOnly, `SameSite=Strict`, `Path=/api/auth/mfa`, 10 minutes) instead of
+    setting the `sb-*` cookies, answering `twoStep: true` or redirecting to `/login?step=two-step`.
+    The factor routes act as the held session (`twoStepActor`); a right code mints the session cookies
+    from the `aal2` session GoTrue returns, keeping "Keep me signed in", and drops the hold. Verifying
+    a factor makes GoTrue revoke the person's other `aal1` sessions (seen live), so the dashboard
+    guard's check for a session that predates enrolment (`owesTwoStep`) is defence in depth.
+  - **Step-up UI.** `StepUpDialog` (`features/auth/components/`) takes a factor, runs challenge and
+    verify, and resolves its `useStepUp` controller; `runWithStepUp` runs an action, opens the dialog
+    on `stepUp` and retries once. With no factor it links to Settings → Account → Two-step
+    verification. The mandatory step-up on the six actions, and the live-session check beside it,
+    are MFA2 (routes) and MFA3 (the payout doors). **Not built yet.**
+  - **Recovery (Decision #612 (A)).** A second authenticator is offered while there is only one. A
+    person who lost every authenticator proves their password (GoTrue's grant, the sign-in-change
+    precedent, its own session revoked) and a six-digit code mailed to the sign-in address
+    (`services/mail/two-step-recovery-mailer.ts`). The code is never stored: an HMAC over the
+    account, the expiry and the code rides `pj_two_step_recovery` (HttpOnly, `SameSite=Strict`,
+    `Path=/api/auth/mfa/recovery`, 10 minutes), keyed by HKDF of `SUPABASE_SERVICE_ROLE_KEY` under its
+    own label, the `pj_pending_verification` precedent. Only then does the SERVICE ROLE record the
+    request (`security.record_mfa_reset_request`, granted to no client role), so a session calling
+    the database directly can open none. An operator lists open requests at `/admin/two-step`
+    (`security.list_mfa_reset_requests`) and resets one with `security.record_mfa_reset`. That
+    door checks `security.is_admin()`, the open request and the method the account needs (`payout_kyc`
+    with a verified personal payout account, otherwise `sign_in_address`). It writes one
+    `user.mfa_reset` audit row and a required `account.mfa_reset` notice BEFORE the service removes
+    the factors with GoTrue's admin API, so a failed removal leaves the record rather than a silent
+    reset; a retry within the hour records nothing again. The 72-hour withdrawal hold that row
+    starts (`mfa_reset_hold_hours`, its own dial, live whatever the ⚖️ AML switch says) is MFA3's,
+    in `finance.fn_safety_hold`. **Not built yet.**
+  - **The remaining gap (Decision #612 flag (a)).** The sign-in code step guards the app. A token
+    minted straight from GoTrue with the password alone still reads whatever RLS allows through
+    PostgREST, because no policy reads `aal`. Tracked as a readiness row, not ruled.
 - **Age guardrails are enforced in Postgres (Decision #190).** PRODUCT_SPEC §Age guardrails holds on
   every path, not only `/join`: `public.provision_user_profile` runs `org.fn_check_dob` before any
   write, so an under-13 date of birth is refused (`PM422`) whether it arrives through

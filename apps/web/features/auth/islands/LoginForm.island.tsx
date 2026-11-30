@@ -2,6 +2,7 @@ import { AuthHeading } from "../components/AuthShell.tsx";
 import { OAuthButtons } from "../components/OAuthButtons.tsx";
 import { CredentialsForm } from "../components/CredentialsForm.tsx";
 import { SsoPanel } from "../components/SsoPanel.tsx";
+import { TwoStepSignIn } from "../components/TwoStepSignIn.tsx";
 import { CheckIcon, WarnIcon } from "../components/icons.tsx";
 import { withRedirect } from "../core/redirect.ts";
 
@@ -13,16 +14,22 @@ import { withRedirect } from "../core/redirect.ts";
  * The SSO path renders only when the page resolved `ssoEnabled` server-side (`isSsoEnabled`,
  * `AUTH_SSO_ENABLED`; Decision #336, ruling S7 (b)): until an identity provider can answer a domain
  * it would be a control that does nothing.
+ *
+ * On `step: "two-step"` it is the code step instead ({@link TwoStepSignIn}, Decision #612 (C)): the
+ * password or Google was right, and the session is held until the authenticator code is given.
  */
 export default function LoginForm(
-	{ redirectTo, notice, captchaSiteKey = null, ssoEnabled = false }: {
+	{ redirectTo, notice, captchaSiteKey = null, ssoEnabled = false, step = null }: {
 		redirectTo: string;
 		notice?: string | null;
 		captchaSiteKey?: string | null;
 		/** Whether the Enterprise SSO entry exists for this request, resolved by the page handler. */
 		ssoEnabled?: boolean;
+		/** `two-step` renders the sign-in code step in place of the form. */
+		step?: "two-step" | null;
 	},
 ) {
+	if (step === "two-step") return <TwoStepSignIn redirectTo={redirectTo} />;
 	return (
 		<>
 			<AuthHeading

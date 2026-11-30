@@ -13,6 +13,7 @@ import {
 import { isRestrictedRequest } from "@web/utils/age-gate.ts";
 import { mayUseTeamsRequest } from "@web/utils/operator-mode.ts";
 import { isTermsDueRequest } from "@web/utils/terms-gate.ts";
+import { owesTwoStep, twoStepHref } from "@features/auth/core/two-step-signin.ts";
 
 /**
  * Dashboard auth guard — scoped to the authenticated app (route group `(dashboard)`).
@@ -102,6 +103,21 @@ export default define.middleware(async (ctx) => {
 			ctx.state.accessToken = accessToken;
 			ctx.state.userContext = resolveTokenContext(accessToken);
 		}
+	}
+
+	// **2a. Has the session given its two-step code?** (Decision #612 (C)) A fresh sign-in by someone who
+	// uses two-step verification is held until the code is given and never reaches here. A session
+	// signed in BEFORE its owner turned it on elsewhere still can, at `aal1`, until GoTrue signs it out
+	// at its next refresh; it is sent to the code step, which verifies under this very session.
+	if (owesTwoStep(ctx.state.userContext)) {
+		const res = new Response(null, {
+			status: 302,
+			headers: {
+				location: new URL(twoStepHref(ctx.url.pathname + ctx.url.search), ctx.url).href,
+			},
+		});
+		for (const cookie of setCookies) res.headers.append("set-cookie", cookie);
+		return res;
 	}
 
 	const claims = decodeAccessClaims(accessToken);

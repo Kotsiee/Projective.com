@@ -475,3 +475,212 @@ COMMENT ON FUNCTION security.fn_guard_immutable_columns() IS
 
 REVOKE ALL ON FUNCTION security.fn_guard_immutable_columns() FROM PUBLIC;
 -- #endregion
+
+-- #region 5. Two-step reset — a lost authenticator (Decision #612 (A))
+-- A person who lost their authenticator cannot reach aal2, and ruling I3 makes aal2 mandatory for
+-- withdrawals, payout-account changes, ownership transfer, co-owner grants, erasure and a sign-in
+-- change. GoTrue keeps no recovery codes, so an operator removes the factors after re-verifying the
+-- person. Three doors, all writing only security.audit_logs (ids and the method, never an address):
+--
+--   security.record_mfa_reset_request  SERVICE ROLE ONLY. The app records a request after it has
+--                                      checked the person's password (GoTrue's grant) and a code
+--                                      mailed to the sign-in address; a session calling the database
+--                                      directly could prove neither, so it cannot open one.
+--   security.list_mfa_reset_requests   operators: every open request, and the method its reset needs.
+--   security.record_mfa_reset          operators: records the reset BEFORE the service removes the
+--                                      factors with GoTrue's admin API, so a failure there leaves the
+--                                      record (and the hold MFA3 builds on it) rather than a silent
+--                                      reset. `user.mfa_reset` is what `mfa_reset_hold_hours` reads.
+--
+-- The method follows the person, not the operator's choice: `payout_kyc` when they hold a VERIFIED
+-- personal payout account (the operator checks them against its KYC), `sign_in_address` otherwise
+-- (the request already carries both proofs).
+
+-- The re-verification a reset of p_user must use. Internal.
+CREATE OR REPLACE FUNCTION security.fn_mfa_reset_method(p_user uuid)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT CASE
+        WHEN EXISTS (
+            SELECT 1 FROM finance.payout_accounts pa
+             WHERE pa.owner_type IN ('user', 'freelancer')
+               AND pa.owner_id = p_user
+               AND pa.status = 'verified'
+        ) THEN 'payout_kyc'
+        ELSE 'sign_in_address'
+    END;
+$$;
+
+COMMENT ON FUNCTION security.fn_mfa_reset_method(uuid) IS
+'The re-verification a two-step reset of the person must use (Decision #612 (A)): payout_kyc with a verified personal payout account, else sign_in_address. Internal.';
+
+-- When p_user's open reset request was made: their newest user.mfa_reset_requested row with no
+-- user.mfa_reset after it, or NULL. Internal.
+CREATE OR REPLACE FUNCTION security.fn_open_mfa_reset_request(p_user uuid)
+RETURNS timestamptz
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT req.created_at
+      FROM (
+        SELECT MAX(a.created_at) AS created_at
+          FROM security.audit_logs a
+         WHERE a.user_id = p_user AND a.action = 'user.mfa_reset_requested'
+      ) req
+     WHERE req.created_at IS NOT NULL
+       AND NOT EXISTS (
+        SELECT 1 FROM security.audit_logs r
+         WHERE r.user_id = p_user AND r.action = 'user.mfa_reset' AND r.created_at >= req.created_at
+       );
+$$;
+
+COMMENT ON FUNCTION security.fn_open_mfa_reset_request(uuid) IS
+'When the person''s open two-step reset request was made (the newest user.mfa_reset_requested with no user.mfa_reset after it), or NULL. Internal.';
+
+-- Record a reset request the APP has proven (Decision #612 (A)). Service role only: p_user is the
+-- verified session's subject the service passes, never request input. One open request at a time:
+-- a repeat while one is open records nothing. p_proofs names what the app checked.
+CREATE OR REPLACE FUNCTION security.record_mfa_reset_request(p_user uuid, p_proofs text[])
+RETURNS timestamptz
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_open timestamptz;
+BEGIN
+    IF p_user IS NULL OR NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p_user) THEN
+        RAISE EXCEPTION 'user_not_found' USING ERRCODE = 'P0002';
+    END IF;
+    IF p_proofs IS NULL OR NOT (p_proofs @> ARRAY['password', 'sign_in_address']::text[]) THEN
+        RAISE EXCEPTION 'proofs_missing' USING ERRCODE = '22023';
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('mfa-reset:' || p_user::text));
+    v_open := security.fn_open_mfa_reset_request(p_user);
+    IF v_open IS NOT NULL THEN
+        RETURN v_open;
+    END IF;
+
+    INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
+    VALUES (p_user, 'user.mfa_reset_requested', 'auth.users', p_user,
+            pg_catalog.jsonb_build_object('proofs', pg_catalog.to_jsonb(p_proofs)))
+    RETURNING created_at INTO v_open;
+    RETURN v_open;
+END;
+$$;
+
+COMMENT ON FUNCTION security.record_mfa_reset_request(uuid, text[]) IS
+'Service role only (Decision #612 (A)): records one open two-step reset request after the app checked the person''s password and a code mailed to their sign-in address (p_proofs must name both); a repeat while one is open returns the open one.';
+
+-- Every open reset request, for the operator console. Refuses anyone but a platform operator.
+CREATE OR REPLACE FUNCTION security.list_mfa_reset_requests()
+RETURNS TABLE (
+    user_id uuid,
+    handle text,
+    display_name text,
+    requested_at timestamptz,
+    proofs jsonb,
+    method text
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF NOT security.is_admin() THEN
+        RAISE EXCEPTION 'not_operator' USING ERRCODE = '42501';
+    END IF;
+
+    RETURN QUERY
+    SELECT req.user_id,
+           up.username,
+           NULLIF(pg_catalog.btrim(COALESCE(up.first_name, '') || ' ' || COALESCE(up.last_name, '')), ''),
+           req.created_at,
+           COALESCE(req.metadata -> 'proofs', '[]'::jsonb),
+           security.fn_mfa_reset_method(req.user_id)
+      FROM (
+        SELECT DISTINCT ON (a.user_id) a.user_id, a.created_at, a.metadata
+          FROM security.audit_logs a
+         WHERE a.action = 'user.mfa_reset_requested'
+         ORDER BY a.user_id, a.created_at DESC
+      ) req
+      LEFT JOIN org.users_public up ON up.user_id = req.user_id
+     WHERE security.fn_open_mfa_reset_request(req.user_id) IS NOT NULL
+     ORDER BY req.created_at;
+END;
+$$;
+
+COMMENT ON FUNCTION security.list_mfa_reset_requests() IS
+'Operators only (security.is_admin(), else 42501 not_operator): every open two-step reset request (Decision #612 (A)) with the person''s handle and name, the proofs it carried and the re-verification its reset needs.';
+
+-- Record a reset an operator is about to make. Refuses: a non-operator (42501 not_operator), a person
+-- with no open request (P0001 no_open_request), and a method other than the person's
+-- (P0001 method_mismatch). Writes ONE user.mfa_reset row (the hold MFA3 builds reads it) and the
+-- person's required account.mfa_reset notice. Idempotent for an hour: a retry after the service failed
+-- to remove the factors finds the reset it already recorded for the newest request and records
+-- nothing, so the service can carry on removing. After that hour a reset needs a new request, so a
+-- stale click can never remove an authenticator the person added since.
+CREATE OR REPLACE FUNCTION security.record_mfa_reset(p_user uuid, p_method text)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_operator uuid := auth.uid();
+    v_requested timestamptz;
+BEGIN
+    IF v_operator IS NULL OR NOT security.is_admin() THEN
+        RAISE EXCEPTION 'not_operator' USING ERRCODE = '42501';
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('mfa-reset:' || p_user::text));
+    v_requested := security.fn_open_mfa_reset_request(p_user);
+    IF v_requested IS NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM security.audit_logs r
+             WHERE r.user_id = p_user AND r.action = 'user.mfa_reset'
+               AND r.created_at > pg_catalog.now() - interval '1 hour'
+               AND r.created_at >= (
+                SELECT MAX(q.created_at) FROM security.audit_logs q
+                 WHERE q.user_id = p_user AND q.action = 'user.mfa_reset_requested'
+               )
+        ) THEN
+            RETURN;
+        END IF;
+        RAISE EXCEPTION 'no_open_request' USING ERRCODE = 'P0001';
+    END IF;
+    IF p_method IS DISTINCT FROM security.fn_mfa_reset_method(p_user) THEN
+        RAISE EXCEPTION 'method_mismatch' USING ERRCODE = 'P0001';
+    END IF;
+
+    INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
+    VALUES (p_user, 'user.mfa_reset', 'auth.users', p_user,
+            pg_catalog.jsonb_build_object(
+                'method', p_method,
+                'operator_id', v_operator,
+                'requested_at', v_requested
+            ));
+
+    PERFORM comms.fn_notify(
+        p_user, 'account.mfa_reset', 'Two-step verification was reset',
+        'Our team turned two-step verification off for your account after checking it was you. '
+            || 'Add an authenticator again from Settings. If this wasn''t you, contact support at once.',
+        'users', p_user, '{}'::jsonb, v_operator, NULL, NULL, NULL, '/settings/account#two-step'
+    );
+END;
+$$;
+
+COMMENT ON FUNCTION security.record_mfa_reset(uuid, text) IS
+'Operators only (Decision #612 (A)): records the two-step reset of a person with an open request, by the re-verification their account needs (method_mismatch otherwise), BEFORE the service removes the factors; a repeat within the hour records nothing; writes one user.mfa_reset audit row (read by the mfa_reset_hold_hours withdrawal hold, MFA3) and the required account.mfa_reset notice.';
+-- #endregion

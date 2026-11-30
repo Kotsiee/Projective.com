@@ -819,6 +819,13 @@ release's clock, so it neither shortens nor lengthens the escrow holding period 
 earnings already wait 7 days before they are Available, so in practice the hold bites only money
 that is Available at once: top-ups, refunds and transfers in.
 
+**The two-step reset hold** (Decision #612 (B); PRODUCT_SPEC §Authentication, a lost authenticator).
+After an operator resets a person's two-step verification, their withdrawals wait
+`mfa_reset_hold_hours` (**72**) from the reset's `user.mfa_reset` audit row, **whatever
+`aml_safety_hold_enabled` says**. It is an account-takeover guard, not AML, so it is not ⚖️ and has
+its own dial. A held withdrawal behaves as above. **Not built yet:** IDENTITY MFA3 adds it to
+`finance.fn_safety_hold`, and seeds the dial.
+
 ---
 
 ## 14. Vault Permissions, Caps & Approvals

@@ -136,6 +136,7 @@ export const KNOWN_NOTIFICATION_TYPES = [
 	"account.email_verified",
 	"account.email_undeliverable",
 	"account.sign_in_changed",
+	"account.mfa_reset",
 	"account.password_changed",
 	"account.new_device_login",
 	"account.kyc_submitted",

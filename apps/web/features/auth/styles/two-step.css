@@ -1,0 +1,117 @@
+/*
+ * two-step — the code dialog (`components/StepUpDialog.tsx`), the recovery panel
+ * (`components/TwoStepRecoveryPanel.tsx`) and the sign-in code step that share them (Decision #336,
+ * ruling I3; Decision #612). Token-only BEM. Static copy is never boxed: a lede, a meta line, the code
+ * boxes and the actions, separated by spacing alone. The one text button ("Lost your authenticator?")
+ * presses by `scale()`, removed under both reduced-motion channels.
+ */
+
+/* #region Code dialog */
+.two-step__body,
+.two-step-recovery {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.two-step__lede,
+.two-step-recovery__lede {
+	margin: 0;
+	max-inline-size: var(--measure);
+	font-size: var(--text-md);
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+}
+
+.two-step__meta,
+.two-step-recovery__meta {
+	margin: 0;
+	max-inline-size: var(--measure);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+.two-step__error {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+}
+
+.two-step__actions,
+.two-step-recovery__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}
+
+.two-step__link {
+	font-size: var(--text-md);
+	font-weight: var(--fw-semibold);
+	color: var(--primary-ink);
+	text-decoration: none;
+}
+
+.two-step__link:hover {
+	text-decoration: underline;
+}
+
+/* The sign-in code step's two quiet ways out sit apart, one on each side. */
+.two-step__actions--split {
+	justify-content: space-between;
+}
+
+.two-step__link--quiet {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--text-secondary);
+}
+
+.two-step__lost {
+	align-self: flex-start;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+	color: var(--primary-ink);
+	cursor: pointer;
+	transition: transform var(--dur-press) var(--spring-snappy);
+}
+
+.two-step__lost:hover {
+	text-decoration: underline;
+}
+
+.two-step__lost:active {
+	transform: scale(var(--btn-press-scale));
+}
+
+/*
+ * The code boxes sit on a dialog's or the sign-in panel's own surface here, which the shared focused
+ * tone (`--surface`, otp-field.css) can equal, so a focused box would vanish with the focus ring off.
+ * A tonal step plus the primary hairline keeps it findable in every mode and contrast.
+ */
+.two-step .auth-otp__box:focus-visible,
+.two-step__body .auth-otp__box:focus-visible,
+.two-step-recovery .auth-otp__box:focus-visible {
+	background: var(--surface-1);
+	box-shadow: inset 0 0 0 var(--space-px) var(--primary);
+}
+/* #endregion */
+
+/* #region Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+	.two-step__lost:active {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .two-step__lost:active {
+	transform: none;
+}
+/* #endregion */

@@ -106,3 +106,147 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
+
+/* #region Two-step verification (Decision #612) */
+/* The authenticators: a plain list, hairline between rows, like Connected accounts. */
+.stg-two-step {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.stg-two-step__item {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+	padding-block: var(--space-3);
+}
+
+.stg-two-step__item + .stg-two-step__item {
+	border-block-start: var(--hairline);
+}
+
+.stg-two-step__text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-px);
+	min-inline-size: 0;
+}
+
+.stg-two-step__name {
+	overflow-wrap: anywhere;
+	font-size: var(--text-md);
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
+}
+
+.stg-two-step__meta {
+	font-size: var(--text-xs);
+	color: var(--text-secondary);
+}
+
+/* The enrolment dialog: the QR code beside its three steps, folding to one column when narrow. */
+.stg-two-step-enroll__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.stg-two-step-enroll__lede {
+	margin: 0;
+	max-inline-size: var(--measure);
+	font-size: var(--text-md);
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+}
+
+.stg-two-step-enroll__scan {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--space-4);
+}
+
+/* The SVG carries its own light quiet zone (MfaBackendService), so the tile adds only the radius. */
+.stg-two-step-enroll__qr {
+	flex: none;
+	inline-size: 11rem;
+	block-size: auto;
+	aspect-ratio: 1;
+	border-radius: var(--radius-md);
+}
+
+/* The dialog's own surface can equal the shared focused tone; see two-step.css. */
+.stg-two-step-enroll .auth-otp__box:focus-visible {
+	background: var(--surface-1);
+	box-shadow: inset 0 0 0 var(--space-px) var(--primary);
+}
+
+.stg-two-step-enroll__steps {
+	display: flex;
+	flex: 1 1 14rem;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding-inline-start: var(--space-5);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+	overflow-wrap: anywhere;
+}
+
+.stg-two-step-enroll__secret {
+	font-family: var(--font-mono);
+	font-size: var(--text-sm);
+	letter-spacing: var(--tracking-wide);
+	color: var(--on-surface);
+}
+
+.stg-two-step-enroll__copy {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-weight: var(--fw-semibold);
+	color: var(--primary-ink);
+	cursor: pointer;
+	transition: transform var(--dur-press) var(--spring-snappy);
+}
+
+.stg-two-step-enroll__copy:active {
+	transform: scale(var(--btn-press-scale));
+}
+
+.stg-two-step-enroll__meta,
+.stg-two-step-enroll__error {
+	margin: 0;
+	max-inline-size: var(--measure);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+.stg-two-step-enroll__error {
+	color: var(--on-surface);
+}
+
+.stg-two-step-enroll__actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.stg-two-step-enroll__copy:active {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .stg-two-step-enroll__copy:active {
+	transform: none;
+}
+/* #endregion */

@@ -8,8 +8,8 @@
 > owns the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §C
 > (Security & access control); §0.6 maps each row to its prompt.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 13 open, 2 partly done, 10 done (§0 ledger).
-> Runnable now: ERA1, MFA1, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
+> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 2 partly done, 11 done (§0 ledger).
+> Runnable now: ERA1, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -46,6 +46,7 @@ IW-M10 (§0.0).
 | SAC6 | `deno task auth:parity` and the hosted auth runbook, the tooling for C13–C16 (#465)                | `6cc5611f`                                             | `f2e25929` (`readiness/SECURITY_ACCESS_BUILD_PROMPTS.md`) |
 | HK1  | IW-M6's two dead `security` tables dropped; the seven split-table CASCADEs and `enterprise_members.user_id` are ON DELETE RESTRICT (IW-M10, K11, IW-L7; #614) | `ea2765cf` | `ea2765cf^` |
 | SSO1 | The SSO entry exists only behind `AUTH_SSO_ENABLED` (off); `/api/auth/sso` answers 404 while off (IW-M11's panel, K8, F6; #613) | `67bd9e6e` | `67bd9e6e^` |
+| MFA1 | Opt-in TOTP for everyone: Settings enrolment (a backup offered), the sign-in code step that holds the session, `StepUpDialog`, the `aal` claim and dev axis, recovery by an operator reset after re-verification (IW-M12; #612) | `MFA1_COMMIT` | `MFA1_COMMIT^` |
 
 ### 0.1 Run order
 
@@ -55,7 +56,7 @@ IW-M10 (§0.0).
 | **3 — The erasure chain** | ERA1 → ERA2 → ERA3 → ERA4 | SQL                    | Serial on `00001060`: scope, then windows, then seats, then the vault, which captures the identity set before ERA1's erasure blanks it. ERA3 and ERA4 stop at a 🧑. |
 | **4 — SSO hidden**        | ✅ SSO1 (#613)            | app                    | Landed (§0.0).                                                                                                                                                      |
 | **5 — Archive**           | ARC1                      | SQL                    | After ERA3 (`00001020`).                                                                                                                                            |
-| **6 — MFA and the guard** | MFA1 → MFA2 → MFA3        | app · SQL+app · SQL    | MFA1 may start any time (🧑 recovery). MFA2 follows ARC1 and ERA4 (`00001020`, `00001060`). MFA3 runs inside the F·DB phase.                                        |
+| **6 — MFA and the guard** | ✅ MFA1 (#612) → MFA2 → MFA3 | app · SQL+app · SQL    | MFA1 done (#612). MFA2 follows ARC1 and ERA4 (`00001020`, `00001060`). MFA3 runs inside the F·DB phase.                                        |
 | **7 — Minors**            | MIN1; MIN2                | app (+1 SQL step); SQL | MIN1 any time. MIN2 after MFA2 (`00001020`), ⚖️ off; its 🧑 is ruled A (#611): business seats only.                                                                 |
 | **8 — Last**              | RLS1                      | SQL                    | It breaks every invoker reader of other people's names, so every other track's readers move first.                                                                  |
 | **Any time**              | LOW1                      | app                    | The remaining Low findings: items 4–7 (`features/auth`), after SSO1.                                                                                                |
@@ -67,12 +68,12 @@ IW-M10 (§0.0).
   - the erasure chain = ERA1 → ERA4;
   - the F6 SSO-panel flag = SSO1 (done, §0.0);
   - IW-M5 = ARC1;
-  - MFA + session guard = MFA1 → MFA3;
+  - MFA + session guard = MFA1 (done, §0.0) → MFA3;
   - IW-M13 = RLS1.
   - Not in §B.3: HK1 (done, §0.0), MIN1, MIN2, LOW1, X1 and X2.
 - **One identity SQL session at a time.** The SQL chain (ERA1 → ERA2 → ERA3 → ERA4 → ARC1 →
   MFA2 → MIN2 → RLS1) is serial, so the track holds at most one of the two shared-DB slots (§B.0
-  rule 1). App-lane prompts (MFA1, MIN1's app half, LOW1) run beside it.
+  rule 1). App-lane prompts (MIN1's app half, LOW1) run beside it.
 
 ### 0.2 May not run in parallel (same files)
 
@@ -81,8 +82,6 @@ IW-M10 (§0.0).
 - ERA2 / ERA4: `00005060`, `features/legal/core/content/privacy.ts`.
 - ERA1 / ERA2 / ERA3 / MFA2: `AccountLifecycleBackendService.ts` and the Settings account blocks
   (`features/settings/components/sections/account/`).
-- MFA1 / MIN1: `features/devtools/` + `apps/web/utils/dev-seam.ts`.
-- MFA1 / MIN1: `features/settings/core/settings-registry.ts`.
 - Every prompt that edits `00002510` (ERA1, ERA2, ERA4, MFA2, MFA3, MIN2): one at a time, across
   **all** tracks.
 
@@ -99,7 +98,7 @@ IW-M10 (§0.0).
 | `00002510` (grants)                  | ERA1, ERA2, ERA4, MFA2, MFA3, MIN2     | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
 | `stripe-webhook.ts` + `00001230`     | MFA3 (`finance.record_payout_account`) | SBP S4 (FBP DB6 landed, #532)                     | MFA3 never at the same time as S4.                                                                                                       |
 | `live-wallet.ts` / `wallet-scope.ts` | RLS1 (its `users_public` reads)        | RED WP2 (FBP SV5 merged, #588)                    | RLS1 after both.                                                                                                                            |
-| `features/devtools` + `dev-seam.ts`  | MFA1, MIN1                             | FBP UI3; SBP S4, S6                               | One writer at a time.                                                                                                                       |
+| `features/devtools` + `dev-seam.ts`  | MIN1                                   | FBP UI3; SBP S4, S6                               | One writer at a time.                                                                                                                       |
 
 Shared files outside §B.0 that still collide:
 
@@ -145,8 +144,9 @@ Shared files outside §B.0 that still collide:
 3. **ERA4.** Where the PII-free erasure tombstone lives outside the database. **Ruled (#610 (B),
    A′):** export it before any restore, and the erasure sweep writes each tombstone to an external
    write-only bucket in the run that completes it.
-4. **MFA1.** Recovery when an authenticator is lost. Recommended: a second factor, plus a
-   support-assisted reset that starts the 72-hour Safety Hold.
+4. **MFA1.** Recovery when an authenticator is lost. **Ruled A (#612)** and built: a second
+   authenticator, plus an operator reset after re-verification; the reset's 72-hour withdrawal hold
+   is its own live dial, which MFA3 builds.
 5. **MIN2.** Proxied minors on teams. **Ruled A (#611):** business seats only until counsel designs
    team work.
 6. **X1.** When the verified-domain, SAML and JIT build starts. Recommended: when the first
@@ -196,7 +196,7 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 | PRD-C14 | UAT  | High     | You: the hosted auth runbook              | Parity green, and one dated live Google sign-in recorded                          |
 | PRD-C15 | PROD | High     | You: the hosted auth runbook              | Parity green; the hosted widget, keys and secret set; a dated refused token, live |
 | PRD-C16 | PROD | Normal   | You: the hosted auth runbook              | Parity green                                                                      |
-| PRD-C17 | PROD | Critical | MFA1 → MFA2 → MFA3 (§7)                   | MFA3 lands (⏳ the finance F·DB phase); MFA1 → 🟡                                 |
+| PRD-C17 | PROD | Critical | MFA1 → MFA2 → MFA3 (§7)                   | MFA3 lands (⏳ the finance F·DB phase); 🟡 since MFA1 (#612)                      |
 | PRD-C19 | PROD | Critical | ERA1 → ERA2 → ERA3 → ERA4 (§4)            | ERA4 lands; ERA1 → 🟡                                                             |
 | PRD-C20 | PROD | High     | MIN1 + MIN2 (§8); LOW1 item 3 done (`6b4cf32b`) | All three land (MIN2's flag built and **off**); MIN1 with LOW1 item 3 → 🟡        |
 | PRD-C21 | PROD | Normal   | RLS1 (§9), last of all                    | RLS1 lands                                                                        |
@@ -863,91 +863,13 @@ ACCEPTANCE:
 
 ## 7. Phase 6 — MFA and the sensitive-route guard (ruling I3)
 
-### MFA1 — Opt-in two-step verification (TOTP) for everyone
-
-```text
-PROMPT MFA1: Opt-in two-step verification (TOTP) for everyone
-
-ROLE: Auth engineer (GoTrue MFA), plus Settings frontend. App lane: config, routes, services and
-UI. Any time.
-
-CONTEXT:
-  Findings: IW-M12. There is no MFA and no step-up; [auth.mfa.totp] is off
-  (supabase/config.toml:402-409).
-  Ruled: opt-in TOTP for everyone (Decision #336, ruling I3 (a)). The mandatory AAL2 step-up is
-  MFA2.
-  No email work is left: AU5 (Decision #448) wired GoTrue's mfa_factor_enrolled and
-  mfa_factor_unenrolled notices, which fire once enrolment is on.
-  scripts/auth-parity.ts (SAC6, #465) pins auth.mfa.totp.enroll_enabled and verify_enabled as
-  "off until MFA1".
-
-🧑 DECISION — STOP before step 5. Ruling I3 makes AAL2 mandatory for withdrawals and erasure, so a
-person who loses their authenticator is locked out of both. GoTrue has no recovery codes. Put this
-to me:
-  Option A (recommended): offer a second authenticator at enrolment, since GoTrue allows several
-  factors. Add a support-assisted reset: an operator removes the factors after re-verifying the
-  person through their payout account's KYC, and the reset starts PRODUCT_SPEC's 72-hour Safety
-  Hold on withdrawals.
-  Option B: app-generated single-use recovery codes, hash-stored in a new security table.
-  Option C: a support-assisted reset only, with no hold.
-
-FILES:
-  - supabase/config.toml: [auth.mfa] max_enrolled_factors; [auth.mfa.totp] enroll_enabled = true
-    and verify_enabled = true. Note the matching hosted settings in SYSTEM_ARCHITECTURE's hosted
-    auth runbook, and flip the two MFA rows in scripts/auth-parity.ts (and its fixture/test).
-  - packages/backend/core/access-token.ts and its tests: surface aal, amr and session_id from the
-    verified claims. packages/types/auth/user-context.ts: UserContext gains aal.
-  - packages/backend/services/auth/MfaBackendService.ts (new): factors, enroll, challenge + verify,
-    and unenroll, under the user's session. verify returns the aal2 session for re-issue.
-  - apps/web/routes/api/auth/mfa/{factors,enroll,verify,unenroll}.ts: thin routes. verify uses the
-    auth-throttle buckets (IW-H3), then respondWithReissuedSession.
-  - packages/types/auth/mfa.ts (new): Zod inputs and outputs.
-  - apps/web/features/settings/core/settings-registry.ts: an account.two-step entry.
-  - apps/web/features/settings/components/sections/account/TwoStepBlock.tsx (new). Enrol with the
-    QR image GoTrue returns plus the secret, and a CodeField to confirm. List and remove factors.
-    The CSP already allows data: images (apps/web/utils/csp.ts:88).
-  - apps/web/features/auth/components/StepUpDialog.tsx (new; MFA2 uses it too): the TOTP
-    challenge.
-  - An `aal` axis in apps/web/features/devtools/* and apps/web/utils/dev-seam.ts, for stub auth:
-    auto, aal1 or aal2. Cookie pj.dev.aal, development only.
-  - Docs:
-    - ROUTING.md: /api/auth/mfa/*;
-    - SYSTEM_ARCHITECTURE.md §Authentication: the auth route table and MFA;
-    - PRODUCT_SPEC.md §Authentication, "Two-step verification": enrolment is built; the step-up
-      stays "Not built yet" until MFA2;
-    - DESIGN_SYSTEM.md §C.1, if you add a @projective/ui component (a QR display, say).
-
-STEPS:
-  1. Turn TOTP on locally. Confirm that the access-token hook keeps aal, amr and session_id: it
-     edits claims with jsonb_set, so decode a token after a verify to check.
-  2. Build the service and the routes.
-     - A failed verify counts against the per-identifier throttle.
-     - Unenrolling needs an aal2 session; GoTrue enforces that, so map its refusal to a step-up
-       answer.
-  3. The Settings entry and section: enrol, confirm, list and remove. The copy names the six
-     actions that will ask for the code (MFA2; the sixth, a sign-in address change, is #451).
-  4. StepUpDialog takes a factor id, runs challenge + verify, then resolves so the caller can
-     retry. With no factor enrolled, it explains and links to Settings → Account → Two-step.
-  5. Build recovery per the 🧑 ruling.
-
-SAME CHANGE: ROUTING and the SA route table; the Dev Context Switcher axis; PRODUCT_SPEC; §C.1 if
-a @projective/ui component changes. No schema change, unless the ruling is Option B.
-
-ACCEPTANCE:
-  - Live (deno task dev with AUTH_BACKEND_LIVE): enrol with a TOTP app, sign out, sign in and step
-    up. The token's aal is now aal2. Then remove the factor.
-  - Unit tests: claim decoding (aal present and absent), route validation, and the throttle on
-    verify.
-  - Screenshots of the enrolment section and the dialog at 1440 and 390 px, in the four modes.
-```
-
 ### MFA2 — The sensitive-route guard: AAL2 step-up and a live-session check
 
 ```text
 PROMPT MFA2: The sensitive-route guard: an AAL2 step-up and a live-session check on six actions
 
 ROLE: Auth and security engineer. SQL lane for steps 2 and 3 (00001001, 00001020, 00001060); app
-lane for the rest. ⏳ MFA1; ⏳ ARC1 (00001020) and ERA4 (00001060).
+lane for the rest. MFA1 done (#612); ⏳ ARC1 (00001020) and ERA4 (00001060).
 
 CONTEXT:
   Findings: IW-M12 and F9. Access tokens live 1 hour and are verified locally, so a banned, erased
@@ -958,6 +880,21 @@ CONTEXT:
   - keep the 1-hour JWT, and check auth.sessions (KV-cached) on the same money, authority and
     erasure routes.
   The AAL2 checks inside the money RPCs are MFA3, ⏳ the F·DB phase.
+  Built by MFA1 (#612, `MFA1_COMMIT`): StepUpDialog + useStepUp + runWithStepUp (features/auth),
+  `aal` and `twoStep` on UserContext, readSessionAssurance and lastProvedAt (core/access-token.ts),
+  the `two_step` throttle, the `aal` dev axis (utils/aal.ts requestAal), and the sign-in code step,
+  which HOLDS an enrolled person's session until the code is given, so an enrolled person's app
+  session is aal2 from sign-in. GoTrue revokes a person's other aal1 sessions when a factor is
+  verified (seen live, #612).
+
+🧑 DECISION — STOP before step 3 (#612 (C) left it to MFA2):
+  1. An enrolled person's session is aal2 for up to 30 days ("Keep me signed in"), so aal2 alone
+     proves a code was entered once, not now. Must the six actions ask for a RECENT code
+     (lastProvedAt(assurance, ["totp"]) within N minutes)? Recommended: yes, 10 minutes.
+  2. A person with NO authenticator: ruling I3 makes the code mandatory, so they would have to add
+     one to withdraw, transfer or erase. Recommended: erasure (a legal right) and the sign-in change
+     keep the password re-check for them; withdrawals, payout changes, ownership transfer and
+     co-owner grants require turning two-step on first, and StepUpDialog says so.
 
 THE SIX ACTIONS (routes → SQL doors):
   - Withdrawal: POST /api/wallet/payouts, and /api/wallet/action with withdraw →
@@ -1071,6 +1008,14 @@ STEPS:
   1. PERFORM security.fn_assert_step_up() first in both doors. The service role passes: the cron
      payout sweeps and the webhook's sync_payout_account.
   2. Update every probe that withdraws as a user so it carries aal2 claims.
+  3. The two-step reset hold (Decision #612 (B)): a withdrawal waits `mfa_reset_hold_hours` (72; a
+     new 00005001 #region dial) after the person's latest `user.mfa_reset` audit row
+     (security.record_mfa_reset, MFA1), in finance.fn_safety_hold but OUTSIDE the ⚖️
+     `aml_safety_hold_enabled` switch: it is an account-takeover guard, live whatever the switch
+     says. Probe it with the switch off. Then put the wait back into the copy MFA1 held back until it
+     existed: the account.mfa_reset notice (00001001), MfaBackendService.reset's message, the
+     operator console (TwoStepResets.island.tsx) and the recovery panel (TwoStepRecoveryPanel.tsx).
+     Docs: finance-model.md §13.1 and PRODUCT_SPEC's two "Not built yet" markers on the wait.
 
 SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
 local DB at once, on disjoint migration files; announce each reset first. Finish with your own
