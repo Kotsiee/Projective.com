@@ -1,11 +1,9 @@
 import { define } from "@web/utils/state.ts";
-import { readCookies, SB_ACCESS_COOKIE } from "@web/utils/auth-cookies.ts";
-import { resolveRequestContext } from "@web/utils/user-context.ts";
 import { touchesTokenClaims, UserPreferencesUpdateSchema } from "@projective/types/org";
 import { respondWithReissuedSession } from "@web/utils/session.ts";
 import { UserBackendService } from "@server/services/user/UserBackendService.ts";
 import { SettingsBackendService } from "@server/services/user/SettingsBackendService.ts";
-import { readActor } from "@web/utils/api-session.ts";
+import { readActor, readUserSession } from "@web/utils/api-session.ts";
 import { a11ySetCookie, DEFAULT_A11Y } from "@web/utils/a11y-context.ts";
 import type { ServiceResult } from "@server/services/ServiceResult.ts";
 
@@ -13,7 +11,8 @@ import type { ServiceResult } from "@server/services/ServiceResult.ts";
  * `GET` / `PATCH /api/user/preferences` — the acting user's display preferences (currency · locale ·
  * layout direction) and appearance (theme · contrast · font · colour vision · motion).
  *
- * Thin by contract: resolve the request's chrome context + access token, Zod-validate the patch, and
+ * Thin by contract: resolve the request's chrome context + access token (`readUserSession` and
+ * `readActor`, the one resolution every `/api/*` route shares), Zod-validate the patch, and
  * delegate — the read to {@link UserBackendService} + `SettingsBackendService.appearance`, the save to
  * `SettingsBackendService.updatePreferences`, which splits the patch between the two halves. No
  * preference logic, no column mapping, and no capability decision lives here. The one HTTP concern it
@@ -40,18 +39,9 @@ function bodyOf<T>(result: ServiceResult<T>): Record<string, unknown> {
 	return { ok: result.ok, message: result.message, errors: result.errors, ...(result.data ?? {}) };
 }
 
-/** Resolve `{ context, accessToken }` for a request — the same pair `/api/user/me` resolves. */
-function actor(req: Request, state: { userContext?: unknown; accessToken?: string }) {
-	return {
-		context: (state.userContext as ReturnType<typeof resolveRequestContext> | undefined) ??
-			resolveRequestContext(req),
-		accessToken: state.accessToken ?? readCookies(req)[SB_ACCESS_COOKIE],
-	};
-}
-
 export const handler = define.handlers({
 	async GET(ctx) {
-		const display = await UserBackendService.preferences(actor(ctx.req, ctx.state));
+		const display = await UserBackendService.preferences(readUserSession(ctx));
 		if (!display.ok || !display.data) return respond(display);
 		const look = await SettingsBackendService.appearance({ actor: readActor(ctx), device: ctx.state.a11y });
 		return respond({
@@ -77,7 +67,7 @@ export const handler = define.handlers({
 			);
 		}
 		const result = await SettingsBackendService.updatePreferences({
-			context: actor(ctx.req, ctx.state).context,
+			context: readUserSession(ctx).context,
 			actor: readActor(ctx),
 			patch: parsed.data,
 			device: ctx.state.a11y,
