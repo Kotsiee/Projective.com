@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **82%** |           14 | 11 |  0 |  3 |           1 |
 | **UAT**          | **78%** |           73 | 50 |  9 | 14 |           2 |
-| **Production**   | **57%** |          163 | 73 | 32 | 58 |          12 |
+| **Production**   | **58%** |          163 | 74 | 32 | 57 |          12 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -53,7 +53,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | :--------------------------------- | ---: | -: | -: | -: | ----: |
 | A. Product surfaces & navigation   |   10 |  4 |  0 |  6 |   38% |
 | B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
-| C. Security & access control       |   36 | 19 |  4 | 13 |   62% |
+| C. Security & access control       |   36 | 20 |  4 | 12 |   64% |
 | D. Trust, safety & moderation      |   15 |  3 |  1 | 11 |   23% |
 | E. Communications & delivery       |   21 |  9 |  7 |  5 |   64% |
 | F. Money, ledger & reconciliation  |   25 | 16 |  6 |  3 |   77% |
@@ -137,7 +137,7 @@ order).
 | PRD-C20 | Minors: the proxy flag, the under-16 marketing rule and adult-only settings withheld      | ❌     | High     | PROD | No minors-proxy flag; the under-16 marketing rule unbuilt (MIN1). The adult-only Settings payloads are withheld: `GET /api/settings/:section` answers a restricted account `403` for billing, verification and scheduling (LOW1 item 3, `6b4cf32b`, IW-L5) | MIN1, MIN2 |
 | PRD-C21 | The `users_public` row policy is narrowed                                                 | ❌     | Normal   | PROD | `00002010:10-13` unchanged                                                                                                                                            | RLS1       |
 | PRD-C22 | Every planned top-level route segment is a reserved handle                                | ✅     | High     | UAT  | #444 (c) ruled: 68 `PLANNED_SEGMENTS` (`profile/reserved.ts`) in `RESERVED_HANDLES` and `org.fn_is_reserved_handle`, pinned by `workspace.contract.test.ts` and `reserved_handles.sql`; sign-up (`provision_user_profile`, `/api/auth/join`) refuses them too | SAC5       |
-| PRD-C23 | Dead `security` tables and the finance cascades cleaned up                                | ❌     | Normal   | PROD | `IDENTITY_AND_WORKSPACES_AUDIT.md` "still open" (2026-11-12)                                                                                                          | HK1        |
+| PRD-C23 | Dead `security` tables and the finance cascades cleaned up                                | ✅     | Normal   | PROD | #614 (HK1, `HK1_COMMIT`): IW-M6's two dead tables dropped (Q0.2 (b)); the seven CASCADEs on `contribution_agreements`, `payout_splits`, `vault_permissions` and `split_rules`, and `enterprise_members.user_id` (#410 (c)), are ON DELETE RESTRICT, each proven refused 23503 by name (`supabase/probes/identity_restrict.sql`) | HK1 (done) |
 | PRD-C24 | Auth low findings closed                                                                  | ❌     | Normal   | PROD | `safeRedirect` accepts `/api/*` (LOW1-7); OAuth email and name ride the `/join` query string (LOW1-4); `/join` ignores the under-13 lock cookie in a new tab (LOW1-5) | LOW1       |
 | PRD-C25 | A person's sign-up asks the whole handle namespace                                        | ✅     | High     | UAT  | #444 (c), owner "taken check only": `public.provision_user_profile` asks `org.fn_handle_taken` under the per-handle lock, so neither sign-up door takes a held handle in any case, or one in its 90-day hold (`signup_handle_namespace.sql`). The username's shape is left for a later decision (§Decisions awaiting a human) | SAC5       |
 | PRD-C26 | `org.get_party_cards` respects a private profile                                          | ✅     | Normal   | PROD | #481 (a) ruled A (owner): a person's card reaches a caller only when `org.fn_party_visible` admits it, meaning visible, or a conversation, a notification they caused, a team, business or enterprise, or a project the two share; a stranger gets nothing and no caller changed; pinned by `definer_visibility.sql` (eleven context arms) | SAC1       |
@@ -527,3 +527,4 @@ Work orders for every open row, with the run order:
 | 2026-11-28 | PM-WP5a (#606, `b00e49b2`): PRD-G11 ❌ → ✅ (a workload report's every way out resumes the ticket, an unfunded one to `todo`, so nothing is left suspended; no move lifts the suspension) | 82% | 78% | 57% |
 | 2026-11-30 | FBP MR8a + MR8b (#607, `b39997dc`): PRD-F16 ❌ → ✅ (every movement is posted twice, as one entry that balances per currency or is refused at commit, by the primitives and the doors that move money without a wallet leg; the trial balance ties to the conservation identity and to MR5's expected Stripe balance, nightly and on `/admin/ledger`) | 82% | 78% | 57% |
 | 2026-11-30 | IDENTITY LOW1 items 1–3, 8, 9 (`75b39a6d`, `e8b563b8`, `6b4cf32b`, `77b44320`): PRD-C20 narrowed (`GET /api/settings/:section` refuses a restricted account the adult-only sections, IW-L5); still ❌ until MIN1 | 82% | 78% | 57% |
+| 2026-11-30 | IDENTITY HK1 (#614, `HK1_COMMIT`): PRD-C23 ❌ → ✅ (the two dead `security` tables are dropped, and no delete of a team, person, escrow, wallet or identity can erase split or seat history: the four split tables and `enterprise_members.user_id` are ON DELETE RESTRICT) | 82% | 78% | 58% |

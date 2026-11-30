@@ -29,32 +29,9 @@ CREATE TABLE security.audit_logs (
   CONSTRAINT audit_logs_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id)
 );
 
-CREATE TABLE security.turnstile_verifications (
-    id uuid NOT NULL DEFAULT gen_random_uuid (),
-    user_id uuid,
-    ip inet NOT NULL,
-    token_prefix text NOT NULL,
-    success boolean NOT NULL,
-    created_at timestamp
-    with
-        time zone NOT NULL DEFAULT now(),
-        CONSTRAINT turnstile_verifications_pkey PRIMARY KEY (id),
-        CONSTRAINT turnstile_verifications_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users (id)
-);
-
-CREATE TABLE security.refresh_tokens (
-    id uuid NOT NULL DEFAULT gen_random_uuid (),
-    user_id uuid NOT NULL,
-    token_hash text NOT NULL,
-    revoked boolean NOT NULL DEFAULT false,
-    created_at timestamp
-    with
-        time zone NOT NULL DEFAULT now(),
-        replaced_by uuid,
-        CONSTRAINT refresh_tokens_pkey PRIMARY KEY (id),
-        CONSTRAINT refresh_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users (id),
-        CONSTRAINT refresh_tokens_replaced_by_fkey FOREIGN KEY (replaced_by) REFERENCES security.refresh_tokens (id)
-);
+-- IW-M6's two dead tables, a refresh-token store and a Turnstile log, are dropped (Decision #336, ruling
+-- Q0.2 (b); IDENTITY HK1): nothing ever read or wrote them. GoTrue keeps its own refresh tokens, and
+-- Turnstile is verified with no stored row (Decision #447); a store it adopts later lands with its code.
 
 CREATE TABLE security.session_context (
     user_id uuid NOT NULL,

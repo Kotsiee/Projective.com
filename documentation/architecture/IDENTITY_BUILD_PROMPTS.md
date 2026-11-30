@@ -8,8 +8,8 @@
 > owns the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §C
 > (Security & access control); §0.6 maps each row to its prompt.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 15 open, 2 partly done, 8 done (§0 ledger).
-> Runnable now: HK1, SSO1, MFA1, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
+> **Verified against code 2026-11-23 at `f2e25929`.** 14 open, 2 partly done, 9 done (§0 ledger).
+> Runnable now: ERA1, SSO1, MFA1, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -25,8 +25,8 @@ re-checked at `f2e25929`.
 Fixed outside these prompts, for Z1's status columns: IW-C1's column half and IW-H1 (`660c9658`);
 IW-H3, IW-M1/K10, IW-M2, IW-M3 and IW-H8 (`12a80862`); IW-H7, IW-M6 (RLS on, nothing dropped),
 IW-M8, IW-H4/IW-M4/K6, IW-L1, IW-L2, the `teams.visibility` CHECK and `org.fn_is_minor` failing
-closed (`81a108f0`); IW-M9 (`4c9482a2`); IW-D1–D5 (`e30b4111`). IW-M10 is half done; HK1 finishes
-it.
+closed (`81a108f0`); IW-M9 (`4c9482a2`); IW-D1–D5 (`e30b4111`). HK1 finished IW-M6 and
+IW-M10 (§0.0).
 
 ---
 
@@ -44,12 +44,13 @@ it.
 | SAC4 | The root middleware origin-checks every page form post by construction (C12, #475)                 | `68396ea9`                                             | `f2e25929` (`readiness/SECURITY_ACCESS_BUILD_PROMPTS.md`) |
 | SAC5 | 68 planned segments reserved in TS and SQL, pinned by an equality test (C22, #444 (c))             | `c062b5ab` (+ `4e5bfc33` C25)                          | `f2e25929` (`readiness/SECURITY_ACCESS_BUILD_PROMPTS.md`) |
 | SAC6 | `deno task auth:parity` and the hosted auth runbook, the tooling for C13–C16 (#465)                | `6cc5611f`                                             | `f2e25929` (`readiness/SECURITY_ACCESS_BUILD_PROMPTS.md`) |
+| HK1  | IW-M6's two dead `security` tables dropped; the seven split-table CASCADEs and `enterprise_members.user_id` are ON DELETE RESTRICT (IW-M10, K11, IW-L7; #614) | `HK1_COMMIT` | `HK1_COMMIT^` |
 
 ### 0.1 Run order
 
 | Phase                     | Prompts                   | Lane                   | Why this order                                                                                                                                                      |
 | :------------------------ | :------------------------ | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **2 — Approved hygiene**  | HK1                       | SQL                    | Q0.2 (b) and (c): small, owner-approved, on files the erasure chain does not touch.                                                                                 |
+| **2 — Approved hygiene**  | ✅ HK1 (#614)             | SQL                    | Landed (§0.0).                                                                                                                                                      |
 | **3 — The erasure chain** | ERA1 → ERA2 → ERA3 → ERA4 | SQL                    | Serial on `00001060`: scope, then windows, then seats, then the vault, which captures the identity set before ERA1's erasure blanks it. ERA3 and ERA4 stop at a 🧑. |
 | **4 — SSO hidden**        | SSO1                      | app                    | No SQL, so it may overlap phase 3.                                                                                                                                  |
 | **5 — Archive**           | ARC1                      | SQL                    | After ERA3 (`00001020`).                                                                                                                                            |
@@ -67,15 +68,14 @@ it.
   - IW-M5 = ARC1;
   - MFA + session guard = MFA1 → MFA3;
   - IW-M13 = RLS1.
-  - Not in §B.3: HK1, MIN1, MIN2, LOW1, X1 and X2.
-- **One identity SQL session at a time.** The SQL chain (HK1 → ERA1 → ERA2 → ERA3 → ERA4 → ARC1 →
+  - Not in §B.3: HK1 (done, §0.0), MIN1, MIN2, LOW1, X1 and X2.
+- **One identity SQL session at a time.** The SQL chain (ERA1 → ERA2 → ERA3 → ERA4 → ARC1 →
   MFA2 → MIN2 → RLS1) is serial, so the track holds at most one of the two shared-DB slots (§B.0
   rule 1). App-lane prompts (SSO1, MFA1, MIN1's app half, LOW1) run beside it.
 
 ### 0.2 May not run in parallel (same files)
 
 - SSO1 / LOW1: `AuthBackendService.ts`, `features/auth/`.
-- HK1 / ERA4: `00000012`, `00002001`, `00004002`.
 - ERA1 → ERA2 → ERA3 → ERA4 → MFA2: `00001060`, serial.
 - ERA3 / ARC1 / MFA2 / MIN2: `00001020`.
 - ERA2 / ERA4: `00005060`, `features/legal/core/content/privacy.ts`.
@@ -103,8 +103,6 @@ it.
 
 Shared files outside §B.0 that still collide:
 
-- `00000017_tables_finance.sql` + `database/finance/Tables.md`: HK1's RESTRICT edits against any
-  F·DB prompt that edits finance tables.
 - `00001210`: ARC1's possible hand-off and RLS1's `finance.list_ledger` move, against any open F·DB
   prompt on that file.
 - `00001400`: avoided on purpose. ERA2's prune functions live in `00001060` (OPS4 put
@@ -140,10 +138,8 @@ Shared files outside §B.0 that still collide:
 
 **🧑 stops in this file:**
 
-1. **HK1 (conditional).** Keep `security.turnstile_verifications` only if #335 (h) has since adopted
-   it (unruled at `f2e25929`). Recommended: drop it, as Q0.2 (b) rules. Decision #447 (AU3) built
-   Turnstile's layer 1 (GoTrue, plus `/join`'s own siteverify) with no table write; the row write
-   stays Proposed with layer 2 (newsletter, feedback).
+1. **HK1 (conditional).** Done (#614) without a stop: #335 (h) was still unruled, so the table was
+   dropped as Q0.2 (b) rules.
 2. **ERA3.** Which seats the freelancer-profile scope leaves. **Ruled (#610 (A)):** team seats only,
    plus an `owns_teams` blocker on that scope.
 3. **ERA4.** Where the PII-free erasure tombstone lives outside the database. **Ruled (#610 (B),
@@ -163,7 +159,8 @@ Shared files outside §B.0 that still collide:
 - (a) **Q0.2 (b) vs the providers spec** (#344 (h)). The owner approved dropping
   `security.turnstile_verifications`. `EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md`
   §Turnstile steps 4 and 6 (Proposed, Decision #335 flag (h), unruled) write app-side Turnstile
-  verifications into it and propose a 30-day purge.
+  verifications into it and propose a 30-day purge. **CLOSED 2026-11-30 (#614):** #335 (h) stayed
+  unruled, so HK1 dropped the table, and the spec's steps 4 and 6 record the drop.
 - (b) **Team seats on a freelancer-profile give-up** (#344 (n)). Ruling I1 (c), PRODUCT_SPEC and
   `PRODUCT_MANAGEMENT.md` §3.5 cover the account erasure: it leaves every team and business seat.
   What switching to client does to a person's team seats was not ruled (ERA3's 🧑). **RULED
@@ -206,12 +203,11 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 | PRD-C19 | PROD | Critical | ERA1 → ERA2 → ERA3 → ERA4 (§4)            | ERA4 lands; ERA1 → 🟡                                                             |
 | PRD-C20 | PROD | High     | MIN1 + MIN2 (§8); LOW1 item 3 done (`6b4cf32b`) | All three land (MIN2's flag built and **off**); MIN1 with LOW1 item 3 → 🟡        |
 | PRD-C21 | PROD | Normal   | RLS1 (§9), last of all                    | RLS1 lands                                                                        |
-| PRD-C23 | PROD | Normal   | HK1 (§3; 🧑 conditional)                  | HK1 lands                                                                         |
 | PRD-C24 | PROD | Normal   | LOW1 items 4, 5, 7 (§10)                  | LOW1 lands                                                                        |
 
 - **Done:** C6, C7, C9, C10, C26, C28, C29 (SAC1; C6's other claimant,
   [`TRUST_SAFETY_BUILD_PROMPTS.md`](TRUST_SAFETY_BUILD_PROMPTS.md) P2d step 4, is done with it), C8
-  (SAC2), C11 (SAC3), C12 (SAC4), C22 and C25 (SAC5), C27 (`18e51318`, #482).
+  (SAC2), C11 (SAC3), C12 (SAC4), C22 and C25 (SAC5), C27 (`18e51318`, #482), C23 (HK1, #614).
 - **No work order yet** (no prompt in their Track cells at `f2e25929`): C31 and C32 (#478 (d), (e)),
   C33 (#482 (b)), C35 and C36. C34 is
   [`MARKETPLACE_BUILD_PROMPTS.md`](../readiness/MARKETPLACE_BUILD_PROMPTS.md) SC6. C30 is ⏸ (#478
@@ -286,7 +282,7 @@ Hard rules (merge gates; reject your own diff if any fails):
       4 indexes: 00004001, 00004002;
       5 seed: 00005001 params and flags (your own #region, Decision #274), 00005060 jobs.
   - The Additive Rule: never drop a table, column or FK without the owner's approval. The only
-    approved drops and FK changes on this track are Q0.2 (b) and (c), in HK1.
+    approved drops and FK changes on this track, Q0.2 (b) and (c), landed in HK1 (#614).
   - A schema or RPC-contract change lands in the SAME change with: its Zod schema
     (packages/types/org/identity.ts and friends; identity-tables.contract.test.ts pins every
     identity column), the backend mapper, and documentation/database/*. Also in the same change:
@@ -354,101 +350,6 @@ commit as the work:
 
 ---
 
-## 3. Phase 2 — Approved schema hygiene (rulings Q0.2 (b), (c))
-
-### HK1 — Drop the two dead tables; RESTRICT the split and identity cascades
-
-```text
-PROMPT HK1: Drop the two dead security tables, and RESTRICT the split and identity cascades
-
-ROLE: Postgres schema engineer. SQL lane. Owner-approved exceptions to the Additive Rule only.
-
-CONTEXT:
-  Findings:
-  - IW-M6: security.refresh_tokens and security.turnstile_verifications are referenced by no code.
-    Wave 0 (81a108f0) turned RLS on for them and dropped nothing.
-  - K11 / IW-L7: payout_splits, split_rules, contribution_agreements and vault_permissions cascade
-    from users_public, teams, escrows and wallets. A service-role delete would silently erase split
-    history.
-  - IW-M10's remainder: Wave 0 added ck_enterprise_member_status, but enterprise_members.user_id
-    is still ON DELETE CASCADE from auth.users (00000011:1021).
-  Ruled: drop both tables (Decision #336, ruling Q0.2 (b)); RESTRICT instead of CASCADE on the four
-  finance tables (ruling Q0.2 (c)). Both are owner-approved exceptions to the Additive Rule. The
-  enterprise_members FK needs no ruling: IDG says K11 needs none, and it is not an escrow, wallet
-  or stage FK.
-
-CONFLICT WITH THE FINANCE FILES:
-  - The four FKs live in supabase/migrations/00000017_tables_finance.sql (contribution_agreements
-    :463, payout_splits :476, vault_permissions :647, split_rules :658). The F track edits that
-    file in its DB phase.
-  - Their documentation is documentation/database/finance/*.
-  - Do not run while an F·DB prompt has 00000017 or database/finance/Tables.md open; ask the
-    coordinator.
-  - Keep supabase/probes/finance_invariants.sql green.
-
-CONFLICT WITH THE PROVIDERS SPEC (IDENTITY_BUILD_PROMPTS §0.5 (a)):
-  EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md §Turnstile steps 4 and 6 (Proposed,
-  Decision #335 flag (h)) write app-side Turnstile verifications into
-  security.turnstile_verifications. Logged as Decision #344 (h), unruled. Decision #447 (AU3) built
-  Turnstile with no write to the table, so the recommendation (drop) holds.
-
-🧑 DECISION — STOP only if Decision #335 (h) has been ruled since 2026-10-30 to adopt app-side
-Turnstile verification with this table. Check: grep #335's row for "OWNER RULINGS". If so, put this
-to me:
-  Option A (recommended): drop it anyway, per Q0.2 (b). When Turnstile is adopted, it lands its own
-  store with its code, with the 30-day retention #335 (h) proposes.
-  Option B: keep turnstile_verifications (RLS on, definer-only) and drop only refresh_tokens.
-Otherwise proceed with A, and mark the spec's two mentions as dropped, linking Q0.2 (b).
-
-FILES:
-  - supabase/migrations/00000012_tables_security.sql: remove both CREATE TABLE blocks (:32-56).
-  - supabase/migrations/00002001_policies_enable_rls.sql: their ENABLE RLS lines and comment
-    (:270-279).
-  - supabase/migrations/00004002_indexes_security.sql and 00002520_permissions_table_grants.sql:
-    any statement that names them.
-  - supabase/migrations/00000017_tables_finance.sql: the seven ON DELETE CASCADE clauses → ON
-    DELETE RESTRICT. split_rules.finder_user_id keeps SET NULL.
-  - supabase/migrations/00000011_tables_org.sql: enterprise_members_user_fkey → RESTRICT.
-  - supabase/probes/rls_exposed_tables.sql: its IW-M6 block names the two tables.
-  - supabase/probes/identity_schema_guards.sql: add the RESTRICT assertions there, or in a new
-    identity_restrict.sql.
-  - Docs: documentation/database/security/{Tables,Policies}.md, database/finance/Tables.md,
-    database/org/Tables.md, and the providers spec's two Turnstile mentions.
-
-STEPS:
-  1. Prove nothing reads the tables. Grep apps/, packages/, supabase/ and scripts/ for both names:
-     the only hits must be the files above.
-  2. Delete their CREATE TABLE statements in place, along with every statement that names them
-     (RLS, grants, indexes). No ALTER … DROP file.
-  3. Change the cascades.
-     - In 00000017, change each CASCADE to RESTRICT: contribution_agreements (team_id,
-       member_user_id), payout_splits (escrow_id, member_user_id), vault_permissions (wallet_id,
-       member_user_id) and split_rules (team_id).
-     - In 00000011, change enterprise_members.user_id to RESTRICT.
-     - Re-read every function that deletes a parent: grep "DELETE FROM" for finance.escrows,
-       finance.wallets, org.teams, org.users_public and auth.users. Today only
-       public.discard_underage_signup deletes auth.users, and only for an identity with no
-       profile, so it is unaffected.
-  4. Probe: inside a rollback, deleting a parent that has child rows (users_public, team, escrow or
-     wallet) is refused 23503 for each of the eight FKs, and the two tables are gone.
-
-SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
-local DB at once, on disjoint migration files; announce each reset first. Finish with your own
-clean `deno task test:probes:fresh`.
-
-SAME CHANGE: migrations in place (§1). documentation/database/* for every dropped table and every
-changed FK action. No Zod row schema exists for the two dropped tables, but re-run
-identity-tables.contract.test.ts anyway. No lifecycle change.
-
-ACCEPTANCE:
-  - `deno task test:probes` green, including rls_exposed_tables.sql, finance_invariants.sql and
-    the new RESTRICT assertions; then your own clean `deno task test:probes:fresh`.
-  - grep -rn "refresh_tokens\|turnstile_verifications" supabase/ apps/ packages/ → no hits.
-    Documentation mentions them only where it records the drop.
-```
-
----
-
 ## 4. Phase 3 — The erasure chain on `00001060` (ruling I1 + SEC G16)
 
 ### ERA1 — Erasure reaches every personal row
@@ -457,7 +358,7 @@ ACCEPTANCE:
 PROMPT ERA1: Erasure reaches every personal row: profile content, credentials, files, messages and
 search
 
-ROLE: Postgres privacy engineer, plus the sweep service for storage objects. SQL lane. ⏳ HK1.
+ROLE: Postgres privacy engineer, plus the sweep service for storage objects. SQL lane.
 
 CONTEXT:
   Findings:

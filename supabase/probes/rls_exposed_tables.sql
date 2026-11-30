@@ -113,18 +113,18 @@ BEGIN
     IF EXISTS (
         SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'security'
-           AND c.relname IN ('audit_logs', 'feature_flags', 'refresh_tokens', 'turnstile_verifications')
+           AND c.relname IN ('audit_logs', 'feature_flags')
            AND (NOT c.relrowsecurity
                 OR has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
                 OR has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE'))
     ) OR (
         SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'security'
-           AND c.relname IN ('audit_logs', 'feature_flags', 'refresh_tokens', 'turnstile_verifications')
-    ) <> 4 THEN
-        RAISE EXCEPTION 'FAIL IW-M6 — the four security tables must exist, have RLS on and no client grant';
+           AND c.relname IN ('audit_logs', 'feature_flags')
+    ) <> 2 THEN
+        RAISE EXCEPTION 'FAIL IW-M6 — audit_logs and feature_flags must exist, have RLS on and no client grant';
     END IF;
-    RAISE NOTICE 'PASS IW-M6: audit_logs, feature_flags, refresh_tokens, turnstile_verifications — RLS on, no client grant';
+    RAISE NOTICE 'PASS IW-M6: audit_logs, feature_flags — RLS on, no client grant (the two dead tables are dropped: identity_restrict.sql)';
 END $$;
 -- #endregion
 

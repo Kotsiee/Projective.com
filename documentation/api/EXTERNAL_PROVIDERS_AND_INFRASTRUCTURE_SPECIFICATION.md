@@ -1821,8 +1821,10 @@ is the cost path at scale, behind the same `MailTransport`. The commented SendGr
      `response`, `remoteip` (from `clientKey`), and `idempotency_key` (a uuid). Timeout: 3 s.
    - Accept only when `success` is true, `hostname` is in the allowed list, `action` matches the
      surface (`join`, `login`, `newsletter`, `feedback`), and `challenge_ts` is within 300 s.
-   - Write one `security.turnstile_verifications` row (`user_id`, `ip`, `token_prefix` = the first 8
-     characters, `success`).
+   - ~~Write one `security.turnstile_verifications` row (`user_id`, `ip`, `token_prefix` = the first 8
+     characters, `success`).~~ **Dropped:** the table is gone (Decision #336, ruling Q0.2 (b); built
+     in IDENTITY HK1, Decision #614), and the built layer-2 surfaces (`/join`, the newsletter) keep
+     no verification row. A store, if one is ever adopted, lands with its own code and step 6's purge.
 5. **The widget.**
    - `@projective/ui` `Captcha` stays a dumb mount.
    - An app island loads `https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit` on
@@ -1833,9 +1835,11 @@ is the cost path at scale, behind the same `MailTransport`. The commented SendGr
      The site key comes from a server response.
    - **CSP:** add `https://challenges.cloudflare.com` to `script-src` and `frame-src` in
      `apps/web/utils/csp.ts`.
-6. **Privacy.** `security.turnstile_verifications.ip` is personal data. Purge rows after 30 days
+6. **Privacy.** ~~`security.turnstile_verifications.ip` is personal data. Purge rows after 30 days
    with a **Proposed** `security-turnstile-purge` sql job (daily 04:25), or store a truncated prefix
-   (/24 for IPv4, /48 for IPv6).
+   (/24 for IPv4, /48 for IPv6).~~ **Dropped with the table** (Decision #336, ruling Q0.2 (b);
+   #614): no verification IP is stored. Any future store of one carries the 30-day purge or the
+   truncated prefix from the day it lands.
 
 **Development.** Cloudflare publishes dummy site and secret key pairs that always pass, always fail,
 or force an interactive challenge. `pj.dev.captcha` picks one. With no secret configured under
@@ -2123,7 +2127,7 @@ These are logged in [`decisions-122-126.md`](../reference/decisions/decisions-12
 | (e)  | The comms dispatch trigger calls its Edge Function with no authentication                                                                                                                                 | **Built** (NT2, Decision #344 (a)): a Vault-held `COMMS_DISPATCH_SECRET` bearer, read like `ops.fn_dispatch_http_job`, on a Fresh route (§8.1)                                                                        |
 | (f)  | No email provider is chosen; `config.toml` sketches SendGrid while the documented `comms` gateway vocabulary names Resend                                                                                 | Resend for the MVP; SES as the cost path behind the same transport (§8.5)                                                                                       |
 | (g)  | Safety-node sizing (SSOT: one 2 GB box for Presidio) and the automated-finding sink (`ops.reports.reporter_user_id` is a person)                                                                          | One 4 vCPU / 8 GB node (or two nodes); a `source` column with a nullable reporter for `automated` rows, or a separate findings table (§6.1, §6.2)               |
-| (h)  | Turnstile on `/contact` vs PUBLIC_ROUTES P3 "No CAPTCHA dependency"; `security.turnstile_verifications.ip` has no retention                                                                               | Keep `/contact` CAPTCHA-free; protect GoTrue, the newsletter and community writes; a 30-day purge (§9.1)                                                        |
+| (h)  | Turnstile on `/contact` vs PUBLIC_ROUTES P3 "No CAPTCHA dependency"; `security.turnstile_verifications.ip` has no retention                                                                               | Keep `/contact` CAPTCHA-free; protect GoTrue, the newsletter and community writes. **The retention half is moot:** the table is dropped (Decision #336, ruling Q0.2 (b); #614), so no IP is kept (§9.1) |
 | (i)  | Seeded scopes: Google `drive.readonly` is restricted (an annual CASA assessment); Zoom `meeting:write` may be a classic scope; the Outlook row lacks `offline_access` / `User.Read`                       | **Done** for Zoom and Outlook (Decision #383, rulings applied in SCH-WP4a). **Open** for Drive: `drive.file` + Picker (§7.3)                                    |
 | (j)  | PRODUCT_SPEC §AML says users are sanctions-screened "during Level 2 and Level 3"; Stripe Identity does not screen                                                                                         | Record that the screen is Stripe Connect's, reached through the payout-ready gate's account half; a dedicated screening vendor only on enterprise demand (§4.4) |
 | (k)  | SYSTEM_ARCHITECTURE §Runtime says keys "are stored in Supabase Vault and accessed via environment variables in Edge Functions", conflating Vault with Edge secrets; the app reads Stripe from its own env | Reword that sentence to the §3.1 table                                                                                                                          |

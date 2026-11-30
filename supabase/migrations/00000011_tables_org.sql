@@ -1025,7 +1025,9 @@ CREATE TABLE org.enterprise_members (
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT enterprise_members_pkey PRIMARY KEY (id),
     CONSTRAINT enterprise_members_org_fkey FOREIGN KEY (enterprise_id) REFERENCES org.enterprises (id) ON DELETE CASCADE,
-    CONSTRAINT enterprise_members_user_fkey FOREIGN KEY (user_id) REFERENCES auth.users (id) ON DELETE CASCADE,
+    -- RESTRICT, not CASCADE (IW-M10; Decision #410 (c)): deleting a GoTrue identity that holds a seat is
+    -- refused rather than silently erasing the seat. A seat ends as `left`, never by a delete.
+    CONSTRAINT enterprise_members_user_fkey FOREIGN KEY (user_id) REFERENCES auth.users (id) ON DELETE RESTRICT,
     CONSTRAINT enterprise_members_inviter_fkey FOREIGN KEY (invited_by) REFERENCES auth.users (id) ON DELETE SET NULL,
     CONSTRAINT enterprise_members_unique UNIQUE (enterprise_id, user_id),
     -- The seat vocabulary team_members and business_members use (IW-M10): a seat is `active` or, once

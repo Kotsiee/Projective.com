@@ -1,6 +1,6 @@
 # security: Policies
 
-`security.session_context` and the four policy-less tables are documented here; the penalties and
+`security.session_context` and the two policy-less tables are documented here; the penalties and
 platform-params policies remain _Not yet documented._ — this file is scaffolded to match the
 domain/kind structure described in [../README.md](../README.md). See `brain2.md`'s Database section
 for the general migration-numbering and RLS conventions.
@@ -10,14 +10,14 @@ for the general migration-numbering and RLS conventions.
 (`supabase/config.toml`), so a table guarded only by holding no grant was one stray `GRANT` from
 public.
 
-## `security.audit_logs` · `feature_flags` · `refresh_tokens` · `turnstile_verifications` — definer-only
+## `security.audit_logs` · `feature_flags` — definer-only
 
-**RLS on, no policy, no client grant** (IW-M6, 2026-10-30). Until then all four had RLS **off** and
+**RLS on, no policy, no client grant** (IW-M6, 2026-10-30). Until then both had RLS **off** and
 relied on holding no table grant alone. RLS with no policy is default-deny for every client role,
 whatever a later grant says. Their writers and readers are `SECURITY DEFINER` functions owned by the
-table owner, which RLS does not bind (no `FORCE`, as everywhere in the tree). `refresh_tokens` and
-`turnstile_verifications` are referenced by nothing; dropping them waits on the owner's approval
-(FOUNDER_QUESTIONNAIRE), so until then they are held shut like the rest.
+table owner, which RLS does not bind (no `FORCE`, as everywhere in the tree). IW-M6 named two more,
+`refresh_tokens` and `turnstile_verifications`, which nothing referenced; they were dropped
+(Decision #336, ruling Q0.2 (b); IDENTITY HK1, Decision #614).
 
 ## `security.session_context` — read-only to the client
 

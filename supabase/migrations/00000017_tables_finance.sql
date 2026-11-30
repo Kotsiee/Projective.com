@@ -433,8 +433,10 @@ CREATE TABLE finance.invoice_line_items (
 
 CREATE TABLE finance.contribution_agreements (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    team_id uuid NOT NULL REFERENCES org.teams (id) ON DELETE CASCADE,
-    member_user_id uuid NOT NULL REFERENCES org.users_public (user_id) ON DELETE CASCADE,
+    -- RESTRICT, not CASCADE (Decision #336, ruling Q0.2 (c)): deleting the team or the person is refused,
+    -- never a silent erasure of who held which share. A departed member's stake goes to 0, kept.
+    team_id uuid NOT NULL REFERENCES org.teams (id) ON DELETE RESTRICT,
+    member_user_id uuid NOT NULL REFERENCES org.users_public (user_id) ON DELETE RESTRICT,
     percent_bp integer NOT NULL CHECK (percent_bp BETWEEN 0 AND 10000),
     -- A held stake is immovable: the rebalancer redistributes every OTHER member's share around it
     -- and never touches this one. It is a property of the agreement rather than a transient UI flag,
@@ -446,8 +448,10 @@ CREATE TABLE finance.contribution_agreements (
 
 CREATE TABLE finance.payout_splits (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    escrow_id uuid NOT NULL REFERENCES finance.escrows (id) ON DELETE CASCADE,
-    member_user_id uuid NOT NULL REFERENCES org.users_public (user_id) ON DELETE CASCADE,
+    -- RESTRICT (ruling Q0.2 (c)): what each member was paid from a release outlives any attempt to
+    -- delete the escrow or the member.
+    escrow_id uuid NOT NULL REFERENCES finance.escrows (id) ON DELETE RESTRICT,
+    member_user_id uuid NOT NULL REFERENCES org.users_public (user_id) ON DELETE RESTRICT,
     amount_cents bigint NOT NULL,
     currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     created_at timestamptz NOT NULL DEFAULT now()
@@ -617,8 +621,10 @@ CREATE TABLE finance.pot_movements (
 -- #region Vault governance (20260723093000)
 CREATE TABLE finance.vault_permissions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    wallet_id uuid NOT NULL REFERENCES finance.wallets (id) ON DELETE CASCADE,
-    member_user_id uuid NOT NULL REFERENCES org.users_public (user_id) ON DELETE CASCADE,
+    -- RESTRICT (ruling Q0.2 (c)): a wallet or a person holding a grant row is never deleted out from
+    -- under it; a departed member's row is kept, projected to '{}'.
+    wallet_id uuid NOT NULL REFERENCES finance.wallets (id) ON DELETE RESTRICT,
+    member_user_id uuid NOT NULL REFERENCES org.users_public (user_id) ON DELETE RESTRICT,
     capabilities finance.vault_capability[] NOT NULL DEFAULT '{}',
     granted_by uuid REFERENCES auth.users (id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -628,7 +634,9 @@ CREATE TABLE finance.vault_permissions (
 
 CREATE TABLE finance.split_rules (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    team_id uuid NOT NULL REFERENCES org.teams (id) ON DELETE CASCADE,
+    -- RESTRICT (ruling Q0.2 (c)): a team with a split rule is never deleted. The finder keeps SET NULL,
+    -- so the rule outlives its originator.
+    team_id uuid NOT NULL REFERENCES org.teams (id) ON DELETE RESTRICT,
     rule_type finance.split_rule_type NOT NULL DEFAULT 'co_op',
     vault_bp integer NOT NULL DEFAULT 0 CHECK (vault_bp BETWEEN 0 AND 10000),   -- Team Vault cut, taken first
     finder_user_id uuid REFERENCES org.users_public (user_id) ON DELETE SET NULL, -- finders_fee: the originator

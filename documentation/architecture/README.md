@@ -97,7 +97,7 @@ as aliases, their own facts and a pointer. The last column is the ruling that se
 Comparing the audits turned up about forty-five disagreements; most were stale statuses, counts or
 line drift, settled in the Status columns. Eight are conflicts between source documents, logged as
 **Decision #410** flags (a)–(h) and not resolved: (a) checkout's Save card tier (FCA §9); (b)
-erasure nulling vs deleting query logs and (c) HK1's RESTRICT on `enterprise_members` (IWA §11); (d)
+erasure nulling vs deleting query logs and (c) HK1's RESTRICT on `enterprise_members` (IWA §11; ruled yes and built, #614); (d)
 the `styleVars` guardrail (PMA §13); (e) the `inbox_tails` signature (RED §6); (f) showcase video
 bytes and (g) where the notification dispatcher runs (CAS §10); (h) screening public copy before
 publication (SEC §10).

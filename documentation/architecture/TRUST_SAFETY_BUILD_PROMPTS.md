@@ -90,7 +90,7 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 | P2d      | PROJECTS CH1 landed (#562)                          | CH1 removed the room UPDATE policy and every client UPDATE on the message tables; its doors refuse an archived room (PM423), so G5 is the INSERT gate only. COMMS SR1 pins `fn_nearest` / `fn_nearest_to_entity` (G18's function half), so P2d does only the sync triggers. |
 | P1d      | I's erasure chain (coordinate)                          | `ops.refusal_counts` is personal data, as are R1's `ops.reports` and `evidence` copies (landed, so ERA1 adds their arm). The arm lives in `00001060` (identity's hot file) and is classified in identity ERA1's `account_erasure_scope.sql`: whichever lands second adds it. |
 | R2       | M·MS3 (#591), M·MS5 (#595) landed                       | The message menus live in the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
-| R4       | not beside identity HK1                                 | Both edit `00000012_tables_security.sql` (HK1 is identity's Q0.2 (b) drops).                                                                                                                                                                              |
+| R4       | ✅ identity HK1 landed (#614)                           | Both edit `00000012_tables_security.sql`; HK1's Q0.2 (b) drops are in, so R4 edits after them.                                                                                                                                                                              |
 | R5       | not beside O's read-path work                           | `services/explore/live-catalog.ts` and `00002520`.                                                                                                                                                                                                        |
 | SN4      | ⏳ P2a and the owners of the public-copy write services | The text screen runs in the same doors.                                                                                                                                                                                                                   |
 
@@ -110,7 +110,7 @@ workload-verdict appeal on R1's sink (landed), R3 and R4.
 | `features/devtools` + `dev-seam.ts`                     | SN1, SN3, R3                           | identity SSO1, MFA1, MIN1; PROJECTS and PM (PROJECTS §0.2's list) |
 | `00001400` (search functions)                           | P2d                                    | COMMS SR4 (SR1, SR2 and SR3 have landed)                          |
 | `00002520` (table grants)                               | P2d, R5                                | many                                                              |
-| `00000012` (security tables)                            | R4                                     | identity HK1 (Q0.2 (b) drops)                                     |
+| `00000012` (security tables)                            | R4                                     | — (identity HK1's drops landed, #614)                             |
 | `00000013` (ops tables), `00001665` (R1's)              | P1d, R3, SN6                           | —                                                                 |
 | `00000016` (comms tables)                               | P2b, P2d                               | —                                                                 |
 | `00001840` (comms triggers)                             | P2c, P2d, SN6                          | COMMS                                                             |
@@ -760,7 +760,7 @@ SAME CHANGE: Zod + documentation/database/security/* with 00000012.
 SQL SESSION: at most two SQL sessions at once, on disjoint migration files; announce each
 `deno task db:reset`; run `deno task test:probes`; finish with your own clean
 `deno task test:probes:fresh`.
-CROSS-TRACK: 00000012 also carries identity HK1's Q0.2 (b) drops; never run beside HK1.
+CROSS-TRACK: 00000012 carries identity HK1's Q0.2 (b) drops (landed, #614); edit after them.
 ```
 
 ### R5 — Penalties move Standing; the discovery penalty stays server-side

@@ -52,10 +52,11 @@ CREATE TABLE security.session_context (
 
 ## 🛡️ Trust & Verification
 
-> **RLS is on for every table below** (`00002001`). `feature_flags`, `turnstile_verifications`,
-> `refresh_tokens` and `audit_logs` carry no policy and no client grant: definer-only (IW-M6,
-> [Policies.md](Policies.md)). `refresh_tokens` and `turnstile_verifications` are referenced by
-> nothing; their removal awaits the owner's approval.
+> **RLS is on for every table below** (`00002001`). `feature_flags` and `audit_logs` carry no policy
+> and no client grant: definer-only (IW-M6, [Policies.md](Policies.md)). Two dead tables IW-M6 also
+> named, `refresh_tokens` and `turnstile_verifications`, were dropped (Decision #336, ruling Q0.2 (b);
+> IDENTITY HK1, Decision #614): nothing read or wrote them. GoTrue keeps its own refresh tokens, and
+> Turnstile (Decisions #447, #480) verifies with no stored row.
 
 ### `security.feature_flags`
 
@@ -67,16 +68,6 @@ redeploying the backend.
 | `key`     | text    | PK (e.g., `enable-marketplace`).     |
 | `enabled` | boolean | Global toggle.                       |
 | `payload` | jsonb   | Extra configuration for the feature. |
-
-### `security.turnstile_verifications`
-
-Logs bot protection results from Cloudflare Turnstile to prevent automated abuse of anonymous
-endpoints.
-
-| Column         | Type    | Notes                              |
-| :------------- | :------ | :--------------------------------- |
-| `token_prefix` | text    | Partial token for audit reference. |
-| `success`      | boolean | Verification result.               |
 
 ---
 
