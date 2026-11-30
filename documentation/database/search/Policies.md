@@ -48,6 +48,7 @@ admit nothing the public directory does not.
 table-level SELECT `00002500` gives `anon` and `authenticated` on every `search` table is revoked on
 these four and on `query_logs`, then granted again column by column without `embedding`,
 `embedding_model`, `embedding_hash` and `embedded_at` (`query_embedding` on `query_logs`). A PostgREST
-select naming one of them — or `*` — is refused with `42501`; the discovery catalogue's penalty read
-(`entity_id, discovery_penalty`) is unaffected. `service_role` keeps `ALL`. There is no write policy:
+select naming one of them — or `*` — is refused with `42501`. `profiles_index.discovery_penalty` is
+left out of the grant too (G15, T&S R5, Decision #629): only the platform's ranking reads it, with the
+service role (`live-catalog.ts`). `service_role` keeps `ALL`. There is no write policy:
 the sync triggers and `search.fn_set_embedding` are definers.

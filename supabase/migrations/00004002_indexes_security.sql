@@ -5,6 +5,9 @@ CREATE INDEX idx_penalties_source ON security.penalties (source_type, source_id)
 -- One penalty per actioned report (T&S R4): both report-sourced types point source_id at ops.reports.
 CREATE UNIQUE INDEX uq_penalties_report ON security.penalties (source_id)
     WHERE source_type IN ('content_report', 'pii_violation');
+-- The daily penalty-expiry job's scan: active penalties that can lapse, by when (T&S R5).
+CREATE INDEX idx_penalties_active_expiry ON security.penalties (expires_at)
+    WHERE status = 'active' AND expires_at IS NOT NULL;
 -- One entity's trail by action — org.fn_workspace_restore_target reads a team's or a business's
 -- `{kind}.status_changed` rows to decide where a restore lands.
 CREATE INDEX idx_audit_logs_entity ON security.audit_logs (entity_id, action);

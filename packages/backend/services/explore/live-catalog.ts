@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "supabaseClient";
-import { getAnonClient, getUserClient } from "../../core/supabase.ts";
+import { getAnonClient, getServiceClient, getUserClient } from "../../core/supabase.ts";
 import { publicObjectUrl } from "../../core/storage-url.ts";
 import { bumpCacheVersion, cacheVersionTag } from "../../core/kv.ts";
 import { resolveSkill } from "./skills.ts";
@@ -73,15 +73,21 @@ export { displayPrice } from "@projective/types/explore";
  * what `anon` sees (00002020 · 00002011 · 00002018), and the profile directory is the column-level
  * definer view `org.profiles_index` (00003001) — this module never touches `org.users_public`.
  *
+ * One read is the service role's: the discovery penalty cache
+ * (`search.profiles_index.discovery_penalty`), which no guest or other user may read (G15, Decisions
+ * #340 (i), #629). It is the same for every viewer and only orders the list — no item carries it — so
+ * the shared cache entry stays correct.
+ *
  * ## Ranked at load
  *
  * The same load reads the ranking signals — active discovery-rank penalties (`search.profiles_index`),
  * the coefficients (`search.ranking_weights()`) and the k-anonymous Trending aggregate
  * (`search.trending_entities()`) — and scores every item once (`./ranking.ts`), so `items` arrives in
- * recommended order and no request re-scores. Each is public by construction (a cache, a definer door
- * projecting coefficients, an aggregate floored at three people), which is what keeps this load
- * anonymous and its cache shared. Anything about ONE viewer belongs to the viewer pass
- * (`./viewer-signals.ts`), read under that viewer's own token and never cached here.
+ * recommended order and no request re-scores. Each is the same for every viewer (a cache the
+ * platform reads with the service role, a definer door projecting coefficients, an aggregate floored
+ * at three people), which is what keeps this load's cache shared. Anything about ONE viewer belongs
+ * to the viewer pass (`./viewer-signals.ts`), read under that viewer's own token and never cached
+ * here.
  *
  * ## Never invent
  *
@@ -847,12 +853,16 @@ async function readCatalog(): Promise<Catalog> {
 				"id",
 				() => db.schema("org").from("skills").select("id, slug, label"),
 			),
-			// The trust penalty's denormalised cache (security.fn_recalc_penalty_aggregates keeps it).
+			// The trust penalty's denormalised cache (security.fn_recalc_penalty_aggregates keeps it). No
+			// client role may read it (G15, Decision #629), so it is read with the service role; it only
+			// orders the list and is never put on an item.
 			readTable<PenaltyRow>(
 				"search.profiles_index",
 				"entity_id",
 				() =>
-					db.schema("search").from("profiles_index").select("entity_id, discovery_penalty")
+					getServiceClient().schema("search").from("profiles_index").select(
+						"entity_id, discovery_penalty",
+					)
 						.gt("discovery_penalty", 0),
 			),
 			// Shown scores only (from 3 reviews, the table's policy); a warned one demotes the client's

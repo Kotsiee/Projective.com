@@ -1877,11 +1877,10 @@ from every role (a trigger). Probe: `workload_report_lifecycle.sql` regions 8–
 `00001140` §0, internal (Decision #597 (A)). Writes one workload-report `security.penalties` row: its
 severity the named dial's (`client_no_adjust_penalty` 2, `reporter_no_response_penalty` 1,
 `freelancer_bad_faith_penalty` 3, on the 0–10 scale), lapsing `workload_report_penalty_days` (90) after
-`p_now`. For a subject that holds a Standing row (`user`, `freelancer`, `team`) it then re-sums
-`org.entity_standing.penalty_severity` over the subject's active penalties and calls
-`org.fn_recompute_standing`, as `scheduling.fn_charge_call_no_show` does (#597 flag (b)). A business
-holds no Standing: its penalty reaches only `org.business_profiles.system_penalty_score`, which nothing
-reads yet (#597 flag (a)). `search_path = ''`; `EXECUTE`: revoked from every role.
+`p_now`. The `security.penalties` trigger does the rest (T&S R5, Decision #629): a `trust_score`
+penalty moves the Standing of a subject that holds a Standing row (`user`, `freelancer`, `team`), a
+`discovery_rank` one the Explore rank only. A business holds no Standing: its penalty reaches only
+`org.business_profiles.system_penalty_score`, which nothing reads yet (#597 flag (a)). `search_path = ''`; `EXECUTE`: revoked from every role.
 
 ### `projects.fn_workload_reporter_subject(p_user_id uuid) → text` · `projects.fn_workload_report_answerers(p_ticket_id uuid) → uuid[]` · `projects.fn_notify_workload_report(p_report_id uuid, p_kind text) → void`
 
@@ -1911,8 +1910,9 @@ on the locked row. Under the lock:
 - **Otherwise** the report closes `expired_penalized` (`resolved_at = p_now`), the suspended ticket
   resumes at its reported W_i (`fn_resume_reported_ticket`), and **both sides** are penalised (DL §3
   W3; PRODUCT_SPEC §Dispute Mechanism 3): the client business or person on `trust_score` at
-  `client_no_adjust_penalty` (2) and the reporter on `discovery_rank` at `reporter_no_response_penalty`
-  (1), each through `fn_charge_workload_penalty` (lapsing in 90 days, Standing refreshed). Both are told
+  `client_no_adjust_penalty` (2) and the reporter on `trust_score` at `reporter_no_response_penalty`
+  (1; `trust_score` since Decision #629, so it reaches the Reliability Index as step 3 says), each
+  through `fn_charge_workload_penalty` (lapsing in 90 days, Standing refreshed). Both are told
   (`workload_report.lapsed`).
 
 A report that changed under the lock is left as it is, with a WARNING and an `ops.log_entries` row

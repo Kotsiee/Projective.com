@@ -124,7 +124,7 @@ freelancer (by user id) and team (by team id):
 | `dispute_rate`         | Disputed ÷ all escrows the subject was the payee of                                                    |
 | `workload_reliability` | Held tickets with no workload report ÷ held tickets                                                    |
 | `tenure_days`          | Days since the account (or team) was created                                                            |
-| `penalty_severity`     | Active, unexpired `security.penalties`                                                                  |
+| `penalty_severity`     | Active, unexpired `trust_score` penalties (`security.fn_standing_penalty`, Decision #629)               |
 
 The same recompute also materialises each subject's `active_adornments` and a freelancer's
 `verification_stamp` (Decision #155). The stamp was already written when `01_identities.sql`

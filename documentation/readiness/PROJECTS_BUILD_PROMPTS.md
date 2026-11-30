@@ -145,7 +145,7 @@ The operator's ruling is MW-59; it is not this file's row.
 | PJ-54 | ✅ · High · UAT   | T&S LK1 ✅ (#624)                                 | Flipped: a link nobody could check goes through `/exit`                                       |
 | PJ-56 | 🟡 · High · MVP   | CH4 ✅ (#559); T&S SN1                                  | Files are scanned (M15 and M18 closed by CH4)             |
 | PJ-57 | 🟡 · Crit · MVP   | T&S P1d → P2a → P2b → P2c; SN6                    | Tiers 1–3, the marketplace window and the cooling-off run                                     |
-| PJ-58 | ❌ · High · PROD  | T&S R5 → R3 → R2 (R1, R4 landed)                | A message or a file can be reported and triaged                                               |
+| PJ-58 | ❌ · High · PROD  | T&S R3 → R2 (R1, R4, R5 landed)                 | A message or a file can be reported and triaged                                               |
 
 **Notifications** (75%)
 
@@ -525,7 +525,7 @@ RULED (#552): only the moderator's bad-faith flag is appealable (the lapse penal
 mechanical); once, within 7 days of the flag, to a different operator. The flag writes a
 discovery_rank penalty (source_type workload_report, 00001140:29-35), so a successful appeal
 reverses it through R4's security.fn_reverse_penalty and restores the Explore rank. Standing is
-untouched: R5 computes it from trust_score penalties only.
+untouched: Standing counts trust_score penalties only (R5, #629).
 RULED (#552 (a)): the client's "keep" answer (PM-WP5a hands it here; §Dispute Mechanism 4)
 penalises nobody. It closes the report 'acknowledged' with no W_i change, resumes the work, and
 refers the report to a moderator; only the moderator's bad-faith flag cuts the rank.

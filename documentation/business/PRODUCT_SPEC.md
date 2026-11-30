@@ -1579,7 +1579,9 @@ is a moderation decision and is therefore a **mandatory notification** to the pe
 (§Notifications rule 1). A penalty can expire or be reversed; it is never deleted. Every
 content-report penalty, automated or not, lands on this one Standing penalty term, and a person's
 discovery penalty is read by the platform's own ranking only — never by a guest or another user
-(Decision #340, ruling T4). **Not built yet:** today a guest can read the discovery penalty.
+(Decision #340, ruling T4). A penalty that lapses is expired the same day and its effect lifts with it;
+only a penalty on trust moves the Standing rung, while a ranking penalty lowers the Explore rank alone
+(Decision #629).
 
 #### 2. Channel Architecture
 

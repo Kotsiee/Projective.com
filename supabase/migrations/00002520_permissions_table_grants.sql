@@ -196,8 +196,10 @@ GRANT ALL ON search.search_weights TO service_role;
 REVOKE SELECT ON search.profiles_index, search.projects_index, search.services_index,
     search.catalogue_index, search.query_logs FROM anon, authenticated;
 
+-- discovery_penalty is not granted (G15, #340 (i), T&S R5): only the platform's own ranking reads it,
+-- with the service role inside services/explore/live-catalog.ts, never a guest or another user.
 GRANT SELECT (entity_id, entity_type, display_name, headline, fts, metadata, rating_average,
-    rating_count, current_workload_intensity, available_since, discovery_penalty, is_active, updated_at)
+    rating_count, current_workload_intensity, available_since, is_active, updated_at)
     ON search.profiles_index TO anon, authenticated;
 
 GRANT SELECT (project_id, title, fts, industry_category_id, status, target_start_date, is_active,

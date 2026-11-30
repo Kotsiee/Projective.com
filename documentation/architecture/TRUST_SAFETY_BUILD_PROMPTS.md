@@ -6,8 +6,8 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 20 open, 2 partly done, 9
-> done (§0 ledger). Runnable now: P1d, P2d, R5, SN1 (its step 4 ruled, #621); in
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 19 open, 2 partly done, 10
+> done (§0 ledger). Runnable now: P1d, P2d, R3, SN1 (its step 4 ruled, #621); in
 > `Projective-Safety`, N3's remux, N5 and N7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -51,12 +51,13 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | N6 | Withdrawn: the app calls Sightengine itself (SN4; Decision #345)                                         | —                             | `f2e25929` |
 | R1 | `ops.reports`, the one review sink: `user` · `automated` · `notice` sources, the twelve-reason vocabulary (#533), `ops.file_report` and `ops.file_automated_finding`, `ReportsBackendService`, the `evidence` bucket | `00f8e1f9` | `de8ec700` |
 | R4 | The content-penalty writer `security.fn_issue_content_penalty` (internal; one `trust_score` row per actioned report, on the author as the freelancer they work as else as a person; `pii_violation` for the two leakage reasons, the new `content_report` source for the rest), the operator door `security.fn_reverse_penalty`, per-reason size and lapse dials under a ceiling, `@projective/types/security` (#625) | `976f0752` | `7166fd35` |
+| R5 | Penalties move Standing: the aggregates trigger writes `penalty_severity` from one `trust_score` sum (`security.fn_standing_penalty`, the sweep's too) and recomputes; the reporter's lapse penalty is `trust_score` (#629 ruling); the daily `penalty-expiry` job; `discovery_penalty` server-side only (G15) | `R5SHA` | `7b2530c3` |
 | LK1 | No check, no `safe`: offline and keyless links read `unscannable` and open through `/exit`; `safe` needs Web Risk's `clean`; a stored `unscannable` verdict is rescanned after 30 minutes; a production boot warning (#624) | `c0840d7f` | `4bbe2422` |
 
 | Phase                        | Prompts                                                         | Why this order                                                                                                                                                                                                                                                                                                                      |
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — The leakage pipeline** | P1d → P2a → P2b → P2c; P2d                                      | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
-| **2 — The moderation loop**  | (R4 done) R5 → R3 → R2                                          | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
+| **2 — The moderation loop**  | (R4, R5 done) R3 → R2                                           | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
 | **3 — The safety node**      | SN1 → SN2 → SN3 → SN4 → SN5; SN6 after R3 and P2b; H1 after SN2 | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 can start now: E8 has merged and the node's N1 and N2 are built. It is file-disjoint from phases 1–2 apart from `00005060`. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate. |
 | **Last**                     | Z1                                                              | Docs sweep, the SEC status column and the decision rows.                                                                                                                                                                                                                                                                            |
 
@@ -65,12 +66,12 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
-| 1 (now) | R5 → R3 (SQL, serial) · P1d (SQL) · P2d (SQL) · SN1 → SN2             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
+| 1 (now) | R3 (SQL) · P1d (SQL) · P2d (SQL) · SN1 → SN2             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
 | 2       | R2 · SN3 · H1 · P2a → P2b → P2c                                           | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | R3 (R2; COMMS MS3 landed); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c)    |
 | 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | P2a (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
-**SQL lane (Part B §B.0).** P1d, P2a, P2b, P2c, P2d, R5, R3, SN1 (its job), SN2 (its job),
+**SQL lane (Part B §B.0).** P1d, P2a, P2b, P2c, P2d, R3, SN1 (its job), SN2 (its job),
 SN3, SN4 (dials) and SN6 run SQL (LK1 ran none, #624). At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
@@ -91,7 +92,6 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 | P2d      | PROJECTS CH1 landed (#562)                          | CH1 removed the room UPDATE policy and every client UPDATE on the message tables; its doors refuse an archived room (PM423), so G5 is the INSERT gate only. COMMS SR1 pins `fn_nearest` / `fn_nearest_to_entity` (G18's function half), so P2d does only the sync triggers. |
 | P1d      | I's erasure chain (coordinate)                          | `ops.refusal_counts` is personal data. ERA1 landed (#616) and classified R1's `ops.reports` HOLD (a moderation record; its period is counsel's), so P1d classifies `ops.refusal_counts` in `account_erasure_scope.sql` and hands its erasure arm, if ERASE, to the identity chain on `00001060`. |
 | R2       | M·MS3 (#591), M·MS5 (#595) landed                       | The message menus live in the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
-| R5       | not beside O's read-path work                           | `services/explore/live-catalog.ts` and `00002520`.                                                                                                                                                                                                        |
 | SN4      | ⏳ P2a and the owners of the public-copy write services | The text screen runs in the same doors.                                                                                                                                                                                                                   |
 
 **Others wait on T:** MARKETPLACE SC8 waits for R2 (R1 has landed with the `notice` source;
@@ -102,14 +102,14 @@ workload-verdict appeal on R1's sink and R4's reversal (both landed, #533, #625)
 
 | File                                                    | T writers                              | Other writers                                                     |
 | :------------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------- |
-| `00005060` (jobs)                                       | SN1, SN2, R5, SN6                      | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
+| `00005060` (jobs)                                       | SN1, SN2, SN6 (R5 landed, #629)        | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
 | `00001060` (erasure)                                    | none (P1d's arm goes to I)            | I (ERA4; ERA1 #616, ERA2 #620, ERA3 #623 landed), SEC G16 (landed)     |
 | `00001300` (comms)                                      | P1d, P2b, P2c, P2d, SN6                | COMMS MS5 ✅ (#595); every CAS messaging step                 |
 | `00002510` (grants)                                     | P1d, P2d, R3, SN6                      | many                                                              |
 | `00002012` (comms policies)                             | P2d                                    | —                                                                |
 | `features/devtools` + `dev-seam.ts`                     | SN1, SN3, R3                           | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
 | `00001400` (search functions)                           | P2d                                    | — (COMMS SR1–SR4 have landed, #615)                               |
-| `00002520` (table grants)                               | P2d, R5                                | many                                                              |
+| `00002520` (table grants)                               | P2d (R5 landed, #629)                  | many                                                              |
 | `00000012` (security tables)                            | none (R4 landed, #625)                 | — (identity HK1's drops landed, #614)                             |
 | `00000013` (ops tables), `00001665` (R1's)              | P1d, R3, SN6                           | —                                                                 |
 | `00000016` (comms tables)                               | P2b, P2d                               | —                                                                 |
@@ -124,7 +124,7 @@ workload-verdict appeal on R1's sink and R4's reversal (both landed, #533, #625)
 - P1d / P2b / P2c / P2d / SN6 (`00001300`)
 - P1d / P2d / R3 / SN6 (`00002510`)
 - P1d / R3 / SN6 (`00000013`, `00001665`)
-- SN1 / SN2 / R5 / SN6 (`00005060`)
+- SN1 / SN2 / SN6 (`00005060`)
 - R3 / SN1 / SN3 (devtools + `dev-seam.ts`)
 - SN2 / SN3 / SN5 / H1 (the upload and publish pipeline: `services/files/*`, `services/media/*`)
 - P2a / SN4 (the public-copy write services)
@@ -195,7 +195,7 @@ header's READINESS line).
 | PRD-D5  | PROD · Normal   | you (W1, LK1 done)     | —                                        | ✅ when each hosted environment has a Web Risk key and a recorded live lookup of the test threat URL                            |
 | PRD-D7  | PROD · High     | P1d                    | PJ-57 (with P2a–P2c and SN6)             | ✅ on P1d                                                                                                                       |
 | PRD-D8  | PROD · High     | P2a → P2b → P2c        | PJ-57                                    | 🟡 on P2a (public copy); ✅ on P2c                                                                                              |
-| PRD-D9  | PROD · Critical | (R1, R4 done) R5 → R3 → R2 | PJ-58 → ✅ on R2                         | 🟡 on R3 (a reviewer can act); ✅ on R2 (people can report)                                                                     |
+| PRD-D9  | PROD · Critical | (R1, R4, R5 done) R3 → R2 | PJ-58 → ✅ on R2                         | 🟡 on R3 (a reviewer can act); ✅ on R2 (people can report)                                                                     |
 | PRD-D10 | PROD · Critical | SN2 → SN3              | PJ-49 (SN3 screens the group photo)      | ✅ on SN3                                                                                                                       |
 | PRD-D11 | PROD · High     | SN4                    | —                                        | ✅ on SN4                                                                                                                       |
 | PRD-D12 | PROD · Normal   | N3 (the remux) → SN5   | —                                        | ✅ on SN5; N3's remux narrows it                                                                                                |
@@ -667,53 +667,6 @@ SQL SESSION: at most two SQL sessions at once, on disjoint migration files; anno
 
 ## 5. Phase 2 — The moderation loop
 
-### R5 — Penalties move Standing; the discovery penalty stays server-side
-
-```text
-PROMPT R5: Penalties move Standing; the discovery penalty is read server-side only
-
-ROLE: Postgres engineer. SEC R5, G15; Decision #148 (c); #340 (i) (Decision #340, ruling T4).
-DEPENDS: R4.
-
-FILES:
-  - supabase/migrations/00001001_functions_security_context.sql (fn_recalc_penalty_aggregates)
-  - supabase/migrations/00001030_functions_org_standing.sql (fn_recompute_standing reads
-    penalty_severity at :78; nothing writes it)
-  - supabase/migrations/00002520_permissions_table_grants.sql (:190, discovery_penalty in the anon
-    and authenticated column grant on search.profiles_index)
-  - packages/backend/services/explore/live-catalog.ts (:829 reads discovery_penalty with the anon
-    client) and ranking.ts
-  - supabase/migrations/00005060_seed_scheduled_jobs.sql (penalty-expiry, a sql job)
-  - supabase/probes/penalty_standing.sql (new)
-  - documentation/database/{security,org,search}/*, PRODUCT_SPEC.md §Messaging 1.C
-
-STEPS:
-  1. Reproduce: an active trust_score penalty on a freelancer leaves
-     org.entity_standing.penalty_severity at 0 and the rung unchanged; anon can SELECT
-     discovery_penalty from search.profiles_index.
-  2. fn_recalc_penalty_aggregates also writes penalty_severity := the active trust_score sum for
-     'user', 'freelancer' and 'team' subjects (org.standing_subject), then calls
-     org.fn_recompute_standing; a business keeps system_penalty_score. A demotion records
-     'demoted' as today.
-  3. Expiry: a daily penalty-expiry sql job flips active penalties past expires_at to 'expired';
-     the existing trigger then recomputes. (00005060 has one writer at a time.)
-  4. G15: drop discovery_penalty from the anon / authenticated column grant. live-catalog.ts reads
-     it with the service client inside the fat service; it never reaches a client payload.
-
-ACCEPTANCE: penalty_standing.sql: a 30-severity penalty lowers a seeded score above 30 by 30 and
-demotes when it crosses a rung; expiry (backdated, through the job's function) and reversal
-restore it; anon or authenticated SELECT of discovery_penalty → 42501; /explore's order for a
-seeded penalised profile is unchanged.
-SAME CHANGE: the database docs; PRODUCT_SPEC §1.C's "**Not built yet:** today a guest can read
-the discovery penalty" marker removed; PRODUCT_MANAGEMENT.md if it lists penalty states (the
-expiry transition now has a writer).
-SQL SESSION: at most two SQL sessions at once, on disjoint migration files; announce each
-`deno task db:reset`; run `deno task test:probes`; finish with your own clean
-`deno task test:probes:fresh`.
-CROSS-TRACK: live-catalog.ts is also the optimisation track's read-path file; 00002520 and
-00005060 are shared.
-```
-
 ### R3 — The reviewer desk, `/admin/reports`
 
 ```text
@@ -721,7 +674,7 @@ PROMPT R3: The reviewer desk — /admin/reports
 
 ROLE: Full-stack engineer. SEC R3; SA §Content moderation steps 3-4 (Decision #340, ruling T4;
 PRODUCT_SPEC §Messaging 1.C "Reporting" and "Consequences tie into Standing").
-DEPENDS: R5 (R1 and R4 landed, #625).
+DEPENDS: nothing left (R1, R4 and R5 landed: #533, #625, #629).
 
 FILES:
   - supabase/migrations/00001665_functions_ops_moderation.sql: ops.list_reports_for_review (admin
@@ -1742,7 +1695,7 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 ### 8.6 Order at a glance
 
 1. **Rulings:** made (§8.2).
-2. **This repo, now:** P1d, P2d, R5 and SN1 (§0; LK1 done, #624). SN2 follows SN1: it folds SN1's three hook
+2. **This repo, now:** P1d, P2d, R3 and SN1 (§0; LK1 done, #624). SN2 follows SN1: it folds SN1's three hook
    points into one.
 3. **`Projective-Safety`:** §8.4's table. N3's remux, N5 and N7 run now (N0–N2 and N4 are done);
    N8 once OPS6 rules the app host; N9 after P1d and SN6; N10 after ruling A7.

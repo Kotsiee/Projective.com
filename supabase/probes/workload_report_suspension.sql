@@ -319,11 +319,11 @@ BEGIN
     IF v_n < 1 OR v_status <> 'expired_penalized'::projects.workload_report_status THEN
         RAISE EXCEPTION 'FAIL the expiry sweep resolved % report(s); ours is %', v_n, v_status;
     END IF;
-    -- "Both parties incur a penalty" (PM-WP5a, W3): the client on trust_score, the reporter on discovery_rank.
+    -- "Both parties incur a penalty" (PM-WP5a, W3), both on trust_score (Decision #629).
     IF (SELECT count(*) FROM security.penalties
          WHERE source_type = 'workload_report' AND source_id = current_setting('probe.report')::uuid) <> 2
        OR NOT EXISTS (SELECT 1 FROM security.penalties
-                       WHERE source_id = current_setting('probe.report')::uuid AND penalty_type = 'discovery_rank'
+                       WHERE source_id = current_setting('probe.report')::uuid AND penalty_type = 'trust_score'
                          AND subject_id = current_setting('probe.assignee')::uuid) THEN
         RAISE EXCEPTION 'FAIL the expiry sweep did not record one penalty per side for the report';
     END IF;

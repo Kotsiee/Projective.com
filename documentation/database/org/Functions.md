@@ -707,7 +707,7 @@ read helpers are granted to `authenticated`.
   | `tenure`            |             5 | `min(tenure_days / 365, 1)`                                             |
   | `estimate_accuracy` |             0 | `estimate_accuracy` from the minimum history, else the baseline         |
   | `load_resilience`   |             0 | `load_resilience` from the minimum history, else the baseline           |
-  | `penalty`           |             — | minus active `security.penalties` severity                              |
+  | `penalty`           |             — | minus `penalty_severity`: active `trust_score` penalties (#629)         |
 
   An efficiency term reads the subject's own figure once `delivery_samples` reaches
   `standing_min_delivery_history` (5) and the deliveries carry it (a deadline, an estimate, both
@@ -767,7 +767,8 @@ the refresh and the sweep are also granted to `service_role`. Probe:
   has no delivery record. Delivered = a completed ticket's first sent submission
   (`COALESCE(sent_at, created_at)`, drafts excluded), else its completion; the deadline is its own
   due date, else `projects.fn_stage_deadline`. Writes `stages_completed`, `completion_rate`,
-  `on_time_rate`, `dispute_rate`, `workload_reliability`, `tenure_days`, `penalty_severity`,
+  `on_time_rate`, `dispute_rate`, `workload_reliability`, `tenure_days`, `penalty_severity` (from
+  `security.fn_standing_penalty`, the same sum the penalty trigger writes, Decision #629),
   `delivery_samples`, `on_time_samples`, `estimate_accuracy`, `load_resilience` and
   `delivery_refreshed_at`; returns the delivered tickets counted. It never recomputes the score.
 - **`org.fn_record_settled_mastery(subject_type, subject_id) → integer`** — PM-WP5b step 6 (Decisions

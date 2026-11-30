@@ -8,11 +8,11 @@
 -- One penalty a workload report earns (Decision #597 (A)): its severity is the named dial's
 -- (`client_no_adjust_penalty`, `reporter_no_response_penalty`, `freelancer_bad_faith_penalty`, on
 -- security.penalties' 0-10 scale), and it lapses `workload_report_penalty_days` after `p_now`, the
--- courtesy-call no-show's precedent. As scheduling.fn_charge_call_no_show does, a subject that holds a
--- Standing row has its penalty_severity re-summed over its active penalties and its Standing
--- recomputed (#597 flag (b)), so the penalty reaches the Reliability Index and, through
--- security.fn_recalc_penalty_aggregates, the discovery rank. A business holds no Standing: its penalty
--- reaches only org.business_profiles.system_penalty_score, which nothing reads yet (#597 flag (a)).
+-- courtesy-call no-show's precedent. The aggregates trigger (security.fn_recalc_penalty_aggregates)
+-- does the rest: a trust_score penalty moves the subject's Standing when it holds a row, a
+-- discovery_rank one the Explore rank only (T&S R5, Decision #629, amending #597 flag (b)). A business
+-- holds no Standing: its penalty reaches only org.business_profiles.system_penalty_score, which nothing
+-- reads yet (#597 flag (a)).
 -- Returns the penalty's id. Internal: the sweep and the bad-faith flag call it.
 CREATE OR REPLACE FUNCTION projects.fn_charge_workload_penalty(
     p_subject_type text,
@@ -49,21 +49,6 @@ BEGIN
         p_now + pg_catalog.make_interval(days => COALESCE(v_days, 90))
     )
     RETURNING id INTO v_id;
-
-    IF p_subject_type IN ('user', 'freelancer', 'team') THEN
-        UPDATE org.entity_standing s
-           SET penalty_severity = (
-               SELECT COALESCE(sum(p.severity), 0)
-                 FROM security.penalties p
-                WHERE p.subject_type = p_subject_type AND p.subject_id = p_subject_id
-                  AND p.status = 'active'
-                  AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now())
-           )
-         WHERE s.subject_type = p_subject_type::org.standing_subject AND s.subject_id = p_subject_id;
-        IF FOUND THEN
-            PERFORM org.fn_recompute_standing(p_subject_type::org.standing_subject, p_subject_id);
-        END IF;
-    END IF;
     RETURN v_id;
 END;
 $$;
@@ -457,9 +442,11 @@ BEGIN
                 PERFORM projects.fn_charge_workload_penalty(
                     v_subject_type, v_subject_id, 'trust_score', r.report_id, 'client_no_adjust_penalty',
                     'Client failed to adjust workload intensity within the required window.', p_now);
+                -- The reporter's lapse reaches the Reliability Index (PRODUCT_SPEC §Dispute Mechanism
+                -- step 3), so it is trust_score (Decision #629); a bad-faith flag stays discovery_rank.
                 PERFORM projects.fn_charge_workload_penalty(
                     projects.fn_workload_reporter_subject(r.reporter_user_id), r.reporter_user_id,
-                    'discovery_rank', r.report_id, 'reporter_no_response_penalty',
+                    'trust_score', r.report_id, 'reporter_no_response_penalty',
                     'A workload-intensity report lapsed without the client''s answer.', p_now);
                 PERFORM projects.fn_notify_workload_report(r.report_id, 'lapsed');
             END IF;

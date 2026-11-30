@@ -72,9 +72,10 @@ redeploying the backend.
 ### `security.penalties`
 
 The penalty record (`00000012`; Zod SSOT `@projective/types/security`, `penalties.ts`). A row is issued,
-then lapses (`expired`) or is reversed by an operator; nothing deletes one. Active `trust_score` rows are
-the Standing penalty term, and active `discovery_rank` rows the discovery cache
-(`security.fn_recalc_penalty_aggregates`, the AFTER trigger in `00001800`). A subject reads its own rows
+then lapses (`expired`, written by the daily `penalty-expiry` job) or is reversed by an operator; nothing
+deletes one. Active `trust_score` rows are the Standing penalty term, the only one Standing reads, and
+active `discovery_rank` rows the discovery cache; the AFTER trigger in `00001800`
+(`security.fn_recalc_penalty_aggregates`) keeps both on every write (T&S R5, Decision #629). A subject reads its own rows
 and an operator reads all (`"View own penalties"`, `00002019`; `authenticated` holds SELECT only). Every
 write goes through a definer: the workload report (`projects.fn_charge_workload_penalty`), the courtesy
 no-show (`scheduling.fn_charge_call_no_show`) and the actioned report (`security.fn_issue_content_penalty`,
@@ -98,8 +99,9 @@ T&S R4, Decision #625).
 | `reversed_at`  | timestamptz   | Set by `security.fn_reverse_penalty`, with an `audit_logs` row (`penalty.reversed`) naming the operator and the note. |
 
 **Indexes** (`00004002`): `idx_penalties_subject (subject_type, subject_id, status)`,
-`idx_penalties_source (source_type, source_id)`, and the partial unique
-`uq_penalties_report (source_id) WHERE source_type IN ('content_report', 'pii_violation')`.
+`idx_penalties_source (source_type, source_id)`, the partial unique
+`uq_penalties_report (source_id) WHERE source_type IN ('content_report', 'pii_violation')`, and the expiry
+job's partial `idx_penalties_active_expiry (expires_at) WHERE status = 'active' AND expires_at IS NOT NULL`.
 
 ---
 

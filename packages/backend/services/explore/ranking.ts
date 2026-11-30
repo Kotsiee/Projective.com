@@ -33,7 +33,8 @@ import type { ExploreItem, RankingWeightRow } from "@projective/types/explore";
  *   the positive terms. Verification is deliberately not a term: discovery weight comes from Standing
  *   alone (§Reputation & Discovery 5), and nothing here can be bought.
  * - **Trust penalty.** Active discovery-rank penalties (`search.profiles_index.discovery_penalty`)
- *   subtract, unscaled by Standing, so a rung never shields a penalised owner.
+ *   subtract, unscaled by Standing, so a rung never shields a penalised owner. The catalogue reads that
+ *   cache with the service role: no guest or other user can read a person's penalty (G15, #629).
  *
  * A typed search's default "Best match" order adds one term to that score, in the same units:
  *

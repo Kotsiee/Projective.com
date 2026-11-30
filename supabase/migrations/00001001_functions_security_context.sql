@@ -3,15 +3,45 @@
 -- Consolidated verbatim from: 0004_security_tables.sql, 0099_helpers_functions.sql, 20260715120000_access_token_context_hook.sql
 -- ============================================================================
 
--- Recompute active-penalty aggregates into the denormalized discovery/ranking caches
--- (mirrors the reviews.recalculate_entity_rating pattern so the recommender stays a single read).
+-- #region 1. Penalties — the one Standing sum and the aggregates trigger (T&S R5, Decision #629)
+
+-- The Standing penalty term of one subject: its active, unlapsed trust_score penalties. The ONE
+-- definition every Standing writer reads (this trigger and org.fn_refresh_delivery_inputs, the sweep):
+-- a discovery_rank penalty moves the Explore rank only, never Standing (#629, amending #597 (b)).
+-- Internal; its callers are definers.
+CREATE OR REPLACE FUNCTION security.fn_standing_penalty(p_subject_type text, p_subject_id uuid)
+RETURNS numeric
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT COALESCE(pg_catalog.sum(p.severity), 0)
+      FROM security.penalties p
+     WHERE p.subject_type = p_subject_type
+       AND p.subject_id = p_subject_id
+       AND p.penalty_type = 'trust_score'
+       AND p.status = 'active'
+       AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now());
+$$;
+
+-- AFTER INSERT / UPDATE / DELETE on security.penalties (00001800): every write re-sums the subject's
+-- caches. The discovery_rank sum goes to search.profiles_index.discovery_penalty, which only the
+-- platform's own ranking reads (G15, #340 (i)). The Standing sum goes to a business's
+-- system_penalty_score, and to a person's, freelancer's or team's org.entity_standing.penalty_severity,
+-- whose Standing is then recomputed (a demotion records 'demoted' there) — only when the subject holds
+-- a Standing row and the sum moved. So an issue, a reversal and an expiry all move Standing at once,
+-- and no penalty writer sums for itself (T&S R5, #148 (c), #340 T4, #629).
 CREATE OR REPLACE FUNCTION security.fn_recalc_penalty_aggregates()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
     v_subject_type text;
     v_subject_id uuid;
     v_discovery numeric(6,2);
-    v_trust numeric(6,2);
+    v_standing numeric(6,2);
 BEGIN
     IF TG_OP = 'DELETE' THEN
         v_subject_type := OLD.subject_type;
@@ -21,30 +51,79 @@ BEGIN
         v_subject_id := NEW.subject_id;
     END IF;
 
-    SELECT
-        COALESCE(SUM(severity) FILTER (WHERE penalty_type = 'discovery_rank'), 0),
-        COALESCE(SUM(severity) FILTER (WHERE penalty_type = 'trust_score'), 0)
-    INTO v_discovery, v_trust
-    FROM security.penalties
-    WHERE subject_type = v_subject_type
-        AND subject_id = v_subject_id
-        AND status = 'active'
-        AND (expires_at IS NULL OR expires_at > now());
+    SELECT COALESCE(pg_catalog.sum(p.severity), 0) INTO v_discovery
+      FROM security.penalties p
+     WHERE p.subject_type = v_subject_type
+       AND p.subject_id = v_subject_id
+       AND p.penalty_type = 'discovery_rank'
+       AND p.status = 'active'
+       AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now());
+    v_standing := security.fn_standing_penalty(v_subject_type, v_subject_id);
 
-    UPDATE search.profiles_index
-    SET discovery_penalty = v_discovery
-    WHERE entity_id = v_subject_id
-        AND entity_type::text = v_subject_type;
+    UPDATE search.profiles_index pi
+       SET discovery_penalty = v_discovery
+     WHERE pi.entity_id = v_subject_id
+       AND pi.entity_type::text = v_subject_type;
 
     IF v_subject_type = 'business' THEN
-        UPDATE org.business_profiles
-        SET system_penalty_score = v_trust
-        WHERE id = v_subject_id;
+        UPDATE org.business_profiles bp
+           SET system_penalty_score = v_standing
+         WHERE bp.id = v_subject_id;
+    ELSIF v_subject_type IN ('user', 'freelancer', 'team') THEN
+        UPDATE org.entity_standing s
+           SET penalty_severity = v_standing
+         WHERE s.subject_type = v_subject_type::org.standing_subject
+           AND s.subject_id = v_subject_id
+           AND s.penalty_severity IS DISTINCT FROM v_standing;
+        IF FOUND THEN
+            PERFORM org.fn_recompute_standing(v_subject_type::org.standing_subject, v_subject_id);
+        END IF;
     END IF;
 
     RETURN NULL;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, security, search, org;
+$$;
+
+-- The daily penalty-expiry job (00005060): flips every active penalty whose expires_at has passed to
+-- 'expired', oldest first, at most p_limit a run, SKIP LOCKED so a run never waits on a reversal. The
+-- aggregates trigger then re-sums each subject, so the lapse reaches Standing and the discovery cache
+-- the same day. Every sum already ignores a lapsed penalty; this makes the record and the caches say
+-- so. Returns how many it expired. Service role only (00002510).
+CREATE OR REPLACE FUNCTION security.fn_expire_penalties(p_limit integer DEFAULT 5000)
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_n integer;
+BEGIN
+    WITH due AS (
+        SELECT p.id
+          FROM security.penalties p
+         WHERE p.status = 'active'
+           AND p.expires_at IS NOT NULL
+           AND p.expires_at <= pg_catalog.now()
+         ORDER BY p.expires_at
+         LIMIT GREATEST(1, COALESCE(p_limit, 5000))
+         FOR UPDATE SKIP LOCKED
+    )
+    UPDATE security.penalties p
+       SET status = 'expired'
+      FROM due
+     WHERE p.id = due.id;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    RETURN v_n;
+END;
+$$;
+
+COMMENT ON FUNCTION security.fn_expire_penalties(integer) IS
+'The daily penalty-expiry job: active penalties past expires_at become expired; the aggregates trigger then moves Standing and the discovery cache (T&S R5, #629).';
+
+-- #endregion
+
+-- #region 1b. The operator check
 
 -- Whether the CALLER is a platform operator. A definer, because ops.admin_users is readable by no
 -- client role; it answers only about auth.uid(), so it is no oracle. The search_path is pinned

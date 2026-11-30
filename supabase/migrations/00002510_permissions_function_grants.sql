@@ -3378,3 +3378,11 @@ REVOKE ALL ON FUNCTION security.fn_issue_content_penalty (uuid, numeric, integer
 REVOKE ALL ON FUNCTION security.fn_reverse_penalty (uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION security.fn_reverse_penalty (uuid, text) TO authenticated;
 -- #endregion
+
+-- #region [security] Penalties move Standing (00001001, T&S R5)
+-- The Standing penalty sum is internal (its callers are definers). The expiry is the daily
+-- penalty-expiry job's, run as the owner by pg_cron and by hand through the service role (#629).
+REVOKE ALL ON FUNCTION security.fn_standing_penalty (text, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION security.fn_expire_penalties (integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION security.fn_expire_penalties (integer) TO service_role;
+-- #endregion

@@ -3166,9 +3166,9 @@ $$;
 -- most one penalty per marker and marked person in `call_no_show_pair_window_days`, under a lock on
 -- the pair, which caps retaliation. A free call stays free of money, not of honesty.
 --
--- The marked person's cached penalty term is refreshed from their active penalties and their Standing
--- recomputed, when they have a Standing row; a client with none keeps the penalty on record. Returns
--- the penalty, or NULL when none was written. Internal to mark_call_no_show.
+-- The aggregates trigger (security.fn_recalc_penalty_aggregates) moves the marked person's Standing,
+-- when they have a Standing row; a client with none keeps the penalty on record (T&S R5, Decision
+-- #629). Returns the penalty, or NULL when none was written. Internal to mark_call_no_show.
 CREATE OR REPLACE FUNCTION scheduling.fn_charge_call_no_show(
     c scheduling.discovery_calls,
     p_marker uuid,
@@ -3224,18 +3224,6 @@ BEGIN
             days => projects.fn_session_param('call_no_show_penalty_days', 90))
     )
     RETURNING id INTO v_penalty;
-
-    UPDATE org.entity_standing s
-       SET penalty_severity = (
-           SELECT COALESCE(sum(p.severity), 0)
-             FROM security.penalties p
-            WHERE p.subject_type = v_subject AND p.subject_id = p_named AND p.status = 'active'
-              AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now())
-       )
-     WHERE s.subject_type = v_subject::org.standing_subject AND s.subject_id = p_named;
-    IF FOUND THEN
-        PERFORM org.fn_recompute_standing(v_subject::org.standing_subject, p_named);
-    END IF;
     RETURN v_penalty;
 END;
 $$;

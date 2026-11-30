@@ -133,8 +133,9 @@ same decay to now. It drives "Picked for you" when a person has no usable "Becau
 ## `search.profiles_index` — the trust penalty's cache
 
 `discovery_penalty` is kept by `security.fn_recalc_penalty_aggregates` (the active `discovery_rank`
-severity of a subject's `security.penalties`). The discovery catalogue reads the positive rows as
-`anon` (policy "Public can view profile search index", `is_active`) and subtracts the penalty from
+severity of a subject's `security.penalties`). No client role may read it (G15, Decision #340 (i);
+T&S R5, #629: it is left out of the `anon` / `authenticated` column grant), so the discovery catalogue
+reads the positive rows with the service role (`live-catalog.ts`) and subtracts the penalty from
 the owner's items — for a project, the worse of its poster's and its client business's.
 
 `current_workload_intensity` is the ranking's workload input (`1 − clamp(x, 0, 100) / 100`). For a

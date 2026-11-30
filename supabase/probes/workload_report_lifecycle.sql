@@ -353,12 +353,13 @@ BEGIN
         RAISE EXCEPTION 'FAIL 7 the lapsed ticket did not resume';
     END IF;
 
+    -- Both sides on trust_score (Decision #629): the client is the business, the reporter the assignee.
     SELECT * INTO v_client FROM security.penalties
      WHERE source_type = 'workload_report' AND source_id = current_setting('probe.report')::uuid
-       AND penalty_type = 'trust_score';
+       AND penalty_type = 'trust_score' AND subject_type = 'business';
     SELECT * INTO v_reporter FROM security.penalties
      WHERE source_type = 'workload_report' AND source_id = current_setting('probe.report')::uuid
-       AND penalty_type = 'discovery_rank';
+       AND penalty_type = 'trust_score' AND subject_id = current_setting('probe.assignee')::uuid;
     IF (SELECT count(*) FROM security.penalties
          WHERE source_type = 'workload_report' AND source_id = current_setting('probe.report')::uuid) <> 2 THEN
         RAISE EXCEPTION 'FAIL 7 a lapse wrote % penalties — expected one per side',
@@ -381,14 +382,16 @@ BEGIN
         RAISE EXCEPTION 'FAIL 7 the penalties do not lapse after % days: % / %', v_days, v_client.expires_at, v_reporter.expires_at;
     END IF;
 
-    -- Standing sees the reporter's penalty when the reporter holds a Standing row (#597 flag (b)).
+    -- Standing sees the reporter's penalty when the reporter holds a Standing row (#597 flag (b));
+    -- its term is the active trust_score sum alone (Decision #629).
     SELECT s.penalty_severity INTO v_standing FROM org.entity_standing s
      WHERE s.subject_type::text = v_reporter.subject_type AND s.subject_id = v_reporter.subject_id;
     IF FOUND AND v_standing IS DISTINCT FROM (
         SELECT COALESCE(sum(p.severity), 0) FROM security.penalties p
          WHERE p.subject_type = v_reporter.subject_type AND p.subject_id = v_reporter.subject_id
+           AND p.penalty_type = 'trust_score'
            AND p.status = 'active' AND (p.expires_at IS NULL OR p.expires_at > now())) THEN
-        RAISE EXCEPTION 'FAIL 7 the reporter''s Standing penalty_severity % is not their active penalties'' sum', v_standing;
+        RAISE EXCEPTION 'FAIL 7 the reporter''s Standing penalty_severity % is not their active trust_score sum', v_standing;
     END IF;
 
     IF (SELECT count(DISTINCT n.user_id) FROM comms.notifications n

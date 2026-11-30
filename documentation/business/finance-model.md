@@ -1219,12 +1219,12 @@ parameters:
 | Dial                           | Value   | Meaning                                                                    |
 | :----------------------------- | :------ | :------------------------------------------------------------------------- |
 | `client_no_adjust_penalty`     | 2       | The client who lets the window lapse, on trust                             |
-| `reporter_no_response_penalty` | 1       | The reporter on the same lapse, on discovery rank                          |
+| `reporter_no_response_penalty` | 1       | The reporter on the same lapse, on trust (Standing; Decision #629)         |
 | `freelancer_bad_faith_penalty` | 3       | A moderator's bad-faith flag, on the reporter's rank (PROJECTS EX4)        |
 | `workload_report_penalty_days` | 90 days | How long each stays active before it lapses                                |
 
-A penalty reaches the subject's Standing when it holds one, and the discovery rank through its
-profile's cached severity. A business client holds no Standing, so its trust penalty is recorded and
+A trust penalty reaches the subject's Standing when it holds one; a rank penalty (the bad-faith flag)
+reaches only the discovery rank, through its profile's cached severity (Decision #629). A business client holds no Standing, so its trust penalty is recorded and
 read by nothing yet (Decision #597 flag (a)).
 
 **Delivery efficiency** (Decision #338, ruling P4; ruled #597 (B), (C); built #609). Three terms

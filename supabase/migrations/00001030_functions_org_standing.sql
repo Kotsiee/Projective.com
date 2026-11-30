@@ -876,11 +876,8 @@ BEGIN
       FROM finance.escrows e
      WHERE e.payee_type::text = p_subject_type::text AND e.payee_id = p_subject_id;
 
-    SELECT COALESCE(pg_catalog.sum(p.severity), 0) INTO v_penalty
-      FROM security.penalties p
-     WHERE p.subject_type = p_subject_type::text AND p.subject_id = p_subject_id
-       AND p.status = 'active'
-       AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now());
+    -- The one Standing penalty sum: active trust_score penalties only (T&S R5, Decision #629).
+    v_penalty := security.fn_standing_penalty(p_subject_type::text, p_subject_id);
 
     INSERT INTO org.entity_standing AS es (
         subject_type, subject_id, stages_completed, completion_rate, on_time_rate, dispute_rate,

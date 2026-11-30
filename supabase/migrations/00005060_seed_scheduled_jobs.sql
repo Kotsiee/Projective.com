@@ -531,3 +531,14 @@ INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name
         'The dependency engine: opens each waiting stage whose predecessor completed and whose delay has run (a negative delay counts back from the predecessor''s deadline once it has started), holds its waiting tickets at the stage''s own price when its Chain Reaction is on, and tells its seats and the client (Decision #608).')
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
+
+-- #region [security] Penalty expiry (T&S R5, Decision #629)
+-- Daily at 02:14, a minute no job's schedule names (the every-minute jobs aside). A penalty past its
+-- expires_at becomes 'expired' and the aggregates trigger moves its subject's Standing and discovery
+-- cache back (security.fn_expire_penalties).
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description)
+SELECT 'penalty-expiry', 'sql', '14 2 * * *', 'SELECT security.fn_expire_penalties();', NULL, NULL,
+       'Expires every active security.penalties row past its expires_at (at most 5000 a run); the aggregates trigger then restores the subject''s Standing penalty term and discovery cache.'
+ WHERE pg_catalog.to_regproc('security.fn_expire_penalties') IS NOT NULL
+ON CONFLICT (name) DO NOTHING;
+-- #endregion

@@ -489,12 +489,12 @@ and it writes one `security.penalties` row only when all of these hold:
 The row is `penalty_type = 'trust_score'`, `source_type = 'no_show'`, `source_id` = the call,
 `severity = call_no_show_penalty_points` (2), `expires_at = now() + call_no_show_penalty_days` (90),
 with `subject_type` `freelancer` when the marked person has a freelancer profile and `user`
-otherwise. It then refreshes the subject's cached `org.entity_standing.penalty_severity` (the sum of
-their active, unexpired penalties) and calls `org.fn_recompute_standing`, which records the
-`components.penalty` term and any rung change. Both happen only when the subject already has a
-Standing row, so a client with none keeps the penalty on record. Until trust-track R5's expiry sweep
-exists, a lapsed penalty leaves the cached term at that subject's next refresh, not on the day it
-lapses. Returns the penalty id, or `NULL` when none was written. `SECURITY DEFINER`,
+otherwise. The `security.penalties` trigger then refreshes the subject's
+`org.entity_standing.penalty_severity` (their active, unexpired `trust_score` penalties) and calls
+`org.fn_recompute_standing`, which records the `components.penalty` term and any rung change (T&S R5,
+Decision #629). Both happen only when the subject already has a Standing row, so a client with none
+keeps the penalty on record. The daily `penalty-expiry` job expires a lapsed penalty, and the trigger
+takes it off the cached term that day. Returns the penalty id, or `NULL` when none was written. `SECURITY DEFINER`,
 `search_path = ''`; `EXECUTE` revoked from `public` · `anon` · `authenticated` (`00002510`). Probe:
 `supabase/probes/coordination_rules.sql` §3.
 

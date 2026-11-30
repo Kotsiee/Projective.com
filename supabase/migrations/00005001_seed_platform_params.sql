@@ -46,7 +46,7 @@ INSERT INTO security.platform_params (key, value, description) VALUES
     ('client_no_adjust_penalty', '2'::jsonb,
         'Trust-score penalty severity (0-10 scale) applied to a client who lets a workload report lapse without raising the W_i (Decision #597 (A)). Read by nothing yet for a business client (#597 flag (a)).'),
     ('reporter_no_response_penalty', '1'::jsonb,
-        'Discovery-rank penalty severity (0-10 scale) applied to the reporting freelancer when their workload report lapses unanswered: "both parties incur a penalty" (PRODUCT_SPEC §Dispute Mechanism 3; Decision #597 (A)).'),
+        'Trust-score penalty severity (0-10 scale, Standing points) applied to the reporting freelancer when their workload report lapses unanswered: "both parties incur a penalty", and it reaches the Reliability Index (PRODUCT_SPEC §Dispute Mechanism 3; Decision #597 (A); trust_score since Decision #629).'),
     ('workload_report_penalty_days', '90'::jsonb,
         'Days a workload-report penalty stays active before it lapses (Decision #597 (A); the call_no_show_penalty_days precedent).')
 ON CONFLICT (key) DO NOTHING;
