@@ -687,7 +687,7 @@ taken, ✎ = the owner's own answer, ⚖️ = ruled, pending counsel, 🧑 = sti
 | F5     | Domain-colleague alerts                                                       | S7 (a) ⭐ rebuild later on DNS-verified domains with a free-mail denylist                      | #336 (e)                      | Disabled (IW-H1, `660c9658`); rebuild Open → X1 (🧑 when)                              |
 | F6     | Enterprise SSO: sequencing and packaging                                      | S7 (b) ⭐ hide the panel now, roadmap A; (c) ✎ Enterprise only                                 | #336 (f); #252                | Open → SSO1; roadmap → X1                                                              |
 | F7     | MFA and step-up                                                               | I3 (a) ⭐ A                                                                                    | #336 (g)                      | Open → MFA1 (🧑 recovery), MFA2, MFA3                                                  |
-| F8     | Minors in workspaces and the EU consent ages                                  | I4 ✎ ⚖️ build the proxy behind a flag that stays off; ⭐ one EU rule; ⭐ Art. 5(1)(c)          | #336 (h)                      | Partly fixed (PS wording, `94d22e84`); Open → MIN1, MIN2 (⚖️; 🧑 team seats, #344 (i)) |
+| F8     | Minors in workspaces and the EU consent ages                                  | I4 ✎ ⚖️ build the proxy behind a flag that stays off; ⭐ one EU rule; ⭐ Art. 5(1)(c)          | #336 (h)                      | Partly fixed (PS wording, `94d22e84`); Open → MIN1, MIN2 (⚖️; team seats ruled out, #611) |
 | F9     | How long a revoked session may act                                            | I3 (b) ⭐ A                                                                                    | #336 (i)                      | Open → MFA2                                                                            |
 | Q0.2 b | Drop `security.refresh_tokens` and `security.turnstile_verifications` (IW-M6) | ⭐ Yes                                                                                         | #336 (G)                      | Open → HK1 (🧑 only if #335 (h) adopted the table; #344 (h))                           |
 | Q0.2 c | RESTRICT on the four split tables (K11)                                       | ⭐ Yes                                                                                         | #336 (G)                      | Open → HK1                                                                             |
@@ -835,9 +835,10 @@ factor steps up to AAL2.
 
 **Ruled:** I4 ⚖️ (Decision #336 (h)): for workspaces the owner chose ✎ **B** (not ⭐), built behind
 a flag that stays off until counsel signs off; (i) ⭐ Art. 5(1)(c), applied in PS (§13); (ii) ⭐
-(a). No flag existed (the #336 correction of 2026-10-30): MIN2 creates it. **Open:** 🧑 proxied
-minors on **teams**, since Teams are the freelancer side (#228 (A)) and nobody under 18 has a
-freelancer persona (#190, #192): #344 (i), MIN2's stop (recommended: business seats only).
+(a). No flag existed (the #336 correction of 2026-10-30): MIN2 creates it. **Ruled 2026-11-30
+(#611 (A), #344 (i)):** proxied minors hold **business** seats only, never team seats, since Teams
+are the freelancer side (#228 (A)) and nobody under 18 has a freelancer persona (#190, #192);
+counsel designs team work.
 
 ### F9. How long may a revoked session keep acting?
 

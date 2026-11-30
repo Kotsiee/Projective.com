@@ -4541,10 +4541,12 @@ and every project a restricted account creates is one:
   started to hire.
 
 **Legal responsibility for minors — the proxy model (built behind a switch that stays off).** A
-13–17-year-old may contribute within a Team or Business once this is switched on. Then an **adult
-aged 18 or over** — the age of majority across the US, UK and EU, not a higher threshold — must hold
-the verified Team or Business vault, execute the stage contracts and assume full legal, contractual
-and IP-indemnification liability; the minor never holds money. **Raw guardian IDs are never stored
+13–17-year-old may contribute within a Business once this is switched on. Then an **adult aged 18
+or over** — the age of majority across the US, UK and EU, not a higher threshold — must hold the
+verified Business vault, execute the stage contracts and assume full legal, contractual and
+IP-indemnification liability; the minor never holds money. A Team seat stays closed to a minor even
+then: Teams are the freelancer side, and nobody under 18 holds a freelancer persona, so team work
+waits for counsel to design it (Decision #611). **Raw guardian IDs are never stored
 for child freelancing** unless the platform is operating an enterprise entity proxy (data
 minimisation, GDPR Art. 5(1)(c)). The model is being built now, but its switch stays off until
 counsel approves it; until then the database refuses every minor as a member of a Team, Business or

@@ -54,7 +54,7 @@ it.
 | **4 — SSO hidden**        | SSO1                      | app                    | No SQL, so it may overlap phase 3.                                                                                                                                  |
 | **5 — Archive**           | ARC1                      | SQL                    | After ERA3 (`00001020`).                                                                                                                                            |
 | **6 — MFA and the guard** | MFA1 → MFA2 → MFA3        | app · SQL+app · SQL    | MFA1 may start any time (🧑 recovery). MFA2 follows ARC1 and ERA4 (`00001020`, `00001060`). MFA3 runs inside the F·DB phase.                                        |
-| **7 — Minors**            | MIN1; MIN2                | app (+1 SQL step); SQL | MIN1 any time. MIN2 after MFA2 (`00001020`), ⚖️ off, 🧑 for teams.                                                                                                  |
+| **7 — Minors**            | MIN1; MIN2                | app (+1 SQL step); SQL | MIN1 any time. MIN2 after MFA2 (`00001020`), ⚖️ off; its 🧑 is ruled A (#611): business seats only.                                                                 |
 | **8 — Last**              | RLS1                      | SQL                    | It breaks every invoker reader of other people's names, so every other track's readers move first.                                                                  |
 | **Any time**              | LOW1                      | app                    | The remaining Low findings.                                                                                                                                         |
 | **Any time (you)**        | The hosted auth runbook   | —                      | Not a prompt. SAC6 built `deno task auth:parity` and the runbook; you apply it once per hosted environment (PRD-G8). No agent changes a hosted setting. C13–C16.    |
@@ -151,8 +151,8 @@ Shared files outside §B.0 that still collide:
    write-only bucket in the run that completes it.
 4. **MFA1.** Recovery when an authenticator is lost. Recommended: a second factor, plus a
    support-assisted reset that starts the 72-hour Safety Hold.
-5. **MIN2.** Proxied minors on teams. Recommended: business seats only until counsel designs team
-   work.
+5. **MIN2.** Proxied minors on teams. **Ruled A (#611):** business seats only until counsel designs
+   team work.
 6. **X1.** When the verified-domain, SAML and JIT build starts. Recommended: when the first
    Enterprise customer asks.
 7. **X2.** Who builds the dormant AML programme. **Ruled A (#529):** LEGAL_COMPLIANCE LG7 built
@@ -171,7 +171,7 @@ Shared files outside §B.0 that still collide:
 - (c) **The proxy model vs the persona rules** (#344 (i)). PRODUCT_SPEC lets a proxied
   13–17-year-old "contribute within a Team or Business". Decision #228 (A) makes Teams the
   freelancer side (`org.fn_assert_team_persona`), and #190/#192 give nobody under 18 a freelancer
-  persona (MIN2's 🧑).
+  persona (MIN2's 🧑). **RULED 2026-11-30 (#611 (A)):** business seats only; PRODUCT_SPEC narrowed.
 
 **Architect defaults** (confirm or override before the prompt runs; none blocks):
 
@@ -1327,15 +1327,12 @@ CONTEXT:
   ruling's "existing off flag", NO flag exists (#336 corrected at the #344 merge): this prompt
   creates it.
 
-🧑 DECISION — STOP before you admit a minor to a TEAM. Teams are the freelancer side of the market
-(Decision #228 (A), org.fn_assert_team_persona), and nobody under 18 holds a freelancer persona
-(Decisions #190, #192). So PRODUCT_SPEC's "contribute within a Team or Business" cannot hold for
-teams without an exception. Put this to me:
-  Option A (recommended): the proxy covers business seats only, until counsel designs team work.
-  Option B: a proxied minor may hold a team seat without the persona, with no share and never as a
-  payee: an exception to #228 (A).
-  Option C: build nothing for teams, and record it for counsel.
-The business half needs no further ruling: build it.
+Ruled, teams (Decision #611 (A); RULES #344 (i)): the proxy covers BUSINESS seats only, until
+counsel designs team work. Teams are the freelancer side of the market (Decision #228 (A),
+org.fn_assert_team_persona), and nobody under 18 holds a freelancer persona (Decisions #190, #192).
+So with the flag on, a minor's team seat is still refused PM403, and so is an enterprise seat
+(PRODUCT_SPEC's proxy names a Team or Business only). The business half needs no further ruling:
+build it.
 
 FILES:
   - supabase/migrations/00005001_seed_platform_params.sql: a #region seeding
@@ -1353,7 +1350,7 @@ FILES:
   - supabase/probes/minor_proxy_flag.sql (new):
     - flag off → every minor seat refused PM403;
     - flag on (inside the rollback) → a business seat admitted with 'view' only and no money right;
-    - teams per the ruling.
+    - flag on → a minor's team seat and enterprise seat are still refused PM403 (#611 (A)).
   - Docs: documentation/database/org/{Functions,Policies}.md; PRODUCT_SPEC.md, the proxy
     paragraph: "Not built yet" → built, switched off pending counsel; PRODUCT_MANAGEMENT.md if the
     seat lifecycle notes change.
