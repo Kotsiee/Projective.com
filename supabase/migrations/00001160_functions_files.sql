@@ -130,13 +130,14 @@ END;
 $$;
 -- #endregion
 
--- #region 2c. The purge of soft-deleted bytes — files.claim_purge · files.release_purge
+-- #region 2c. The purge of soft-deleted bytes — files.fn_item_bytes_held · files.claim_purge · files.release_purge
 -- PROJECTS FL1, Decision #564 (owner ruling): a soft-deleted file's stored bytes, its object and its
 -- WebP tiers, are removed 30 days after its deletion, and its row stays with `purged_at`. Nobody can
 -- read a soft-deleted file (files.fn_can_read, the media proxy), so the purge changes nothing anyone
 -- can open; it only stops keeping what nobody may read.
 --
--- Never claimed, whatever its age, while anything that must keep the bytes names the file:
+-- Never claimed, whatever its age, while anything that must keep the bytes names the file
+-- (files.fn_item_bytes_held, below; an account erasure asks the same list, ERA1):
 --   * a delivery submission (projects.submission_files), or a dispute's evidence or Evidence Vault
 --     (finance.dispute_evidence; finance.dispute_vaults' manifest, whose files are submission files);
 --   * an order version (catalogue.product_versions' manifest) or an order line (finance.order_lines);
@@ -153,6 +154,34 @@ $$;
 -- whose objects the app could not delete, so the next run tries it again. `p_now` moves only the
 -- 30-day cutoff (a probe's clock); the stamp is the real time. Only `supabase`-stored rows have bytes
 -- of ours: a link stores none and a mounted file is its provider's. Service role only.
+--
+-- files.fn_item_bytes_held answers whether anything on the list above names a file. Internal: the purge
+-- and the erasure (org.fn_erasure_file_held, 00001060) ask it as their owner.
+CREATE OR REPLACE FUNCTION files.fn_item_bytes_held (p_item_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (SELECT 1 FROM projects.submission_files sf WHERE sf.file_id = p_item_id)
+        OR EXISTS (SELECT 1 FROM finance.dispute_evidence de WHERE de.file_id = p_item_id)
+        OR EXISTS (
+            SELECT 1 FROM finance.dispute_vaults dv
+             WHERE pg_catalog.jsonb_path_exists(
+                 dv.manifest, '$.submissions[*].files[*] ? (@.file_id == $id)',
+                 pg_catalog.jsonb_build_object('id', p_item_id))
+        )
+        OR EXISTS (
+            SELECT 1 FROM catalogue.product_versions pv
+             WHERE pv.manifest @> pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('fileId', p_item_id))
+        )
+        OR EXISTS (SELECT 1 FROM finance.order_lines ol WHERE ol.asset_id = p_item_id)
+        OR EXISTS (SELECT 1 FROM finance.invoices iv WHERE iv.pdf_file_id = p_item_id)
+        OR EXISTS (SELECT 1 FROM finance.statements st WHERE st.pdf_file_id = p_item_id)
+        OR EXISTS (SELECT 1 FROM ops.contact_request_attachments ca WHERE ca.file_id = p_item_id);
+$$;
+
 CREATE OR REPLACE FUNCTION files.claim_purge (
     p_limit integer DEFAULT 100,
     p_now timestamptz DEFAULT NULL
@@ -170,22 +199,7 @@ AS $$
            AND i.purged_at IS NULL
            AND i.source = 'supabase'::files.file_source
            AND i.deleted_at < COALESCE(p_now, pg_catalog.now()) - interval '30 days'
-           AND NOT EXISTS (SELECT 1 FROM projects.submission_files sf WHERE sf.file_id = i.id)
-           AND NOT EXISTS (SELECT 1 FROM finance.dispute_evidence de WHERE de.file_id = i.id)
-           AND NOT EXISTS (
-               SELECT 1 FROM finance.dispute_vaults dv
-                WHERE pg_catalog.jsonb_path_exists(
-                    dv.manifest, '$.submissions[*].files[*] ? (@.file_id == $id)',
-                    pg_catalog.jsonb_build_object('id', i.id))
-           )
-           AND NOT EXISTS (
-               SELECT 1 FROM catalogue.product_versions pv
-                WHERE pv.manifest @> pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('fileId', i.id))
-           )
-           AND NOT EXISTS (SELECT 1 FROM finance.order_lines ol WHERE ol.asset_id = i.id)
-           AND NOT EXISTS (SELECT 1 FROM finance.invoices iv WHERE iv.pdf_file_id = i.id)
-           AND NOT EXISTS (SELECT 1 FROM finance.statements st WHERE st.pdf_file_id = i.id)
-           AND NOT EXISTS (SELECT 1 FROM ops.contact_request_attachments ca WHERE ca.file_id = i.id)
+           AND NOT files.fn_item_bytes_held(i.id)
          ORDER BY i.deleted_at
          LIMIT LEAST(GREATEST(COALESCE(p_limit, 100), 1), 1000)
            FOR UPDATE OF i SKIP LOCKED

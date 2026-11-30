@@ -404,12 +404,244 @@ is deny-by-default). **Refusals** are the exception MESSAGE with `P0001`, one `A
 | `org.schedule_account_deletion(p_confirmation)` | `jsonb` | Requires `CONFIRM`; `already_scheduled` · `blocked`. Pauses listings, hides the profile (`visibility = 'private'`, the prior value recorded) and schedules the erasure for **30 days**. |
 | `org.cancel_deletion_request(p_scope)` / `org.fn_cancel_deletion(p_user, p_scope)` | `jsonb` / `boolean` | Republishes exactly what was paused, restores the persona (freelancer scope) or the visibility (account scope), and marks the request `cancelled`. `not_scheduled` · `scope_invalid`. |
 | `org.fn_pause_personal_listings` / `org.fn_restore_personal_listings` | `jsonb` / `void` | The pause and its inverse — personal listings only (`owner_team_id IS NULL`); team listings belong to the team. |
-| `org.fn_erase_freelancer_profile(p_user)` | `void` | Archives the personal listings (terminal), unpublishes services, clears the seller profile's skills, hire intake and identity reference, sets it unavailable. Standing, reviews and money records stay. |
-| `org.fn_erase_account(p_user)` | `void` | The seller half, then the profile becomes an anonymous tombstone (`deleted-<id>` handle, names, copy, location, photos cleared, private, DOB `1900-01-01`), addresses anonymised, `auth.users` email scrubbed and banned, `auth.identities` and `auth.sessions` removed. Data exports (Decision #450): an open request fails `account_erased`, a ready archive's `expires_at` comes forward to now so the export job removes it. |
-| `org.fn_purge_due_deletions(p_limit = 100)` | `integer` | The sweep: every due `scheduled` request (`FOR UPDATE SKIP LOCKED`); one whose blockers came back is deferred (`metadata.deferred_by`), not forced. Reached by the service role through `security.purge_due_account_deletions`. |
+| `org.fn_erase_freelancer_profile(p_user)` | `void` | The seller half. Archives the personal listings (terminal), unpublishes services, clears the seller profile's skills, hire intake and identity reference, sets it unavailable, deletes the portfolio (`org.portfolios`), and forgets the seller row in search (`fn_erase_search_profile`, `freelancer`). Standing, reviews and money records stay. Idempotent. |
+| `org.fn_erase_account(p_user)` | `void` | The seller half, then everything the classification below marks ERASE (ERA1, Decision #616): profile content, saved lists, follows (both directions), preferences, handle history and verification tokens are deleted; seat titles cleared; the newsletter rows on the person's addresses deleted, or blanked and made ineligible where the provider holds a contact (so `newsletter-provider-sync` deletes the provider's copy); messages, files, community posts, connections and search history (helpers below); the profile becomes an anonymous tombstone (`deleted-<id>` handle, names, copy, location, photos cleared, private, DOB `1900-01-01`), addresses anonymised; in GoTrue the email, phone, metadata, password hash and every pending token are scrubbed, the account banned, and identities, sessions, refresh tokens, MFA factors, one-time tokens, flow state and any WebAuthn and OAuth rows deleted. Data exports (Decision #450): an open request fails `account_erased`, a ready archive's `expires_at` comes forward to now so the export job removes it. HOLD and KEEP-ANONYMISED rows are untouched. Every step re-checks what it changes, so a second run changes nothing. |
+| `org.fn_erase_messages(p_user)` | `void` | Outside a dispute hold, each message the person sent reads as deleted (body, formatting, attachments flag, audio, contact flags cleared; `deleted_at` set; its pin removed), its attachment links are deleted, and the words of its revisions emptied: the one change `comms.tg_message_revisions_append_only` allows, while this sets `org.erasure_subject` for its transaction (owner ruling, #616). Deletes the person's reactions, pins, favourites, read marks, auto-replies, address suppressions, devices, notifications, deliveries, queue rows, digests and notification settings. |
+| `org.fn_erase_files(p_user)` | `void` | The person's own files (`owner_type = 'user'`) that nothing holds: soft-deleted, with display and original names set to `erased`, metadata, star and link facet cleared (the storage path stays: the sweep needs it, PRD-C39). Their folders are soft-deleted and renamed `erased`; every share link they made is revoked. |
+| `org.fn_erase_search_profile(p_user, p_types text[])` | `void` | Ruling I1 (d), SEC G16: the person's `search.profiles_index` rows of the types named leave discovery (`is_active` false) with no vectors, text or metadata; their `search.talent_signals` are deleted. |
+| `org.fn_erasure_message_held(p_table, p_message_id)` | `boolean` | A stage room's message once that stage has a dispute (the Evidence Vault freezes those rooms). A DM is never held. |
+| `org.fn_erasure_file_held(p_item_id)` | `boolean` | `files.fn_item_bytes_held` (FL1's list), or a project's file (`projects.project_attachments`, a project's NDA, `comms.channel_files`), or an attachment of a held message. |
+| `org.fn_purge_due_deletions(p_limit = 100)` | `integer` | The sweep: every due `scheduled` request (`FOR UPDATE SKIP LOCKED`); one whose blockers came back is deferred (`metadata.deferred_by`), not forced. Reached by the service role through `security.purge_due_account_deletions`; the erased files' bytes through `security.claim_erased_objects` (`security/Functions.md`). |
 
 `org.enable_freelancer_profile` cancels an open `freelancer_profile` request (becoming a freelancer again
 inside the window restores everything) and refuses while an `account` deletion is scheduled.
+
+### What an erasure reaches (ERA1, Decision #616)
+
+Decision #336 ruling I1 and `finance-model.md` §17 (⚖️ pending counsel) set the classes;
+`supabase/probes/account_erasure_scope.sql` holds the same lists and is the contract. It fails on any
+foreign key onto `org.users_public`, `auth.users` or `org.freelancer_profiles` (outside GoTrue's own
+schema) that the lists do not name, so a new table cannot dodge erasure: classify it here and in the
+probe, and make the erasure reach it if it is ERASE.
+
+- **ERASE**: the person's own rows. Deleted when nothing else hangs off them, otherwise blanked in place
+  so other people's threads, boards and ledgers keep their shape.
+- **HOLD**: kept whole for its retention class, linked only to the tombstone. Money (ledger, escrow,
+  payouts, invoices, orders, fees: 7 years after the financial year), the AML signals (#529), disputes
+  with their evidence and the stage rooms they freeze (6 years after close), consent and acceptances
+  (`org.legal_acceptances`, #446, #534: the life of the account plus 6 years), security and audit logs
+  (12 months, ERA2's prune), presence, moderation records (`ops.reports`) and sent `/contact` requests
+  (FL1's legal record, #564). The last two have no period yet (⚖️ counsel).
+- **KEEP-ANONYMISED** (`KEEP` in the probe): other people's evidence, kept and naming the person only by
+  the tombstone: reviews and Standing (#156 (a)), and the work, rooms, quotes and workspaces they took
+  part in.
+
+**The lawful hard deletes**, each under the §17 class "messages, files and profiles not under a hold:
+erased with the account" unless noted: `org.education_entries`, `experience_entries`, `certifications`,
+`user_languages`, `user_skills`, `portfolios`, `profile_links`, `profile_showcase_items`,
+`profile_settings`, `user_bookmarks`, `user_bookmark_collections`, `recent_views`, `profile_follows`,
+`user_preferences`, `handle_changes`, `email_verification_tokens`; `projects.user_preferences`,
+`view_reads`; `reviews.review_reminders`; `scheduling.event_reminders`; `comms.message_attachments` (an
+erased message's links), `message_pins`, `message_reactions`, `message_favorites`,
+`project_channel_reads`, `auto_responses`, `channel_suppressions`, `notification_queue`,
+`notification_deliveries`, `notifications`, `notification_digests`, `notification_type_mutes`,
+`notification_category_prefs`, `notification_prefs`, `device_tokens`; `community.newsletter_subscriptions`
+(a row the provider never received); `integrations.user_connections` (its secrets, sync state, webhook
+subscriptions and event mirrors cascade) and `consent_states`; `security.session_context`;
+`search.query_logs` (§17 "search query logs: erased with the account"), `search.user_affinity` and
+`search.talent_signals` (derived data, the §5.4 exception); and GoTrue's credentials (#156 (a)):
+`auth.identities`, `sessions`, `refresh_tokens`, `mfa_factors` (their `mfa_challenges` cascade),
+`one_time_tokens`, `flow_state`, and `webauthn_credentials`, `webauthn_challenges`,
+`oauth_authorizations` and `oauth_consents` where the GoTrue version has them. Revoking a connection's
+token at its provider is a follow-up (PRD-C38): deleting it ends Projective's own access.
+
+**The classification.** One row per table. `†` marks a person column with no foreign key (a polymorphic
+owner or subject). Columns not listed are not people.
+
+| Table | ERASE | HOLD | KEEP-ANONYMISED | Why |
+| :---- | :---- | :--- | :-------------- | :-- |
+| `analytics.daily_rollups` |  |  | `subject_id†` | derived counters, recomputed |
+| `analytics.events` |  |  | `actor_user_id`, `subject_id†` | other people's record that names the person |
+| `catalogue.articles` |  |  | `owner_user_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it) |
+| `catalogue.collections` |  |  | `owner_user_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it) |
+| `catalogue.entitlements` |  | `holder_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `catalogue.listings` |  |  | `owner_user_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it) |
+| `catalogue.products` |  |  | `owner_user_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it) |
+| `catalogue.sale_requests` |  |  | `client_user_id`, `decided_by`, `requested_by` | a quote or sale others negotiated |
+| `comms.auto_responses` | `user_id` |  |  | the person's words (blanked outside a dispute hold) |
+| `comms.channel_suppressions` | `user_id` |  |  | notifications, devices and settings (deleted) |
+| `comms.device_tokens` | `user_id` |  |  | notifications, devices and settings (deleted) |
+| `comms.dm_messages` | `sender_user_id` |  |  | the person's words (blanked outside a dispute hold) |
+| `comms.dm_participants` |  |  | `user_id` | a conversation's membership and shape |
+| `comms.dm_thread_projects` |  |  | `brought_in_by`, `taken_out_by` | a conversation's membership and shape |
+| `comms.dm_threads` |  |  | `created_by_user_id`, `owner_entity_id†` | a conversation's membership and shape |
+| `comms.message_favorites` | `user_id` |  |  | preferences and saved lists (deleted) |
+| `comms.message_pins` | `pinned_by_user_id` |  |  | preferences and saved lists (deleted) |
+| `comms.message_reactions` | `user_id` |  |  | the person's words (blanked outside a dispute hold) |
+| `comms.message_revisions` | `revised_by` |  |  | the person's words (blanked outside a dispute hold) |
+| `comms.notification_category_prefs` | `user_id` |  |  | notifications, devices and settings (deleted) |
+| `comms.notification_deliveries` | `user_id` |  |  | notifications, devices and settings (deleted) |
+| `comms.notification_digests` | `user_id` |  |  | notifications, devices and settings (deleted) |
+| `comms.notification_prefs` | `user_id` |  |  | notifications, devices and settings (deleted) |
+| `comms.notification_queue` | `user_id` |  | `actor_user_id†` | notifications, devices and settings (deleted); other people's record that names the person |
+| `comms.notification_type_mutes` | `user_id` |  |  | notifications, devices and settings (deleted) |
+| `comms.notifications` | `user_id` |  | `actor_user_id` | other people's record that names the person; notifications, devices and settings (deleted) |
+| `comms.project_channel_participants` |  |  | `profile_id†` | a conversation's membership and shape |
+| `comms.project_channel_reads` | `user_id` |  |  | preferences and saved lists (deleted) |
+| `comms.project_messages` | `sender_user_id` |  |  | the person's words (blanked outside a dispute hold) |
+| `community.feedback_ideas` | `author_id` |  | `team_response_by` | community posts (blanked) and newsletter (deleted, or blanked for the provider sync); an operator's action |
+| `community.feedback_votes` |  |  | `user_id` | derived counters, recomputed |
+| `community.help_feedback` | `user_id` |  |  | community posts (blanked) and newsletter (deleted, or blanked for the provider sync) |
+| `community.newsletter_subscriptions` | `user_id` |  |  | community posts (blanked) and newsletter (deleted, or blanked for the provider sync) |
+| `files.download_events` |  |  | `actor_user_id` | other people's record that names the person |
+| `files.folders` | `owner_user_id` |  | `owner_entity_id†` | the person's library (soft-deleted, names cleared, bytes swept); a workspace's own record |
+| `files.item_grants` |  |  | `granted_by`, `revoked_by` | other people's record that names the person |
+| `files.items` | `owner_user_id` |  | `owner_entity_id†` | the person's library (soft-deleted, names cleared, bytes swept); a workspace's own record |
+| `files.share_links` | `created_by` |  |  | share links (revoked) |
+| `files.storage_usage` |  |  | `owner_id†` | derived counters, recomputed |
+| `finance.allowance_ledger` |  | `subject_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.allowance_periods` |  | `subject_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.aml_signals` |  | `subject_user_id` |  | AML signals (#529) |
+| `finance.baskets` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.buyer_details` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.card_refunds` |  | `requested_by` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.contribution_agreements` |  | `member_user_id` |  | split history (RESTRICT, #614) |
+| `finance.deposit_rules` |  | `created_by` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.dispute_evidence` |  | `submitted_by` |  | dispute record and evidence (6 years after close) |
+| `finance.dispute_messages` |  | `sender_user_id` |  | dispute record and evidence (6 years after close) |
+| `finance.dispute_offers` |  | `accepted_by`, `proposed_by` |  | dispute record and evidence (6 years after close) |
+| `finance.disputes` |  | `resolved_by`, `opened_by_profile†` |  | dispute record and evidence (6 years after close) |
+| `finance.entitlement_grants` |  | `granted_by`, `subject_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.escrows` |  | `payer_user_id`, `payee_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.fx_conversions` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.fx_quotes` |  | `created_by`, `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.inbound_payments` |  | `created_by` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.income_smoothing` |  | `user_id` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.invoices` |  | `issue_from_profile†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.ledger_audit` |  | `actor_user_id` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.negotiated_rates` |  | `approved_by`, `subject_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.orders` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.payment_methods` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.payout_accounts` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.payout_schedules` |  | `created_by`, `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.payout_splits` |  | `member_user_id` |  | split history (RESTRICT, #614) |
+| `finance.pot_movements` |  | `actor_user_id` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.processor_customers` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.ratings` |  | `rater_profile†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.saved_cards` |  | `created_by_user_id`, `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.spend_approvals` |  | `approver_user_id`, `requested_by` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.spending_limits` |  | `member_user_id` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.split_rules` |  | `finder_user_id` |  | split history (RESTRICT, #614) |
+| `finance.statements` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.stripe_reconciliation_items` |  | `resolved_by` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.subscription_events` |  | `subject_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.subscriptions` |  | `profile_id†`, `subject_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.tax_calculations` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.vault_permissions` |  | `granted_by`, `member_user_id` |  | split history (RESTRICT, #614) |
+| `finance.verification_cases` |  | `subject_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `finance.wallets` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `integrations.connection_audit` |  | `user_id` |  | security and audit log (12 months, ERA2's prune) |
+| `integrations.consent_states` | `user_id` |  |  | connections and their secrets (deleted) |
+| `integrations.plugin_audit` |  | `user_id` |  | security and audit log (12 months, ERA2's prune) |
+| `integrations.plugin_installations` | `installer_user_id`, `owner_id†` |  |  | personal plugin installs (revoked) |
+| `integrations.plugin_versions` |  |  | `reviewed_by` | an operator's action |
+| `integrations.plugins` |  |  | `developer_user_id` | other people's record that names the person |
+| `integrations.user_connections` | `user_id` |  |  | connections and their secrets (deleted) |
+| `marketplace.promoted_placements` |  | `sponsor_user_id`, `entity_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `marketplace.quote_events` |  |  | `actor_user_id` | a quote or sale others negotiated |
+| `marketplace.quote_offers` |  |  | `author_user_id` | a quote or sale others negotiated |
+| `marketplace.quote_requests` |  |  | `host_user_id`, `requester_user_id` | a quote or sale others negotiated |
+| `marketplace.service_blueprints` |  |  | `freelancer_profile_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it) |
+| `ops.admin_users` |  |  | `granted_by`, `user_id` | an operator's action |
+| `ops.contact_requests` |  | `user_id` |  | a sent /contact request (FL1 #564 legal record; ⚖️ period with counsel) |
+| `ops.log_entries` |  | `user_id` |  | security and audit log (12 months, ERA2's prune) |
+| `ops.reports` |  | `reported_user_id`, `reporter_user_id`, `resolved_by`, `reported_subject_id†` |  | moderation record (⚖️ period with counsel) |
+| `org.business_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; ERA3 leaves seats) |
+| `org.business_profiles` |  |  | `owner_user_id` | a workspace's own record |
+| `org.certifications` | `user_id` |  |  | profile content (deleted) |
+| `org.create_mastery` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
+| `org.data_export_requests` |  |  | `user_id` | the record that an erasure or an export ran |
+| `org.deletion_requests` |  |  | `user_id` | the record that an erasure or an export ran |
+| `org.education_entries` | `user_id` |  |  | profile content (deleted) |
+| `org.email_verification_tokens` | `user_id` |  |  | credentials and tokens (deleted) |
+| `org.enterprise_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; ERA3 leaves seats) |
+| `org.enterprises` |  |  | `owner_user_id` | a workspace's own record |
+| `org.entity_achievements` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
+| `org.entity_standing` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
+| `org.experience_entries` | `user_id` |  |  | profile content (deleted) |
+| `org.freelancer_profiles` | `user_id` |  |  | the tombstone itself, blanked |
+| `org.handle_changes` | `user_id` |  |  | profile content (deleted) |
+| `org.legal_acceptances` |  | `user_id` |  | consent and acceptances (#446, #534; life of the account + 6 years) |
+| `org.org_invitations` |  |  | `inviter_user_id`, `revoked_by`, `target_user_id` | a workspace's own record |
+| `org.org_invite_links` |  |  | `created_by`, `revoked_by` | a workspace's own record |
+| `org.org_join_requests` |  |  | `requester_user_id`, `responded_by` | a workspace's own record |
+| `org.portfolios` | `user_id` |  |  | profile content (deleted) |
+| `org.profile_follows` | `follower_user_id`, `target_entity_id†` |  |  | preferences and saved lists (deleted) |
+| `org.profile_links` | `profile_id†` |  |  | profile content (deleted) |
+| `org.profile_settings` | `owner_id†` |  |  | preferences and saved lists (deleted) |
+| `org.profile_showcase_items` | `created_by`, `owner_id†` |  |  | profile content (deleted) |
+| `org.quality_streaks` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
+| `org.recent_views` | `user_id` |  | `entity_id†` | preferences and saved lists (deleted); other people's record that names the person |
+| `org.standing_events` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
+| `org.standing_refresh_queue` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
+| `org.team_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; ERA3 leaves seats) |
+| `org.teams` |  |  | `owner_user_id` | a workspace's own record |
+| `org.user_bookmark_collections` | `user_id` |  |  | preferences and saved lists (deleted) |
+| `org.user_bookmarks` | `user_id` |  | `entity_id†` | preferences and saved lists (deleted); other people's record that names the person |
+| `org.user_emails` | `user_id` |  |  | the tombstone itself, blanked |
+| `org.user_languages` | `user_id` |  |  | profile content (deleted) |
+| `org.user_preferences` | `user_id` |  |  | preferences and saved lists (deleted) |
+| `org.user_skills` | `user_id` |  |  | profile content (deleted) |
+| `org.users_public` | `user_id` |  |  | the tombstone itself, blanked |
+| `projects.cohort_memberships` |  |  | `user_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.cohort_seat_holds` |  |  | `user_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.cohorts` |  |  | `opened_by` | the work other people did (projects, tickets, stages, history) |
+| `projects.fair_exit_windows` |  | `opened_by` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `projects.lesson_progress` |  |  | `user_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.maintenance_contracts` |  |  | `freelancer_profile_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.project_activity` |  |  | `actor_user_id`, `entity_id†` | the work other people did (projects, tickets, stages, history) |
+| `projects.project_applications` |  |  | `applicant_user_id`, `applicant_profile_id†` | the work other people did (projects, tickets, stages, history) |
+| `projects.project_invitations` |  |  | `inviter_user_id`, `target_user_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.project_participants` |  |  | `profile_id†` | the work other people did (projects, tickets, stages, history) |
+| `projects.project_status_history` |  |  | `actor_user_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.projects` |  |  | `client_user_id`, `owner_user_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.service_instantiations` |  |  | `owner_user_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.session_attendance` |  | `user_id` |  | presence (13 months, its own job) |
+| `projects.stage_assignments` |  |  | `assigned_by`, `freelancer_profile_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.stage_invite_links` |  |  | `created_by`, `revoked_by` | the work other people did (projects, tickets, stages, history) |
+| `projects.stage_revision_requests` |  |  | `requested_by` | the work other people did (projects, tickets, stages, history) |
+| `projects.stage_submissions` |  |  | `reviewed_by`, `submitted_by` | the work other people did (projects, tickets, stages, history) |
+| `projects.ticket_history` |  |  | `actor_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.ticket_workload_reports` |  |  | `reporter_user_id` | reviews and Standing (#156 (a)) |
+| `projects.tickets` |  |  | `current_assignee_id`, `owner_user_id`, `pinned_assignee_id` | the work other people did (projects, tickets, stages, history) |
+| `projects.user_preferences` | `user_id` |  |  | preferences and saved lists (deleted) |
+| `projects.view_reads` | `user_id` |  |  | preferences and saved lists (deleted) |
+| `projects.waitlists` |  |  | `user_id` | the work other people did (projects, tickets, stages, history) |
+| `reviews.client_trust_consents` |  | `user_id`, `subject_id†` |  | consent and acceptances (#446, #534; life of the account + 6 years) |
+| `reviews.client_trust_scores` |  |  | `subject_id†` | reviews and Standing (#156 (a)) |
+| `reviews.entity_reviews` |  |  | `hidden_by`, `reply_user_id`, `reviewer_user_id`, `target_entity_id†` | reviews and Standing (#156 (a)) |
+| `reviews.review_reminders` | `user_id` |  |  | notifications, devices and settings (deleted) |
+| `scheduling.call_attendance` |  | `user_id` |  | presence (13 months, its own job) |
+| `scheduling.call_audit` |  | `actor_user_id` |  | security and audit log (12 months, ERA2's prune) |
+| `scheduling.discovery_calls` |  |  | `host_user_id`, `requester_user_id` | other people's record that names the person |
+| `scheduling.event_attachments` |  |  | `added_by` | other people's record that names the person |
+| `scheduling.event_attendees` |  |  | `user_id` | other people's record that names the person |
+| `scheduling.event_history` |  |  | `actor_user_id` | other people's record that names the person |
+| `scheduling.event_reminders` | `user_id` |  |  | notifications, devices and settings (deleted) |
+| `scheduling.event_reschedules` |  |  | `decided_by_user_id`, `opened_by_user_id` | other people's record that names the person |
+| `scheduling.events` |  |  | `created_by` | other people's record that names the person |
+| `scheduling.presence_events` |  | `user_id` |  | presence (13 months, its own job) |
+| `scheduling.reschedule_proposals` |  |  | `proposed_by_user_id` | other people's record that names the person |
+| `scheduling.room_registrants` |  | `user_id` |  | presence (13 months, its own job) |
+| `scheduling.schedules` |  |  | `owner_id†` | other people's record that names the person |
+| `search.interest_events` | `user_id` |  | `entity_id†` | search history and vectors (I1 (d)); derived counters, recomputed |
+| `search.profiles_index` | `entity_id†` |  |  | search history and vectors (I1 (d)) |
+| `search.query_logs` | `user_id` |  |  | search history and vectors (I1 (d)) |
+| `search.talent_signals` | `entity_id†` |  |  | search history and vectors (I1 (d)) |
+| `search.user_affinity` | `user_id` |  |  | search history and vectors (I1 (d)) |
+| `security.audit_logs` |  | `user_id`, `actor_profile_id†`, `entity_id†` |  | security and audit log (12 months, ERA2's prune) |
+| `security.penalties` |  | `issued_by`, `subject_id†` |  | moderation record (⚖️ period with counsel) |
+| `security.session_context` | `user_id`, `active_profile_id†` |  |  | session state (deleted) |
 
 ---
 

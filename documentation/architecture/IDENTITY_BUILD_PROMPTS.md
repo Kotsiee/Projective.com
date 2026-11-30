@@ -8,8 +8,8 @@
 > owns the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §C
 > (Security & access control); §0.6 maps each row to its prompt.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 2 partly done, 11 done (§0 ledger).
-> Runnable now: ERA1, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
+> **Verified against code 2026-11-23 at `f2e25929`.** 11 open, 2 partly done, 12 done (§0 ledger).
+> Runnable now: ERA2, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -47,13 +47,14 @@ IW-M10 (§0.0).
 | HK1  | IW-M6's two dead `security` tables dropped; the seven split-table CASCADEs and `enterprise_members.user_id` are ON DELETE RESTRICT (IW-M10, K11, IW-L7; #614) | `ea2765cf` | `ea2765cf^` |
 | SSO1 | The SSO entry exists only behind `AUTH_SSO_ENABLED` (off); `/api/auth/sso` answers 404 while off (IW-M11's panel, K8, F6; #613) | `67bd9e6e` | `67bd9e6e^` |
 | MFA1 | Opt-in TOTP for everyone: Settings enrolment (a backup offered), the sign-in code step that holds the session, `StepUpDialog`, the `aal` claim and dev axis, recovery by an operator reset after re-verification (IW-M12; #612) | `9e1f5ccc` | `9e1f5ccc^` |
+| ERA1 | An account erasure reaches every personal row: every person foreign key classified ERASE · HOLD · KEEP-ANONYMISED in `account_erasure_scope.sql`; revisions emptied outside a dispute hold; the erased files' bytes swept and confirmed (IW-H6, K1, SEC G16 = CAS S17; #616) | `ERA1_COMMIT` | `ERA1_COMMIT^` |
 
 ### 0.1 Run order
 
 | Phase                     | Prompts                   | Lane                   | Why this order                                                                                                                                                      |
 | :------------------------ | :------------------------ | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **2 — Approved hygiene**  | ✅ HK1 (#614)             | SQL                    | Landed (§0.0).                                                                                                                                                      |
-| **3 — The erasure chain** | ERA1 → ERA2 → ERA3 → ERA4 | SQL                    | Serial on `00001060`: scope, then windows, then seats, then the vault, which captures the identity set before ERA1's erasure blanks it. ERA3 and ERA4 stop at a 🧑. |
+| **3 — The erasure chain** | ✅ ERA1 (#616) → ERA2 → ERA3 → ERA4 | SQL          | Serial on `00001060`: scope (landed, §0.0), then windows, then seats, then the vault, which captures the identity set before ERA1's erasure blanks it. ERA3's and ERA4's 🧑 are ruled (#610). |
 | **4 — SSO hidden**        | ✅ SSO1 (#613)            | app                    | Landed (§0.0).                                                                                                                                                      |
 | **5 — Archive**           | ARC1                      | SQL                    | After ERA3 (`00001020`).                                                                                                                                            |
 | **6 — MFA and the guard** | ✅ MFA1 (#612) → MFA2 → MFA3 | app · SQL+app · SQL    | MFA1 done (#612). MFA2 follows ARC1 and ERA4 (`00001020`, `00001060`). MFA3 runs inside the F·DB phase.                                        |
@@ -65,24 +66,25 @@ IW-M10 (§0.0).
 | **Last**                  | Z1                        | docs                   | Docs sweep and the audit status columns.                                                                                                                            |
 
 - **Part B names.** §B.3's steps map onto this file as:
-  - the erasure chain = ERA1 → ERA4;
+  - the erasure chain = ERA1 (done, §0.0) → ERA4;
   - the F6 SSO-panel flag = SSO1 (done, §0.0);
   - IW-M5 = ARC1;
   - MFA + session guard = MFA1 (done, §0.0) → MFA3;
   - IW-M13 = RLS1.
   - Not in §B.3: HK1 (done, §0.0), MIN1, MIN2, LOW1, X1 and X2.
-- **One identity SQL session at a time.** The SQL chain (ERA1 → ERA2 → ERA3 → ERA4 → ARC1 →
+- **One identity SQL session at a time.** The SQL chain (ERA2 → ERA3 → ERA4 → ARC1 →
   MFA2 → MIN2 → RLS1) is serial, so the track holds at most one of the two shared-DB slots (§B.0
   rule 1). App-lane prompts (MIN1's app half, LOW1) run beside it.
 
 ### 0.2 May not run in parallel (same files)
 
-- ERA1 → ERA2 → ERA3 → ERA4 → MFA2: `00001060`, serial.
+- ERA2 → ERA3 → ERA4 → MFA2: `00001060`, serial.
 - ERA3 / ARC1 / MFA2 / MIN2: `00001020`.
 - ERA2 / ERA4: `00005060`, `features/legal/core/content/privacy.ts`.
-- ERA1 / ERA2 / ERA3 / MFA2: `AccountLifecycleBackendService.ts` and the Settings account blocks
+- ERA2 / ERA3 / ERA4 / MFA2: `AccountLifecycleBackendService.ts` (ERA4's tombstone write joins `sweepDue`,
+  #610 (B)) and the Settings account blocks
   (`features/settings/components/sections/account/`).
-- Every prompt that edits `00002510` (ERA1, ERA2, ERA4, MFA2, MFA3, MIN2): one at a time, across
+- Every prompt that edits `00002510` (ERA2, ERA4, MFA2, MFA3, MIN2): one at a time, across
   **all** tracks.
 
 ### 0.3 Cross-track conflicts (§B.0 hot files)
@@ -93,9 +95,9 @@ IW-M10 (§0.0).
 | `00005060` (jobs)                    | ERA2 (one row), ERA4 (one or two rows) | finance, comms, PM, scheduling, security          | One writer at a time. Use the `to_regproc` dormant-row guard jobs-sql uses. `search-query-log-retention` is already seeded: no edit.        |
 | `00001155` (sessions)                | —                                      | every SCH work package                            | No identity prompt touches it.                                                                                                              |
 | `00001020` (workspaces)              | ERA3, ARC1, MFA2, MIN2                 | SA G4 = F's payout gate (M4); also F·splits (M10) | Never at the same time as F's payout-gate or splits prompt.                                                                                 |
-| `00001060` (erasure)                 | ERA1–ERA4, MFA2                        | SEC G16                                           | G16 is folded into ERA1, so the T track never writes this file.                                                                             |
-| `00001300` (comms)                   | none directly                          | SEC L2/L4–L8, CAS messaging                       | ERA1's message clause lives in `00001060` but reads comms tables: its probe is the contract (§0.4). MIN1 edits `00001310`, M's notify file. |
-| `00002510` (grants)                  | ERA1, ERA2, ERA4, MFA2, MFA3, MIN2     | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
+| `00001060` (erasure)                 | ERA2–ERA4, MFA2                        | SEC G16 (landed with ERA1, #616); T&S P1d's arm   | The T track never writes this file: P1d hands its `ops.refusal_counts` arm to this chain.                                                   |
+| `00001300` (comms)                   | none open (ERA1 landed one exception, #616) | SEC L2/L4–L8, CAS messaging                  | The erasure's message clause lives in `00001060` and reads comms tables; ERA1 allowed it one change in `tg_message_revisions_append_only`. Its probe is the contract (§0.4). MIN1 edits `00001310`, M's notify file. |
+| `00002510` (grants)                  | ERA2, ERA4, MFA2, MFA3, MIN2           | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
 | `stripe-webhook.ts` + `00001230`     | MFA3 (`finance.record_payout_account`) | SBP S4 (FBP DB6 landed, #532)                     | MFA3 never at the same time as S4.                                                                                                       |
 | `live-wallet.ts` / `wallet-scope.ts` | RLS1 (its `users_public` reads)        | RED WP2 (FBP SV5 merged, #588)                    | RLS1 after both.                                                                                                                            |
 | `features/devtools` + `dev-seam.ts`  | MIN1                                   | FBP UI3; SBP S4, S6                               | One writer at a time.                                                                                                                       |
@@ -112,9 +114,10 @@ Shared files outside §B.0 that still collide:
 
 ### 0.4 Cross-track waits
 
-- **ERA1 ↔ COMMS MS1** (the N1 messaging window, landed). ERA1's probe, `account_erasure_scope.sql`,
-  fails on any FK onto a person that erasure does not classify, so it must classify MS1's tables,
-  and every later schema window must keep it green.
+- **Every schema window ↔ `account_erasure_scope.sql`** (ERA1 landed, #616). The probe fails on any
+  foreign key onto a person that its lists do not classify, MS1's tables included: a later window
+  that adds one classifies it there and in `database/org/Functions.md` § Account lifecycle, and makes
+  the erasure reach it if it is ERASE. T&S P1d's `ops.refusal_counts` joins it the same way.
 - **ERA3 ↔ F·splits (M10).** ERA3 reaches the split rule through `org.fn_rebalance_departed_stake`.
   Whichever lands second keeps `erasure_seats.sql` and `workspace_member_stakes.sql` green.
 - **ARC1 → F.** A finance door that still admits an archived team is fixed in F's window (`00001210`
@@ -172,13 +175,6 @@ Shared files outside §B.0 that still collide:
 
 **Architect defaults** (confirm or override before the prompt runs; none blocks):
 
-- **ERA1.**
-  - Erased messages and posts are blanked to an erased marker rather than deleted, so other people's
-    threads keep their shape.
-  - The person's `search.query_logs` rows are deleted, because the retention table says "erased with
-    the account"; nulling `user_id` would leave the raw query text.
-  - Audit-log IPs follow the 12-month security-log class (ERA2's prune) and are not nulled at
-    erasure.
 - **ERA2.** The prune functions live in `00001060`, not `00001400`.
 - **ERA4.** The hold stores the dates its classes run from and the jurisdiction, never a computed
   purge date, so a changed dial applies at the next purge.
@@ -197,7 +193,7 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 | PRD-C15 | PROD | High     | You: the hosted auth runbook              | Parity green; the hosted widget, keys and secret set; a dated refused token, live |
 | PRD-C16 | PROD | Normal   | You: the hosted auth runbook              | Parity green                                                                      |
 | PRD-C17 | PROD | Critical | MFA1 → MFA2 → MFA3 (§7)                   | MFA3 lands (⏳ the finance F·DB phase); 🟡 since MFA1 (#612)                      |
-| PRD-C19 | PROD | Critical | ERA1 → ERA2 → ERA3 → ERA4 (§4)            | ERA4 lands; ERA1 → 🟡                                                             |
+| PRD-C19 | PROD | Critical | ERA2 → ERA3 → ERA4 (§4; ERA1 done, #616) | ERA4 lands (🟡 since ERA1)                                                        |
 | PRD-C20 | PROD | High     | MIN1 + MIN2 (§8); LOW1 item 3 done (`6b4cf32b`) | All three land (MIN2's flag built and **off**); MIN1 with LOW1 item 3 → 🟡        |
 | PRD-C21 | PROD | Normal   | RLS1 (§9), last of all                    | RLS1 lands                                                                        |
 | PRD-C24 | PROD | Normal   | LOW1 items 4, 5, 7 (§10)                  | LOW1 lands                                                                        |
@@ -349,133 +345,6 @@ commit as the work:
 
 ## 4. Phase 3 — The erasure chain on `00001060` (ruling I1 + SEC G16)
 
-### ERA1 — Erasure reaches every personal row
-
-```text
-PROMPT ERA1: Erasure reaches every personal row: profile content, credentials, files, messages and
-search
-
-ROLE: Postgres privacy engineer, plus the sweep service for storage objects. SQL lane.
-
-CONTEXT:
-  Findings:
-  - IW-H6 / K1: fn_erase_account leaves portfolios, education, experience, certifications,
-    languages, links, skills, showcase, follows, bookmarks, recent views, preferences, past
-    handles, member titles, avatar and banner objects, the password hash and MFA factors.
-  - SEC G16 = CAS S17: the search schema keeps the person's embedding; query_logs keeps user_id and
-    the query vector forever; user_affinity and interest_events stay linked.
-  - Audit §9: message retention after erasure was never checked.
-  Ruled:
-  - Erasure also nulls search embeddings, query logs and affinity rows (Decision #336, ruling
-    I1 (d)).
-  - What survives follows the owner's retention table (finance-model.md §17, ⚖️ pending counsel).
-    ERASED with the account: messages, files and profiles that are not under a hold. KEPT, linked
-    only to the anonymous tombstone: ledger, escrow, payout, invoice, order and fee rows; the AML
-    monitoring signals in finance.aml_signals (Decision #529: HOLD for the AML period; append-only,
-    its person FK RESTRICT, so the erasure must not delete or blank it); disputes
-    with their evidence and attached messages; reviews and Standing (#156 (a)); consent records,
-    including the sign-up acceptances in org.legal_acceptances (Decision #446: HOLD, life of the
-    account + 6 years; its person FK is RESTRICT and the table is append-only, so the erasure must
-    not delete or blank it) and the IP Transfer Deed and Escrow Terms rows the first claim and
-    funding add to it (surfaces `claim`, `fund`: LG3, #534, HOLD as contract evidence); and
-    security logs (12 months).
-  The legal-hold identity record is ERA4. The 12-month security-log prune is ERA2.
-
-FILES:
-  - supabase/migrations/00001060_functions_org_account_lifecycle.sql: fn_erase_freelancer_profile
-    :534, fn_erase_account :557, fn_purge_due_deletions :596. Add a claim of the storage objects
-    to remove, after the ops.fn_claim_stale_contact_attachments precedent (00001655:490).
-  - supabase/migrations/00002510_permissions_function_grants.sql: the claim door, service_role
-    only.
-  - packages/backend/services/user/AccountLifecycleBackendService.ts: sweepDue (:191) deletes the
-    claimed objects through the Storage API, because SQL cannot delete them.
-  - apps/web/routes/api/user/cron/erasures.ts: only if the response shape changes.
-  - supabase/probes/account_erasure_scope.sql (new).
-  - Docs: documentation/database/org/Functions.md § Account lifecycle (the classification table);
-    PRODUCT_SPEC.md §Data Privacy & The "Vault" (the "Search forgets too" bullet and the closing
-    "Not built yet" sentence); PRODUCT_MANAGEMENT.md §3.5 Scheduled removal (the search half of
-    its "Not built yet").
-
-STEPS:
-  1. Inventory, then classify.
-     - Query pg_constraint for every FK onto org.users_public(user_id) and auth.users(id): about
-       140 today, across org, projects, comms, finance, search, scheduling, integrations,
-       catalogue, marketplace, community, reviews, files, security and ops.
-     - Add the polymorphic person columns that have no FK: files.items.owner_user_id,
-       finance.wallets.owner_id, search.profiles_index.entity_id, and any others you find.
-     - Classify each column as:
-       ERASE;
-       HOLD (kept and tombstone-linked; finance-model §17's classes); or
-       KEEP-ANONYMISED (other people's evidence: reviews, Standing, projects the person worked
-       on).
-     - Put the table in database/org/Functions.md.
-  2. Make the probe the contract. account_erasure_scope.sql:
-     - seeds or picks a person with a row in every ERASE class and runs org.fn_erase_account in a
-       rollback;
-     - asserts each ERASE class is empty or blanked, and each HOLD class is intact;
-     - FAILS when an FK onto users_public or auth.users exists that its classification list does
-       not name, so no new table can dodge erasure. Classify the tables COMMS MS1 (the N1 window)
-       added; every later schema window must keep the probe green.
-  3. Extend fn_erase_account, and fn_erase_freelancer_profile for the seller-only half.
-     - org: delete the person's portfolios, education_entries, experience_entries,
-       certifications, user_languages, user_skills, profile_links, profile_showcase_items,
-       profile_settings, user_bookmarks and their collections, recent_views, profile_follows (both
-       directions) and user_preferences. Delete their handle_changes rows: no row may link the
-       tombstone to a past handle. Clear the member titles on their team and business seats.
-     - auth: clear encrypted_password. Delete auth.mfa_factors (their challenges go with them),
-       and the user's one_time_tokens and flow_state, beside the existing identities and sessions
-       deletes (the #156 (a) precedent). List each one in Functions.md.
-     - comms: blank the person's messages to an erased marker, body and attachments, unless
-       finance.dispute_messages or finance.dispute_evidence references them. Remove their
-       reactions, pins, favourites, device tokens, notifications and notification prefs.
-     - files: soft-delete the person's personal files.items rows (owner_type 'user', owner_user_id
-       = the person) and claim their (bucket, path) for the sweep, unless a hold references them:
-       dispute evidence, a stage submission or deed, or a project's files. The avatar_file_id and
-       banner_file_id rows are included.
-     - integrations: delete the person's connections and stored secrets. Revoking the token at the
-       provider is a documented follow-up; deleting it ends Projective's own access.
-     - community: delete the newsletter subscriptions for the person's addresses; blank their posts
-       and comments like messages.
-     - search (G16):
-       - search.profiles_index rows for the person (the user and freelancer entity types):
-         is_active and is_public false, embedding* NULL;
-       - delete the person's search.query_logs rows. finance-model §17 says erased with the
-         account, and nulling user_id alone would leave the raw query text. Since SAC2 (Decision
-         #462) every row carries only its writer's auth.uid(), so deleting by user_id is safe;
-       - delete their search.user_affinity rows (derived data; the §5.4 exception, named in
-         Functions.md);
-       - null user_id and session_id on their search.interest_events (others' engagement
-         aggregates stay whole);
-       - delete their search.talent_signals rows.
-     - ops (T&S R1 landed first, so this arm is ERA1's): ops.reports has three FKs onto
-       auth.users, all ON DELETE SET NULL (reporter_user_id, reported_user_id, resolved_by), so a
-       report outlives everyone it names; classify them. The snapshot keeps what was reported and
-       the person's evidence/{report_id}/{file_id} copies keep their bytes: how long each stays is
-       the I1 retention table's (a moderation record, likely HOLD while a report is pending or its
-       penalty is active). A notice row's complainant is not a user (#496 (c)): counsel words it.
-     Leave every HOLD class untouched. Keep the function idempotent: a second run changes nothing.
-  4. The sweep. fn_purge_due_deletions returns the claimed objects, or a new
-     security.claim_erased_objects(p_limit) does.
-     - AccountLifecycleBackendService.sweepDue removes them with
-       getServiceClient().storage.from(bucket).remove(paths), then confirms each one.
-     - A failure is retried on the next run, and it never un-erases the rows.
-
-SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
-local DB at once, on disjoint migration files; announce each reset first. Finish with your own
-clean `deno task test:probes:fresh`.
-
-SAME CHANGE: migrations in place. documentation/database/org/Functions.md: the classification, and
-every lawful hard delete. PRODUCT_SPEC: "Search forgets too" is built, so narrow §Data Privacy's
-closing "Not built yet" sentence to what remains. PRODUCT_MANAGEMENT §3.5 (the search half).
-
-ACCEPTANCE:
-  - account_erasure_scope.sql green, including the unclassified-FK check and an idempotent second
-    run.
-  - The sweep's unit test: claimed objects are removed and confirmed, and a Storage failure leaves
-    them claimed for the next run.
-  - `deno task test:probes` green; your own clean `deno task test:probes:fresh`.
-```
-
 ### ERA2 — Erasure windows and retention periods become dials
 
 > **Status 2026-11-23:** step 3 landed in `4a73588e` (OPS4, #515):
@@ -483,14 +352,14 @@ ACCEPTANCE:
 > integer DEFAULT 5000, p_now timestamptz DEFAULT NULL)` is in
 > `00001060` §7, the `search-query-log-retention` job registers on reset, and
 > `retention_search_query_log_days` is seeded in `00005001`'s `[search_retention]` region. Steps 1,
-> 2 and 4–6 below are open. **2026-11-30:** it waits for ERA1, then runs with ERA3 and ERA4 in one
-> session, in order, one commit each (#610 (C)).
+> 2 and 4–6 below are open. **2026-11-30:** ERA1 landed (#616, `ERA1_COMMIT`), so it runs now, with
+> ERA3 and ERA4 after it in one session, in order, one commit each (#610 (C)).
 
 ```text
 PROMPT ERA2: Erasure windows and retention periods become dials, and the retention sweeps run
 
 ROLE: Postgres engineer (params, sweeps), plus Settings frontend for the two wordings. SQL lane.
-⏳ ERA1 (00001060).
+ERA1 landed (#616): 00001060 is free.
 
 CONTEXT:
   Findings:

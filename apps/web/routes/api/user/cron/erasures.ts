@@ -4,11 +4,14 @@ import { AccountLifecycleBackendService } from "@server/services/user/AccountLif
 
 /**
  * `POST /api/user/cron/erasures` — the scheduler's entry point for scheduled erasures: runs every
- * `org.deletion_requests` row that has come due (`security.purge_due_account_deletions`).
+ * `org.deletion_requests` row that has come due (`security.purge_due_account_deletions`), then deletes
+ * the stored bytes of the files those erasures let go (`security.claim_erased_objects`, ERA1). Answers
+ * `ErasureSweepReport`: `{ completed, files: { purged, failed } }`.
  *
  * Authenticated by a bearer token (`ACCOUNT_CRON_SECRET`, ≥ 32 characters), compared in constant
  * time; anything else is a 404, as the deposits cron. Safe to call as often as the scheduler likes: a
- * request completes once, and one whose blockers came back is deferred, not forced.
+ * request completes once, one whose blockers came back is deferred, not forced, and a file whose bytes
+ * Storage did not confirm gone is handed back for the next run.
  */
 export const handler = define.handlers({
 	async POST(ctx) {

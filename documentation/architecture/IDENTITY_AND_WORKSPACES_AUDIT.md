@@ -79,7 +79,10 @@
 - **HK1 (Decision #614):** IW-M6's two dead tables dropped; K11 / IW-L7's seven split-table
   cascades and IW-M10's `enterprise_members.user_id` cascade are ON DELETE RESTRICT (#410 (c)
   ruled yes); probe `identity_restrict.sql`.
-- **Open:** the erasure chain ERA1 → ERA4; ARC1; MFA2 → MFA3; MIN1; MIN2; RLS1 (last);
+- **Done (ERA1, #616, `ERA1_COMMIT`):** IW-H6, K1 and SEC G16. An account erasure reaches every
+  personal row; `account_erasure_scope.sql` classifies every foreign key onto a person and fails on a
+  new one.
+- **Open:** the erasure chain ERA2 → ERA4; ARC1; MFA2 → MFA3; MIN1; MIN2; RLS1 (last);
   LOW1 items 4–7; the roadmap prompts X1 and X2; the Z1 docs sweep (§12).
 
 ## 0. Premise corrections
@@ -557,7 +560,7 @@ Status: IW-H7 Fixed (`81a108f0`: per-table grants in `00002520`, per-view in `00
 
 Status (rulings I1 (a)–(d), Q0.2 (c); §10): the windows → dials, ERA2; the seats → ERA3; the left
 behind rows, credentials, storage objects, messages and the search data (I1 (d): erasure also nulls
-search embeddings, query logs and affinity rows) → ERA1; the legal-hold vault and the restore replay
+search embeddings, query logs and affinity rows) → Fixed by ERA1 (#616); the legal-hold vault and the restore replay
 → ERA4; the latent cascades Fixed: ON DELETE RESTRICT (HK1, #614). The
 `search-query-log-retention` job is seeded dormant and registers itself once ERA2's
 `search.fn_prune_query_logs` exists (IBP §0.4). The retention period
@@ -589,7 +592,7 @@ and should carry a probe in `supabase/probes/`. Their fixes:
 | IW-H3 | Add `core/rate-limit.ts` buckets per IP **and** per identifier on every `/api/auth/*` POST. Forward the client address to GoTrue (`X-Forwarded-For` on the anon client, behind a trusted proxy).                                                                                                                                                                                                                                   | SA §Runtime & API Security                              | Fixed (Wave 0 A-B1, `12a80862`)                                                 |
 | IW-H4 | `upsert_workspace_role` must refuse an edit unless the editor outranks `max(existing base rank, new base rank)` and does not hold the role. IDG §3: rank checks against the existing role, the target role and the role's holders.                                                                                                                                                                                                 | SA:1962-1963 (K6)                                       | Fixed (Wave 0 S-A5, `81a108f0`; probe `workspace_rank_rule.sql`)                |
 | IW-H5 | At erasure: set every seat to `left` (the existing departure path, so vault and split sync fire), or block erasure while the person holds a payout share (founder question F3).                                                                                                                                                                                                                                                    | — (ruling: F3; K7)                                      | Ruled → I1 (c); Open → ERA3                                                     |
-| IW-H6 | Extend `fn_erase_account` to the listed tables and storage objects, and clear the password hash and factors (founder question F1 for what is legally retained). IDG §3: delete the storage objects. The `search` schema too (SEC G16, §6.5).                                                                                                                                                                                       | PS:3185-3190 (K1, the personal-table half)              | Ruled → I1 (a), (d); Open → ERA1 (+ ERA4 for the hold)                          |
+| IW-H6 | Extend `fn_erase_account` to the listed tables and storage objects, and clear the password hash and factors (founder question F1 for what is legally retained). IDG §3: delete the storage objects. The `search` schema too (SEC G16, §6.5).                                                                                                                                                                                       | PS:3185-3190 (K1, the personal-table half)              | Fixed (ERA1, #616; ERA4 builds the hold)                                         |
 | IW-H7 | Replace the schema-wide `GRANT ALL` and default privileges with explicit per-table grants, the pattern `projects` already follows. Add a probe that every exposed table has RLS (IDG §3: and a policy).                                                                                                                                                                                                                            | SA §RLS "mandatory", §Function grants "deny by default" | Fixed (Wave 0 S-A5, `81a108f0`; probe `rls_exposed_tables.sql`)                 |
 | IW-H8 | On `create_enterprise` failure, `auth.admin.deleteUser(created.user.id)`; better, one definer that provisions both.                                                                                                                                                                                                                                                                                                                | Thin route / fat service atomicity                      | Fixed (Wave 0 A-B1, `12a80862`)                                                 |
 
@@ -672,7 +675,6 @@ and switch-route tests landed (LOW1 (2), `e8b563b8`).
   - (Since confirmed: IW-C1 by `users_public_private_columns.sql`; IW-M7 by OWN1's probe, `23503`.)
 - **Not checked:**
   - how GoTrue builds claims when the hook fails;
-  - message retention after erasure (ERA1 now carries a message clause);
   - every settings write route's guard;
   - `redeem_workspace_invite_link` re-validation;
   - the team money doors' archived checks (ARC1 probes them);
@@ -898,7 +900,8 @@ legally unsound. "(§7)" and "(§13)" below were IDG's "(§3)" and "(§4)".
 **Raised by the 2026-11-11 consolidation, Decision #410 (`reference/decisions/decisions-122-126.md`,
 2026-11-11; open):** flag (b), erasure and `search.query_logs`: SEC G16 and ruling I1 (d) null
 `user_id` and `query_embedding`, while `IDENTITY_BUILD_PROMPTS.md` §0.5 ERA1's default deletes the
-rows (nulling would keep the raw query text). Flag (c), K11: IDG said the `ON DELETE RESTRICT`
+rows (nulling would keep the raw query text). Closed by ERA1 (#616): the rows are deleted, as
+finance-model §17 says "erased with the account". Flag (c), K11: IDG said the `ON DELETE RESTRICT`
 change needs no ruling, the questionnaire put it to the owner as destructive (Q0.2 (c), approved),
 and HK1 extends RESTRICT to `enterprise_members.user_id` on K11's word, which Q0.2 (c) may not
 cover. Flag (c) **ruled 2026-11-30 (owner, #614): yes**, the enterprise seat restricts too; HK1
@@ -921,7 +924,7 @@ Fix text stays in the §7 rows; the prompts are IBP's. Priority is the audit's s
 | K5, IDG §4 patches                                                                                                                                | —              | Wave 1.1 (Q0.4)         | Fixed (`94d22e84`; §13)                |
 | IW-H2, IW-M7, K3, F4                                                                                                                              | High, Medium   | OWN1 → OWN2             | Fixed (`96599cea`; `aaaeab07`)         |
 | IW-M6 (drop), IW-M10 (FK), K11, IW-L7                                                                                                             | Medium, Low    | HK1                     | Fixed (#614)                           |
-| IW-H6, K1, SEC G16 = CAS S17                                                                                                                      | High           | ERA1                    | Open → ERA1                            |
+| IW-H6, K1, SEC G16 = CAS S17                                                                                                                      | High           | ERA1                    | Fixed (#616)                           |
 | K2, F2, hard-coded windows                                                                                                                        | Low            | ERA2                    | Open → ERA2                            |
 | IW-H5, K7, F3                                                                                                                                     | High           | ERA3                    | Open → ERA3 (🧑)                       |
 | F1                                                                                                                                                | High           | ERA4                    | Open → ERA4 (⚖️, 🧑)                   |
@@ -989,7 +992,7 @@ are the tree's on 2026-11-11.
 | Team money on departure: split redistribution, the departed finder's cut (FQ M10) | F3 rider, IW-H5                                         | `FINANCE_AUDIT.md` (A19, the M10 rows; ruling M10, #337)                                 |
 | Fair Exit, removal and deletion refunds (FQ P1, P2)                               | the erasure blockers `escrow_held` · `live_work` (§6.5) | `PROJECT_MANAGEMENT_COMPLETENESS_AUDIT.md`                                               |
 | Search query logs: retention, `fn_log_query`'s `p_user_id`, the guest policy      | §6.5 search row                                         | CAS S33; SEC G13                                                                         |
-| Messaging tables under erasure (the N1 schema window)                             | ERA1's message clause; §9                               | CAS (#339 (f)); IBP §0.4 (ERA1 ↔ M·N1)                                                   |
+| Messaging tables under erasure (the N1 schema window)                             | ERA1's message clause (built, #616); §9                 | CAS (#339 (f)); IBP §0.4 (every schema window ↔ `account_erasure_scope.sql`)            |
 | App-side Turnstile verifications vs the table drop                                | IW-M6, Q0.2 (b)                                         | `EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md` §Turnstile (#335 (h)); #344 (h) |
 
 ---

@@ -275,7 +275,8 @@ funding door; always at versions the database re-checks. **Append-only** (`trg_l
 role, `55000`); read-own (`SELECT` owner or admin, no client write grant). No IP address and no user
 agent (data minimisation). **Retention:** contract evidence — "consent and terms-acceptance records",
 the life of the account plus 6 years (`finance-model.md` §17), so the person FK is `RESTRICT`, never
-`CASCADE`; ERA1 must classify it as retained (HOLD), the `claim` and `fund` rows included. Zod:
+`CASCADE`; an erasure leaves every row of it whole, the `claim` and `fund` rows included (HOLD in
+ERA1's classification, Decision #616; `org/Functions.md` § Account lifecycle). Zod:
 `LegalAcceptanceRowSchema`.
 
 | Column          | Type                           | Notes                                                                                                   |

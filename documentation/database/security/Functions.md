@@ -334,6 +334,20 @@ let those columns be set at birth were removed in the same change (`org/Policies
 `ACCOUNT_CRON_SECRET`); answers how many requests completed. That route is dispatched daily at 04:10
 UTC by the `account-erasures` job (`ops.scheduled_jobs`, pg_cron + pg_net, Decision #203).
 
+### `security.claim_erased_objects(p_limit integer = 100) → TABLE(item_id uuid, bucket_id text, storage_path text)` — service role only
+
+**Migration:** [`00001060_functions_org_account_lifecycle.sql`](../../../supabase/migrations/00001060_functions_org_account_lifecycle.sql)
+§6 · `SECURITY DEFINER`, `SET search_path = ''` · **Grant:** `service_role` only (`REVOKE ALL` from
+`PUBLIC`, `anon`, `authenticated` in `00002510`). IDENTITY ERA1, Decision #616. The stored files an
+erasure let go: a person's own files (`owner_type = 'user'`) once their `account` erasure has
+completed, soft-deleted, not yet purged, stored by Projective (`supabase`) and held by nothing
+(`org.fn_erasure_file_held`). Up to `p_limit` (1–1000) are stamped FL1's `purged_at` under row locks
+(`SKIP LOCKED`), oldest deletion first, and each original and WebP tier is answered. The erasure sweep
+(`AccountLifecycleBackendService.sweepDue`, the same `account-erasures` run) deletes them through the
+Storage API, because SQL cannot, confirms each one (reported removed, or no longer there), and hands any
+file it cannot confirm back with `files.release_purge` for the next run. Sharing FL1's stamp means the
+30-day purge (`files.claim_purge`) never takes the same file twice. A failure never un-erases anything.
+
 ## Personal data exports (Decision #450)
 
 **Migration:** [`00001061_functions_org_data_export.sql`](../../../supabase/migrations/00001061_functions_org_data_export.sql)

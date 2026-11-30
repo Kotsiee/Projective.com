@@ -146,6 +146,33 @@ export const ScheduleDeletionSchema = z.object({
 export type ScheduleDeletion = z.infer<typeof ScheduleDeletionSchema>;
 // #endregion
 
+// #region Erasure sweep
+/**
+ * One stored object `security.claim_erased_objects` hands the sweep: a file of a person whose account
+ * erasure has completed, its original or one of its WebP tiers (ERA1, Decision #616).
+ */
+export const ErasedObjectSchema = z.object({
+	item_id: z.string().uuid(),
+	bucket_id: z.string().min(1),
+	storage_path: z.string().min(1),
+});
+export type ErasedObject = z.infer<typeof ErasedObjectSchema>;
+
+/**
+ * What one run of the erasure sweep (`POST /api/user/cron/erasures`) did: the erasures it completed,
+ * and the erased files whose stored bytes Storage confirmed gone (`purged`) or did not (`failed`,
+ * handed back by `files.release_purge` for the next run).
+ */
+export const ErasureSweepReportSchema = z.object({
+	completed: z.number().int().min(0),
+	files: z.object({
+		purged: z.number().int().min(0),
+		failed: z.number().int().min(0),
+	}),
+});
+export type ErasureSweepReport = z.infer<typeof ErasureSweepReportSchema>;
+// #endregion
+
 // #region Refusals
 /** Every refusal the 00001060 definers raise, as the exception message. */
 export const AccountRefusal = z.enum([

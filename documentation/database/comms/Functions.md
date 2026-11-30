@@ -706,6 +706,11 @@ deleted.
 - `comms.tg_message_revisions_append_only()`: the trigger function behind
   `trg_message_revisions_append_only` (BEFORE UPDATE OR DELETE) and
   `trg_message_revisions_no_truncate` (BEFORE TRUNCATE) on `comms.message_revisions` (`00001840`).
+  It refuses every change but one (owner ruling, Decision #616): an account erasure empties `body`
+  and `body_delta` and clears `pii_masked` on a revision of the erased person's own message that no
+  dispute holds, while `org.fn_erase_messages` has set `org.erasure_subject` to that person for its
+  transaction. Any other column, anyone else's message, a held message, a DELETE or a TRUNCATE still
+  refuses (`42501`). Probe: `account_erasure_scope.sql` region 6.
 
 The Evidence Vault (`finance.fn_dispute_vault_manifest`, version 2, `database/finance/Functions.md`)
 adds each captured room message's revision trail: act, times, author and the SHA-256 of the words,

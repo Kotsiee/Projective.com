@@ -3,12 +3,14 @@ import {
 	AccountLifecycleRowSchema,
 	type ChangeHandle,
 	type DeletionScope,
+	type ErasureSweepReport,
 	type HandlePolicy,
 	HandlePolicyRowSchema,
 	type ScheduleDeletion,
 } from "@projective/types/org";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
-import { getServiceClient, getUserClient, isAuthBackendLive } from "../../core/supabase.ts";
+import { getUserClient, isAuthBackendLive } from "../../core/supabase.ts";
+import { runErasureSweep } from "./erasure-sweep.ts";
 import { serverEnv } from "../../core/env.ts";
 import { isBearerAuthorised } from "../../core/bearer.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
@@ -184,20 +186,18 @@ export class AccountLifecycleBackendService {
 	}
 
 	/**
-	 * Run every erasure that has come due (`security.purge_due_account_deletions`). The scheduler's
-	 * door — never reachable from a person's session. Answers how many requests completed; a request
-	 * whose blockers came back is deferred by the definer, not forced.
+	 * Run every erasure that has come due (`security.purge_due_account_deletions`), then delete the
+	 * stored bytes of the files those erasures let go and confirm each one ({@link runErasureSweep};
+	 * ERA1, Decision #616). The scheduler's door — never reachable from a person's session. Answers how
+	 * many requests completed and how many erased files' bytes were confirmed gone or handed back for
+	 * the next run; a request whose blockers came back is deferred by the definer, not forced.
 	 */
-	static async sweepDue(limit = 100): Promise<ServiceResult<{ completed: number }>> {
+	static async sweepDue(limit = 100): Promise<ServiceResult<ErasureSweepReport>> {
 		if (!isAuthBackendLive()) {
 			return fail(503, { message: "The erasure sweep can't run in this environment." });
 		}
 		try {
-			const res = await getServiceClient().schema("security").rpc("purge_due_account_deletions", {
-				p_limit: limit,
-			});
-			if (res.error) return lifecycleFailure(res.error as RpcError);
-			return ok({ completed: typeof res.data === "number" ? res.data : Number(res.data ?? 0) });
+			return await runErasureSweep(limit);
 		} catch (error) {
 			return unreachable(error);
 		}

@@ -656,8 +656,10 @@ protected phase's mask, which never kept unmasked words.
 messages by its act, times, author and the SHA-256 of its words, never the words; an operator reads
 the words through `comms.get_message_revisions`. **Append-only**: `trg_message_revisions_append_only`
 (BEFORE UPDATE OR DELETE, each row) and `trg_message_revisions_no_truncate` (BEFORE TRUNCATE) refuse
-every change, the table owner's included (`00001840`). ⚖️ How long a deleted message's words are kept
-is with counsel (FOUNDER_QUESTIONNAIRE E2.6); nothing purges the table until that is ruled.
+every change, the table owner's included (`00001840`), save one: an account erasure empties the words
+of the erased person's own revisions outside a dispute hold (owner ruling, Decision #616;
+`comms/Functions.md`). ⚖️ How long a deleted message's words are otherwise kept is with counsel
+(FOUNDER_QUESTIONNAIRE E2.6); nothing else purges the table until that is ruled.
 
 Index (`00004006`): `idx_message_revisions_message (message_id, revised_at)`, one message's history in order.
 

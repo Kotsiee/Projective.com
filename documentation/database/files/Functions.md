@@ -33,6 +33,7 @@ counters (`fn_recompute_usage`, `fn_record_download`).
 | `fn_usage_trigger()`                                 | trigger    | ✅      | trigger only (`REVOKE`d)        | Adapter — recomputes **both** sides of an ownership change, and a tier's asset owner. |
 | `claim_purge(integer, timestamptz) → TABLE`          | `VOLATILE` | ✅      | `service_role`                  | Stamps `purged_at` on due soft-deleted files and answers their objects to delete. |
 | `release_purge(uuid[]) → integer`                    | `VOLATILE` | ✅      | `service_role`                  | Hands back a claimed file whose objects Storage refused.    |
+| `fn_item_bytes_held(uuid) → boolean`                 | `STABLE`   | ✅      | internal (`REVOKE`d)            | Whether anything that must keep a file's bytes names it: the purge's and the erasure's hold list (Decision #616). |
 | `fn_can_read(uuid) → boolean`                        | `STABLE`   | ✅      | `authenticated` (it **is** the policy) | **The** read predicate for `files.items`.                   |
 | `fn_check_storage_quota()`                           | trigger    | ✅      | trigger only (`REVOKE`d)        | The **fail-open** quota gate.                               |
 | `fn_resolve_share(text) → TABLE`                     | `STABLE`   | ✅      | `anon` · `authenticated` · svc  | The only **visitor** door from a slug into `share_links`; a file link opens only while the file is `link` or `public`. |
@@ -163,12 +164,17 @@ anyone can open. Probe `file_purge.sql`.
   `FOR UPDATE … SKIP LOCKED`, and answers every object of each: the original and its
   `files.item_variants` tiers. `p_now` moves only the cutoff; the stamp is the real time. Stamping
   before the delete makes the decision and the lock one statement.
-- **Never claimed** while anything that must keep the bytes names the file:
+- **Never claimed** while anything that must keep the bytes names the file
+  (**`files.fn_item_bytes_held(p_item_id uuid) → boolean`**, internal, the one copy of the list):
   `projects.submission_files`, `finance.dispute_evidence`, a `finance.dispute_vaults` manifest, a
   `catalogue.product_versions` manifest, `finance.order_lines.asset_id`, an invoice's or a
   statement's PDF (`finance.invoices`, `finance.statements`) and a sent request's attachment
   (`ops.contact_request_attachments`). A legal hold on a file has no record yet (Decision #564 flag
-  (e)); when one exists it joins this list.
+  (e)); when one exists it joins this list. An account erasure asks the same list, plus a project's
+  files and a held message's attachments (`org.fn_erasure_file_held`, IDENTITY ERA1, Decision #616).
+- An erased person's files are claimed sooner, by `security.claim_erased_objects` (the erasure sweep,
+  `security/Functions.md`): the same `purged_at` stamp and the same release, so the 30-day purge never
+  takes them a second time.
 - **`files.release_purge(p_item_ids uuid[]) → integer`** · service role only. Clears the stamp on a
   claimed row whose objects Storage refused, so the next run tries it again.
 - The nightly `files-soft-delete-purge` job (`POST /api/files/cron/purge`, `OPS_CRON_SECRET`) runs

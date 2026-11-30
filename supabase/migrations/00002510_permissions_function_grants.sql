@@ -2055,10 +2055,13 @@ EXECUTE ON FUNCTION files.fn_record_download (
 
 -- The purge of soft-deleted bytes (PROJECTS FL1, Decision #564): its claim and its hand-back are the
 -- files-soft-delete-purge job's, run with the service role; no client may stamp or clear purged_at.
+-- The erasure sweep hands its unconfirmed files back through the same release (ERA1, Decision #616).
+-- The hold list both ask is internal.
 REVOKE ALL ON FUNCTION files.claim_purge (integer, timestamptz) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION files.claim_purge (integer, timestamptz) TO service_role;
 REVOKE ALL ON FUNCTION files.release_purge (uuid[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION files.release_purge (uuid[]) TO service_role;
+REVOKE ALL ON FUNCTION files.fn_item_bytes_held (uuid) FROM PUBLIC, anon, authenticated;
 
 -- Who else may open a file (Decision #402). The three doors authorise the caller inside: the Access
 -- tab's read, its one save, and the picker's teams, businesses and projects.
@@ -2792,7 +2795,8 @@ GRANT EXECUTE ON FUNCTION security.issue_email_verification (uuid) TO service_ro
 -- #region Account lifecycle (00001060)
 -- The handle policy and the scheduled removals act on the caller alone (auth.uid()), so they are safe
 -- for a signed-in caller and none for a guest. The fn_* helpers stay definer-internal. The erasure
--- sweep is the service role's alone, through its security-schema door.
+-- sweep and the claim of the files it let go (ERA1, Decision #616) are the service role's alone,
+-- through their security-schema doors.
 GRANT EXECUTE ON FUNCTION org.get_handle_policy () TO authenticated;
 GRANT EXECUTE ON FUNCTION org.change_username (text) TO authenticated;
 GRANT EXECUTE ON FUNCTION org.get_account_lifecycle () TO authenticated;
@@ -2801,6 +2805,8 @@ GRANT EXECUTE ON FUNCTION org.schedule_account_deletion (text) TO authenticated;
 GRANT EXECUTE ON FUNCTION org.cancel_deletion_request (text) TO authenticated;
 REVOKE ALL ON FUNCTION security.purge_due_account_deletions (integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION security.purge_due_account_deletions (integer) TO service_role;
+REVOKE ALL ON FUNCTION security.claim_erased_objects (integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION security.claim_erased_objects (integer) TO service_role;
 -- #endregion
 
 -- #region Data export (00001061, Decision #450)

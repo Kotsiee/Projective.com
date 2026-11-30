@@ -88,7 +88,7 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 | P2b      | ✅ PM-WP4b (#605)                                       | A cancelled project's cooling-off reads WP4b's lifecycle.                                                                                                                                                                                                 |
 | P2c      | ✅ PM-WP4b (#605), SCH-WP10                             | Ticket and submission text (`00000015`, `00001850`) and scheduling event text (`00001860`). SCH-WP10 is built as `8851d4dc` on `claude/sch-wp10-calendar`, which is not on main (SCHEDULING §0). Reactions are out: COMMS MS5 pinned them to one emoji set (#595). |
 | P2d      | PROJECTS CH1 landed (#562)                          | CH1 removed the room UPDATE policy and every client UPDATE on the message tables; its doors refuse an archived room (PM423), so G5 is the INSERT gate only. COMMS SR1 pins `fn_nearest` / `fn_nearest_to_entity` (G18's function half), so P2d does only the sync triggers. |
-| P1d      | I's erasure chain (coordinate)                          | `ops.refusal_counts` is personal data, as are R1's `ops.reports` and `evidence` copies (landed, so ERA1 adds their arm). The arm lives in `00001060` (identity's hot file) and is classified in identity ERA1's `account_erasure_scope.sql`: whichever lands second adds it. |
+| P1d      | I's erasure chain (coordinate)                          | `ops.refusal_counts` is personal data. ERA1 landed (#616) and classified R1's `ops.reports` HOLD (a moderation record; its period is counsel's), so P1d classifies `ops.refusal_counts` in `account_erasure_scope.sql` and hands its erasure arm, if ERASE, to the identity chain on `00001060`. |
 | R2       | M·MS3 (#591), M·MS5 (#595) landed                       | The message menus live in the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
 | R4       | ✅ identity HK1 landed (#614)                           | Both edit `00000012_tables_security.sql`; HK1's Q0.2 (b) drops are in, so R4 edits after them.                                                                                                                                                                              |
 | R5       | not beside O's read-path work                           | `services/explore/live-catalog.ts` and `00002520`.                                                                                                                                                                                                        |
@@ -103,7 +103,7 @@ workload-verdict appeal on R1's sink (landed), R3 and R4.
 | File                                                    | T writers                              | Other writers                                                     |
 | :------------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------- |
 | `00005060` (jobs)                                       | SN1, SN2, R5, SN6                      | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
-| `00001060` (erasure)                                    | none (R1's and P1d's arms go to I)     | I (ERA1), SEC G16                                                 |
+| `00001060` (erasure)                                    | none (P1d's arm goes to I)            | I (ERA2–ERA4; ERA1 landed, #616), SEC G16 (landed)                |
 | `00001300` (comms)                                      | P1d, P2b, P2c, P2d, SN6                | COMMS MS5 ✅ (#595); every CAS messaging step                 |
 | `00002510` (grants)                                     | P1d, P2d, R3, R4, SN6                  | many                                                              |
 | `00002012` (comms policies)                             | P2d                                    | —                                                                |
@@ -480,9 +480,10 @@ SQL; PRODUCT_SPEC §1.A (Tier 1 row → Shipped, the placeholder list) and SA's 
 SQL SESSION: at most two SQL sessions at once, on disjoint migration files; announce each
 `deno task db:reset`; run `deno task test:probes`; finish with your own clean
 `deno task test:probes:fresh`.
-ERASURE: ops.refusal_counts is personal data. Hand its erasure arm to identity's chain on
-00001060 (classified in ERA1's account_erasure_scope.sql once ERA1 lands); do not edit 00001060
-here.
+ERASURE: ops.refusal_counts is personal data. Classify it in supabase/probes/
+account_erasure_scope.sql and database/org/Functions.md § Account lifecycle (ERA1 landed, #616;
+the probe fails until it is), and hand its erasure arm to identity's chain on 00001060; do not
+edit 00001060 here.
 ```
 
 ### P2a — Public copy refused at the database floor (T2 (a))

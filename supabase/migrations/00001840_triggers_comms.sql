@@ -139,7 +139,8 @@ CREATE TRIGGER trg_dm_threads_derived
 
 -- #region Message revisions are append-only (PROJECTS CH1, 00001300)
 -- A revision is evidence: no row of comms.message_revisions is ever changed or removed, by anyone,
--- the table owner included. TRUNCATE fires no row trigger, so it has its own statement trigger.
+-- the table owner included, save the one change an account erasure makes to its words (the function's
+-- note, Decision #616). TRUNCATE fires no row trigger, so it has its own statement trigger.
 CREATE TRIGGER trg_message_revisions_append_only
     BEFORE UPDATE OR DELETE ON comms.message_revisions
     FOR EACH ROW

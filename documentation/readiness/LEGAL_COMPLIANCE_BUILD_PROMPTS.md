@@ -417,7 +417,9 @@ STEPS:
      /legal/workspace/transfers (the records the viewer is party to), undoing LG0 for these
      two. Add a per-record PDF (legal-pdf, the hash, the key id and the verify address) and the
      public check from (e). /audit-packs stays 404 until LG5.
-  7. Erasure: the records are HOLD (ERA1's scope file, or a note for ERA1).
+  7. Erasure: the records are HOLD. Classify every person column of the new tables HOLD in
+     supabase/probes/account_erasure_scope.sql and database/org/Functions.md § Account lifecycle
+     (ERA1 landed, #616): the probe fails on an unclassified person foreign key.
 
 ACCEPTANCE: on a seeded project, approve a ticket, advance time past maturity in a probe, run
 the job, and see one signed record whose file hashes equal sha256 of the stored objects; the

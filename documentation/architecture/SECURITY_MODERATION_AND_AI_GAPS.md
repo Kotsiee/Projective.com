@@ -426,7 +426,7 @@ priority is kept. Fix text stays in the finding rows. The Wave 0 status note tha
 | E5 / G11; E7 / G3                                                         | P0       | — (this audit's change); T·E8                 | Fixed (`660c9658`; deletion `dd4206d3`)                       |
 | E8 / G10                                                                  | P0       | T·E8                                          | Fixed (`dd4206d3`)                                            |
 | E6 / G12                                                                  | P1       | Wave 0                                        | Fixed (`48c1d1a5`)                                            |
-| G16                                                                       | P1       | IBP ERA1 (the identity track's erasure chain) | Ruled I1 · Open → ERA1                                        |
+| G16                                                                       | P1       | IBP ERA1 (the identity track's erasure chain) | Fixed (ERA1, #616)                                            |
 | L4 (a)(c); L5; L6; G9                                                     | P1       | Wave 0                                        | Fixed (`48c1d1a5`)                                            |
 | Z2; V1, V2; V4                                                            | P1       | Wave 0 SEC-P1c; T·SN5                         | V2, V4 Fixed; V1 Superseded by #396; Z2 Partly fixed → T·SN5  |
 | Tier 1 (§2.3); L8                                                         | P1       | T·P1d                                         | Open → P1d                                                    |

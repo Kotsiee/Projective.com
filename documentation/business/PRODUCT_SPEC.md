@@ -1764,7 +1764,9 @@ context without "ping fatigue."
   included, and the words of a deleted one are **kept** as evidence. The chat never shows them; a
   dispute's Evidence Vault records that a message changed, when and by whom, with a fingerprint of the
   words, and only Projective's operators can read the words themselves. ⚖️ How long a deleted
-  message's words are kept is with counsel; nothing removes them until that is ruled.
+  message's words are kept is with counsel; nothing removes them until that is ruled, except an
+  account erasure, which empties the words of every message the person sent, earlier versions
+  included, unless a dispute holds that room (Decision #616).
 - **Live messages (every channel and conversation; Decision #339, ruling N2).** An open chat keeps
   up without a reload: a new message appears in it, and an edit or a delete for everyone redraws its
   bubble, within about a second, or about six seconds where the server runs without its shared cache
@@ -4255,14 +4257,22 @@ Projective treats sensitive identity data with "Zero-Trust" principles.
   Both windows become platform settings (ruling I1 (b)).
 - **Seats are left at once.** Scheduling an erasure leaves every team and business seat immediately,
   and the person's stake is redistributed by each team's split rule (ruling I1 (c)).
+- **Erasure reaches every personal row.** An erasure deletes or blanks everything that is the
+  person's own and kept for no obligation: profile content, saved lists and settings, messages and
+  their earlier versions, files and their stored bytes, connections, community posts, the newsletter
+  and sign-in credentials. What a record class must keep (money, disputes and their evidence, consent,
+  security logs, moderation records) stays whole, linked only to an anonymous tombstone, and other
+  people's evidence (reviews, Standing, the work they did together) names the person only by that
+  tombstone (Decision #336, ruling I1; Decision #616).
 - **Search forgets too.** Erasure removes the person's search vectors, search history and affinity
   data (ruling I1 (d)).
 - **Backups.** Erased data survives only in encrypted backups until they expire (at most 30 days);
   backups are never used for ordinary access, and any restore re-applies every erasure, from a log
   holding no personal data, before the system goes live (ruling I1, pending counsel).
 
-Apart from the 90-day window, everything after "Retention Policies" above is **Not built yet**
-(Decision #336, ruling I1).
+**Not built yet** (Decision #336, ruling I1): the two windows as platform settings, with an explicit
+erasure of a seller's data inside 30 days; leaving seats at scheduling; the legal-hold record; and the
+backup statement. Today the 90-day and 30-day windows are fixed.
 
 ### Screen Sharing & Privacy Mode
 

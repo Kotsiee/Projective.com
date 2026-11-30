@@ -951,13 +951,39 @@ $$;
 
 -- BEFORE UPDATE OR DELETE (each row) and BEFORE TRUNCATE (the statement) on comms.message_revisions:
 -- a revision is evidence, written once by the doors above and never changed or removed, by anyone.
--- A retention purge, once counsel rules on one, is a deliberate change to this function.
+-- One change is allowed, deliberately (Decision #616, the owner's ruling on #562 flag (c)): an account
+-- erasure empties the words of the erased person's own revisions outside a dispute hold. It runs only
+-- while org.fn_erase_messages has set `org.erasure_subject` to that person for its transaction, and it
+-- may only empty body and body_delta and clear pii_masked, on a revision of a message that person sent
+-- that no dispute holds (org.fn_erasure_message_held). A retention purge, once counsel rules on one, is
+-- another deliberate change to this function.
 CREATE OR REPLACE FUNCTION comms.tg_message_revisions_append_only()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = ''
 AS $$
+DECLARE
+    v_subject text;
 BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        v_subject := COALESCE(pg_catalog.current_setting('org.erasure_subject', true), '');
+        IF v_subject <> ''
+           AND NEW.body = '' AND NEW.body_delta IS NULL AND NEW.pii_masked IS NOT TRUE
+           AND (NEW.id, NEW.message_table, NEW.message_id, NEW.action, NEW.authored_at, NEW.revised_at,
+                NEW.revised_by)
+               IS NOT DISTINCT FROM
+               (OLD.id, OLD.message_table, OLD.message_id, OLD.action, OLD.authored_at, OLD.revised_at,
+                OLD.revised_by)
+           AND ((OLD.message_table = 'comms.project_messages' AND EXISTS (
+                    SELECT 1 FROM comms.project_messages m
+                     WHERE m.id = OLD.message_id AND m.sender_user_id::text = v_subject))
+             OR (OLD.message_table = 'comms.dm_messages' AND EXISTS (
+                    SELECT 1 FROM comms.dm_messages m
+                     WHERE m.id = OLD.message_id AND m.sender_user_id::text = v_subject)))
+           AND NOT org.fn_erasure_message_held(OLD.message_table, OLD.message_id) THEN
+            RETURN NEW;
+        END IF;
+    END IF;
     RAISE EXCEPTION 'A message revision is evidence: it is never changed or removed.'
         USING ERRCODE = '42501';
 END;

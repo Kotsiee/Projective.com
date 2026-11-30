@@ -10,14 +10,18 @@
 --   org.schedule_account_deletion                 the whole account is erased in 30 days
 --   org.cancel_deletion_request                   undo either, restoring exactly what scheduling paused
 --   org.fn_purge_due_deletions                    (service role) the sweep that runs the erasure
+--   security.claim_erased_objects                 (service role) the stored files an erasure let go
 --   search.fn_prune_query_logs                    (scheduler) deletes query logs past their retention
 --
 -- Refusals are the exception MESSAGE with SQLSTATE `P0001` and are one of the `AccountRefusal`
--- codes; a blocked schedule carries the blocker codes, comma-separated, in DETAIL. Nothing is
--- deleted from the product's own tables: listings are archived, profile content is cleared, and the
--- request row is the record that the erasure ran. The one exception is GoTrue's credentials
--- (`auth.identities`, `auth.sessions`), which an erased account must not keep. The retention sweeps
--- (§7) are a separate rule: a record past its retention period (finance-model.md §17) is deleted.
+-- codes; a blocked schedule carries the blocker codes, comma-separated, in DETAIL. What an erasure
+-- reaches follows the classification in database/org/Functions.md § Account lifecycle (ERASE, HOLD,
+-- KEEP-ANONYMISED; finance-model.md §17, ⚖️), and supabase/probes/account_erasure_scope.sql is its
+-- contract. Listings are archived, the profile becomes an anonymous tombstone, and the request row is
+-- the record that the erasure ran. Rows that only the person needs are deleted, each one named in
+-- Functions.md with its retention class: their profile content, preferences and saved lists, their
+-- notification and device state, their search history, and GoTrue's credentials (Decision #156 (a)).
+-- The retention sweeps (§7) are a separate rule: a record past its retention period is deleted.
 -- =============================================================================================
 
 -- #region 1. Handle policy
@@ -527,10 +531,95 @@ END;
 $$;
 -- #endregion
 
--- #region 5. The erasure sweep (service role)
--- Erase what only a seller has: listings archive (terminal, never deleted), services unpublish, and
--- the seller's own profile content is cleared. Standing, reviews and money records stay — they are
--- other people's evidence and the regulator's (PRODUCT_SPEC §Security, 7-year retention).
+-- #region 5. The erasure (service role)
+-- What an erasure reaches is database/org/Functions.md § Account lifecycle's classification (Decision
+-- #336, ruling I1; finance-model.md §17, ⚖️ pending counsel), and supabase/probes/
+-- account_erasure_scope.sql is its contract: it fails on any foreign key onto a person that its lists
+-- do not name. Three classes:
+--   ERASE            the person's own rows: deleted when nothing else hangs off them, otherwise blanked
+--                    in place, so other people's threads, boards and ledgers keep their shape;
+--   HOLD             kept whole for their retention class and linked only to the tombstone: money
+--                    (ledger, escrow, payouts, invoices, orders, fees), the AML signals (#529), disputes
+--                    with their evidence and the messages they freeze, consent and acceptances (#446,
+--                    #534), security logs (12 months, ERA2's prune) and moderation records;
+--   KEEP-ANONYMISED  other people's evidence: reviews and Standing (#156 (a)), and the work, rooms and
+--                    workspaces the person took part in, which then name them only by the tombstone.
+-- Every step re-checks what it changes, so a second run changes nothing (a replay after a restore).
+
+-- A message stays whole while a dispute holds it: a stage room's message once that stage has a dispute,
+-- because its Evidence Vault freezes those rooms (finance.fn_dispute_vault_manifest). A DM is not frozen.
+CREATE OR REPLACE FUNCTION org.fn_erasure_message_held(p_table text, p_message_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT p_table = 'comms.project_messages' AND EXISTS (
+        SELECT 1
+          FROM comms.project_messages m
+          JOIN comms.project_channels c ON c.id = m.channel_id
+          JOIN finance.disputes d ON d.stage_id = c.stage_id
+         WHERE m.id = p_message_id
+    );
+$$;
+
+-- A file whose bytes something must keep: whatever files.fn_item_bytes_held names (a submission, a
+-- dispute's evidence or vault, an order version or line, an invoice, a statement, a sent /contact
+-- request), and at an erasure also a project's files (an attachment, its NDA, a file shared into one of
+-- its rooms) and the attachments of a message a dispute holds. plpgsql, because files.fn_item_bytes_held
+-- is created later in the chain (00001160).
+CREATE OR REPLACE FUNCTION org.fn_erasure_file_held(p_item_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    RETURN files.fn_item_bytes_held(p_item_id)
+        OR EXISTS (SELECT 1 FROM projects.project_attachments pa WHERE pa.attachment_id = p_item_id)
+        OR EXISTS (SELECT 1 FROM projects.projects p WHERE p.nda_document_id = p_item_id)
+        OR EXISTS (SELECT 1 FROM comms.channel_files cf WHERE cf.attachment_id = p_item_id)
+        OR EXISTS (
+            SELECT 1 FROM comms.message_attachments ma
+             WHERE ma.attachment_id = p_item_id
+               AND org.fn_erasure_message_held(ma.message_table, ma.message_id)
+        );
+END;
+$$;
+
+-- Search forgets the person (ruling I1 (d), SEC G16), for the profile rows named: the row leaves
+-- discovery, its vectors and its text go, and the derived talent signals are deleted.
+CREATE OR REPLACE FUNCTION org.fn_erase_search_profile(p_user uuid, p_types text[])
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    UPDATE search.profiles_index pi
+       SET is_active = false,
+           display_name = CASE WHEN pi.entity_type::text = 'freelancer' THEN 'Freelancer Profile' ELSE '' END,
+           headline = NULL, fts = NULL, metadata = '{}'::jsonb,
+           embedding = NULL, embedding_model = NULL, embedding_hash = NULL, embedded_at = NULL,
+           updated_at = now()
+     WHERE pi.entity_id = p_user AND pi.entity_type::text = ANY (p_types)
+       AND (pi.is_active
+            OR pi.display_name IS DISTINCT FROM CASE WHEN pi.entity_type::text = 'freelancer'
+                                                     THEN 'Freelancer Profile' ELSE '' END
+            OR pi.headline IS NOT NULL OR pi.fts IS NOT NULL OR pi.metadata IS DISTINCT FROM '{}'::jsonb
+            OR pi.embedding IS NOT NULL OR pi.embedding_model IS NOT NULL OR pi.embedding_hash IS NOT NULL
+            OR pi.embedded_at IS NOT NULL);
+    DELETE FROM search.talent_signals ts
+     WHERE ts.entity_id = p_user AND ts.entity_type::text = ANY (p_types);
+END;
+$$;
+
+-- Erase what only a seller has: listings archive (terminal, never deleted), services unpublish, the
+-- seller profile's content is cleared and its portfolio deleted, and search forgets the seller row.
+-- Standing, reviews and money records stay: they are other people's evidence and the regulator's.
 CREATE OR REPLACE FUNCTION org.fn_erase_freelancer_profile(p_user uuid)
 RETURNS void
 LANGUAGE plpgsql
@@ -546,14 +635,129 @@ BEGIN
     UPDATE org.freelancer_profiles f
        SET skills = '{}'::text[], hire_intake = '[]'::jsonb, identity_provider_ref = NULL,
            availability_status = 'unavailable', updated_at = now()
-     WHERE f.user_id = p_user;
-    UPDATE org.users_public SET is_freelancer = false, updated_at = now() WHERE user_id = p_user;
+     WHERE f.user_id = p_user
+       AND (f.skills <> '{}'::text[] OR f.hire_intake <> '[]'::jsonb OR f.identity_provider_ref IS NOT NULL
+            OR f.availability_status IS DISTINCT FROM 'unavailable');
+    DELETE FROM org.portfolios p WHERE p.user_id = p_user;
+    UPDATE org.users_public SET is_freelancer = false, updated_at = now()
+     WHERE user_id = p_user AND is_freelancer;
+    PERFORM org.fn_erase_search_profile(p_user, ARRAY['freelancer']);
 END;
 $$;
 
--- Erase the person: the seller half, then every personal field on the profile, the secondary
--- addresses, and the sign-in credentials. The profile row stays as an anonymous tombstone so the
--- money, reviews and work it is referenced by stay explicable.
+-- The person's words, outside a dispute hold. Each message they sent reads as deleted, as a delete
+-- for everyone leaves it ("Message deleted", in its place and with its time): no words, formatting,
+-- files, audio or contact flags, and no pin. Its attachment links go, and so do the words of its
+-- earlier versions, the one change comms.tg_message_revisions_append_only allows (Decision #616,
+-- owner ruling), keyed by the `org.erasure_subject` setting this sets for its own transaction. The
+-- person's reactions, pins, favourites, read marks and auto-replies go too, with their devices,
+-- notifications and notification settings, and the suppressions on their addresses.
+CREATE OR REPLACE FUNCTION org.fn_erase_messages(p_user uuid)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    PERFORM pg_catalog.set_config('org.erasure_subject', p_user::text, true);
+
+    UPDATE comms.message_revisions r
+       SET body = '', body_delta = NULL, pii_masked = false
+     WHERE (r.body <> '' OR r.body_delta IS NOT NULL OR r.pii_masked)
+       AND ((r.message_table = 'comms.project_messages' AND EXISTS (
+                SELECT 1 FROM comms.project_messages m WHERE m.id = r.message_id AND m.sender_user_id = p_user))
+         OR (r.message_table = 'comms.dm_messages' AND EXISTS (
+                SELECT 1 FROM comms.dm_messages m WHERE m.id = r.message_id AND m.sender_user_id = p_user)))
+       AND NOT org.fn_erasure_message_held(r.message_table, r.message_id);
+
+    PERFORM pg_catalog.set_config('org.erasure_subject', '', true);
+
+    DELETE FROM comms.message_attachments ma
+     WHERE ((ma.message_table = 'comms.project_messages' AND EXISTS (
+                SELECT 1 FROM comms.project_messages m WHERE m.id = ma.message_id AND m.sender_user_id = p_user))
+         OR (ma.message_table = 'comms.dm_messages' AND EXISTS (
+                SELECT 1 FROM comms.dm_messages m WHERE m.id = ma.message_id AND m.sender_user_id = p_user)))
+       AND NOT org.fn_erasure_message_held(ma.message_table, ma.message_id);
+
+    DELETE FROM comms.message_pins p
+     WHERE (p.message_table = 'comms.project_messages' AND EXISTS (
+                SELECT 1 FROM comms.project_messages m WHERE m.id = p.message_id AND m.sender_user_id = p_user)
+            AND NOT org.fn_erasure_message_held(p.message_table, p.message_id))
+        OR (p.message_table = 'comms.dm_messages' AND EXISTS (
+                SELECT 1 FROM comms.dm_messages m WHERE m.id = p.message_id AND m.sender_user_id = p_user));
+
+    UPDATE comms.project_messages m
+       SET body = '', body_delta = NULL, has_attachments = false, is_audio = false, pii_masked = false,
+           pii_categories = '{}'::text[], deleted_at = COALESCE(m.deleted_at, now())
+     WHERE m.sender_user_id = p_user
+       AND (m.body <> '' OR m.body_delta IS NOT NULL OR m.has_attachments OR m.is_audio OR m.pii_masked
+            OR COALESCE(cardinality(m.pii_categories), 0) > 0 OR m.deleted_at IS NULL)
+       AND NOT org.fn_erasure_message_held('comms.project_messages', m.id);
+    UPDATE comms.dm_messages m
+       SET body = '', body_delta = NULL, has_attachments = false, is_audio = false, pii_masked = false,
+           pii_categories = '{}'::text[], deleted_at = COALESCE(m.deleted_at, now())
+     WHERE m.sender_user_id = p_user
+       AND (m.body <> '' OR m.body_delta IS NOT NULL OR m.has_attachments OR m.is_audio OR m.pii_masked
+            OR COALESCE(cardinality(m.pii_categories), 0) > 0 OR m.deleted_at IS NULL);
+
+    DELETE FROM comms.message_reactions x WHERE x.user_id = p_user;
+    DELETE FROM comms.message_pins x WHERE x.pinned_by_user_id = p_user;
+    DELETE FROM comms.message_favorites x WHERE x.user_id = p_user;
+    DELETE FROM comms.project_channel_reads x WHERE x.user_id = p_user;
+    DELETE FROM comms.auto_responses x WHERE x.user_id = p_user;
+    DELETE FROM comms.channel_suppressions x WHERE x.user_id = p_user;
+    DELETE FROM comms.notification_queue x WHERE x.user_id = p_user;
+    DELETE FROM comms.notification_deliveries x WHERE x.user_id = p_user;
+    DELETE FROM comms.notifications x WHERE x.user_id = p_user;
+    DELETE FROM comms.notification_digests x WHERE x.user_id = p_user;
+    DELETE FROM comms.notification_type_mutes x WHERE x.user_id = p_user;
+    DELETE FROM comms.notification_category_prefs x WHERE x.user_id = p_user;
+    DELETE FROM comms.notification_prefs x WHERE x.user_id = p_user;
+    DELETE FROM comms.device_tokens x WHERE x.user_id = p_user;
+END;
+$$;
+
+-- The person's own library, outside a hold (org.fn_erasure_file_held): each file is soft-deleted with
+-- its name, details and link facet cleared, and security.claim_erased_objects later hands its stored
+-- bytes to the sweep, which deletes them through the Storage API (SQL cannot). A held file stays as it
+-- is, for the record that holds it. Their folders go the same way, and every share link they made is
+-- revoked. A file's storage path stays on its row: the sweep needs it, and FL1 keeps it on a purged row.
+CREATE OR REPLACE FUNCTION org.fn_erase_files(p_user uuid)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    UPDATE files.items i
+       SET deleted_at = COALESCE(i.deleted_at, now()), display_name = 'erased', original_name = 'erased',
+           metadata = '{}'::jsonb, starred = false,
+           link_url = CASE WHEN i.source = 'link'::files.file_source THEN 'https://erased.invalid/' END,
+           link_domain = NULL, link_title = NULL, link_description = NULL, link_favicon_url = NULL,
+           link_image_url = NULL
+     WHERE i.owner_type = 'user'::files.owner_kind AND i.owner_user_id = p_user
+       AND NOT (i.deleted_at IS NOT NULL AND i.display_name = 'erased' AND i.original_name = 'erased'
+                AND i.metadata = '{}'::jsonb AND NOT i.starred
+                AND i.link_url IS NOT DISTINCT FROM CASE WHEN i.source = 'link'::files.file_source
+                                                         THEN 'https://erased.invalid/' END
+                AND num_nonnulls(i.link_domain, i.link_title, i.link_description, i.link_favicon_url,
+                                 i.link_image_url) = 0)
+       AND NOT org.fn_erasure_file_held(i.id);
+    UPDATE files.folders f
+       SET deleted_at = COALESCE(f.deleted_at, now()), name = 'erased'
+     WHERE f.owner_type = 'user'::files.owner_kind AND f.owner_user_id = p_user
+       AND (f.deleted_at IS NULL OR f.name <> 'erased');
+    UPDATE files.share_links s SET revoked_at = now()
+     WHERE s.created_by = p_user AND s.revoked_at IS NULL;
+END;
+$$;
+
+-- Erase the person: the seller half, then their profile content, words, files, connections and search
+-- history, and the sign-in credentials. The profile row stays as an anonymous tombstone so the money,
+-- reviews and work that reference it stay explicable. Each deletion here is named with its retention
+-- class in database/org/Functions.md § Account lifecycle.
 CREATE OR REPLACE FUNCTION org.fn_erase_account(p_user uuid)
 RETURNS void
 LANGUAGE plpgsql
@@ -563,23 +767,137 @@ SET search_path = ''
 AS $$
 DECLARE
     v_tag text := substr(replace(p_user::text, '-', ''), 1, 12);
+    v_addresses text[];
 BEGIN
     PERFORM org.fn_erase_freelancer_profile(p_user);
-    UPDATE org.users_public
+
+    -- The newsletter, while the person's addresses are still known. A row the mail provider never
+    -- received is deleted; one it holds a contact for is blanked and made ineligible, so the
+    -- newsletter-provider-sync pass deletes the provider's copy by its contact id.
+    SELECT array_agg(DISTINCT lower(a.email)) INTO v_addresses
+      FROM (SELECT e.email FROM org.user_emails e WHERE e.user_id = p_user
+            UNION ALL
+            SELECT u.email FROM auth.users u WHERE u.id = p_user AND u.email IS NOT NULL) a;
+    DELETE FROM community.newsletter_subscriptions s
+     WHERE (s.user_id = p_user OR s.email = ANY (COALESCE(v_addresses, '{}'::text[])))
+       AND s.provider_contact_ref IS NULL;
+    UPDATE community.newsletter_subscriptions s
+       SET email = 'erased-' || s.id::text || '@invalid.invalid', user_id = NULL, confirmed_at = NULL,
+           locale = NULL, resubscribe_topics = NULL, resubscribe_requested_at = NULL,
+           token = pg_catalog.gen_random_uuid(), updated_at = now()
+     WHERE (s.user_id = p_user OR s.email = ANY (COALESCE(v_addresses, '{}'::text[])))
+       AND s.provider_contact_ref IS NOT NULL;
+
+    -- Profile content, preferences and saved lists: the person's alone.
+    DELETE FROM org.education_entries x WHERE x.user_id = p_user;
+    DELETE FROM org.experience_entries x WHERE x.user_id = p_user;
+    DELETE FROM org.certifications x WHERE x.user_id = p_user;
+    DELETE FROM org.user_languages x WHERE x.user_id = p_user;
+    DELETE FROM org.user_skills x WHERE x.user_id = p_user;
+    DELETE FROM org.profile_links x WHERE x.profile_type IN ('user', 'freelancer') AND x.profile_id = p_user;
+    DELETE FROM org.profile_showcase_items x WHERE x.owner_type = 'user' AND x.owner_id = p_user;
+    DELETE FROM org.profile_settings x WHERE x.owner_type = 'user' AND x.owner_id = p_user;
+    DELETE FROM org.user_bookmarks x WHERE x.user_id = p_user;
+    DELETE FROM org.user_bookmark_collections x WHERE x.user_id = p_user;
+    DELETE FROM org.recent_views x WHERE x.user_id = p_user;
+    DELETE FROM org.profile_follows x
+     WHERE x.follower_user_id = p_user
+        OR (x.target_entity_type IN ('user', 'freelancer') AND x.target_entity_id = p_user);
+    DELETE FROM org.user_preferences x WHERE x.user_id = p_user;
+    DELETE FROM org.handle_changes x WHERE x.user_id = p_user;
+    DELETE FROM org.email_verification_tokens x WHERE x.user_id = p_user;
+    DELETE FROM projects.user_preferences x WHERE x.user_id = p_user;
+    DELETE FROM projects.view_reads x WHERE x.user_id = p_user;
+    DELETE FROM reviews.review_reminders x WHERE x.user_id = p_user;
+    DELETE FROM scheduling.event_reminders x WHERE x.user_id = p_user;
+    UPDATE org.team_members m SET title = NULL WHERE m.user_id = p_user AND m.title IS NOT NULL;
+    UPDATE org.business_members m SET title = NULL WHERE m.user_id = p_user AND m.title IS NOT NULL;
+
+    PERFORM org.fn_erase_messages(p_user);
+    PERFORM org.fn_erase_files(p_user);
+
+    -- Community posts read like an erased message: the idea keeps its votes and its place, not its words.
+    UPDATE community.feedback_ideas f
+       SET title = 'An erased idea', impact = 'Its author''s account was erased.', body = NULL,
+           updated_at = now()
+     WHERE f.author_id = p_user
+       AND (f.title <> 'An erased idea' OR f.impact <> 'Its author''s account was erased.' OR f.body IS NOT NULL);
+    UPDATE community.help_feedback h SET comment = NULL, comment_pii_categories = '{}'::text[]
+     WHERE h.user_id = p_user AND h.comment IS NOT NULL;
+
+    -- Connections: deleting one deletes its stored secrets with it (CASCADE), which ends Projective's
+    -- own access. Revoking the token at the provider is a follow-up (database/org/Functions.md).
+    DELETE FROM integrations.user_connections x WHERE x.user_id = p_user;
+    DELETE FROM integrations.consent_states x WHERE x.user_id = p_user;
+    UPDATE integrations.plugin_installations x
+       SET status = 'revoked', revoked_at = COALESCE(x.revoked_at, now()), config = '{}'::jsonb,
+           updated_at = now()
+     WHERE x.install_scope = 'user' AND COALESCE(x.owner_id, x.installer_user_id) = p_user
+       AND (x.status <> 'revoked' OR x.config <> '{}'::jsonb);
+
+    -- Search history (ruling I1 (d)): the person's query logs and affinity go; their engagement events
+    -- lose the person and their words but stay counted in everyone else's aggregates.
+    PERFORM org.fn_erase_search_profile(p_user, ARRAY['user', 'freelancer']);
+    DELETE FROM search.query_logs q WHERE q.user_id = p_user;
+    DELETE FROM search.user_affinity a WHERE a.user_id = p_user;
+    UPDATE search.interest_events e SET user_id = NULL, session_id = NULL, query = NULL
+     WHERE e.user_id = p_user;
+    DELETE FROM security.session_context c WHERE c.user_id = p_user;
+
+    UPDATE org.users_public u
        SET username = 'deleted-' || v_tag, first_name = '', last_name = '', headline = '',
            bio = '{}'::jsonb, city = NULL, country = NULL, timezone = NULL, languages = '{}'::text[],
            interests = '{}'::text[], avatar_file_id = NULL, banner_file_id = NULL,
            visibility = 'private', dob = DATE '1900-01-01', updated_at = now()
-     WHERE user_id = p_user;
+     WHERE u.user_id = p_user
+       AND (u.username, u.first_name, u.last_name, u.headline, u.bio, u.city, u.country, u.timezone,
+            u.languages, u.interests, u.avatar_file_id, u.banner_file_id, u.visibility, u.dob)
+           IS DISTINCT FROM
+           ('deleted-' || v_tag, '', '', '', '{}'::jsonb, NULL::text, NULL::text, NULL::text,
+            '{}'::text[], '{}'::text[], NULL::uuid, NULL::uuid, 'private', DATE '1900-01-01');
+    -- The trigger that keeps the directory row ran with the tombstone; leave it blank, not ' '.
+    PERFORM org.fn_erase_search_profile(p_user, ARRAY['user']);
     UPDATE org.user_emails e
        SET email = 'erased-' || e.id::text || '@invalid.invalid', verified_at = NULL
-     WHERE e.user_id = p_user;
-    UPDATE auth.users
-       SET email = 'erased+' || v_tag || '@invalid.invalid', phone = NULL,
-           raw_user_meta_data = '{}'::jsonb, banned_until = 'infinity'
-     WHERE id = p_user;
+     WHERE e.user_id = p_user
+       AND (e.email IS DISTINCT FROM 'erased-' || e.id::text || '@invalid.invalid' OR e.verified_at IS NOT NULL);
+
+    -- GoTrue: the sign-in address, phone, metadata, password hash and every pending token are scrubbed
+    -- and the account banned for good; the person's identities, sessions, refresh tokens, factors, one-time
+    -- tokens and OAuth flow state are deleted (Decision #156 (a)). Token columns become '' rather than
+    -- NULL, which is how GoTrue writes an unused token.
+    UPDATE auth.users u
+       SET email = 'erased+' || v_tag || '@invalid.invalid', phone = NULL, raw_user_meta_data = '{}'::jsonb,
+           banned_until = 'infinity', encrypted_password = '', email_change = '', phone_change = '',
+           confirmation_token = '', recovery_token = '', email_change_token_new = '',
+           email_change_token_current = '', phone_change_token = '', reauthentication_token = ''
+     WHERE u.id = p_user
+       AND (u.email, u.phone, u.raw_user_meta_data, u.banned_until, u.encrypted_password, u.email_change,
+            u.phone_change, u.confirmation_token, u.recovery_token, u.email_change_token_new,
+            u.email_change_token_current, u.phone_change_token, u.reauthentication_token)
+           IS DISTINCT FROM
+           ('erased+' || v_tag || '@invalid.invalid', NULL::text, '{}'::jsonb, 'infinity'::timestamptz,
+            '', '', '', '', '', '', '', '', '');
     DELETE FROM auth.identities WHERE user_id = p_user;
     DELETE FROM auth.sessions WHERE user_id = p_user;
+    DELETE FROM auth.refresh_tokens WHERE user_id = p_user::text;
+    DELETE FROM auth.mfa_factors WHERE user_id = p_user;
+    DELETE FROM auth.one_time_tokens WHERE user_id = p_user;
+    DELETE FROM auth.flow_state WHERE user_id = p_user;
+    -- Newer GoTrue tables, where this project's GoTrue has them.
+    IF pg_catalog.to_regclass('auth.webauthn_credentials') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM auth.webauthn_credentials WHERE user_id = $1' USING p_user;
+    END IF;
+    IF pg_catalog.to_regclass('auth.webauthn_challenges') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM auth.webauthn_challenges WHERE user_id = $1' USING p_user;
+    END IF;
+    IF pg_catalog.to_regclass('auth.oauth_authorizations') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM auth.oauth_authorizations WHERE user_id = $1' USING p_user;
+    END IF;
+    IF pg_catalog.to_regclass('auth.oauth_consents') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM auth.oauth_consents WHERE user_id = $1' USING p_user;
+    END IF;
+
     -- Data exports (Decision #450): an open request fails, and a ready archive's expiry comes forward
     -- to now, so the export job removes the ZIP on its next run. The rows stay as the record.
     UPDATE org.data_export_requests
@@ -638,9 +956,9 @@ END;
 $$;
 -- #endregion
 
--- #region 6. The service role's door
+-- #region 6. The service role's doors
 -- The service role holds USAGE on `security` and not on `org`, so the scheduler reaches the sweep
--- through here (the security.issue_email_verification precedent).
+-- and the claim of erased files through here (the security.issue_email_verification precedent).
 CREATE OR REPLACE FUNCTION security.purge_due_account_deletions(p_limit integer DEFAULT 100)
 RETURNS integer
 LANGUAGE sql
@@ -649,6 +967,52 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
     SELECT org.fn_purge_due_deletions(p_limit);
+$$;
+
+-- The stored files an erasure let go (ERA1, Decision #616). The rows: a person's own files
+-- (`owner_type = 'user'`) once their account erasure has completed, soft-deleted, not yet purged,
+-- stored by Projective (`supabase`) and held by nothing (org.fn_erasure_file_held). Up to p_limit
+-- (1–1000) of them are stamped `purged_at` under row locks (SKIP LOCKED), oldest deletion first, and
+-- every stored object of each, the original and its WebP tiers, is answered for
+-- AccountLifecycleBackendService.sweepDue to delete through the Storage API, because SQL cannot. It
+-- shares FL1's stamp, so the 30-day purge (files.claim_purge) never takes them a second time, and
+-- files.release_purge hands back a file whose objects Storage did not confirm gone, for the next run.
+-- Service role only.
+CREATE OR REPLACE FUNCTION security.claim_erased_objects(p_limit integer DEFAULT 100)
+RETURNS TABLE (item_id uuid, bucket_id text, storage_path text)
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH due AS (
+        SELECT i.id
+          FROM files.items i
+         WHERE i.owner_type = 'user'::files.owner_kind
+           AND i.deleted_at IS NOT NULL
+           AND i.purged_at IS NULL
+           AND i.source = 'supabase'::files.file_source
+           AND EXISTS (
+               SELECT 1 FROM org.deletion_requests d
+                WHERE d.user_id = i.owner_user_id AND d.scope = 'account' AND d.status = 'completed'
+           )
+           AND NOT org.fn_erasure_file_held(i.id)
+         ORDER BY i.deleted_at, i.id
+         LIMIT LEAST(GREATEST(COALESCE(p_limit, 100), 1), 1000)
+           FOR UPDATE OF i SKIP LOCKED
+    ),
+    claimed AS (
+        UPDATE files.items t
+           SET purged_at = pg_catalog.now()
+          FROM due
+         WHERE t.id = due.id
+        RETURNING t.id, t.bucket_id, t.storage_path
+    )
+    SELECT c.id, c.bucket_id, c.storage_path FROM claimed c
+    UNION ALL
+    SELECT v.item_id, v.bucket_id, v.storage_path
+      FROM files.item_variants v
+      JOIN claimed c ON c.id = v.item_id;
 $$;
 -- #endregion
 
