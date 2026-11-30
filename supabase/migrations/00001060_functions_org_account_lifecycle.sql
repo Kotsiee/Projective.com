@@ -5,13 +5,18 @@
 --   org.get_handle_policy / org.change_username   the @handle change policy: two changes inside a
 --                                                  three-day window, then a 90-day lock; a released
 --                                                  handle is held for 90 days so nobody else can take it
---   org.get_account_lifecycle                     what is scheduled, and what blocks scheduling
---   org.schedule_freelancer_removal               freelancer → client; the profile is erased in 90 days
---   org.schedule_account_deletion                 the whole account is erased in 30 days
+--   org.get_account_lifecycle                     what is scheduled, what blocks scheduling, and both
+--                                                  windows
+--   org.schedule_freelancer_removal               freelancer → client; the profile is erased after the
+--                                                  erasure_freelancer_profile_days dial (90), or, as an
+--                                                  explicit erasure, after erasure_account_days (30)
+--   org.schedule_account_deletion                 the whole account is erased after erasure_account_days
 --   org.cancel_deletion_request                   undo either, restoring exactly what scheduling paused
 --   org.fn_purge_due_deletions                    (service role) the sweep that runs the erasure
 --   security.claim_erased_objects                 (service role) the stored files an erasure let go
+--   security.fn_retention_period                  a retention class's period for a jurisdiction (dials)
 --   search.fn_prune_query_logs                    (scheduler) deletes query logs past their retention
+--   security.fn_prune_security_logs               (scheduler) security logs past their retention
 --
 -- Refusals are the exception MESSAGE with SQLSTATE `P0001` and are one of the `AccountRefusal`
 -- codes; a blocked schedule carries the blocker codes, comma-separated, in DETAIL. What an erasure
@@ -264,7 +269,8 @@ AS $$
         'scope', d.scope,
         'status', d.status,
         'requested_at', d.requested_at,
-        'scheduled_for', d.scheduled_for
+        'scheduled_for', d.scheduled_for,
+        'explicit', COALESCE((d.metadata ->> 'explicit')::boolean, false)
     )
       FROM org.deletion_requests d
      WHERE d.user_id = p_user AND d.scope = p_scope AND d.status = 'scheduled'
@@ -295,7 +301,11 @@ BEGIN
         'freelancer_removal', org.fn_deletion_request_json(v_uid, 'freelancer_profile'),
         'account_deletion', org.fn_deletion_request_json(v_uid, 'account'),
         'freelancer_blockers', to_jsonb(org.fn_account_blockers(v_uid, 'freelancer_profile')),
-        'account_blockers', to_jsonb(org.fn_account_blockers(v_uid, 'account'))
+        'account_blockers', to_jsonb(org.fn_account_blockers(v_uid, 'account')),
+        'windows', jsonb_build_object(
+            'freelancer_profile_days', org.fn_erasure_window(v_uid, 'erasure_freelancer_profile') -> 'days',
+            'erasure_days', org.fn_erasure_window(v_uid, 'erasure_account') -> 'days'
+        )
     );
 END;
 $$;
@@ -390,7 +400,14 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION org.schedule_freelancer_removal(p_confirmation text)
+-- p_explicit false is "switch to client": restorable, so it waits the erasure_freelancer_profile_days
+-- dial. True is an explicit erasure of the seller data, which has to be done within a month (GDPR
+-- Art. 12(3)): it waits erasure_account_days, like an account deletion, and the request records
+-- metadata.explicit (Decision #336, ruling I1 (b); org.fn_erasure_window).
+CREATE OR REPLACE FUNCTION org.schedule_freelancer_removal(
+    p_confirmation text,
+    p_explicit boolean DEFAULT false
+)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -399,8 +416,10 @@ SET search_path = ''
 AS $$
 DECLARE
     v_uid uuid := auth.uid();
+    v_explicit boolean := COALESCE(p_explicit, false);
     v_is_freelancer boolean;
     v_blockers text[];
+    v_window jsonb;
     v_paused jsonb;
     v_id uuid;
 BEGIN
@@ -432,12 +451,18 @@ BEGIN
         RAISE EXCEPTION 'blocked' USING ERRCODE = 'P0001', DETAIL = array_to_string(v_blockers, ',');
     END IF;
 
-    v_paused := org.fn_pause_personal_listings(v_uid);
+    v_window := org.fn_erasure_window(
+        v_uid, CASE WHEN v_explicit THEN 'erasure_account' ELSE 'erasure_freelancer_profile' END);
+    v_paused := org.fn_pause_personal_listings(v_uid) || jsonb_build_object(
+        'explicit', v_explicit,
+        'window_days', v_window -> 'days',
+        'window_fallback', v_window -> 'fallback'
+    );
     UPDATE org.users_public SET is_freelancer = false, updated_at = now() WHERE user_id = v_uid;
     PERFORM security.fn_set_session_context(NULL, NULL, NULL, NULL, v_uid);
 
     INSERT INTO org.deletion_requests (user_id, scope, scheduled_for, metadata)
-    VALUES (v_uid, 'freelancer_profile', now() + interval '90 days', v_paused)
+    VALUES (v_uid, 'freelancer_profile', now() + make_interval(days => (v_window ->> 'days')::integer), v_paused)
     RETURNING id INTO v_id;
 
     INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
@@ -447,8 +472,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION org.schedule_freelancer_removal(text) IS
-'Freelancer → client: requires the typed confirmation CONFIRM; refuses not_freelancer / already_scheduled / blocked (DETAIL = blocker codes). Pauses personal listings, drops the persona at once, and schedules the erasure for 90 days. Cancelled by org.cancel_deletion_request or by becoming a freelancer again.';
+COMMENT ON FUNCTION org.schedule_freelancer_removal(text, boolean) IS
+'Freelancer → client: requires the typed confirmation CONFIRM; refuses not_freelancer / already_scheduled / blocked (DETAIL = blocker codes). Pauses personal listings, drops the persona at once, and schedules the erasure after the erasure_freelancer_profile_days dial (90), or, with p_explicit, after erasure_account_days (30, never longer), recording metadata.explicit. Cancelled by org.cancel_deletion_request or by becoming a freelancer again.';
 
 CREATE OR REPLACE FUNCTION org.schedule_account_deletion(p_confirmation text)
 RETURNS jsonb
@@ -461,6 +486,7 @@ DECLARE
     v_uid uuid := auth.uid();
     v_visibility text;
     v_blockers text[];
+    v_window jsonb;
     v_meta jsonb;
     v_id uuid;
 BEGIN
@@ -489,11 +515,16 @@ BEGIN
         RAISE EXCEPTION 'blocked' USING ERRCODE = 'P0001', DETAIL = array_to_string(v_blockers, ',');
     END IF;
 
-    v_meta := org.fn_pause_personal_listings(v_uid) || jsonb_build_object('prior_visibility', v_visibility);
+    v_window := org.fn_erasure_window(v_uid, 'erasure_account');
+    v_meta := org.fn_pause_personal_listings(v_uid) || jsonb_build_object(
+        'prior_visibility', v_visibility,
+        'window_days', v_window -> 'days',
+        'window_fallback', v_window -> 'fallback'
+    );
     UPDATE org.users_public SET visibility = 'private', updated_at = now() WHERE user_id = v_uid;
 
     INSERT INTO org.deletion_requests (user_id, scope, scheduled_for, metadata)
-    VALUES (v_uid, 'account', now() + interval '30 days', v_meta)
+    VALUES (v_uid, 'account', now() + make_interval(days => (v_window ->> 'days')::integer), v_meta)
     RETURNING id INTO v_id;
 
     INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
@@ -504,7 +535,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION org.schedule_account_deletion(text) IS
-'Schedules the caller''s account for erasure in 30 days: requires CONFIRM; refuses already_scheduled / blocked (DETAIL = blocker codes). Hides the profile and pauses personal listings at once; org.cancel_deletion_request restores both.';
+'Schedules the caller''s account for erasure after the erasure_account_days dial (30, never longer): requires CONFIRM; refuses already_scheduled / blocked (DETAIL = blocker codes). Hides the profile and pauses personal listings at once; org.cancel_deletion_request restores both.';
 
 CREATE OR REPLACE FUNCTION org.cancel_deletion_request(p_scope text)
 RETURNS jsonb
@@ -1016,21 +1047,151 @@ AS $$
 $$;
 -- #endregion
 
--- #region 7. Retention: search query logs (finance-model.md §17 ⚖️; OPS4, ERA2 step 3)
--- The scheduler's `search-query-log-retention` job (daily at 04:36; 00005060 registers it by this
--- name) calls this with no arguments. It lives here with the erasure work, not in 00001400, which
--- the search track edits. The period is the `retention_search_query_log_days` dial, in every
--- retention period's shape {"default": n, "by_country": {"XX": n}}. A query log has no country, so
--- only "default" is read; ERA2 later swaps the read for security.fn_retention_period.
---
--- A dial that is missing, not a whole number or below 1 never widens the sweep: the run raises a
--- WARNING, writes an ops.log_entries row (scope `search.retention`) and keeps §17's 90 days. Rows go
--- oldest first in batches of p_batch, each locked SKIP LOCKED and re-checked under the lock, until a
--- batch comes back short, and at most 20 batches a run so it cannot hold the table. A run that stops at
--- the cap with rows still due says so the same way, and the next run carries on. A period longer than
--- the calendar reaches back keeps every row. A row with no created_at has no age and is never deleted.
--- p_now moves the clock for probes. Returns how many rows were deleted. Service role and scheduler
--- only.
+-- #region 7. Retention periods and the retention sweeps (finance-model.md §17 ⚖️; ERA2, Decision #620)
+-- Both erasure windows and every retention period are security.platform_params dials in one shape,
+-- {"default": n, "by_country": {"XX": n}} (00005001 [erasure_retention]): n is a whole number >= 1 in
+-- the unit the key ends in, and an ISO 3166-1 alpha-2 key overrides the default for that jurisdiction
+-- (Decision #336, ruling I1; the values are the owner's §17 table, ⚖️ pending counsel). The sweeps live
+-- here with the erasure work, not in 00001400, which the search track edits.
+
+-- The period of one retention class, for one jurisdiction: the country's override when the dial names
+-- that country, else its default. NULL when the value that applies is missing, not a number, not whole
+-- or below 1, so each caller applies its own fallback and says so; a class this function does not know
+-- raises 22023 `retention_class_unknown`. p_country is normalised (trimmed, upper case); NULL or a
+-- value that is not two letters reads the default. Definer-internal.
+CREATE OR REPLACE FUNCTION security.fn_retention_period(p_class text, p_country text DEFAULT NULL)
+RETURNS interval
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_key text;
+    v_value jsonb;
+    v_country text := pg_catalog.upper(pg_catalog.btrim(p_country));
+    v_pick jsonb;
+    v_num numeric;
+BEGIN
+    v_key := CASE p_class
+        WHEN 'erasure_freelancer_profile' THEN 'erasure_freelancer_profile_days'
+        WHEN 'erasure_account' THEN 'erasure_account_days'
+        WHEN 'ledger' THEN 'retention_ledger_years'
+        WHEN 'legal_hold' THEN 'retention_legal_hold_years'
+        WHEN 'tax_reporting' THEN 'retention_tax_reporting_years'
+        WHEN 'dispute' THEN 'retention_dispute_years'
+        WHEN 'consent' THEN 'retention_consent_years'
+        WHEN 'security_log' THEN 'retention_security_log_months'
+        WHEN 'search_query_log' THEN 'retention_search_query_log_days'
+    END;
+    IF v_key IS NULL THEN
+        RAISE EXCEPTION 'retention_class_unknown' USING ERRCODE = '22023', DETAIL = COALESCE(p_class, 'null');
+    END IF;
+
+    SELECT p.value INTO v_value FROM security.platform_params p WHERE p.key = v_key;
+    IF v_country ~ '^[A-Z]{2}$' AND pg_catalog.jsonb_typeof(v_value -> 'by_country') = 'object' THEN
+        v_pick := v_value -> 'by_country' -> v_country;
+    END IF;
+    IF v_pick IS NULL THEN
+        v_pick := v_value -> 'default';
+    END IF;
+    IF pg_catalog.jsonb_typeof(v_pick) IS DISTINCT FROM 'number' THEN
+        RETURN NULL;
+    END IF;
+    v_num := v_pick::numeric;
+    IF v_num < 1 OR v_num <> pg_catalog.trunc(v_num) THEN
+        RETURN NULL;
+    END IF;
+
+    RETURN CASE
+        WHEN v_key LIKE '%\_days' THEN pg_catalog.make_interval(days => LEAST(v_num, 2147483647)::integer)
+        WHEN v_key LIKE '%\_months' THEN pg_catalog.make_interval(months => LEAST(v_num, 2147483647)::integer)
+        ELSE pg_catalog.make_interval(years => LEAST(v_num, 178956970)::integer)
+    END;
+END;
+$$;
+
+COMMENT ON FUNCTION security.fn_retention_period(text, text) IS
+'The period of a retention class (erasure_freelancer_profile, erasure_account, ledger, legal_hold, tax_reporting, dispute, consent, security_log, search_query_log) for a jurisdiction: the dial''s by_country override, else its default. NULL when that value is not a whole number >= 1; an unknown class raises 22023 retention_class_unknown. finance-model.md §17, ⚖️ pending counsel.';
+
+-- How long an erasure of the person waits once scheduled (Decision #336, ruling I1 (b)), as
+-- {"days": n, "fallback": bool}, read by the two schedule doors and by org.get_account_lifecycle. The
+-- class is erasure_freelancer_profile for a switch to client, which can be undone, and erasure_account
+-- for an account deletion or an explicit erasure of the freelancer data. The person's confirmed country
+-- (org.user_preferences.country) picks a by_country override. 30 days is the legal ceiling for an
+-- explicit request (GDPR Art. 12(3)): a dial that is missing or invalid gives 30 days, so does an
+-- erasure_account dial above 30, and either way "fallback" is true so the request row records it.
+CREATE OR REPLACE FUNCTION org.fn_erasure_window(p_user uuid, p_class text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    c_ceiling constant integer := 30;
+    v_period interval;
+    v_days integer;
+BEGIN
+    IF p_class NOT IN ('erasure_freelancer_profile', 'erasure_account') THEN
+        RAISE EXCEPTION 'retention_class_unknown' USING ERRCODE = '22023', DETAIL = COALESCE(p_class, 'null');
+    END IF;
+    v_period := security.fn_retention_period(
+        p_class, (SELECT p.country FROM org.user_preferences p WHERE p.user_id = p_user));
+    v_days := pg_catalog.date_part('day', v_period)::integer;
+    IF v_days IS NULL OR (p_class = 'erasure_account' AND v_days > c_ceiling) THEN
+        RETURN pg_catalog.jsonb_build_object('days', c_ceiling, 'fallback', true);
+    END IF;
+    RETURN pg_catalog.jsonb_build_object('days', v_days, 'fallback', false);
+END;
+$$;
+
+-- An unusable retention dial never widens a sweep: the run falls back to §17's period, raises a
+-- WARNING and writes one ops.log_entries row, `scheduler:<job>:invalid_dial` at warn, in p_scope.
+CREATE OR REPLACE FUNCTION security.fn_log_retention_fallback(
+    p_job text,
+    p_scope text,
+    p_key text,
+    p_fallback text,
+    p_data jsonb
+)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_value jsonb;
+BEGIN
+    SELECT p.value INTO v_value FROM security.platform_params p WHERE p.key = p_key;
+    RAISE WARNING '[%] % is %; the value that applies is not a whole number >= 1, so % is kept',
+        p_scope, p_key, COALESCE(v_value::text, 'missing'), p_fallback;
+    INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
+    VALUES (
+        pg_catalog.format('scheduler:%s:invalid_dial', p_job),
+        'warn',
+        pg_catalog.format('%s is %s; the value that applies is not a whole number >= 1, so %s was kept',
+            p_key, COALESCE(v_value::text, 'missing'), p_fallback),
+        pg_catalog.now(),
+        'server',
+        p_scope,
+        pg_catalog.jsonb_build_object('job', p_job, 'reason', 'invalid_dial', 'key', p_key, 'value', v_value)
+            || COALESCE(p_data, '{}'::jsonb)
+    );
+END;
+$$;
+
+-- Search query logs (OPS4, Decision #515). The scheduler's `search-query-log-retention` job (daily at
+-- 04:36; 00005060 registers it by this name) calls this with no arguments. The period is
+-- security.fn_retention_period('search_query_log'); a query log has no country, so the default
+-- applies. An unusable dial keeps §17's 90 days and says so (security.fn_log_retention_fallback, scope
+-- `search.retention`). Rows go oldest first in batches of p_batch, each locked SKIP LOCKED and
+-- re-checked under the lock, until a batch comes back short, and at most 20 batches a run so it cannot
+-- hold the table. A run that stops at the cap with rows still due says so the same way, and the next
+-- run carries on. A period longer than the calendar reaches back keeps every row. A row with no
+-- created_at has no age and is never deleted. p_now moves the clock for probes. Returns how many rows
+-- were deleted. Service role and scheduler only.
 CREATE OR REPLACE FUNCTION search.fn_prune_query_logs(
     p_batch integer DEFAULT 5000,
     p_now timestamptz DEFAULT NULL
@@ -1043,46 +1204,24 @@ SET search_path = ''
 AS $$
 DECLARE
     c_job constant text := 'search-query-log-retention';
-    c_key constant text := 'retention_search_query_log_days';
     c_fallback_days constant integer := 90;
     c_max_batches constant integer := 20;
     v_batch integer := GREATEST(COALESCE(p_batch, 5000), 1);
-    v_value jsonb;
-    v_num numeric;
-    v_days integer;
+    v_period interval;
     v_cutoff timestamptz;
     v_deleted integer := 0;
     v_total integer := 0;
     v_runs integer := 0;
 BEGIN
-    SELECT p.value INTO v_value
-      FROM security.platform_params p
-     WHERE p.key = c_key;
-    v_num := CASE WHEN pg_catalog.jsonb_typeof(v_value -> 'default') = 'number'
-                  THEN (v_value -> 'default')::numeric END;
-
-    IF v_num IS NOT NULL AND v_num >= 1 AND v_num = pg_catalog.trunc(v_num) THEN
-        v_days := LEAST(v_num, 2147483647)::integer;
-    ELSE
-        v_days := c_fallback_days;
-        RAISE WARNING '[search.retention] % is %; its "default" is not a whole number of days >= 1, so query logs are kept % days',
-            c_key, COALESCE(v_value::text, 'missing'), c_fallback_days;
-        INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
-        VALUES (
-            pg_catalog.format('scheduler:%s:invalid_dial', c_job),
-            'warn',
-            pg_catalog.format('%s is %s; its "default" is not a whole number of days >= 1, so query logs were kept %s days',
-                c_key, COALESCE(v_value::text, 'missing'), c_fallback_days),
-            pg_catalog.now(),
-            'server',
-            'search.retention',
-            pg_catalog.jsonb_build_object('job', c_job, 'reason', 'invalid_dial', 'key', c_key,
-                'value', v_value, 'fallback_days', c_fallback_days)
-        );
+    v_period := security.fn_retention_period('search_query_log', NULL);
+    IF v_period IS NULL THEN
+        v_period := pg_catalog.make_interval(days => c_fallback_days);
+        PERFORM security.fn_log_retention_fallback(c_job, 'search.retention', 'retention_search_query_log_days',
+            c_fallback_days || ' days', pg_catalog.jsonb_build_object('fallback_days', c_fallback_days));
     END IF;
 
     BEGIN
-        v_cutoff := COALESCE(p_now, pg_catalog.now()) - pg_catalog.make_interval(days => v_days);
+        v_cutoff := COALESCE(p_now, pg_catalog.now()) - v_period;
     EXCEPTION WHEN datetime_field_overflow THEN
         RETURN 0;
     END;
@@ -1107,23 +1246,145 @@ BEGIN
     END LOOP;
 
     IF v_deleted = v_batch AND EXISTS (SELECT 1 FROM search.query_logs q WHERE q.created_at < v_cutoff) THEN
-        RAISE WARNING '[search.retention] % stopped at % batches of %: query logs past % days remain',
-            c_job, c_max_batches, v_batch, v_days;
+        RAISE WARNING '[search.retention] % stopped at % batches of %: query logs past % remain',
+            c_job, c_max_batches, v_batch, v_period;
         INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
         VALUES (
             pg_catalog.format('scheduler:%s:backlog', c_job),
             'warn',
-            pg_catalog.format('the prune stopped at %s batches of %s with query logs past %s days remaining; the next run carries on',
-                c_max_batches, v_batch, v_days),
+            pg_catalog.format('the prune stopped at %s batches of %s with query logs past %s remaining; the next run carries on',
+                c_max_batches, v_batch, v_period),
             pg_catalog.now(),
             'server',
             'search.retention',
             pg_catalog.jsonb_build_object('job', c_job, 'reason', 'backlog', 'deleted', v_total,
-                'batches', c_max_batches, 'batch', v_batch, 'days', v_days)
+                'batches', c_max_batches, 'batch', v_batch, 'days', pg_catalog.date_part('day', v_period)::integer)
         );
     END IF;
 
     RETURN v_total;
+END;
+$$;
+
+-- Security and auth logs (§17: 12 months, `retention_security_log_months`). The scheduler's
+-- `security-log-retention` job (daily at 04:58; 00005060) calls this with no arguments. Past the period:
+--   - security.audit_logs rows lose their network detail, ip and user_agent. The rows stay, because
+--     some are the consent and lifecycle records the consent class keeps (Decision #616 keeps them
+--     through an erasure too).
+--   - GoTrue's auth.audit_log_entries rows are deleted: a sign-in trail past its retention, the
+--     security-log class (finance-model.md §17), named in database/security/Functions.md.
+-- An unusable dial keeps 12 months and says so (scope `security.retention`). Each table goes oldest
+-- first in batches of p_batch under SKIP LOCKED, re-checked under the lock, at most 20 batches a run
+-- each; a run that stops at the cap with rows still due writes `scheduler:security-log-retention:backlog`
+-- and the next run carries on. A row with no created_at is never touched. p_now moves the clock for
+-- probes. Returns {"audit_logs_blanked": n, "auth_audit_deleted": n}. Service role and scheduler only.
+CREATE OR REPLACE FUNCTION security.fn_prune_security_logs(
+    p_batch integer DEFAULT 5000,
+    p_now timestamptz DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    c_job constant text := 'security-log-retention';
+    c_fallback_months constant integer := 12;
+    c_max_batches constant integer := 20;
+    v_batch integer := GREATEST(COALESCE(p_batch, 5000), 1);
+    v_period interval;
+    v_cutoff timestamptz;
+    v_n integer := 0;
+    v_runs integer;
+    v_blanked integer := 0;
+    v_deleted integer := 0;
+    v_backlog text[] := '{}'::text[];
+BEGIN
+    v_period := security.fn_retention_period('security_log', NULL);
+    IF v_period IS NULL THEN
+        v_period := pg_catalog.make_interval(months => c_fallback_months);
+        PERFORM security.fn_log_retention_fallback(c_job, 'security.retention', 'retention_security_log_months',
+            c_fallback_months || ' months', pg_catalog.jsonb_build_object('fallback_months', c_fallback_months));
+    END IF;
+
+    BEGIN
+        v_cutoff := COALESCE(p_now, pg_catalog.now()) - v_period;
+    EXCEPTION WHEN datetime_field_overflow THEN
+        RETURN pg_catalog.jsonb_build_object('audit_logs_blanked', 0, 'auth_audit_deleted', 0);
+    END;
+
+    v_runs := 0;
+    WHILE v_runs < c_max_batches LOOP
+        WITH due AS (
+            SELECT a.id
+              FROM security.audit_logs a
+             WHERE a.created_at < v_cutoff
+               AND (a.ip IS NOT NULL OR a.user_agent IS NOT NULL)
+             ORDER BY a.created_at
+             LIMIT v_batch
+               FOR UPDATE SKIP LOCKED
+        )
+        UPDATE security.audit_logs a
+           SET ip = NULL, user_agent = NULL
+          FROM due
+         WHERE a.id = due.id
+           AND a.created_at < v_cutoff;
+        GET DIAGNOSTICS v_n = ROW_COUNT;
+        v_blanked := v_blanked + v_n;
+        v_runs := v_runs + 1;
+        EXIT WHEN v_n < v_batch;
+    END LOOP;
+    IF v_n = v_batch AND EXISTS (
+        SELECT 1 FROM security.audit_logs a
+         WHERE a.created_at < v_cutoff AND (a.ip IS NOT NULL OR a.user_agent IS NOT NULL)
+    ) THEN
+        v_backlog := pg_catalog.array_append(v_backlog, 'security.audit_logs');
+    END IF;
+
+    v_n := 0;
+    v_runs := 0;
+    WHILE v_runs < c_max_batches LOOP
+        WITH due AS (
+            SELECT e.id
+              FROM auth.audit_log_entries e
+             WHERE e.created_at < v_cutoff
+             ORDER BY e.created_at
+             LIMIT v_batch
+               FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM auth.audit_log_entries e
+         USING due
+         WHERE e.id = due.id
+           AND e.created_at < v_cutoff;
+        GET DIAGNOSTICS v_n = ROW_COUNT;
+        v_deleted := v_deleted + v_n;
+        v_runs := v_runs + 1;
+        EXIT WHEN v_n < v_batch;
+    END LOOP;
+    IF v_n = v_batch AND EXISTS (SELECT 1 FROM auth.audit_log_entries e WHERE e.created_at < v_cutoff) THEN
+        v_backlog := pg_catalog.array_append(v_backlog, 'auth.audit_log_entries');
+    END IF;
+
+    IF pg_catalog.cardinality(v_backlog) > 0 THEN
+        RAISE WARNING '[security.retention] % stopped at % batches of % with rows past % left in %',
+            c_job, c_max_batches, v_batch, v_period, pg_catalog.array_to_string(v_backlog, ', ');
+        INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
+        VALUES (
+            pg_catalog.format('scheduler:%s:backlog', c_job),
+            'warn',
+            pg_catalog.format('the prune stopped at %s batches of %s with rows past %s left in %s; the next run carries on',
+                c_max_batches, v_batch, v_period, pg_catalog.array_to_string(v_backlog, ', ')),
+            pg_catalog.now(),
+            'server',
+            'security.retention',
+            pg_catalog.jsonb_build_object('job', c_job, 'reason', 'backlog', 'tables', pg_catalog.to_jsonb(v_backlog),
+                'audit_logs_blanked', v_blanked, 'auth_audit_deleted', v_deleted,
+                'batches', c_max_batches, 'batch', v_batch)
+        );
+    END IF;
+
+    RETURN pg_catalog.jsonb_build_object('audit_logs_blanked', v_blanked, 'auth_audit_deleted', v_deleted);
 END;
 $$;
 -- #endregion

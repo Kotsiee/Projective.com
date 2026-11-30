@@ -8,8 +8,8 @@
 > owns the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §C
 > (Security & access control); §0.6 maps each row to its prompt.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 11 open, 2 partly done, 12 done (§0 ledger).
-> Runnable now: ERA2, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
+> **Verified against code 2026-11-23 at `f2e25929`.** 11 open, 1 partly done, 13 done (§0 ledger).
+> Runnable now: ERA3, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -48,13 +48,14 @@ IW-M10 (§0.0).
 | SSO1 | The SSO entry exists only behind `AUTH_SSO_ENABLED` (off); `/api/auth/sso` answers 404 while off (IW-M11's panel, K8, F6; #613) | `67bd9e6e` | `67bd9e6e^` |
 | MFA1 | Opt-in TOTP for everyone: Settings enrolment (a backup offered), the sign-in code step that holds the session, `StepUpDialog`, the `aal` claim and dev axis, recovery by an operator reset after re-verification (IW-M12; #612) | `9e1f5ccc` | `9e1f5ccc^` |
 | ERA1 | An account erasure reaches every personal row: every person foreign key classified ERASE · HOLD · KEEP-ANONYMISED in `account_erasure_scope.sql`; revisions emptied outside a dispute hold; the erased files' bytes swept and confirmed (IW-H6, K1, SEC G16 = CAS S17; #616) | `daafc08b` | `daafc08b^` |
+| ERA2 | Both erasure windows and every §17 retention period are dials read by `security.fn_retention_period`; an explicit freelancer erasure waits ≤ 30 days beside the 90-day switch, both wordings in Settings; `security-log-retention` blanks old audit-log network detail and deletes GoTrue's old trail; Privacy Policy 1.2 DRAFT (K2, F2, audit §6.5; OPS4 had built step 3; #620) | `ERA2SHA` | `ERA2SHA^` |
 
 ### 0.1 Run order
 
 | Phase                     | Prompts                   | Lane                   | Why this order                                                                                                                                                      |
 | :------------------------ | :------------------------ | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **2 — Approved hygiene**  | ✅ HK1 (#614)             | SQL                    | Landed (§0.0).                                                                                                                                                      |
-| **3 — The erasure chain** | ✅ ERA1 (#616) → ERA2 → ERA3 → ERA4 | SQL          | Serial on `00001060`: scope (landed, §0.0), then windows, then seats, then the vault, which captures the identity set before ERA1's erasure blanks it. ERA3's and ERA4's 🧑 are ruled (#610). |
+| **3 — The erasure chain** | ✅ ERA1 (#616) → ✅ ERA2 (#620) → ERA3 → ERA4 | SQL | Serial on `00001060`: scope and windows (landed, §0.0), then seats, then the vault, which captures the identity set before ERA1's erasure blanks it. ERA3's and ERA4's 🧑 are ruled (#610). |
 | **4 — SSO hidden**        | ✅ SSO1 (#613)            | app                    | Landed (§0.0).                                                                                                                                                      |
 | **5 — Archive**           | ARC1                      | SQL                    | After ERA3 (`00001020`).                                                                                                                                            |
 | **6 — MFA and the guard** | ✅ MFA1 (#612) → MFA2 → MFA3 | app · SQL+app · SQL    | MFA1 done (#612). MFA2 follows ARC1 and ERA4 (`00001020`, `00001060`). MFA3 runs inside the F·DB phase.                                        |
@@ -72,19 +73,20 @@ IW-M10 (§0.0).
   - MFA + session guard = MFA1 (done, §0.0) → MFA3;
   - IW-M13 = RLS1.
   - Not in §B.3: HK1 (done, §0.0), MIN1, MIN2, LOW1, X1 and X2.
-- **One identity SQL session at a time.** The SQL chain (ERA2 → ERA3 → ERA4 → ARC1 →
+- **One identity SQL session at a time.** The SQL chain (ERA3 → ERA4 → ARC1 →
   MFA2 → MIN2 → RLS1) is serial, so the track holds at most one of the two shared-DB slots (§B.0
   rule 1). App-lane prompts (MIN1's app half, LOW1) run beside it.
 
 ### 0.2 May not run in parallel (same files)
 
-- ERA2 → ERA3 → ERA4 → MFA2: `00001060`, serial.
+- ERA3 → ERA4 → MFA2: `00001060`, serial.
 - ERA3 / ARC1 / MFA2 / MIN2: `00001020`.
-- ERA2 / ERA4: `00005060`, `features/legal/core/content/privacy.ts`.
-- ERA2 / ERA3 / ERA4 / MFA2: `AccountLifecycleBackendService.ts` (ERA4's tombstone write joins `sweepDue`,
+- ERA4: `00005060` and `features/legal/core/content/privacy.ts` (with `packages/types/legal/manifest.ts`
+  and `00005050`'s version row, which a new privacy version needs, #620 flag (e)).
+- ERA3 / ERA4 / MFA2: `AccountLifecycleBackendService.ts` (ERA4's tombstone write joins `sweepDue`,
   #610 (B)) and the Settings account blocks
   (`features/settings/components/sections/account/`).
-- Every prompt that edits `00002510` (ERA2, ERA4, MFA2, MFA3, MIN2): one at a time, across
+- Every prompt that edits `00002510` (ERA4, MFA2, MFA3, MIN2): one at a time, across
   **all** tracks.
 
 ### 0.3 Cross-track conflicts (§B.0 hot files)
@@ -92,12 +94,12 @@ IW-M10 (§0.0).
 | Hot file                             | Identity prompts                       | Other writers (§B.0)                              | Rule                                                                                                                                        |
 | :----------------------------------- | :------------------------------------- | :------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------ |
 | `00001240` (finance money)           | MFA3 (`finance.begin_payout`)          | FBP DB1–DB8, PM-WP4                               | MFA3 runs only in a slot of F's serial chain that the coordinator hands it.                                                                 |
-| `00005060` (jobs)                    | ERA2 (one row), ERA4 (one or two rows) | finance, comms, PM, scheduling, security          | One writer at a time. Use the `to_regproc` dormant-row guard jobs-sql uses. `search-query-log-retention` is already seeded: no edit.        |
+| `00005060` (jobs)                    | ERA4 (one row; ERA2's landed, #620)    | finance, comms, PM, scheduling, security          | One writer at a time. Use the `to_regproc` dormant-row guard jobs-sql uses. `search-query-log-retention` and `security-log-retention` are seeded: no edit. |
 | `00001155` (sessions)                | —                                      | every SCH work package                            | No identity prompt touches it.                                                                                                              |
 | `00001020` (workspaces)              | ERA3, ARC1, MFA2, MIN2                 | SA G4 = F's payout gate (M4); also F·splits (M10) | Never at the same time as F's payout-gate or splits prompt.                                                                                 |
-| `00001060` (erasure)                 | ERA2–ERA4, MFA2                        | SEC G16 (landed with ERA1, #616); T&S P1d's arm   | The T track never writes this file: P1d hands its `ops.refusal_counts` arm to this chain.                                                   |
+| `00001060` (erasure)                 | ERA3, ERA4, MFA2                       | SEC G16 (landed with ERA1, #616); T&S P1d's arm   | The T track never writes this file: P1d hands its `ops.refusal_counts` arm to this chain.                                                   |
 | `00001300` (comms)                   | none open (ERA1 landed one exception, #616) | SEC L2/L4–L8, CAS messaging                  | The erasure's message clause lives in `00001060` and reads comms tables; ERA1 allowed it one change in `tg_message_revisions_append_only`. Its probe is the contract (§0.4). MIN1 edits `00001310`, M's notify file. |
-| `00002510` (grants)                  | ERA2, ERA4, MFA2, MFA3, MIN2           | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
+| `00002510` (grants)                  | ERA4, MFA2, MFA3, MIN2                 | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
 | `stripe-webhook.ts` + `00001230`     | MFA3 (`finance.record_payout_account`) | SBP S4 (FBP DB6 landed, #532)                     | MFA3 never at the same time as S4.                                                                                                       |
 | `live-wallet.ts` / `wallet-scope.ts` | RLS1 (its `users_public` reads)        | RED WP2 (FBP SV5 merged, #588)                    | RLS1 after both.                                                                                                                            |
 | `features/devtools` + `dev-seam.ts`  | MIN1                                   | FBP UI3; SBP S4, S6                               | One writer at a time.                                                                                                                       |
@@ -106,8 +108,9 @@ Shared files outside §B.0 that still collide:
 
 - `00001210`: ARC1's possible hand-off and RLS1's `finance.list_ledger` move, against any open F·DB
   prompt on that file.
-- `00001400`: avoided on purpose. ERA2's prune functions live in `00001060` (OPS4 put
-  `search.fn_prune_query_logs` there), because M·search (CAS S11/S14, RED WP14) edits `00001400`.
+- `00001400`: avoided on purpose. The retention sweeps live in `00001060` §7 (OPS4's
+  `search.fn_prune_query_logs`, ERA2's `security.fn_prune_security_logs` and `fn_retention_period`,
+  #620), because M·search (CAS S11/S14, RED WP14) edits `00001400`.
 - `00005001`: each prompt adds its own `#region` with its own statement (Decision #274), so these
   writes are parallel-safe.
 - `features/wallet/` dialogs: MFA2's withdrawal hook against F·UI2/UI3.
@@ -135,8 +138,8 @@ Shared files outside §B.0 that still collide:
 
 ### 0.5 Open decisions and contradictions
 
-**⚖️ pending counsel on this track:** I1's retention values, the AML "No" and the PITR statement
-(ERA2, ERA4, X2), and I4's proxy (MIN2).
+**⚖️ pending counsel on this track:** I1's retention values (dials built, ERA2, #620), the AML "No"
+and the PITR statement (ERA4, X2), and I4's proxy (MIN2).
 
 **🧑 stops in this file:**
 
@@ -175,7 +178,6 @@ Shared files outside §B.0 that still collide:
 
 **Architect defaults** (confirm or override before the prompt runs; none blocks):
 
-- **ERA2.** The prune functions live in `00001060`, not `00001400`.
 - **ERA4.** The hold stores the dates its classes run from and the jurisdiction, never a computed
   purge date, so a changed dial applies at the next purge.
 - **MFA2.** The SQL step-up helper also checks that the session is live.
@@ -193,7 +195,7 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 | PRD-C15 | PROD | High     | You: the hosted auth runbook              | Parity green; the hosted widget, keys and secret set; a dated refused token, live |
 | PRD-C16 | PROD | Normal   | You: the hosted auth runbook              | Parity green                                                                      |
 | PRD-C17 | PROD | Critical | MFA1 → MFA2 → MFA3 (§7)                   | MFA3 lands (⏳ the finance F·DB phase); 🟡 since MFA1 (#612)                      |
-| PRD-C19 | PROD | Critical | ERA2 → ERA3 → ERA4 (§4; ERA1 done, #616) | ERA4 lands (🟡 since ERA1)                                                        |
+| PRD-C19 | PROD | Critical | ERA3 → ERA4 (§4; ERA1 #616, ERA2 #620 done) | ERA4 lands (🟡 since ERA1)                                                        |
 | PRD-C20 | PROD | High     | MIN1 + MIN2 (§8); LOW1 item 3 done (`6b4cf32b`) | All three land (MIN2's flag built and **off**); MIN1 with LOW1 item 3 → 🟡        |
 | PRD-C21 | PROD | Normal   | RLS1 (§9), last of all                    | RLS1 lands                                                                        |
 | PRD-C24 | PROD | Normal   | LOW1 items 4, 5, 7 (§10)                  | LOW1 lands                                                                        |
@@ -203,7 +205,7 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
   (SAC2), C11 (SAC3), C12 (SAC4), C22 and C25 (SAC5), C27 (`18e51318`, #482), C23 (HK1, #614),
   C18 (SSO1, #613).
 - **No work order yet** (no prompt in their Track cells at `f2e25929`): C31 and C32 (#478 (d), (e)),
-  C33 (#482 (b)), C35 and C36. C34 is
+  C33 (#482 (b)), C35 and C36; C41 (the other audit logs' sweep, found by ERA2, #620). C34 is
   [`MARKETPLACE_BUILD_PROMPTS.md`](../readiness/MARKETPLACE_BUILD_PROMPTS.md) SC6. C30 is ⏸ (#478
   (a)).
 - **What UAT needs from §C:** the hosted runbook for C13 and C14; outside this file, C34 and C35.
@@ -345,126 +347,12 @@ commit as the work:
 
 ## 4. Phase 3 — The erasure chain on `00001060` (ruling I1 + SEC G16)
 
-### ERA2 — Erasure windows and retention periods become dials
-
-> **Status 2026-11-23:** step 3 landed in `4a73588e` (OPS4, #515):
-> `search.fn_prune_query_logs(p_batch
-> integer DEFAULT 5000, p_now timestamptz DEFAULT NULL)` is in
-> `00001060` §7, the `search-query-log-retention` job registers on reset, and
-> `retention_search_query_log_days` is seeded in `00005001`'s `[search_retention]` region. Steps 1,
-> 2 and 4–6 below are open. **2026-11-30:** ERA1 landed (#616, `daafc08b`), so it runs now, with
-> ERA3 and ERA4 after it in one session, in order, one commit each (#610 (C)).
-
-```text
-PROMPT ERA2: Erasure windows and retention periods become dials, and the retention sweeps run
-
-ROLE: Postgres engineer (params, sweeps), plus Settings frontend for the two wordings. SQL lane.
-ERA1 landed (#616): 00001060 is free.
-
-CONTEXT:
-  Findings:
-  - K2 / F2: one 90-day code path serves both "switch to client" and a wish to have the seller
-    data gone. GDPR Art. 12(3) asks for an answer within one month.
-  - Audit §6.5: both windows are hard-coded (00001060:436, :492).
-  Ruled:
-  - 90 days for "switch to client", ≤ 30 days for an explicit erasure, both as
-    security.platform_params (Decision #336, ruling I1 (b)).
-  - Every retention period is a platform_params dial with a per-jurisdiction override (I1, ⚖️;
-    the table in finance-model.md §17). Build the dials; counsel confirms the values.
-  Already built (OPS4, 4a73588e): search.fn_prune_query_logs in 00001060 §7, which reads only the
-  "default" of retention_search_query_log_days; an invalid period keeps 90 days and writes a
-  search.retention warning. Its job, search-query-log-retention, is registered: 00005060 needs no
-  edit for it.
-
-FILES:
-  - supabase/migrations/00005001_seed_platform_params.sql: one new #region [erasure_retention]
-    with its own INSERT … ON CONFLICT DO NOTHING (Decision #274). Move
-    retention_search_query_log_days into it and drop OPS4's [search_retention] region.
-  - supabase/migrations/00001060_functions_org_account_lifecycle.sql:
-    - schedule_freelancer_removal and schedule_account_deletion read the windows;
-    - security.fn_retention_period(p_class text, p_country text) RETURNS interval;
-    - search.fn_prune_query_logs reads its period through security.fn_retention_period instead of
-      "default", keeping its fallback;
-    - security.fn_prune_security_logs(). The prunes live here, not in 00001400: §0.3.
-  - supabase/migrations/00002510_permissions_function_grants.sql: the changed signature; the prune
-    functions are service_role only.
-  - supabase/migrations/00005060_seed_scheduled_jobs.sql: ONE row, security-log-retention, with
-    the to_regproc guard. This prompt owns the file only while it runs.
-  - packages/types/org/account-lifecycle.ts;
-    packages/backend/services/user/AccountLifecycleBackendService.ts;
-    apps/web/routes/api/user/lifecycle.ts (the explicit flag).
-  - apps/web/features/settings/components/sections/account/{AccountTypeBlock,RemovalDialog,
-    DeleteAccountBlock}.tsx: the two wordings.
-  - apps/web/features/legal/core/content/privacy.ts: a new DRAFT version stating the explicit
-    ≤ 30-day path (⚖️ pending legal review; Decision #270 versioning).
-  - supabase/probes/erasure_windows.sql (new); extend supabase/probes/query_log_retention.sql for
-    the search prune rather than duplicating it.
-  - Docs:
-    - finance-model.md §17: remove the dials' "Not built yet" and name each key;
-    - PRODUCT_SPEC.md: the "Two windows" bullet;
-    - PRODUCT_MANAGEMENT.md §3.5: the dials;
-    - database/{org,security}/Functions.md, and database/security/Tables.md for the param keys.
-
-STEPS:
-  1. Seed the dials. The values are counsel's (⚖️); seed the owner's table as the starting values.
-     Every period has one JSON shape, {"default": n, "by_country": {"XX": n}}:
-     - erasure_freelancer_profile_days = 90;
-     - erasure_account_days = 30;
-     - retention_ledger_years: default 7, by_country DE 10 and FR 10;
-     - retention_legal_hold_years: default 5;
-     - retention_tax_reporting_years: default 6; the EU member states at 10 (DAC7);
-     - retention_dispute_years: default 6;
-     - retention_consent_years: default 6, counted after the account ends;
-     - retention_security_log_months: default 12;
-     - retention_search_query_log_days: default 90 (already seeded by OPS4; move it, keep its
-       value and description).
-     fn_retention_period reads the default plus the country's override, and refuses an unknown
-     class. Switch search.fn_prune_query_logs to it.
-  2. The windows.
-     - schedule_account_deletion uses erasure_account_days.
-     - schedule_freelancer_removal gains p_explicit boolean DEFAULT false. False is "switch to
-       client" (restorable) and uses erasure_freelancer_profile_days. True is an explicit erasure
-       of the seller data: it uses erasure_account_days and records metadata.explicit.
-     - A missing or invalid dial falls back to 30 days, the legal ceiling, never longer.
-     - deletion_requests_window_check (scheduled_for > requested_at) still holds.
-  4. security.fn_prune_security_logs().
-     - Null ip and user_agent on security.audit_logs older than retention_security_log_months.
-       The rows stay, because some are consent and lifecycle records kept for the consent class.
-     - Delete GoTrue's auth.audit_log_entries older than the same period.
-     - Register security-log-retention in 00005060: daily, on a minute no other job uses, with the
-       to_regproc guard.
-  5. Settings → Account shows two wordings, each reading its window from the lifecycle payload. No
-     "90" or "30" is hard-coded in the UI.
-     - "Switch to a client account: we keep your freelancer profile for N days in case you come
-       back."
-     - "Erase my freelancer data: done within N days."
-  6. Probe erasure_windows.sql:
-     - both windows follow their dials (change a dial inside the rollback and reschedule);
-     - an explicit freelancer erasure lands at ≤ 30 days;
-     - each prune function deletes or blanks only the rows past its dial (the search prune in
-       query_log_retention.sql).
-
-SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
-local DB at once, on disjoint migration files; announce each reset first. Finish with your own
-clean `deno task test:probes:fresh`.
-
-SAME CHANGE: migrations in place. Zod (account-lifecycle.ts) and the database/* docs.
-finance-model §17 and PRODUCT_SPEC lose their "Not built yet" for the windows and the dials (the
-⚖️ mark stays). PRODUCT_MANAGEMENT §3.5. The privacy notice's draft version.
-
-ACCEPTANCE:
-  - erasure_windows.sql and query_log_retention.sql green. After a fresh reset, both retention
-    jobs are registered (check ops.scheduled_jobs).
-  - Settings screenshots of both wordings at 1440 and 390 px; lifecycle route tests cover the flag.
-  - `deno task test:probes` green; your own clean `deno task test:probes:fresh`.
-```
-
 ### ERA3 — Scheduling an erasure leaves every seat
 
 ```text
 PROMPT ERA3: Scheduling an erasure leaves every seat, and the share redistributes by the split rule
 
-ROLE: Postgres workspace engineer, plus Settings frontend. SQL lane. ⏳ ERA2 (00001060). 00001020
+ROLE: Postgres workspace engineer, plus Settings frontend. SQL lane. ERA2 landed (#620). 00001020
 is a hot file: never run at the same time as F's payout-gate or splits prompt.
 
 CONTEXT:
@@ -1193,8 +1081,8 @@ Compliance 3 "Posture": the programme half is not built yet):
   - The data half runs from day one. The monitoring signals are built (LG7, Decision #529):
     finance.aml_signals (append-only, never visible to the subject, HOLD under erasure), read by
     operators through finance.read_aml_signals on /admin/ledger, and the Safety Hold in
-    finance.begin_payout behind aml_safety_hold_enabled (off). ERA2 and ERA4 build the retention
-    and the AML-grade identity set.
+    finance.begin_payout behind aml_safety_hold_enabled (off). ERA2 built the retention dials
+    (#620); ERA4 builds the AML-grade identity set.
   - The programme half stays dormant behind flags: an MLRO role, a suspicious-activity review
     queue, regulator registration, and reporting exports.
 

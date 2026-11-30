@@ -25,12 +25,15 @@ export interface AccountTypeBlockProps {
 
 /**
  * Freelancer or client — the role switch. A client becomes a freelancer through the standard
- * onboarding (`/become-partner`). A freelancer switching to client-only goes through the
- * high-friction {@link RemovalDialog}: the persona drops at once and the seller profile is erased
- * after 90 days, reversibly until then. A scheduled removal shows its date and one way back.
+ * onboarding (`/become-partner`). A freelancer has two ways out, each through the high-friction
+ * {@link RemovalDialog} and each dropping the persona at once: switching to a client account keeps
+ * the seller profile for the switch window in case they come back, and erasing the freelancer data
+ * does it within the erasure window (Decision #336, ruling I1 (b)). Both windows are the dials'
+ * (`lifecycle.windows`). A scheduled removal shows its date and one way back.
  */
 export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
-	const dialog = useSignal(false);
+	const switchDialog = useSignal(false);
+	const eraseDialog = useSignal(false);
 	const busy = useSignal(false);
 	const status = useSignal<SaveState>(IDLE);
 	const life = props.lifecycle.value;
@@ -50,7 +53,12 @@ export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
 
 	function scheduled(next: AccountLifecycle, claimsStale: boolean): void {
 		props.lifecycle.value = next;
-		settle("You're switched to client only.", claimsStale);
+		settle(
+			next.freelancerRemoval?.explicit
+				? "Your freelancer data is scheduled for erasure."
+				: "You're switched to client only.",
+			claimsStale,
+		);
 	}
 
 	function settle(done: string, claimsStale: boolean): void {
@@ -69,41 +77,77 @@ export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
 	if (!life) {
 		body = <InlineNotice align="start" text="Your account type couldn't be read just now." />;
 	} else if (life.freelancerRemoval) {
-		body = (
-			<SettingsRow
-				label="Client only"
-				description={`Your freelancer profile will be permanently deleted on ${
-					longDate(life.freelancerRemoval.scheduledFor, props.locale)
-				}. Your listings are paused until then.`}
-				control={
-					<Button
-						severity="neutral"
-						variant="outlined"
-						size="sm"
-						label="Keep my freelancer profile"
-						loading={busy.value}
-						onClick={keepProfile}
-					/>
-				}
-			/>
-		);
+		const on = longDate(life.freelancerRemoval.scheduledFor, props.locale);
+		body = life.freelancerRemoval.explicit
+			? (
+				<SettingsRow
+					label="Erasing your freelancer data"
+					description={`Your freelancer data will be erased on ${on}. Your listings are paused until then.`}
+					control={
+						<Button
+							severity="neutral"
+							variant="outlined"
+							size="sm"
+							label="Cancel the erasure"
+							loading={busy.value}
+							onClick={keepProfile}
+						/>
+					}
+				/>
+			)
+			: (
+				<SettingsRow
+					label="Client only"
+					description={`Your freelancer profile will be permanently deleted on ${on}. Your listings are paused until then.`}
+					control={
+						<Button
+							severity="neutral"
+							variant="outlined"
+							size="sm"
+							label="Keep my freelancer profile"
+							loading={busy.value}
+							onClick={keepProfile}
+						/>
+					}
+				/>
+			);
 	} else if (props.restricted) {
 		body = <SettingsRow label="Limited account" description={RESTRICTED_REFUSAL} control={null} />;
 	} else if (life.isFreelancer) {
 		body = (
-			<SettingsRow
-				label="Freelancer and client"
-				description="You can sell your skills and hire others."
-				control={
-					<Button
-						variant="text"
-						severity="danger"
-						size="sm"
-						label="Switch to client only"
-						onClick={() => (dialog.value = true)}
-					/>
-				}
-			/>
+			<>
+				<SettingsRow
+					label="Freelancer and client"
+					description="You can sell your skills and hire others."
+					control={null}
+				/>
+				<SettingsRow
+					label="Switch to a client account"
+					description={`We keep your freelancer profile for ${life.windows.freelancerProfileDays} days in case you come back.`}
+					control={
+						<Button
+							variant="text"
+							severity="danger"
+							size="sm"
+							label="Switch to client only"
+							onClick={() => (switchDialog.value = true)}
+						/>
+					}
+				/>
+				<SettingsRow
+					label="Erase my freelancer data"
+					description={`Done within ${life.windows.erasureDays} days. You stay a client.`}
+					control={
+						<Button
+							variant="text"
+							severity="danger"
+							size="sm"
+							label="Erase freelancer data…"
+							onClick={() => (eraseDialog.value = true)}
+						/>
+					}
+				/>
+			</>
 		);
 	} else {
 		body = (
@@ -132,12 +176,22 @@ export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
 			<SaveStatus state={status.value} />
 			{life?.isFreelancer
 				? (
-					<RemovalDialog
-						open={dialog}
-						scope="freelancer_profile"
-						blockers={life.freelancerBlockers}
-						onScheduled={scheduled}
-					/>
+					<>
+						<RemovalDialog
+							open={switchDialog}
+							kind="switch"
+							windows={life.windows}
+							blockers={life.freelancerBlockers}
+							onScheduled={scheduled}
+						/>
+						<RemovalDialog
+							open={eraseDialog}
+							kind="erase_freelancer"
+							windows={life.windows}
+							blockers={life.freelancerBlockers}
+							onScheduled={scheduled}
+						/>
+					</>
 				)
 				: null}
 		</SettingsBlock>

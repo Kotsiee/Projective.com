@@ -21,8 +21,12 @@ export const HANDLE_POLICY = Object.freeze({
 	holdDays: 90,
 });
 
-/** How long each scheduled removal waits before the erasure runs, in days. */
-export const DELETION_WINDOW_DAYS = Object.freeze({ freelancer_profile: 90, account: 30 });
+/**
+ * The legal ceiling on an explicit erasure, in days (GDPR Art. 12(3); Decision #336, ruling I1 (b)).
+ * The windows themselves are `security.platform_params` dials (`erasure_freelancer_profile_days`,
+ * `erasure_account_days`), read through `org.get_account_lifecycle`'s `windows`; never hard-code one.
+ */
+export const ERASURE_CEILING_DAYS = 30;
 
 /** The phrase a person types to confirm a removal — checked again by the definer. */
 export const DELETION_CONFIRMATION = "CONFIRM";
@@ -89,6 +93,11 @@ export const DeletionRequestSchema = z.object({
 	scope: DeletionScope,
 	requestedAt: z.string(),
 	scheduledFor: z.string(),
+	/**
+	 * An explicit erasure of the freelancer data (`metadata.explicit`): it waits the erasure window,
+	 * not the switch-to-client one. Always false for an account deletion.
+	 */
+	explicit: z.boolean(),
 });
 export type DeletionRequest = z.infer<typeof DeletionRequestSchema>;
 
@@ -99,13 +108,27 @@ const DeletionRequestRowSchema = z
 		status: z.literal("scheduled"),
 		requested_at: z.string(),
 		scheduled_for: z.string(),
+		explicit: z.boolean(),
 	})
 	.transform((row): DeletionRequest => ({
 		id: row.id,
 		scope: row.scope,
 		requestedAt: row.requested_at,
 		scheduledFor: row.scheduled_for,
+		explicit: row.explicit,
 	}));
+
+/**
+ * How long each removal would wait if scheduled now, in days (`org.fn_erasure_window`): the person's
+ * country picks a dial's override, and an unusable dial reads as the 30-day ceiling.
+ */
+export const DeletionWindowsSchema = z.object({
+	/** A switch to client, which can be undone until it runs (`erasure_freelancer_profile_days`). */
+	freelancerProfileDays: z.number().int().min(1),
+	/** An account deletion or an explicit erasure of the freelancer data (`erasure_account_days`). */
+	erasureDays: z.number().int().min(1).max(ERASURE_CEILING_DAYS),
+});
+export type DeletionWindows = z.infer<typeof DeletionWindowsSchema>;
 
 /** The person's account lifecycle as Settings → Account draws it. */
 export const AccountLifecycleSchema = z.object({
@@ -116,6 +139,7 @@ export const AccountLifecycleSchema = z.object({
 	accountDeletion: DeletionRequestSchema.nullable(),
 	freelancerBlockers: z.array(DeletionBlocker),
 	accountBlockers: z.array(DeletionBlocker),
+	windows: DeletionWindowsSchema,
 });
 export type AccountLifecycle = z.infer<typeof AccountLifecycleSchema>;
 
@@ -128,6 +152,10 @@ export const AccountLifecycleRowSchema = z
 		account_deletion: DeletionRequestRowSchema.nullable(),
 		freelancer_blockers: z.array(DeletionBlocker),
 		account_blockers: z.array(DeletionBlocker),
+		windows: z.object({
+			freelancer_profile_days: z.number().int().min(1),
+			erasure_days: z.number().int().min(1).max(ERASURE_CEILING_DAYS),
+		}),
 	})
 	.transform((row): AccountLifecycle => ({
 		isFreelancer: row.is_freelancer,
@@ -136,13 +164,26 @@ export const AccountLifecycleRowSchema = z
 		accountDeletion: row.account_deletion,
 		freelancerBlockers: row.freelancer_blockers,
 		accountBlockers: row.account_blockers,
+		windows: {
+			freelancerProfileDays: row.windows.freelancer_profile_days,
+			erasureDays: row.windows.erasure_days,
+		},
 	}));
 
-/** `POST /api/user/lifecycle` — schedule a removal, confirmed by the typed phrase. */
+/**
+ * `POST /api/user/lifecycle` — schedule a removal, confirmed by the typed phrase. `explicit` asks for
+ * an erasure of the freelancer data inside the erasure window rather than a switch to client
+ * (Decision #336, ruling I1 (b)); it belongs to the freelancer profile alone, since an account
+ * deletion is always explicit.
+ */
 export const ScheduleDeletionSchema = z.object({
 	scope: DeletionScope,
 	confirmation: z.string().max(40),
-}).strict();
+	explicit: z.boolean().optional(),
+}).strict().refine((v) => v.explicit === undefined || v.scope === "freelancer_profile", {
+	path: ["explicit"],
+	message: "Only the freelancer profile is erased on request; an account deletion always is.",
+});
 export type ScheduleDeletion = z.infer<typeof ScheduleDeletionSchema>;
 // #endregion
 

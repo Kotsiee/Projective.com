@@ -88,13 +88,31 @@ VALUES ('newsletter.provider_sync', false, jsonb_build_object(
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
--- #region [search_retention] How long search query logs are kept (OPS4; finance-model.md §17 ⚖️)
--- The value is the owner's §17 table, pending counsel (Decision #336, ruling I1). The shape is every
--- retention period's, {"default": n, "by_country": {"XX": n}}; ERA2 folds this key into its
--- [erasure_retention] region and drops this one.
+-- #region [erasure_retention] Erasure windows and retention periods (IDENTITY ERA2, Decision #620; finance-model.md §17 ⚖️)
+-- Decision #336, ruling I1: both erasure windows (I1 (b)) and every retention period are dials, never
+-- constants. One shape for all of them, {"default": n, "by_country": {"XX": n}}: n is a whole number
+-- >= 1 in the unit the key ends in, and an ISO 3166-1 alpha-2 key overrides the default for that
+-- jurisdiction. security.fn_retention_period reads them (00001060 §7). The values are the owner's §17
+-- table, pending counsel (⚖️): counsel confirms or changes them here, and no code holds a copy.
 INSERT INTO security.platform_params (key, value, description) VALUES
+    ('erasure_freelancer_profile_days', '{"default": 90, "by_country": {}}'::jsonb,
+        'Days a switch to client keeps the freelancer profile before its erasure runs, restorable until then (org.schedule_freelancer_removal; Decision #336, ruling I1 (b)). The person''s confirmed country (org.user_preferences.country) picks a by_country override. Missing or not a whole number >= 1: 30 days, and the request row records window_fallback.'),
+    ('erasure_account_days', '{"default": 30, "by_country": {}}'::jsonb,
+        'Days before an explicit erasure runs: an account deletion, or an explicit erasure of the freelancer data (org.schedule_account_deletion; org.schedule_freelancer_removal with p_explicit; ruling I1 (b), GDPR Art. 12(3)). Never longer than 30: a larger value, a missing one or one that is not a whole number >= 1 gives 30 days, and the request row records window_fallback.'),
+    ('retention_ledger_years', '{"default": 7, "by_country": {"DE": 10, "FR": 10}}'::jsonb,
+        'Years ledger, escrow, payout, invoice, order and fee rows are kept after the end of the financial year they fall in (finance-model.md §17, ⚖️ pending counsel). For the legal-hold purge (IDENTITY ERA4).'),
+    ('retention_legal_hold_years', '{"default": 5, "by_country": {}}'::jsonb,
+        'Years the legal-hold identity set (legal name, date of birth, country, Stripe and KYC references) is kept after the relationship ends, or the ledger period if longer (MLR 2017 reg. 40; finance-model.md §17, ⚖️). For the legal-hold purge (IDENTITY ERA4).'),
+    ('retention_tax_reporting_years', '{"default": 6, "by_country": {"AT": 10, "BE": 10, "BG": 10, "CY": 10, "CZ": 10, "DE": 10, "DK": 10, "EE": 10, "ES": 10, "FI": 10, "FR": 10, "GR": 10, "HR": 10, "HU": 10, "IE": 10, "IT": 10, "LT": 10, "LU": 10, "LV": 10, "MT": 10, "NL": 10, "PL": 10, "PT": 10, "RO": 10, "SE": 10, "SI": 10, "SK": 10}}'::jsonb,
+        'Years a seller''s platform tax-reporting data is kept: 6 (UK), 10 in the 27 EU member states (DAC7) (finance-model.md §17, ⚖️). For the legal-hold purge (IDENTITY ERA4).'),
+    ('retention_dispute_years', '{"default": 6, "by_country": {}}'::jsonb,
+        'Years a dispute record, its evidence and the messages attached to it are kept after the dispute closes (UK limitation period; finance-model.md §17, ⚖️). For the legal-hold purge (IDENTITY ERA4).'),
+    ('retention_consent_years', '{"default": 6, "by_country": {}}'::jsonb,
+        'Years consent and terms-acceptance records (org.legal_acceptances, the consent and lifecycle rows of security.audit_logs) are kept, counted from the end of the account (finance-model.md §17, ⚖️).'),
+    ('retention_security_log_months', '{"default": 12, "by_country": {}}'::jsonb,
+        'Months security and auth logs keep their detail: the daily security-log-retention job blanks ip and user_agent on older security.audit_logs rows and deletes older auth.audit_log_entries (security.fn_prune_security_logs; finance-model.md §17, ⚖️). A log has no country, so only "default" is read. Missing or not a whole number >= 1: 12 months, and the run logs a warning (ops.log_entries scope security.retention).'),
     ('retention_search_query_log_days', '{"default": 90, "by_country": {}}'::jsonb,
-        'Days a search.query_logs row is kept before the daily search-query-log-retention job deletes it (search.fn_prune_query_logs; finance-model.md §17, ⚖️ pending counsel). A query log has no country, so only "default" is read. Missing, not a whole number or below 1: the prune keeps 90 days and logs a warning (ops.log_entries scope search.retention).')
+        'Days a search.query_logs row is kept before the daily search-query-log-retention job deletes it (search.fn_prune_query_logs; finance-model.md §17, ⚖️ pending counsel). A query log has no country, so only "default" is read. Missing or not a whole number >= 1: the prune keeps 90 days and logs a warning (ops.log_entries scope search.retention).')
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 

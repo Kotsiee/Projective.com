@@ -39,6 +39,16 @@ Deno.test("account simulation — the removal positions schedule against a set-u
 	const removal = simulatedAccountData("removal-scheduled", REAL, NOW);
 	assertEquals(removal.lifecycle?.isFreelancer, false);
 	assertEquals(removal.lifecycle?.freelancerRemoval?.scheduledFor, "2027-01-01T00:00:00.000Z");
+	assertEquals(removal.lifecycle?.freelancerRemoval?.explicit, false);
 	const deletion = simulatedAccountData("deletion-scheduled", REAL, NOW);
 	assertEquals(deletion.lifecycle?.accountDeletion?.scope, "account");
+	assertEquals(deletion.lifecycle?.accountDeletion?.scheduledFor, "2026-11-02T00:00:00.000Z");
+});
+
+Deno.test("account simulation — an explicit freelancer erasure runs inside the erasure window (ERA2)", () => {
+	const erasure = simulatedAccountData("erasure-scheduled", REAL, NOW);
+	assertEquals(erasure.lifecycle?.isFreelancer, false);
+	assertEquals(erasure.lifecycle?.freelancerRemoval?.explicit, true);
+	assertEquals(erasure.lifecycle?.freelancerRemoval?.scheduledFor, "2026-11-02T00:00:00.000Z");
+	assertEquals(erasure.lifecycle?.windows, { freelancerProfileDays: 90, erasureDays: 30 });
 });

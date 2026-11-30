@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { type Signal, useSignal } from "@preact/signals";
 import { Button } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
-import { type AccountLifecycle, DELETION_WINDOW_DAYS } from "@projective/types/org";
+import type { AccountLifecycle } from "@projective/types/org";
 import {
 	IDLE,
 	type SaveState,
@@ -22,7 +22,8 @@ export interface DeleteAccountBlockProps {
 
 /**
  * Delete account — schedules the erasure through the {@link RemovalDialog} (hidden at once, erased
- * after 30 days); a scheduled deletion shows its date and one way back.
+ * after the erasure window, `lifecycle.windows.erasureDays`: a dial, never more than 30 days); a
+ * scheduled deletion shows its date and one way back.
  */
 export function DeleteAccountBlock(props: DeleteAccountBlockProps): JSX.Element {
 	const dialog = useSignal(false);
@@ -50,7 +51,9 @@ export function DeleteAccountBlock(props: DeleteAccountBlockProps): JSX.Element 
 		<SettingsBlock
 			anchor="delete-account"
 			title="Delete account"
-			description={`Deleting your account erases your profile and personal details after ${DELETION_WINDOW_DAYS.account} days.`}
+			description={life
+				? `Deleting your account erases your profile and personal details after ${life.windows.erasureDays} days.`
+				: "Deleting your account erases your profile and personal details."}
 		>
 			{!life
 				? <InlineNotice align="start" text="Your account's status couldn't be read just now." />
@@ -93,7 +96,8 @@ export function DeleteAccountBlock(props: DeleteAccountBlockProps): JSX.Element 
 				? (
 					<RemovalDialog
 						open={dialog}
-						scope="account"
+						kind="account"
+						windows={life.windows}
 						blockers={life.accountBlockers}
 						onScheduled={(next) => {
 							props.lifecycle.value = next;

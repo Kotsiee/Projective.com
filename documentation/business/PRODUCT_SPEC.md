@@ -4257,8 +4257,10 @@ Projective treats sensitive identity data with "Zero-Trust" principles.
   linked to the money records it must retain, readable only by the platform's own service, and
   purged when the retention period ends (Decision #336, ruling I1 (a)).
 - **Two windows.** A freelancer who switches to a client-only account keeps their freelancer profile
-  for 90 days, as today; an explicit erasure request always completes within 30 days, on every path.
-  Both windows become platform settings (ruling I1 (b)).
+  for 90 days in case they come back; an explicit erasure request always completes within 30 days, on
+  every path, an explicit erasure of a seller's data included. Both windows are platform settings with
+  a per-country override, and a missing or broken one falls back to 30 days, never longer (ruling
+  I1 (b); the settings in `finance-model.md` §17; Decision #620).
 - **Seats are left at once.** Scheduling an erasure leaves every team and business seat immediately,
   and the person's stake is redistributed by each team's split rule (ruling I1 (c)).
 - **Erasure reaches every personal row.** An erasure deletes or blanks everything that is the
@@ -4274,9 +4276,10 @@ Projective treats sensitive identity data with "Zero-Trust" principles.
   backups are never used for ordinary access, and any restore re-applies every erasure, from a log
   holding no personal data, before the system goes live (ruling I1, pending counsel).
 
-**Not built yet** (Decision #336, ruling I1): the two windows as platform settings, with an explicit
-erasure of a seller's data inside 30 days; leaving seats at scheduling; the legal-hold record; and the
-backup statement. Today the 90-day and 30-day windows are fixed.
+**Not built yet** (Decision #336, ruling I1): leaving seats at scheduling; the legal-hold record; and
+the backup statement. The two windows and every retention period are built as platform settings,
+with the explicit erasure of a seller's data inside 30 days (Decision #620); their values stay
+pending counsel.
 
 ### Screen Sharing & Privacy Mode
 
@@ -4681,8 +4684,11 @@ full **Settings console** (`/settings`), one page per section. One search finds 
   type CONFIRM: they stop selling at once, their own listings are taken down, and the freelancer
   profile is permanently erased after **90 days**. Reviews, Standing and money records are kept —
   other people and the regulator rely on them. Becoming a freelancer again inside the 90 days restores
-  everything. It cannot be done while money is held in escrow for them, while they hold live work or
-  while their wallet still holds money.
+  everything. A freelancer who wants the seller data gone rather than kept can instead ask to **erase
+  their freelancer data**: the same confirmation, the same consequences, but done within **30 days**,
+  and they can cancel until then. It cannot be done while money is held in escrow for them, while
+  they hold live work or while their wallet still holds money. Settings states each window from the
+  platform settings, never a fixed number (Decision #620).
 - **Deleting an account.** Behind the same typed confirmation, a person may delete their account:
   their profile is hidden at once and their personal data is erased after **30 days**, during which
   they can cancel from Settings. It cannot be done while money is held, work is live, a wallet holds

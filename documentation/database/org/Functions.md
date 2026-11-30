@@ -399,9 +399,10 @@ is deny-by-default). **Refusals** are the exception MESSAGE with `P0001`, one `A
 | `org.get_handle_policy()` | `jsonb` | The caller's policy plus `handle`. |
 | `org.change_username(p_handle text)` | `jsonb` | Lower-cases + trims; refuses `handle_unchanged` · `account_closing` · `handle_locked` · `handle_refused` (`fn_handle_refusal`, except the caller's own hold; a racing `unique_violation` too). Writes `users_public.username`, a `handle_changes` row and `user.handle_changed` to the audit log; answers the new policy + `previous`. The token carries the handle, so the caller renews the session. |
 | `org.fn_account_blockers(p_user, p_scope)` | `text[]` | `escrow_held` (payee as a freelancer; payer too for `account`) · `live_work` (a live stage assignment on an active / on-hold project) · `wallet_balance` (a `freelancer` wallet; a `user` one too for `account`) · for `account` only, `active_projects` (owned, active / on hold) and `owns_workspaces` (an active owner seat on a live team, business or enterprise). |
-| `org.get_account_lifecycle()` | `jsonb` | `{is_freelancer, has_freelancer_profile, freelancer_removal, account_deletion, freelancer_blockers, account_blockers}`. |
-| `org.schedule_freelancer_removal(p_confirmation)` | `jsonb` | Requires `CONFIRM`; `already_scheduled` · `not_freelancer` · `blocked`. Pauses the person's own published listings and unpublishes their own services (ids recorded in `metadata`), sets `is_freelancer = false`, returns the session context to personal, and schedules the erasure for **90 days**. |
-| `org.schedule_account_deletion(p_confirmation)` | `jsonb` | Requires `CONFIRM`; `already_scheduled` · `blocked`. Pauses listings, hides the profile (`visibility = 'private'`, the prior value recorded) and schedules the erasure for **30 days**. |
+| `org.get_account_lifecycle()` | `jsonb` | `{is_freelancer, has_freelancer_profile, freelancer_removal, account_deletion, freelancer_blockers, account_blockers, windows: {freelancer_profile_days, erasure_days}}`; a request reads `{id, scope, status, requested_at, scheduled_for, explicit}` (`org.fn_deletion_request_json`). `windows` is what scheduling would wait now (`org.fn_erasure_window`), so Settings states the dials, never a constant. |
+| `org.schedule_freelancer_removal(p_confirmation, p_explicit boolean DEFAULT false)` | `jsonb` | Requires `CONFIRM`; `already_scheduled` · `not_freelancer` · `blocked`. Pauses the person's own published listings and unpublishes their own services (ids recorded in `metadata`), sets `is_freelancer = false`, returns the session context to personal, and schedules the erasure. `p_explicit` false is a switch to client, restorable, after the `erasure_freelancer_profile_days` dial (**90**); true is an explicit erasure of the seller data, after `erasure_account_days` (**30**, never longer), recorded as `metadata.explicit` (Decision #336, ruling I1 (b); ERA2, Decision #620). `metadata` also records `window_days` and `window_fallback`. |
+| `org.schedule_account_deletion(p_confirmation)` | `jsonb` | Requires `CONFIRM`; `already_scheduled` · `blocked`. Pauses listings, hides the profile (`visibility = 'private'`, the prior value recorded) and schedules the erasure after the `erasure_account_days` dial (**30**, never longer; `window_days`, `window_fallback` in `metadata`). |
+| `org.fn_erasure_window(p_user, p_class)` | `jsonb` | `{days, fallback}` for `erasure_freelancer_profile` or `erasure_account` (any other class raises `22023`): `security.fn_retention_period` with the person's confirmed country (`org.user_preferences.country`) as the override key. A missing or invalid dial gives **30** days, and so does an `erasure_account` dial above 30 (GDPR Art. 12(3)); either way `fallback` is true. `STABLE`; internal. |
 | `org.cancel_deletion_request(p_scope)` / `org.fn_cancel_deletion(p_user, p_scope)` | `jsonb` / `boolean` | Republishes exactly what was paused, restores the persona (freelancer scope) or the visibility (account scope), and marks the request `cancelled`. `not_scheduled` · `scope_invalid`. |
 | `org.fn_pause_personal_listings` / `org.fn_restore_personal_listings` | `jsonb` / `void` | The pause and its inverse — personal listings only (`owner_team_id IS NULL`); team listings belong to the team. |
 | `org.fn_erase_freelancer_profile(p_user)` | `void` | The seller half. Archives the personal listings (terminal), unpublishes services, clears the seller profile's skills, hire intake and identity reference, sets it unavailable, deletes the portfolio (`org.portfolios`), and forgets the seller row in search (`fn_erase_search_profile`, `freelancer`). Standing, reviews and money records stay. Idempotent. |
@@ -430,7 +431,7 @@ probe, and make the erasure reach it if it is ERASE.
   payouts, invoices, orders, fees: 7 years after the financial year), the AML signals (#529), disputes
   with their evidence and the stage rooms they freeze (6 years after close), consent and acceptances
   (`org.legal_acceptances`, #446, #534: the life of the account plus 6 years), security and audit logs
-  (12 months, ERA2's prune), presence, moderation records (`ops.reports`) and sent `/contact` requests
+  (12 months: `security-log-retention` for `security.audit_logs` and GoTrue's trail, ERA2, #620; the other audit logs have no sweep yet, PRD-C41), presence, moderation records (`ops.reports`) and sent `/contact` requests
   (FL1's legal record, #564). The last two have no period yet (⚖️ counsel).
 - **KEEP-ANONYMISED** (`KEEP` in the probe): other people's evidence, kept and naming the person only by
   the tombstone: reviews and Standing (#156 (a)), and the work, rooms, quotes and workspaces they took
@@ -540,9 +541,9 @@ owner or subject). Columns not listed are not people.
 | `finance.vault_permissions` |  | `granted_by`, `member_user_id` |  | split history (RESTRICT, #614) |
 | `finance.verification_cases` |  | `subject_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
 | `finance.wallets` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
-| `integrations.connection_audit` |  | `user_id` |  | security and audit log (12 months, ERA2's prune) |
+| `integrations.connection_audit` |  | `user_id` |  | security and audit log (12 months; no sweep yet, PRD-C41) |
 | `integrations.consent_states` | `user_id` |  |  | connections and their secrets (deleted) |
-| `integrations.plugin_audit` |  | `user_id` |  | security and audit log (12 months, ERA2's prune) |
+| `integrations.plugin_audit` |  | `user_id` |  | security and audit log (12 months; no sweep yet, PRD-C41) |
 | `integrations.plugin_installations` | `installer_user_id`, `owner_id†` |  |  | personal plugin installs (revoked) |
 | `integrations.plugin_versions` |  |  | `reviewed_by` | an operator's action |
 | `integrations.plugins` |  |  | `developer_user_id` | other people's record that names the person |
@@ -554,7 +555,7 @@ owner or subject). Columns not listed are not people.
 | `marketplace.service_blueprints` |  |  | `freelancer_profile_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it) |
 | `ops.admin_users` |  |  | `granted_by`, `user_id` | an operator's action |
 | `ops.contact_requests` |  | `user_id` |  | a sent /contact request (FL1 #564 legal record; ⚖️ period with counsel) |
-| `ops.log_entries` |  | `user_id` |  | security and audit log (12 months, ERA2's prune) |
+| `ops.log_entries` |  | `user_id` |  | security and audit log (12 months; no sweep yet, PRD-C41) |
 | `ops.reports` |  | `reported_user_id`, `reporter_user_id`, `resolved_by`, `reported_subject_id†` |  | moderation record (⚖️ period with counsel) |
 | `org.business_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; ERA3 leaves seats) |
 | `org.business_profiles` |  |  | `owner_user_id` | a workspace's own record |
@@ -622,7 +623,7 @@ owner or subject). Columns not listed are not people.
 | `reviews.entity_reviews` |  |  | `hidden_by`, `reply_user_id`, `reviewer_user_id`, `target_entity_id†` | reviews and Standing (#156 (a)) |
 | `reviews.review_reminders` | `user_id` |  |  | notifications, devices and settings (deleted) |
 | `scheduling.call_attendance` |  | `user_id` |  | presence (13 months, its own job) |
-| `scheduling.call_audit` |  | `actor_user_id` |  | security and audit log (12 months, ERA2's prune) |
+| `scheduling.call_audit` |  | `actor_user_id` |  | security and audit log (12 months; no sweep yet, PRD-C41) |
 | `scheduling.discovery_calls` |  |  | `host_user_id`, `requester_user_id` | other people's record that names the person |
 | `scheduling.event_attachments` |  |  | `added_by` | other people's record that names the person |
 | `scheduling.event_attendees` |  |  | `user_id` | other people's record that names the person |
@@ -639,7 +640,7 @@ owner or subject). Columns not listed are not people.
 | `search.query_logs` | `user_id` |  |  | search history and vectors (I1 (d)) |
 | `search.talent_signals` | `entity_id†` |  |  | search history and vectors (I1 (d)) |
 | `search.user_affinity` | `user_id` |  |  | search history and vectors (I1 (d)) |
-| `security.audit_logs` |  | `user_id`, `actor_profile_id†`, `entity_id†` |  | security and audit log (12 months, ERA2's prune) |
+| `security.audit_logs` |  | `user_id`, `actor_profile_id†`, `entity_id†` |  | security and audit log (12 months: `security-log-retention` blanks the IP and device, ERA2, #620) |
 | `security.penalties` |  | `issued_by`, `subject_id†` |  | moderation record (⚖️ period with counsel) |
 | `security.session_context` | `user_id`, `active_profile_id†` |  |  | session state (deleted) |
 

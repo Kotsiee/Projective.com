@@ -1,12 +1,14 @@
 -- =============================================================================================
 -- Probe: search query logs past their retention are deleted daily (OPS4, PRD-G5; finance-model.md
--- §17 ⚖️, ERA2 step 3).
+-- §17 ⚖️; the period read through security.fn_retention_period since IDENTITY ERA2, Decision #620).
 --
 --   1. With the seeded dial ({"default": 90}) search.fn_prune_query_logs deletes a 91-day-old row and
 --      keeps an 89-day-old one and an undated one, answers how many it deleted, and a second run
 --      deletes nothing.
 --   2. The dial moves the boundary (30 days takes a 31-day row and keeps a 29-day one; 120 days keeps
 --      a 91-day row), p_now moves the clock, and a period longer than the calendar keeps every row.
+--      The boundary is security.fn_retention_period('search_query_log')'s, and a by_country override
+--      never applies: a query log has no country.
 --   3. A dial that is missing, a string, 0, negative, fractional, null or not an object falls back to
 --      90 days and writes one `warn` ops.log_entries row (scope search.retention) per run.
 --   4. One run stops after 20 batches and says so; the next run drains the rest and says nothing.
@@ -144,6 +146,25 @@ BEGIN
     RAISE NOTICE 'PASS 2: the dial (30, 120, 100000000 days) and p_now move the boundary';
 END $$;
 ROLLBACK TO SAVEPOINT s2;
+
+SAVEPOINT s2b;
+DO $$
+BEGIN
+    -- The prune's period is the shared reader's; a country override is never read.
+    PERFORM pg_temp.qlr_dial('{"default": 45, "by_country": {"GB": 400, "DE": 1}}');
+    IF security.fn_retention_period('search_query_log', NULL) IS DISTINCT FROM interval '45 days' THEN
+        RAISE EXCEPTION 'FAIL 2b: security.fn_retention_period reads the search dial as %',
+            security.fn_retention_period('search_query_log', NULL);
+    END IF;
+    PERFORM pg_temp.qlr_row('44d', interval '44 days');
+    PERFORM pg_temp.qlr_row('46d', interval '46 days');
+    PERFORM search.fn_prune_query_logs();
+    IF pg_temp.qlr_alive('46d') OR NOT pg_temp.qlr_alive('44d') THEN
+        RAISE EXCEPTION 'FAIL 2b: the prune did not cut at security.fn_retention_period''s 45 days';
+    END IF;
+    RAISE NOTICE 'PASS 2b: the prune cuts at security.fn_retention_period(''search_query_log''), and by_country (GB 400, DE 1) is never read';
+END $$;
+ROLLBACK TO SAVEPOINT s2b;
 -- #endregion
 
 -- #region 3. An invalid dial keeps 90 days and says so

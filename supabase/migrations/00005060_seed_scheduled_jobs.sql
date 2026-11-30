@@ -376,6 +376,18 @@ SELECT 'search-query-log-retention', 'sql', '36 4 * * *', 'SELECT search.fn_prun
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
 
+-- #region [security] Security-log retention (IDENTITY ERA2, Decision #620; finance-model.md §17 ⚖️)
+-- Security and auth logs keep their network detail for retention_security_log_months (12). Daily at
+-- 04:58, after the other retention sweeps (04:36, 04:41, 04:53); no other daily job runs then, and only
+-- the quarter-hourly :13/:28/:43/:58 card-payment recovery shares the minute. Matched by name like the
+-- query-log prune above.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description)
+SELECT 'security-log-retention', 'sql', '58 4 * * *', 'SELECT security.fn_prune_security_logs();', NULL, NULL,
+       'Blanks ip and user_agent on security.audit_logs rows past their retention period (the rows stay) and deletes GoTrue''s auth.audit_log_entries past it (finance-model.md §17).'
+ WHERE pg_catalog.to_regproc('security.fn_prune_security_logs') IS NOT NULL
+ON CONFLICT (name) DO NOTHING;
+-- #endregion
+
 -- #region [scheduling] Attendance retention (finance-model.md §17; Decision #383, ruling R8)
 INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
     ('scheduling-presence-retention', 'sql', '41 4 * * *',

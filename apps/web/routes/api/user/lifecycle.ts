@@ -9,10 +9,12 @@ import { AccountLifecycleBackendService } from "@server/services/user/AccountLif
 /**
  * `/api/user/lifecycle` — giving up the freelancer profile and deleting the account.
  *
- * - `GET` → `{ ok, lifecycle }`: the persona, anything scheduled, and what blocks scheduling.
- * - `POST { scope, confirmation }` → schedules the removal (`confirmation` must be the typed phrase,
- *   checked again by the definer) → `{ ok, message, lifecycle }`; a blocked one is a 409 with
- *   `details.blockers`.
+ * - `GET` → `{ ok, lifecycle }`: the persona, anything scheduled, what blocks scheduling, and how
+ *   long each removal would wait (`windows`, from the dials).
+ * - `POST { scope, confirmation, explicit? }` → schedules the removal (`confirmation` must be the
+ *   typed phrase, checked again by the definer; `explicit: true` asks for an erasure of the
+ *   freelancer data inside the erasure window instead of a switch to client, and is refused with any
+ *   other scope) → `{ ok, message, lifecycle }`; a blocked one is a 409 with `details.blockers`.
  * - `DELETE ?scope=` → cancels inside the window, restoring what was paused.
  *
  * A freelancer-profile change flips `isFreelancer` on the token, so a successful one re-issues the
@@ -35,7 +37,14 @@ export const handler = define.handlers({
 
 	async POST(ctx) {
 		const parsed = ScheduleDeletionSchema.safeParse(await ctx.req.json().catch(() => null));
-		if (!parsed.success) return invalidBody("confirmation", "Type CONFIRM to confirm.");
+		if (!parsed.success) {
+			const explicit = parsed.error.issues.find((issue) => issue.path[0] === "explicit");
+			if (!explicit) return invalidBody("confirmation", "Type CONFIRM to confirm.");
+			return invalidBody(
+				"explicit",
+				explicit.code === "custom" ? explicit.message : "Send explicit as true or false.",
+			);
+		}
 		return answer(
 			ctx.req,
 			parsed.data.scope,

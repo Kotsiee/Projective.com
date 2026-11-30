@@ -8,49 +8,84 @@ import {
 	type AccountLifecycle,
 	DELETION_BLOCKER_COPY,
 	DELETION_CONFIRMATION,
-	DELETION_WINDOW_DAYS,
 	type DeletionBlocker,
 	type DeletionScope,
+	type DeletionWindows,
 } from "@projective/types/org";
 import { SettingsService } from "../../../core/SettingsService.ts";
 
-/** What each removal tells the person before they confirm it. */
-const COPY: Readonly<
-	Record<
-		DeletionScope,
-		{ title: string; lede: string; consequences: readonly string[]; verb: string }
-	>
-> = {
-	freelancer_profile: {
-		title: "Switch to client only",
-		lede:
-			`You'll stop selling at once, and your freelancer profile is permanently deleted after ${DELETION_WINDOW_DAYS.freelancer_profile} days.`,
-		consequences: [
-			"Your services and products are taken down now, and archived for good after the waiting period.",
-			"Your skills, hire questions and seller details are erased and can't be recovered.",
-			"Your reviews, Standing and payment records stay — clients and regulators rely on them.",
-			`Changed your mind? Become a freelancer again within ${DELETION_WINDOW_DAYS.freelancer_profile} days and everything comes back.`,
-		],
-		verb: "Delete freelancer profile",
-	},
-	account: {
-		title: "Delete your account",
-		lede:
-			`Your profile is hidden at once, and your account is permanently erased after ${DELETION_WINDOW_DAYS.account} days.`,
-		consequences: [
-			"Your name, handle, photos, profile and email addresses are erased and can't be recovered.",
-			"Your listings are taken down now and archived for good after the waiting period.",
-			"Records of money that moved stay anonymised, as the law requires.",
-			`You can cancel any time in the next ${DELETION_WINDOW_DAYS.account} days from this page.`,
-		],
-		verb: "Delete my account",
-	},
+/**
+ * The three removals a person can ask for: a switch to client (the freelancer profile waits, and
+ * comes back if they return), an explicit erasure of the freelancer data, and an account deletion.
+ */
+export type RemovalKind = "switch" | "erase_freelancer" | "account";
+
+interface RemovalCopy {
+	title: string;
+	lede: string;
+	consequences: readonly string[];
+	verb: string;
+}
+
+/** What each removal tells the person before they confirm it, in the windows the dials set. */
+function removalCopy(kind: RemovalKind, windows: DeletionWindows): RemovalCopy {
+	const keep = windows.freelancerProfileDays;
+	const erase = windows.erasureDays;
+	switch (kind) {
+		case "switch":
+			return {
+				title: "Switch to a client account",
+				lede:
+					`We keep your freelancer profile for ${keep} days in case you come back. You stop selling at once.`,
+				consequences: [
+					"Your services and products are taken down now, and archived for good after the waiting period.",
+					"After it, your skills, hire questions and seller details are erased and can't be recovered.",
+					"Your reviews, Standing and payment records stay — clients and regulators rely on them.",
+					`Changed your mind? Become a freelancer again within ${keep} days and everything comes back.`,
+				],
+				verb: "Switch to client only",
+			};
+		case "erase_freelancer":
+			return {
+				title: "Erase my freelancer data",
+				lede:
+					`Your freelancer data is erased within ${erase} days. You stop selling at once and stay a client.`,
+				consequences: [
+					"Your services and products are taken down now, and archived for good when the erasure runs.",
+					"Your skills, hire questions and seller details are erased and can't be recovered.",
+					"Your reviews, Standing and payment records stay — clients and regulators rely on them.",
+					"Until it runs, you can cancel from this page.",
+				],
+				verb: "Erase freelancer data",
+			};
+		case "account":
+			return {
+				title: "Delete your account",
+				lede:
+					`Your profile is hidden at once, and your account is permanently erased after ${erase} days.`,
+				consequences: [
+					"Your name, handle, photos, profile and email addresses are erased and can't be recovered.",
+					"Your listings are taken down now and archived for good after the waiting period.",
+					"Records of money that moved stay anonymised, as the law requires.",
+					`You can cancel any time in the next ${erase} days from this page.`,
+				],
+				verb: "Delete my account",
+			};
+	}
+}
+
+const SCOPE: Readonly<Record<RemovalKind, DeletionScope>> = {
+	switch: "freelancer_profile",
+	erase_freelancer: "freelancer_profile",
+	account: "account",
 };
 
 /** Props for {@link RemovalDialog}. */
 export interface RemovalDialogProps {
 	open: Signal<boolean>;
-	scope: DeletionScope;
+	kind: RemovalKind;
+	/** How long each removal waits, from the lifecycle payload (the dials); never a constant. */
+	windows: DeletionWindows;
 	/** What would refuse the schedule right now — the confirm stays off while any remain. */
 	blockers: readonly DeletionBlocker[];
 	/** `claimsStale`: the removal landed but the session could not be re-issued (Decision #193). */
@@ -58,19 +93,20 @@ export interface RemovalDialogProps {
 }
 
 /**
- * RemovalDialog — the high-friction confirmation for giving up the freelancer profile or deleting
- * the account. It says exactly what goes and what stays, lists anything that must be finished first
- * (and keeps the confirm off until it is), and asks the person to type {@link DELETION_CONFIRMATION}
- * — a phrase every account can type, including one that only signs in with Google. The definer
- * checks the phrase again.
+ * RemovalDialog — the high-friction confirmation for switching to client, erasing the freelancer
+ * data or deleting the account. It says exactly what goes and what stays and when, lists anything
+ * that must be finished first (and keeps the confirm off until it is), and asks the person to type
+ * {@link DELETION_CONFIRMATION} — a phrase every account can type, including one that only signs in
+ * with Google. The definer checks the phrase again and sets the window from its dial.
  */
 export function RemovalDialog(props: RemovalDialogProps): JSX.Element {
-	const copy = COPY[props.scope];
+	const copy = removalCopy(props.kind, props.windows);
+	const scope = SCOPE[props.kind];
 	const typed = useSignal("");
 	const busy = useSignal(false);
 	const error = useSignal<string | null>(null);
 	const fieldRef = useRef<HTMLDivElement>(null);
-	const inputId = `stg-removal-${props.scope}`;
+	const inputId = `stg-removal-${props.kind}`;
 
 	useEffect(() => {
 		if (!props.open.value) return;
@@ -86,8 +122,9 @@ export function RemovalDialog(props: RemovalDialogProps): JSX.Element {
 		busy.value = true;
 		error.value = null;
 		const res = await SettingsService.scheduleDeletion({
-			scope: props.scope,
+			scope,
 			confirmation: typed.value.trim(),
+			...(props.kind === "erase_freelancer" ? { explicit: true } : {}),
 		});
 		busy.value = false;
 		if (!res.ok) {

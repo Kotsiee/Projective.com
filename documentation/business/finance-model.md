@@ -1474,7 +1474,14 @@ Ruled with the erasure model (Decision #336, rulings I1 (a), (b)); ⚖️ **pend
 confirm the periods and Projective's AML posture. Projective operates as not AML-obliged, but every
 AML record must exist and be deployable, so each record class is kept for the longest period any
 obligation could require. Every period is a `security.platform_params` dial with a per-jurisdiction
-override, never a constant. **Not built yet.**
+override, never a constant. **Built (IDENTITY ERA2, Decision #620):** each dial is
+`{"default": n, "by_country": {"XX": n}}` in the unit its key ends in, seeded in `00005001`
+`[erasure_retention]` with the values below, and `security.fn_retention_period(class, country)` reads
+it; the values stay ⚖️ until counsel confirms them. The keys: `retention_ledger_years` (DE and FR
+10), `retention_legal_hold_years`, `retention_tax_reporting_years` (the 27 EU member states 10),
+`retention_dispute_years`, `retention_consent_years`, `retention_security_log_months` and
+`retention_search_query_log_days`. The legal-hold purge that reads the ledger, hold, tax and dispute
+periods is IDENTITY ERA4.
 
 | Record class                                                                                 | Retain for                                                          | Basis                                                                          |
 | :------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ | :----------------------------------------------------------------------------- |
@@ -1487,14 +1494,17 @@ override, never a constant. **Not built yet.**
 | Unmatched room participants (no Projective account behind them)                              | 30 days, `presence_unmatched_retention_days`. Built, same job       | Minimisation                                                                   |
 | Webhook delivery ledger                                                                      | 90 days                                                             | Replay protection only                                                         |
 | Consent and terms-acceptance records (sign-up acceptances, and the IP Transfer Deed and Escrow Terms accepted at a first claim or funding: `org.legal_acceptances`, Decisions #446, #534; append-only, never cascaded with the person) | Life of the account, plus 6 years                                   | Proof of lawful basis                                                          |
-| Security and auth logs                                                                       | 12 months                                                           | Incident investigation                                                         |
+| Security and auth logs                                                                       | 12 months, `retention_security_log_months`. Built: `security-log-retention` blanks the IP and device on older `security.audit_logs` rows (a consent or lifecycle record stays) and deletes older `auth.audit_log_entries` (ERA2, #620) | Incident investigation                                                         |
 | Messages, files and profiles not under a hold                                                | Erased with the account, a message's earlier versions included (owner ruling, Decision #616). Built: `org.fn_erase_account` (ERA1), the files' bytes by the erasure sweep | No obligation                                                                  |
 | Search query logs and embeddings                                                             | 90 days, and erased with the account. Query logs: `retention_search_query_log_days`. Built: `search-query-log-retention` (OPS4); the erasure (ERA1, #616) | Minimisation                                                                   |
 | A person's data-export archive (Decision #450; the request row is kept as the record)        | 7 days after it is ready, or until the account is erased. Built: `account-data-exports`, a constant for now | Minimisation: a full copy of one person's data, held only to be downloaded     |
 
 **Erasure windows** (ruling I1 (b)): giving up a freelancer profile ("switch to client") waits **90
-days**, and an explicit erasure request completes within **30 days**. Both become
-`security.platform_params` dials (`PRODUCT_MANAGEMENT.md` §3.5, Scheduled removal). The legal-hold
+days**, `erasure_freelancer_profile_days`, and an explicit erasure request (an account deletion, or an
+explicit erasure of the freelancer data) waits **30 days**, `erasure_account_days`, never longer.
+Both are `security.platform_params` dials with the person's confirmed country as the override key;
+a missing or invalid one gives 30 days (IDENTITY ERA2, Decision #620; `PRODUCT_MANAGEMENT.md` §3.5,
+Scheduled removal). The legal-hold
 vault that keeps the identity set above is `PRODUCT_SPEC.md` §Identity, Taxes & Compliance's.
 
 **Data export windows** (Decision #450; `PRODUCT_SPEC.md` §Settings — Downloading your data): an

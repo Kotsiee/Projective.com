@@ -13,6 +13,7 @@ export type AccountSimulation =
 	| "handle-window"
 	| "handle-locked"
 	| "removal-scheduled"
+	| "erasure-scheduled"
 	| "deletion-scheduled";
 
 const DAY = 86_400_000;
@@ -32,6 +33,9 @@ function basePolicy(data: SettingsSectionDataOf<"account">): HandlePolicy {
 	};
 }
 
+/** The seeded dials' answer (`erasure_freelancer_profile_days`, `erasure_account_days`), for a fake read. */
+const SEEDED_WINDOWS: AccountLifecycle["windows"] = { freelancerProfileDays: 90, erasureDays: 30 };
+
 function baseLifecycle(data: SettingsSectionDataOf<"account">): AccountLifecycle {
 	return data.lifecycle ?? {
 		isFreelancer: true,
@@ -40,6 +44,7 @@ function baseLifecycle(data: SettingsSectionDataOf<"account">): AccountLifecycle
 		accountDeletion: null,
 		freelancerBlockers: [],
 		accountBlockers: [],
+		windows: SEEDED_WINDOWS,
 	};
 }
 
@@ -75,33 +80,42 @@ export function simulatedAccountData(
 				},
 			};
 		case "removal-scheduled":
+		case "erasure-scheduled": {
+			const life = baseLifecycle(data);
+			const explicit = mode === "erasure-scheduled";
+			const window = explicit ? life.windows.erasureDays : life.windows.freelancerProfileDays;
 			return {
 				...data,
 				lifecycle: {
-					...baseLifecycle(data),
+					...life,
 					isFreelancer: false,
 					hasFreelancerProfile: true,
 					freelancerRemoval: {
-						id: "dev-removal",
+						id: explicit ? "dev-erasure" : "dev-removal",
 						scope: "freelancer_profile",
 						requestedAt: at(now, -5),
-						scheduledFor: at(now, 85),
+						scheduledFor: at(now, window - 5),
+						explicit,
 					},
 				},
 			};
-		case "deletion-scheduled":
+		}
+		case "deletion-scheduled": {
+			const life = baseLifecycle(data);
 			return {
 				...data,
 				lifecycle: {
-					...baseLifecycle(data),
+					...life,
 					accountDeletion: {
 						id: "dev-deletion",
 						scope: "account",
 						requestedAt: at(now, -5),
-						scheduledFor: at(now, 25),
+						scheduledFor: at(now, life.windows.erasureDays - 5),
+						explicit: false,
 					},
 				},
 			};
+		}
 		default:
 			return data;
 	}

@@ -286,6 +286,7 @@ const LIFECYCLE: { lifecycle: AccountLifecycle } = {
 		accountDeletion: null,
 		freelancerBlockers: [],
 		accountBlockers: [],
+		windows: { freelancerProfileDays: 90, erasureDays: 30 },
 	},
 };
 
@@ -387,6 +388,58 @@ Deno.test("lifecycle: only a freelancer-profile change re-issues the session", a
 	} finally {
 		schedule.restore();
 		cancel.restore();
+	}
+});
+
+Deno.test("lifecycle: the explicit flag reaches the service for the freelancer profile only (ERA2)", async () => {
+	const schedule = stub(
+		AccountLifecycleBackendService,
+		"schedule",
+		() => Promise.resolve(ok(LIFECYCLE)),
+	);
+	try {
+		await withRefresh(RENEWED, async (refreshes) => {
+			const erased = await call(lifecycleRoute, "/api/user/lifecycle", {
+				scope: "freelancer_profile",
+				confirmation: "CONFIRM",
+				explicit: true,
+			});
+			assertEquals(erased.status, 200);
+			assertEquals(erased.body?.claimsStale, false);
+			assertEquals(schedule.calls[0].args[1], {
+				scope: "freelancer_profile",
+				confirmation: "CONFIRM",
+				explicit: true,
+			});
+
+			const switched = await call(lifecycleRoute, "/api/user/lifecycle", {
+				scope: "freelancer_profile",
+				confirmation: "CONFIRM",
+			});
+			assertEquals(switched.status, 200);
+			assertEquals(schedule.calls[1].args[1].explicit, undefined);
+			assertEquals(refreshes(), 2);
+
+			for (
+				const body of [
+					{ scope: "account", confirmation: "CONFIRM", explicit: true },
+					{ scope: "account", confirmation: "CONFIRM", explicit: false },
+					{ scope: "freelancer_profile", confirmation: "CONFIRM", explicit: "yes" },
+				]
+			) {
+				const refused = await call(lifecycleRoute, "/api/user/lifecycle", body);
+				assertEquals(refused.status, 422, JSON.stringify(body));
+				assertEquals(refused.body?.ok, false);
+				assertEquals(
+					Object.keys(refused.body?.errors ?? {}),
+					["explicit"],
+					JSON.stringify(refused.body),
+				);
+			}
+			assertEquals(schedule.calls.length, 2);
+		});
+	} finally {
+		schedule.restore();
 	}
 });
 // #endregion

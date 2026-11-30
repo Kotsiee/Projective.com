@@ -123,8 +123,10 @@ export class AccountLifecycleBackendService {
 	}
 
 	/**
-	 * Schedule a removal: the freelancer profile (the persona drops at once, erasure in 90 days) or
-	 * the whole account (hidden at once, erasure in 30 days). Answers the lifecycle afterwards.
+	 * Schedule a removal: the freelancer profile (the persona drops at once; a switch to client waits
+	 * the `erasure_freelancer_profile_days` dial, an `explicit` erasure the `erasure_account_days` one,
+	 * never more than 30 days) or the whole account (hidden at once, erased after `erasure_account_days`).
+	 * The windows are the definers'; this only passes the flag. Answers the lifecycle afterwards.
 	 */
 	static async schedule(
 		actor: ReadActor,
@@ -132,13 +134,15 @@ export class AccountLifecycleBackendService {
 	): Promise<ServiceResult<{ lifecycle: AccountLifecycle }>> {
 		const token = sessionToken(actor);
 		if (typeof token !== "string") return token;
-		const fn = input.scope === "account"
-			? "schedule_account_deletion"
-			: "schedule_freelancer_removal";
+		const explicit = input.explicit === true;
 		try {
-			const res = await getUserClient(token).schema("org").rpc(fn, {
-				p_confirmation: input.confirmation,
-			});
+			const client = getUserClient(token).schema("org");
+			const res = input.scope === "account"
+				? await client.rpc("schedule_account_deletion", { p_confirmation: input.confirmation })
+				: await client.rpc("schedule_freelancer_removal", {
+					p_confirmation: input.confirmation,
+					p_explicit: explicit,
+				});
 			if (res.error) return lifecycleFailure(res.error as RpcError);
 			invalidateCatalog();
 			const after = await AccountLifecycleBackendService.lifecycle(actor);
@@ -146,6 +150,8 @@ export class AccountLifecycleBackendService {
 			return ok(after.data, {
 				message: input.scope === "account"
 					? "Your account is scheduled for deletion."
+					: explicit
+					? "Your freelancer data is scheduled for erasure."
 					: "Your freelancer profile is scheduled for deletion.",
 			});
 		} catch (error) {

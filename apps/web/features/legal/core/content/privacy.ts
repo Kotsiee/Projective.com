@@ -315,6 +315,62 @@ const RETENTION: LegalClause = {
 	],
 };
 
+/**
+ * Version 1.2 of {@link RETENTION} (IDENTITY ERA2, Decision #620; ⚖️ pending legal review): an explicit
+ * erasure of the freelancer data is done within 30 days, apart from a switch to client, which keeps
+ * the profile 90 days (Decision #336, ruling I1 (b); GDPR Art. 12(3)); security and sign-in logs and
+ * search history follow finance-model.md §17. The figures are the seeded `security.platform_params`
+ * dials (`erasure_account_days`, `erasure_freelancer_profile_days`, `retention_security_log_months`,
+ * `retention_search_query_log_days`), the owner's table pending counsel.
+ */
+const RETENTION_ERASURE_WINDOWS: LegalClause = {
+	id: "retention",
+	heading: "How long we keep it",
+	tldr:
+		"Until you delete your account, then 30 days. Ask us to erase your freelancer data and it is done within 30 days. Financial records are kept, anonymised, for as long as the law requires — typically seven years.",
+	body: [
+		{
+			type: "table",
+			caption: "Retention",
+			head: ["Data", "Kept for"],
+			rowHeaders: true,
+			rows: [
+				["Your account and profile", "Until you delete your account, then erased within 30 days"],
+				[
+					"A freelancer profile you give up by switching to a client account",
+					"Kept for 90 days in case you come back, then erased",
+				],
+				[
+					"Your freelancer data, when you ask us to erase it",
+					"Erased within 30 days of your request",
+				],
+				[
+					"Records of money that moved",
+					"Anonymised and kept as financial regulation requires, typically seven years",
+				],
+				[
+					"Dispute evidence and report snapshots",
+					"Kept unchanged for as long as the case and its record are needed",
+				],
+				[
+					"Attendance records for a session or call",
+					"13 months, or as long as a dispute about it needs them",
+				],
+				[
+					"Security and sign-in logs",
+					"12 months. After that, a record of a consent or an account change is kept without your network address or device details, and the rest is deleted",
+				],
+				["Your searches on Projective", "90 days, and erased with your account"],
+				[
+					"A copy of your data you asked for",
+					"7 days from when it is ready, then deleted",
+				],
+				["A refused under-13 sign-up", "Nothing is kept"],
+			],
+		},
+	],
+};
+
 /** PRODUCT_SPEC.md §Data Privacy (GDPR/CCPA "Right to be Forgotten") · §Settings (Account) · §Age guardrails (UK DPA 2018, ICO Children's Code). */
 const YOUR_RIGHTS: LegalClause = {
 	id: "your-rights",
@@ -368,6 +424,37 @@ const YOUR_RIGHTS_SELF_SERVE_COPY: LegalClause = {
 	],
 };
 
+/**
+ * Version 1.2 of {@link YOUR_RIGHTS}: erasing the freelancer data on request, done within 30 days
+ * (IDENTITY ERA2, Decision #620; Decision #336, ruling I1 (b); ⚖️ pending legal review).
+ */
+const YOUR_RIGHTS_ERASE_FREELANCER: LegalClause = {
+	id: "your-rights",
+	heading: "Your rights",
+	tldr:
+		"You can see, correct, download or delete your data, and object to how we use it. Most of it you can do yourself in Settings.",
+	body: [
+		{
+			type: "list",
+			items: [
+				"Correct your details and preferences yourself in Settings.",
+				"Download a copy of your data from Settings → Account → Download your data. We prepare it as a ZIP of machine-readable files, with a list of your files, and you can download it for 7 days. You can ask once a day, and we ask you to sign in again first.",
+				"Erase your freelancer data from Settings → Account → Freelancer or client. We do it within 30 days and you stay a client; you can cancel until then.",
+				"Delete your account from Settings → Account (see the Terms of Service for what this needs).",
+				"Object to or restrict how we use your data.",
+			],
+		},
+		{
+			type: "p",
+			content: [
+				"For anything you can't do in Settings, ",
+				{ type: "link", href: "/contact?intent=support", text: "contact us" },
+				". You can also complain to your data protection authority — in the UK, the Information Commissioner's Office.",
+			],
+		},
+	],
+};
+
 /** SYSTEM_ARCHITECTURE.md §Security (RLS everywhere, HttpOnly session cookies, verified access tokens — Decision #205). */
 const SECURITY: LegalClause = {
 	id: "security",
@@ -400,6 +487,31 @@ const CHANGES: LegalClause = {
 
 /** The Privacy Policy, newest version first. */
 export const PRIVACY_VERSIONS = defineLegalVersions([
+	{
+		id: "privacy-policy",
+		slug: "privacy",
+		title: "Privacy Policy",
+		summary:
+			"What personal data Projective stores, why, who processes it for us, how long we keep it and the rights you have over it.",
+		version: "1.2",
+		updatedAt: "2026-11-30",
+		effectiveDate: "2026-11-30",
+		reviewedAt: null,
+		changeSummary:
+			"How long we keep it: ask us to erase your freelancer data and it is done within 30 days, apart from switching to a client account, which keeps your freelancer profile for 90 days in case you come back; security and sign-in logs keep their detail for 12 months, and searches for 90 days. Your rights: erase your freelancer data yourself from Settings → Account.",
+		sections: [
+			WHO_WE_ARE,
+			WHAT_WE_COLLECT,
+			HOW_WE_USE_V2,
+			YOUNG_PEOPLE,
+			SHARING,
+			IDENTITY_DATA,
+			RETENTION_ERASURE_WINDOWS,
+			YOUR_RIGHTS_ERASE_FREELANCER,
+			SECURITY,
+			CHANGES,
+		],
+	},
 	{
 		id: "privacy-policy",
 		slug: "privacy",

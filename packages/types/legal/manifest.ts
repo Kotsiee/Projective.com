@@ -89,6 +89,7 @@ export const LEGAL_VERSIONS: Readonly<Record<AcceptedLegalSlug, readonly LegalVe
 				{ version: "1.0", effectiveDate: "2026-10-17", material: false },
 			],
 			privacy: [
+				{ version: "1.2", effectiveDate: "2026-11-30", material: false },
 				{ version: "1.1", effectiveDate: "2026-11-18", material: false },
 				{ version: "1.0", effectiveDate: "2026-10-17", material: false },
 			],

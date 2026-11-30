@@ -1107,6 +1107,7 @@ export const DEV_ACCOUNT_LIFECYCLES: ReadonlyArray<DevOption<DevAccountLifecycle
 	{ value: "handle-window", label: "Handle: 1 left" },
 	{ value: "handle-locked", label: "Handle locked" },
 	{ value: "removal-scheduled", label: "Removal due" },
+	{ value: "erasure-scheduled", label: "Erasure due" },
 	{ value: "deletion-scheduled", label: "Deletion due" },
 ];
 

@@ -348,6 +348,52 @@ Storage API, because SQL cannot, confirms each one (reported removed, or no long
 file it cannot confirm back with `files.release_purge` for the next run. Sharing FL1's stamp means the
 30-day purge (`files.claim_purge`) never takes the same file twice. A failure never un-erases anything.
 
+## Retention periods and sweeps (IDENTITY ERA2, Decision #620)
+
+**Migration:** [`00001060_functions_org_account_lifecycle.sql`](../../../supabase/migrations/00001060_functions_org_account_lifecycle.sql)
+§7, with the other erasure work (the search track edits `00001400`). The dials are
+[Tables.md](Tables.md) § `security.platform_params`'s nine erasure and retention keys
+(`finance-model.md` §17, ⚖️ pending counsel).
+
+### `security.fn_retention_period(p_class text, p_country text = NULL) → interval` — internal
+
+`SECURITY DEFINER`, `STABLE`, `search_path = ''`; no client role executes it (`00002510`). The one
+reader of the dials. `p_class` is `erasure_freelancer_profile`, `erasure_account`, `ledger`,
+`legal_hold`, `tax_reporting`, `dispute`, `consent`, `security_log` or `search_query_log`; anything
+else raises `22023 retention_class_unknown`. It answers the country's `by_country` value when the dial
+names that country (`p_country` trimmed and upper-cased; anything but two letters reads the default),
+else the `default`, as an interval in the unit the key ends in. **NULL** when the value that applies
+is missing, not a number, not whole or below 1: an unusable override is not quietly replaced by the
+default, so each caller applies its own fallback and says so. A period larger than an interval holds
+is clamped, never refused.
+
+### `security.fn_log_retention_fallback(p_job, p_scope, p_key, p_fallback, p_data) → void` — internal
+
+The sweeps' one warning: a `WARNING`, and one `warn` row in `ops.log_entries` (`client_id =
+'scheduler:<job>:invalid_dial'`, `scope = p_scope`, `data` = job, reason, key, the dial's value, plus
+`p_data`). Called by `search.fn_prune_query_logs` (scope `search.retention`,
+[search/Functions.md](../search/Functions.md)) and `security.fn_prune_security_logs`.
+
+### `security.fn_prune_security_logs(p_batch integer = 5000, p_now timestamptz = NULL) → jsonb` — service role only
+
+`SECURITY DEFINER`, `search_path = ''` · **Grant:** `service_role` only (`REVOKE ALL` from `PUBLIC`,
+`anon`, `authenticated` in `00002510`). The daily `security-log-retention` job (`00005060`, 04:58 UTC,
+registered by name with the `to_regproc` guard) runs `SELECT security.fn_prune_security_logs();`; by
+hand, `deno task cron:run security-log-retention`. The period is `retention_security_log_months` (12),
+its `default` only; an unusable dial keeps 12 months and warns (scope `security.retention`). Past it:
+
+- **`security.audit_logs`**: `ip` and `user_agent` are set to NULL. The rows stay: some are the consent
+  and lifecycle records the consent class keeps (and an erasure keeps, Decision #616).
+- **`auth.audit_log_entries`** (GoTrue's sign-in trail): **deleted**. A lawful hard delete under the
+  security-log class (`finance-model.md` §17: 12 months), the Decision #156 (a) precedent for GoTrue's
+  own rows.
+
+Each table goes oldest first in batches of `p_batch` under `FOR UPDATE SKIP LOCKED`, re-checked under
+the lock, at most 20 batches a run; a run that stops at the cap with rows still due writes
+`scheduler:security-log-retention:backlog` and the next run carries on. A row with no `created_at` is
+never touched; `p_now` moves the clock for probes. Answers `{"audit_logs_blanked": n,
+"auth_audit_deleted": n}`. Pinned by `supabase/probes/erasure_windows.sql`.
+
 ## Personal data exports (Decision #450)
 
 **Migration:** [`00001061_functions_org_data_export.sql`](../../../supabase/migrations/00001061_functions_org_data_export.sql)

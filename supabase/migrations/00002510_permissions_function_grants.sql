@@ -2811,17 +2811,22 @@ GRANT EXECUTE ON FUNCTION security.issue_email_verification (uuid) TO service_ro
 -- The handle policy and the scheduled removals act on the caller alone (auth.uid()), so they are safe
 -- for a signed-in caller and none for a guest. The fn_* helpers stay definer-internal. The erasure
 -- sweep and the claim of the files it let go (ERA1, Decision #616) are the service role's alone,
--- through their security-schema doors.
+-- through their security-schema doors. So is the security-log sweep (ERA2, Decision #620); the
+-- retention-period reader and the fallback logger it shares with the query-log prune are internal.
 GRANT EXECUTE ON FUNCTION org.get_handle_policy () TO authenticated;
 GRANT EXECUTE ON FUNCTION org.change_username (text) TO authenticated;
 GRANT EXECUTE ON FUNCTION org.get_account_lifecycle () TO authenticated;
-GRANT EXECUTE ON FUNCTION org.schedule_freelancer_removal (text) TO authenticated;
+GRANT EXECUTE ON FUNCTION org.schedule_freelancer_removal (text, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION org.schedule_account_deletion (text) TO authenticated;
 GRANT EXECUTE ON FUNCTION org.cancel_deletion_request (text) TO authenticated;
 REVOKE ALL ON FUNCTION security.purge_due_account_deletions (integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION security.purge_due_account_deletions (integer) TO service_role;
 REVOKE ALL ON FUNCTION security.claim_erased_objects (integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION security.claim_erased_objects (integer) TO service_role;
+REVOKE ALL ON FUNCTION security.fn_prune_security_logs (integer, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION security.fn_prune_security_logs (integer, timestamptz) TO service_role;
+REVOKE ALL ON FUNCTION security.fn_retention_period (text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION security.fn_log_retention_fallback (text, text, text, text, jsonb) FROM PUBLIC, anon, authenticated;
 -- #endregion
 
 -- #region Data export (00001061, Decision #450)

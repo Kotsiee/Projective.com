@@ -721,14 +721,16 @@ export type DevSettingsAttention = "auto" | "clear" | "all";
 
 /**
  * Settings → Account's lifecycle (Decision #156). `auto` shows the real reads; the others substitute
- * the handle policy (inside its correction window, or locked for 90 days) or the lifecycle (a
- * freelancer removal or an account deletion scheduled). The ANSWERS are faked — nothing is written.
+ * the handle policy (inside its correction window, or locked for 90 days) or the lifecycle (a switch
+ * to client, an explicit erasure of the freelancer data (Decision #620) or an account deletion
+ * scheduled). The ANSWERS are faked — nothing is written.
  */
 export type DevAccountLifecycle =
 	| "auto"
 	| "handle-window"
 	| "handle-locked"
 	| "removal-scheduled"
+	| "erasure-scheduled"
 	| "deletion-scheduled";
 
 /**
@@ -1065,6 +1067,7 @@ const ACCOUNT_LIFECYCLES: readonly DevAccountLifecycle[] = [
 	"handle-window",
 	"handle-locked",
 	"removal-scheduled",
+	"erasure-scheduled",
 	"deletion-scheduled",
 ];
 const DATA_EXPORTS: readonly DevDataExport[] = [

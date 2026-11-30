@@ -172,9 +172,10 @@ finance-model.md §17, ⚖️ pending counsel), and returns how many it deleted.
 (`00005060` registers the row once a function of this exact name exists). By hand:
 `deno task cron:run search-query-log-retention`.
 
-- **The dial.** Every retention period has the shape `{"default": n, "by_country": {"XX": n}}`. A
-  query log has no country, so only `"default"` is read. ERA2 later swaps the read for
-  `security.fn_retention_period`.
+- **The dial.** Every retention period has the shape `{"default": n, "by_country": {"XX": n}}`, read
+  through `security.fn_retention_period('search_query_log')` (IDENTITY ERA2, Decision #620;
+  [security/Functions.md](../security/Functions.md)). A query log has no country, so only
+  `"default"` applies.
 - **An invalid dial never widens the sweep.** If the dial is missing, its `"default"` is not a whole
   number, or it is below 1, the run raises a `WARNING`. It also writes one `warn` row to
   `ops.log_entries`: `scope = 'search.retention'`, `client_id =
