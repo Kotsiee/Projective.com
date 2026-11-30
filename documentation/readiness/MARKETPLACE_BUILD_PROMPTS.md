@@ -35,7 +35,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | CK1 | Entitlements, product versions frozen into `originals`, the download route, the A8 box, Purchases   | `322c4dc9`, `82cdd7b7`, `197b0d0c` (#488) | `f2e25929` |
 | CK2 | Seller promo codes: issuer and listing scope, three doors, seller-only discounts, platform-funded platform codes, a throttled promo route, `/catalogue?view=promotions` | `3041e5ef` (step 3, #511); the rest #536 | `0cf50f7d` |
 | CK3 | `/checkout/orders`, keyset-paged, each line linked home; a block's receipt lists every sitting      | `f3ba4c3b` (#517)                         | `10bb9b20` |
-| CK4 | Tax at checkout on Stripe Tax behind `tax_collection_enabled` (off); accepted in test mode: a GB consumer, an EU business with a VAT ID and a US buyer, a refund reversed | `d8958235` (#544), `CK4ASHA` (#641) | `6635f524` |
+| CK4 | Tax at checkout on Stripe Tax behind `tax_collection_enabled` (off); accepted in test mode: a GB consumer, an EU business with a VAT ID and a US buyer, a refund reversed | `d8958235` (#544), `92a9887a` (#641) | `6635f524` |
 | CK5 | `comms.fn_enqueue_basket_nudges`: one Marketing email per idle basket; Marketing opt-in at the root | `630468cb` (#492)                         | `f2e25929` |
 | CK6 | `deno task stripe:domains`, a redirect return lands once, the Apple Pay path (off), the runbook     | `322c4dc9`, `0d58d084` (#504)             | `f2e25929` |
 | CK7 | `place_wallet_order` prices an accepted quote offer into its engagement; its expiry bounds payment  | `667196d5`, `67a5c305`, `e0231287` (#491) | `f2e25929` |
