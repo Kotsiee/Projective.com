@@ -69,3 +69,10 @@ SELECT TO authenticated USING (security.is_admin ());
 CREATE POLICY "Reporters and admins read reports" ON ops.reports FOR
 SELECT TO authenticated USING (reporter_user_id = auth.uid () OR security.is_admin ());
 -- #endregion
+
+-- #region [refusals] ops.refusal_counts (T&S P1d; Decision #340, ruling T4)
+-- A person reads their own refusal counts; operators read everyone's. No write policy: the one writer
+-- is the ops.fn_count_refusal definer.
+CREATE POLICY "Own and admin read refusal counts" ON ops.refusal_counts FOR
+SELECT TO authenticated USING (user_id = auth.uid () OR security.is_admin ());
+-- #endregion

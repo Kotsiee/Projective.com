@@ -243,4 +243,6 @@ the board's tab counts.
 to)` · `fn_feedback_state_label(status)` (the label a notification
 uses) · `fn_feedback_idea_json(idea)` (the client-readable columns + `viewer_voted`) and the trigger
 functions `fn_feedback_idea_screen`, `fn_feedback_vote_count`, `fn_feedback_idea_no_delete`,
-`fn_feedback_status_events_append_only`.
+`fn_feedback_status_events_append_only`. `fn_feedback_idea_screen` (the Tier 2 floor over an idea's
+title, impact and body, `comms.mask_pii`) is `SECURITY DEFINER` with `search_path = ''` and reads no
+table (SEC L9, T&S P1d), so no client role needs `EXECUTE` on `comms.mask_pii`, which none holds.

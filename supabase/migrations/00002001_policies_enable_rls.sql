@@ -94,6 +94,10 @@ ALTER TABLE ops.alert_seen ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ops.reports ENABLE ROW LEVEL SECURITY;
 -- #endregion
 
+-- #region [refusals] Tier 1 refusal counts (T&S P1d): the person and operators read; no client writes
+ALTER TABLE ops.refusal_counts ENABLE ROW LEVEL SECURITY;
+-- #endregion
+
 ALTER TABLE org.business_profiles ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE org.freelancer_profiles ENABLE ROW LEVEL SECURITY;

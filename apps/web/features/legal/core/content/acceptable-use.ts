@@ -28,7 +28,7 @@ const PURPOSE: LegalClause = {
 	],
 };
 
-/** PRODUCT_SPEC.md §Messaging 1 (the Protected Phase, Restricted Data, the Projective Unlock) · 1.A (Tier 2 masking, Decision #147) · `comms.mask_pii` (emails, phone-length digit runs, payment and messaging links, $cashtags; no bank-number pattern) in `supabase/migrations/00001300_*`. */
+/** PRODUCT_SPEC.md §Messaging 1 (the Protected Phase, Restricted Data, the Projective Unlock) · 1.A (Tier 2 masking, Decision #147) · `comms.mask_pii` (emails, phone numbers of 9–15 digits, payment, messaging, social and booking links, a handle beside its platform, $cashtags, crypto addresses, IBANs and card numbers) in `supabase/migrations/00001300_*`, refused before sending by Tier 1 (Decision #628). */
 const PAYMENTS_ON_PLATFORM: LegalClause = {
 	id: "keep-payments-on-projective",
 	heading: "Keep payments on Projective",

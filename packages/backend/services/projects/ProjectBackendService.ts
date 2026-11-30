@@ -18,7 +18,8 @@ import {
 	touchProjects,
 	touchProjectsOf,
 } from "./freshness.ts";
-import { projectsDb } from "./live-support.ts";
+import { projectsDb, resolveProjectRef } from "./live-support.ts";
+import { countRefusal, screenSend, sendIsProtected } from "../messaging/send-screen.ts";
 import { fetchProjectBySlug, fetchProjectRows, scopesFromRows } from "./live-queries.ts";
 import { fetchBoardPage, fetchTicketLocation } from "./live-board.ts";
 import { fetchProjectDetail } from "./live-detail.ts";
@@ -1095,6 +1096,31 @@ async function postIntro(
 		liveFailed("postIntro", error);
 		return null;
 	}
+}
+
+/**
+ * Tier 1 on a request's intro — an invitation's message or an application's cover note, which the
+ * request row stores and `comms.send_request_message` posts as the pair's opening DM, both masked by
+ * Tier 2 while the project is protected (Decision #147; T&S P1d). A contact detail is refused here,
+ * before anything is recorded or counted against the hire ceiling, with the send door's `422`
+ * (`send-screen.ts`) on the form's `message` field, and counted on the `request` surface. Live only:
+ * the fixture backend masks the stored note instead.
+ */
+async function screenIntro<T>(
+	actor: ReadActor,
+	projectSlug: string,
+	text: string,
+): Promise<ServiceResult<T> | null> {
+	if (!isProjectsBackendLive() || !canReadLive(actor)) return null;
+	const refusal = await screenSend(text, {
+		async phase() {
+			const project = await resolveProjectRef<{ id: string }>(projectsDb(actor), "id", projectSlug);
+			return project ? await sendIsProtected(actor, "request", project.id) : false;
+		},
+		count: (categories) => countRefusal(actor, "request", categories),
+	});
+	if (!refusal) return null;
+	return refused<T>({ ...refusal, errors: { message: refusal.errors?.text ?? "contact_details" } });
 }
 
 /** Map a {@link WriteRefusal} onto the service envelope, preserving the database's own wording. */
@@ -2292,6 +2318,9 @@ export class ProjectBackendService {
 			});
 		}
 
+		const screened = await screenIntro<HireSent>(actor, input.projectId, input.message);
+		if (screened) return screened;
+
 		// Everything about the offer is acceptable: NOW the send counts against the ceiling. Two
 		// checks rather than one `take` up front, so the race a `peek` leaves (a burst that passes the
 		// peek together) still resolves to exactly `max` accepted sends.
@@ -2822,6 +2851,8 @@ export class ProjectBackendService {
 
 		const gated = await proposalGate<ProjectApplication>(actor, input.teamId, input.projectId);
 		if (gated) return gated;
+		const screened = await screenIntro<ProjectApplication>(actor, input.projectId, note);
+		if (screened) return screened;
 
 		const live = await liveWrite<ProjectApplication>(
 			"apply",

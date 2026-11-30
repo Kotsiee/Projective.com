@@ -7,7 +7,7 @@
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
 > **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 19 open, 2 partly done, 10
-> done (§0 ledger). Runnable now: P1d, P2d, R3, SN1 (its step 4 ruled, #621); in
+> done (§0 ledger). Runnable now: P2d, R3, SN1 (its step 4 ruled, #621); in
 > `Projective-Safety`, N3's remux, N5 and N7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -53,10 +53,11 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | R4 | The content-penalty writer `security.fn_issue_content_penalty` (internal; one `trust_score` row per actioned report, on the author as the freelancer they work as else as a person; `pii_violation` for the two leakage reasons, the new `content_report` source for the rest), the operator door `security.fn_reverse_penalty`, per-reason size and lapse dials under a ceiling, `@projective/types/security` (#625) | `976f0752` | `7166fd35` |
 | R5 | Penalties move Standing: the aggregates trigger writes `penalty_severity` from one `trust_score` sum (`security.fn_standing_penalty`, the sweep's too) and recomputes; the reporter's lapse penalty is `trust_score` (#629 ruling); the daily `penalty-expiry` job; `discovery_penalty` server-side only (G15) | `b944f0ab` | `7b2530c3` |
 | LK1 | No check, no `safe`: offline and keyless links read `unscannable` and open through `/exit`; `safe` needs Web Risk's `clean`; a stored `unscannable` verdict is rescanned after 30 minutes; a production boot warning (#624) | `c0840d7f` | `4bbe2422` |
+| P1d | Tier 1 at the one send door and a request's intro (`pii-detect.ts`, `tldts`; 422 naming the categories, nothing stored); `comms.fn_send_is_protected`; Tier 2's nine categories in `comms.mask_pii` / `fn_pii_categories` (`STABLE`, no client grant); one corpus run against both (`pii_corpus.sql`); `ops.refusal_counts` (#628) | `P1DSHA` | `P1DBASE` |
 
 | Phase                        | Prompts                                                         | Why this order                                                                                                                                                                                                                                                                                                                      |
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1 — The leakage pipeline** | P1d → P2a → P2b → P2c; P2d                                      | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
+| **1 — The leakage pipeline** | ✅ P1d → P2a → P2b → P2c; P2d                                      | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
 | **2 — The moderation loop**  | (R4, R5 done) R3 → R2                                           | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
 | **3 — The safety node**      | SN1 → SN2 → SN3 → SN4 → SN5; SN6 after R3 and P2b; H1 after SN2 | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 can start now: E8 has merged and the node's N1 and N2 are built. It is file-disjoint from phases 1–2 apart from `00005060`. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate. |
 | **Last**                     | Z1                                                              | Docs sweep, the SEC status column and the decision rows.                                                                                                                                                                                                                                                                            |
@@ -66,12 +67,12 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
-| 1 (now) | R3 (SQL) · P1d (SQL) · P2d (SQL) · SN1 → SN2             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
+| 1 (now) | R3 (SQL) · ✅ P1d · P2d (SQL) · SN1 → SN2             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
 | 2       | R2 · SN3 · H1 · P2a → P2b → P2c                                           | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | R3 (R2; COMMS MS3 landed); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c)    |
 | 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | P2a (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
-**SQL lane (Part B §B.0).** P1d, P2a, P2b, P2c, P2d, R3, SN1 (its job), SN2 (its job),
+**SQL lane (Part B §B.0).** P2a, P2b, P2c, P2d, R3, SN1 (its job), SN2 (its job),
 SN3, SN4 (dials) and SN6 run SQL (LK1 ran none, #624). At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
@@ -90,7 +91,7 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 | P2b      | ✅ PM-WP4b (#605)                                       | A cancelled project's cooling-off reads WP4b's lifecycle.                                                                                                                                                                                                 |
 | P2c      | ✅ PM-WP4b (#605), SCH-WP10                             | Ticket and submission text (`00000015`, `00001850`) and scheduling event text (`00001860`). SCH-WP10 is built as `8851d4dc` on `claude/sch-wp10-calendar`, which is not on main (SCHEDULING §0). Reactions are out: COMMS MS5 pinned them to one emoji set (#595). |
 | P2d      | PROJECTS CH1 landed (#562)                          | CH1 removed the room UPDATE policy and every client UPDATE on the message tables; its doors refuse an archived room (PM423), so G5 is the INSERT gate only. COMMS SR1 pins `fn_nearest` / `fn_nearest_to_entity` (G18's function half), so P2d does only the sync triggers. |
-| P1d      | I's erasure chain (coordinate)                          | `ops.refusal_counts` is personal data. ERA1 landed (#616) and classified R1's `ops.reports` HOLD (a moderation record; its period is counsel's), so P1d classifies `ops.refusal_counts` in `account_erasure_scope.sql` and hands its erasure arm, if ERASE, to the identity chain on `00001060`. |
+| ✅ P1d   | I's erasure chain (coordinate)                          | Landed (#628): `ops.refusal_counts` is classified ERASE in `account_erasure_scope.sql` and org Functions.md; its one-line DELETE in `org.fn_erase_account` is the identity chain's (`00001060`). |
 | R2       | M·MS3 (#591), M·MS5 (#595) landed                       | The message menus live in the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
 | SN4      | ⏳ P2a and the owners of the public-copy write services | The text screen runs in the same doors.                                                                                                                                                                                                                   |
 
@@ -103,27 +104,27 @@ workload-verdict appeal on R1's sink and R4's reversal (both landed, #533, #625)
 | File                                                    | T writers                              | Other writers                                                     |
 | :------------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------- |
 | `00005060` (jobs)                                       | SN1, SN2, SN6 (R5 landed, #629)        | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
-| `00001060` (erasure)                                    | none (P1d's arm goes to I)            | I (ERA4; ERA1 #616, ERA2 #620, ERA3 #623 landed), SEC G16 (landed)     |
-| `00001300` (comms)                                      | P1d, P2b, P2c, P2d, SN6                | COMMS MS5 ✅ (#595); every CAS messaging step                 |
-| `00002510` (grants)                                     | P1d, P2d, R3, SN6                      | many                                                              |
+| `00001060` (erasure)                                    | none (P1d's arm went to I, #628)      | I (ERA4; ERA1 #616, ERA2 #620, ERA3 #623 landed), SEC G16 (landed)     |
+| `00001300` (comms)                                      | P2b, P2c, P2d, SN6                     | COMMS MS5 ✅ (#595); every CAS messaging step                 |
+| `00002510` (grants)                                     | P2d, R3, SN6                           | many                                                              |
 | `00002012` (comms policies)                             | P2d                                    | —                                                                |
 | `features/devtools` + `dev-seam.ts`                     | SN1, SN3, R3                           | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
 | `00001400` (search functions)                           | P2d                                    | — (COMMS SR1–SR4 have landed, #615)                               |
 | `00002520` (table grants)                               | P2d (R5 landed, #629)                  | many                                                              |
 | `00000012` (security tables)                            | none (R4 landed, #625)                 | — (identity HK1's drops landed, #614)                             |
-| `00000013` (ops tables), `00001665` (R1's)              | P1d, R3, SN6                           | —                                                                 |
+| `00000013` (ops tables), `00001665` (R1's)              | R3, SN6                                | —                                                                 |
 | `00000016` (comms tables)                               | P2b, P2d                               | —                                                                 |
 | `00001840` (comms triggers)                             | P2c, P2d, SN6                          | COMMS                                                             |
 | `00005001` (platform params)                            | P2b, P2d, SN1, SN2, SN3, SN4, SN6      | F (FX margin and dials)                                           |
 | `00005010` (notification catalog)                       | R3, SN3                                | COMMS NT1–NT5                                                     |
-| `MessagingBackendService.ts`, `projects/live-writes.ts` | P1d, R2                                | COMMS MS5 ✅ (#595); O D-06 / SC-9             |
+| `MessagingBackendService.ts`, `projects/live-writes.ts` | R2                                     | COMMS MS5 ✅ (#595); O D-06 / SC-9             |
 | `services/files/*`, `services/links/*`                  | SN1, SN2, SN3, H1 (LK1 landed, #624)   | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
 
 ### 0.3 These cannot run in parallel inside T
 
-- P1d / P2b / P2c / P2d / SN6 (`00001300`)
-- P1d / P2d / R3 / SN6 (`00002510`)
-- P1d / R3 / SN6 (`00000013`, `00001665`)
+- P2b / P2c / P2d / SN6 (`00001300`)
+- P2d / R3 / SN6 (`00002510`)
+- R3 / SN6 (`00000013`, `00001665`)
 - SN1 / SN2 / SN6 (`00005060`)
 - R3 / SN1 / SN3 (devtools + `dev-seam.ts`)
 - SN2 / SN3 / SN5 / H1 (the upload and publish pipeline: `services/files/*`, `services/media/*`)
@@ -335,95 +336,6 @@ commit as the work:
 
 ## 4. Phase 1 — The leakage pipeline
 
-### P1d — Tier 1 pre-filter, the Tier 2 categories it refuses, and refusal counts
-
-```text
-PROMPT P1d: Tier 1 refuses at the send door; Tier 2 masks every category Tier 1 refuses
-
-ROLE: Trust & safety engineer (TypeScript + Postgres). SEC §2.3 (SEC-P1d), L8, L9, #340 (k);
-Decision #147 (b), (e) (Decision #340, ruling T2; ruling T4: refusals counted, never stored).
-WAITS: none. M·MS2 landed (4958c708, #508): MessagingBackendService.sendMessage(actor, ref,
-input) is the one send door for both stores, and a comment there marks Tier 1's place, before
-either store is written. Today Tier 2 runs (trg_mask_message_pii, 00001840) and Tier 1 is only
-that comment.
-
-FILES:
-  - packages/types/comms/pii-detect.ts (new) + test; packages/types/comms/pii.fixtures.ts (new,
-    the one corpus); pii.ts, pii.test.ts, pii.contract.test.ts; the PII category enum
-  - packages/types/links/links.ts (reuse segmentLinks / normalizeLink to extract URLs and bare
-    domains; add linkify-it, named in ruling T2.1, only if they miss paypal.me/x or wa.me/123)
-  - supabase/migrations/00001300_functions_comms_channels.sql (mask_pii; a shared categoriser;
-    the protected-phase door for the send services)
-  - supabase/migrations/00001320_functions_editorial_community.sql (fn_feedback_idea_screen)
-  - supabase/migrations/00000013_tables_ops.sql (ops.refusal_counts) and
-    00001665_functions_ops_moderation.sql (its writer, beside R1's report doors);
-    00002019 (RLS); 00002510 (grants)
-  - the send doors: MessagingBackendService.sendMessage (the one door; check that
-    services/projects/live-writes.ts inserts no room message outside it),
-    services/messaging/live-requests.ts (comms.send_request_message's caller)
-  - the composers' existing error slot: apps/web/features/projects/islands/ChatComposer.island.tsx
-    and the /messages composer (grep MessagingService.sendMessage)
-  - packages/types/ops/* (refusal counts); supabase/probes/pii_corpus.sql (generated, step 6)
-  - documentation/database/{comms,ops}/*, PRODUCT_SPEC.md §Messaging 1.A, SA §Contact & financial
-    leakage prevention
-
-STEPS:
-  1. Reproduce with fixtures: full-width digits, "me＠example.com", "name at gmail dot com", a
-     Luhn-valid card, an IBAN, a BTC address, "wa.me/447700900123" and "@name on instagram" are
-     stored unmasked by comms.mask_pii today, and "2026-10-29" is masked as a phone (#147 (e)).
-  2. pii-detect.ts, pure and isomorphic: NFKC → strip \p{Cf} → fold a vendored confusables
-     subset (Latin, Cyrillic, Greek, full-width and Arabic-Indic digits) → collapse at/dot
-     spellings → extract URLs and bare domains → match the payment / messaging host list → Luhn
-     on 13-19 digit runs → mod-97 on IBAN-shaped runs → crypto address shapes → an @handle next to
-     a social platform's name. Returns { refused, categories }. Registrable domains via tldts
-     (named in ruling T2.1), pinned to an exact version.
-  3. Tier 2 in the same change: factor comms.fn_pii_categories(p_text) out of mask_pii and extend
-     both with every category step 2 refuses: normalize(p_text, NFKC) and zero-width stripping
-     first, full-width @ and digits, at/dot spellings, card (Luhn in plpgsql), iban (mod-97),
-     crypto, social handles; the phone pass needs ≥ 9 digits once separators are stripped (ISO
-     dates clear); "paypal" / "zelle" mask only in a handle or link shape. New placeholders
-     follow the [x hidden] pattern. Mark both STABLE, not IMMUTABLE (L9).
-  4. L9: make community.fn_feedback_idea_screen SECURITY DEFINER (search_path is '' already; it
-     reads no table), then revoke comms.mask_pii from authenticated: no client keeps an oracle.
-  5. The phase: comms.fn_send_is_protected(p_kind text, p_container uuid, p_project uuid DEFAULT
-     NULL) RETURNS boolean, a definer granted to authenticated that answers only when auth.uid()
-     is a member of the room or thread, and otherwise returns exactly what the two mask triggers
-     read (projects.is_protected_phase / comms.fn_dm_protected_project). P2b widens those
-     predicates; no caller changes then.
-  6. One corpus: pii.fixtures.ts drives pii-detect.test.ts, the maskPii test, and a generated
-     supabase/probes/pii_corpus.sql (a `deno task pii:probe` writer). pii.contract.test.ts fails
-     when the committed probe differs from the generator's output; that replaces today's
-     pattern-string pin (L9). The probe asserts Tier 2 masks every case Tier 1 refuses and leaves
-     every negative case alone.
-  7. The send doors: when fn_send_is_protected holds, run pii-detect before the insert; a refusal
-     is a 422 naming the categories and stores nothing. The same in comms.send_request_message's
-     caller.
-  8. Refusal counts (ruling T4): ops.refusal_counts (user_id, day, surface, category, refusals;
-     primary key on the first four), written only by ops.fn_count_refusal(p_surface,
-     p_categories), a definer that counts for auth.uid(). No text, ever. RLS: the person reads own
-     rows; security.is_admin() reads all.
-  9. Each composer shows the 422 inline in its existing error slot, naming the category in plain
-     words ("Phone numbers can't be shared until the project is complete"). No new component.
-
-ACCEPTANCE:
-  - pii_corpus.sql passes; the Deno corpus tests pass for pii-detect.ts and maskPii.
-  - A protected DM with each step-1 fixture → 422, nothing stored, one refusal_counts increment;
-    the same text outside the phase → stored as written.
-  - A direct PostgREST insert of each fixture into a protected room → stored masked.
-  - "Delivered 2026-10-29" is stored unmasked; has_function_privilege('authenticated',
-    'comms.mask_pii(text)', 'EXECUTE') is false; the feedback board still masks and refuses.
-SAME CHANGE: the PII category enum, documentation/database/comms/Functions.md and ops/* with the
-SQL; PRODUCT_SPEC §1.A (Tier 1 row → Shipped, the placeholder list) and SA's "Not built yet
-(Decision #340, ruling T2)" marker on Tier 1 removed in this change.
-SQL SESSION: at most two SQL sessions at once, on disjoint migration files; announce each
-`deno task db:reset`; run `deno task test:probes`; finish with your own clean
-`deno task test:probes:fresh`.
-ERASURE: ops.refusal_counts is personal data. Classify it in supabase/probes/
-account_erasure_scope.sql and database/org/Functions.md § Account lifecycle (ERA1 landed, #616;
-the probe fails until it is), and hand its erasure arm to identity's chain on 00001060; do not
-edit 00001060 here.
-```
-
 ### P2a — Public copy refused at the database floor (T2 (a))
 
 ```text
@@ -431,7 +343,7 @@ PROMPT P2a: Public copy is refused at the database floor
 
 ROLE: Postgres engineer. SEC §2.5, P-5 (the leakage half), Z6 (the leakage half); #340 (c);
 Decision #147 §1.B (Decision #340, ruling T2 (a)).
-DEPENDS: P1d (comms.fn_pii_categories). WAITS: ✅ PM-WP4b (#605; projects.projects and its trigger
+DEPENDS: ✅ P1d (comms.fn_pii_categories, #628). WAITS: ✅ PM-WP4b (#605; projects.projects and its trigger
 file).
 ALSO PUBLIC COPY: reviews.entity_reviews.title, comment and reply_comment, written by MARKETPLACE
 RV1's doors (00001670, #487). Refuse them at the floor like the surfaces below.
@@ -499,7 +411,7 @@ PROMPT P2b: Marketplace conversations and ended engagements stay protected for t
 
 ROLE: Postgres + messaging engineer. SEC L4 (b), (d), §2.6; #340 (b) (Decision #340, ruling T1;
 PRODUCT_SPEC §Messaging 1 "The Protected Phase").
-DEPENDS: P1d (comms.fn_send_is_protected). WAITS: ✅ PM-WP4b (#605; project cancellation). M·MS1 and
+DEPENDS: ✅ P1d (comms.fn_send_is_protected, #628). WAITS: ✅ PM-WP4b (#605; project cancellation). M·MS1 and
 M·MS2 (the openers behind the one door) have landed.
 
 RULED (Decision #622 (B), (C), 2026-11-30):
@@ -1064,7 +976,7 @@ window
 ROLE: Backend + Postgres engineer. EPI §6.2; SEC §2.4, T3-1 to T3-4 (Decision #340, ruling T2
 with T2.2 and T2.3: a rolling window, protected phase only, no payload kept, an
 evasion_fragmentation report, a penalty only after review; ruling T4: one sink).
-DEPENDS: R3, P2b (the one predicate), P1d (the normaliser and the corpus). N4 (Presidio) is
+DEPENDS: R3, P2b (the one predicate), ✅ P1d (the normaliser and the corpus, #628). N4 (Presidio) is
 built in Projective-Safety (30c8bda, a4ccec5): its tests/fixtures/pii_corpus.json holds six
 recognisers tuned against presidio-analyzer 2.2.362, ported from pii.test.ts; port them here. Its
 README's tuning notes apply: a phone number scores 0.4 without a context word and the corpus runs
@@ -1208,8 +1120,8 @@ H1–H5) and the node prompts (§8.4); every app-side change is a prompt in §3�
 | Piece                                                          | State today                                                                                                                                                                  | Where it is built                   |
 | :------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------- |
 | Magic-byte sniffing and image decoders                         | **Built** (Wave 0). It refuses programs, undecodable images and video renditions; markup is admitted inert and SVG sanitised (#396, `0de5438f`). V3 (PDF/ZIP/OOXML) is open. | This repo, SN2                      |
-| Tier 1 in-process pre-filter (regex PII, IBAN, crypto, phones) | Not built. SEC-P1d.                                                                                                                                                          | This repo, P1d                      |
-| Tier 2 `comms.mask_pii` (SQL floor)                            | Built. L8's new categories are open.                                                                                                                                         | This repo, P1d                      |
+| Tier 1 in-process pre-filter (regex PII, IBAN, crypto, phones) | **Built** (P1d, #628): `pii-detect.ts` at the one send door and a request's intro.                                                                                           | Done (P1d)                          |
+| Tier 2 `comms.mask_pii` (SQL floor)                            | **Built**; L8's categories added (P1d, #628).                                                                                                                                | Done (P1d)                          |
 | Google Web Risk (link reputation)                              | **Wired** (`services/files/link-reputation.ts`, W1); it answers once `LINK_SAFETY_API_KEY` holds a real key. Without one, every link reads `unscannable` behind `/exit` (LK1, #624). | Done (LK1); a key per environment   |
 | ClamAV, NudeNet + OCR, Presidio (Tier 3)                       | **Built** in `Projective-Safety`: the gateway (N1), ClamAV (N2), the `/screen/*` routes (N3) and Presidio (N4); §0.0. Open: the video remux (N3), the smoke test, CI and deploy script (N5), resources that fit the VM (N7), TLS and token rotation (N8), the shared corpus (N9) and large files (N10). | `Projective-Safety`, N3's remux, N5, N7–N10 |
 | Sightengine (hosted toxicity, violence and hate-symbol checks) | Not built. Ruling T2 makes it the hosted check for Glass Front media and text only.                                                                                          | This repo, SN4                      |
@@ -1296,7 +1208,7 @@ EICAR (§0.4: the timing is yours). The contract is the same either way.
    - `SAFETY_NODE_TOKEN`;
    - `MODERATION_CRON_SECRET`;
    - `LINK_SAFETY_API_KEY`, the Web Risk key (TRUST W1 kept this name).
-2. Run the app-side prompts in **this** repo: this file's SN1–SN6 and P1d (§0.5 says which node
+2. Run the app-side prompts in **this** repo: this file's SN1–SN6 (P1d landed, #628; §0.5 says which node
    route each uses).
 3. Turn the gates on, one at a time, in the EPI §6.6 order:
    - local first;
@@ -1328,7 +1240,7 @@ their own repository (Decision #580).
 | N5             | A smoke test, CI, releases and a deploy script with closed egress      | met                        | PRD-D15 ❌ → 🟡                                     |
 | N7             | Limits that fit the VM, bounded concurrency, health checks             | met                        | PRD-D15 narrows                                     |
 | N8             | TLS, mTLS where the link needs it, and a bearer that rotates           | OPS6's app-host ruling; N5 | PRD-D15 → ✅ with N5, N7 and a production host      |
-| N9             | The Tier 3 corpus copied from the app's fixtures                       | P1d, SN6                   | PRD-D13 narrows                                     |
+| N9             | The Tier 3 corpus copied from the app's fixtures                       | ✅ P1d, SN6                 | PRD-D13 narrows                                     |
 | N10            | Scanning files above 64 MiB                                            | Ruling A7; N7              | Names or opens the row that tracks large uploads    |
 
 ```text
@@ -1627,7 +1539,7 @@ PROMPT N9: The node's Tier 3 corpus is generated from the app's fixtures
 
 ROLE: Python engineer. SEC §2.3 (one fixture corpus run against every tier) and L9; Decision #345
 (d): the node keeps no recognisers.
-DEPENDS: ⏳ P1d (writes packages/types/comms/pii.fixtures.ts) and ⏳ SN6 (moves the six recognisers
+DEPENDS: ✅ P1d (wrote packages/types/comms/pii.fixtures.ts, #628) and ⏳ SN6 (moves the six recognisers
 into packages/types/comms/pii-recognizers.ts and sends them per request). From then on the app's
 files are the source, and tests/fixtures/pii_corpus.json is a copy.
 
@@ -1695,10 +1607,10 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 ### 8.6 Order at a glance
 
 1. **Rulings:** made (§8.2).
-2. **This repo, now:** P1d, P2d, R3 and SN1 (§0; LK1 done, #624). SN2 follows SN1: it folds SN1's three hook
+2. **This repo, now:** P2d, R3 and SN1 (§0; LK1 done, #624). SN2 follows SN1: it folds SN1's three hook
    points into one.
 3. **`Projective-Safety`:** §8.4's table. N3's remux, N5 and N7 run now (N0–N2 and N4 are done);
-   N8 once OPS6 rules the app host; N9 after P1d and SN6; N10 after ruling A7.
+   N8 once OPS6 rules the app host; N9 after SN6 (P1d landed, #628); N10 after ruling A7.
 4. **Host:** H1 → H3, after N5 passes locally (for UAT, once SN1 passes against a local node).
    Production waits for N7 and N8 as well.
 5. **This repo, as each node route lands:** SN1 (N2 is built), SN3 (N3's screen routes are built),

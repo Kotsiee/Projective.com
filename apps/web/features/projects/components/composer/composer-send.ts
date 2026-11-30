@@ -1,6 +1,7 @@
 import { extractMetadata } from "@web/features/files/core/media/extract.ts";
 import { MessagingService } from "@web/features/messaging/core/MessagingService.ts";
 import { messageDeltaText, normalizeMessageDelta } from "@projective/types/projects";
+import { PII_REFUSAL_ERROR } from "@projective/types/comms";
 import { MessagesService } from "../../core/MessagesService.ts";
 import { uploadForProject } from "../../core/upload.ts";
 import {
@@ -242,7 +243,7 @@ export async function dispatchDraft(
 			audio,
 		});
 		if (res.ok) return { ok: true, message: res.data?.message ?? null, ref: res.data?.ref ?? null };
-		return { ok: false, failure: sendFailureOf(res.message) };
+		return { ok: false, failure: sendFailureOf(res.message, res.errors) };
 	}
 	const res = await MessagesService.send({
 		projectId,
@@ -255,11 +256,24 @@ export async function dispatchDraft(
 		audio,
 	});
 	if (res.ok) return { ok: true, message: res.data?.message ?? null, ref: null };
-	return { ok: false, failure: sendFailureOf(res.message) };
+	return { ok: false, failure: sendFailureOf(res.message, res.errors) };
 }
 
-/** A refused send, phrased for the inline notice. */
-function sendFailureOf(message: string | undefined): SendFailure {
+/**
+ * A refused send, phrased for the inline notice. A contact-detail refusal (Tier 1, Decision #147)
+ * names what cannot be shared in the server's own words and asks for an edit: sending the same words
+ * again would be refused again.
+ */
+export function sendFailureOf(
+	message: string | undefined,
+	errors?: Record<string, string>,
+): SendFailure {
+	if (errors?.text === PII_REFUSAL_ERROR) {
+		return {
+			title: message ?? "Contact details can't be shared until the project is complete.",
+			detail: "Nothing was sent — remove them from your message and send it again.",
+		};
+	}
 	return {
 		title: message ?? "That message could not be sent.",
 		detail: "Nothing was cleared — press Send to try again.",

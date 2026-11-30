@@ -180,6 +180,15 @@ GRANT SELECT ON ops.reports TO authenticated, service_role;
 -- #endregion
 
 
+-- #region [refusals] ops.refusal_counts (T&S P1d)
+-- SELECT only: the person and operators pass the policy (00002019). No role holds INSERT, UPDATE or
+-- DELETE: refusals arrive through the 00001665 definer, and only the erasure chain removes a row.
+REVOKE ALL ON ops.refusal_counts FROM PUBLIC, anon, authenticated, service_role;
+
+GRANT SELECT ON ops.refusal_counts TO authenticated, service_role;
+-- #endregion
+
+
 -- --- from 0219_search_engine_weights.sql ---
 
 GRANT SELECT ON search.search_weights TO authenticated;

@@ -640,8 +640,8 @@ filter `comms.tg_mask_message_pii` — sets `body_delta` to `NULL` whenever it r
 Delta spells the unmasked words, and masking it run by run would miss a contact detail split across
 formatting runs, so a masked message renders plain. The helper and
 `projects.fn_engaged_projects` are executable by NO client role — only the definer trigger reaches
-them. `packages/types/comms/pii.ts` is the TypeScript twin, pinned to `comms.mask_pii`'s patterns by
-`pii.contract.test.ts`.
+them. `packages/types/comms/pii.ts` is the TypeScript twin; the shared corpus proves the two agree
+(`supabase/probes/pii_corpus.sql`, below).
 
 **Verified by execution** inside `BEGIN … ROLLBACK` against the local Postgres as real roles: the
 request routing with and without a mutual follow, an existing thread never re-filed, a deleted row
@@ -721,25 +721,71 @@ never the words, which the parties would read. Probe: `supabase/probes/message_e
 Tier 2 — the authoritative tier — of the leakage-prevention pipeline (`SYSTEM_ARCHITECTURE.md`
 §Messaging services → Contact & financial leakage prevention; `PRODUCT_SPEC.md` §Messaging 1.A).
 
-### `comms.mask_pii(p_text text) → TABLE (masked text, categories text[])`
+### `comms.mask_pii(p_text text) → TABLE (masked text, categories text[])` · `comms.fn_pii_categories(p_text text) → text[]`
 
-A pure masker: `IMMUTABLE`, not `SECURITY DEFINER`, reads no table and knows nothing about phases.
-`NULL` or `''` is returned unchanged with `'{}'`. Otherwise four POSIX passes run **in this order**,
-each replacing every match and appending its category once:
+The masker every Tier 2 trigger and door calls, and the shared categoriser (T&S P1d; SEC L8, L9):
+both `STABLE` `LANGUAGE sql` over `comms.fn_pii_scan`, read no table, know nothing about phases, and
+are executable by **no client role** (`00002510`): the database masks, it is not an oracle to test
+evasions against. `NULL` or `''` comes back unchanged with `'{}'`; text with no match comes back
+**exactly as written**; text with a match comes back normalised with every match replaced.
+`fn_pii_categories` answers only the categories (P2a's public-copy refusal reads it).
 
-| # | Category       | Matches                                                                                           | Placeholder        |
-| :- | :------------- | :------------------------------------------------------------------------------------------------ | :----------------- |
-| 1 | `email`        | `local@domain.tld` (case-insensitive)                                                             | `[email hidden]`   |
-| 2 | `payment_link` | PayPal · Venmo · Cash App · Zelle · Wise · Revolut · Monzo · Ko-fi · Buy Me a Coffee · `t.me` · `wa.me` · `telegram.me`, with or without scheme, plus the rest of the token | `[link hidden]`    |
-| 3 | `handle`       | `$cashtag` (`$` + letter + 1+ word characters)                                                    | `[handle hidden]`  |
-| 4 | `phone`        | 8+ characters of digits / spaces / `( ) . -`, optional leading `+` or `(`, digit at both ends     | `[phone hidden]`   |
+**Normalisation** (`comms.fn_pii_normalize`), in order: `normalize(…, NFKC)` (full-width digits and
+`＠` become ASCII); every format character (`\p{Cf}`: zero-width joiners, bidi marks, the soft hyphen)
+stripped; Arabic-Indic digits and the ideographic full stop `。` folded; the vendored confusables
+subset (Cyrillic, Greek and Latin lookalikes, `translate`) folded inside any whitespace-delimited token
+that carries an ASCII letter, digit or `@`, so a Russian sentence keeps its letters while `pаypal.me`
+reads as `paypal.me`; then the `at` / `dot` spellings collapse into an address: a bracketed `(at)` /
+`[dot]` always, a spaced `@`, and a spaced `at` only beside a spelled `dot` and a listed top-level
+domain (`name at gmail dot com`, `name at company dot co dot uk`) or a listed mail provider
+(`name at gmail.com`) — so "the build is at staging.example.com" stays a sentence.
 
-Order is load-bearing: a payment URL can contain digits the phone pass would otherwise consume. The
-phone pass also consumes any long digit run — a card number is masked as `phone`, and so is a long
-numeric reference; there is no Luhn or confusable handling at this tier yet (Decision #147 flag (e)).
-`packages/types/comms/pii.ts` is the TypeScript twin; `pii.contract.test.ts` pins its
-`SQL_PII_PATTERNS` to this function verbatim, so a pattern edited on one side fails until the other
-follows.
+**Passes** (`comms.fn_pii_scan`), in this order, each replacing its matches and appending its category
+once. Every pattern is ASCII and spelled out — never a POSIX class, `\s` or `\w`, whose meaning moves
+with the locale:
+
+| #  | Category        | Matches                                                                                                                                                                                                                    | Placeholder       |
+| :- | :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------- |
+| 1  | `email`         | `local@domain.tld`                                                                                                                                                                                                         | `[email hidden]`  |
+| 2  | `payment_link`  | a link to PayPal, Venmo, Zelle, Revolut, Monzo, Payoneer, Skrill, Patreon, Buy Me a Coffee, Ko-fi, Cash App, Gumroad or TransferWise by its own label on any suffix (`paypal.co.uk`), or `cash.app` · `cash.me` · `wise.com`, with any subdomain, scheme and path | `[link hidden]`   |
+| 3  | `contact_link`  | the same for Instagram, Messenger, WhatsApp, Telegram, Facebook, LinkedIn, Snapchat, Calendly, Discord, Twitter, WeChat, TikTok, Signal, Skype, Viber, or `wa.me` · `wa.link` · `t.me` · `m.me` · `fb.me` · `ig.me` · `line.me` · `threads.net` · `x.com` | `[link hidden]`   |
+| 4  | `social_handle` | an `@handle` beside its platform's name: "@hannah on instagram", "my ig is @hannah", "venmo @hannah" (two patterns)                                                                                                         | `[handle hidden]` |
+| 5  | `handle`        | `$cashtag` (`$` + letter + 1+ word characters)                                                                                                                                                                             | `[handle hidden]` |
+| 6  | `crypto`        | an Ethereum `0x` address; a `bc1` / `ltc1` bech32 address; a base58 address (`1` `3` `L` `M` `T` + 25–34) holding a digit and a letter (three patterns)                                                                    | `[wallet hidden]` |
+| 7  | `iban`          | two capitals, two digits and 11–30 more, single spaces allowed; the longest leading run of groups that passes ISO 13616 mod-97 (`comms.fn_pii_iban_valid`)                                                                 | `[iban hidden]`   |
+| 8  | `card`          | 13–19 digits with single spaces or hyphens; the longest leading run of groups that passes Luhn (`comms.fn_pii_luhn_valid`), so "4111 1111 1111 1111 12/28" still finds the card                                            | `[card hidden]`   |
+| 9  | `phone`         | a run of digits and `space ( ) . / _ -`, optional leading `+` or `(`: without a date written at either end, not a dotted IP, a decimal amount or a range like `15000-20000`, and 9–15 digits once separators are stripped | `[phone hidden]`  |
+
+Order is load-bearing: a link or an address can contain digits a later pass would otherwise read. The
+bare words "paypal" and "zelle" are not links; an ISO date (`2026-10-29`) is not a phone, and a
+16-digit reference that fails Luhn is neither a card nor a phone (Decision #147 flag (e), closed).
+The validating passes go through `comms.fn_pii_mask_pass` and `comms.fn_pii_span` (which part of a
+match is the detail). None of the helpers has a client grant.
+
+**One corpus, two implementations.** `packages/types/comms/pii.ts` (`maskPii`, `piiCategories`) is the
+TypeScript twin and Tier 1's categoriser, holding the same patterns character for character.
+`packages/types/comms/pii.fixtures.ts` is the one corpus: `pii.test.ts` and `pii-detect.test.ts` run it
+in TypeScript, and `supabase/probes/pii_corpus.sql`, generated from it by `deno task pii:probe`,
+requires this function to answer every case exactly as `maskPii` does — so Tier 2 masks every case
+Tier 1 refuses and leaves every negative case alone. `pii.contract.test.ts` fails while the committed
+probe differs from the generator's output.
+
+### `comms.fn_send_is_protected(p_kind text, p_container uuid, p_project uuid DEFAULT NULL) → boolean` — Tier 1's phase question
+
+`SECURITY DEFINER`, `STABLE`, `search_path = ''`, granted to `authenticated` (T&S P1d). The send
+doors' pre-filter (`packages/backend/services/messaging/send-screen.ts`) refuses a contact detail
+only where Tier 2 would mask it, and never derives the phase itself: it asks here, and only when the
+text carries a detail. Answers for `auth.uid()` only, and only about a conversation the caller may
+send into:
+
+| `p_kind`  | `p_container`                                                              | Protected when                                                                                                                                                                                       |
+| :-------- | :------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `room`    | a `comms.project_channels` id the caller can see (`comms.has_channel_access`) | `projects.is_protected_phase(channel's project)`, `comms.tg_mask_message_pii`'s own question                                                                                                          |
+| `thread`  | a `comms.dm_threads` id the caller is an undeleted participant of           | `comms.fn_dm_protected_project(thread, caller, comms.fn_dm_bound_project(thread, caller, p_project))` is not NULL: the project `tg_bind_dm_project` would file the message under, as `tg_mask_dm_message_pii` reads it |
+| `request` | the project a hiring request is about                                       | `projects.is_protected_phase(project)`: the request row's note and the opening DM are both masked then. That predicate is already a client RPC, so this kind reveals nothing new                       |
+
+A conversation the caller cannot reach (or a signed-out caller) is `42501`; an unknown kind `22023`.
+P2b widens the two predicates it reads; no caller changes then. Probe: `supabase/probes/pii_send_door.sql`.
 
 ### `comms.tg_mask_message_pii()` — trigger
 
@@ -1069,6 +1115,9 @@ project the sender and another member share, else left `NULL`, so no client can 
 project it is not on. An entity-channel message carries none: a channel is its entity's room, not a
 project's conversation. `SECURITY DEFINER`, `search_path = ''`; neither lookup it makes is
 client-executable. The mask functions are unchanged; a forged id now reaches them already replaced.
+The rule itself is `comms.fn_dm_bound_project(thread, sender, project) → uuid` (`STABLE`, definer, no
+client grant; T&S P1d), which the trigger assigns and the send door's phase question
+(`comms.fn_send_is_protected`) reads, so Tier 1 asks about exactly the project the mask will read.
 
 ### `security.fn_ref_guard()` — trigger (`00001001`)
 

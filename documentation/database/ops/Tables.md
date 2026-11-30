@@ -41,6 +41,28 @@ Indexes (`00004002`): `idx_reports_status_created` (the reviewer's queue), `idx_
 WHERE pending), which holds one pending report per reporter and subject against a race. A reported
 file's bytes are copied to the service-only `evidence` bucket ([files Storage.md](../files/Storage.md)).
 
+## `ops.refusal_counts` — Tier 1 refusals, counted (T&S P1d; Decision #340, ruling T4; #147 (b))
+
+Migration [`00000013_tables_ops.sql`](../../../supabase/migrations/00000013_tables_ops.sql) (region
+`[refusals]`); writer [Functions.md](Functions.md) (`ops.fn_count_refusal`, `00001665`); RLS
+[Policies.md](Policies.md). Zod SSOT: `@projective/types/ops` (`refusals.ts`: `RefusalCountRowSchema`,
+`RefusalCountSchema`, `REFUSAL_SURFACES`; the categories are `@projective/types/comms`
+`PII_CATEGORIES`). When the send doors' pre-filter refuses a protected-phase message
+(`send-screen.ts`), the refusal is counted here and nothing else is kept: no text, no message, no
+counterpart, no time of day (ruling T4: "counted, never stored"). The counts are the Consequences
+ladder's evidence that a person keeps trying (#147 (b)); no penalty reads them automatically.
+
+| Column     | Type    | Notes                                                                                                                                         |
+| :--------- | :------ | :-------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user_id`  | uuid    | FK `auth.users`, `ON DELETE CASCADE`. Personal data: an account erasure deletes the person's rows (ERASE; `org` Functions.md § Account lifecycle) |
+| `day`      | date    | the UTC day                                                                                                                                   |
+| `surface`  | text    | CHECK `message` (the one send door) · `request` (a hiring request's intro or cover note)                                                       |
+| `category` | text    | CHECK the PII category enum: `email` · `payment_link` · `contact_link` · `social_handle` · `handle` · `crypto` · `iban` · `card` · `phone`     |
+| `refusals` | integer | default 1, CHECK `> 0`                                                                                                                        |
+
+Primary key `(user_id, day, surface, category)`: one row a person, day, surface and category, its
+count raised by the writer's upsert. No other index (the key leads with the person).
+
 ## `ops.log_entries` — production diagnostics and web vitals
 
 Migration [`00000013_tables_ops.sql`](../../../supabase/migrations/00000013_tables_ops.sql); RLS

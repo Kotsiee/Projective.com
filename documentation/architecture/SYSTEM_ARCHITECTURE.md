@@ -1213,22 +1213,30 @@ send ─▶ Tier 1  in-process pre-filter (fat service, sync, <2 ms) ──refus
         Tier 3  self-hosted Presidio (async worker) ──▶ review queue → Consequences ladder
 ```
 
-**Tier 1 — in-process pre-filter (planned).** Runs inside the fat send services
-(`MessagingBackendService.sendMessage`, the projects message send, `comms.send_request_message`'s
-callers) before the insert, in the same Deno process — no network hop, no per-call cost. Pipeline:
-(1) NFKC-normalise and fold Unicode confusables/homoglyphs (Cyrillic `а` → `a`, full-width digits,
-zero-width joiners stripped) so an obfuscated address is matched in its plain form; (2) extract URLs
-and bare domains with `linkify-it`, resolve the registrable domain with `tldts`, and match it
-against the payment / messaging host list `comms.mask_pii` carries; (3) run the four Tier 2
-categories over the normalised text; (4) Luhn-check every 13–19 digit run so a payment card is
-refused while a long numeric reference is not. A hit is refused as `422` naming the category, shown
-inline by the composer. Hot paths may move into the `WASM` package (§Packages → WASM) when profiling
-warrants; the contract is unchanged. **Not built yet** (Decision #340, ruling T2): no message
-composer warns or refuses today (#340 (k)). The TS twin of the patterns,
-`packages/types/comms/pii.ts` (`maskPii` / `containsPii`, pinned to the SQL by
-`pii.contract.test.ts`), is used only by the feedback form and the fixture messaging path. Any
-category Tier 1 adds (card numbers, confusable-folded matches) must land in `comms.mask_pii` in the
-same change — otherwise a direct write stores what the edge refuses.
+**Tier 1 — in-process pre-filter (shipped, T&S P1d).** `packages/types/comms/pii-detect.ts`
+(`detectPii`), run by `packages/backend/services/messaging/send-screen.ts` inside the one send door
+(`MessagingBackendService.sendMessage`, both stores) and before a hiring request's intro is recorded
+(`ProjectBackendService.hire` / `apply`, whose text `comms.send_request_message` posts), in the same
+Deno process — no network hop, well under 2 ms. Pipeline: (1) the shared categoriser
+(`packages/types/comms/pii.ts`), which `comms.mask_pii` runs too: NFKC, format characters (`p{Cf}`)
+stripped, Arabic-Indic digits and a vendored confusables subset folded (Cyrillic `а` → `a` inside a
+token that carries ASCII), `at` / `dot` spellings collapsed, then emails, payment links, messaging /
+social / booking / other-marketplace links, a handle beside its platform's name, `$cashtags`, crypto
+addresses, IBANs (mod-97), cards (Luhn on 13–19 digits, so a long reference is not one) and phones of
+9–15 digits (an ISO date, an IP, an amount or a range is not one); (2) every link (`segmentLinks`) and
+bare domain resolved to its registrable domain with `tldts` (pinned exactly) and matched against the
+same host lists. Only on a hit does the screen ask the database whether the conversation is protected
+(`comms.fn_send_is_protected`, the predicate the mask triggers read; the phase is never derived in
+TypeScript). Inside the phase the send is refused as `422` naming the categories in plain words, shown
+in the composer's own error slot, nothing is stored, and the refusal is counted
+(`ops.fn_count_refusal` → `ops.refusal_counts`: person, UTC day, surface, category; never the text;
+ruling T4). Tier 1 fails open: a failed phase lookup lets the insert proceed, where Tier 2 masks. Every
+category Tier 1 refuses is a Tier 2 category: one corpus (`pii.fixtures.ts`) runs against both
+TypeScript functions and, through the generated `supabase/probes/pii_corpus.sql`, against
+`comms.mask_pii`, which must answer exactly as its twin `maskPii` does. A bare domain is matched
+through `tldts` rather than `linkify-it`, whose fuzzy-link TLD list misses `.app` (`cash.app`). Hot
+paths may move into the `WASM` package (§Packages → WASM) when profiling warrants; the contract is
+unchanged.
 
 **Tier 2 — database enforcement (shipped).** `trg_mask_message_pii` (`comms.project_messages`) and
 `trg_dm_messages_mask_pii` (`comms.dm_messages`), both
@@ -1236,8 +1244,9 @@ same change — otherwise a direct write stores what the edge refuses.
 first drops a `body_delta` that does not spell the stored `body` exactly (`comms.fn_delta_text`, in
 every phase), so a Delta cannot smuggle what the body hides (#340, SEC L2). Each then resolves the
 protected engagement (`projects.is_protected_phase` for a channel's project;
-`comms.fn_dm_protected_project` for a DM), runs the `IMMUTABLE` `comms.mask_pii(text)`, and on any
-hit rewrites `body`, nulls `body_delta`, and sets `pii_masked` / `pii_categories`. It fires on every
+`comms.fn_dm_protected_project` for a DM), runs the `STABLE` `comms.mask_pii(text)` (no client role
+executes it, SEC L9), and on any hit rewrites `body`, nulls `body_delta`, and sets `pii_masked` /
+`pii_categories`. It fires on every
 insert path, so a client that skips the services is still masked. A sender's edit
 (`edit_own_messages`, column grant `UPDATE (body, body_delta, edited_at, deleted_at)`) is masked the
 same way, and `pii_masked` / `pii_categories` are not client-writable, so an edit cannot clear an

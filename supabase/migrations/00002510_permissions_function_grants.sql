@@ -182,8 +182,19 @@ GRANT EXECUTE ON FUNCTION comms.get_or_create_dm_thread (uuid, uuid) TO authenti
 GRANT EXECUTE ON FUNCTION comms.dm_thread_roster (uuid[]) TO authenticated;
 -- The inbox's previews (Decision #339, ruling N1). SECURITY INVOKER: RLS answers for the caller.
 GRANT EXECUTE ON FUNCTION comms.inbox_tails (uuid[], integer) TO authenticated;
--- community.fn_feedback_idea_screen (INVOKER) masks a feedback idea through it; it reads no table.
-GRANT EXECUTE ON FUNCTION comms.mask_pii (text) TO authenticated;
+-- #endregion
+
+-- #region [pii] The contact filter and Tier 1's two doors (T&S P1d; SEC L9; Decision #628)
+-- The masker (comms.mask_pii), the categoriser (comms.fn_pii_categories) and their helpers are no
+-- client's: the triggers and definers that mask run them as their owner (the feedback board's screen,
+-- community.fn_feedback_idea_screen, is a definer too), and a client that could call them would hold an
+-- oracle to test evasions against. The region at the top of this file already closes them; nothing
+-- here grants them back. The send door asks the phase and counts a refusal under the sender's JWT;
+-- each door answers or counts for auth.uid() only.
+REVOKE ALL ON FUNCTION comms.fn_send_is_protected (text, uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION comms.fn_send_is_protected (text, uuid, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION ops.fn_count_refusal (text, text[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION ops.fn_count_refusal (text, text[]) TO authenticated;
 -- #endregion
 
 

@@ -85,6 +85,17 @@ bucket, both doors' grants, filing, one pending per subject, the closed and pers
 service role's missing write grants, who reads, the guard for the owner, erasure, the resolution rule,
 the three sources' reporter and notice rules, and the daily cap): 9 PASS groups in a rolled-back run.
 
+## Tier 1 refusal counts (T&S P1d; Decision #340, ruling T4)
+
+Migration [`00001665_functions_ops_moderation.sql`](../../../supabase/migrations/00001665_functions_ops_moderation.sql)
+(region `[refusals]`), beside the review sink's doors; grant in `00002510` (region `[pii]`).
+
+| Function | Returns | What it does |
+| :------- | :------ | :----------- |
+| `fn_count_refusal(surface, categories)` — **`authenticated`** | `void` | SECURITY DEFINER, `search_path = ''`. Called by the send doors under the sender's JWT when the Tier 1 pre-filter refuses (`packages/backend/services/messaging/send-screen.ts`): one more refusal on today's (UTC) `ops.refusal_counts` row for `auth.uid()`, per distinct category. Takes no text and keeps none. A caller counts only against themself, so a direct call inflates nothing but their own tally. Refusals: `42501` signed out; `22023` no surface or no category (or a NULL one); `23514` an unknown surface or category (the table's CHECKs). |
+
+Probe: [`supabase/probes/pii_send_door.sql`](../../../supabase/probes/pii_send_door.sql).
+
 ## Money, job and webhook alerts (MR4, Decision #461; OPS5)
 
 Migration [`00001660_functions_ops_alerts.sql`](../../../supabase/migrations/00001660_functions_ops_alerts.sql);

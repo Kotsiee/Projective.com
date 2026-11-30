@@ -74,6 +74,19 @@ notice have no reporter, so only operators read them. The `evidence` bucket has 
 all ([files Policies.md](../files/Policies.md)). Probe:
 [`supabase/probes/reports_sink.sql`](../../../supabase/probes/reports_sink.sql).
 
+## `ops.refusal_counts` (T&S P1d; Decision #340, ruling T4)
+
+RLS enabled in `00002001`; policy in `00002019` (region `[refusals]`); grants in `00002520`:
+everything revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`, then `SELECT` to
+`authenticated` and `service_role`. **No** `INSERT`, `UPDATE`, `DELETE` or `TRUNCATE` for any role:
+counts arrive through the `ops.fn_count_refusal` definer, and only the erasure chain removes a row.
+
+| Policy                            | Table            | Command | Role            | Rule                                         |
+| :-------------------------------- | :--------------- | :------ | :-------------- | :------------------------------------------- |
+| Own and admin read refusal counts | `refusal_counts` | SELECT  | `authenticated` | `user_id = auth.uid() OR security.is_admin()` |
+
+Probe: [`supabase/probes/pii_send_door.sql`](../../../supabase/probes/pii_send_door.sql).
+
 ## `ops.alert_rules` · `ops.alert_deliveries` · `ops.alert_seen` (MR4, Decision #461)
 
 RLS enabled in `00002001` (region `[alerts]`), **no policy**: no client role reads or writes them.

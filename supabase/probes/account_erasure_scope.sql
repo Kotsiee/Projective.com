@@ -124,6 +124,7 @@ INSERT INTO era_fk (tbl, col, class) VALUES
     ('ops.admin_users', 'user_id', 'KEEP'),
     ('ops.contact_requests', 'user_id', 'HOLD'),
     ('ops.log_entries', 'user_id', 'HOLD'),
+    ('ops.refusal_counts', 'user_id', 'ERASE'),
     ('ops.reports', 'reported_user_id', 'HOLD'),
     ('ops.reports', 'reporter_user_id', 'HOLD'),
     ('ops.reports', 'resolved_by', 'HOLD'),
@@ -321,6 +322,7 @@ INSERT INTO era_expect (tbl, col, ok) VALUES
     ('integrations.plugin_installations', 'installer_user_id', 't.install_scope <> ''user'' OR (t.status = ''revoked'' AND t.config = ''{}''::jsonb)'),
     ('integrations.plugin_installations', 'owner_id', 't.install_scope <> ''user'' OR (t.status = ''revoked'' AND t.config = ''{}''::jsonb)'),
     ('integrations.user_connections', 'user_id', 'false'),
+    ('ops.refusal_counts', 'user_id', 'false'),
     ('org.certifications', 'user_id', 'false'),
     ('org.education_entries', 'user_id', 'false'),
     ('org.email_verification_tokens', 'user_id', 'false'),
@@ -720,6 +722,8 @@ BEGIN
        SET embedding = v_vec::public.vector, embedding_model = 'probe', embedding_hash = 'probe', embedded_at = now()
      WHERE pi.entity_id = v_p AND pi.entity_type IN ('user', 'freelancer');
     INSERT INTO search.query_logs (user_id, search_query) VALUES (v_p, 'probe person search');
+    INSERT INTO ops.refusal_counts (user_id, day, surface, category, refusals)
+    VALUES (v_p, current_date, 'message', 'phone', 1);
     INSERT INTO search.user_affinity (user_id, category_slug) VALUES (v_p, 'design');
     INSERT INTO search.interest_events (user_id, session_id, event_type, query, entity_id, entity_type)
     VALUES (v_p, 'probe-session', 'search', 'probe query words', v_c, 'user');

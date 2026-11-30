@@ -4,6 +4,8 @@
 -- People's reports arrive through `ops.file_report`, detector findings through
 -- `ops.file_automated_finding`; SC8 adds the notice door, R3 the reviewer's resolve door. The record
 -- guard `ops.fn_guard_report` (trigger, 00001897) keeps a report immutable for every role.
+-- `ops.fn_count_refusal` (T&S P1d; ruling T4) counts the send doors' Tier 1 refusals into
+-- `ops.refusal_counts` for auth.uid(), granted to `authenticated`; it takes and keeps no text.
 -- Grants in 00002510 (service_role only); Zod SSOT @projective/types/ops (reports.ts:
 -- REPORT_REASONS, REPORT_SUBJECT_TYPES, REPORT_DETECTORS, REPORT_DAILY_CAP mirror the literals).
 -- =============================================================================================
@@ -176,4 +178,39 @@ $$;
 
 COMMENT ON FUNCTION ops.file_automated_finding (text, text, uuid, uuid, text, jsonb) IS
 'Service role only: file one detector finding into ops.reports (T&S R1). Evidence is ids, categories and scores; a reviewer confirms before any penalty.';
+-- #endregion
+
+-- #region [refusals] 4. A Tier 1 refusal, counted (T&S P1d; Decision #340, ruling T4)
+-- The send doors call it under the sender's JWT when the pre-filter refuses (send-screen.ts): one more
+-- refusal on today's (UTC) row for auth.uid(), per distinct category. It takes no text and keeps none.
+-- A caller can count only against themself, so a direct call inflates nothing but their own tally.
+-- Refusals: 42501 (no caller), 22023 (no surface or no category), 23514 (an unknown surface or
+-- category, the table's CHECKs).
+CREATE OR REPLACE FUNCTION ops.fn_count_refusal (p_surface text, p_categories text[])
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'refusals: sign in';
+    END IF;
+    IF p_surface IS NULL OR p_categories IS NULL OR pg_catalog.cardinality(p_categories) = 0
+       OR pg_catalog.array_position(p_categories, NULL) IS NOT NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'refusals: a surface and at least one category are required';
+    END IF;
+
+    INSERT INTO ops.refusal_counts AS rc (user_id, day, surface, category, refusals)
+    SELECT v_uid, (pg_catalog.now() AT TIME ZONE 'UTC')::date, p_surface, c.category, 1
+      FROM (SELECT DISTINCT pg_catalog.unnest(p_categories) AS category) c
+    ON CONFLICT (user_id, day, surface, category) DO UPDATE SET refusals = rc.refusals + 1;
+END;
+$$;
+
+COMMENT ON FUNCTION ops.fn_count_refusal (text, text[]) IS
+'Count one Tier 1 refusal per category for auth.uid() today (T&S P1d; ruling T4). No text is taken or kept.';
 -- #endregion

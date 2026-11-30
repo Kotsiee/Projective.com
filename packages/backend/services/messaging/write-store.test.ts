@@ -215,7 +215,7 @@ Deno.test("a stub reply quotes its original — corpus or the viewer's own — a
 	assertEquals(sentConversationCount(writeOwnerOf(me), "dm-mara"), 2);
 });
 
-Deno.test("a stub send keeps its Delta only while it spells the text actually stored", async () => {
+Deno.test("a stub send keeps its Delta while it spells the stored text; a protected address is refused", async () => {
 	const me = { userId: "u-format", contextId: "", contextType: "personal" as const };
 
 	const text = "Ship it today";
@@ -226,15 +226,17 @@ Deno.test("a stub send keeps its Delta only while it spells the text actually st
 	assert(kept.ok, kept.message);
 	assertEquals(kept.data!.message.delta, bolded(text));
 
-	// dm-marcus is a pending hiring request, so the stub contact filter rewrites the body — and the
-	// Delta, which spells the unmasked address, has to go with it (comms.tg_mask_dm_message_pii).
+	// dm-marcus is a pending hiring request, so the conversation is protected: Tier 1 refuses the
+	// address at the send door before anything is stored, Delta and all (send-screen.ts; #628).
+	const before = sentConversationCount(writeOwnerOf(me), "dm-marcus");
 	const leaky = "Write to me at juno@example.com";
-	const masked = await post(
+	const refused = await post(
 		send("dm-marcus", leaky, { delta: bolded(leaky) }),
 		me,
 	);
-	assert(masked.ok, masked.message);
-	assert(!masked.data!.message.text.includes("juno@example.com"));
-	assertEquals(masked.data!.message.delta, null);
+	assertEquals(refused.ok, false);
+	assertEquals(refused.status, 422);
+	assertEquals(refused.errors?.text, "contact_details");
+	assertEquals(sentConversationCount(writeOwnerOf(me), "dm-marcus"), before);
 });
 // #endregion

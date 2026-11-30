@@ -450,7 +450,8 @@ erased message's links), `message_pins`, `message_reactions`, `message_favorites
 (a row the provider never received); `integrations.user_connections` (its secrets, sync state, webhook
 subscriptions and event mirrors cascade) and `consent_states`; `security.session_context`;
 `search.query_logs` (§17 "search query logs: erased with the account"), `search.user_affinity` and
-`search.talent_signals` (derived data, the §5.4 exception); and GoTrue's credentials (#156 (a)):
+`search.talent_signals` (derived data, the §5.4 exception); `ops.refusal_counts` (the person's own
+Tier 1 refusal counts, T&S P1d); and GoTrue's credentials (#156 (a)):
 `auth.identities`, `sessions`, `refresh_tokens`, `mfa_factors` (their `mfa_challenges` cascade),
 `one_time_tokens`, `flow_state`, and `webauthn_credentials`, `webauthn_challenges`,
 `oauth_authorizations` and `oauth_consents` where the GoTrue version has them. Revoking a connection's
@@ -556,6 +557,7 @@ owner or subject). Columns not listed are not people.
 | `ops.admin_users` |  |  | `granted_by`, `user_id` | an operator's action |
 | `ops.contact_requests` |  | `user_id` |  | a sent /contact request (FL1 #564 legal record; ⚖️ period with counsel) |
 | `ops.log_entries` |  | `user_id` |  | security and audit log (12 months; no sweep yet, PRD-C41) |
+| `ops.refusal_counts` | `user_id` |  |  | the person's own Tier 1 refusal counts, no text (deleted; T&S P1d, ruling T4) |
 | `ops.reports` |  | `reported_user_id`, `reporter_user_id`, `resolved_by`, `reported_subject_id†` |  | moderation record (⚖️ period with counsel) |
 | `org.business_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; the seat is left when the erasure is scheduled, ERA3, #623) |
 | `org.business_profiles` |  |  | `owner_user_id` | a workspace's own record |

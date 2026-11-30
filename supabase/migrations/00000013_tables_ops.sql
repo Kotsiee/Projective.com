@@ -349,3 +349,30 @@ CREATE TABLE ops.reports (
   )
 );
 -- #endregion
+
+-- #region [refusals] Tier 1 refusal counts (T&S P1d; Decision #340, ruling T4; #147 (b))
+-- How often the send doors' pre-filter refused a person's message, per UTC day, surface and category.
+-- A count and nothing more (ruling T4: refusals are counted, never stored): no text, no message, no
+-- counterpart, no time of day. Written only by ops.fn_count_refusal (00001665), for auth.uid(); the
+-- person reads their own rows and operators read all (00002019); no role writes it directly
+-- (00002520). Personal data: an account's erasure deletes its rows (ERASE, account_erasure_scope.sql).
+-- Zod SSOT: @projective/types/ops (refusals.ts); the categories are @projective/types/comms
+-- PII_CATEGORIES, value for value.
+CREATE TABLE ops.refusal_counts (
+  user_id uuid NOT NULL,
+  -- The UTC day the refusals happened on.
+  day date NOT NULL,
+  -- Where: the one message send door, or a hiring request's intro / cover note.
+  surface text NOT NULL,
+  category text NOT NULL,
+  refusals integer NOT NULL DEFAULT 1,
+  CONSTRAINT refusal_counts_pkey PRIMARY KEY (user_id, day, surface, category),
+  CONSTRAINT refusal_counts_user_fkey FOREIGN KEY (user_id) REFERENCES auth.users (id) ON DELETE CASCADE,
+  CONSTRAINT refusal_counts_surface_check CHECK (surface = ANY (ARRAY['message'::text, 'request'::text])),
+  CONSTRAINT refusal_counts_category_check CHECK (category = ANY (ARRAY[
+    'email'::text, 'payment_link'::text, 'contact_link'::text, 'social_handle'::text, 'handle'::text,
+    'crypto'::text, 'iban'::text, 'card'::text, 'phone'::text
+  ])),
+  CONSTRAINT refusal_counts_refusals_check CHECK (refusals > 0)
+);
+-- #endregion

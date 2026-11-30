@@ -125,6 +125,7 @@
     "npm:supabase@2.109.0": "2.109.0",
     "npm:supabase@^2.120.0": "2.120.0",
     "npm:three@0.186.0": "0.186.0",
+    "npm:tldts@7.5.4": "7.5.4",
     "npm:vite@*": "7.2.2_@types+node@24.2.0_picomatch@4.0.5",
     "npm:vite@7.2.2": "7.2.2_@types+node@24.2.0_picomatch@4.0.5",
     "npm:vite@^7.1.4": "7.2.2_@types+node@24.2.0_picomatch@4.0.5",
@@ -1865,6 +1866,16 @@
         "picomatch@4.0.5"
       ]
     },
+    "tldts-core@7.5.4": {
+      "integrity": "sha512-9+4zWtKEDZ3V3FoZ1B97rv+5z5oqp7yeXGVze3CxgQ+CJro9do9DCPD00wxstYZDXDMXsurkBerFfiB6GYtPbA=="
+    },
+    "tldts@7.5.4": {
+      "integrity": "sha512-Rn2ABgjHZrA+jzqom5zhxA0hLohzYrIgfCPyhpTUxqsUrcsBYuab49LseR9waB9Jr8/MxdodvMHA91oRiGLO3Q==",
+      "dependencies": [
+        "tldts-core"
+      ],
+      "bin": true
+    },
     "tr46@0.0.3": {
       "integrity": "sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw=="
     },
@@ -2053,6 +2064,7 @@
       "npm:stripe@^22.6.2",
       "npm:supabase@^2.120.0",
       "npm:three@0.186.0",
+      "npm:tldts@7.5.4",
       "npm:vite@7.2.2",
       "npm:zod@^4.3.6"
     ],
@@ -2066,6 +2078,7 @@
       },
       "packages/types": {
         "dependencies": [
+          "npm:tldts@7.5.4",
           "npm:zod@^4.3.6"
         ]
       },

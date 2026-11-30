@@ -188,6 +188,13 @@ import {
 } from "@projective/types/messaging";
 import { touchProjects, touchProjectsOf } from "../projects/freshness.ts";
 import { postRequestMessage, type RequestPosted } from "./live-requests.ts";
+import {
+	countRefusal,
+	screenSend,
+	sendIsProtected,
+	type SendScreenPorts,
+	UNPROTECTED,
+} from "./send-screen.ts";
 import { fetchConversationContext } from "./live-context.ts";
 import { findConversationContext } from "./context-fixtures.ts";
 
@@ -407,6 +414,12 @@ export interface SendDeps {
  * every participant's inbox the writer knows); it never rejects.
  */
 interface SendTarget {
+	/**
+	 * Tier 1's view of this conversation (`send-screen.ts`): whether it is in its protected phase, as
+	 * `comms.fn_send_is_protected` answers for the store the insert writes, and where a refusal is
+	 * counted.
+	 */
+	screen: SendScreenPorts;
 	insert: (input: SendMessageInput) => Promise<ServiceResult<SentMessage>>;
 	/**
 	 * After a send commits: evict the sender's reads, bump the project's version (ST6), and bump
@@ -501,6 +514,10 @@ async function threadTargetOf(
 			if ("refusal" in resolved) return { refused: refusedWith(resolved.refusal) };
 			const { thread } = resolved;
 			return {
+				screen: {
+					phase: () => sendIsProtected(actor, "thread", thread.id, projectId),
+					count: (categories) => countRefusal(actor, "message", categories),
+				},
 				async insert(input) {
 					try {
 						const outcome = await insertThreadMessage(actor, thread, input, projectId);
@@ -535,7 +552,13 @@ async function threadTargetOf(
 	if (!findConversationMessagePage({ conversationId })) {
 		return { refused: fail(404, { message: "No such conversation." }) };
 	}
+	const summary = findConversationSummary(conversationId);
 	return {
+		// The stub twin of the phase door: the predicate its own mask reads (`stubThreadSend`).
+		screen: {
+			phase: () => Promise.resolve(summary !== null && stubIsProtected(summary)),
+			count: () => Promise.resolve(),
+		},
 		insert: (input) => Promise.resolve(stubThreadSend(actor, conversationId, input)),
 		// The stub store is per sender, so the only inbox a fixture send changes is the sender's own.
 		bump: () => bumpChat(conversationId, [actor.userId]),
@@ -611,6 +634,10 @@ async function roomTargetOf(
 				return { refused: fail(404, { message: `No channel found for "${channelId}".` }) };
 			}
 			return {
+				screen: {
+					phase: () => sendIsProtected(actor, "room", room),
+					count: (categories) => countRefusal(actor, "message", categories),
+				},
 				async insert(input) {
 					try {
 						const outcome = await insertRoomMessage(actor, room, input);
@@ -641,6 +668,8 @@ async function roomTargetOf(
 		return { refused: fail(404, { message: "No such project channel." }) };
 	}
 	return {
+		// The fixture room masks nothing (`stubRoomSend`), so Tier 1 has no phase to refuse in either.
+		screen: UNPROTECTED,
 		insert: (input) => Promise.resolve(stubRoomSend(actor, projectId, channelId, input)),
 		bump() {
 			bumpTenant(projectsReadCache, actor);
@@ -1270,8 +1299,11 @@ export class MessagingBackendService {
 	 * conversation's opening message all come through here. The two stores stay separate; this is
 	 * where a message is dispatched to the one that owns it.
 	 *
-	 * The shape is kept plain on purpose — parse, authorise, [Tier 1], insert, bump — so the trust
-	 * track's pre-filter (SEC §2.3) has exactly one place to go:
+	 * The shape is kept plain on purpose — parse, authorise, screen, insert, bump — so the trust
+	 * track's pre-filter (SEC §2.3) has exactly one place to go. Screening is Tier 1
+	 * (`send-screen.ts`; Decision #147, Decision #340 rulings T2.1 and T4): a message carrying a contact
+	 * detail into a protected conversation (`comms.fn_send_is_protected`) is refused with a `422` naming
+	 * the categories, stores nothing and is counted; outside the phase it is sent as written.
 	 *
 	 *  1. **Parse** — an identity (401) and the per-sender rate limit, thirty a minute (CAS M23, a 429
 	 *     with `details.retryAt`). The routes have already parsed the payload with Zod.
@@ -1308,7 +1340,10 @@ export class MessagingBackendService {
 		const target = await sendTargetOf(actor, ref);
 		if ("refused" in target) return target.refused;
 
-		// Tier 1 (SEC §2.3): the trust track's pre-filter goes here, before either store is written.
+		// Tier 1 (SEC §2.3; Decision #340, ruling T2.1): a contact detail sent into a protected
+		// conversation is refused here, before either store is written, and counted (ruling T4).
+		const screened = await screenSend(input.text, target.screen);
+		if (screened) return refusedWith(screened);
 
 		const sent = await target.insert(input);
 		if (sent.ok) await settleWithin(target.bump(), BUMP_WAIT_MS);

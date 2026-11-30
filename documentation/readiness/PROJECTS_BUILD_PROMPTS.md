@@ -144,7 +144,7 @@ The operator's ruling is MW-59; it is not this file's row.
 | PJ-52 | ✅ · Normal · UAT | COMMS MS5 (#595)                                  | Flipped: mute and delete persist on the server                                                |
 | PJ-54 | ✅ · High · UAT   | T&S LK1 ✅ (#624)                                 | Flipped: a link nobody could check goes through `/exit`                                       |
 | PJ-56 | 🟡 · High · MVP   | CH4 ✅ (#559); T&S SN1                                  | Files are scanned (M15 and M18 closed by CH4)             |
-| PJ-57 | 🟡 · Crit · MVP   | T&S P1d → P2a → P2b → P2c; SN6                    | Tiers 1–3, the marketplace window and the cooling-off run                                     |
+| PJ-57 | 🟡 · Crit · MVP   | ✅ T&S P1d (#628) → P2a → P2b → P2c; SN6          | Tiers 1–3, the marketplace window and the cooling-off run                                     |
 | PJ-58 | ❌ · High · PROD  | T&S R3 → R2 (R1, R4, R5 landed)                 | A message or a file can be reported and triaged                                               |
 
 **Notifications** (75%)
@@ -266,7 +266,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 - COMMS NT5 (MS3 ✅, #591).
 - T&S SN1 → SN2 → SN3. The node repo `Projective-Safety` sits beside this one with N0–N4 built, so
   SN1 is runnable now.
-- T&S P1d → P2a → P2b → P2c, P2d, SN6, and R4 → R5 → R3 → R2 (R1 landed).
+- T&S ✅ P1d (#628) → P2a → P2b → P2c, P2d, SN6, and R4 → R5 → R3 → R2 (R1 landed).
 - OPS CFG2.
 
 **Hot files across this file:**
@@ -279,7 +279,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 | `00001140` (claims, capacity, workload)                  | PM D7b                                                       | —                                                                 |
 | `00002011` (projects policies)                           | PM WP4b, WP9                                                 | —                                                                 |
 | `00000017` + `00001260` (disputes)                       | — (PM-WP4a ✅, #602)                                          | FBP DB21                                                          |
-| `00000016`, `00002012`, `00001300`, `00001840` (comms)   | —                                                            | COMMS MS5 ✅ (#595); T&S P1d, P2a–c, P2d                           |
+| `00000016`, `00002012`, `00001300`, `00001840` (comms)   | —                                                            | COMMS MS5 ✅ (#595); T&S P2a–c, P2d (P1d ✅, #628)                 |
 | `00001310` (notification engine)                         | — (NO2 ✅, #565)                                            | T&S                                                               |
 | `00001160` (files)                                       | — (FL4 ✅, #570; FL1 ✅, #564; FL3 ✅, #563)               | T&S SN2 (LK1 ✅, #624, touched services only)                     |
 | `00005010` (notification catalogue)                      | PM WP6, D7b (FL4 ✅, #570)                             | — (COMMS MS4 ✅, #590)                                             |

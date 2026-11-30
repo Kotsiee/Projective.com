@@ -927,11 +927,13 @@ $$;
 -- Trigger (BEFORE INSERT OR UPDATE OF title, impact, body): the Tier 2 floor of Decision #147. Public
 -- copy may never carry an email, a payment link or handle, or a phone number; the service refuses
 -- them first (Tier 1, a field-named 422), and this masks whatever reaches the table by any path — a
--- door, the service role or a seed — and records which categories fired. Every name is qualified,
--- because a trigger runs with the caller's search_path.
+-- door, the service role or a seed — and records which categories fired. A definer (it reads no
+-- table), so the masker needs no client grant and no client holds an oracle to test evasions against
+-- (SEC L9, T&S P1d). Every name is qualified.
 CREATE OR REPLACE FUNCTION community.fn_feedback_idea_screen()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE

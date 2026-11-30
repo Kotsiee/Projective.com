@@ -364,50 +364,313 @@ BEGIN
 END;
 $$;
 
--- Regex masker. Order matters: emails, then payment links/handles, then bare phone numbers (a payment
--- URL can contain digits that would otherwise be eaten by the phone pass). Kept intentionally aligned
--- with the @projective/backend PIIFilter so both layers mask the same shapes.
-CREATE OR REPLACE FUNCTION comms.mask_pii(p_text text)
-RETURNS TABLE (masked text, categories text[])
+-- #region [pii] The protected phase's contact filter (Tier 2; Decision #147; SEC L8, L9; T&S P1d)
+-- One categoriser, written twice: here, and as `packages/types/comms/pii.ts`, which Tier 1
+-- (`pii-detect.ts`, the send door's pre-filter) refuses with. Both run the same pipeline:
+--   1. comms.fn_pii_normalize: NFKC; every format character (\p{Cf}: zero-width joiners, bidi marks,
+--      the soft hyphen) stripped; Arabic-Indic digits and the ideographic full stop folded; the vendored
+--      confusables subset (Cyrillic, Greek and Latin lookalikes) folded inside any token that carries
+--      an ASCII letter, digit or `@`, so a Russian sentence keeps its letters while `pаypal.me` reads
+--      as `paypal.me`; `at` / `dot` spellings collapsed into an address.
+--   2. comms.fn_pii_scan: twelve passes in order (emails, payment links, messaging and social links,
+--      a handle beside its platform, `$cashtags`, crypto addresses, IBANs by mod-97, cards by Luhn on
+--      13-19 digits, phones of 9-15 digits once separators are stripped), each rewriting its matches
+--      to its `[x hidden]` placeholder.
+--   3. Text with no match comes back exactly as written; text with one, normalised and masked.
+-- Every pattern is ASCII and spelled out, never a POSIX class, `\s` or `\w`, whose meaning moves with
+-- the locale (SEC L9); the functions are STABLE, not IMMUTABLE. `pii.ts` holds the same patterns
+-- character for character, and the generated `supabase/probes/pii_corpus.sql` runs the shared corpus
+-- (`pii.fixtures.ts`) against these functions to prove the two agree. No client executes any of
+-- them (00002510): the database masks, it is not an oracle to test evasions against.
+
+-- Step 1. The text the categories are read from.
+CREATE OR REPLACE FUNCTION comms.fn_pii_normalize(p_text text)
+RETURNS text
 LANGUAGE plpgsql
-IMMUTABLE
+STABLE
+SET search_path = ''
 AS $$
 DECLARE
-    v text := p_text;
-    cats text[] := '{}';
+    v text;
 BEGIN
-    IF v IS NULL OR v = '' THEN
-        RETURN QUERY SELECT p_text, '{}'::text[];
+    IF p_text IS NULL OR p_text = '' THEN
+        RETURN p_text;
+    END IF;
+
+    v := pg_catalog.regexp_replace(
+        normalize(p_text, NFKC),
+        '[­؀-؅؜۝܏࢐-࢑࣢᠎​-‏‪-‮⁠-⁤⁦-⁯﻿￹-￻\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]',
+        '', 'g');
+    v := pg_catalog.translate(v, '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹。', '01234567890123456789.');
+    -- Most text carries none of the lookalikes, and then the fold would change nothing.
+    IF v ~ '[аеорсухѕіјԁӏԛԝһАВЕКМНОРСТХЅІЈҮԚԜαονρυιϳΑΒΕΖΗΙΚΜΝΟΡΤΥΧıɑɡɩ]' THEN
+        SELECT COALESCE(pg_catalog.string_agg(
+                   CASE WHEN t.m[1] ~ '[A-Za-z0-9@]'
+                        THEN pg_catalog.translate(t.m[1],
+                            'аеорсухѕіјԁӏԛԝһАВЕКМНОРСТХЅІЈҮԚԜαονρυιϳΑΒΕΖΗΙΚΜΝΟΡΤΥΧıɑɡɩ',
+                            'aeopcyxsijdlqwhABEKMHOPCTXSIJYQWaovpuijABEZHIKMNOPTYXiagi')
+                        ELSE t.m[1] END,
+                   '' ORDER BY t.ord), '')
+          INTO v
+          FROM pg_catalog.regexp_matches(v, '[ \t\n\r\f\v]+|[^ \t\n\r\f\v]+', 'g') WITH ORDINALITY AS t (m, ord);
+    END IF;
+
+    v := pg_catalog.regexp_replace(v, '[ \t\n\r\f\v]*[(\[{][ \t\n\r\f\v]*at[ \t\n\r\f\v]*[)\]}][ \t\n\r\f\v]*', '@', 'gi');
+    v := pg_catalog.regexp_replace(v, '[ \t\n\r\f\v]*[(\[{][ \t\n\r\f\v]*dot[ \t\n\r\f\v]*[)\]}][ \t\n\r\f\v]*', '.', 'gi');
+    v := pg_catalog.regexp_replace(v, '([A-Za-z0-9._%+-])[ \t]+@[ \t]+([A-Za-z0-9])', '\1@\2', 'gi');
+    v := pg_catalog.regexp_replace(v, '([A-Za-z0-9._%+-]+)[ \t]+at[ \t]+([A-Za-z0-9-]+)[ \t]+dot[ \t]+([A-Za-z0-9-]+)[ \t]+dot[ \t]+(info|biz|com|net|org|edu|gov|app|dev|xyz|io|co|me|uk|us|ca|au|de|fr|es|it|nl|in|pk|ae|ru|ai)(?![A-Za-z0-9_])', '\1@\2.\3.\4', 'gi');
+    v := pg_catalog.regexp_replace(v, '([A-Za-z0-9._%+-]+)[ \t]+at[ \t]+([A-Za-z0-9-]+)[ \t]+dot[ \t]+(info|biz|com|net|org|edu|gov|app|dev|xyz|io|co|me|uk|us|ca|au|de|fr|es|it|nl|in|pk|ae|ru|ai)(?![A-Za-z0-9_])', '\1@\2.\3', 'gi');
+    v := pg_catalog.regexp_replace(v, '([A-Za-z0-9._%+-]+)[ \t]+at[ \t]+((googlemail|protonmail|hotmail|outlook|yandex|icloud|proton|gmail|yahoo|zoho|aol|gmx)\.[A-Za-z]{2,}(\.[A-Za-z]{2,})?)(?![A-Za-z0-9_])', '\1@\2', 'gi');
+    v := pg_catalog.regexp_replace(v, '@([A-Za-z0-9-]+)[ \t]+dot[ \t]+([A-Za-z0-9-]+)[ \t]+dot[ \t]+(info|biz|com|net|org|edu|gov|app|dev|xyz|io|co|me|uk|us|ca|au|de|fr|es|it|nl|in|pk|ae|ru|ai)(?![A-Za-z0-9_])', '@\1.\2.\3', 'gi');
+    v := pg_catalog.regexp_replace(v, '@([A-Za-z0-9-]+)[ \t]+dot[ \t]+(info|biz|com|net|org|edu|gov|app|dev|xyz|io|co|me|uk|us|ca|au|de|fr|es|it|nl|in|pk|ae|ru|ai)(?![A-Za-z0-9_])', '@\1.\2', 'gi');
+    RETURN v;
+END;
+$$;
+
+-- The Luhn checksum over a digit string (a card number's own check digit).
+CREATE OR REPLACE FUNCTION comms.fn_pii_luhn_valid(p_digits text)
+RETURNS boolean
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_sum integer := 0;
+    v_d integer;
+    i integer;
+BEGIN
+    FOR i IN 0 .. pg_catalog.length(p_digits) - 1 LOOP
+        v_d := pg_catalog.ascii(pg_catalog.substr(p_digits, pg_catalog.length(p_digits) - i, 1)) - 48;
+        IF i % 2 = 1 THEN
+            v_d := v_d * 2;
+            IF v_d > 9 THEN
+                v_d := v_d - 9;
+            END IF;
+        END IF;
+        v_sum := v_sum + v_d;
+    END LOOP;
+    RETURN v_sum % 10 = 0;
+END;
+$$;
+
+-- ISO 13616's mod-97 check over a compact, upper-case IBAN of 15-34 characters.
+CREATE OR REPLACE FUNCTION comms.fn_pii_iban_valid(p_compact text)
+RETURNS boolean
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_rearranged text;
+    v_value text;
+    v_rest integer := 0;
+    v_code integer;
+    i integer;
+    j integer;
+BEGIN
+    IF pg_catalog.length(p_compact) < 15 OR pg_catalog.length(p_compact) > 34 THEN
+        RETURN false;
+    END IF;
+    v_rearranged := pg_catalog.substr(p_compact, 5) || pg_catalog.substr(p_compact, 1, 4);
+    FOR i IN 1 .. pg_catalog.length(v_rearranged) LOOP
+        v_code := pg_catalog.ascii(pg_catalog.substr(v_rearranged, i, 1));
+        v_value := CASE WHEN v_code >= 65 THEN (v_code - 55)::text ELSE pg_catalog.chr(v_code) END;
+        FOR j IN 1 .. pg_catalog.length(v_value) LOOP
+            v_rest := (v_rest * 10 + pg_catalog.ascii(pg_catalog.substr(v_value, j, 1)) - 48) % 97;
+        END LOOP;
+    END LOOP;
+    RETURN v_rest = 1;
+END;
+$$;
+
+-- The part of a validating pass's match that is the contact detail, as {offset from 0, length}, or
+-- NULL for none. `base58`: a crypto-address shape needs a digit and a letter. `iban` / `card`: the
+-- longest run of leading groups that passes mod-97 / Luhn (13-19 digits), so a number written beside
+-- more capitals or digits ("… 1111 12/28") is still found. `phone`: the run without a date at either
+-- end ("2026-10-29 14" is a date and an hour), refused when what is left is a dotted IP, an amount or
+-- a range ("15000-20000"), and kept when it holds 9-15 digits (E.164's ceiling; #147 (e)).
+CREATE OR REPLACE FUNCTION comms.fn_pii_span(p_check text, p_match text)
+RETURNS integer[]
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_sep text;
+    v_groups text[];
+    v_compact text;
+    v_end integer;
+    v_seen integer;
+    v_count integer;
+    v_first integer;
+    v_last integer;
+    v_start integer;
+    v_stop integer;
+    v_core text;
+    v_digits integer;
+    k integer;
+    c_date constant text := '^([0-9]{4}[./-][0-9]{1,2}[./-][0-9]{1,2}|[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4})$';
+    c_not_phone constant text := '^([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9]+\.[0-9]{2}|[1-9][0-9]{2,6} ?- ?[1-9][0-9]{2,6})$';
+BEGIN
+    IF p_check = 'base58' THEN
+        RETURN CASE WHEN p_match ~ '[0-9]' AND pg_catalog.substr(p_match, 2) ~ '[A-Za-z]'
+                    THEN ARRAY[0, pg_catalog.length(p_match)] END;
+    END IF;
+
+    IF p_check IN ('iban', 'card') THEN
+        v_sep := CASE p_check WHEN 'iban' THEN ' ' ELSE '[ -]' END;
+        v_groups := pg_catalog.regexp_split_to_array(p_match, v_sep);
+        FOR k IN REVERSE pg_catalog.cardinality(v_groups) .. 1 LOOP
+            v_compact := pg_catalog.array_to_string(v_groups[1:k], '');
+            IF (p_check = 'iban' AND comms.fn_pii_iban_valid(v_compact))
+               OR (p_check = 'card' AND pg_catalog.length(v_compact) BETWEEN 13 AND 19
+                   AND comms.fn_pii_luhn_valid(v_compact)) THEN
+                v_end := 0;
+                v_seen := 0;
+                WHILE v_seen < pg_catalog.length(v_compact) LOOP
+                    v_end := v_end + 1;
+                    IF pg_catalog.substr(p_match, v_end, 1) !~ v_sep THEN
+                        v_seen := v_seen + 1;
+                    END IF;
+                END LOOP;
+                RETURN ARRAY[0, v_end];
+            END IF;
+        END LOOP;
+        RETURN NULL;
+    END IF;
+
+    IF p_check = 'phone' THEN
+        v_count := pg_catalog.regexp_count(p_match, '[^ ]+');
+        v_first := 1;
+        v_last := v_count;
+        WHILE v_first <= v_last AND pg_catalog.regexp_substr(p_match, '[^ ]+', 1, v_first) ~ c_date LOOP
+            v_first := v_first + 1;
+        END LOOP;
+        WHILE v_last >= v_first AND pg_catalog.regexp_substr(p_match, '[^ ]+', 1, v_last) ~ c_date LOOP
+            v_last := v_last - 1;
+        END LOOP;
+        IF v_first > v_last THEN
+            RETURN NULL;
+        END IF;
+        v_start := pg_catalog.regexp_instr(p_match, '[^ ]+', 1, v_first);
+        v_stop := pg_catalog.regexp_instr(p_match, '[^ ]+', 1, v_last, 1);
+        v_core := pg_catalog.substr(p_match, v_start, v_stop - v_start);
+        IF v_core ~ c_not_phone THEN
+            RETURN NULL;
+        END IF;
+        v_digits := pg_catalog.length(pg_catalog.regexp_replace(v_core, '[^0-9]', '', 'g'));
+        RETURN CASE WHEN v_digits BETWEEN 9 AND 15 THEN ARRAY[v_start - 1, v_stop - v_start] END;
+    END IF;
+
+    RAISE EXCEPTION 'comms.fn_pii_span: unknown check %', p_check USING ERRCODE = '22023';
+END;
+$$;
+
+-- One pass: every match of p_pattern (flags '' or 'i') becomes p_placeholder, or, with a check, every
+-- match whose comms.fn_pii_span holds has that span replaced.
+CREATE OR REPLACE FUNCTION comms.fn_pii_mask_pass(
+    p_text text,
+    p_pattern text,
+    p_flags text,
+    p_check text,
+    p_placeholder text
+) RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_out text := '';
+    v_cursor integer := 1;
+    v_at integer;
+    v_span integer[];
+    i integer;
+BEGIN
+    IF p_check IS NULL THEN
+        RETURN pg_catalog.regexp_replace(p_text, p_pattern, p_placeholder, 'g' || p_flags);
+    END IF;
+    FOR i IN 1 .. pg_catalog.regexp_count(p_text, p_pattern, 1, p_flags) LOOP
+        v_span := comms.fn_pii_span(p_check, pg_catalog.regexp_substr(p_text, p_pattern, 1, i, p_flags));
+        CONTINUE WHEN v_span IS NULL;
+        v_at := pg_catalog.regexp_instr(p_text, p_pattern, 1, i, 0, p_flags) + v_span[1];
+        v_out := v_out || pg_catalog.substr(p_text, v_cursor, v_at - v_cursor) || p_placeholder;
+        v_cursor := v_at + v_span[2];
+    END LOOP;
+    RETURN v_out || pg_catalog.substr(p_text, v_cursor);
+END;
+$$;
+
+-- Steps 2 and 3: the masked text and the categories that fired, in pass order, each once.
+CREATE OR REPLACE FUNCTION comms.fn_pii_scan(p_text text, OUT masked text, OUT categories text[])
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v text;
+    v_next text;
+    r record;
+BEGIN
+    masked := p_text;
+    categories := '{}'::text[];
+    IF p_text IS NULL OR p_text = '' THEN
         RETURN;
     END IF;
 
-    -- Email addresses.
-    IF v ~* '[[:alnum:]._%+-]+@[[:alnum:].-]+\.[[:alpha:]]{2,}' THEN
-        v := regexp_replace(v, '[[:alnum:]._%+-]+@[[:alnum:].-]+\.[[:alpha:]]{2,}', '[email hidden]', 'gi');
-        cats := array_append(cats, 'email');
-    END IF;
+    v := comms.fn_pii_normalize(p_text);
+    FOR r IN
+        SELECT * FROM (VALUES
+        (1, 'email', '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '', NULL, '[email hidden]'),
+        (2, 'payment_link', '(?<![A-Za-z0-9.-])(https?://)?([A-Za-z0-9-]+\.)*((buymeacoffee|transferwise|zellepay|payoneer|cashapp|gumroad|patreon|revolut|paypal|skrill|ko-fi|venmo|zelle|monzo|kofi)(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}|(cash\.app|cash\.me|wise\.com))(?![A-Za-z0-9-])([/?#][^ \t\n\r\f\v]*)?', 'i', NULL, '[link hidden]'),
+        (3, 'contact_link', '(?<![A-Za-z0-9.-])(https?://)?([A-Za-z0-9-]+\.)*((peopleperhour|instagram|messenger|whatsapp|telegram|facebook|linkedin|snapchat|calendly|discord|twitter|wechat|tiktok|signal|fiverr|upwork|toptal|skype|viber)(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}|(freelancer\.com|threads\.net|guru\.com|cal\.com|wa\.link|line\.me|wa\.me|fb\.me|ig\.me|t\.me|m\.me|x\.com))(?![A-Za-z0-9-])([/?#][^ \t\n\r\f\v]*)?', 'i', NULL, '[link hidden]'),
+        (4, 'social_handle', '(?<![A-Za-z0-9_])@[A-Za-z0-9_]([A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?[ \t]+(on|via|at|in)[ \t]+(instagram|snapchat|whatsapp|telegram|linkedin|facebook|discord|twitter|threads|cashapp|revolut|tiktok|signal|wechat|paypal|insta|skype|venmo|zelle|viber|ko-fi|kofi|snap|ig|tg|fb)(?![A-Za-z0-9_])', 'i', NULL, '[handle hidden]'),
+        (5, 'social_handle', '(?<![A-Za-z0-9_])(instagram|snapchat|whatsapp|telegram|linkedin|facebook|discord|twitter|threads|cashapp|revolut|tiktok|signal|wechat|paypal|insta|skype|venmo|zelle|viber|ko-fi|kofi|snap|ig|tg|fb)[ \t]*((handle|account|username|user|name|id)[ \t]*)?([:=-]|is)?[ \t]*@[A-Za-z0-9_]([A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?', 'i', NULL, '[handle hidden]'),
+        (6, 'handle', '\$[A-Za-z][A-Za-z0-9_]{1,}', '', NULL, '[handle hidden]'),
+        (7, 'crypto', '(?<![A-Za-z0-9])0x[0-9A-Fa-f]{40}(?![A-Za-z0-9])', '', NULL, '[wallet hidden]'),
+        (8, 'crypto', '(?<![A-Za-z0-9])(bc1|ltc1)[ac-hj-np-z02-9]{11,71}(?![A-Za-z0-9])', '', NULL, '[wallet hidden]'),
+        (9, 'crypto', '(?<![A-Za-z0-9])[13LMT][1-9A-HJ-NP-Za-km-z]{25,34}(?![A-Za-z0-9])', '', 'base58', '[wallet hidden]'),
+        (10, 'iban', '(?<![A-Za-z0-9])[A-Z]{2}[0-9]{2}( ?[A-Z0-9]){11,30}(?![A-Za-z0-9])', '', 'iban', '[iban hidden]'),
+        (11, 'card', '(?<![0-9])[0-9]([ -]?[0-9]){12,18}(?![0-9])', '', 'card', '[card hidden]'),
+        (12, 'phone', '[+(]?[0-9][0-9 ()./_-]*[0-9]', '', 'phone', '[phone hidden]')
+        ) AS p (ord, category, pattern, flags, chk, placeholder)
+        ORDER BY p.ord
+    LOOP
+        v_next := comms.fn_pii_mask_pass(v, r.pattern, r.flags, r.chk, r.placeholder);
+        CONTINUE WHEN v_next = v;
+        v := v_next;
+        IF NOT r.category = ANY (categories) THEN
+            categories := pg_catalog.array_append(categories, r.category);
+        END IF;
+    END LOOP;
 
-    -- Third-party payment links / off-platform contact URLs.
-    IF v ~* '(https?://)?(www\.)?(paypal(\.me)?|venmo|cash\.?app|cash\.me|zelle|wise\.com|revolut\.me|monzo\.me|ko-?fi\.com|buymeacoffee\.com|t\.me|wa\.me|telegram\.me)[[:graph:]]*' THEN
-        v := regexp_replace(v, '(https?://)?(www\.)?(paypal(\.me)?|venmo|cash\.?app|cash\.me|zelle|wise\.com|revolut\.me|monzo\.me|ko-?fi\.com|buymeacoffee\.com|t\.me|wa\.me|telegram\.me)[[:graph:]]*', '[link hidden]', 'gi');
-        cats := array_append(cats, 'payment_link');
+    IF pg_catalog.cardinality(categories) > 0 THEN
+        masked := v;
     END IF;
-
-    -- Payment handles / cashtags ($name).
-    IF v ~ '\$[[:alpha:]][[:alnum:]_]{1,}' THEN
-        v := regexp_replace(v, '\$[[:alpha:]][[:alnum:]_]{1,}', '[handle hidden]', 'g');
-        cats := array_append(cats, 'handle');
-    END IF;
-
-    -- External phone numbers: 7+ digits, optional +, spaces, dashes, parens, dots.
-    IF v ~ '[+(]?[0-9][0-9 ().-]{6,}[0-9]' THEN
-        v := regexp_replace(v, '[+(]?[0-9][0-9 ().-]{6,}[0-9]', '[phone hidden]', 'g');
-        cats := array_append(cats, 'phone');
-    END IF;
-
-    RETURN QUERY SELECT v, cats;
 END;
 $$;
+
+-- The shared categoriser: which categories a text carries, in pass order. P2a's public-copy refusal
+-- reads it; Tier 1 (`detectPii`) is its TypeScript twin.
+CREATE OR REPLACE FUNCTION comms.fn_pii_categories(p_text text)
+RETURNS text[]
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT s.categories FROM comms.fn_pii_scan(p_text) s;
+$$;
+
+-- The masker every Tier 2 trigger and door calls: the text with every contact detail replaced, and
+-- the categories that fired. Text with none comes back exactly as written.
+CREATE OR REPLACE FUNCTION comms.mask_pii(p_text text)
+RETURNS TABLE (masked text, categories text[])
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT s.masked, s.categories FROM comms.fn_pii_scan(p_text) s;
+$$;
+-- #endregion
 
 -- The plain text a stored Delta spells: its `ops` runs' `insert`s joined in order — the SQL twin of
 -- `messageDeltaText` (packages/types/projects/message-rich.ts). NULL for anything that is not the
@@ -593,6 +856,72 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+-- #region [pii] The send door's phase question (Tier 1; T&S P1d)
+-- Tier 1 (`packages/backend/services/messaging/send-screen.ts`) refuses a contact detail only where
+-- Tier 2 would mask it, and never derives the phase itself: it asks here. A definer granted to
+-- `authenticated` (00002510), answering for auth.uid() only, and only about a conversation the caller
+-- may send into:
+--   'room'    p_container is a comms.project_channels id the caller can see (comms.has_channel_access):
+--             protected while its project is (projects.is_protected_phase), the trigger
+--             comms.tg_mask_message_pii's own question;
+--   'thread'  p_container is a comms.dm_threads id the caller is an undeleted participant of, and
+--             p_project the project the message is stamped with (or NULL): protected while the project
+--             comms.tg_bind_dm_project would file it under (comms.fn_dm_bound_project) is a protected
+--             engagement, the trigger comms.tg_mask_dm_message_pii's own question;
+--   'request' p_container is the project a hiring request is about: its intro is stored on the request
+--             row and posted as the pair's opening DM, both masked while projects.is_protected_phase
+--             holds. That predicate is already a client RPC, so this kind reveals nothing new.
+-- Anything else raises (42501 for a conversation the caller cannot reach, 22023 for an unknown kind).
+-- P2b widens the two predicates it reads; no caller changes then.
+CREATE OR REPLACE FUNCTION comms.fn_send_is_protected(
+    p_kind text,
+    p_container uuid,
+    p_project uuid DEFAULT NULL
+) RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_found boolean;
+    v_project uuid;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sign in to send a message.' USING ERRCODE = '42501';
+    END IF;
+
+    IF p_kind = 'room' THEN
+        SELECT true, pc.project_id INTO v_found, v_project
+          FROM comms.project_channels pc WHERE pc.id = p_container;
+        IF v_found IS NULL OR NOT comms.has_channel_access(p_container) THEN
+            RAISE EXCEPTION 'No such room.' USING ERRCODE = '42501';
+        END IF;
+        RETURN v_project IS NOT NULL AND projects.is_protected_phase(v_project);
+    END IF;
+
+    IF p_kind = 'thread' THEN
+        IF NOT comms.is_dm_participant(p_container) THEN
+            RAISE EXCEPTION 'No such conversation.' USING ERRCODE = '42501';
+        END IF;
+        RETURN comms.fn_dm_protected_project(
+            p_container, v_uid, comms.fn_dm_bound_project(p_container, v_uid, p_project)
+        ) IS NOT NULL;
+    END IF;
+
+    IF p_kind = 'request' THEN
+        IF NOT EXISTS (SELECT 1 FROM projects.projects p WHERE p.id = p_container) THEN
+            RAISE EXCEPTION 'No such project.' USING ERRCODE = '42501';
+        END IF;
+        RETURN projects.is_protected_phase(p_container);
+    END IF;
+
+    RAISE EXCEPTION 'Unknown conversation kind.' USING ERRCODE = '22023';
+END;
+$$;
+-- #endregion
 
 -- #region Editing and deleting a message (PROJECTS CH1; CAS M11)
 -- The owner's rule (2026-11-24): the author edits a message within `message_edit_window_minutes` (15)
@@ -2859,14 +3188,67 @@ $$;
 COMMENT ON FUNCTION comms.tg_dm_thread_summary() IS
 'AFTER INSERT trigger on comms.dm_messages: advances comms.dm_threads.last_message_at / last_message_id to the new message when (created_at, id) is newer than the recorded pair, never backwards, and restores the other participants of a dm or service_inquiry who had deleted it for themselves (a group and an entity channel never; a backdated message never). Skips a message inserted already deleted.';
 
+-- The project a DM by p_sender in p_thread_id is filed under, as comms.tg_bind_dm_project settles it
+-- on insert: none for an entity channel's message; the supplied project when the sender and every
+-- other undeleted participant are parties to it (projects.fn_engaged_projects, the predicate
+-- comms.fn_dm_protected_project derives with); otherwise a protected project the sender and another
+-- member share, or NULL. The trigger and the send door's phase question
+-- (comms.fn_send_is_protected) both read it, so the door asks about exactly the project the mask
+-- will read.
+CREATE OR REPLACE FUNCTION comms.fn_dm_bound_project(
+    p_thread_id uuid,
+    p_sender uuid,
+    p_project_id uuid
+) RETURNS uuid
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM comms.dm_threads t
+         WHERE t.id = p_thread_id AND t.kind = 'entity_channel'
+    ) THEN
+        RETURN NULL;
+    END IF;
+
+    IF p_project_id IS NOT NULL
+       AND EXISTS (
+           SELECT 1 FROM projects.fn_engaged_projects(p_sender) e
+            WHERE e.project_id = p_project_id
+       )
+       AND EXISTS (
+           SELECT 1 FROM comms.dm_participants o
+            WHERE o.thread_id = p_thread_id
+              AND o.user_id <> p_sender
+              AND o.deleted_at IS NULL
+       )
+       AND NOT EXISTS (
+           SELECT 1 FROM comms.dm_participants o
+            WHERE o.thread_id = p_thread_id
+              AND o.user_id <> p_sender
+              AND o.deleted_at IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM projects.fn_engaged_projects(o.user_id) e
+                   WHERE e.project_id = p_project_id
+              )
+       ) THEN
+        RETURN p_project_id;
+    END IF;
+
+    RETURN comms.fn_dm_protected_project(p_thread_id, p_sender, NULL);
+END;
+$$;
+
 -- BEFORE INSERT on comms.dm_messages: the project a DM is about, so the project's Private Messages
 -- group draws the same thread the inbox opens (CAS M1). A supplied project_id is kept only when the
 -- sender and every other undeleted participant are parties to it (projects.fn_engaged_projects, the
 -- predicate comms.fn_dm_protected_project derives with). Otherwise it is derived, a protected project
 -- the sender and another member share, or left NULL, so no client can file a DM under a project it
 -- is not on. An entity channel is its entity's room, never a project's conversation, and carries
--- none. Its trigger sorts before trg_dm_messages_mask_pii (00001840), so the mask reads the project
--- settled here.
+-- none. The rule is comms.fn_dm_bound_project's, which the send door's phase question reads too. Its
+-- trigger sorts before trg_dm_messages_mask_pii (00001840), so the mask reads the project settled here.
 CREATE OR REPLACE FUNCTION comms.tg_bind_dm_project()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -2874,43 +3256,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-    IF EXISTS (
-        SELECT 1 FROM comms.dm_threads t
-         WHERE t.id = NEW.thread_id AND t.kind = 'entity_channel'
-    ) THEN
-        NEW.project_id := NULL;
-        RETURN NEW;
-    END IF;
-
-    IF NEW.project_id IS NOT NULL AND NOT (
-        EXISTS (
-            SELECT 1 FROM projects.fn_engaged_projects(NEW.sender_user_id) e
-             WHERE e.project_id = NEW.project_id
-        )
-        AND EXISTS (
-            SELECT 1 FROM comms.dm_participants o
-             WHERE o.thread_id = NEW.thread_id
-               AND o.user_id <> NEW.sender_user_id
-               AND o.deleted_at IS NULL
-        )
-        AND NOT EXISTS (
-            SELECT 1 FROM comms.dm_participants o
-             WHERE o.thread_id = NEW.thread_id
-               AND o.user_id <> NEW.sender_user_id
-               AND o.deleted_at IS NULL
-               AND NOT EXISTS (
-                   SELECT 1 FROM projects.fn_engaged_projects(o.user_id) e
-                    WHERE e.project_id = NEW.project_id
-               )
-        )
-    ) THEN
-        NEW.project_id := NULL;
-    END IF;
-
-    IF NEW.project_id IS NULL THEN
-        NEW.project_id := comms.fn_dm_protected_project(NEW.thread_id, NEW.sender_user_id, NULL);
-    END IF;
-
+    NEW.project_id := comms.fn_dm_bound_project(NEW.thread_id, NEW.sender_user_id, NEW.project_id);
     RETURN NEW;
 END;
 $$;
