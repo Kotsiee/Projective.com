@@ -740,8 +740,9 @@ team's rule** rather than being held for a dormant member. That is a micro-agenc
 belongs in PS §Teams.
 
 **Ruled:** I1 (c) = A ⭐ (Decision #336 (c)); the rider is ruling M10 (b), redistribute by the split
-rule (Decision #337; the split mechanics are FCA's, §14). **Open:** 🧑 what a freelancer-profile
-give-up does to team seats (#344 (n); ERA3's stop).
+rule (Decision #337; the split mechanics are FCA's, §14). A freelancer-profile give-up leaves team
+seats only, and a team owner must hand the team over or archive it first (#610 (A), ruling #344
+(n); built by ERA3).
 
 ### F4. Is an enterprise owner a person?
 

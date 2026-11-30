@@ -144,9 +144,11 @@ Shared files outside §B.0 that still collide:
    it (unruled at `f2e25929`). Recommended: drop it, as Q0.2 (b) rules. Decision #447 (AU3) built
    Turnstile's layer 1 (GoTrue, plus `/join`'s own siteverify) with no table write; the row write
    stays Proposed with layer 2 (newsletter, feedback).
-2. **ERA3.** Which seats the freelancer-profile scope leaves. Recommended: team seats only.
-3. **ERA4.** Where the PII-free erasure tombstone lives outside the database. Recommended: export it
-   before any restore, plus a nightly copy to an external write-only bucket.
+2. **ERA3.** Which seats the freelancer-profile scope leaves. **Ruled (#610 (A)):** team seats only,
+   plus an `owns_teams` blocker on that scope.
+3. **ERA4.** Where the PII-free erasure tombstone lives outside the database. **Ruled (#610 (B),
+   A′):** export it before any restore, and the erasure sweep writes each tombstone to an external
+   write-only bucket in the run that completes it.
 4. **MFA1.** Recovery when an authenticator is lost. Recommended: a second factor, plus a
    support-assisted reset that starts the 72-hour Safety Hold.
 5. **MIN2.** Proxied minors on teams. Recommended: business seats only until counsel designs team
@@ -164,7 +166,8 @@ Shared files outside §B.0 that still collide:
   verifications into it and propose a 30-day purge.
 - (b) **Team seats on a freelancer-profile give-up** (#344 (n)). Ruling I1 (c), PRODUCT_SPEC and
   `PRODUCT_MANAGEMENT.md` §3.5 cover the account erasure: it leaves every team and business seat.
-  What switching to client does to a person's team seats is not ruled (ERA3's 🧑).
+  What switching to client does to a person's team seats was not ruled (ERA3's 🧑). **RULED
+  2026-11-30 (#610 (A)):** team seats only, plus an `owns_teams` blocker.
 - (c) **The proxy model vs the persona rules** (#344 (i)). PRODUCT_SPEC lets a proxied
   13–17-year-old "contribute within a Team or Business". Decision #228 (A) makes Teams the
   freelancer side (`org.fn_assert_team_persona`), and #190/#192 give nobody under 18 a freelancer
@@ -582,7 +585,8 @@ ACCEPTANCE:
 > integer DEFAULT 5000, p_now timestamptz DEFAULT NULL)` is in
 > `00001060` §7, the `search-query-log-retention` job registers on reset, and
 > `retention_search_query_log_days` is seeded in `00005001`'s `[search_retention]` region. Steps 1,
-> 2 and 4–6 below are open.
+> 2 and 4–6 below are open. **2026-11-30:** it waits for ERA1, then runs with ERA3 and ERA4 in one
+> session, in order, one commit each (#610 (C)).
 
 ```text
 PROMPT ERA2: Erasure windows and retention periods become dials, and the retention sweeps run
@@ -706,26 +710,24 @@ CONTEXT:
     (fn_account_blockers, 00001060:184-268).
   - A cancelled deletion does not restore seats (IDG F3).
 
-🧑 DECISION — STOP before you write the freelancer scope (Decision #344 (n), unruled).
-  PRODUCT_SPEC and PRODUCT_MANAGEMENT §3.5 both say scheduling an account erasure leaves every
-  team and business seat. What the freelancer_profile scope ("switch to client") does to seats is
-  not ruled, and leaving every seat would also drop the person's BUSINESS seats, which are the
-  client side. Put this to me:
-  Option A (recommended): the account scope leaves every team, business and enterprise seat. The
-  freelancer_profile scope, and ERA2's explicit freelancer erasure, leave team seats only, because
-  a team seat needs the freelancer persona (Decision #228 (A)).
-  Option B: both scopes leave every seat.
-  Option C: only the account scope leaves seats; switching to client keeps team seats until the
-  90-day erasure runs.
-The account scope needs no ruling: build it first.
+  Ruled, the freelancer scope (Decision #610 (A); RULES #344 (n), Option A plus a blocker):
+  - The account scope leaves every team, business and enterprise seat.
+  - The freelancer_profile scope ("switch to client", and ERA2's explicit freelancer erasure)
+    leaves team seats only, because a team seat needs the freelancer persona (Decision #228 (A)).
+    Business and enterprise seats stay: they are the client side.
+  - A new blocker, owns_teams: switching drops the persona at once (00001060:432), but
+    fn_account_blockers checks owns_workspaces for the account scope only, so a team owner could
+    switch and keep owning a team. For the freelancer_profile scope, an active owner seat on a
+    team that is not archived refuses the switch until the team is handed over or archived.
+    Business ownership does not block it.
 
 FILES:
   - supabase/migrations/00001020_functions_org_entities.sql §13: a new
     org.fn_leave_all_seats(p_user uuid, p_kinds text[]) beside fn_rebalance_departed_stake
     (:2699). It reuses the removal block's effects (:2822-2850).
   - supabase/migrations/00001060_functions_org_account_lifecycle.sql: schedule_account_deletion;
-    schedule_freelancer_removal per the ruling; get_account_lifecycle lists the seats that would be
-    left.
+    schedule_freelancer_removal per the ruling; fn_account_blockers gains owns_teams for the
+    freelancer_profile scope (#610); get_account_lifecycle lists the seats that would be left.
   - packages/types/org/account-lifecycle.ts and AccountLifecycleBackendService.ts.
   - apps/web/features/settings/components/sections/account/{DeleteAccountBlock,RemovalDialog}.tsx:
     the dialog lists the seats before the typed CONFIRM, and says a cancel will not restore them.
@@ -747,7 +749,8 @@ STEPS:
      It has the same effects as a self-leave and adds no new notification type. It is internal: no
      client grant.
   2. Call it from schedule_account_deletion (every kind) in the same transaction, after the
-     blockers pass. Call it from schedule_freelancer_removal per the 🧑 ruling.
+     blockers pass. Call it from schedule_freelancer_removal with team seats only, after the
+     owns_teams blocker passes (#610 (A)); the Settings blocker list names owns_teams.
   3. get_account_lifecycle returns the seats that scheduling would leave (kind, entity handle,
      name). Settings lists them, and the cancel copy says the seats stay left.
   4. Probe: a person in two teams and a business schedules account deletion. Then:
@@ -756,6 +759,8 @@ STEPS:
      - vault_permissions are '{}' for them;
      - seat counts drop.
      After a cancel, the seats stay left. An owner is still refused owns_workspaces.
+     Switching to client leaves the team seats and keeps the business seat; a team owner who
+     switches is refused owns_teams (#610 (A)).
 
 SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
 local DB at once, on disjoint migration files; announce each reset first. Finish with your own
@@ -791,14 +796,16 @@ CONTEXT:
   retention_tax_reporting_years, retention_dispute_years); counsel confirms the values. Ruling
   I1 (d) already landed in ERA1 with G16.
 
-🧑 DECISION — STOP before step 4. A PITR restore rolls back every table in the database, the
-tombstone included, so the replay needs a copy that lives outside it. Put this to me:
-  Option A (recommended): the runbook exports security.erasure_log from the live database before
-  any restore. A nightly job also writes the PII-free log to an external, write-only
-  S3-compatible bucket outside the Supabase project: two new env keys, placeholders XXXX-XXXX.
-  Option B: export before a restore only. Then no copy survives losing the database.
-  Option C: a private Supabase Storage bucket. Its object metadata rows roll back with the
-  restore, so the restored database cannot list the copy.
+  Ruled, the off-database copy (Decision #610 (B), Option A′): a PITR restore rolls back every
+  table, the tombstone included, so the replay needs a copy that lives outside the database.
+  - The runbook exports security.erasure_log from the live database before any restore.
+  - Erasures complete only in the daily account-erasures sweep (an http job into
+    AccountLifecycleBackendService.sweepDue). In that same run, sweepDue writes each completed
+    erasure's tombstone (subject id, scope and time; nothing else) to an external, write-only
+    S3-compatible bucket outside the Supabase project. There is no second job.
+  - A failed write never un-erases anything; it is retried on a later run until confirmed.
+  - The credential can only put objects (no read, list or delete). Its env keys use XXXX-XXXX
+    placeholders.
 
 FILES:
   - supabase/migrations/00000012_tables_security.sql: security.legal_hold_identities and
@@ -811,7 +818,10 @@ FILES:
     - security.fn_purge_legal_holds().
   - supabase/migrations/00002510_permissions_function_grants.sql: service_role only.
   - supabase/migrations/00005060_seed_scheduled_jobs.sql: ONE row, security-legal-hold-purge, with
-    the to_regproc guard; plus the nightly tombstone export if Option A.
+    the to_regproc guard. The tombstone copy needs no job (#610 (B)).
+  - packages/backend/services/user/AccountLifecycleBackendService.ts: sweepDue writes the
+    tombstones to the bucket and retries an unconfirmed write; its unit test covers a refused PUT.
+  - SYSTEM_ARCHITECTURE.md §Environment Variable Contract and .env.example: the bucket's keys.
   - packages/types: row schemas for both tables beside identity.ts. Extend
     identity-tables.contract.test.ts to cover them.
   - supabase/probes/legal_hold_vault.sql (new).
@@ -850,14 +860,15 @@ STEPS:
      writes one row per completed erasure. security.replay_erasures(p_since) re-runs
      fn_erase_account or fn_erase_freelancer_profile for every subject logged after p_since. It is
      idempotent, per ERA1.
-  4. Per the 🧑 ruling, write the runbook into SYSTEM_ARCHITECTURE:
-     a. export the log;
+  4. Per #610 (B), write the runbook into SYSTEM_ARCHITECTURE:
+     a. export the log (if the live database is lost, take the bucket's tombstones instead);
      b. restore;
      c. import the log into a temp table;
      d. run replay_erasures(the restore point);
      e. verify with account_erasure_scope.sql's assertions;
      f. go live.
-     Add the off-database copy if Option A or C is chosen.
+     Build the bucket write in sweepDue. Step 3's "nothing else" still holds: choose between a
+     confirmation marker that holds no personal data and a re-send window (#610 flag (a)).
   5. fn_purge_legal_holds() deletes the vault secret and the row once the hold is due: the purpose
      of the hold is spent, so name the deletion in Functions.md. Register the daily job.
   6. Probe legal_hold_vault.sql:
