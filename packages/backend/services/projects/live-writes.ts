@@ -67,6 +67,8 @@ import type { SendMessageInput } from "@projective/types/messaging";
 import { flattenRichText, plainTextToHtml } from "@projective/types/richtext";
 import type { SupabaseClient } from "supabaseClient";
 import { businessAuthorityRefusalFromMessage } from "../../core/business-authority.ts";
+import { publicCopyRefusal } from "../../core/public-copy.ts";
+import { PII_REFUSAL_ERROR } from "@projective/types/comms";
 import type { FailureDetails, FieldErrors } from "../ServiceResult.ts";
 import type { ReadActor } from "../read-actor.ts";
 import {
@@ -1025,6 +1027,16 @@ export const SETTLE_FIRST_FRAGMENT = "still holds escrow";
  * "That stage is not part of this project." also answers `create_stage` and the invitation doors.
  */
 export function refusalFrom(message: string, field?: string, detail?: string | null): WriteRefusal {
+	// A brief carrying a contact or payment detail (T&S P2a, #634): the database names the column,
+	// even when the write batch re-raises it under its own HINT, and the brief's field is marked.
+	const publicCopy = publicCopyRefusal({ code: "22023", message, details: detail ?? null });
+	if (publicCopy) {
+		return {
+			status: 422,
+			message: publicCopy.message,
+			errors: { [publicCopy.field]: PII_REFUSAL_ERROR },
+		};
+	}
 	if (isStageGuardCode(detail)) {
 		return {
 			status: 422,

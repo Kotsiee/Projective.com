@@ -250,3 +250,84 @@ CREATE TRIGGER trg_business_profiles_sync_vault_owner
     AFTER UPDATE OF owner_user_id ON org.business_profiles
     FOR EACH ROW EXECUTE FUNCTION org.fn_trg_sync_vault_owner();
 -- #endregion
+
+-- #region public copy — refused, never masked (T&S P2a; Decision #147 §1.B, #622 (A), #634)
+-- Every column a stranger can read, on every write, as the table's own floor: clients write some of
+-- these tables directly, and the doors that write the rest run as their owner, so only a trigger
+-- holds every path. Free text is refused when it carries any contact or payment category
+-- (security.tg_refuse_public_pii, 00001001); a structured link by the link rule
+-- (security.tg_refuse_public_link). A refusal is 22023 naming the column; the write services answer
+-- it as a 422 on that field.
+CREATE TRIGGER trg_listings_public_copy
+    BEFORE INSERT OR UPDATE OF title, description, description_text, seo_title, seo_description, delivery_label
+    ON catalogue.listings
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('title', 'description', 'description_text', 'seo_title', 'seo_description', 'delivery_label');
+
+CREATE TRIGGER trg_products_public_copy
+    BEFORE INSERT OR UPDATE OF title, description, description_text, specs, compatibility, file_manifest
+    ON catalogue.products
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('title', 'description', 'description_text', 'specs', 'compatibility', 'file_manifest');
+
+-- An article is public copy like a listing (#622 (A)).
+CREATE TRIGGER trg_articles_public_copy
+    BEFORE INSERT OR UPDATE OF title, topic, summary, body, body_text
+    ON catalogue.articles
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('title', 'topic', 'summary', 'body', 'body_text');
+
+-- A service's copy, every string of its stages, roles, sessions and intake questions included.
+CREATE TRIGGER trg_service_blueprints_public_copy
+    BEFORE INSERT OR UPDATE OF title, description, description_text, deliverables, stage_template, team_roles, session_plan, intake_fields
+    ON marketplace.service_blueprints
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('title', 'description', 'description_text', 'deliverables', 'stage_template', 'team_roles', 'session_plan', 'intake_fields');
+
+-- A brief, drafts and private ones included: an invitee reads it before any engagement.
+CREATE TRIGGER trg_projects_public_copy
+    BEFORE INSERT OR UPDATE OF title, description, description_text, screening_questions
+    ON projects.projects
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('title', 'description', 'description_text', 'screening_questions');
+
+-- A review and the reply to it are read by anyone once revealed (MARKETPLACE RV1's doors, #487).
+CREATE TRIGGER trg_entity_reviews_public_copy
+    BEFORE INSERT OR UPDATE OF title, comment, reply_comment
+    ON reviews.entity_reviews
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('title', 'comment', 'reply_comment');
+
+-- The public profile: org.save_profile is its one writer, and this holds it and any door after it.
+CREATE TRIGGER trg_users_public_public_copy
+    BEFORE INSERT OR UPDATE OF headline, bio
+    ON org.users_public
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('headline', 'bio');
+
+-- A team's and a business's public profile, which org.save_profile writes beside a person's.
+CREATE TRIGGER trg_teams_public_copy
+    BEFORE INSERT OR UPDATE OF headline, bio
+    ON org.teams
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('headline', 'bio');
+
+CREATE TRIGGER trg_business_profiles_public_copy
+    BEFORE INSERT OR UPDATE OF headline, bio
+    ON org.business_profiles
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('headline', 'bio');
+
+-- Structured links (#622 (A), #634): no writer exists for profile links yet; the rule is waiting for it.
+CREATE TRIGGER trg_profile_links_public_link
+    BEFORE INSERT OR UPDATE OF url
+    ON org.profile_links
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_link('url');
+
+CREATE TRIGGER trg_enterprises_public_link
+    BEFORE INSERT OR UPDATE OF website
+    ON org.enterprises
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_link('website');
+-- #endregion

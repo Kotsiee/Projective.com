@@ -1497,21 +1497,24 @@ The rule covers every surface a stranger can read, and it does not lapse when a 
 
 | Surface | Columns |
 | :------ | :------ |
-| Public profile | `org.users_public.headline`, `org.users_public.bio` |
-| Public services | `marketplace.service_blueprints` copy (incl. `stage_template` / `team_roles` text) |
-| Digital products & catalogue listings | `catalogue.products.title` / `description`, `catalogue.listings.title` / `description` |
-| Public project briefs | `projects.projects.title` / `description` |
+| Public profile | `org.users_public.headline`, `org.users_public.bio`; a team's and a business's `headline` / `bio` |
+| Public services | `marketplace.service_blueprints` title, description, deliverables, and every string of `stage_template`, `team_roles`, `session_plan` and `intake_fields` |
+| Digital products & catalogue listings | `catalogue.products.title` / `description` / `specs` / `compatibility` / `file_manifest`, `catalogue.listings.title` / `description` / SEO title and description / delivery label |
+| Articles | `catalogue.articles.title` / `topic` / `summary` / `body` |
+| Public project briefs | `projects.projects.title` / `description` / screening questions |
+| Reviews | `reviews.entity_reviews.title` / `comment` / `reply_comment` |
 
-Enforcement is at **creation and update time**, in the database: because clients can write some of
-these tables directly, each surface's table refuses an offending field itself, and the services turn
-that refusal into a `422` naming the field (Decision #340, ruling T2 (a); the profile, which only
-`org.save_profile` writes, is checked there) — never silently masked, because public copy is
-authored and the owner must see and fix it. Article copy (`catalogue.articles` title, summary
-and body) follows the same rule. Structured links (a profile's `org.profile_links`, an
-enterprise's `website`) are held to a host rule instead: an `https` address only, refused when it
-points at a payment, messaging or booking service or another freelance marketplace (PayPal,
-WhatsApp, Telegram, Calendly, Fiverr and the like), while a portfolio or corporate site is allowed
-(Decision #622, which rules #147 flag (a)). **Not yet enforced** (Decision #147).
+Enforcement is at **creation and update time**, in the database: each surface's table refuses an
+offending field itself on every write, drafts and private briefs included, and the services turn
+that refusal into a `422` naming the field (Decision #340, ruling T2 (a); T&S P2a, Decision #634) —
+never silently masked, because public copy is authored and the owner must see and fix it. Rich text
+is read as it is shown, and every link in it on its own. Structured links (a profile's
+`org.profile_links`, an enterprise's `website`) are held to a host rule instead: an `https` address
+only, refused when it points at a payment service, a messaging app or a direct-message link, a
+booking page or another freelance marketplace (PayPal, Gumroad, WhatsApp, Telegram, Calendly, Fiverr
+and the like), while a portfolio, a corporate site or a social profile (LinkedIn, Instagram, X and
+the like) is allowed (Decision #622, which rules #147 flag (a); refined by #634). Text stored before
+the rule is not frozen: an edit that leaves an old field alone still saves.
 
 ##### C. Content safety & moderation — the Two-Zone model (Decision #148)
 

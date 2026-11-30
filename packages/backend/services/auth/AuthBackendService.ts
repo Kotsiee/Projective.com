@@ -10,6 +10,7 @@ import {
 	useMocks,
 } from "../../core/supabase.ts";
 import { serverEnv } from "../../core/env.ts";
+import { type PublicCopyRefusal, publicCopyRefusal } from "../../core/public-copy.ts";
 import {
 	type AccessTokenVerifier,
 	createAccessTokenVerifier,
@@ -473,6 +474,7 @@ export class AuthBackendService {
 				// handle is tried.
 				const usernames = ownerHandleCandidates(input.owner.firstName, input.owner.lastName);
 				let rpcFailed = true;
+				let websiteRefusal: PublicCopyRefusal | null = null;
 				try {
 					for (const username of usernames) {
 						const { error: rpcError } = await admin.rpc("create_enterprise", {
@@ -485,6 +487,8 @@ export class AuthBackendService {
 						});
 						if (rpcError) console.error("[auth:create-enterprise]", rpcError.code);
 						rpcFailed = !!rpcError;
+						// A website on a payment, messaging or booking host (T&S P2a, #634): say which field.
+						websiteRefusal = publicCopyRefusal(rpcError);
 						if (rpcError?.code !== "23505") break;
 					}
 				} catch (e) {
@@ -492,7 +496,15 @@ export class AuthBackendService {
 				}
 				if (rpcFailed) {
 					await AuthBackendService.discardOrphanedOwner(created.user.id);
-					return fail(422, { message: ENTERPRISE_REFUSED });
+					return fail(
+						422,
+						websiteRefusal
+							? {
+								message: websiteRefusal.message,
+								errors: { [websiteRefusal.field]: websiteRefusal.message },
+							}
+							: { message: ENTERPRISE_REFUSED },
+					);
 				}
 				return ok({
 					requiresVerification: true,

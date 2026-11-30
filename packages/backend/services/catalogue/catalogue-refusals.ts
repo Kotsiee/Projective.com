@@ -2,6 +2,7 @@ import type { BatchOutcome } from "@projective/types/catalogue";
 import { RESTRICTED_REFUSAL } from "@projective/types/auth";
 import { AGE_RESTRICTED, isAgeRestricted } from "../../core/age-gate.ts";
 import { isPayoutNotReady, payoutNotReadyRefusal } from "../../core/payout-gate.ts";
+import { publicCopyRefusal } from "../../core/public-copy.ts";
 import { fail, type ServiceResult } from "../ServiceResult.ts";
 
 /**
@@ -78,6 +79,15 @@ export function refusalOf<T>(error: DoorError): ServiceResult<T> {
 		return fail(refusal.status, {
 			message: payoutSentence(refusal.message, refusal.details.members).slice(0, 240),
 			details: refusal.details,
+		});
+	}
+	// Public copy carrying a contact or payment detail (T&S P2a, #634): the field the author fixes,
+	// in the database's own sentence without its column prefix.
+	const publicCopy = publicCopyRefusal(error);
+	if (publicCopy) {
+		return fail(422, {
+			message: publicCopy.message,
+			errors: { [publicCopy.field]: publicCopy.message },
 		});
 	}
 	const message = sentence(error.message, "That didn't save.");

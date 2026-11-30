@@ -43,10 +43,10 @@ through `org.save_profile`, which names every column it touches.
 is permanently outside the Projective Unlock (`PRODUCT_SPEC.md` §Messaging 1.B): no email address,
 phone number, messaging link (`t.me`, `wa.me`, …), off-platform payment link or `$cashtag`, bank or
 card detail, or handle offered as a route off-platform — whatever the state of any project the user
-is on (`projects.projects.handover_unlocked_at` is never consulted). The check runs at create/update
-time in the write door (`org.save_profile` / the profile fat service), reusing the Tier 1 detector,
-and **refuses** the save naming the field rather than masking it. There is no CHECK constraint or
-trigger on these columns. **Not yet enforced** — today both columns accept any text.
+is on (`projects.projects.handover_unlocked_at` is never consulted). `trg_users_public_public_copy`
+(`00001895`; T&S P2a, Decision #634) refuses it on every write, whichever door writes, with `22023`
+naming the column, and the profile service answers a `422` on the field (the `bio` column is the
+form's `story`). A team's and a business's `headline` / `bio` are held the same way.
 `org.profile_links` (below) is a separate structured surface, held to a host rule instead (Decision
 #622 (A)).
 
@@ -627,7 +627,9 @@ says now. Zod mirrors: `CertificationEntrySchema` (`tabs.ts`, the read) and `Cer
 Social and portfolio links for both profile types. A link must be an `https` URL (`mailto:`, `tel:`,
 `sms:` refused) and is refused when its host is a payment, messaging or booking service or another
 freelance marketplace; any other host, a portfolio site, is allowed (Decision #622 (A), which rules
-#147 flag (a)). **Not yet enforced** (T&S P2a). No door writes these rows yet.
+#147 flag (a)); a social profile (LinkedIn, Instagram, Facebook, X, TikTok, Snapchat, Threads)
+passes and its DM addresses (`ig.me`, `fb.me`, `m.me`, `messenger.com`) do not (Decision #634).
+Enforced by `trg_profile_links_public_link` (`00001895`; T&S P2a). No door writes these rows yet.
 
 ```sql
 CREATE TABLE org.profile_links (
@@ -768,7 +770,7 @@ column, because a user can belong to several enterprises.
 | `registration_number` | text                                  | CRN / EIN / VAT / Tax ID.                                                             |
 | `corporate_email`     | text                                  | Primary corporate contact (required).                                                 |
 | `corporate_phone`     | text                                  | Corporate phone.                                                                      |
-| `website`             | text                                  | Corporate website / domain.                                                           |
+| `website`             | text                                  | Corporate website / domain. Held to the public-link rule (`trg_enterprises_public_link`, T&S P2a, #634): `https` only, never a payment, messaging, booking or marketplace host. |
 | `address_line_1`      | text                                  | Registered address.                                                                   |
 | `address_city`        | text                                  | —                                                                                     |
 | `address_postcode`    | text                                  | —                                                                                     |

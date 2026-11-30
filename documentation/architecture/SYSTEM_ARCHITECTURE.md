@@ -1280,12 +1280,17 @@ send path. The chosen split puts the cheap, deterministic checks where they cost
 Tier 1), the guarantee where it cannot be bypassed (Postgres Tier 2), and the expensive judgement
 where latency does not matter (self-hosted Tier 3), for one small container's compute.
 
-**Public surfaces (planned).** The permanent prohibition on contact and payment details in public copy
-(`PRODUCT_SPEC.md` §Messaging 1.B) reuses the Tier 1 detector at create/update time in each owning
-write door — `org.save_profile` (`org.users_public.headline` / `bio`), the catalogue write services
-(`catalogue.products`, `catalogue.listings`, `marketplace.service_blueprints`) and the projects
-setup write (`projects.projects.title` / `description`) — and **refuses** (`422`, field-named) rather
-than masks. It ignores `handover_unlocked_at`. No public-copy check exists yet.
+**Public surfaces (T&S P2a, Decision #634).** The permanent prohibition on contact and payment
+details in public copy (`PRODUCT_SPEC.md` §Messaging 1.B) is a database floor, and the doors
+translate it. A `BEFORE INSERT OR UPDATE OF` trigger on each public table (`00001895`:
+`security.tg_refuse_public_pii` for free text, `security.tg_refuse_public_link` for structured
+links, both `00001001`) categorises every changed column with Tier 2's own categoriser
+(`comms.fn_pii_categories`, #628), every string of a `jsonb` column and every link in its markup
+included, and **refuses** with `22023`, DETAIL the column, HINT `public_copy`. It never masks and
+ignores `handover_unlocked_at`. Clients write several of these tables directly, so only a trigger
+holds every path. The write services (the catalogue writes, `org.save_profile`'s service, the
+project setup writes, the review doors' service, enterprise signup) answer it as a `422` on the
+form's field (`publicCopyRefusal`, `packages/backend/core/public-copy.ts`).
 
 ### Content moderation — the Two-Zone model (Decision #148)
 

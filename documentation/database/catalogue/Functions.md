@@ -221,3 +221,17 @@ with `EXPLAIN` under `enable_seqscan = off` on the seeded database: no arm keeps
 
 Probe: [`supabase/probes/listing_analytics.sql`](../../../supabase/probes/listing_analytics.sql) §5
 — one row per arm for the seller, none for the buyer or a stranger.
+
+## Public copy refused at the floor (`00001895`, T&S P2a, Decision #634)
+
+`security.tg_refuse_public_pii` holds every public column, on every write:
+`trg_listings_public_copy` (`catalogue.listings`: `title`, `description`, `description_text`,
+`seo_title`, `seo_description`, `delivery_label`), `trg_products_public_copy` (`catalogue.products`:
+`title`, `description`, `description_text`, `specs`, `compatibility`, `file_manifest`) and
+`trg_articles_public_copy` (`catalogue.articles`: `title`, `topic`, `summary`, `body`, `body_text`;
+an article is public copy, #622 (A)). A refusal is `22023` naming the column (DETAIL) with HINT
+`public_copy`, which the write service answers as a `422` on that field; the functions are
+documented in
+[security/Functions.md](../security/Functions.md#public-copy-refuses-contact-and-payment-details-00001001-ts-p2a-decision-634).
+Probe:
+[`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql).

@@ -63,8 +63,11 @@ it.
 blueprint — `title`, `description`, the `stage_template` and `team_roles` entries, `deliverables`,
 `intake_fields` labels — is public copy and permanently outside the Projective Unlock
 (`PRODUCT_SPEC.md` §Messaging 1.B): no email, phone, messaging or off-platform payment link,
-`$cashtag`, or bank/card detail. Checked at create/update time by the catalogue write service and
-refused field-named, never masked; no CHECK or trigger enforces it. **Not yet enforced.**
+`$cashtag`, or bank/card detail. Refused at the database on every write, never masked
+(`trg_service_blueprints_public_copy`, `00001895`; T&S P2a, Decision #634): `title`, `description`,
+`description_text`, `deliverables` and every string of `stage_template`, `team_roles`,
+`session_plan` and `intake_fields`, `22023` naming the column, answered by the catalogue write
+service as a `422`.
 
 | Column            | Type             | Notes                                                                                                   |
 | :---------------- | :--------------- | :------------------------------------------------------------------------------------------------------ |

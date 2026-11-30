@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { SavePortfolioPieceSchema } from "@projective/types/profile";
-import { portfolioPayload } from "./live-profile-writes.ts";
+import { portfolioPayload, refusalFrom } from "./live-profile-writes.ts";
 
 /**
  * live-profile-writes_test — the snake_case piece `org.save_portfolio_piece` reads (Decision #439):
@@ -46,3 +46,28 @@ Deno.test("an edit that keeps its cover sends none", () => {
 		cover_file_id: null,
 	});
 });
+
+// #region Public copy (T&S P2a, #634)
+Deno.test("refusalFrom: public copy in the story is a 422 on story, the field the editor shows", () => {
+	const result = refusalFrom({
+		code: "22023",
+		message: "bio: Public text can't include bank account numbers.",
+		details: "bio",
+		hint: "public_copy",
+	});
+	assertEquals(result.status, 422);
+	assertEquals(result.errors, { story: "Public text can't include bank account numbers." });
+});
+
+Deno.test("refusalFrom: public copy in the headline is a 422 on headline", () => {
+	assertEquals(
+		refusalFrom({
+			code: "22023",
+			message: "headline: Public text can't include phone numbers.",
+			details: "headline",
+			hint: "public_copy",
+		}).errors,
+		{ headline: "Public text can't include phone numbers." },
+	);
+});
+// #endregion

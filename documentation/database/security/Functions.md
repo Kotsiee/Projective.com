@@ -478,3 +478,53 @@ after `security.record_mfa_reset` has recorded the reset.
 Each function is a `SECURITY DEFINER` with `search_path = ''`. The two operator doors serialise per
 person on `pg_advisory_xact_lock(hashtext('mfa-reset:' || user))`. Probe:
 `supabase/probes/mfa_reset.sql`.
+
+## Public copy refuses contact and payment details (`00001001`, T&S P2a, Decision #634)
+
+Public copy is refused, never masked: a stranger reads it, it never unlocks (`PRODUCT_SPEC.md`
+§Messaging 1.B), and the author must see and fix it (Decision #340, ruling T2 (a)). Each public
+table carries a `BEFORE INSERT OR UPDATE OF <its columns>` trigger (`00001895`), so every path is
+held: a client's direct PostgREST write, every door, and a door yet to be written. The categories
+are P1d's (`comms.fn_pii_categories`, #628): one categoriser for the protected phase and for public
+copy, never a second copy of its patterns or host lists.
+
+A refusal is SQLSTATE `22023` with the message `<column>: <sentence>`, DETAIL the column and HINT
+`public_copy`. `publicCopyRefusal` (`packages/backend/core/public-copy.ts`) reads it in every write
+service and answers a `422` on the column's form field. None of these functions is a client RPC (the
+deny-by-default region of `00002510`).
+
+- `security.tg_refuse_public_pii()` — trigger. Every column named in `TG_ARGV` is public free text:
+  `fn_assert_public_copy(column, value)`. On `UPDATE` a column is read only when it changed, so a
+  row stored before the rule is not frozen by an unrelated edit, while new or changed words are held
+  to it, drafts and private briefs included. `SECURITY DEFINER`: the categoriser is no client's to
+  call.
+- `security.tg_refuse_public_link()` — trigger. Every column named in `TG_ARGV` is a public link,
+  refused with `fn_public_link_refusal`'s sentence. Read only when it changed, as above.
+- `security.fn_assert_public_copy(p_field text, p_value jsonb) → void` — raises the refusal when
+  `fn_public_copy_categories(p_value)` is not empty.
+- `security.fn_public_copy_categories(p_value jsonb) → text[]` — the categories any string of one
+  stored value carries: a text column is one string, a `jsonb` or array column every string at any
+  depth (`strict $.**`), each read as its shown text (`fn_public_copy_text`) and with each of its
+  link addresses (`fn_public_copy_links`), in the categoriser's pass order, each once.
+- `security.fn_public_copy_text(p_text text) → text` — the text a stored string shows: markup tags
+  removed, so a number split by a `<strong>` run reads whole, and character references decoded
+  (`&#64;` is an `@`). `IMMUTABLE`.
+- `security.fn_public_copy_links(p_text text) → SETOF text` — every `href`, `src` and `action`
+  address in a stored string: a link hides its address from the shown text, so each is categorised
+  on its own.
+- `security.fn_public_copy_category_words(p_categories text[]) → text` — the plain words a refusal
+  names its categories with ("email addresses and phone numbers"): `PII_CATEGORY_NOUNS`'s, in pass
+  order, held to `pii.ts` by `packages/types/comms/public-copy.contract.test.ts`.
+- `security.fn_public_link_refusal(p_url text) → text` — why a public link is refused, or NULL (#622
+  (A), refined by #634): an `https` address only (`mailto:`, `tel:`, `sms:`, `http:` and any other
+  scheme refused); never a payment host (Gumroad and Patreon included); never a messaging app, a
+  direct-message link, a booking page or another marketplace (the categoriser's `contact_link`). A
+  social profile passes like a portfolio site (LinkedIn, Instagram, Facebook, X / Twitter, TikTok,
+  Snapchat, Threads); their DM addresses (`ig.me`, `fb.me`, `m.me`, `messenger.com`) do not. The
+  host is read as a browser reads it, a user name before an `@` dropped, so `https://me@wa.me` is
+  WhatsApp.
+
+Probe: [`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql)
+— every public column against every category (38 × 9), as the platform and as the owner, through
+`catalogue.save_listing`, `org.save_profile` and `org.update_enterprise`; markup smuggling; clean
+copy (the #622 flag (a) shapes included); the link rule; a legacy row.

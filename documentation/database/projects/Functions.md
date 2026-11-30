@@ -3294,3 +3294,16 @@ invite's hold at the close and returns `{closed, expired, invited}`; `schedule_s
 sitting before the close (`PS409`). Zod: `CohortRowSchema`, `CohortStatusSchema`, `OpenCohortInputSchema`,
 `ListingCohortsSchema`, `CohortCancellationSchema` (`sessions.ts`). Readers:
 `CatalogueCohortsBackendService` (`/api/catalogue/cohorts`, the Availability section's `CohortsBlock`).
+
+## Public copy refused at the floor (`00001895`, T&S P2a, Decision #634)
+
+`trg_projects_public_copy` (`security.tg_refuse_public_pii`) holds a brief's `title`, `description`,
+`description_text` and `screening_questions` on every write, drafts and private briefs included: an
+invitee reads a brief before any engagement, and a draft is one click from public. The setup writer
+answers it through `refusalFrom` (`services/projects/live-writes.ts`), even when
+`projects.apply_write_batch` re-raises it under its own HINT. A refusal is `22023` naming the column
+(DETAIL) with HINT `public_copy`, which the write service answers as a `422` on that field; the
+functions are documented in
+[security/Functions.md](../security/Functions.md#public-copy-refuses-contact-and-payment-details-00001001-ts-p2a-decision-634).
+Probe:
+[`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql).

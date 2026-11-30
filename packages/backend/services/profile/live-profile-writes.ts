@@ -10,6 +10,7 @@ import type {
 import type { ImagePlaceholder as ProfileImagePlaceholder } from "@projective/types/files";
 import { fail, type FieldErrors, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getUserClient } from "../../core/supabase.ts";
+import { publicCopyRefusal } from "../../core/public-copy.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { MediaRejectedError, MediaUnavailableError } from "../media/pipeline.ts";
 import { readLibrarySource } from "../media/library.ts";
@@ -59,6 +60,9 @@ export interface ProfileMediaState {
 
 const UNAVAILABLE = "Your changes couldn't be saved right now. Try again in a moment.";
 
+/** The profile columns the editor names differently: the story is stored as `bio`. */
+const PROFILE_COPY_FIELDS: Readonly<Record<string, string>> = { bio: "story" };
+
 /** `first_name` → `firstName`; a dotted path keeps its index (`experience.2`). */
 function camelField(field: string): string {
 	const [head, ...rest] = field.split(".");
@@ -71,10 +75,21 @@ function camelField(field: string): string {
  * `<field>: <reason>` and `42501` for authority; anything else is the database being unavailable, and
  * says so rather than blaming the input.
  */
-export function refusalFrom(error: { code?: string; message?: string } | null): ServiceResult<never> {
+export function refusalFrom(
+	error: { code?: string; message?: string; details?: string | null; hint?: string | null } | null,
+): ServiceResult<never> {
 	const message = error?.message ?? "";
 	if (error?.code === "PGRST301" || error?.code === "PGRST302" || /jwt/i.test(message)) {
 		return fail(401, { message: "Your session has expired. Sign in again to save." });
+	}
+	// A headline or story carrying a contact or payment detail (T&S P2a, #634). The story is stored
+	// as `bio` and edited as `story`.
+	const publicCopy = publicCopyRefusal(error, PROFILE_COPY_FIELDS);
+	if (publicCopy) {
+		return fail(422, {
+			message: publicCopy.message,
+			errors: { [publicCopy.field]: publicCopy.message },
+		});
 	}
 	const match = /^([a-z_]+(?:\.\d+)?):\s*(.+)$/i.exec(message);
 	if (error?.code === "42501") {

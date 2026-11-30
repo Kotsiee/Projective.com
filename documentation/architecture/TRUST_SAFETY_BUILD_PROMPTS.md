@@ -6,8 +6,8 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 15 open, 2 partly done, 15
-> done (§0 ledger). Runnable now: P2a, R2, SN2 (it follows SN1 in the same session, #621); in
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 14 open, 2 partly done, 16
+> done (§0 ledger). Runnable now: P2b, R2, SN2 (it follows SN1 in the same session, #621); in
 > `Projective-Safety`, N3's remux, N5 and N7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -57,10 +57,11 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | P1d | Tier 1 at the one send door and a request's intro (`pii-detect.ts`, `tldts`; 422 naming the categories, nothing stored); `comms.fn_send_is_protected`; Tier 2's nine categories in `comms.mask_pii` / `fn_pii_categories` (`STABLE`, no client grant); one corpus run against both (`pii_corpus.sql`); `ops.refusal_counts` (#628) | `1bc5fa57` | `4cae0ca5` |
 | SN1 | ClamAV on the safety node scans every upload (the `/files` hub, the media picker, `/contact`) before it leaves quarantine, failing closed (production refuses with the gate off, #621 (A)); `metadata.av`; the daily `files-av-rescan` and `deno task files:av-backfill`; `pj.dev.malware` (#621) | `bb65fc3e` | `7aaf8559` |
 | P2d | An archived stage room refuses a post at the database (G5); a message body is at most 8,000 characters and a signed-in sender's 61st message in a minute is refused `PR429`, counted over both message tables, which the send door answers as its own 429 (G6, #508 (h)); the eight search sync definers pin `search_path = ''` (G18); probe `trust_p2_grants.sql` (#630) | `8ce2941c` | `90d9e2ae` |
+| P2a | Public copy refused at the database floor: `security.tg_refuse_public_pii` and `tg_refuse_public_link` (00001001) on 11 public tables (00001895), every column and `jsonb` string, markup read as shown; the write services answer a field-named 422 (`publicCopyRefusal`); a social profile link passes (#634); probe `public_copy_refusal.sql` | `P2ASHA`                      | `7c8f1880` |
 
 | Phase                        | Prompts                                                         | Why this order                                                                                                                                                                                                                                                                                                                      |
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1 — The leakage pipeline** | ✅ P1d → P2a → P2b → P2c; ✅ P2d                                      | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
+| **1 — The leakage pipeline** | ✅ P1d → ✅ P2a → P2b → P2c; ✅ P2d                             | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
 | **2 — The moderation loop**  | (R4, R5, R3 done) R2                                              | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
 | **3 — The safety node**      | (SN1 ✅, #621) SN2 → SN3 → SN4 → SN5; SN6 after P2b (R3 landed, #632); H1 after SN2 | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate. |
 | **Last**                     | Z1                                                              | Docs sweep, the SEC status column and the decision rows.                                                                                                                                                                                                                                                                            |
@@ -71,11 +72,11 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
 | 1 (now) | ✅ P1d · ✅ P2d · SN2 (SN1 ✅)             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
-| 2       | R2 · SN3 · H1 · P2a → P2b → P2c                                           | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c)    |
-| 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | P2a (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
+| 2       | R2 · SN3 · H1 · ✅ P2a → P2b → P2c                                        | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c) |
+| 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | ✅ P2a, #634 (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
-**SQL lane (Part B §B.0).** P2a, P2b, P2c, SN2 (its job),
+**SQL lane (Part B §B.0).** P2b, P2c, SN2 (its job),
 SN3, SN4 (dials) and SN6 run SQL (LK1 ran none, #624). At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
@@ -90,12 +91,11 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 
 | T prompt | Waits for                                               | Why                                                                                                                                                                                                                                                       |
 | :------- | :------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P2a      | ✅ PM-WP4b (#605)                                       | `projects.projects` copy and its trigger file belong to the projects track while WP4b runs (WP4 split into WP4a → WP4b).                                                                                                                                  |
 | P2b      | ✅ PM-WP4b (#605)                                       | A cancelled project's cooling-off reads WP4b's lifecycle.                                                                                                                                                                                                 |
 | P2c      | ✅ PM-WP4b (#605), SCH-WP10                             | Ticket and submission text (`00000015`, `00001850`) and scheduling event text (`00001860`). SCH-WP10 is built as `8851d4dc` on `claude/sch-wp10-calendar`, which is not on main (SCHEDULING §0). Reactions are out: COMMS MS5 pinned them to one emoji set (#595). |
 | ✅ P1d   | I's erasure chain (coordinate)                          | Landed (#628): `ops.refusal_counts` is classified ERASE in `account_erasure_scope.sql` and org Functions.md; its one-line DELETE in `org.fn_erase_account` is the identity chain's (`00001060`). |
 | R2       | M·MS3 (#591), M·MS5 (#595) landed                       | The message menus live in the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
-| SN4      | ⏳ P2a and the owners of the public-copy write services | The text screen runs in the same doors.                                                                                                                                                                                                                   |
+| SN4      | ✅ P2a (#634); owners of the public-copy write services | The text screen runs in the same doors.                                                                                                                                                                                                                   |
 
 **Others wait on T:** MARKETPLACE SC8 waits for R2 (R1 has landed with the `notice` source;
 Decision #496: a `notice` row is filed only by SC8's door), and PROJECTS EX4 builds its
@@ -125,7 +125,6 @@ workload-verdict appeal on R1's sink, R4's reversal and R3's desk (all landed: #
 - P2b / P2c / SN6 (`00001300`)
 - SN2 / SN6 (`00005060`)
 - SN2 / SN3 / SN5 / H1 (the upload and publish pipeline: `services/files/*`, `services/media/*`)
-- P2a / SN4 (the public-copy write services)
 - P2c / SN6 (`00001840`)
 
 `00005001` is shared by eight T prompts, but each adds its own rows: two may overlap, and the second
@@ -138,7 +137,6 @@ P2a's stop and P2b's two the same day (#622); every other stop holds its options
 
 | Prompt    | Question                                                                                                                                                                                      | Recommendation                                                                                                                                                                                   | Kind                                      |
 | :-------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------- |
-| P2a       | Decision #147 flag (a): structured links (`org.profile_links`, a business's `website`) and article bodies                                                                                     | Structured links refuse only payment and messaging hosts; article bodies follow the free-text rule                                                                                               | **Ruled #622 (A)**: A, tightened (https only; payment, messaging, booking and other-marketplace hosts refused)                           |
 | P2b       | The cooling-off length (T1 names the window, not its length)                                                                                                                                  | 30 days, its own dial                                                                                                                                                                            | **Ruled #622 (B)**: 30 days, its own dial                             |
 | P2b       | A cold DM opened from a profile reached through Explore (T1 covers marketplace surfaces and connected people only)                                                                            | Protect a thread between people who were not connected when it opened                                                                                                                            | **Ruled #622 (C)**: protected, tightened (a mutual follow counts once 30 days older than the thread; a marketplace opener re-arms a reused thread)                                 |
 | SN3       | T3 (a) for a library file that is not an image or video                                                                                                                                       | Only images (and videos after SN5) may be made Public                                                                                                                                            | Ruled #621 (B): Option A                  |
@@ -190,7 +188,7 @@ header's READINESS line).
 | PRD-D4  | UAT · High      | LK1 ✅ (#624)          | PJ-54, PJ-64 → ✅                        | Flipped ✅ by LK1: no path answers `safe` without a clean reputation lookup                                                     |
 | PRD-D5  | PROD · Normal   | you (W1, LK1 done)     | —                                        | ✅ when each hosted environment has a Web Risk key and a recorded live lookup of the test threat URL                            |
 | PRD-D7  | PROD · High     | P1d                    | PJ-57 (with P2a–P2c and SN6)             | ✅ on P1d                                                                                                                       |
-| PRD-D8  | PROD · High     | P2a → P2b → P2c        | PJ-57                                    | 🟡 on P2a (public copy); ✅ on P2c                                                                                              |
+| PRD-D8  | PROD · High     | ✅ P2a → P2b → P2c     | PJ-57                                    | 🟡 on P2a (public copy); ✅ on P2c                                                                                              |
 | PRD-D9  | PROD · Critical | (R1, R4, R5, R3 done) R2 | PJ-58 → ✅ on R2                         | 🟡 on R3 (a reviewer can act); ✅ on R2 (people can report)                                                                     |
 | PRD-D10 | PROD · Critical | SN2 → SN3              | PJ-49 (SN3 screens the group photo)      | ✅ on SN3                                                                                                                       |
 | PRD-D11 | PROD · High     | SN4                    | —                                        | ✅ on SN4                                                                                                                       |
@@ -329,74 +327,6 @@ commit as the work:
 ---
 
 ## 4. Phase 1 — The leakage pipeline
-
-### P2a — Public copy refused at the database floor (T2 (a))
-
-```text
-PROMPT P2a: Public copy is refused at the database floor
-
-ROLE: Postgres engineer. SEC §2.5, P-5 (the leakage half), Z6 (the leakage half); #340 (c);
-Decision #147 §1.B (Decision #340, ruling T2 (a)).
-DEPENDS: ✅ P1d (comms.fn_pii_categories, #628). WAITS: ✅ PM-WP4b (#605; projects.projects and its trigger
-file).
-ALSO PUBLIC COPY: reviews.entity_reviews.title, comment and reply_comment, written by MARKETPLACE
-RV1's doors (00001670, #487). Refuse them at the floor like the surfaces below.
-
-RULED (Decision #622 (A), 2026-11-30; #147 flag (a)): the three structured surfaces proceed too.
-  - org.profile_links.url and org.enterprises.website: an https URL only (mailto:, tel:, sms:
-    refused), and refused when its host is on the categoriser's one shared list: payment hosts,
-    messaging hosts (wa.me, t.me, signal.me, m.me, Discord), booking pages (Calendly, cal.com)
-    and other freelance marketplaces (Fiverr, Upwork). Any other host passes. profile_links has
-    no writer yet, so its trigger is the floor for the link editor that comes later.
-  - catalogue.articles title, summary, every string leaf of body, and body_text follow step 2's
-    free-text rule (articles are client-writable today, 00002520:960).
-  - Refuse through P1d's categoriser, never comms.mask_pii's regex: its phone pattern matches
-    "2019 - 2024", "12.05.2024" and "1 000 000" (#622 flag (a)).
-
-FILES:
-  - supabase/migrations/00001001_functions_security_context.sql
-    (security.tg_refuse_public_pii(), a generic trigger function taking its columns in TG_ARGV)
-  - the CREATE TRIGGER lines in each table's own trigger file (grep "ON catalogue\.",
-    "ON marketplace\.", "ON projects\.projects" under supabase/migrations/018*)
-  - supabase/migrations/00001040_functions_org_profiles.sql (org.save_profile)
-  - the write services that turn 22023 into a field-named 422: services/catalogue/
-    catalogue-refusals.ts (it maps 22023 to invalid; make it carry the field), the profile writer
-    (services/profile/live-profile-writes.ts), the service-blueprint and project-setup writers
-  - supabase/probes/public_copy_refusal.sql (new); any seed that now refuses
-  - documentation/database/{catalogue,marketplace,projects,org}/Functions.md, PRODUCT_SPEC.md
-    §Messaging 1.B, SYSTEM_ARCHITECTURE.md §Public surfaces (:1173-1178)
-
-STEPS:
-  1. Reproduce: as a seller, a direct PostgREST UPDATE setting catalogue.listings.description to
-     "WhatsApp me on +44 7700 900123" succeeds today; so does the same text in a blueprint's
-     stage_template and in a project brief.
-  2. security.tg_refuse_public_pii(): for each named column run comms.fn_pii_categories; on any
-     hit RAISE '<column>: Public text can''t include <category in words>.' USING ERRCODE =
-     '22023'. Never mask; ignore handover_unlocked_at. BEFORE INSERT OR UPDATE OF those columns on
-     catalogue.products (title, description), catalogue.listings (title, description),
-     marketplace.service_blueprints (its copy, including every string leaf of stage_template and
-     team_roles via jsonb_path_query(col, 'strict $.**')) and projects.projects (title,
-     description). Check every write, drafts and private briefs included: an invitee reads a brief
-     before any engagement, and a draft is one click from public.
-  3. org.save_profile refuses headline and bio the same way (org.users_public has no client write
-     policy, so the door is the floor there; ruling T2 (a)).
-  4. Each owning service maps 22023 to a 422 whose field is the column the message names, so the
-     form marks the right control.
-  5. Run `deno task db:reset` first: every seed must still load. Fix any seed that now refuses.
-
-ACCEPTANCE:
-  - public_copy_refusal.sql: each surface refuses each corpus category with 22023 naming the
-    column, by direct write as the owner and through the door; clean copy saves; an email in a
-    jsonb leaf is refused naming its column; save_profile refuses an IBAN in bio.
-  - #622 (A): a wa.me or mailto: profile link and an enterprise website on paypal.me are refused;
-    an https portfolio link saves; "2019 - 2024" in a listing description saves.
-  - The listing editor shows the refusal on the description field (screenshot at 390 px).
-SAME CHANGE: a documentation/database/* entry for every trigger; PRODUCT_SPEC §1.B's "**Not yet
-enforced**" marker removed; SA :1173-1178 rewritten (a trigger is the floor, the doors translate).
-SQL SESSION: at most two SQL sessions at once, on disjoint migration files; announce each
-`deno task db:reset`; run `deno task test:probes`; finish with your own clean
-`deno task test:probes:fresh`.
-```
 
 ### P2b — The protected phase: marketplace window and cooling-off (T1)
 
@@ -708,7 +638,7 @@ PROMPT SN4: Sightengine screens violence, hate symbols and toxic public text —
 ROLE: Integration engineer. SEC P-5 (the text half), Z6, §3.2 "open beyond EPI"; EPI §3.4
 (Decision #340, ruling T2 (b), (c) and T2.3: Sightengine, a registered sub-processor sent Glass
 Front material only).
-DEPENDS: SN3 (the gate and the frame set), P2a (the public-copy doors); R1 has landed.
+DEPENDS: SN3 (the gate and the frame set), ✅ P2a (the public-copy doors, #634); R1 has landed.
 
 DECISION 1 RULED (#621 (C); #344 (b), Option A′): the write services are the only writers of
 public copy. Clients hold direct write grants on catalogue.listings / catalogue.products /
@@ -1426,7 +1356,7 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 ### 8.6 Order at a glance
 
 1. **Rulings:** made (§8.2).
-2. **This repo, now:** P2a, R2 and SN2 (§0; P2d done, #630; LK1 done, #624; SN1 landed, #621). SN2 folds SN1's three hook
+2. **This repo, now:** P2b, R2 and SN2 (§0; P2a done, #634; P2d done, #630; LK1 done, #624; SN1 landed, #621). SN2 folds SN1's three hook
    points into one.
 3. **`Projective-Safety`:** §8.4's table. N3's remux, N5 and N7 run now (N0–N2 and N4 are done);
    N8 once OPS6 rules the app host; N9 after SN6 (P1d landed, #628); N10 after ruling A7.

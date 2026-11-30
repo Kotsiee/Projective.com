@@ -49,10 +49,14 @@ A product has no status of its own: it is public exactly when a PUBLISHED listin
 **No contact or payment details in public copy (Decision #147).** `catalogue.products.title` /
 `description` / `specs` and `catalogue.listings.title` / `description` are permanently outside the
 Projective Unlock (`PRODUCT_SPEC.md` §Messaging 1.B): no email, phone, messaging or off-platform
-payment link, `$cashtag`, or bank/card detail. Checked at create/update time by the catalogue write
-service and refused field-named, never masked; no CHECK or trigger enforces it. **Not yet
-enforced.** Article copy (`catalogue.articles` title, summary and body) falls under the same rule
-(Decision #622 (A), which rules #147 flag (a)); not yet enforced (T&S P2a).
+payment link, `$cashtag`, or bank/card detail. Refused at the database on every write, never masked
+(`trg_listings_public_copy`, `trg_products_public_copy`, `trg_articles_public_copy`, `00001895`; T&S
+P2a, Decision #634): `22023` naming the column, which the catalogue write service answers as a `422`
+on that field. Held: listings `title`, `description`, `description_text`, `seo_title`,
+`seo_description`, `delivery_label`; products `title`, `description`, `description_text`, `specs`,
+`compatibility`, `file_manifest`; articles `title`, `topic`, `summary`, `body`, `body_text` (#622
+(A)). A rich `description` is read as it is shown (tags stripped, character references decoded), and
+every link address in it on its own.
 
 ## `catalogue.articles`
 

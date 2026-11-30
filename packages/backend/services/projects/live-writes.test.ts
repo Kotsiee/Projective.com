@@ -742,3 +742,17 @@ Deno.test("sendRefusalFrom: any other failure keeps its own refusal", () => {
 	assert(refusal.message !== SEND_RATE_MESSAGE);
 });
 // #endregion
+
+// #region Public copy (T&S P2a, #634)
+Deno.test("refusalFrom: public copy in a brief is a 422 on its field, even re-raised by the write batch", () => {
+	const refusal = refusalFrom(
+		"description_text: Public text can't include phone numbers.",
+		"basics",
+		"basics",
+	);
+	assertEquals(
+		[refusal.status, refusal.message, refusal.errors],
+		[422, "Public text can't include phone numbers.", { description: "contact_details" }],
+	);
+});
+// #endregion

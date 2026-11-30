@@ -598,3 +598,29 @@ Deno.test("preview — a guest is refused before anything is read", async () => 
 	assertEquals(result.status, 401);
 });
 // #endregion
+
+// #region Public copy (T&S P2a, #634)
+Deno.test("refusalOf: public copy carrying a contact detail is a 422 on the field, without the column prefix", () => {
+	const result = refusalOf({
+		code: "22023",
+		message: "description_text: Public text can't include phone numbers.",
+		details: "description_text",
+		hint: "public_copy",
+	});
+	assertEquals(result.status, 422);
+	assertEquals(result.message, "Public text can't include phone numbers.");
+	assertEquals(result.errors, { description: "Public text can't include phone numbers." });
+});
+
+Deno.test("refusalOf: public copy in a blueprint's stages names stageTemplate", () => {
+	assertEquals(
+		refusalOf({
+			code: "22023",
+			message: "stage_template: Public text can't include email addresses.",
+			details: "stage_template",
+			hint: "public_copy",
+		}).errors,
+		{ stageTemplate: "Public text can't include email addresses." },
+	);
+});
+// #endregion

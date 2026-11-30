@@ -1676,3 +1676,19 @@ opens the week) and return RAW facts (ids, file refs, codes, instants); the fat
     `idx_projects_client_business` and `idx_stage_assignments_stage`
     ([projects Tables.md](../projects/Tables.md)). Probe:
     [`supabase/probes/business_bench.sql`](../../../supabase/probes/business_bench.sql).
+
+## Public copy refused at the floor (`00001895`, T&S P2a, Decision #634)
+
+`security.tg_refuse_public_pii` holds the public profile's `headline` and `bio` on
+`org.users_public` (`trg_users_public_public_copy`), `org.teams` (`trg_teams_public_copy`) and
+`org.business_profiles` (`trg_business_profiles_public_copy`): `org.save_profile` writes all three,
+and the trigger holds it and any door after it (the profile form's `story` is stored as `bio`).
+`security.tg_refuse_public_link` holds the structured links: `org.profile_links.url`
+(`trg_profile_links_public_link`; no writer yet) and `org.enterprises.website`
+(`trg_enterprises_public_link`, written by `public.create_enterprise` at signup and
+`org.update_enterprise`; signup answers a refused website on its field). A refusal is `22023` naming
+the column (DETAIL) with HINT `public_copy`, which the write service answers as a `422` on that
+field; the functions are documented in
+[security/Functions.md](../security/Functions.md#public-copy-refuses-contact-and-payment-details-00001001-ts-p2a-decision-634).
+Probe:
+[`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql).

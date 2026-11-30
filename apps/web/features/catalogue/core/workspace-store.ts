@@ -142,6 +142,12 @@ export const saveState = signal<SaveState>("saved");
 export const savedAt = signal<number | null>(null);
 /** Why the last save failed, while {@link saveState} is `error`. */
 export const saveError = signal<string | null>(null);
+/**
+ * The fields a refused save named (`errors` of its 422), each with its sentence: public copy carrying a
+ * contact or payment detail is refused by the database on its field (T&S P2a, #634). Cleared when a
+ * save lands.
+ */
+export const saveFieldErrors = signal<Readonly<Record<string, string>>>({});
 /** The server's copy while {@link saveState} is `conflict`, when it could be read. */
 export const conflictCopy = signal<ListingDetail | null>(null);
 /** The lifecycle change in flight, if any. */
@@ -257,6 +263,7 @@ async function save(retried: boolean): Promise<void> {
 		beacon = null;
 		savedAt.value = clock.now();
 		saveError.value = null;
+		saveFieldErrors.value = {};
 		transition({ type: "succeeded", dirty: diffFields(server, next).length > 0 });
 		if (saveState.peek() === "dirty") schedule();
 		return;
@@ -279,6 +286,7 @@ async function save(retried: boolean): Promise<void> {
 	}
 
 	saveError.value = res.message ?? "That didn't save.";
+	saveFieldErrors.value = res.errors ?? {};
 	transition({ type: "failed" });
 }
 
@@ -308,6 +316,7 @@ export function hydrateWorkspace(initial: ListingDetail, url: WorkspaceUrlState)
 	saveState.value = "saved";
 	savedAt.value = null;
 	saveError.value = null;
+	saveFieldErrors.value = {};
 	conflictCopy.value = null;
 	statusBusy.value = null;
 	notice.value = null;
@@ -337,6 +346,7 @@ export function resetWorkspace(): void {
 	saveState.value = "saved";
 	savedAt.value = null;
 	saveError.value = null;
+	saveFieldErrors.value = {};
 	conflictCopy.value = null;
 	statusBusy.value = null;
 	notice.value = null;

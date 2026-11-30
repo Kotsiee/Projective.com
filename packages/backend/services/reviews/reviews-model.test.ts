@@ -96,3 +96,26 @@ Deno.test("reviews-model: the trust warning maps both answers, and the missing c
 	);
 	assertEquals(reviewRefusal({ code: "PT428", message: "refused: acknowledge first" }).status, 428);
 });
+
+// #region Public copy (T&S P2a, #634)
+Deno.test("reviewRefusal: public copy in a review or a reply is a 422 on its field", () => {
+	const review = reviewRefusal({
+		code: "22023",
+		message: "comment: Public text can't include email addresses.",
+		details: "comment",
+		hint: "public_copy",
+	});
+	assertEquals([review.status, review.errors], [422, {
+		comment: "Public text can't include email addresses.",
+	}]);
+	assertEquals(
+		reviewRefusal({
+			code: "22023",
+			message: "reply_comment: Public text can't include phone numbers.",
+			details: "reply_comment",
+			hint: "public_copy",
+		}).errors,
+		{ body: "Public text can't include phone numbers." },
+	);
+});
+// #endregion

@@ -115,3 +115,14 @@ Two properties were corrected on 2026-09-22 and still hold:
 2. **`SECURITY DEFINER`.** As the invoker, a review written by a signed-in user fired an UPDATE on
    somebody else's row, which that user's RLS forbids. As a definer it also passes
    `security.fn_guard_derived_columns`, which refuses the same column writes from a client.
+
+## Public copy refused at the floor (`00001895`, T&S P2a, Decision #634)
+
+`trg_entity_reviews_public_copy` (`security.tg_refuse_public_pii`) holds a review's `title` and
+`comment` and the reply's `reply_comment` on every write, whichever door (MARKETPLACE RV1's, #487):
+a revealed review is read by anyone. `reviewRefusal` answers it on the field (`reply_comment` is the
+reply form's `body`). A refusal is `22023` naming the column (DETAIL) with HINT `public_copy`, which
+the write service answers as a `422` on that field; the functions are documented in
+[security/Functions.md](../security/Functions.md#public-copy-refuses-contact-and-payment-details-00001001-ts-p2a-decision-634).
+Probe:
+[`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql).

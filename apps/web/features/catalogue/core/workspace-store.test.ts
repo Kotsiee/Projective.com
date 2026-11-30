@@ -40,6 +40,7 @@ import {
 	resetWorkspace,
 	retry,
 	saved,
+	saveFieldErrors,
 	saveState,
 	setAutoSave,
 	setWorkspaceUrl,
@@ -450,6 +451,24 @@ Deno.test("store: a failed save waits for Retry", async () => {
 	await retry();
 	assertEquals(saveState.value, "saved");
 	assertEquals(fake.updates.length, 2);
+	resetWorkspace();
+	configureWorkspace();
+});
+
+Deno.test("store: a save refused on a field keeps the field's sentence until a save lands (T&S P2a)", async () => {
+	const { fake } = setup();
+	fake.script({
+		ok: false,
+		message: "Public text can't include phone numbers.",
+		errors: { description: "Public text can't include phone numbers." },
+	});
+	edit("title", "Logo sprint");
+	await flush();
+	assertEquals(saveState.value, "error");
+	assertEquals(saveFieldErrors.value, { description: "Public text can't include phone numbers." });
+	await retry();
+	assertEquals(saveState.value, "saved");
+	assertEquals(saveFieldErrors.value, {});
 	resetWorkspace();
 	configureWorkspace();
 });

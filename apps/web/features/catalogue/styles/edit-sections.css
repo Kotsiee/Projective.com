@@ -133,6 +133,14 @@
 	line-height: var(--leading-normal);
 }
 
+/* A field the database refused on save (public copy carrying a contact detail, T&S P2a), under it. */
+.cat-sec__error {
+	margin: 0;
+	color: var(--danger);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
 .cat-sec__value {
 	margin: 0;
 	color: var(--on-surface);

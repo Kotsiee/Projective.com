@@ -235,3 +235,14 @@ card and a client cannot forge one; `issue_quote` is refused without a conversat
 listing, and otherwise opens a host-issued request born `answered` with its card in the buyer's
 thread; the buyer's answers ride the request and the basket line with the accepted hash; a group
 session takes no request. `quote_checkout.sql` pays an accepted offer through the new link and event.
+
+## Public copy refused at the floor (`00001895`, T&S P2a, Decision #634)
+
+`trg_service_blueprints_public_copy` (`security.tg_refuse_public_pii`) holds a service's `title`,
+`description`, `description_text`, `deliverables`, and every string of its `stage_template`,
+`team_roles`, `session_plan` and `intake_fields`, on every write. A refusal is `22023` naming the
+column (DETAIL) with HINT `public_copy`, which the write service answers as a `422` on that field;
+the functions are documented in
+[security/Functions.md](../security/Functions.md#public-copy-refuses-contact-and-payment-details-00001001-ts-p2a-decision-634).
+Probe:
+[`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql).

@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 import { fail, type ServiceResult } from "../ServiceResult.ts";
 import { mediaUrl, parseMediaRef } from "../files/public-media.ts";
+import { publicCopyRefusal } from "../../core/public-copy.ts";
 
 /**
  * reviews-model — the pure mapping between the review doors (`00001670`, Decision #487) and the app:
@@ -20,7 +21,18 @@ const UNREACHABLE = "We couldn't reach reviews just now. Try again in a moment."
 
 // #region Refusals
 /** A door's refusal (SQLSTATE + message) onto a ServiceResult; the message is the database's own. */
-export function reviewRefusal<T>(error: { code?: string; message?: string }): ServiceResult<T> {
+export function reviewRefusal<T>(
+	error: { code?: string; message?: string; details?: string | null; hint?: string | null },
+): ServiceResult<T> {
+	// A review or reply carrying a contact or payment detail (T&S P2a, #634): the reply is edited as
+	// `body`.
+	const publicCopy = publicCopyRefusal(error, { reply_comment: "body" });
+	if (publicCopy) {
+		return fail(422, {
+			message: publicCopy.message,
+			errors: { [publicCopy.field]: publicCopy.message },
+		});
+	}
 	const message = error.message?.replace(
 		/^(review|reply|hide|reviewables|warning|acknowledgement) refused: /,
 		"",

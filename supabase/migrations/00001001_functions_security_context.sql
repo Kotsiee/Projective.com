@@ -932,3 +932,271 @@ COMMENT ON FUNCTION security.fn_reverse_penalty(uuid, text) IS
 'An operator reverses an active penalty with a note: status reversed, reversed_at set, audited; never a DELETE (T&S R4, #625).';
 
 -- #endregion
+
+-- #region Public copy refuses contact and payment details (T&S P2a; Decision #147 §1.B, #622 (A), #634)
+-- A stranger reads public copy, and it never unlocks (PRODUCT_SPEC §Messaging 1.B), so the database
+-- refuses an offending field outright, before it is stored, rather than masking it: the author wrote
+-- it and must see and fix it (ruling T2 (a)). The refusal is SQLSTATE 22023 with the message
+-- '<column>: <sentence>', DETAIL the column and HINT 'public_copy', which every write service turns
+-- into a 422 on that column's field (`publicCopyRefusal`, packages/backend/core/public-copy.ts).
+--
+-- The categories are P1d's (#628): comms.fn_pii_categories, one categoriser for the protected phase
+-- and for public copy, never a second copy of its patterns or host lists. Free text is held to every
+-- category. A structured link (a profile link, an enterprise's website) is held to a host rule
+-- instead (#622 (A), refined by #634): https only, never a payment host, a messaging or
+-- direct-message link, a booking page or another marketplace; a social profile passes like a
+-- portfolio site. None of it reads handover_unlocked_at: the Projective Unlock never reaches here.
+
+-- The plain words a refusal names each category with, in the categoriser's pass order: the nouns of
+-- PII_CATEGORY_NOUNS (packages/types/comms/pii.ts), which public-copy.contract.test.ts holds this list to.
+-- "phone numbers and email addresses"; NULL for an empty list. Internal.
+CREATE OR REPLACE FUNCTION security.fn_public_copy_category_words(p_categories text[])
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_order constant text[] := ARRAY[
+        'email', 'payment_link', 'contact_link', 'social_handle', 'handle', 'crypto', 'iban', 'card', 'phone'];
+    v_words constant text[] := ARRAY[
+        'email addresses',
+        'payment links',
+        'links to messaging apps, social media, booking pages or other marketplaces',
+        'social media handles',
+        'payment handles',
+        'crypto wallet addresses',
+        'bank account numbers',
+        'card numbers',
+        'phone numbers'];
+    v_nouns text[] := '{}';
+    v_n integer;
+BEGIN
+    FOR i IN 1 .. pg_catalog.array_length(v_order, 1) LOOP
+        IF v_order[i] = ANY (COALESCE(p_categories, '{}')) THEN
+            v_nouns := v_nouns || v_words[i];
+        END IF;
+    END LOOP;
+    v_n := COALESCE(pg_catalog.array_length(v_nouns, 1), 0);
+    IF v_n = 0 THEN
+        RETURN NULL;
+    ELSIF v_n = 1 THEN
+        RETURN v_nouns[1];
+    END IF;
+    RETURN pg_catalog.array_to_string(v_nouns[1 : v_n - 1], ', ') || ' and ' || v_nouns[v_n];
+END;
+$$;
+
+-- The text a public field shows, read from one stored string: markup tags removed (so a number split
+-- by a <strong> run reads whole again) and character references decoded (`&#64;` is an @). A string
+-- with no `<` or `&` comes back as written. Internal.
+CREATE OR REPLACE FUNCTION security.fn_public_copy_text(p_text text)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v text := p_text;
+    v_ref text[];
+    v_code bigint;
+BEGIN
+    IF v IS NULL OR v !~ '[<&]' THEN
+        RETURN v;
+    END IF;
+    v := pg_catalog.regexp_replace(v, '<[^>]*>', '', 'g');
+    FOR v_ref IN SELECT m FROM pg_catalog.regexp_matches(v, '&#([xX][0-9A-Fa-f]{1,6}|[0-9]{1,7});', 'g') AS t (m) LOOP
+        v_code := CASE WHEN v_ref[1] ~ '^[xX]'
+            THEN ('x' || pg_catalog.lpad(pg_catalog.substr(v_ref[1], 2), 8, '0'))::bit(32)::bigint
+            ELSE v_ref[1]::bigint END;
+        IF v_code BETWEEN 1 AND 1114111 AND v_code NOT BETWEEN 55296 AND 57343 THEN
+            v := pg_catalog.replace(v, '&#' || v_ref[1] || ';', pg_catalog.chr(v_code::integer));
+        END IF;
+    END LOOP;
+    v := pg_catalog.replace(v, '&nbsp;', ' ');
+    v := pg_catalog.replace(v, '&commat;', '@');
+    v := pg_catalog.replace(v, '&period;', '.');
+    v := pg_catalog.replace(v, '&colon;', ':');
+    v := pg_catalog.replace(v, '&sol;', '/');
+    v := pg_catalog.replace(v, '&plus;', '+');
+    v := pg_catalog.replace(v, '&quot;', '"');
+    v := pg_catalog.replace(v, '&apos;', '''');
+    v := pg_catalog.replace(v, '&lt;', '<');
+    v := pg_catalog.replace(v, '&gt;', '>');
+    v := pg_catalog.replace(v, '&amp;', '&');
+    RETURN v;
+END;
+$$;
+
+-- Every link address a stored string carries in markup (href, src, action): a link hides its
+-- address from the text a reader sees, so each one is categorised on its own. Internal.
+CREATE OR REPLACE FUNCTION security.fn_public_copy_links(p_text text)
+RETURNS SETOF text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT security.fn_public_copy_text(COALESCE(m[1], m[2], m[3]))
+      FROM pg_catalog.regexp_matches(
+               p_text,
+               '(?:href|src|action)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|''([^'']*)''|([^ \t\r\n>]+))',
+               'gi') AS t (m)
+     WHERE p_text ~* '(href|src|action)[ \t\r\n]*=';
+$$;
+
+-- The categories any string of one stored value carries: a text column is one string, a jsonb or
+-- array column every string at any depth (`strict $.**`), each read as its shown text and with each
+-- of its links, in the categoriser's pass order, each once. Empty when the value is clean. Internal.
+CREATE OR REPLACE FUNCTION security.fn_public_copy_categories(p_value jsonb)
+RETURNS text[]
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_order constant text[] := ARRAY[
+        'email', 'payment_link', 'contact_link', 'social_handle', 'handle', 'crypto', 'iban', 'card', 'phone'];
+    v_found text[] := '{}';
+    v_leaf text;
+    v_link text;
+BEGIN
+    IF p_value IS NULL OR pg_catalog.jsonb_typeof(p_value) = 'null' THEN
+        RETURN '{}';
+    END IF;
+    FOR v_leaf IN
+        SELECT x.leaf #>> '{}'
+          FROM pg_catalog.jsonb_path_query(p_value, 'strict $.**') AS x (leaf)
+         WHERE pg_catalog.jsonb_typeof(x.leaf) = 'string'
+    LOOP
+        CONTINUE WHEN v_leaf = '';
+        v_found := v_found || comms.fn_pii_categories(security.fn_public_copy_text(v_leaf));
+        FOR v_link IN SELECT security.fn_public_copy_links(v_leaf) LOOP
+            v_found := v_found || comms.fn_pii_categories(v_link);
+        END LOOP;
+    END LOOP;
+    RETURN ARRAY(
+        SELECT o.c FROM pg_catalog.unnest(v_order) WITH ORDINALITY AS o (c, i)
+         WHERE o.c = ANY (v_found) ORDER BY o.i);
+END;
+$$;
+
+-- Refuse one public field when its value carries any category (22023, '<field>: Public text can't
+-- include …', DETAIL the field, HINT 'public_copy'). For a door that writes public copy itself and
+-- for the trigger below. Internal.
+CREATE OR REPLACE FUNCTION security.fn_assert_public_copy(p_field text, p_value jsonb)
+RETURNS void
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_categories text[] := security.fn_public_copy_categories(p_value);
+BEGIN
+    IF pg_catalog.cardinality(v_categories) > 0 THEN
+        RAISE EXCEPTION '%: Public text can''t include %.', p_field, security.fn_public_copy_category_words(v_categories)
+            USING ERRCODE = '22023', DETAIL = p_field, HINT = 'public_copy';
+    END IF;
+END;
+$$;
+
+-- Why one public link is refused, or NULL when it may be shown (#622 (A), #634): an https address
+-- only (mailto:, tel:, sms:, http: and every other scheme refused); never a payment host; never a
+-- messaging app, a direct-message link, a booking page or another marketplace, which is
+-- the categoriser's `contact_link` less the social networks, whose profile passes like a portfolio
+-- site (LinkedIn, Instagram, Facebook, X / Twitter, TikTok, Snapchat, Threads; their DM addresses,
+-- ig.me, fb.me, m.me and messenger.com, are not profiles and stay refused). Internal.
+CREATE OR REPLACE FUNCTION security.fn_public_link_refusal(p_url text)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v text := pg_catalog.btrim(COALESCE(p_url, ''));
+    v_host text;
+    v_categories text[];
+BEGIN
+    IF v = '' THEN
+        RETURN NULL;
+    END IF;
+    IF v !~* '^https://[^/?# \t\r\n]+' THEN
+        RETURN 'A link must be a web address starting with https://.';
+    END IF;
+    -- The host as a browser reads it: any user name before an @ dropped (`https://me@wa.me` opens
+    -- wa.me, while the categoriser reads `me@wa.me` as an email address), then the port and a final dot.
+    v_host := pg_catalog.lower(pg_catalog.substring(v, '^[Hh][Tt][Tt][Pp][Ss]://([^/?# \t\r\n]+)'));
+    v_host := pg_catalog.regexp_replace(v_host, '^.*@', '');
+    v_host := pg_catalog.regexp_replace(v_host, ':[0-9]*$', '');
+    v_host := pg_catalog.regexp_replace(v_host, '\.$', '');
+    -- The whole address and its bare host, so a host is judged whatever the path around it says.
+    v_categories := comms.fn_pii_categories(v) || comms.fn_pii_categories('https://' || v_host || '/');
+    IF 'payment_link' = ANY (v_categories) THEN
+        RETURN 'A link can''t point to a payment service.';
+    END IF;
+    IF 'contact_link' = ANY (v_categories)
+       AND v_host !~ '(^|\.)(linkedin|instagram|facebook|twitter|tiktok|snapchat)\.[a-z]{2,}(\.[a-z]{2})?$'
+       AND v_host !~ '(^|\.)(x\.com|threads\.net)$' THEN
+        RETURN 'A link can''t point to a messaging app, a booking page or another marketplace.';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+-- BEFORE INSERT OR UPDATE OF its columns (00001895): every column named in TG_ARGV is public free
+-- text, refused with fn_assert_public_copy when it carries any category. On UPDATE a column is read
+-- only when it changed, so a row stored before this rule is not frozen by an unrelated edit, while
+-- any new or changed words are held to it, drafts and private briefs included (an invitee reads a
+-- brief before any engagement, and a draft is one click from public). SECURITY DEFINER because the
+-- categoriser is no client's to execute (00002510).
+CREATE OR REPLACE FUNCTION security.tg_refuse_public_pii()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_new jsonb := pg_catalog.to_jsonb(NEW);
+    v_old jsonb := CASE WHEN TG_OP = 'UPDATE' THEN pg_catalog.to_jsonb(OLD) END;
+    v_column text;
+BEGIN
+    FOREACH v_column IN ARRAY TG_ARGV LOOP
+        IF NOT v_new ? v_column THEN
+            RAISE EXCEPTION 'security.tg_refuse_public_pii: %.% has no column %', TG_TABLE_SCHEMA, TG_TABLE_NAME, v_column;
+        END IF;
+        CONTINUE WHEN TG_OP = 'UPDATE' AND (v_new -> v_column) IS NOT DISTINCT FROM (v_old -> v_column);
+        PERFORM security.fn_assert_public_copy(v_column, v_new -> v_column);
+    END LOOP;
+    RETURN NEW;
+END;
+$$;
+
+-- BEFORE INSERT OR UPDATE OF its columns (00001895): every column named in TG_ARGV is a public link,
+-- refused (22023, '<field>: <why>', DETAIL the field, HINT 'public_copy') when
+-- fn_public_link_refusal says why. Read only when it changed, as above. Internal.
+CREATE OR REPLACE FUNCTION security.tg_refuse_public_link()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_new jsonb := pg_catalog.to_jsonb(NEW);
+    v_old jsonb := CASE WHEN TG_OP = 'UPDATE' THEN pg_catalog.to_jsonb(OLD) END;
+    v_column text;
+    v_why text;
+BEGIN
+    FOREACH v_column IN ARRAY TG_ARGV LOOP
+        IF NOT v_new ? v_column THEN
+            RAISE EXCEPTION 'security.tg_refuse_public_link: %.% has no column %', TG_TABLE_SCHEMA, TG_TABLE_NAME, v_column;
+        END IF;
+        CONTINUE WHEN TG_OP = 'UPDATE' AND (v_new -> v_column) IS NOT DISTINCT FROM (v_old -> v_column);
+        v_why := security.fn_public_link_refusal(v_new ->> v_column);
+        IF v_why IS NOT NULL THEN
+            RAISE EXCEPTION '%: %', v_column, v_why
+                USING ERRCODE = '22023', DETAIL = v_column, HINT = 'public_copy';
+        END IF;
+    END LOOP;
+    RETURN NEW;
+END;
+$$;
+-- #endregion

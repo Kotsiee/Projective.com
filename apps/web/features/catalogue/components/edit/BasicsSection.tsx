@@ -12,7 +12,7 @@ import { ServiceType } from "@projective/types/catalogue";
 import { CreateCategory } from "@projective/types/org";
 import type { ListingDetail, SkillRef } from "../../types/catalogue-types.ts";
 import { CREATE_CATEGORY_OPTIONS, SERVICE_MODELS } from "../../core/catalogue-model.ts";
-import { edit, editDescription } from "../../core/workspace-store.ts";
+import { edit, editDescription, saveFieldErrors } from "../../core/workspace-store.ts";
 import { WorkspaceService } from "../../core/WorkspaceService.ts";
 import { EditSectionFrame } from "./EditSectionFrame.tsx";
 import { FieldHead } from "./FieldHead.tsx";
@@ -21,6 +21,8 @@ const SKILLS_MAX = 24;
 const NOT_YET = "none";
 
 const TITLE_ID = "cat-basics-title";
+const TITLE_ERROR_ID = "cat-basics-title-error";
+const DESC_ERROR_ID = "cat-basics-description-error";
 const DESC_ID = "cat-basics-desc";
 const CREATE_ID = "cat-basics-create";
 const CREATE_LABEL = "CREATE category";
@@ -94,6 +96,9 @@ export function BasicsSection(props: { listing: ListingDetail }): JSX.Element {
 
 	const category = CREATE_CATEGORY_OPTIONS.find((c) => c.value === listing.createCategory);
 	const isDraft = listing.status === "draft";
+	// A save the database refused on a field (public copy carrying a contact detail, T&S P2a).
+	const titleError = saveFieldErrors.value.title;
+	const descriptionError = saveFieldErrors.value.description;
 
 	return (
 		<EditSectionFrame section="basics" intro="What buyers see first, and where they find it.">
@@ -104,10 +109,13 @@ export function BasicsSection(props: { listing: ListingDetail }): JSX.Element {
 					value={listing.title}
 					onValueChange={(v) => edit("title", v)}
 					maxLength={200}
-					status={listing.title.trim() ? "default" : "required"}
+					status={titleError ? "invalid" : listing.title.trim() ? "default" : "required"}
 					required
 					block
 				/>
+				{titleError
+					? <p id={TITLE_ERROR_ID} class="cat-sec__error" role="alert">{titleError}</p>
+					: null}
 			</div>
 
 			<div class="cat-sec__field">
@@ -162,11 +170,18 @@ export function BasicsSection(props: { listing: ListingDetail }): JSX.Element {
 					value={listing.description}
 					onValueChange={editDescription}
 					placeholder="What buyers get, how you work, and what's included."
-					status={listing.descriptionText.trim() ? "default" : "gate"}
+					status={descriptionError
+						? "invalid"
+						: listing.descriptionText.trim()
+						? "default"
+						: "gate"}
 					minRows={6}
 					maxAutoHeight="28rem"
 					aria-label="Description"
 				/>
+				{descriptionError
+					? <p id={DESC_ERROR_ID} class="cat-sec__error" role="alert">{descriptionError}</p>
+					: null}
 			</div>
 
 			<div class="cat-sec__field">
