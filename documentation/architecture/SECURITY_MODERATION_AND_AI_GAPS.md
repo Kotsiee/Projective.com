@@ -190,7 +190,7 @@ feedback board already uses (`00001320:402-408`). `org.users_public` has no clie
 record (#340 (c)).
 
 **Ruled:** T2 (a) ⭐ — `BEFORE INSERT/UPDATE` triggers refuse at the database floor; services
-translate to 422. **Status:** the leakage half Fixed (T·P2a, `P2ASHA`, #634: a trigger on every
+translate to 422. **Status:** the leakage half Fixed (T·P2a, `f215d561`, #634: a trigger on every
 public table, and the doors translate it to a field-named 422); toxicity and hate → T·SN4
 (Sightengine). TRUST §0.4 records a new, unlogged contradiction here: PS §Messaging 1.C screens
 public text before publication, but a hosted classifier cannot run in a trigger while clients hold
