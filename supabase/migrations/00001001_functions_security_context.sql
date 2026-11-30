@@ -1044,9 +1044,44 @@ AS $$
      WHERE p_text ~* '(href|src|action)[ \t\r\n]*=';
 $$;
 
--- The categories any string of one stored value carries: a text column is one string, a jsonb or
--- array column every string at any depth (`strict $.**`), each read as its shown text and with each
--- of its links, in the categoriser's pass order, each once. Empty when the value is clean. Internal.
+-- The strings of one stored value a reader can see: a text column's one string, and every string at
+-- any depth of a jsonb or array column, save an identifier: a UUID under a key that names one (`id`,
+-- `…Id`, `…_id`, or a list of them, such as a file manifest's `fileId`). A random UUID reads as a
+-- phone number about one time in seven, and a reference is never shown as copy. The same UUID under
+-- any other key is judged like any text, so the shape cannot carry a number past the floor. Internal.
+CREATE OR REPLACE FUNCTION security.fn_public_copy_strings(p_value jsonb)
+RETURNS SETOF text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    WITH RECURSIVE walk (k, v) AS (
+        SELECT NULL::text, p_value
+        UNION ALL
+        SELECT c.k, c.v
+          FROM walk w
+         CROSS JOIN LATERAL (
+             SELECT e.key, e.value
+               FROM pg_catalog.jsonb_each(
+                        CASE WHEN pg_catalog.jsonb_typeof(w.v) = 'object' THEN w.v ELSE '{}'::jsonb END) AS e
+             UNION ALL
+             SELECT w.k, a.value
+               FROM pg_catalog.jsonb_array_elements(
+                        CASE WHEN pg_catalog.jsonb_typeof(w.v) = 'array' THEN w.v ELSE '[]'::jsonb END) AS a
+         ) AS c (k, v)
+    )
+    SELECT w.v #>> '{}'
+      FROM walk w
+     WHERE pg_catalog.jsonb_typeof(w.v) = 'string'
+       AND NOT (
+           COALESCE(w.k ~ '(^ids?$|Ids?$|_ids?$)', false)
+           AND (w.v #>> '{}') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+       );
+$$;
+
+-- The categories any string of one stored value carries (security.fn_public_copy_strings), each read
+-- as its shown text and with each of its links, in the categoriser's pass order, each once. Empty when
+-- the value is clean. Internal.
 CREATE OR REPLACE FUNCTION security.fn_public_copy_categories(p_value jsonb)
 RETURNS text[]
 LANGUAGE plpgsql
@@ -1063,11 +1098,7 @@ BEGIN
     IF p_value IS NULL OR pg_catalog.jsonb_typeof(p_value) = 'null' THEN
         RETURN '{}';
     END IF;
-    FOR v_leaf IN
-        SELECT x.leaf #>> '{}'
-          FROM pg_catalog.jsonb_path_query(p_value, 'strict $.**') AS x (leaf)
-         WHERE pg_catalog.jsonb_typeof(x.leaf) = 'string'
-    LOOP
+    FOR v_leaf IN SELECT s FROM security.fn_public_copy_strings(p_value) AS s LOOP
         CONTINUE WHEN v_leaf = '';
         v_found := v_found || comms.fn_pii_categories(security.fn_public_copy_text(v_leaf));
         FOR v_link IN SELECT security.fn_public_copy_links(v_leaf) LOOP

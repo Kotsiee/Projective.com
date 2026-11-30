@@ -572,9 +572,14 @@ deny-by-default region of `00002510`).
 - `security.fn_assert_public_copy(p_field text, p_value jsonb) → void` — raises the refusal when
   `fn_public_copy_categories(p_value)` is not empty.
 - `security.fn_public_copy_categories(p_value jsonb) → text[]` — the categories any string of one
-  stored value carries: a text column is one string, a `jsonb` or array column every string at any
-  depth (`strict $.**`), each read as its shown text (`fn_public_copy_text`) and with each of its
-  link addresses (`fn_public_copy_links`), in the categoriser's pass order, each once.
+  stored value carries (`fn_public_copy_strings`), each read as its shown text
+  (`fn_public_copy_text`) and with each of its link addresses (`fn_public_copy_links`), in the
+  categoriser's pass order, each once.
+- `security.fn_public_copy_strings(p_value jsonb) → SETOF text` — the strings of one stored value a
+  reader can see: a text column's one string, and every string at any depth of a `jsonb` or array
+  column, save a UUID under a key that names an identifier (`id`, `…Id`, `…_id`, such as a file
+  manifest's `fileId`). A random UUID reads as a phone number about one time in seven, and a
+  reference is never shown as copy; under any other key the same string is judged.
 - `security.fn_public_copy_text(p_text text) → text` — the text a stored string shows: markup tags
   removed, so a number split by a `<strong>` run reads whole, and character references decoded
   (`&#64;` is an `@`). `IMMUTABLE`.

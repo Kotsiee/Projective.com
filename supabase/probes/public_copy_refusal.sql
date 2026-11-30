@@ -232,6 +232,31 @@ BEGIN
     END LOOP;
     RAISE NOTICE 'PASS 4 clean copy saves on every column: years, dates, spaced figures and a portfolio address';
 END $$;
+
+-- A reference is not copy: a UUID under an identifier key never reads as a phone or a card, though one
+-- random UUID in seven does as text. Under any other key the same string is judged.
+DO $$
+DECLARE
+    v_phone_like constant text := '00011f81-9135-430e-adad-64066d1b186b';
+    v_card_like constant text := '013a02df-92fc-4918-8482-41708b01d3e6';
+BEGIN
+    IF comms.fn_pii_categories(v_phone_like) <> '{phone}' OR comms.fn_pii_categories(v_card_like) <> '{card}' THEN
+        RAISE EXCEPTION 'FAIL 4b fixture: the two UUIDs no longer read as a phone and a card';
+    END IF;
+    IF security.fn_public_copy_categories(jsonb_build_array(
+           jsonb_build_object('name', 'Bundle.zip', 'fileId', v_phone_like, 'bytes', 1),
+           jsonb_build_object('id', v_card_like, 'file_id', v_phone_like))) <> '{}' THEN
+        RAISE EXCEPTION 'FAIL 4b a UUID under an identifier key was read as copy';
+    END IF;
+    IF security.fn_public_copy_categories(jsonb_build_object('name', v_phone_like)) <> '{phone}' THEN
+        RAISE EXCEPTION 'FAIL 4b the same UUID under a shown key was not judged';
+    END IF;
+    UPDATE catalogue.products
+       SET file_manifest = jsonb_build_array(jsonb_build_object('name', 'Bundle.zip', 'label', 'Bundle',
+                                                                'extension', '.zip', 'bytes', 1, 'fileId', v_phone_like))
+     WHERE id = current_setting('probe.product')::uuid;
+    RAISE NOTICE 'PASS 4b a file manifest naming its file by a UUID saves; the same string as shown copy is judged';
+END $$;
 -- #endregion
 
 -- #region 3. Markup hides nothing
