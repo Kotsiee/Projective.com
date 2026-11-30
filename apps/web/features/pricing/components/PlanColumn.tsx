@@ -133,15 +133,19 @@ function CommitView(
 		case "note":
 			return <p class="pricing-plan__note">{commit.text}</p>;
 		case "signin":
-			return (
-				<Button
-					href={commit.href}
-					severity="primary"
-					variant={props.emphasised ? "filled" : "outlined"}
-				>
-					{commit.label}
-				</Button>
-			);
+			// The guest's Choose starts the same money flow through sign-in, so it takes the same tiers as
+			// PlanCommit's: the emphasised plan's is the tier-1 accent pill, every other tier 4 (#619 (a)).
+			return props.emphasised
+				? (
+					<Button href={commit.href} severity="accent" rounded>
+						{commit.label}
+					</Button>
+				)
+				: (
+					<Button href={commit.href} severity="neutral" variant="outlined">
+						{commit.label}
+					</Button>
+				);
 		case "checkout":
 			return subject
 				? (

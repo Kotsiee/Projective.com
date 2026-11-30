@@ -12,8 +12,10 @@ import { COMMIT_COPY } from "../core/pricing-commit.ts";
  * route answers. It never decides who may buy: the server rendered it only for someone the doors let
  * through, and the doors refuse anything else — that refusal's sentence shows beneath the button.
  *
- * The emphasised plan's commit is the column's fill (tier 3); every other commit is outlined. While the
- * request runs the button shows its loading state (`aria-busy`), and stays so while the browser leaves.
+ * The emphasised plan's **Choose** is the page's one fill: tier 1, the accent pill (it starts a money
+ * flow, DESIGN_SYSTEM §B.8.1; owner ruling, Decision #619 (a)). Every other commit is tier 4, neutral
+ * outlined. While the request runs the button shows its loading state (`aria-busy`), and stays so while
+ * the browser leaves.
  */
 export interface PlanCommitProps {
 	/** `checkout` opens Checkout for `planCode` on `cycle`; `portal` opens the customer portal. */
@@ -22,7 +24,7 @@ export interface PlanCommitProps {
 	subject: PlanCheckoutSubject;
 	planCode?: string;
 	cycle?: PricingCycle;
-	/** The emphasised plan's commit fills; the others are outlined. */
+	/** The emphasised plan's Choose is the tier-1 accent pill; the others are tier-4 outlined. */
 	emphasised?: boolean;
 }
 
@@ -65,15 +67,9 @@ export default function PlanCommit(props: PlanCommitProps): JSX.Element {
 
 	return (
 		<div class="pricing-commit">
-			{props.action === "checkout"
+			{props.action === "checkout" && props.emphasised
 				? (
-					<Button
-						type="button"
-						severity="primary"
-						variant={props.emphasised ? "filled" : "outlined"}
-						loading={busy.value}
-						onClick={go}
-					>
+					<Button type="button" severity="accent" rounded loading={busy.value} onClick={go}>
 						{props.label}
 					</Button>
 				)

@@ -1706,7 +1706,10 @@ other commits in tier 2 — was Decision #157 flag (j), and the owner ruled it t
   and a business's KYB on the same page stay tier 3;
 - `/admin/ledger`'s `CardRefundDialog` **Refund to card** (FBP MR3, Decision #464) — the operator's
   commit of money going back to a card. The table row's **Refund to card** and the lookup's **Find
-  payment** only open the dialog, so they are tier 4.
+  payment** only open the dialog, so they are tier 4;
+- `/pricing`'s **Choose {plan}** on the emphasised plan (`PlanCommit`, and a guest's sign-in Choose in
+  `PlanColumn`): it starts Stripe Billing Checkout (SBP S4; owner ruling, Decision #619 (a)). Every
+  other plan's Choose, **Change plan** and **Manage plan** are tier 4, neutral outlined.
 
 **Commits that stay tier 3 — the "never borrowed" sentence, worked.** Wallet configuration commits
 (the payout schedule, recurring-deposit setup, spend request, income smoother, Save card), the

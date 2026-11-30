@@ -127,7 +127,7 @@ Hard rules (merge gates — reject your own diff if any fails):
   - Glass (§B.4.3): no backdrop-filter in feature code; the shell's header owns it.
   - Type (§A.4): titles var(--fw-medium); uppercase section labels var(--fw-semibold); nothing
     heavier; levels never differ by weight alone; every price and count tabular-nums.
-  - Button matrix (§B.8): ONE filled button per decision region. Tier 3 <Button> for a plan commit;
+  - Button matrix (§B.8): ONE filled button per decision region. Tier 1, the accent pill, for a plan commit (#619 (a));
     tier 4 neutral outlined for "Talk to us"; tier 5 text for "Compare all features". The current
     plan reads "Your plan" as text, never a disabled button (§3.11).
   - Press (§B.12): transform: scale(var(--btn-press-scale)) only, transform: none under BOTH
