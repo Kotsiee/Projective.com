@@ -56,6 +56,7 @@
 | DB15 | Payout-ready before earning without a ticket: publish, booking (HINT `seller`), paid calls; N14           | `9329d713`             | `86843081` |
 | DB16 | Per-currency conservation identity, checked nightly, read on `/admin/ledger`; the seed conserves (#483)   | `85e7d4e4`             | `f2e25929` |
 | DB17 | A daily FX feed: `record_fx_rates`, the `finance-fx-daily` job (#539); the Open Exchange Rates adapter (#573) | #539, #573             | `349afd3a` |
+| DB18 | Converting between one's own wallets at mid-market less the disclosed margin, built and locked behind `fx_checkout_enabled` (#586); the net per currency on `/admin/ledger` Conversions | `8c4f37b0`, `DB18_COMMIT` | `8c4f37b0^` |
 | DB19 | Order lines written `refunded` / `cancelled`, the order rolls up, one promo redemption per account (#511) | `3041e5ef`             | `f2e25929` |
 | DB20 | A team whose plan lacks its stored template's entitlement is paid out as co_op with the rule's vault cut (the rule kept); a finder who is not an active member is paid 0, the cut joining the members' split; `fn_team_shareholders` asks the same people (#579) | `ad5557e4` (#579)      | `d9d52fc9` |
 | DB21 | A buyer cancels a product while its sale clears, or reports a faulty one (earnings frozen, an operator rules); a forfeit given back | `6f11cc0a`, `4d0f928d` | `f2e25929` |
@@ -96,7 +97,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
 | 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → **UI6** · **UI4** (both after UI1) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
 | 4       | ✅ MR8a → MR8b (F16, #607), alone in the SQL lane                                                                                   | —                                                                                                         |
-| Later   | **DB18 step 4** (MR5 done, #600) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
+| Later   | ✅ DB18 step 4 (#586) · **E3** (SCH-WP6 landed, #581)                                                                                                     | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
 **SBP ✅ S1 → S2 → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
@@ -115,7 +116,7 @@ Why this order:
   routing, and a `fees_escrows` netting row in the conservation identity for the fee a pending-window
   ruling gives back.
 - **Currency follows ruling M5:** the CHECKs and the exponent list (DB8, done: #538), settlement and
-  entity currency (DB9), fresh rates (DB17, done: #539, #573), then the own-wallet conversion (DB18: built, locked, #586; step 4 left).
+  entity currency (DB9), fresh rates (DB17, done: #539, #573), then the own-wallet conversion (DB18: built, locked, #586; its net on `/admin/ledger`).
 - **External reconciliation (MR5) ✅ (#600):** built after MR3, on DB16's terms and DB9's settlement
   currencies; it recognises MR3's refunds (`finance.card_refunds`).
 - **The journal ran last and alone** (MR8a + MR8b, #607): it touches every money definer, so a money
@@ -123,9 +124,6 @@ Why this order:
 
 ### 0.2 Prompts in this file that may not run in parallel
 
-- `00001200`: DB18 step 4 (MR8a and MR8b landed, #607).
-- `/admin/ledger` (`features/admin`, `LedgerHealthService`): DB18 step 4 adds its section after
-  MR8b's Journal (#607) and MR3's Unledgered payments (#589).
 - The wallet stylesheets: UI1 with every UI prompt. `WalletDialogs.tsx`, `WalletHome.island.tsx`:
   UI3, UI5.
 - `apps/web/features/checkout/**`: UI5, UI6. Check `git status` for the Decision #243 peers
@@ -413,48 +411,6 @@ commit as the work:
 ---
 
 ## 3. Phase 1 — Database RPCs, ledger gaps & webhook hardening
-
-### DB18 — Conversion between one's own wallets at a disclosed margin (M5 (c), (d)) — step 4 open
-
-> **Status 2026-11-28:** steps 1–3 landed in `8c4f37b0` (Decision #586: the owner ruled "build it,
-> locked"). `finance.preview_own_wallet_conversion` and `finance.convert_between_own_wallets`
-> (`00001240`) price at mid-market less `fx_spread_bp` out of the amount sent, refuse a stale rate,
-> earmarked money and a moved rate (`PC409 rate_changed`), write one `own_wallet` row in
-> `finance.fx_conversions` and #435's `fx_conversion` / `fx_spread` legs with `fx_*`, and replay on
-> the attempt key; the wallet's Convert step (`MoveDialog`, `GET /api/wallet/conversion`) states the
-> rate, its date, the margin and the amount received before its tier-1 commit, locked
-> (`conversion_not_priced`) while `fx_checkout_enabled` is off. Probe `wallet_conversion.sql`.
-> Step 4's read is built (`finance.v_fx_own_conversion_net`, service role); what is left is showing
-> it on `/admin/ledger`. The full prompt is at `8c4f37b0^`.
-
-```text
-PROMPT DB18 (step 4): The operator's ledger page shows what accounts converted, per currency
-
-ROLE: Ledger engineer.
-
-CONTEXT: Decision #586; FBP DB18 steps 1–3 (`8c4f37b0`). Converting between one's own wallets moves
-money between the platform's per-currency Stripe balances without moving it at Stripe, so the
-treasury needs the net per currency to rebalance them (an ops act, never code).
-finance.v_fx_own_conversion_net (00003004, service role) already answers it: converted_in_minor,
-converted_out_minor, margin_minor and net_minor per currency.
-
-FILES:
-  - supabase/migrations/00001200_functions_finance_core.sql (finance.get_ledger_health: one
-    `conversions_net` key read from finance.v_fx_own_conversion_net)
-  - packages/types/finance/ledger-health.ts; packages/backend/services/finance/LedgerHealthService.ts;
-    apps/web/features/admin/routes/LedgerHealthScreen.tsx (one section, MoneyView per figure)
-  - documentation/database/finance/Functions.md (get_ledger_health)
-
-STEPS:
-  4. The ops reader (DB16) shows the net converted amount per currency. Rebalancing the Stripe
-     balances is an ops act, not code.
-
-ACCEPTANCE: ledger_health probe (or its section of an existing one) reads the key; a converted
-amount in the fixture shows in both currencies; the section renders at 1440 and 390.
-HOT: /admin/ledger, after MR8b's Journal section (#607) and MR5's (#600).
-```
-
----
 
 ## 4. Phase 2 — Fat services & thin route controllers
 

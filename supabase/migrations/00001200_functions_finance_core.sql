@@ -2744,7 +2744,10 @@ pg_cron only.';
 -- reconciliation logged in those 30 days. `journal` is the shadow journal's section (FBP MR8b): the
 -- trial balance per currency and account (finance.v_trial_balance), its ties to the books
 -- (finance.v_journal_ties), the wallets drifting from their subledger now, and the nightly journal
--- checks of the last 30 days. Reads only; ids, no names.
+-- checks of the last 30 days. `conversions_net` is the Conversions section (FBP DB18 step 4): what
+-- accounts converted between their own wallets, per currency (finance.v_fx_own_conversion_net), which
+-- the treasury rebalances the platform's per-currency Stripe balances by, by hand. Reads only; ids, no
+-- names.
 CREATE OR REPLACE FUNCTION finance.get_ledger_health()
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -2860,7 +2863,19 @@ BEGIN
                  WHERE l.scope = 'finance.journal' AND l.source = 'server'
                    AND l.created_at >= pg_catalog.now() - interval '30 days'
             ), '[]'::jsonb)
-        )
+        ),
+        'conversions_net', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                       'currency', n.currency,
+                       'legs', n.legs,
+                       'converted_in_minor', n.converted_in_minor,
+                       'converted_out_minor', n.converted_out_minor,
+                       'margin_minor', n.margin_minor,
+                       'net_minor', n.net_minor,
+                       'last_converted_at', n.last_converted_at
+                   ) ORDER BY n.currency)
+              FROM finance.v_fx_own_conversion_net n
+        ), '[]'::jsonb)
     );
 END;
 $$;

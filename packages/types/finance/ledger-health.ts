@@ -15,7 +15,8 @@ import { LedgerJournalSchema } from "./journal.ts";
  * The `/admin/ledger` sections, in page order. Each is one `LedgerHealthService` read; `alerts` is
  * MR4's (Decision #461), `aml_signals` LG7's (Decision #529), `unledgered_payments` MR3's (Decision
  * #464), `stripe` MR5's (Decision #460), `journal` MR8b's (Decision #463): the shadow journal's trial
- * balance and its ties to the books.
+ * balance and its ties to the books, `conversions` DB18's (Decision #586): what accounts converted
+ * between their own wallets, net per currency.
  */
 export const LedgerSectionId = z.enum([
 	"conservation",
@@ -26,6 +27,7 @@ export const LedgerSectionId = z.enum([
 	"unledgered_payments",
 	"stripe",
 	"journal",
+	"conversions",
 ]);
 export type LedgerSectionId = z.infer<typeof LedgerSectionId>;
 // #endregion
@@ -120,11 +122,43 @@ export const LedgerDriftSchema = z.object({
 });
 export type LedgerDrift = z.infer<typeof LedgerDriftSchema>;
 
-/** `finance.get_ledger_health()`: its three sections in one read (the journal's is `journal.ts`). */
+// #endregion
+
+// #region Conversions (FBP DB18 step 4, Decision #586)
+/**
+ * One currency of `finance.v_fx_own_conversion_net`: what own-wallet conversions moved into it
+ * (`convertedInMinor`), out of it (`convertedOutMinor`, the principal) and kept as margin in it
+ * (`marginMinor`). `netMinor` is in − out − margin: above 0, wallets in this currency now hold that
+ * much more than the conversions brought into its Stripe balance; below 0, that balance has it to
+ * spare. The treasury rebalances the platform's per-currency Stripe balances by it, by hand.
+ */
+export const OwnConversionNetSchema = z.object({
+	currency,
+	/** The conversion legs in this currency: one per conversion into it, one per conversion out. */
+	legs: z.number().int().min(0),
+	convertedInMinor: minorUnitsNonNeg,
+	convertedOutMinor: minorUnitsNonNeg,
+	marginMinor: minorUnitsNonNeg,
+	netMinor: minorUnits,
+	lastConvertedAt: timestamp,
+});
+export type OwnConversionNet = z.infer<typeof OwnConversionNetSchema>;
+
+/** The Conversions section: the net per currency, A–Z. */
+export const LedgerConversionsSchema = z.object({
+	asOf: timestamp,
+	currencies: z.array(OwnConversionNetSchema),
+});
+export type LedgerConversions = z.infer<typeof LedgerConversionsSchema>;
+// #endregion
+
+// #region The read
+/** `finance.get_ledger_health()`: its four sections in one read (the journal's is `journal.ts`). */
 export const LedgerHealthSchema = z.object({
 	conservation: LedgerConservationSchema,
 	drift: LedgerDriftSchema,
 	journal: LedgerJournalSchema,
+	conversions: LedgerConversionsSchema,
 });
 export type LedgerHealth = z.infer<typeof LedgerHealthSchema>;
 // #endregion

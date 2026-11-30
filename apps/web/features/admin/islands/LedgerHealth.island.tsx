@@ -13,8 +13,10 @@ import type {
 	JournalSubledgerDrift,
 	JournalTieRow,
 	LedgerConservation,
+	LedgerConversions,
 	LedgerDrift,
 	LedgerJournal,
+	OwnConversionNet,
 	StripeBalanceSnapshotView,
 	StripeReconciliationIdentity,
 	StripeReconciliationItem,
@@ -387,6 +389,47 @@ const JOURNAL_NIGHT_COLUMNS: readonly DataColumn<JournalNight>[] = [
 	figure("gaps", "Ties with a gap", (r) => r.gaps.toLocaleString("en-GB"), 128),
 	figure("drift", "Wallets drifting", (r) => r.driftedWallets.toLocaleString("en-GB"), 128, 1),
 ];
+// Own-wallet conversions (DB18 step 4, Decision #586): as the table narrows the date goes first, then
+// the margin, then what went in and out, so the currency and its net always stay in view.
+const CONVERSION_NET_COLUMNS: readonly DataColumn<OwnConversionNet>[] = [
+	{
+		id: "currency",
+		header: "Currency",
+		type: "text",
+		fill: true,
+		minWidth: 88,
+		value: (r) => r.currency,
+	},
+	money(
+		"in",
+		"Converted in",
+		(r) => ({ minor: r.convertedInMinor, currency: r.currency }),
+		false,
+		3,
+	),
+	money(
+		"out",
+		"Converted out",
+		(r) => ({ minor: r.convertedOutMinor, currency: r.currency }),
+		false,
+		3,
+	),
+	money("margin", "Margin kept", (r) => ({ minor: r.marginMinor, currency: r.currency }), false, 2),
+	{
+		...money("net", "Net", (r) => ({ minor: r.netMinor, currency: r.currency }), true),
+		width: 120,
+	},
+	{
+		id: "last",
+		header: "Last converted",
+		type: "date",
+		format: "datetime",
+		width: 168,
+		priority: 1,
+		value: (r) => r.lastConvertedAt,
+	},
+];
+
 const ESCROW_AGE_COLUMNS: readonly DataColumn<EscrowAgeRow>[] = [
 	{
 		id: "kind",
@@ -1172,6 +1215,41 @@ function JournalSection({ data }: { data: LedgerJournal }): JSX.Element {
 	);
 }
 
+/**
+ * Conversions (DB18 step 4, Decision #586): what accounts converted between their own wallets, net per
+ * currency, which the treasury rebalances the platform's Stripe balances by. Read-only.
+ */
+function ConversionsSection({ data }: { data: LedgerConversions }): JSX.Element {
+	const legs = data.currencies.reduce((sum, c) => sum + c.legs, 0);
+	return (
+		<>
+			<MetaLine
+				items={[
+					{ text: plural(data.currencies.length, "currency", "currencies"), tabular: true },
+					{ text: plural(legs, "conversion leg", "conversion legs"), tabular: true },
+				]}
+			/>
+			{data.currencies.length === 0
+				? (
+					<p class="ledger-section__empty">
+						No account has converted between its own wallets yet.
+					</p>
+				)
+				: (
+					<DataTable
+						rows={data.currencies}
+						rowKey={(r) => r.currency}
+						columns={CONVERSION_NET_COLUMNS}
+						aria-label="Own-wallet conversions, net per currency"
+						virtualize={false}
+						columnChooser={false}
+						reorderable={false}
+					/>
+				)}
+		</>
+	);
+}
+
 function EscrowAgeSection({ data }: { data: EscrowAge }): JSX.Element {
 	if (data.rows.length === 0) {
 		return <p class="ledger-section__empty">No money is held right now.</p>;
@@ -1284,6 +1362,8 @@ function SectionBody({ section }: { section: LedgerSectionResult }): JSX.Element
 			return <StripeSection data={section.data} />;
 		case "journal":
 			return <JournalSection data={section.data} />;
+		case "conversions":
+			return <ConversionsSection data={section.data} />;
 	}
 }
 // #endregion
@@ -1296,7 +1376,8 @@ function SectionBody({ section }: { section: LedgerSectionResult }): JSX.Element
  * the money doors recorded, with no action to take) and Unledgered payments (MR3, Decision #464: each
  * refundable to card, the one money act on the page) and Stripe (MR5, Decision #460: the platform's
  * Stripe balance against the ledger, each open line resolved with a note, which moves no money) and
- * Journal (MR8b, Decision #463: the shadow journal's trial balance and its ties to the books). A list of
+ * Journal (MR8b, Decision #463: the shadow journal's trial balance and its ties to the books) and
+ * Conversions (DB18 step 4, Decision #586: own-wallet conversions, net per currency). A list of
  * sections, each filled by one `LedgerHealthService` read in the controller; a section whose read
  * failed says so in place and the rest still render. Every figure is exact in its own currency
  * (`MoneyView exact`) and `tabular-nums`; kinds and terms are inline meta text, statuses one Tag. Its

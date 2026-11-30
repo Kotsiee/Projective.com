@@ -155,6 +155,26 @@ function raw(): RawLedgerHealth {
 				},
 			],
 		},
+		conversions_net: [
+			{
+				currency: "EUR",
+				legs: 1,
+				converted_in_minor: 11528,
+				converted_out_minor: 0,
+				margin_minor: 0,
+				net_minor: 11528,
+				last_converted_at: "2026-11-18T12:00:00.0+00:00",
+			},
+			{
+				currency: "GBP",
+				legs: 1,
+				converted_in_minor: 0,
+				converted_out_minor: 9853,
+				margin_minor: 147,
+				net_minor: -10000,
+				last_converted_at: "2026-11-18T12:00:00.0+00:00",
+			},
+		],
 	};
 }
 // #endregion
@@ -211,6 +231,23 @@ Deno.test("toLedgerHealth of nothing is an empty, valid read", () => {
 	assertEquals(health.drift.lastLoggedAt, null);
 	assertEquals(health.journal.trialBalance, []);
 	assertEquals(health.journal.ties, []);
+	assertEquals(health.conversions.currencies, []);
+});
+
+Deno.test("toLedgerHealth maps own-wallet conversions per currency, the net signed", () => {
+	const conversions = toLedgerHealth(raw()).conversions;
+	assertEquals(conversions.currencies.map((c) => c.currency), ["EUR", "GBP"]);
+	assertEquals(conversions.currencies[1], {
+		currency: "GBP",
+		legs: 1,
+		convertedInMinor: 0,
+		convertedOutMinor: 9853,
+		marginMinor: 147,
+		netMinor: -10000,
+		lastConvertedAt: "2026-11-18T12:00:00.0+00:00",
+	});
+	assertEquals(conversions.asOf, "2026-11-18T22:10:04.120771+00:00");
+	assertEquals(LedgerHealthSchema.safeParse(toLedgerHealth(raw())).success, true);
 });
 
 Deno.test("toLedgerHealth maps the journal: signs, gaps and nights kept, a figureless night dropped", () => {
@@ -233,7 +270,7 @@ Deno.test("toLedgerHealth maps the journal: signs, gaps and nights kept, a figur
 	assertEquals(journal.asOf, "2026-11-18T22:10:04.120771+00:00");
 });
 
-Deno.test("the page's sections are conservation, drift, escrow age, alerts, AML signals, unledgered payments, Stripe and the journal, in that order", () => {
+Deno.test("the page's sections are conservation, drift, escrow age, alerts, AML signals, unledgered payments, Stripe, the journal and conversions, in that order", () => {
 	assertEquals(LedgerSectionId.options, [
 		"conservation",
 		"drift",
@@ -243,5 +280,6 @@ Deno.test("the page's sections are conservation, drift, escrow age, alerts, AML 
 		"unledgered_payments",
 		"stripe",
 		"journal",
+		"conversions",
 	]);
 });

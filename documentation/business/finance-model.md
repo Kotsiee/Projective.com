@@ -695,7 +695,8 @@ The abstract intent ("price and be paid in your own currency; see prices in your
   - **Who**: the owner of a personal wallet; on a shared wallet a member who may `distribute`; a
     business passes the spend gate (active, KYB-verified, its envelope and approval threshold).
   - **Treasury**: money in each currency moves between the platform's Stripe balances only by an ops
-    act; `finance.v_fx_own_conversion_net` is its per-currency read.
+    act; `finance.v_fx_own_conversion_net` is its per-currency read, shown on `/admin/ledger`'s
+    Conversions section.
 
 ---
 

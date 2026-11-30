@@ -13,9 +13,11 @@ import type {
 	JournalTie,
 	JournalTieRow,
 	LedgerConservation,
+	LedgerConversions,
 	LedgerDrift,
 	LedgerHealth,
 	LedgerJournal,
+	OwnConversionNet,
 	StripeReconciliationRead,
 	TrialBalanceRow,
 	UnledgeredPaymentsRead,
@@ -36,7 +38,8 @@ import { StripeReconciliationService } from "./StripeReconciliationService.ts";
  * `ops.read_alert_deliveries()` (MR4, Decision #461), AML signals from `finance.read_aml_signals()`
  * (LG7, Decision #529), Unledgered payments from `finance.read_unledgered_payments()` (MR3, Decision
  * #464), Stripe from `finance.read_stripe_reconciliation()` (MR5, Decision #460), and the shadow journal's
- * trial balance and ties from `get_ledger_health()` again (MR8b, Decision #463). Each door is the gate: it
+ * trial balance and ties from `get_ledger_health()` again (MR8b, Decision #463), as is what accounts
+ * converted between their own wallets, net per currency (DB18 step 4, Decision #586). Each door is the gate: it
  * refuses anyone but a platform operator (`security.is_admin()`) with 42501, which maps to 403 and the
  * page answers with a 404, as `/admin/disputes` does (Decision #212). Nothing here decides or moves
  * money; the database computes every figure.
@@ -126,6 +129,16 @@ interface RawSubledgerDrift {
 	journal_pending_minor: number;
 }
 
+interface RawConversionNet {
+	currency: string;
+	legs: number;
+	converted_in_minor: number;
+	converted_out_minor: number;
+	margin_minor: number;
+	net_minor: number;
+	last_converted_at: string;
+}
+
 interface RawJournalNight {
 	run_id: string | null;
 	checked_at: string;
@@ -153,6 +166,8 @@ export interface RawLedgerHealth {
 		drift: RawSubledgerDrift[] | null;
 		nights: RawJournalNight[] | null;
 	} | null;
+	/** Own-wallet conversions, net per currency (FBP DB18 step 4); absent before it. */
+	conversions_net?: RawConversionNet[] | null;
 }
 // #endregion
 
@@ -276,6 +291,23 @@ function toJournalNight(raw: RawJournalNight): JournalNight | null {
 	};
 }
 
+function toConversionNet(raw: RawConversionNet): OwnConversionNet {
+	return {
+		currency: raw.currency,
+		legs: raw.legs,
+		convertedInMinor: raw.converted_in_minor,
+		convertedOutMinor: raw.converted_out_minor,
+		marginMinor: raw.margin_minor,
+		netMinor: raw.net_minor,
+		lastConvertedAt: raw.last_converted_at,
+	};
+}
+
+/** The Conversions section of the jsonb (FBP DB18 step 4). */
+function toConversions(raw: RawLedgerHealth | null, asOf: string): LedgerConversions {
+	return { asOf, currencies: (raw?.conversions_net ?? []).map(toConversionNet) };
+}
+
 /** The journal section of the jsonb (FBP MR8b). */
 function toJournal(raw: RawLedgerHealth | null, asOf: string): LedgerJournal {
 	return {
@@ -311,6 +343,7 @@ export function toLedgerHealth(raw: RawLedgerHealth | null): LedgerHealth {
 			lastLoggedAt: raw?.drift?.last_logged_at ?? null,
 		},
 		journal: toJournal(raw, asOf),
+		conversions: toConversions(raw, asOf),
 	};
 }
 // #endregion
@@ -383,6 +416,10 @@ export const LedgerHealthService = {
 	/** Journal: the shadow journal's trial balance per currency and its ties to the books (MR8b, #463). */
 	journal(actor: ReadActor): Promise<ServiceResult<LedgerJournal>> {
 		return sectionOf(actor, "journal");
+	},
+	/** Conversions: what accounts converted between their own wallets, net per currency (DB18, #586). */
+	conversions(actor: ReadActor): Promise<ServiceResult<LedgerConversions>> {
+		return sectionOf(actor, "conversions");
 	},
 };
 // #endregion

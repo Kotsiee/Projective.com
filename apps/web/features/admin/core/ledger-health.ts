@@ -12,6 +12,7 @@ import type {
 	JournalAccountCode,
 	JournalTie,
 	LedgerConservation,
+	LedgerConversions,
 	LedgerDrift,
 	LedgerJournal,
 	LedgerSectionId,
@@ -43,6 +44,7 @@ export type LedgerSectionResult =
 	| { id: "unledgered_payments"; ok: true; data: UnledgeredPaymentsRead }
 	| { id: "stripe"; ok: true; data: StripeReconciliationRead }
 	| { id: "journal"; ok: true; data: LedgerJournal }
+	| { id: "conversions"; ok: true; data: LedgerConversions }
 	| { id: LedgerSectionId; ok: false; message: string };
 
 /** Each section's heading and the one sentence that says what it is for. */
@@ -86,6 +88,11 @@ export const LEDGER_SECTION_COPY: Record<LedgerSectionId, { title: string; lede:
 		title: "Journal",
 		lede:
 			"Every movement written a second time, as debits and credits that must balance, by the same door in the same transaction. The trial balance per currency, and each of its accounts tied to the books above. Checked every night after the conservation check; nothing here corrects anything.",
+	},
+	conversions: {
+		title: "Conversions",
+		lede:
+			"What accounts converted between their own wallets, per currency. A conversion moves no money at Stripe, so each currency's Stripe balance parts from what its wallets hold by the net here: above zero, the wallets hold that much more than the conversions brought in; below zero, the balance has it to spare. The treasury rebalances them by hand; nothing here moves anything.",
 	},
 };
 // #endregion

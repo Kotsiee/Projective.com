@@ -623,7 +623,11 @@ the ledger must be the one record nobody can rewrite, and the cache must be chec
   `currency`, `balanced`, `external_minor`, `accounted_minor`, `imbalance_minor`); `drift.wallets`
   every `v_wallet_drift` row (ids, no names), `drift.conversions` every
   `v_fx_conversion_reconciliation` row, `drift.logged_30d` / `drift.last_logged_at` the
-  `finance.reconcile_wallets` error rows. Reads only. Granted to `authenticated` (`00002510`), never
+  `finance.reconcile_wallets` error rows. `conversions_net` (FBP DB18 step 4) is the Conversions
+  section: every `v_fx_own_conversion_net` row A–Z (`currency`, `legs`, `converted_in_minor`,
+  `converted_out_minor`, `margin_minor`, `net_minor`, `last_converted_at`), what accounts converted
+  between their own wallets per currency (probe: `wallet_conversion.sql` §11). Reads only. Granted to
+  `authenticated` (`00002510`), never
   `anon`. Read by `LedgerHealthService` → `LedgerHealthSchema` (`@projective/types/finance`).
 - **`finance.fn_escrow_age(p_now)`** → jsonb — the reader itself, `LANGUAGE sql STABLE`, invoker
   rights; service role only. `{as_of, rows}`: one row per (kind, currency) over the money still

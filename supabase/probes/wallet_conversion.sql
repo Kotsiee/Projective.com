@@ -19,6 +19,8 @@
 --  10. The conservation identity's imbalance is unchanged in GBP, EUR and JPY by the conversions, every
 --      touched wallet matches its ledger, finance.v_fx_conversion_reconciliation names none of them, and
 --      finance.v_fx_own_conversion_net reports the net per currency.
+--  11. The operator's finance.get_ledger_health() carries that read as `conversions_net` (FBP DB18 step
+--      4): the GBP converted out and its margin, and the EUR converted in, each in its own currency.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   deno task test:probes wallet_conversion
@@ -97,6 +99,8 @@ DECLARE
     v_gbp_before bigint;
     v_eur_before bigint;
     v_sql text;
+    v_op uuid;
+    v_h jsonb;
 BEGIN
     -- #region Fixture (as postgres)
     SELECT up.user_id INTO v_me FROM org.users_public up
@@ -244,6 +248,25 @@ BEGIN
         (SELECT n.converted_out_minor >= 19706 AND n.margin_minor >= 294 FROM finance.v_fx_own_conversion_net n WHERE n.currency = 'GBP')
         AND (SELECT n.converted_in_minor >= 11528 FROM finance.v_fx_own_conversion_net n WHERE n.currency = 'EUR'),
         '10d the treasury read reports the conversions per currency');
+    -- #endregion
+
+    -- #region 11. The operator's ledger page
+    SELECT au.user_id INTO v_op FROM ops.admin_users au ORDER BY au.created_at, au.user_id LIMIT 1;
+    IF v_op IS NULL THEN
+        v_op := v_other;
+        INSERT INTO ops.admin_users (user_id) VALUES (v_op) ON CONFLICT DO NOTHING;
+    END IF;
+    v_h := pg_temp.as_call(v_op, 'SELECT finance.get_ledger_health()');
+    PERFORM pg_temp.assert(
+        (SELECT (e ->> 'converted_out_minor')::bigint >= 19706 AND (e ->> 'margin_minor')::bigint >= 294
+                AND (e ->> 'net_minor')::bigint = (SELECT n.net_minor FROM finance.v_fx_own_conversion_net n WHERE n.currency = 'GBP')
+           FROM pg_catalog.jsonb_array_elements(v_h -> 'conversions_net') e WHERE e ->> 'currency' = 'GBP')
+        AND (SELECT (e ->> 'converted_in_minor')::bigint >= 11528
+           FROM pg_catalog.jsonb_array_elements(v_h -> 'conversions_net') e WHERE e ->> 'currency' = 'EUR'),
+        '11a get_ledger_health shows the conversion in both currencies (conversions_net)');
+    v_r := pg_temp.try_as(v_me, 'SELECT finance.get_ledger_health()');
+    PERFORM pg_temp.assert(v_r LIKE '42501:%' OR EXISTS (SELECT 1 FROM ops.admin_users au WHERE au.user_id = v_me),
+        '11b a person who is not an operator cannot read it');
     -- #endregion
 END $$;
 

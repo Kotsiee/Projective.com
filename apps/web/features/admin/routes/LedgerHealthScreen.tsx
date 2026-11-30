@@ -10,7 +10,7 @@ import LedgerHealth from "../islands/LedgerHealth.island.tsx";
 
 /**
  * The page's sections, in order, each one `LedgerHealthService` read (FBP DB16; Alerts is MR4's,
- * Unledgered payments MR3's, Stripe MR5's, Journal MR8b's).
+ * Unledgered payments MR3's, Stripe MR5's, Journal MR8b's, Conversions DB18's).
  */
 const SECTIONS: ReadonlyArray<
 	{ id: LedgerSectionId; read: (actor: ReadActor) => Promise<ServiceResult<unknown>> }
@@ -23,6 +23,7 @@ const SECTIONS: ReadonlyArray<
 	{ id: "unledgered_payments", read: LedgerHealthService.unledgeredPayments },
 	{ id: "stripe", read: LedgerHealthService.stripe },
 	{ id: "journal", read: LedgerHealthService.journal },
+	{ id: "conversions", read: LedgerHealthService.conversions },
 ];
 
 /** A refusal or a missing database: there is no ledger page here for this caller. */

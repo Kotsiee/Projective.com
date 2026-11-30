@@ -340,7 +340,8 @@ funded escrows do not add up (an own-wallet conversion's three legs included), `
 the open converted escrow per currency pair, and `finance.v_fx_own_conversion_net` (FBP DB18 step 4) what
 accounts converted between their own wallets per currency: `converted_in_minor`, `converted_out_minor`,
 `margin_minor` and `net_minor` (in − out − margin), the treasury's read for rebalancing the Stripe
-balances, an ops act (all service role only).
+balances, an ops act, shown on `/admin/ledger`'s Conversions section through
+`finance.get_ledger_health()` (all service role only).
 
 ---
 
