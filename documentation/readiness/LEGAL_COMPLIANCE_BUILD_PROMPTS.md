@@ -41,7 +41,7 @@ A landed prompt gets its row here.
 | LG6 | Stripe first (#527): the operator seller tax-report CSV over the ledger, a private residence certificate shown to one client, finance-model §9 corrected | `6e7487ea` | `a3a1ace4` |
 | LG3 | The first paid claim asks for the IP Transfer Deed and the first funding (every client door, card included) for the Escrow Terms, once per version (#534): `org.fn_require_legal_acceptance`, surfaces `claim` and `fund`, `CommitAcceptanceDialog` in four hosts; new PRD-M10 (checkout and an owner's assignment) | `9329d713` | `86843081` |
 | LG1 | The eight legal drafts say what the product does: every newest draft corrected and the Cookie Policy matched to what the code stores (#531); a Copyright & Notice Policy and Marketplace Licence Terms (#540); the Privacy Policy names the AML monitoring signals and their basis, landed with LG7 (#529). Stop (b), the controller's identity, stays yours (§0.4) | `9325e5df`, `23d6adb9`, `9329d713` | `99eb8b9f` |
-| LG7 | AML monitoring signals at the money doors (a round trip at funding and release, rapid churn at withdrawal), read by operators on `/admin/ledger`; the 72-hour Safety Hold built, off (#529); the page check: an operator reads each kind at 1440 and 390 px, a member gets 404 | `9329d713`, `LG7CHECKSHA` | `LG7CHECKSHA^` |
+| LG7 | AML monitoring signals at the money doors (a round trip at funding and release, rapid churn at withdrawal), read by operators on `/admin/ledger`; the 72-hour Safety Hold built, off (#529); the page check: an operator reads each kind at 1440 and 390 px, a member gets 404 | `9329d713`, `db47ac37` | `db47ac37^` |
 
 ### 0.1 Row → work order
 
