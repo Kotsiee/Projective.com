@@ -34,7 +34,7 @@
 | :- | :------------------------------------------------------------------------------------------------ | :--------- | :--------- |
 | S0 | #252's OWNER RULINGS recorded on the row; finance-model.md §16.1 numbers; PRODUCT_SPEC §7 wording | `94d22e84` | `f2e25929` |
 | S1 | One held-state rule in SQL and TS (past_due keeps the plan for the grace, paused falls back); a guest-readable `finance.get_public_plan_catalogue()`; the business plan gates seeded off for UAT (#472) | `6e76132c`  | `06525205` |
-| S2 | `finance.plan_prices` (a monthly row per plan, annual where ruled) and the catalogue's `prices[]`; seat pricing (`plans.included_seats` beside `per_seat_cents`, a paid plan's seats uncapped); the `team_agency` row; every plan re-seeded to #252's dials (Business Pro £39, Enterprise £89 + £6 and 2 000 GiB); `custom_treasury_export`; probe `agency_plan.sql` (#252, BUILT clause) | `S2_COMMIT` | `ae70fa5b` |
+| S2 | `finance.plan_prices` (a monthly row per plan, annual where ruled) and the catalogue's `prices[]`; seat pricing (`plans.included_seats` beside `per_seat_cents`, a paid plan's seats uncapped); the `team_agency` row; every plan re-seeded to #252's dials (Business Pro £39, Enterprise £89 + £6 and 2 000 GiB); `custom_treasury_export`; probe `agency_plan.sql` (#252, BUILT clause) | `03c48918` | `ae70fa5b` |
 
 ### 0.1 Run order
 
@@ -189,7 +189,7 @@ PROMPT S3: One read for the plan catalogue, shaped for display
 ROLE: Backend engineer. Evidence: SUBSCRIPTIONS_AUDIT L13, §4.2, §4.3. Needs S1 (done, `6e76132c`:
 the RPC finance.get_public_plan_catalogue(), parsed and mapped by parsePublicPlanCatalogue in
 @projective/types/finance; HELD_PLAN_STATES + holdsPlan for the held plan) and S2 (done,
-`S2_COMMIT`: each catalogue plan's active prices[] — monthly, and annual where ruled — and its
+`03c48918`: each catalogue plan's active prices[] — monthly, and annual where ruled — and its
 includedSeats beside perSeatCents; a seat-priced plan never caps its seats).
 
 FILES:
