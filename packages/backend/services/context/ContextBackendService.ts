@@ -8,8 +8,9 @@ import { getUserClient } from "../../core/supabase.ts";
  *
  * It sits deliberately outside the workspace service even though the workspace surface is its loudest
  * caller: the acting context is a **session-wide** concern that also drives the header account popover,
- * the global sidebar's gating, RLS scoping and every `/wallet` read, and the `enterprise` context it must
- * also serve is not a workspace kind at all.
+ * the global sidebar's gating and every `/wallet` read, and the `enterprise` context it must also serve
+ * is not a workspace kind at all. It is a preference, never a grant: no RLS policy reads it, and every
+ * write door re-checks membership on its own.
  *
  * ## The database invariant this service exists to protect
  *
@@ -29,14 +30,15 @@ import { getUserClient } from "../../core/supabase.ts";
  * Each resolves the caller from `auth.uid()` and refuses (`42501`) anybody who is not an active member of
  * a non-archived target — so authority is the database's, and this service only forwards and maps.
  *
- * ## Switching is only step one — the caller MUST re-mint the token
+ * ## Switching is only step one — the route re-mints the token
  *
  * The acting context is not read from the database per request. It is stamped into the access token by
  * the GoTrue custom access-token hook (`public.custom_access_token_hook`), which re-checks membership at
  * every mint and drops a stale context back to personal. So a successful call here changes **nothing the
- * browser can see** until the caller follows it with `POST /api/auth/refresh` and a hard navigation. The
- * client-side `useContextSwitch` hook owns that sequence (switch → refresh → hard navigation) and is the
- * only sanctioned caller.
+ * browser can see** until a new token is minted. `POST /api/context/switch`, the only sanctioned caller,
+ * does that itself: after a successful switch it renews the session server-side and sets the rotated
+ * cookies on the same response, or answers `claimsStale: true` when the renewal fails (Decision #193).
+ * The client-side `useContextSwitch` hook then owns the hard navigation.
  *
  * ## Live-only
  *
@@ -62,10 +64,10 @@ export interface ContextRequest {
  * The switch payload.
  *
  * Deliberately EMPTY on success. The obvious convenience — echoing the context the session will act as — is
- * a prediction, not a fact: the browser's token still carries the old claims until `/api/auth/refresh`
- * lands, so anything shipped here would be a shape that *looks* authoritative while contradicting the live
- * session for the next few hundred milliseconds. The optional field exists only so a future caller with a
- * genuine post-refresh projection has somewhere to put it.
+ * a prediction, not a fact: the claims change only when the route's re-issue mints a new token, and that
+ * renewal can fail (`claimsStale: true`), so anything shipped here would be a shape that *looks*
+ * authoritative while it may contradict the live session. The optional field exists only so a future
+ * caller with a genuine post-refresh projection has somewhere to put it.
  */
 export interface SwitchContextResult {
 	context?: UserContext;

@@ -24,9 +24,10 @@ import type { SwitchContextInput } from "@projective/types/workspace";
  * the Supabase custom access-token hook (`public.custom_access_token_hook`, Decision #17) and read back
  * from `app_metadata.active_context` to resolve `ctx.state.userContext` (Decision #16). Until the token is
  * re-minted every band — the global sidebar's gated rail, the header's Create menu, the account badge, the
- * lane's module list — keeps rendering the PREVIOUS context, and RLS (which reads the same token's claims)
- * enforces the old context underneath. The route's response carries the re-stamped cookies, or
- * `claimsStale: true` when the renewal failed.
+ * lane's module list — keeps rendering the PREVIOUS context, and context-scoped reads keep the old scope.
+ * The claims are a preference, never a grant: no RLS policy reads them, and every write re-checks
+ * membership in the database, so a stale token draws the wrong chrome but authorises nothing. The route's
+ * response carries the re-stamped cookies, or `claimsStale: true` when the renewal failed.
  *
  * **2. Hard navigation.** `globalThis.location.assign()`, never a client-side route change. The context
  * is resolved *server-side during SSR* and threaded into every shell slot; a soft navigation would
