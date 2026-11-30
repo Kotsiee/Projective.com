@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **82%** |           14 | 11 |  0 |  3 |           1 |
 | **UAT**          | **82%** |           73 | 53 | 10 | 10 |           1 |
-| **Production**   | **61%** |          167 | 79 | 34 | 54 |           9 |
+| **Production**   | **61%** |          168 | 79 | 34 | 55 |           9 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -54,7 +54,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | A. Product surfaces & navigation   |   10 |  4 |  0 |  6 |   38% |
 | B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
 | C. Security & access control       |   40 | 21 |  6 | 13 |   65% |
-| D. Trust, safety & moderation      |   15 |  5 |  2 |  8 |   39% |
+| D. Trust, safety & moderation      |   16 |  5 |  2 |  9 |   38% |
 | E. Communications & delivery       |   21 |  9 |  7 |  5 |   64% |
 | F. Money, ledger & reconciliation  |   25 | 17 |  6 |  2 |   80% |
 | G. Scheduled jobs & operations     |   10 |  6 |  2 |  2 |   68% |
@@ -180,6 +180,7 @@ Work orders for every open row, with the run order:
 | PRD-D13 | PII detection (Presidio)                                                 | ❌     | Normal   | PROD | The node's Presidio routes are built (N4, `30c8bda`); the app has no queue, worker or client                          | SN6, N9  |
 | PRD-D14 | CSAM hash matching                                                       | ❌     | Critical | PROD | Ruled, pending counsel (T5)                                                                                           | H1       |
 | PRD-D15 | The safety node is fit for production (CI, deploy, egress, TLS, sizing)  | ❌     | Critical | PROD | `Projective-Safety` builds and tests every route locally (N0–N4), but has no CI, smoke test or deploy script; the gateway can reach the internet through `edge` until the host's `DOCKER-USER` rule exists; TLS is a commented line in the Caddyfile; the five memory caps total the VM's whole 8 GiB (#580); one bearer, which cannot rotate without an outage | N5 → N7 → N8 |
+| PRD-D16 | The owner is told when a rescan quarantines their file                  | ❌     | Normal   | PROD | Found by T&S SN1 (#621, `bb65fc3e`): the daily `files-av-rescan` (and the one-off backfill) removes a stored file that now matches a ClamAV signature and quarantines its row, and writes a `files.malware_scan` warn row for operators, but nothing tells the file's owner, so a file vanishes from their library unexplained (Decision #147 (d): nothing restricts a person silently). Needs a notification type in `00005010` and its send from `services/files/av-rescan.ts` | — |
 
 ## E. Communications & delivery
 
@@ -554,3 +555,4 @@ Work orders for every open row, with the run order:
 | 2026-11-30 | T&S P1d (#628, `1bc5fa57`): PRD-D7 ❌ → ✅ (Tier 1 refuses a contact detail at the one send door and a request's intro while the conversation is protected: a 422 naming the categories, nothing stored, the refusal counted per person and day; Tier 2 masks every category it refuses, and one corpus runs against both); PRD-D6 narrowed (L8's categories) | 82% | 80% | 60% |
 | 2026-11-30 | SBP S4 done (#618, `86c9048c`): PRD-F14 ❌ → ✅ (`/pricing` sells every priced plan through Stripe Billing Checkout and the customer portal, offered only to whoever may bill the account; walked in test mode, a Business bought Business Pro from the page and its Business Pro billing control unlocked; the business plan gates are back on, #472) | 82% | 81% | 60% |
 | 2026-11-30 | T&S SN1 (#621, `bb65fc3e`): PRD-D3 ❌ → 🟡 (every upload is scanned by ClamAV on the safety node before it leaves quarantine, and passes against a local node; ✅ once a hosted node answers with the gate on); PRD-H5 narrowed (`SAFETY_NODE_URL`, `SAFETY_NODE_TOKEN`, `MALWARE_SCAN_LIVE` and `FILES_CRON_SECRET` have their reader) | 82% | 82% | 61% |
+| 2026-11-30 | T&S SN1's found gap (#621): new PRD-D16 ❌ (a rescan that quarantines a stored file tells operators, not the file's owner) | 82% | 82% | 61% |
