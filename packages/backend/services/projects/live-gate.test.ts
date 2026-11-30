@@ -207,6 +207,7 @@ const WRITES = new Set([
 	"reviewSubmission",
 	"requestPaidRevision",
 	"approveStage",
+	"openStage",
 	"cancelStageFairExit",
 	"cancelTicketFairExit",
 	"contestFairExit",
@@ -442,6 +443,8 @@ const WRITE_CASES: Record<string, (c: Corpus, a: ReadActor) => Promise<ServiceRe
 		),
 	approveStage: (c, a) =>
 		ProjectBackendService.approveStage({ projectId: c.slug, stageId: c.stageId } as never, a),
+	openStage: (c, a) =>
+		ProjectBackendService.openStage({ projectId: c.slug, stageId: c.stageId } as never, a),
 	cancelStageFairExit: (c, a) =>
 		ProjectBackendService.cancelStageFairExit(
 			{ projectId: c.slug, stageId: c.stageId, tier: 50 } as never,

@@ -1283,6 +1283,9 @@ export function findBoardPage(params: BoardListParams): BoardPage | null {
 			startAt: window.startAt,
 			endAt: window.endAt,
 			dependsOnStageId: window.dependsOnStageId,
+			// The fixture stages are open; the Dev Context Switcher's `stageStart` simulates a waiting one.
+			waitingFor: null,
+			opensAt: null,
 		};
 	});
 	const columns = buildBoardColumns(stages, view, kind);

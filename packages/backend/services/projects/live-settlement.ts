@@ -15,6 +15,7 @@ import type {
 	FairExitQuote,
 	FairExitState,
 	FairExitTier,
+	OpenStage,
 	PaidRevisionRaised,
 	PreviewProjectCancel,
 	PreviewProjectComplete,
@@ -35,6 +36,7 @@ import type {
 	ReviewSubmission,
 	StageApproved,
 	StageExited,
+	StageOpened,
 	SubmissionReviewed,
 	TicketExited,
 	TicketFairExitBlocked,
@@ -353,6 +355,38 @@ export async function approveStageRow(
 			refundedCount: cents(payload.refunded_count),
 			refundedCents: cents(payload.refunded_cents),
 			handoverUnlocked: payload.handover_unlocked === true,
+		},
+	};
+}
+// #endregion
+
+// #region Opening a waiting stage (PM-D7b, Decision #608 (b))
+/**
+ * Open a stage that waits for its predecessor, now, through `projects.open_stage`: review authority plus
+ * `hire` on a business project, a live project, a live stage of it. Opening funds its waiting tickets
+ * under the Chain Reaction, so a refused hold leaves a ticket Needs funding rather than refusing the
+ * open. A stage already open answers `opened: false` and changes nothing.
+ */
+export async function openStageRow(
+	actor: ReadActor & { accessToken: string },
+	input: OpenStage,
+): Promise<WriteOutcome<StageOpened>> {
+	const db = projectsDb(actor);
+	const target = await resolveTarget(db, input.projectId, input.stageId);
+	if (!target) return null;
+
+	const { data, error } = await db.rpc("open_stage", {
+		p_project_id: target.projectId,
+		p_stage_id: target.stageId,
+	});
+	if (error) return { refusal: settlementRefusal(error, "stageId") };
+
+	const payload = (data ?? {}) as Record<string, unknown>;
+	return {
+		data: {
+			stageId: target.stageId,
+			opened: payload.opened === true,
+			openedAt: typeof payload.opened_at === "string" ? payload.opened_at : null,
 		},
 	};
 }

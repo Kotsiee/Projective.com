@@ -6,6 +6,8 @@ import {
 	BoardPageSchema,
 	type BoardStageRef,
 	executionBands,
+	openingDayLabel,
+	stageOpeningLine,
 	type TicketStatus,
 } from "./board.ts";
 import { ProjectFormat, type ProjectStatus } from "./summary.ts";
@@ -271,6 +273,14 @@ const BACKLOG_LANE = "backlog";
 /** Whether a ticket carries a due date in any of its stages — then it is drawn stage by stage. */
 function hasStageDates(card: BoardCard): boolean {
 	return card.stages.some((s) => !!s.dueAt);
+}
+
+/**
+ * A stage lane's status line: when it opens while it waits for its predecessor (PM-D7b, Decision #608),
+ * else its display status (PM-S3). Clamped to the lane's sublabel.
+ */
+function stageStateLine(stage: BoardStageRef): string {
+	return (stageOpeningLine(stage, openingDayLabel) ?? stageDisplayLine(stage.display)).slice(0, 80);
 }
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -553,7 +563,7 @@ export function buildProjectTimeline(board: BoardPage, opts: TimelineBuildOption
 				id: laneId,
 				kind: "stage",
 				label: stage.name,
-				sublabel: stageDisplayLine(stage.display),
+				sublabel: stageStateLine(stage),
 				meta: metaParts.join(" · "),
 				accent: stageDisplayAccent(stage.display.status),
 				avatar: null,
@@ -624,7 +634,7 @@ export function buildProjectTimeline(board: BoardPage, opts: TimelineBuildOption
 				id: laneId,
 				kind: "stage",
 				label: stage.name,
-				sublabel: stageDisplayLine(stage.display),
+				sublabel: stageStateLine(stage),
 				meta: plural(board.cards.length, "ticket"),
 				accent: stageDisplayAccent(stage.display.status),
 				avatar: null,
@@ -734,7 +744,7 @@ export function buildTicketTimeline(
 				sublabel: `Step ${bandIndex + 1}${band.length > 1 ? " · together" : ""}`,
 				// The stage's own display status where the board carries the stage (PM-S3), else the
 				// ticket's own step status.
-				meta: live ? stageDisplayLine(live.display) : STAGE_STATUS_WORD[ref.status],
+				meta: live ? stageStateLine(live) : STAGE_STATUS_WORD[ref.status],
 				accent: live ? stageDisplayAccent(live.display.status) : stageAccentFor(ref.status),
 				avatar: null,
 				depth: 0,

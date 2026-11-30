@@ -391,6 +391,13 @@ nda_required boolean,
   -- it. A Fair Exit's floor measures elapsed time from it to the stage's deadline
   -- (projects.fn_stage_deadline; `finance-model.md` §3).
   started_at timestamp with time zone,
+  -- When the stage opened for work (PM-D7b; Decision #338 ruling P3, #608). A stage that waits for
+  -- another (`dependent_on_stage`) is closed to claims, assignments and any entry into work until this is
+  -- set: by projects.fn_open_due_stages once its predecessor has completed and its delay has run, or by
+  -- review authority opening it by hand (projects.open_stage). Every other stage is open from publish,
+  -- and projects.set_project_status stamps it then. Set once, never cleared, and derived
+  -- (security.fn_guard_derived_columns, 00001895), so no client write moves it.
+  opened_at timestamp with time zone,
   -- Soft removal (root CLAUDE.md §5). Set by projects.sanitize_single_room_topology when a stage that
   -- carries history (tickets, submissions, seats, money) is retired by a switch to a Task; a stage with
   -- nothing hanging off it is deleted instead. Product reads skip an archived stage; history keeps it.

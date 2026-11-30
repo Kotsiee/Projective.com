@@ -938,6 +938,29 @@ team holds a live assignment (not `released` / `cancelled` / `declined` / `compl
 
 ---
 
+## The dependency engine (`00001130`, PM-D7b; Decision #338 ruling P3, Decision #608)
+
+A stage that waits for another (`start_trigger_type = dependent_on_stage` naming a predecessor) is
+**closed to work until it opens**: staffing (seats, invitations, applications) and prepayment work as
+on any stage, but a claim, an assignment and any entry into work are refused. Every other stage is
+open: `set_project_status` stamps `opened_at` at publish on each one that waits for nothing, and such
+a stage is open with or without the stamp (`create_stage` adds one after publish unstamped, since the
+setup save sets a new stage's dependency after creating it). All are `SECURITY DEFINER`,
+`search_path = ''`; the internal ones have no `EXECUTE` grant (`00002510`). Probe:
+`stage_dependency_engine.sql` (ROLLBACK).
+
+| Function | Kind | What it does |
+| :-- | :-- | :-- |
+| `projects.fn_stage_is_open(p_stage_id uuid) → boolean` | `LANGUAGE sql`, `STABLE`, internal | True unless the stage is `dependent_on_stage`, names a predecessor and has no `opened_at`. An unknown id reads open. |
+| `projects.fn_stage_opens_at(p_stage_id uuid) → timestamptz` | `LANGUAGE sql`, `STABLE`, internal | When a waiting stage is due to open (#608 (a)); `NULL` for a stage that waits for nothing or has opened, and while unknown. A delay of 0 or more: the predecessor's `completed_at` (once `paid`) plus that many days. A negative delay: the earlier of that completion and the predecessor's deadline (`fn_stage_deadline`) less the delay's days, never before its `started_at`; the deadline counts only once the predecessor has started and while it is neither `cancelled` nor archived. |
+| `projects.fn_stage_waiting_message(p_stage_id uuid) → text` | `LANGUAGE sql`, `STABLE`, internal | "This stage starts when <predecessor> completes." |
+| `projects.fn_guard_stage_open_work() → trigger` | `trg_ticket_stage_open_gate`, `BEFORE INSERT OR UPDATE OF status, current_stage_id ON projects.tickets` (`00001850`) | Refuses a ticket entering `claimed`, `in_progress` or `in_review` on a waiting stage, or moved onto one while in work: `55000`, the stage's sentence, DETAIL `stage_waiting` (the service's `409`). It binds every path: `claim_ticket`, `fn_assign_ticket_core`, `move_ticket`, a direct write and the definer doors. |
+| `projects.fn_open_stage(p_stage_id uuid, p_actor uuid, p_at timestamptz, p_reason text) → boolean` | plpgsql, internal | Opens a waiting stage once: locks it, answers `false` for an archived or open one, stamps `opened_at`. With `chain_reaction` on (never on a personal project) it holds escrow for each fundable ticket waiting there with nothing held, through `finance.fn_hold_ticket_escrow` at the stage's own price (a prepayment, payee unbound, when unclaimed: Decision #197); a refused hold (`PF402`) marks it Needs funding (`fn_mark_needs_funding`, DETAIL `trigger: dependency_open`). Off, the tickets stay Draft. A held, assigned ticket in Ready moves to `in_progress` and a held one in Backlog to Ready, each with a `ticket_history` `status_changed` row (`reason: stage_opened`). The stage's seats (its freelancers and each seated team's active members) and the client are told `stage.opened` (`p_reason` `schedule` or `by_hand`). |
+| `projects.fn_open_due_dependants(p_stage_id uuid, p_actor uuid) → integer` | plpgsql, internal | Called by `fn_settle_stage` when the stage is paid: opens at once each live dependant of an active project whose opening time has already come (a delay of 0, or a negative delay already past). The rest wait for the sweep. |
+| `projects.fn_open_due_stages(p_now timestamptz DEFAULT now(), p_limit integer DEFAULT 200) → integer` | plpgsql, `EXECUTE` `service_role` | The sweep (job `projects-open-due-stages`, every 15 minutes): the due stages of active projects, earliest first, `FOR UPDATE OF ps SKIP LOCKED`, each opened once. A stage that fails is logged (`ops.fn_log_scheduler_event`, `open_failed`) and the rest carry on; a second run opens and holds nothing twice. |
+| `projects.open_stage(p_project_id uuid, p_stage_id uuid) → jsonb {opened, opened_at}` | plpgsql, `EXECUTE` `authenticated` | The manual door (#608 (b)): signed in (`42501`), review authority (`can_review_project`, `42501`) and `fn_assert_business_actor(…, 'hire')`; a live stage of the project (`23514`, "That stage is not part of this project.") on an `active` project (`55000`, "A stage opens once the project is live."). Opens it now whatever its predecessor's state, early or after a predecessor that will never complete (ended under Fair Exit, or archived), funded as above. `opened: false` for a stage already open. `POST /api/projects/:id/stages/:stageId/open`. |
+| `projects.get_stage_openings(p_project_id uuid) → TABLE (stage_id uuid, waiting boolean, waiting_for uuid, opens_at timestamptz, opened_at timestamptz)` | `LANGUAGE sql`, `STABLE`, `EXECUTE` `authenticated` | Each live stage's opening, for a caller with `has_project_access` (no rows otherwise): whether it waits, the stage it waits for, when it opens once known, when it opened. The board, the stage header and the Timeline read it (`services/projects/stage-openings.ts`); a failed read shows every stage open, and the gate still refuses. |
+
 ## Transactional write batch (`00001130`, DL S7)
 
 A setup save and a ticket commit used to be several PostgREST requests (the project row, its status,
@@ -1503,6 +1526,12 @@ funding; off, it waits unfunded (`unpaid`). The history row keeps its outcome na
 the client are told (`ticket.chain_unassigned`), and nobody is told `ticket.awaiting_funding`. A
 personal project (its owner's alone, no money) is not asked. Probe: `stage_dependency_guard.sql` §F.
 
+**A next stage that is still waiting (PM-D7b, Decision #608).** When the next stage waits for its
+predecessor (`fn_stage_is_open` false), the ticket arrives in Ready (`todo`) with nothing held, its
+freelancer kept when they could carry on there and unassigned otherwise, and the history row is
+`chain_waiting`; nobody is told `ticket.awaiting_funding`. Its work starts, funded under the Chain
+Reaction, when the stage opens (`fn_open_stage`, § The dependency engine).
+
 **Settlement completes the ticket (Decision #194).** `approve_stage` and an acceptance (a reviewer's
 `review_submission('accept')`, or the ghosting auto-approve, both through `fn_accept_submission`)
 settle each ticket through `projects.fn_settle_ticket_stage(p_ticket_id, p_stage_id, p_reason) → uuid[]`:
@@ -1549,7 +1578,8 @@ settled automatically and a `stage_settled` activity row (`automatic`, the clien
 records it. `projects.fn_settle_stage_if_finished(p_stage_id uuid) → boolean` (internal) locks the
 stage and settles it through the body only when it is live and unsettled, no open ticket stands on it
 or is routed through it (`required_stages`), nothing on it is held or reserved, and a bound escrow on it
-was released; otherwise it does nothing.
+was released; otherwise it does nothing. Once the stage is `paid`, the body opens each dependant whose
+opening time has come (`fn_open_due_dependants`, PM-D7b); the sweep opens the rest when they fall due.
 
 **Refusals** — authority refusals are `42501` (`insufficient_privilege`); the rest carry a specific
 `SQLSTATE` so the fat service can map them to an HTTP status rather than a generic 502:
@@ -2273,7 +2303,8 @@ states are immutable. Writes `projects.project_status_history` and `projects.pro
 Publishing (`draft → active`) settles the staged seats: every `stage_assignments` row at
 `pending_funding` becomes `assigned` and an `open` stage holding one becomes `assigned` — except on a
 blueprint-instantiated draft (`source_blueprint_id` set), whose seats stay parked until funded
-(Decision #139).
+(Decision #139). It also stamps `opened_at` on every live stage that waits for nothing (PM-D7b); a
+stage that waits for another opens through the dependency engine.
 
 **Who may transition (Decisions #427, #456).** Review authority drives every transition, and only it.
 A seller-owned service's provider configures the engagement but no longer sets its status: #427 let

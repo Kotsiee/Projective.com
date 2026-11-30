@@ -495,3 +495,15 @@ INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name
         'Standing sweep: for each provider a settled ticket or a completed stage marked, refreshes the delivery inputs (on time, estimate accuracy, load resilience and the rest), records settled CREATE mastery and recomputes the score, the rung and the reliability_efficiency composite.')
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
+
+-- #region [projects] The opening sweep (PM-D7b; Decision #338 ruling P3, #608)
+-- Every 15 minutes at :01, :16, :31 and :46, minutes no other job uses. A stage that waits for another opens
+-- once that stage has completed and its delay has run (a delay of 0, or a negative one, already opened it at
+-- the completion, through projects.fn_settle_stage). Each run is bounded (200), locks its candidates SKIP
+-- LOCKED and is safe to repeat or overlap: an open stage is never opened again.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
+    ('projects-open-due-stages', 'sql', '1,16,31,46 * * * *',
+        'SELECT projects.fn_open_due_stages();', NULL, NULL,
+        'The dependency engine: opens each waiting stage whose predecessor completed and whose delay has run (a negative delay counts back from the predecessor''s deadline once it has started), holds its waiting tickets at the stage''s own price when its Chain Reaction is on, and tells its seats and the client (Decision #608).')
+ON CONFLICT (name) DO NOTHING;
+-- #endregion

@@ -24,6 +24,7 @@ import type {
 	FundPaidRevision,
 	PaidRevisionFunding,
 } from "@projective/types/finance";
+import type { StageOpened } from "@projective/types/projects";
 
 /** The body of a direct paid revision payment; the address supplies the rest. */
 export type PaidRevisionFundingRequest = Omit<FundPaidRevision, "projectId" | "stageId" | "submissionId">;
@@ -124,6 +125,14 @@ export const SettlementService = {
 	/** Approve a stage and release its held escrow. */
 	approveStage(projectId: string, stageId: string): Promise<ProjectsResult<StageApproved>> {
 		return postProjects<StageApproved>(`${stageBase(projectId, stageId)}/approve`, {});
+	},
+
+	/**
+	 * Open a stage that waits for another now (PM-D7b, Decision #608 (b)): review authority starts it
+	 * early, or after a predecessor that will never complete. The database refuses anyone else.
+	 */
+	openStage(projectId: string, stageId: string): Promise<ProjectsResult<StageOpened>> {
+		return postProjects<StageOpened>(`${stageBase(projectId, stageId)}/open`, {});
 	},
 
 	/** Cancel a stage under the Fair Exit split at the chosen tier. */

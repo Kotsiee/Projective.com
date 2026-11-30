@@ -92,6 +92,15 @@
 	white-space: nowrap;
 }
 
+/* A waiting stage's opening rides the sub-line as one MetaLine (PM-D7b): it keeps the sub-line's step. */
+.chan-header__sub .ui-meta-line {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: inherit;
+	line-height: inherit;
+}
+
 .chan-header__sub[data-live="true"] {
 	color: var(--success, var(--primary));
 }

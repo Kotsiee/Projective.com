@@ -27,6 +27,9 @@ function stage(slug: string, order: number, unread = false): StageChannel {
 		status: "active",
 		display: { status: "in_progress", blocked: false },
 		activity: null,
+		waitingFor: null,
+		opensAt: null,
+		canOpen: false,
 		channel: {
 			id: `room-${slug}`,
 			chatId: `chat-${slug}`,

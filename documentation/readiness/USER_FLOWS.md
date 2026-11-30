@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **88%** |            61 | 48 |  12 |  1 |              10 |
-| **UAT**          | **81%** |           193 | 125 |  63 |  5 |              16 |
-| **Production**   | **73%** |           254 | 135 |  92 | 27 |              26 |
+| **UAT**          | **82%** |           193 | 126 |  62 |  5 |              16 |
+| **Production**   | **74%** |           254 | 136 |  92 | 26 |              26 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,7 +45,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 28 | 22 |  4 |  2 |   71% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 52 | 21 |  3 |  2 |   84% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 53 | 20 |  3 |  2 |   85% |
 | MW — Money, workspaces, legal & operator         |    64 | 23 | 25 | 14 |  2 |   62% |
 
 **Critical flows not yet ✅, by the tier they gate:**
@@ -269,7 +269,7 @@ PRODUCTION_READINESS.md.
 | PJ-07 | Edit a stage: scope, seats, roles, price, intensity  | Client     | `/details`, `[channelId]/details` | ✅     | High     | MVP  | None: $W_i$ reads difficulty alone, no CREATE weight left (#338 P4; PM-WP5a, #606, `b00e49b2`)                                       |
 | PJ-08 | Reorder stages                                       | Client     | `/details`                        | ✅     | Normal   | UAT  | —                                                                                                                        |
 | PJ-09 | Delete or archive a stage                            | Client     | `/details`                        | ✅     | High     | UAT  | Remove deletes an untouched stage and it stays gone (ST2, `60a0d652`, #553); a touched one is archived after a confirmation, every ticket on it settled (refunded before work started, its Fair Exit floor after) and archived, and no DELETE reaches a stage with history (PM-WP4b, #605) |
-| PJ-10 | Stage dependencies (open on completion, chains)      | Client     | `/details`, `/timeline`           | 🟡     | High     | UAT  | Drawn only (`live-board.ts:287` the select, `:711` the planned start); no engine, so a waiting stage never opens (PM-D7b). Guarded (PM-D7a, `eac7c0c2`, #593): no loop and no other project's stage on any path, "the stage above" stored by id, a ticket's route inside its project |
+| PJ-10 | Stage dependencies (open on completion, chains)      | Client     | `/details`, `/timeline`           | ✅     | High     | UAT  | — (PM-D7b, #617): a waiting stage opens when its predecessor completes plus its delay (or before its deadline for a negative one), funds under the Chain Reaction at its own price, and refuses claims and work until then; the client opens one by hand. Guarded by PM-D7a (#593): no loop and no other project's stage on any path, a ticket's route inside its project |
 | PJ-11 | Concurrency caps and the workload gauge              | Freelancer | claim · `/projects` header       | ✅     | High     | UAT  | ST4 (#550, `97680598`): a self-only read (`get_my_workload_capacity`) feeds the `/projects` gauge, and both Claim controls say what a claim adds, or the cap's own refusal before the click |
 | PJ-12 | Open Pull self-claim                                 | Freelancer | stage Tasks                       | ✅     | Critical | MVP  | —                                                                                                                        |
 | PJ-13 | Manual assignment                                    | Client     | —                                 | ✅     | Normal   | UAT  | Built (ST3, `1929b313`, #547): a Manual stage's client pins a Ready ticket to a live-seat holder (Routing control in the stage inspector, Assign to… and its picker); the freelancer accepts it by claiming or declines it, and nothing binds until then. Probe `seat_lock_and_capacity.sql` region 4. Open: team-seat members are not offered in the picker (#547 (a)); an unfunded pin stays off the freelancer's board until funded (#547 (c)) |
@@ -626,3 +626,5 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | PM-P6 (#598, `f8c334fe`): PJ-29 🟡 → ✅ (every stage of a ticket's chain is held at that stage's own price; the next stage is validated and seated since PM-D7a, #593); PJ-22's note clears (a ticket carries no price of its own) | 88% | 81% | 73% |
 | 2026-11-30 | PM-WP5b (#609, `d5c6b21f`): MW-64 🟡 → ✅ (a settled ticket or a completed stage marks its providers, and the 15-minute Standing sweep refreshes every delivery input live, no longer only in the seed; the Reliability Index measures deadline adherence, estimate accuracy and load resilience) | 88% | 81% | 74% |
 | 2026-11-30 | SBP S2 (#252, `03c48918`): MW-29 ⏸ → ❌ (the Agency tier and the annual prices are built as catalogue rows, so the flow is no longer deferred; a team admin can neither buy them, SBP S4 and PRD-F14, nor see them on `/pricing`, S6) | 88% | 81% | 73% |
+| 2026-11-30 | PM-D7b (#617): PJ-10 🟡 → ✅ (a stage that waits for another opens when it completes, after its delay or before its deadline for a negative one, and funds under the Chain Reaction at its own price; until then no work on it can be claimed, assigned or started, and the client opens one by hand) | 88% | 82% | 74% |
+| 2026-11-30 | IDENTITY MFA1 (#612, `MFA1_COMMIT`): ID-24 ❌ → 🟡 (opt-in TOTP from Settings, the code at sign-in and recovery by an operator reset; the step-up on the six actions is MFA2, the payout doors and the reset hold MFA3) | 88% | 82% | 74% |

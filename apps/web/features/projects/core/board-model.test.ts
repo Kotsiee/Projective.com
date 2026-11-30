@@ -113,6 +113,8 @@ function stage(id: string, status: ProjectStatus, order: number): BoardStageRef 
 		startAt: null,
 		endAt: null,
 		dependsOnStageId: null,
+		waitingFor: null,
+		opensAt: null,
 	};
 }
 

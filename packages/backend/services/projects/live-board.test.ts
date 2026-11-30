@@ -438,6 +438,22 @@ Deno.test("stageWindows chains dependencies regardless of row order, adding the 
 	});
 });
 
+Deno.test("stageWindows plans a negative delay that many days before the predecessor's end (#608 (a))", () => {
+	const windows = stageWindows([
+		windowRow("a", { fixed_start_date: "2026-11-01T00:00:00Z", file_duration_days: 5 }),
+		windowRow("b", {
+			start_dependency_stage_id: "a",
+			start_dependency_lag_days: -2,
+			file_duration_days: 3,
+		}),
+	]);
+	assertEquals(windows.get("a")?.endAt, "2026-11-06T00:00:00.000Z");
+	assertEquals(windows.get("b"), {
+		startAt: "2026-11-04T00:00:00.000Z",
+		endAt: "2026-11-07T00:00:00.000Z",
+	});
+});
+
 Deno.test("stageWindows leaves a dependency cycle and an end-less predecessor unresolved", () => {
 	const windows = stageWindows([
 		windowRow("x", { start_dependency_stage_id: "y", file_duration_days: 1 }),
@@ -1087,6 +1103,25 @@ Deno.test("stageMoveSummary names the stage as the board does, never 'the … st
 	assertEquals(
 		stageMoveSummary({ toStageId: null, toStageName: null, toStatus: "todo" }),
 		"moved it to a stage since removed",
+	);
+});
+
+Deno.test("chainSummary names the hand-over when the freelancer could not carry on (#593 flag (a))", () => {
+	assertEquals(
+		chainSummary("chain_held", "Build", "no_seat"),
+		"moved it on to Build, open to claim, as its freelancer has no seat there",
+	);
+	assertEquals(
+		chainSummary("chain_needs_funding", null, "capacity"),
+		"moved it on, open to claim, as its freelancer has no room there",
+	);
+	assertEquals(
+		chainSummary("chain_waiting", "Build", "no_seat"),
+		"moved it on to Build, open to claim once it starts, as its freelancer has no seat there",
+	);
+	assertEquals(
+		chainSummary("chain_held", "Build", "something_else"),
+		"held its escrow for Build on approval",
 	);
 });
 

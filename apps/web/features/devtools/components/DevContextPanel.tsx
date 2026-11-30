@@ -30,6 +30,7 @@ import {
 	DEV_TICKET_HISTORIES,
 	DEV_WORKLOAD_REPORTS,
 	DEV_FAIR_EXIT_WINDOWS,
+	DEV_STAGE_STARTS,
 	DEV_CHAT_EDITS,
 	DEV_CONTEXT_RANKING,
 	DEV_EMAIL_CONFIRMATIONS,
@@ -1029,6 +1030,20 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.fairExitWindow}
 						disabled={!o.enabled}
 						onChange={(fairExitWindow) => patchDevContext({ fairExitWindow })}
+					/>
+				</Field>
+
+				{
+					/* When a stage that waits for another opens (PM-D7b, Decision #608): read every stage as open,
+				    waiting for the stage before it, or due to open in two days. A claim still goes to the database. */
+				}
+				<Field label="Stage start" hint="waiting, scheduled or open on every stage">
+					<Segment
+						name="Stage start"
+						options={DEV_STAGE_STARTS}
+						value={o.stageStart}
+						disabled={!o.enabled}
+						onChange={(stageStart) => patchDevContext({ stageStart })}
 					/>
 				</Field>
 

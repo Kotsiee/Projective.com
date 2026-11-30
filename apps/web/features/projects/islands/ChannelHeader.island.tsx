@@ -7,7 +7,15 @@ import { Icon } from "@projective/ui/icons";
 import { CHANNEL_TABS, type ChannelMeta, visibleChannelTabKeys } from "../core/channel-view.ts";
 import { readDevSeam, resolveViewer, watchDevSeam } from "../core/submission-access.ts";
 import { liveSessionKind, type SessionKind } from "../core/session-model.ts";
-import { isDiscussionRef, type ProjectFormat } from "@projective/types/projects";
+import {
+	isDiscussionRef,
+	openingDayLabel,
+	type ProjectFormat,
+	stageOpeningLine,
+} from "@projective/types/projects";
+import { MetaLine } from "@projective/ui/display";
+import { applyStageStart, type StageOpening } from "../core/stage-opening.ts";
+import { SettlementService } from "../core/SettlementService.ts";
 import {
 	BellIcon,
 	BellOffIcon,
@@ -189,6 +197,12 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 	/** The take-out confirm (a pair DM seen through the project only, Decision #560). */
 	const takeOutOpen = useSignal<boolean>(false);
 	const canTakeOut = meta.kind === "dm" && meta.group === false;
+	/** The server's opening for a waiting stage (PM-D7b) — the baseline the `stageStart` axis overlays. */
+	const serverOpening: StageOpening = meta.opening ?? { waitingFor: null, opensAt: null };
+	const opening = useSignal<StageOpening>(serverOpening);
+	/** Whether this viewer may open the waiting stage now (#608 (b)): review authority, server-resolved. */
+	const canOpenStage = useSignal<boolean>(meta.canOpenStage === true);
+	const openStageOpen = useSignal<boolean>(false);
 
 	useEffect(() => {
 		const recompute = () => {
@@ -209,6 +223,15 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 				isDiscussion: isDiscussionRef(meta.ref),
 				personal: props.personal,
 			});
+			if (meta.kind === "stage") {
+				const override = seam?.stageStart;
+				opening.value = applyStageStart(serverOpening, override);
+				// The seam narrows the server's answer to the simulated side; a simulated wait offers the door
+				// to a reviewer so the dialog can be seen, and the database still answers the real POST.
+				const simulated = override === "waiting" || override === "opening_scheduled";
+				canOpenStage.value = opening.value.waitingFor !== null && viewer.isReviewer &&
+					(simulated || meta.canOpenStage === true);
+			}
 		};
 		recompute();
 		return watchDevSeam(recompute);
@@ -286,6 +309,21 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 		said.value = res.message ?? "That conversation could not be taken out of the project.";
 	}
 
+	/**
+	 * Open this waiting stage now (PM-D7b, Decision #608 (b)), then reload so the board, the Timeline
+	 * and this line all read the opened stage. A refusal is said in the live region.
+	 */
+	async function openStageNow(): Promise<void> {
+		const projectId = base.split("/")[2] ?? "";
+		if (!meta.stageId) return;
+		const res = await SettlementService.openStage(projectId, meta.stageId);
+		if (res.ok) {
+			globalThis.location.reload();
+			return;
+		}
+		said.value = res.message ?? "That stage could not be opened.";
+	}
+
 	/** Show the details: toggle the docked frame panel where one stands, else open the drawer. */
 	function showDetails(): void {
 		if (panelDocks) toggleContextPanel();
@@ -294,6 +332,8 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 	const detailsShown = panelDocks ? contextPanelDocked.value : detailsOpen.value;
 
 	const isStage = meta.kind === "stage";
+	/** "Starts when … completes" or "Opens 3 Dec" — from the DTO, never derived here (PM-D7b). */
+	const openingLine = isStage ? stageOpeningLine(opening.value, openingDayLabel) : null;
 	const detailsLabel = props.isTask
 		? "Task details"
 		: isStage
@@ -309,7 +349,25 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 				</span>
 				<div class="chan-header__idblock">
 					<h1 class="chan-header__title">{meta.title}</h1>
-					<p class="chan-header__sub">{meta.sub}</p>
+					<p class="chan-header__sub">
+						{openingLine
+							? (
+								<MetaLine
+									as="span"
+									items={[
+										// The opening leads: when the row runs short it is the project's name that truncates,
+										// not the one fact that says why nobody can start work here.
+										{
+											text: openingLine,
+											tabular: opening.value.opensAt !== null,
+											title: openingLine,
+										},
+										meta.sub,
+									]}
+								/>
+							)
+							: meta.sub}
+					</p>
 				</div>
 			</div>
 
@@ -494,6 +552,22 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 							</span>
 							<span class="chan-menu__label">{copied.value ? "Link copied" : "Copy link"}</span>
 						</button>
+						{canOpenStage.value && (
+							<button
+								type="button"
+								role="menuitem"
+								class="ui-menu-item chan-menu__item"
+								onClick={() => {
+									menuOpen.value = false;
+									openStageOpen.value = true;
+								}}
+							>
+								<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
+									{cloneElement(CalendarIcon)}
+								</span>
+								<span class="chan-menu__label">Open this stage now</span>
+							</button>
+						)}
 						{canTakeOut && (
 							<button
 								type="button"
@@ -523,6 +597,19 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 			>
 				<ChannelDetailBody title={meta.title} isStage={isStage} info={detailInfo} />
 			</Drawer>
+
+			{canOpenStage.value && (
+				<ConfirmDialog
+					visible={openStageOpen}
+					header="Open this stage now"
+					message={`${meta.title} starts now instead of when ${
+						opening.value.waitingFor ?? "the stage before it"
+					} completes. Its team is told and can start work, and if it funds itself on opening, its waiting tickets are held from your wallet now.`}
+					acceptLabel="Open now"
+					rejectLabel="Keep waiting"
+					onAccept={() => void openStageNow()}
+				/>
+			)}
 
 			{canTakeOut && (
 				<ConfirmDialog

@@ -308,7 +308,11 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 					}
 					{stage.dependency === "sequential" && props.index > 0 && (
 						<div class="psu-row">
-							<Field label="Starts with" htmlFor={fieldId("startswith")}>
+							<Field
+								label="Starts with"
+								htmlFor={fieldId("startswith")}
+								hint="No work starts here until it completes."
+							>
 								<Select
 									options={predecessorOptions}
 									value={stage.startsWithId ?? ""}
@@ -321,7 +325,7 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 							<Field
 								label="Delay"
 								htmlFor={fieldId("delay")}
-								hint="Days after it finishes. Negative starts early, overlapping it."
+								hint="Days after it completes. Negative counts back from its deadline, once it has started."
 							>
 								<NumberInput
 									{...COUNT_FIELD}

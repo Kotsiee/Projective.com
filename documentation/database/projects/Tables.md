@@ -244,6 +244,7 @@ one row, so a stage's kind is implicit in which columns the owner filled (see
 | `created_at`                | timestamptz                      | NOT NULL `DEFAULT now()`.                                                                 |
 | `completed_at`              | timestamptz                      |                                                                                           |
 | `started_at`                | timestamptz                      | Nullable. The stage clock (PM-WP4a): when the first ticket on the stage entered work, stamped once by `fn_stamp_stage_started` (`trg_ticket_stamp_stage_started`) and never cleared; derived (`trg_project_stages_derived`). The Fair Exit floor measures elapsed time from it. |
+| `opened_at`                 | timestamptz                      | Nullable. When the stage opened for work (PM-D7b, Decision #608), stamped once and never cleared: at publish (`set_project_status` draft → active) on every stage that waits for nothing, and on a stage that waits for another (`dependent_on_stage`) by `fn_open_due_stages` once its opening time comes, or by `open_stage`. A stage that waits for nothing is open with or without it (one added after publish is not stamped); one that waits and has none is closed to claims, assignments and work (`trg_ticket_stage_open_gate`). Derived (`trg_project_stages_derived`). |
 | `archived_at`               | timestamptz                      | Nullable. Soft removal set by `projects.sanitize_single_room_topology` (Decision #163).   |
 | `ip_mode`                   | ip_option_mode                   | `DEFAULT 'exclusive_transfer'` (nullable). Override for stage-specific IP terms.          |
 | `assignment_mode`           | projects.assignment_routing_mode | NOT NULL `DEFAULT 'open_pull'`. `open_pull`, `round_robin`, `manual`, `parallel_stream`.  |
@@ -283,7 +284,7 @@ INSERT: `single_task`/`single_stage` projects hold one non-archived stage) ·
 seller's allotment on a blueprint engagement) · `trg_stage_intensity_terms` (BEFORE INSERT OR UPDATE
 OF the four intensity terms, Decision #417: a client statement may never move them on a blueprint
 engagement, and elsewhere may set `default_intensity` but never lock a stage or price its tiers) ·
-`trg_project_stages_derived` (`revisions_used`, `started_at`). In the `supabase_realtime` publication.
+`trg_project_stages_derived` (`revisions_used`, `started_at`, `opened_at`). In the `supabase_realtime` publication.
 
 **`archived_at`: a retired stage that carries history (Decision #163).** When a save leaves the
 project a Task, `projects.sanitize_single_room_topology` retires every stage but the root (lowest

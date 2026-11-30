@@ -34,6 +34,7 @@ import {
 } from "./live-support.ts";
 import { fetchProjectBySlug } from "./live-queries.ts";
 import { fetchStageDisplays, type StageDisplayFact, stageDisplayFor } from "./stage-display.ts";
+import { fetchStageOpenings, type StageOpening, stageOpeningFor } from "./stage-openings.ts";
 import { fetchProjectDmThreads, fetchUnreadRoomIds } from "./live-read-marks.ts";
 import {
 	deriveFundingState,
@@ -434,6 +435,10 @@ function buildStageChannels(
 	stageAll: ReadonlyMap<string, ChannelRow>,
 	displays: ReadonlyMap<string, StageDisplayFact>,
 	tickets: readonly FundingRow[],
+	openings: ReadonlyMap<string, StageOpening>,
+	stageNames: ReadonlyMap<string, string>,
+	/** Whether the viewer is the client side of a live project, who may open a waiting stage (#608 (b)). */
+	mayOpen: boolean,
 ): StageChannel[] {
 	const out: StageChannel[] = [];
 	stages.forEach((stage, index) => {
@@ -455,6 +460,8 @@ function buildStageChannels(
 				tickets.filter((t) => t.current_stage_id === stage.id),
 			),
 			activity: displays.get(stage.id)?.revisionsOpen ? "revision_requested" : null,
+			...stageOpeningFor(openings, stage.id, stageNames),
+			canOpen: mayOpen && openings.get(stage.id)?.waitingForStageId != null,
 			channel: toProjectChannel({ ...room, name }, "stage", null),
 		});
 	});
@@ -1126,6 +1133,7 @@ export async function fetchProjectDetail(
 		viewerCanComplete,
 		unreadRooms,
 		displays,
+		openings,
 	] = await Promise.all([
 		fetchDetailRow(db, slug),
 		fetchStages(db, summary.id),
@@ -1139,6 +1147,7 @@ export async function fetchProjectDetail(
 		fetchCanComplete(db, summary.id),
 		fetchUnreadRoomIds(actor, summary.id),
 		fetchStageDisplays(db, [summary.id]),
+		fetchStageOpenings(db, summary.id),
 	]);
 
 	const { general, stageAll, privateRooms } = partitionChannels(channelRows);
@@ -1232,7 +1241,15 @@ export async function fetchProjectDetail(
 		members: buildMembers(summary, ownerUserId, clientUserId, participants, parties, businesses, marks),
 		channels: withRoomUnread(withChannelStars({
 			general: general.map((row) => toProjectChannel(row, "general", null)),
-			stages: buildStageChannels(stages, stageAll, displays, fundingRows),
+			stages: buildStageChannels(
+				stages,
+				stageAll,
+				displays,
+				fundingRows,
+				openings,
+				stageNames,
+				clientSide && summary.status === "active",
+			),
 			teams: buildTeamChannels(hired, privateRooms, stageNames, teamNames, marks),
 			business: buildBusinessChannels(privateRooms, stageNames),
 			// The threads stamped with this project, by their `cht-` refs (see `fetchProjectDms`).

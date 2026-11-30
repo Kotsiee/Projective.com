@@ -497,6 +497,8 @@ Deno.test("a ticket's cost comes from the stage's rate, never from the payload",
 			startAt: null,
 			endAt: null,
 			dependsOnStageId: null,
+			waitingFor: null,
+			opensAt: null,
 		}],
 		undefined,
 		"ticket-1",
@@ -527,6 +529,8 @@ Deno.test("intensity moves the cost on the price scale and the capacity on the W
 		startAt: null,
 		endAt: null,
 		dependsOnStageId: null,
+		waitingFor: null,
+		opensAt: null,
 	};
 	const at = Date.parse("2026-08-31T12:00:00Z");
 	const ref = {
@@ -585,6 +589,8 @@ Deno.test("a stage sold at one fixed intensity holds the ticket to its intensity
 		startAt: null,
 		endAt: null,
 		dependsOnStageId: null,
+		waitingFor: null,
+		opensAt: null,
 		defaultIntensity: "high" as const,
 		intensityLocked: true,
 	};

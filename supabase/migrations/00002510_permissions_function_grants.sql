@@ -3326,3 +3326,20 @@ GRANT EXECUTE ON FUNCTION ops.file_report (uuid, text, uuid, text, uuid, jsonb) 
 REVOKE ALL ON FUNCTION ops.file_automated_finding (text, text, uuid, uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION ops.file_automated_finding (text, text, uuid, uuid, text, jsonb) TO service_role;
 -- #endregion
+
+-- #region [projects] The dependency engine (PM-D7b, #608)
+-- A client opens a waiting stage by hand; a participant reads each stage's opening; the platform runs the
+-- sweep. The predicates, the guard, the opener and the settlement hook are internal.
+REVOKE ALL ON FUNCTION projects.open_stage (uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.open_stage (uuid, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.get_stage_openings (uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.get_stage_openings (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.fn_open_due_stages (timestamptz, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.fn_open_due_stages (timestamptz, integer) TO service_role;
+REVOKE ALL ON FUNCTION projects.fn_stage_is_open (uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION projects.fn_stage_opens_at (uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION projects.fn_stage_waiting_message (uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION projects.fn_guard_stage_open_work () FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION projects.fn_open_stage (uuid, uuid, timestamptz, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION projects.fn_open_due_dependants (uuid, uuid) FROM PUBLIC, anon, authenticated;
+-- #endregion

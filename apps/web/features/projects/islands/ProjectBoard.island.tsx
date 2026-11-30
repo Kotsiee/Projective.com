@@ -47,6 +47,7 @@ import {
 	sortCards,
 	viewerCanClaim,
 } from "../core/board-model.ts";
+import { withStageStarts } from "../core/stage-opening.ts";
 import {
 	checkoutOpen,
 	createTicketOpen,
@@ -390,6 +391,12 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	const forcedFunding = useSignal(readDevSeam()?.fundingState);
 	/** The Dev Context Switcher's forced ticket history — Delete or Archive on every ticket (PM-WP4b). */
 	const forcedHistory = useSignal(readDevSeam()?.ticketHistory);
+	/**
+	 * The Dev Context Switcher's forced stage opening (PM-D7b): a waiting stage offers no Claim, so the
+	 * claim gate reads the stages with it laid over them. The database still refuses a real claim.
+	 */
+	const forcedStageStart = useSignal(readDevSeam()?.stageStart);
+	const claimStages = useComputed(() => withStageStarts(stages.value, forcedStageStart.value));
 
 	useEffect(() => {
 		const apply = () => {
@@ -397,6 +404,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			access.value = resolveBoardAccess(ssrBaseline, seam);
 			forcedFunding.value = seam?.fundingState;
 			forcedHistory.value = seam?.ticketHistory;
+			forcedStageStart.value = seam?.stageStart;
 		};
 		apply();
 		return watchDevSeam(apply);
@@ -928,7 +936,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	 * where check_ticket_capacity's sentence stands beside a disabled Claim (PROJECTS ST4).
 	 */
 	function itemAction(c: BoardCard): JSX.Element | null {
-		if (viewerCanClaim(c, stages.value, providerStageIds, access.value.isClient)) {
+		if (viewerCanClaim(c, claimStages.value, providerStageIds, access.value.isClient)) {
 			const verb = c.pinnedToViewer ? "Accept" : "Claim";
 			const load = claimCapacityLine(
 				effectiveWorkload.value,
@@ -1266,7 +1274,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			isClient: access.value.isClient,
 			isFreelancer: access.value.isFreelancer,
 			boardHref: boardHref.value,
-			canClaim: viewerCanClaim(c, stages.value, providerStageIds, access.value.isClient),
+			canClaim: viewerCanClaim(c, claimStages.value, providerStageIds, access.value.isClient),
 			canPin: viewerCanPin(c),
 			canMove: canDrag(c),
 			dropRefusal: (col) => dropRefusal(c, col),
@@ -1618,7 +1626,12 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 						fundingBusy={starting.value}
 						onRefundPrepaid={(c, stageId) => void refundPrepaid(c, stageId)}
 						refundingStageId={refundingStage.value}
-						onClaim={viewerCanClaim(viewing, stages.value, providerStageIds, access.value.isClient)
+						onClaim={viewerCanClaim(
+								viewing,
+								claimStages.value,
+								providerStageIds,
+								access.value.isClient,
+							)
 							? (c) => requestClaim(c)
 							: undefined}
 						claimBusy={claimingId.value === viewing.id}

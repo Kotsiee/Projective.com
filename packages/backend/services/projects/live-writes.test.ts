@@ -552,6 +552,17 @@ Deno.test("refusalFrom: the same sentence with no guard DETAIL keeps its not_all
 	}
 });
 
+Deno.test("refusalFrom: work on a waiting stage is a 409 in the stage's own words (PM-D7b)", () => {
+	const message = "This stage starts when Design completes.";
+	for (const detail of ["stage_waiting", undefined, null]) {
+		const refusal = refusalFrom(message, "status", detail);
+		assertEquals(refusal.status, 409);
+		assertEquals(refusal.message, message);
+		assertEquals(refusal.errors, { status: "stage_waiting" });
+	}
+	assertEquals(refusalFrom(message, undefined, "stage_waiting").errors, { stage: "stage_waiting" });
+});
+
 Deno.test("stageStartPatch: a sequential stage left at the stage above is stored waiting for it, by id", () => {
 	const patch = stageStartPatch(
 		{ start_trigger_type: "dependent_on_stage", start_dependency_stage_id: null },

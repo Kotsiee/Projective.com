@@ -41,6 +41,9 @@ function stageChannel(stageId: string, name: string, order: number): StageChanne
 		status: "active",
 		display: { status: "in_progress", blocked: false },
 		activity: null,
+		waitingFor: null,
+		opensAt: null,
+		canOpen: false,
 		channel: {
 			id: `chan-${stageId}`,
 			chatId: `chat-${stageId}`,

@@ -246,6 +246,10 @@ function stageChannels(row: ProjectSummary, structure: ProjectStructure): StageC
 			status,
 			display: fixtureStageDisplay(status),
 			activity: stageActivityFor(row, i, status),
+			// The fixture stages are open; the Dev Context Switcher's `stageStart` simulates a waiting one.
+			waitingFor: null,
+			opensAt: null,
+			canOpen: false,
 			channel: {
 				id: `stage-${i}`,
 				chatId: `chan-${row.slug}-stage-${i}`,

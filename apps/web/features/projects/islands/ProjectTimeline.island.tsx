@@ -63,6 +63,8 @@ import {
 	watchDevSeam,
 } from "../core/board-access.ts";
 import { resolveSessionKind } from "../core/session-model.ts";
+import { withStageStarts } from "../core/stage-opening.ts";
+import type { DevStageStart } from "@web/utils/dev-seam.ts";
 import { tierWord, timelineItemOf, toGanttItem, toGanttLane } from "../core/timeline-model.ts";
 import {
 	publishTimelineCaps,
@@ -121,9 +123,17 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 	const newIdRef = useRef(0);
 
 	/** The timeline, re-derived from the board on every change by the SSOT's own builder. */
-	const page = useComputed<TimelinePage | null>(() =>
-		board.value ? buildProjectTimeline(board.value, { nowMs: nowMs.value, timezone }) : null
-	);
+	/** The Dev Context Switcher's forced stage opening (PM-D7b) — laid over every stage before the build. */
+	const forcedStageStart = useSignal<DevStageStart | undefined>(undefined);
+	const page = useComputed<TimelinePage | null>(() => {
+		const b = board.value;
+		if (!b) return null;
+		const stages = withStageStarts(b.stages, forcedStageStart.value, nowMs.value);
+		return buildProjectTimeline(stages === b.stages ? b : { ...b, stages }, {
+			nowMs: nowMs.value,
+			timezone,
+		});
+	});
 	const lanes = useComputed(() => page.value?.lanes.map(toGanttLane) ?? []);
 	const items = useComputed(() => page.value?.items.map(toGanttItem) ?? []);
 
@@ -135,7 +145,11 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 	};
 	const access = useSignal<BoardAccess>(resolveBoardAccess(ssrBaseline, null));
 	useEffect(() => {
-		const apply = () => (access.value = resolveBoardAccess(ssrBaseline, readDevSeam()));
+		const apply = () => {
+			const seam = readDevSeam();
+			access.value = resolveBoardAccess(ssrBaseline, seam);
+			forcedStageStart.value = seam?.stageStart;
+		};
 		apply();
 		return watchDevSeam(apply);
 	}, [

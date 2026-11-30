@@ -36,6 +36,9 @@ function stage(slug: string, name: string, order: number): StageChannel {
 		status: "active",
 		display: { status: "in_progress", blocked: false },
 		activity: null,
+		waitingFor: null,
+		opensAt: null,
+		canOpen: false,
 		channel: { id: `chan-${order}`, chatId: `chat-${order}`, name, kind: "stage", unread: false },
 	};
 }

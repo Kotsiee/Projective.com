@@ -155,6 +155,30 @@ export const StageApprovedSchema = z.object({
 export type StageApproved = z.infer<typeof StageApprovedSchema>;
 // #endregion
 
+// #region Opening a waiting stage (PM-D7b, Decision #608 (b))
+/**
+ * Open a stage that waits for its predecessor, now: `POST /api/projects/:id/stages/:stageId/open`,
+ * through `projects.open_stage` (review authority plus `hire`). How a client opens a stage early, or
+ * one whose predecessor will never complete. The address is the whole payload.
+ */
+export const OpenStageSchema = z.object({
+	projectId: ProjectRef,
+	stageId: StageRef,
+});
+export type OpenStage = z.infer<typeof OpenStageSchema>;
+
+/**
+ * What `projects.open_stage` reports: whether this call opened the stage (`false` when it was already
+ * open, which changes nothing) and when it opened.
+ */
+export const StageOpenedSchema = z.object({
+	stageId: z.string().min(1).max(80),
+	opened: z.boolean(),
+	openedAt: z.string().max(40).nullable(),
+});
+export type StageOpened = z.infer<typeof StageOpenedSchema>;
+// #endregion
+
 // #region Fair Exit
 export {
 	FAIR_EXIT_TIERS,

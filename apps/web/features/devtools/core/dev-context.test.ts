@@ -441,6 +441,43 @@ Deno.test("fairExitFloor / fairExitWindow — an unknown attribute value reads a
 });
 // #endregion
 
+// #region stageStart (PM-D7b, Decision #608)
+const STAGE_START_ATTR = "data-dev-stage-start";
+
+Deno.test("stageStart — reflect writes it while it simulates, and deletes it on auto and off", async () => {
+	await withDocument((root) => {
+		assertEquals(ctx.DEV_DEFAULTS.stageStart, "auto");
+		assertEquals(ctx.DEV_STAGE_STARTS.map((o) => o.value), [
+			"auto",
+			"open",
+			"waiting",
+			"opening_scheduled",
+		]);
+
+		ctx.patchDevContext({ enabled: true, stageStart: "waiting" });
+		assertEquals(root.attributes.get(STAGE_START_ATTR), "waiting");
+		assertEquals(seam.readDevSeam()?.stageStart, "waiting");
+
+		ctx.patchDevContext({ stageStart: "auto" });
+		assertFalse(root.attributes.has(STAGE_START_ATTR));
+		assertEquals(seam.readDevSeam()?.stageStart, "auto");
+
+		ctx.patchDevContext({ stageStart: "opening_scheduled" });
+		assertEquals(seam.readDevSeam()?.stageStart, "opening_scheduled");
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(STAGE_START_ATTR));
+	});
+});
+
+Deno.test("stageStart — an unknown attribute value reads as auto", async () => {
+	await withDocument((root) => {
+		root.dataset.devPersona = "client";
+		root.dataset.devStageStart = "closed";
+		assertEquals(seam.readDevSeam()?.stageStart, "auto");
+	});
+});
+// #endregion
+
 // #region termsAcceptance (the re-accept gate, server-side through a cookie, Decision #446)
 const TERMS_ATTR = "data-dev-terms";
 

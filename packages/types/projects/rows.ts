@@ -158,6 +158,12 @@ export const ProjectStageRowSchema = z
 		 * derived — a client cannot write it — and the Fair Exit floor measures elapsed time from it.
 		 */
 		startedAt: timestamp.nullable(),
+		/**
+		 * When the stage opened for work (PM-D7b, Decision #608). A stage that waits for another is
+		 * closed to work until it is set; every other stage is open, and publish stamps it. Set once and
+		 * derived: only the opening doors write it.
+		 */
+		openedAt: timestamp.nullable(),
 		archivedAt: timestamp.nullable(),
 		ipMode: IpOwnershipMode.nullable(),
 		assignmentMode: StageAssignmentMode,

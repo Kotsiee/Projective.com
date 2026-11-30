@@ -319,6 +319,24 @@ Deno.test("a stage is drawn by its display status, derived from its work (PM-S3)
 	assertEquals(page.lanes.find((l) => l.id === "stage:stuck")?.sublabel, "In progress · Blocked");
 });
 
+Deno.test("a waiting stage's lane says when it starts, from the DTO, instead of its status (PM-D7b)", () => {
+	const page = buildProjectTimeline(
+		board({
+			stages: [
+				stage({ id: "design", order: 0, name: "Design" }),
+				stage({ id: "build", order: 1, name: "Build", waitingFor: "Design" }),
+				stage({ id: "launch", order: 2, name: "Launch", waitingFor: "Build", opensAt: at(2) }),
+			],
+			cards: [],
+		}),
+		{ nowMs: NOW },
+	);
+	const sublabel = (id: string) => page.lanes.find((l) => l.id === `stage:${id}`)?.sublabel;
+	assertEquals(sublabel("design"), "In progress");
+	assertEquals(sublabel("build"), "Starts when Design completes");
+	assertEquals(sublabel("launch"), "Opens 19 Jul");
+});
+
 Deno.test("stage progress is completed tickets over all, and null for a stage with none", () => {
 	const page = buildProjectTimeline(
 		board({

@@ -9,9 +9,8 @@
 > owner's rulings on Decision #338 (#337 for the ghosting auto-approve). The USER_FLOWS PJ rows they
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 1 partly done, 17 done (§0 ledger).
-> Runnable now: PM-D7b (PM-D7a, PM-P6 and PM-GH1 have landed) and PM-WP6 (PM-WP5a has landed,
-> #606).
+> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 1 partly done, 18 done (§0 ledger).
+> Runnable now: PM-WP6 (PM-WP5a has landed, #606).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -53,6 +52,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-S3   | A stage's status derives from its work (§3.4 rollup, SQL twin, one truth table); stored one door-only  | `55334241` (#603)         | `5027f684` |
 | PM-GH1  | The 14-day ghosting auto-approve: one Accept body, an hourly sweep, 7/13-day reminders, on `sent_at`   | `d40c108e` (#599)     | `35670a39` |
 | PM-P6   | Every stage holds escrow at its own price; a ticket carries no price of its own (Option B)             | `f8c334fe` (#598)     | `b3be553d` |
+| PM-D7b  | A waiting stage opens on its predecessor's completion plus its delay, funds under the Chain Reaction, and opens by hand; closed to work until then | (#617)     | `1bda944e` |
 
 ### 0.1 Readiness rows
 
@@ -67,7 +67,7 @@ the rows its session updates (§1's readiness duty).
 | **1 — Guards**                                     | D7a ✅ (#593)                    | The DL §2 cycle guard, which both answers to D7 needed, and the Chain Reaction's capacity and seat check. Landed; S3 and D7b no longer wait on it.                                                                                                                                                                                                                                                                 |
 | **2 — Money exits (the money lane)**               | GH1 ✅ (#599) → WP4a ✅ (#602) → WP4b ✅ (#605) | They took turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that held `00001200` or `00001240`. All three have landed (#599, #602, #605; DB6 ran first, #532): WP4b settles a removal or a deletion through WP4a's ticket-level door. |
 | **3 — Workload & reliability**                     | WP5a ✅ (#606) → WP5b ✅ (#609)   | Both landed: a settlement closes its report and no move lifts a suspension (#606); the Reliability Index measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and the stage deadline, refreshed by a 15-minute Standing sweep (#609).                                                                                                                                                                                                                 |
-| **4 — Price, stage state & the dependency engine** | P6 ✅ (#598); S3 ✅ (#603) → D7b | P6 landed (#598): every stage holds escrow at its own price. S3 landed (#603): a stage's display status derives from its work. D7b follows D7a (the guard), P6 (each stage's own price) and GH1 (`00001150`), all landed (#593, #598, #599).                                                                                                                                                                                 |
+| **4 — Price, stage state & the dependency engine** | P6 ✅ (#598); S3 ✅ (#603) → D7b ✅ (#617) | All three landed: every stage holds escrow at its own price (#598), a stage's display status derives from its work (#603), and a waiting stage opens when its predecessor completes and funds under the Chain Reaction (#617).                                                                                                                                                                                 |
 | **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9 ✅ (#604); WP6 (partly) | WP8 and WP9 have landed (#601, #604): a view a type does not answer is a 303, and a submission's address is its stage, handle and number. WP6's wait on WP5a is met (#606, `00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
 | **Last**                                           | Z1                               | The docs sweep and the audit's Status column.                                                                                                                                                                                                                                                                                                                                              |
 
@@ -86,33 +86,26 @@ the rows its session updates (§1's readiness duty).
 The §B.0 hot files:
 
 - `00001240` (finance money) and `00001200`: no open prompt here (WP4b landed, #605).
-- `00005060` (jobs): D7b. It owns it only while it runs,
-  and never beside an F, M, C, T, OPS or PROJECTS prompt that adds a job.
-- `00002510` (grants): WP6 and D7b. One writer at a time across every track.
-- `features/devtools` + `apps/web/utils/dev-seam.ts`: WP6 and D7b,
+- `00005060` (jobs): no open prompt here (D7b landed, #617).
+- `00002510` (grants): WP6. One writer at a time across every track.
+- `features/devtools` + `apps/web/utils/dev-seam.ts`: WP6,
   beside FBP SV4 and UI3, SBP S4 and S6, and IDG F6.
 - `00001155` (sessions), `00001020` (workspaces), `00001060` (erasure), `00001300` (comms),
   `stripe-webhook.ts` + `00001230`, and `live-wallet.ts` / `wallet-scope.ts`: no prompt here touches
   them. A session that finds it must stops and says so.
 
 Shared beyond §B.0: `00005010` notification catalogue
-(WP6, D7b; M's notify engine);
+(WP6; M's notify engine);
 `packages/backend/services/finance/funding-state.ts` (the finance track). PROJECTS §0.2's
 hot-file table lists that file's writers of the same files.
 
 Inside this track:
 
-- `00000015`: D7b, WP6.
-- `00001150`: D7b.
-- `00001130`: D7b.
-- `00001120`: D7b, WP6.
-- `00001110`: WP6.
-- `00001140`: D7b.
-- `00001100`: D7b.
+- `00000015`, `00001120`, `00001110`: WP6.
 - The board files (`packages/types/projects/board.ts`, `live-board.ts`, `ProjectBoard.island.tsx`,
-  `board-state.ts`): D7b and WP6; O·WP6 follows WP6. `00001110` and
+  `board-state.ts`): WP6; O·WP6 follows WP6. `00001110` and
   `00001140` are also O·WP5b's, which follows WP6 too.
-- `ProjectBackendService.ts`: WP6. `live-writes.ts`: D7b.
+- `ProjectBackendService.ts`: WP6.
 
 ### 0.5 Open decisions (🧑)
 
@@ -153,7 +146,8 @@ conversion margin (#337 M5), the fee an Agency's contract rate applies to (#252)
   answer on a workload report (PRODUCT_SPEC §Dispute Mechanism 4), now PROJECTS EX4's appeal; the
   Reliability Index's other inputs (completion, reviews, dispute-free rate, $W_i$ reliability,
   tenure), which only the seeds write; and the `fixed_date` and `on_hire_confirmed` start triggers,
-  which drive nothing (PM-D7b takes them only on the owner's word).
+  which drive nothing (PM-D7b, #617, left them as they were; a later prompt takes them only on the
+  owner's word).
 
 ---
 
@@ -306,102 +300,8 @@ open.
 
 ## 5. Phase 4 — Stage state & the dependency engine
 
-### PM-D7b — A waiting stage opens when its predecessor completes
-
-```text
-PROMPT PM-D7b: A stage that waits for another opens when it completes, and funds under the Chain
-Reaction
-
-ROLE: Postgres + backend engineer.
-
-CONTEXT: DL D7 and C3; #338 flag (g) (Decision #338, ruling P3: the owner chose the engine, read as
-"a stage opens, and with chain_reaction funds, when its predecessor completes", built after the
-cycle guard and priced per ruling P6); PRODUCT_SPEC.md:3037-3041; PRODUCT_MANAGEMENT.md §3.6
-(:475-477). Today the form collects a dependency and a delay per stage, and nothing reads them
-(C3). A stage completes when approve_stage (00001150:2329) marks it paid and stamps completed_at
-(:2444).
-It follows PM-D7a (the guard, landed: #593), PM-P6 (each stage's own price, landed: #598) and PM-GH1 (00001150, landed: #599).
-PM-S3 (landed, #603) derives a stage's display status: projects.fn_stage_display_status and
-get_stage_display_statuses (00001100 §4) say when a stage's work is completed before it is paid, and
-fn_guard_stage_status keeps project_stages.status for the definer doors, so the engine writes it
-from a definer.
-
-RULED (Decision #608, PM §0.5 #7, 2026-11-30; both as recommended):
-  (a) A negative delay. A delay of 0 or more opens the stage that many days after the predecessor
-      completes; a negative delay opens it that many days before the predecessor's deadline when
-      it has one and has started (project_stages.started_at, PM-WP4a's clock, #602), else at its
-      completion.
-  (b) A predecessor that never completes (ended under Fair Exit, or archived): the dependant keeps
-      waiting, and review authority may open it by hand (projects.open_stage), which is also how a
-      client opens a stage early; its seats are told.
-
-FILES:
-  - supabase/migrations/00000015_tables_projects.sql (project_stages.opened_at, set once)
-  - supabase/migrations/00001130_functions_projects_stages.sql (fn_stage_is_open,
-    fn_open_due_stages, open_stage)
-  - supabase/migrations/00001150_functions_projects_stage_funding_submissions.sql (approve_stage
-    :2329 schedules its dependants)
-  - supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql (claim_ticket :687)
-  - supabase/migrations/00001140_functions_projects_automation_workload.sql (fn_assign_ticket_core)
-  - supabase/migrations/00001100_functions_projects_read_access.sql (set_project_status stamps
-    opened_at at publish)
-  - supabase/migrations/00005060_seed_scheduled_jobs.sql (projects-open-due-stages)
-  - supabase/migrations/00005010_seed_notification_catalog.sql (stage.opened)
-  - supabase/migrations/00002510_permissions_function_grants.sql (open_stage → authenticated)
-  - packages/types/projects/{rows.ts, board.ts, timeline.ts} (opensAt, waitingFor)
-  - packages/backend/services/projects/{live-board.ts, live-detail.ts, live-writes.ts} and the
-    timeline read + tests; the setup form's "Starts with" copy
-  - apps/web/features/devtools/*, apps/web/utils/dev-seam.ts (stageStart axis)
-  - supabase/probes/stage_dependency_engine.sql (new)
-
-STEPS:
-  1. Waiting: a stage whose start_trigger_type is dependent_on_stage waits until opened_at is set.
-     Staffing (seats, invitations, applications) and prepayment work as today. A claim, an
-     assignment and any entry into work on it are refused (claim_ticket and fn_assign_ticket_core:
-     55000 'This stage starts when <predecessor> completes.'). Every other stage is open from
-     publish (set_project_status stamps opened_at); fixed_date and on_hire_confirmed keep today's
-     behaviour (PM_BUILD_PROMPTS §0.6); take them here only if the owner says so.
-  2. Opening: when approve_stage completes a stage, each live dependant gets its opening time
-     (completed_at + its delay, per (a)). projects.fn_open_due_stages(p_now, p_limit), registered
-     every 15 minutes, opens each due stage once: it stamps opened_at and tells the stage's seats
-     and the client (stage.opened). When the dependant's chain_reaction is on, it holds escrow for
-     each ticket waiting there at that stage's own price (fn_ticket_stage_price, PM-P6) through the
-     hold path fund_stage uses, prepaid when unclaimed (#197), and marks a refused hold Needs
-     funding (fn_mark_needs_funding, trigger 'dependency_open'). With chain_reaction off they wait
-     as Draft.
-  3. A multi-stage ticket the Chain Reaction (force_complete_stage) carries onto a waiting stage
-     arrives and waits there; its work starts when the stage opens.
-  4. The negative delay (#608 (a)): a dependant with a negative delay whose predecessor has a
-     deadline gets its opening time once the predecessor has started (started_at): that deadline
-     minus the delay's days, never earlier than the predecessor's start. A predecessor with no
-     deadline, or one not started, opens it at completion as step 2 does.
-  5. projects.open_stage(p_project_id, p_stage_id) (#608 (b)): review authority plus `hire`; it
-     opens a waiting stage now, whatever its predecessor's state, and funds it as in step 2. A
-     predecessor ended under Fair Exit or archived leaves its dependants waiting for this door.
-  6. The stage header and the Timeline say "Starts when <stage> completes" or "Opens <date>" as
-     MetaLine text from the DTO's waitingFor and opensAt, never derived in the island. The setup
-     form's dependency copy promises what the engine now does.
-  7. Dev Context Switcher: stageStart (auto · open · waiting · opening_scheduled). DevOverrides +
-     DEV_DEFAULTS, DevOption list, DevContextPanel control, reflect() set AND delete.
-
-SAME CHANGE: opened_at → rows.ts + Tables.md; Functions.md. PRODUCT_SPEC.md:3037-3041 and
-PRODUCT_MANAGEMENT.md :475-477 lose their **Not built yet**; PRODUCT_MANAGEMENT.md §3.5 gains a
-Stage opening row (waiting → open). flows/Projects.md §4's Starts and Delay rows follow.
-SYSTEM_ARCHITECTURE.md §Scheduled jobs lists the job.
-
-DB LANE: one local DB. At most 2 SQL sessions run at once, on disjoint migration files; announce
-each `deno task db:reset`. Run probes with `deno task test:probes` while you iterate, and finish
-with your own clean `deno task test:probes:fresh`.
-
-ACCEPTANCE:
-  - stage_dependency_engine.sql (ROLLBACK): B waits for A with a 2-day delay; a claim on B is
-    refused while A runs; approving A schedules B; after backdating, the sweep opens B once; with
-    chain_reaction on, B's waiting tickets are held at B's own price or marked Needs funding; with
-    it off they stay Draft; a second sweep holds nothing twice.
-  - stage_dependency_guard.sql and finance_invariants.sql pass.
-
-READINESS: PJ-10 → ✅ (a waiting stage opens).
-```
+PM-P6 (#598), PM-S3 (#603) and PM-D7b (#617) have landed (§0.0 ledger); nothing in this phase is
+open.
 
 ---
 

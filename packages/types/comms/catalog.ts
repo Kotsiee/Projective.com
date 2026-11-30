@@ -69,6 +69,7 @@ export const KNOWN_NOTIFICATION_TYPES = [
 	"sale_request.withdrawn",
 	"sale_request.shared_listed",
 	"stage.cancelled",
+	"stage.opened",
 	"stage.invite",
 	"stage.deadline_approaching",
 	"stage.deadline_missed",

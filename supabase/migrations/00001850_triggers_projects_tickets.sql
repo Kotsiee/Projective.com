@@ -199,3 +199,11 @@ CREATE OR REPLACE TRIGGER trg_ticket_stamp_stage_started
     FOR EACH ROW
     WHEN (OLD.status IS DISTINCT FROM NEW.status)
     EXECUTE FUNCTION projects.fn_stamp_stage_started();
+
+-- A ticket enters work only on an open stage (PM-D7b, #608): one still waiting for its predecessor refuses a
+-- claim, an assignment and any move into work (55000, DETAIL `stage_waiting`). Named to sort after
+-- trg_ticket_route_guard. Function in 00001130.
+CREATE OR REPLACE TRIGGER trg_ticket_stage_open_gate
+    BEFORE INSERT OR UPDATE OF status, current_stage_id ON projects.tickets
+    FOR EACH ROW
+    EXECUTE FUNCTION projects.fn_guard_stage_open_work();

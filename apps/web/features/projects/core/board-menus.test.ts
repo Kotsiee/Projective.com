@@ -69,6 +69,8 @@ function stage(id: string, order: number): BoardStageRef {
 		startAt: null,
 		endAt: null,
 		dependsOnStageId: null,
+		waitingFor: null,
+		opensAt: null,
 	};
 }
 

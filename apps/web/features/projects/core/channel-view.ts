@@ -211,6 +211,14 @@ export interface ChannelMeta {
 	 * project and brought back (Decision #560), so the room header offers the take-out on a pair alone.
 	 */
 	group?: boolean;
+	/**
+	 * A stage still waiting for its predecessor (PM-D7b, Decision #608): what it waits for and when it
+	 * opens, from the server's DTO (`StageChannel.waitingFor` / `opensAt`); absent once it is open and
+	 * on every other channel. The header says it as MetaLine text.
+	 */
+	opening?: { waitingFor: string | null; opensAt: string | null };
+	/** Whether the header offers to open that waiting stage now (`StageChannel.canOpen`, #608 (b)). */
+	canOpenStage?: boolean;
 }
 
 /**
@@ -272,6 +280,12 @@ export function resolveChannelMeta(detail: ProjectDetail, ref: string): ChannelM
 			title: task ? detail.title : stage.name,
 			sub: task ? "Task discussion" : `${detail.title} · Stage`,
 			kind: "stage",
+			...(stage.waitingFor
+				? {
+					opening: { waitingFor: stage.waitingFor, opensAt: stage.opensAt },
+					canOpenStage: stage.canOpen,
+				}
+				: {}),
 		};
 	}
 	for (const t of teams) {

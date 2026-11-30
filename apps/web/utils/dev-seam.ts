@@ -289,6 +289,15 @@ export type DevFairExitFloor = "auto" | "0" | "50" | "100";
 export type DevFairExitWindow = "auto" | "none" | "open" | "contested" | "settled";
 
 /**
+ * When a stage that waits for another opens (PM-D7b, Decision #608), on every stage the header, the
+ * Timeline and the board draw: `open` reads it as open; `waiting` as waiting for the stage before it
+ * ("Starts when … completes"); `opening_scheduled` as due to open in two days ("Opens …"). `auto`
+ * shows the server's (`projects.get_stage_openings`). Client-side only: a claim still goes to the
+ * database, which refuses work on a stage that has not opened.
+ */
+export type DevStageStart = "auto" | "open" | "waiting" | "opening_scheduled";
+
+/**
  * Whether a ticket has history (PM-WP4b, Decision #338 ruling P2 (b)): `untouched` makes the board's
  * context menu and the ticket view's menu offer Delete, `has_history` makes them offer Archive, on every
  * ticket. `auto` reads the server's `deletable` flag (`projects.fn_ticket_has_history`). Client-side
@@ -865,6 +874,8 @@ export interface DevSeamState {
 	fairExitFloor?: DevFairExitFloor;
 	/** The simulated Fair Exit contest window (Decision #594). Optional; absent reads as `auto`. */
 	fairExitWindow?: DevFairExitWindow;
+	/** The simulated stage opening (PM-D7b). Optional; absent reads as `auto`. */
+	stageStart?: DevStageStart;
 	/** The forced Delete / Archive answer for every ticket (PM-WP4b). Optional; absent reads as `auto`. */
 	ticketHistory?: DevTicketHistory;
 	/** The forced workload report on the open ticket (PM-WP5a). Optional; absent reads as `auto`. */
@@ -1113,6 +1124,7 @@ const FAIR_EXIT_WINDOWS: readonly DevFairExitWindow[] = [
 	"contested",
 	"settled",
 ];
+const STAGE_STARTS: readonly DevStageStart[] = ["auto", "open", "waiting", "opening_scheduled"];
 const CHAT_EDITS: readonly DevChatEdits[] = ["auto", "open", "archived", "dispute"];
 const TICKET_HISTORIES: readonly DevTicketHistory[] = ["auto", "untouched", "has_history"];
 const WORKLOAD_REPORTS: readonly DevWorkloadReport[] = [
@@ -1317,6 +1329,7 @@ export function readDevSeam(): DevSeamState | null {
 		ticketDispute: coerce(ds.devTicketDispute, TICKET_DISPUTES, "auto"),
 		fairExitFloor: coerce(ds.devFairExitFloor, FAIR_EXIT_FLOORS, "auto"),
 		fairExitWindow: coerce(ds.devFairExitWindow, FAIR_EXIT_WINDOWS, "auto"),
+		stageStart: coerce(ds.devStageStart, STAGE_STARTS, "auto"),
 		ticketHistory: coerce(ds.devTicketHistory, TICKET_HISTORIES, "auto"),
 		workloadReport: coerce(ds.devWorkloadReport, WORKLOAD_REPORTS, "auto"),
 		chatEdits: coerce(ds.devChatEdits, CHAT_EDITS, "auto"),

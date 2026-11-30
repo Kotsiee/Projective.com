@@ -50,6 +50,7 @@ import {
 	SKILL_LABEL_MAX,
 	STAGE_DELAY_MAX_DAYS,
 	STAGE_PRICE_LOCK_REASON,
+	STAGE_WAITING_PREFIX,
 	type StageDependency,
 	type StageSetup,
 	type StageStaffingRole,
@@ -1029,6 +1030,17 @@ export function refusalFrom(message: string, field?: string, detail?: string | n
 			status: 422,
 			message: clampOr(message, 200, "That stage is not part of this project."),
 			errors: { [field ?? "stages"]: detail },
+		};
+	}
+
+	// A stage still waiting for its predecessor (PM-D7b, Decision #608): 55000 with the stage's own
+	// sentence, DETAIL `stage_waiting`. A conflict the client resolves by opening it or waiting for its
+	// predecessor, never a fault. Matched on the sentence too, for the callers that pass no DETAIL.
+	if (detail === "stage_waiting" || message.startsWith(STAGE_WAITING_PREFIX)) {
+		return {
+			status: 409,
+			message: clampOr(message, 200, "This stage has not started yet."),
+			errors: { [field ?? "stage"]: "stage_waiting" },
 		};
 	}
 

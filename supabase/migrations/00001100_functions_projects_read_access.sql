@@ -1398,6 +1398,17 @@ BEGIN
             );
     END IF;
 
+    -- A stage that waits for nothing is open from publish (PM-D7b, #608); one that waits for its
+    -- predecessor opens when that stage completes (projects.fn_open_due_stages, projects.open_stage).
+    IF v_from = 'draft'::project_status AND p_to_status = 'active'::project_status THEN
+        UPDATE projects.project_stages ps
+        SET opened_at = now()
+        WHERE ps.project_id = p_project_id
+            AND ps.opened_at IS NULL
+            AND ps.archived_at IS NULL
+            AND ps.start_trigger_type IS DISTINCT FROM 'dependent_on_stage'::start_trigger_type;
+    END IF;
+
     INSERT INTO projects.project_status_history (project_id, actor_user_id, from_status, to_status, reason)
     VALUES (p_project_id, v_actor, v_from, p_to_status, p_reason);
 

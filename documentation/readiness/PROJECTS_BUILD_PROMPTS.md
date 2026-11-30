@@ -84,13 +84,13 @@ PJ-74 are ⏸ (§0.4).
 
 **Project setup** (100%): every row ✅.
 
-**Stages** (88%)
+**Stages** (100%)
 
 | Row   | Now · Crit · Gate | Work order                   | The row flips (or its note clears) when                                                                         |
 | :---- | :---------------- | :--------------------------- | :-------------------------------------------------------------------------------------------------------------- |
 | PJ-07 | ✅ · High · MVP   | PM-WP5a step 1 ✅ (#606)      | `categoryWeight` is gone; $W_i$ reads intensity alone (note clears)                                             |
 | PJ-09 | ✅ · High · UAT   | PM-WP4b ✅ (#605; ST2, #553)          | ✅: a touched stage archives and settles             |
-| PJ-10 | 🟡 · High · UAT   | PM-D7b (PM-D7a ✅ #593)      | 🟡 since D7a (no loops, no cross-project routes); ✅ after D7b (a waiting stage opens)                          |
+| PJ-10 | ✅ · High · UAT   | PM-D7b ✅ (#617; PM-D7a ✅ #593) | ✅: a waiting stage opens when its predecessor completes, funds under the Chain Reaction, and opens by hand |
 
 **Hiring & members** (83%)
 
@@ -185,7 +185,7 @@ after PM-WP1. The paths follow §0.2's order:
 | Section                        | Today | Path                                                                                                              |
 | :----------------------------- | ----: | :---------------------------------------------------------------------------------------------------------------- |
 | Project setup                  |  100% | ✅ (ST1, ST6)                                                                                                      |
-| Stages                         |   81% | D7a 88% → WP4b ✅ (#605) 94% → D7b 100%                                                                                     |
+| Stages                         |   81% | D7a 88% → WP4b ✅ (#605) 94% → D7b ✅ (#617) 100%                                                                                     |
 | Hiring & members               |   83% | WP4b ✅ (#605) 92% → CD2 + counsel 100% (NO1 ✅, #566)                                                                               |
 | Tickets & delivery             |   73% | WP8 ✅ (#601), GH1 ✅ (#599) → P6 77% → S3 80% → WP9 ✅ (#604) 87% → WP4b ✅ (#605) 89% → WP5a ✅ (#606) 94% → WP6 100% (TK2 ✅, #557)               |
 | Completion & exit              |   85% | WP4a ✅ (#602) 100% (EX1 ✅, #569)                                                                                  |
@@ -244,7 +244,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
    delivery carries its edits and deletes.
 8. **EX1** ✅ (#569, §0.0): PJ-40.
 9. **CH2** ✅ (#561): team and business rooms open with the seat and the stage.
-10. PM-WP5a ✅ (#606), then **PM-WP6**, then **PM-D7b** (⏳ D7a, P6; GH1 ✅, #599).
+10. PM-WP5a ✅ (#606), then **PM-WP6**. **PM-D7b** ✅ (#617): PJ-10 → ✅.
 11. CH3 ✅ (#560), CH4 ✅ (#559) and NO2 ✅ (#565); FL4 ✅ (#570); NO1 ✅ (#566) and NO4 ✅ (#571); FL1 ✅ (#564); FL3 ✅ (#563).
 12. **EX4** (⏳ T&S R3, R4; PM-WP5a ✅, #606; R1 landed).
 
@@ -346,7 +346,7 @@ below are kept from 2026-11-19, so the missing ones moved to PM §0.5 or were ru
 - **PM-WP5b** (the Reliability Index; landed, #609: it moved MW-64, not a PJ row), **PRD-E16**
   (Marketing re-subscribe) and **#508 (a)** (the uuid link in `00001170`) move no PJ row.
 - **The `fixed_date` and `on_hire_confirmed` start triggers** drive nothing (PM §0.6). No PJ row
-  names them; D7b may take them if you want.
+  names them; D7b (#617) left them as they were, and a later prompt takes them only on your word.
 
 ---
 

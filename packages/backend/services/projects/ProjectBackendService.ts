@@ -174,6 +174,7 @@ import {
 	exitStageRow,
 	exitTicketRow,
 	fairExitMessage,
+	openStageRow,
 	previewFairExitRow,
 	previewProjectCancelRow,
 	previewProjectCompleteRow,
@@ -198,6 +199,7 @@ import type {
 	FairExitContested,
 	FairExitPreview,
 	FairExitState,
+	OpenStage,
 	PaidRevisionRaised,
 	PreviewProjectCancel,
 	PreviewProjectComplete,
@@ -214,6 +216,7 @@ import type {
 	ReviewSubmission,
 	StageApproved,
 	StageExited,
+	StageOpened,
 	SubmissionReviewed,
 	TicketExited,
 	TicketFairExitPreview,
@@ -1021,6 +1024,8 @@ function draftStageRef(id: string, input: CreateStageInput, order: number): Boar
 		startAt: null,
 		endAt: null,
 		dependsOnStageId: null,
+		waitingFor: null,
+		opensAt: null,
 	};
 }
 
@@ -4309,6 +4314,36 @@ export class ProjectBackendService {
 			refundedCents: 0,
 			handoverUnlocked: false,
 		}, { message: "Stage approved (simulated — no escrow moved)." });
+	}
+
+	/**
+	 * Open a stage that waits for its predecessor, now (PM-D7b, Decision #608 (b)): how a client opens a
+	 * stage early, or one whose predecessor will never complete. Live, `projects.open_stage` decides who
+	 * may (review authority plus `hire`) and funds its waiting tickets under the Chain Reaction; the stub
+	 * answers as if it opened, holding nothing.
+	 */
+	static async openStage(
+		input: OpenStage,
+		actor: ReadActor,
+	): Promise<ServiceResult<StageOpened>> {
+		const denied = settlementDenied<StageOpened>(actor, "open a stage");
+		if (denied) return denied;
+
+		const live = await liveWrite<StageOpened>(
+			"openStage",
+			actor,
+			input.stageId,
+			(data) => (data.opened ? "Stage open for work." : "This stage was already open."),
+			(a) => openStageRow(a, input),
+			"stage",
+			input.projectId,
+		);
+		if (live) return live;
+
+		if (!findProjectDetail(input.projectId)) return noSuchProject(input.projectId);
+		return ok({ stageId: input.stageId, opened: true, openedAt: new Date().toISOString() }, {
+			message: "Stage open for work (simulated — nothing was held).",
+		});
 	}
 
 	/**

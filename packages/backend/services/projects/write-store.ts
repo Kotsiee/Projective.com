@@ -1299,6 +1299,8 @@ function overlayStages(
 			startAt: null,
 			endAt: null,
 			dependsOnStageId: null,
+			waitingFor: null,
+			opensAt: null,
 		});
 	});
 	// A stage the edit did not mention is still a stage. Dropping it would delete a column because a

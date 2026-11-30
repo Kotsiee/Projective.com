@@ -5920,7 +5920,10 @@ The routed tab body + `ChatComposer` flow in the canvas beneath it:
      over the server's tree, `chat-read-marks.ts`); a dot, never a count. A Private Messages row is
      a pair DM (the counterpart's avatar and name) or a group (its first other member's avatar and
      `dmChannelLabel`: its name, else its members' first names), and the room header's kebab on a
-     pair DM adds **Take out of this project**, behind a `ConfirmDialog` (Decision #560); a
+     pair DM adds **Take out of this project**, behind a `ConfirmDialog` (Decision #560). On a stage
+     still waiting for its predecessor (PM-D7b, Decision #608) the header's sub-line adds the opening
+     as MetaLine text from the DTO ("Starts when … completes", then "Opens 3 Dec" in `tabular-nums`),
+     and review authority's kebab adds **Open this stage now**, behind a `ConfirmDialog`; a
      Task's Overview (Status · Due · Owner · Assigned) and Tasks checklist; a session's panel. The
      room is one destination: the top tier draws no Discussion link beside the General row.
   4. **Utility footer** (`LaneFooter`) — the docked `LaneCollapseButton` and, for REVIEW AUTHORITY

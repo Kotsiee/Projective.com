@@ -84,6 +84,7 @@ import {
 	type DevTicketDispute,
 	type DevFairExitFloor,
 	type DevFairExitWindow,
+	type DevStageStart,
 	type DevTicketHistory,
 	type DevWorkloadReport,
 	type DevChatEdits,
@@ -538,6 +539,12 @@ export interface DevOverrides {
 	 */
 	fairExitWindow: DevFairExitWindow;
 	/**
+	 * When a waiting stage opens, on every stage (PM-D7b, Decision #608): `auto` · `open` · `waiting`
+	 * ("Starts when … completes") · `opening_scheduled` ("Opens …"). Waiting needs a predecessor that
+	 * has not completed to reach.
+	 */
+	stageStart: DevStageStart;
+	/**
 	 * Whether every ticket reads as having history (PM-WP4b): `auto` · `untouched` (Delete) ·
 	 * `has_history` (Archive). History needs a claim, a hold or a submission to reach.
 	 */
@@ -820,6 +827,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	ticketDispute: "auto",
 	fairExitFloor: "auto",
 	fairExitWindow: "auto",
+	stageStart: "auto",
 	ticketHistory: "auto",
 	workloadReport: "auto",
 	chatEdits: "auto",
@@ -1406,6 +1414,14 @@ export const DEV_FAIR_EXIT_WINDOWS: ReadonlyArray<DevOption<DevFairExitWindow>> 
 	{ value: "settled", label: "Settled" },
 ];
 
+/** Stage opening options (PM-D7b, Decision #608). */
+export const DEV_STAGE_STARTS: ReadonlyArray<DevOption<DevStageStart>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "open", label: "Open" },
+	{ value: "waiting", label: "Waiting" },
+	{ value: "opening_scheduled", label: "Scheduled" },
+];
+
 /** Ticket history options (PM-WP4b): what the ticket menus' Delete does. */
 export const DEV_TICKET_HISTORIES: ReadonlyArray<DevOption<DevTicketHistory>> = [
 	{ value: "auto", label: "Auto" },
@@ -1752,6 +1768,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devFairExitFloor;
 		if (next.fairExitWindow !== "auto") root.dataset.devFairExitWindow = next.fairExitWindow;
 		else delete root.dataset.devFairExitWindow;
+		if (next.stageStart !== "auto") root.dataset.devStageStart = next.stageStart;
+		else delete root.dataset.devStageStart;
 		if (next.ticketHistory !== "auto") root.dataset.devTicketHistory = next.ticketHistory;
 		else delete root.dataset.devTicketHistory;
 		if (next.workloadReport !== "auto") root.dataset.devWorkloadReport = next.workloadReport;
@@ -1889,6 +1907,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devTicketDispute;
 		delete root.dataset.devFairExitFloor;
 		delete root.dataset.devFairExitWindow;
+		delete root.dataset.devStageStart;
 		delete root.dataset.devTicketHistory;
 		delete root.dataset.devWorkloadReport;
 		delete root.dataset.devChatEdits;

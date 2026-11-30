@@ -3927,6 +3927,10 @@ BEGIN
     SET status = 'paid'::public.stage_status, completed_at = now()
     WHERE id = p_stage_id;
 
+    -- The stages that wait for this one and are due now open (PM-D7b, #608 (a)); a positive delay is
+    -- the opening sweep's (projects.fn_open_due_stages).
+    PERFORM projects.fn_open_due_dependants(p_stage_id, p_actor);
+
     SELECT p.slug, COALESCE(p.client_user_id, p.owner_user_id) INTO v_slug, v_owner FROM projects.projects p WHERE p.id = p_project_id;
 
     -- Everyone this approval paid (individual payees and every team-split recipient), plus the stage's

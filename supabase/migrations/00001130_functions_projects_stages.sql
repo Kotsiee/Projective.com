@@ -1166,6 +1166,10 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, auth;
 -- waits unfunded. Both are told (`ticket.chain_unassigned`), and the history row carries `unassigned`
 -- (`no_seat` · `capacity`) and the previous assignee.
 --
+-- A next stage still waiting for its predecessor (PM-D7b, #608) takes the ticket in Ready, its freelancer
+-- kept when they could take it there, with nothing held (`chain_waiting`); its work starts, funded under
+-- the Chain Reaction, when the stage opens (projects.fn_open_stage).
+--
 -- 🚨 A CLIENT override, so the door's guard is review authority (`can_review_project`), not
 -- `has_project_access`: the assignee has project access, and under that guard could approve their
 -- own installment and release its escrow. The ticket row is locked before the check.
@@ -1203,6 +1207,7 @@ DECLARE
     v_unfit text;
     v_client uuid;
     v_href text;
+    v_waiting boolean;
 BEGIN
     SELECT t.current_stage_id, t.required_stages, t.project_id
       INTO v_current, v_stages, v_project_id
@@ -1251,6 +1256,10 @@ BEGIN
         SELECT 1 FROM finance.escrows e
          WHERE e.ticket_id = p_ticket_id AND e.project_stage_id = v_next AND e.status = 'reserved'
     );
+    -- A next stage still waiting for its predecessor (PM-D7b step 3, #608): the ticket arrives and waits
+    -- there, with its freelancer when they could take it (below), and nothing is held yet. Its work
+    -- starts when the stage opens (projects.fn_open_stage), which funds it under the Chain Reaction then.
+    v_waiting := NOT projects.fn_stage_is_open(v_next);
 
     -- The work carries on in the next stage only with someone who can take it there (PM §0.5 #9,
     -- Decision #593): a live seat on that stage, and room under their caps for this ticket's W_i in it,
@@ -1296,7 +1305,9 @@ BEGIN
             updated_at = now()
         WHERE id = p_ticket_id;
 
-        IF v_chain THEN
+        IF v_waiting THEN
+            v_outcome := 'chain_waiting';
+        ELSIF v_chain THEN
             BEGIN
                 PERFORM finance.fn_hold_ticket_escrow(p_ticket_id);
                 v_outcome := 'chain_held';
@@ -1316,6 +1327,14 @@ BEGIN
         UPDATE projects.tickets
         SET status = 'todo'::public.ticket_status, updated_at = now()
         WHERE id = p_ticket_id AND status = 'backlog'::public.ticket_status;
+    ELSIF v_waiting THEN
+        -- Arrives and waits, its freelancer kept (PM-D7b step 3).
+        UPDATE projects.tickets
+        SET current_stage_id = v_next,
+            status = 'todo'::public.ticket_status,
+            updated_at = now()
+        WHERE id = p_ticket_id;
+        v_outcome := 'chain_waiting';
     ELSIF v_chain THEN
         -- Chain Reaction: carry on in the next stage on a fresh hold. A move between work states is
         -- not an entry into work, so the gate on trg_ticket_escrow_sync lets the write through and the
@@ -1393,7 +1412,7 @@ BEGIN
             );
         END IF;
     -- The payee whose work is waiting hears why; a hold already told them they can start.
-    ELSIF v_outcome <> 'chain_held' AND v_assignee IS NOT NULL THEN
+    ELSIF v_outcome NOT IN ('chain_held', 'chain_waiting') AND v_assignee IS NOT NULL THEN
         PERFORM comms.fn_notify(
             v_assignee, 'ticket.awaiting_funding', 'Approved — next stage awaits funding',
             format('"%s" moved on to %s. Its escrow isn''t held yet, so work there can''t start until the client funds it.',
@@ -3866,5 +3885,395 @@ BEGIN
     END IF;
     RETURN NULL;
 END;
+$$;
+-- #endregion
+
+-- #region The dependency engine (PM-D7b; Decision #338 ruling P3, #608)
+-- A stage that waits for another (`start_trigger_type = 'dependent_on_stage'`, its predecessor
+-- `start_dependency_stage_id`, kept inside its project and out of a loop by #593) is closed to work until it
+-- opens (`opened_at`). Every other stage is open. Its seats, invitations, applications and prepayments work
+-- as before; a claim, an assignment and any entry into work are refused (projects.fn_guard_stage_open_work).
+-- It opens once its predecessor has COMPLETED (settled `paid` by projects.fn_settle_stage, by approval or
+-- the ghosting auto-approve) and its delay has run (#608 (a)): a delay of 0 or more counts from that
+-- completion; a negative one opens it that many days before the predecessor's deadline
+-- (projects.fn_stage_deadline) once the predecessor has started, else at its completion. A predecessor that
+-- never completes (ended under a Fair Exit, cancelled, archived) leaves it waiting, and review authority
+-- opens it by hand (projects.open_stage), which is also how a client opens a waiting stage early (#608 (b)).
+
+-- Is this stage open for work? Every stage is, but one still waiting for its predecessor. An unknown stage
+-- is not a waiting one. Internal; the readers learn it through projects.get_stage_openings.
+CREATE OR REPLACE FUNCTION projects.fn_stage_is_open(p_stage_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT ps.start_trigger_type IS DISTINCT FROM 'dependent_on_stage'::public.start_trigger_type
+               OR ps.start_dependency_stage_id IS NULL
+               OR ps.opened_at IS NOT NULL
+          FROM projects.project_stages ps
+         WHERE ps.id = p_stage_id
+    ), true);
+$$;
+
+-- When a waiting stage opens (#608 (a)); NULL while that is not known yet (its predecessor has neither
+-- completed nor, for a negative delay, started with a deadline), for good when its predecessor never
+-- completes, and for a stage that is not waiting. A completed predecessor is one settled `paid`, and its
+-- `completed_at` is when. A negative delay counts back from the predecessor's deadline, never to before
+-- the predecessor started, and not at all from a predecessor cancelled or archived. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_stage_opens_at(p_stage_id uuid)
+RETURNS timestamptz
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT CASE
+        WHEN s.start_trigger_type IS DISTINCT FROM 'dependent_on_stage'::public.start_trigger_type
+          OR s.opened_at IS NOT NULL THEN NULL
+        WHEN COALESCE(s.start_dependency_lag_days, 0) >= 0 THEN
+            CASE WHEN p.status = 'paid'::public.stage_status AND p.completed_at IS NOT NULL
+                 THEN p.completed_at + pg_catalog.make_interval(days => COALESCE(s.start_dependency_lag_days, 0))
+            END
+        ELSE LEAST(
+            CASE WHEN p.status = 'paid'::public.stage_status THEN p.completed_at END,
+            CASE WHEN p.started_at IS NOT NULL
+                      AND p.status IS DISTINCT FROM 'cancelled'::public.stage_status
+                      AND p.archived_at IS NULL
+                      AND projects.fn_stage_deadline(p.id) IS NOT NULL
+                 THEN GREATEST(
+                     projects.fn_stage_deadline(p.id) + pg_catalog.make_interval(days => s.start_dependency_lag_days),
+                     p.started_at)
+            END)
+    END
+      FROM projects.project_stages s
+      JOIN projects.project_stages p ON p.id = s.start_dependency_stage_id
+     WHERE s.id = p_stage_id;
+$$;
+
+-- The sentence a waiting stage refuses work with, naming what it waits for. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_stage_waiting_message(p_stage_id uuid)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT pg_catalog.format('This stage starts when %s completes.', COALESCE(p.name, 'the stage before it'))
+      FROM projects.project_stages s
+      LEFT JOIN projects.project_stages p ON p.id = s.start_dependency_stage_id
+     WHERE s.id = p_stage_id;
+$$;
+
+-- No work on a stage still waiting (#608; PM-D7b step 1): a claim, an assignment, a move or a direct write
+-- that takes a ticket into work (`claimed`, `in_progress`, `in_review`) on a waiting stage, or moves a
+-- ticket in work onto one, is refused 55000 with the stage's own sentence, DETAIL `stage_waiting`. Waiting
+-- there, staffing it and prepaying it still work, and a ticket already in work keeps working.
+-- BEFORE INSERT OR UPDATE OF status, current_stage_id ON projects.tickets (`trg_ticket_stage_open_gate`,
+-- 00001850), so every door and statement meets it, definers included; it sorts after the immutability
+-- and route guards, and before the AFTER escrow gate, so a waiting stage is the reason given, not funding.
+CREATE OR REPLACE FUNCTION projects.fn_guard_stage_open_work()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF NEW.current_stage_id IS NULL
+       OR NEW.status NOT IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
+                             'in_review'::public.ticket_status) THEN
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'UPDATE'
+       AND OLD.status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
+                          'in_review'::public.ticket_status)
+       AND NEW.current_stage_id IS NOT DISTINCT FROM OLD.current_stage_id THEN
+        RETURN NEW;
+    END IF;
+    IF NOT projects.fn_stage_is_open(NEW.current_stage_id) THEN
+        RAISE EXCEPTION USING
+            ERRCODE = 'object_not_in_prerequisite_state',
+            MESSAGE = projects.fn_stage_waiting_message(NEW.current_stage_id),
+            DETAIL = 'stage_waiting';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+-- Opens one waiting stage (PM-D7b steps 2 and 5): stamps `opened_at` (p_at), then, when the stage's Chain
+-- Reaction is on, holds escrow for every ticket waiting there that holds nothing, at the stage's own price
+-- (projects.fn_ticket_stage_price, #598) through the hold path fund_stage uses: prepaid where nobody has
+-- claimed (Decision #197), bound where the Chain Reaction carried a ticket here with its freelancer. A
+-- refused hold marks the ticket Needs funding (trigger `dependency_open`). A held ticket nobody holds goes
+-- from New to Ready (Decision #428); one its freelancer holds starts (`in_progress`). With the Chain Reaction
+-- off its tickets wait as Draft for the client to fund. A personal project carries no money, so nothing is
+-- held there. The stage's seats and the client are told (`stage.opened`), and each ticket that moved gets a
+-- history row. The stage row is locked first and an open, unknown or archived stage is left alone, so two
+-- openers open it once. p_actor is who opened it (NULL for the platform); p_reason is `schedule` or
+-- `by_hand`. Returns whether it opened. Internal: the sweep, the settlement hook and open_stage call it.
+CREATE OR REPLACE FUNCTION projects.fn_open_stage(
+    p_stage_id uuid,
+    p_actor uuid,
+    p_at timestamptz,
+    p_reason text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    s record;
+    t record;
+    v_client uuid;
+    v_slug text;
+    v_detail text;
+    v_user uuid;
+BEGIN
+    SELECT ps.id, ps.project_id, ps.name, ps.chain_reaction, ps.opened_at, ps.archived_at
+      INTO s
+      FROM projects.project_stages ps
+     WHERE ps.id = p_stage_id
+       FOR UPDATE;
+    IF s.id IS NULL OR s.archived_at IS NOT NULL OR projects.fn_stage_is_open(p_stage_id) THEN
+        RETURN false;
+    END IF;
+    SELECT p.slug, COALESCE(p.client_user_id, p.owner_user_id) INTO v_slug, v_client
+      FROM projects.projects p WHERE p.id = s.project_id;
+
+    UPDATE projects.project_stages SET opened_at = COALESCE(p_at, pg_catalog.now()) WHERE id = p_stage_id;
+
+    IF NOT projects.fn_is_personal_project(s.project_id) AND COALESCE(s.chain_reaction, true) THEN
+        FOR t IN
+            SELECT tk.id
+              FROM projects.tickets tk
+             WHERE tk.current_stage_id = p_stage_id
+               AND tk.archived_at IS NULL
+               AND projects.fn_payment_status_fundable(tk.payment_status)
+               AND tk.status NOT IN ('completed'::public.ticket_status, 'cancelled'::public.ticket_status,
+                                     'reported_hidden'::public.ticket_status)
+               AND NOT EXISTS (
+                   SELECT 1 FROM finance.escrows e
+                    WHERE e.ticket_id = tk.id AND e.revision_id IS NULL
+                      AND (e.status = 'held' OR (e.status = 'reserved' AND e.project_stage_id = tk.current_stage_id))
+               )
+             ORDER BY tk.created_at, tk.id
+        LOOP
+            BEGIN
+                PERFORM finance.fn_hold_ticket_escrow(t.id);
+            EXCEPTION WHEN SQLSTATE 'PF402' THEN
+                GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
+                PERFORM projects.fn_mark_needs_funding(
+                    t.id,
+                    COALESCE(NULLIF(v_detail, '')::jsonb, '{}'::jsonb)
+                        || pg_catalog.jsonb_build_object('trigger', 'dependency_open')
+                );
+            END;
+        END LOOP;
+    END IF;
+
+    -- A held ticket its freelancer holds starts now; a held one nobody holds is Ready.
+    WITH waiting AS (
+        SELECT tk.id, tk.status AS old_status,
+               CASE WHEN tk.current_assignee_id IS NOT NULL THEN 'in_progress'::public.ticket_status
+                    ELSE 'todo'::public.ticket_status END AS new_status
+          FROM projects.tickets tk
+         WHERE tk.current_stage_id = p_stage_id
+           AND tk.archived_at IS NULL
+           AND (tk.status = 'backlog'::public.ticket_status
+                OR (tk.status = 'todo'::public.ticket_status AND tk.current_assignee_id IS NOT NULL))
+           AND EXISTS (SELECT 1 FROM finance.escrows e
+                        WHERE e.ticket_id = tk.id AND e.status = 'held' AND e.revision_id IS NULL)
+    ), moved AS (
+        UPDATE projects.tickets tk
+           SET status = w.new_status, updated_at = pg_catalog.now()
+          FROM waiting w
+         WHERE tk.id = w.id
+        RETURNING tk.id, w.old_status, w.new_status
+    )
+    INSERT INTO projects.ticket_history (ticket_id, actor_id, action_type, previous_status, new_status, changes)
+    SELECT m.id, COALESCE(p_actor, v_client), 'status_changed', m.old_status, m.new_status,
+           pg_catalog.jsonb_build_object('from_status', m.old_status, 'to_status', m.new_status,
+                                         'reason', 'stage_opened', 'stage_id', p_stage_id)
+      FROM moved m;
+
+    -- The stage's seats (a freelancer's own, or an accepted team's active members) and the client.
+    FOR v_user IN
+        SELECT DISTINCT u.uid
+          FROM (
+            SELECT sa.freelancer_profile_id AS uid
+              FROM projects.stage_assignments sa
+             WHERE sa.project_stage_id = p_stage_id AND sa.status IN ('assigned', 'accepted')
+               AND sa.assignee_type = 'freelancer'
+            UNION
+            SELECT tm.user_id
+              FROM projects.stage_assignments sa
+              JOIN org.team_members tm ON tm.team_id = sa.team_id AND tm.status = 'active'
+             WHERE sa.project_stage_id = p_stage_id AND sa.status IN ('assigned', 'accepted')
+               AND sa.assignee_type = 'team'
+            UNION
+            SELECT v_client
+          ) u
+         WHERE u.uid IS NOT NULL
+    LOOP
+        PERFORM comms.fn_notify(
+            v_user, 'stage.opened', 'Stage open for work',
+            CASE p_reason
+                WHEN 'by_hand' THEN pg_catalog.format('"%s" was opened for work by the client.', s.name)
+                ELSE pg_catalog.format('"%s" is open for work.', s.name)
+            END,
+            'projects.project_stages', p_stage_id,
+            pg_catalog.jsonb_build_object('stage_id', p_stage_id, 'reason', p_reason),
+            p_actor, 'project', s.project_id, NULL, '/projects/' || v_slug || '/board'
+        );
+    END LOOP;
+    RETURN true;
+END;
+$$;
+
+-- Opens the stages waiting for p_stage_id that are due now (#608 (a)): a delay of 0, or a negative one not
+-- yet reached, opens its dependant the moment the predecessor completes; a positive delay is the sweep's.
+-- Called by projects.fn_settle_stage once it has marked the stage `paid`. Returns how many opened. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_open_due_dependants(p_stage_id uuid, p_actor uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    r record;
+    v_count integer := 0;
+BEGIN
+    FOR r IN
+        SELECT ps.id
+          FROM projects.project_stages ps
+          JOIN projects.projects p ON p.id = ps.project_id
+         WHERE ps.start_dependency_stage_id = p_stage_id
+           AND ps.start_trigger_type = 'dependent_on_stage'::public.start_trigger_type
+           AND ps.opened_at IS NULL
+           AND ps.archived_at IS NULL
+           AND p.status = 'active'::public.project_status
+           AND projects.fn_stage_opens_at(ps.id) <= pg_catalog.now()
+         ORDER BY ps.sort_order, ps.id
+    LOOP
+        IF projects.fn_open_stage(r.id, p_actor, pg_catalog.now(), 'schedule') THEN
+            v_count := v_count + 1;
+        END IF;
+    END LOOP;
+    RETURN v_count;
+END;
+$$;
+
+-- The opening sweep (job `projects-open-due-stages`, every 15 minutes; PM-D7b step 2): opens each live
+-- waiting stage of an active project whose opening time (projects.fn_stage_opens_at) has come by p_now,
+-- the longest-due first, at most p_limit a run. Candidates are locked FOR UPDATE SKIP LOCKED, so two runs
+-- never open one stage twice, and fn_open_stage re-checks under its own lock. A stage whose opening fails
+-- is rolled back alone and logged (`open_failed`); the run goes on. Every argument has a default (the job
+-- calls it bare); p_now is injectable for probes. Returns how many it opened; a second run returns 0.
+CREATE OR REPLACE FUNCTION projects.fn_open_due_stages(
+    p_now timestamptz DEFAULT pg_catalog.now(),
+    p_limit integer DEFAULT 200
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    r record;
+    v_count integer := 0;
+    v_msg text;
+BEGIN
+    FOR r IN
+        SELECT ps.id, ps.project_id
+          FROM projects.project_stages ps
+          JOIN projects.projects p ON p.id = ps.project_id
+         WHERE ps.start_trigger_type = 'dependent_on_stage'::public.start_trigger_type
+           AND ps.opened_at IS NULL
+           AND ps.archived_at IS NULL
+           AND p.status = 'active'::public.project_status
+           AND projects.fn_stage_opens_at(ps.id) <= p_now
+         ORDER BY projects.fn_stage_opens_at(ps.id), ps.id
+         LIMIT GREATEST(COALESCE(p_limit, 200), 1)
+           FOR UPDATE OF ps SKIP LOCKED
+    LOOP
+        BEGIN
+            IF projects.fn_open_stage(r.id, NULL, p_now, 'schedule') THEN
+                v_count := v_count + 1;
+            END IF;
+        EXCEPTION WHEN OTHERS THEN
+            GET STACKED DIAGNOSTICS v_msg = MESSAGE_TEXT;
+            PERFORM ops.fn_log_scheduler_event(
+                'projects-open-due-stages', 'open_failed', 'warn',
+                pg_catalog.format('stage %s did not open: %s', r.id, v_msg),
+                pg_catalog.jsonb_build_object('stage_id', r.id, 'project_id', r.project_id)
+            );
+        END;
+    END LOOP;
+    RETURN v_count;
+END;
+$$;
+
+-- Review authority opens a waiting stage by hand, now (#608 (b); PM-D7b step 5): when its predecessor will
+-- never complete (ended under a Fair Exit, archived), or to start it early. The owner or an active member
+-- of the paying client business, with `hire` on a business project (projects.fn_assert_business_actor):
+-- opening can hold the client's money. The project must be live and the stage a live stage of it; a stage
+-- already open answers `opened: false` and changes nothing. Returns {opened, opened_at}.
+CREATE OR REPLACE FUNCTION projects.open_stage(p_project_id uuid, p_stage_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_opened boolean;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Sign in to open a stage.' USING ERRCODE = '42501';
+    END IF;
+    IF NOT projects.can_review_project(p_project_id) THEN
+        RAISE EXCEPTION 'Only the client/owner may open this stage.' USING ERRCODE = '42501';
+    END IF;
+    PERFORM projects.fn_assert_business_actor(p_project_id, 'hire');
+    IF NOT EXISTS (
+        SELECT 1 FROM projects.project_stages ps
+         WHERE ps.id = p_stage_id AND ps.project_id = p_project_id AND ps.archived_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'That stage is not part of this project.' USING ERRCODE = 'check_violation';
+    END IF;
+    IF (SELECT p.status FROM projects.projects p WHERE p.id = p_project_id)
+        IS DISTINCT FROM 'active'::public.project_status THEN
+        RAISE EXCEPTION 'A stage opens once the project is live.' USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    v_opened := projects.fn_open_stage(p_stage_id, auth.uid(), pg_catalog.now(), 'by_hand');
+    RETURN pg_catalog.jsonb_build_object(
+        'opened', v_opened,
+        'opened_at', (SELECT ps.opened_at FROM projects.project_stages ps WHERE ps.id = p_stage_id)
+    );
+END;
+$$;
+
+-- Each live stage's opening, for the board, the stage header and the Timeline (PM-D7b step 6): whether it
+-- is waiting, what for (its predecessor, while it waits), when it opens once that is known, and when it
+-- opened. Answers only a caller with access to the project (projects.has_project_access); anyone else
+-- reads no rows.
+CREATE OR REPLACE FUNCTION projects.get_stage_openings(p_project_id uuid)
+RETURNS TABLE (stage_id uuid, waiting boolean, waiting_for uuid, opens_at timestamptz, opened_at timestamptz)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT ps.id,
+           NOT projects.fn_stage_is_open(ps.id),
+           CASE WHEN NOT projects.fn_stage_is_open(ps.id) THEN ps.start_dependency_stage_id END,
+           projects.fn_stage_opens_at(ps.id),
+           ps.opened_at
+      FROM projects.project_stages ps
+     WHERE ps.project_id = p_project_id
+       AND ps.archived_at IS NULL
+       AND projects.has_project_access(p_project_id);
 $$;
 -- #endregion

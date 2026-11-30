@@ -53,6 +53,7 @@ import {
 import { fetchProjectBySlug } from "./live-queries.ts";
 import { STAGE_TERM_COLUMNS, type StageTermRow, stageTermsOf } from "./stage-terms.ts";
 import { fetchStageDisplays, type StageDisplayFact, stageDisplayFor } from "./stage-display.ts";
+import { fetchStageOpenings, type StageOpening, stageOpeningFor } from "./stage-openings.ts";
 import { isSlug } from "@projective/types/slugs";
 import {
 	deriveFundingState,
@@ -626,6 +627,10 @@ interface StageContext {
 	windows: Map<string, StageWindow>;
 	/** Every stage's display status, from {@link fetchStageDisplays} (PM-S3). */
 	displays: ReadonlyMap<string, StageDisplayFact>;
+	/** Every stage's opening, from {@link fetchStageOpenings} (PM-D7b). */
+	openings: ReadonlyMap<string, StageOpening>;
+	/** Every stage's name by id, so a waiting stage names what it waits for. */
+	stageNames: ReadonlyMap<string, string>;
 }
 
 /** A stage's resolved scheduled window — the pair {@link BoardStageRef} carries. */
@@ -713,7 +718,9 @@ export function stageWindows(rows: readonly StageWindowRow[]): Map<string, Stage
 			if (starts.get(row.id) !== null || !row.start_dependency_stage_id) continue;
 			const predecessorEnd = ends.get(row.start_dependency_stage_id) ?? null;
 			if (predecessorEnd === null) continue;
-			const lag = intAtLeastZero(row.start_dependency_lag_days) ?? 0;
+			// Signed (Decision #608 (a)): a negative delay plans the stage that many days before its
+			// predecessor's end, the deadline the engine counts it back from.
+			const lag = Math.round(num(row.start_dependency_lag_days) ?? 0);
 			const start = predecessorEnd + lag * DAY_MS;
 			starts.set(row.id, start);
 			ends.set(row.id, endFor(row, start));
@@ -766,6 +773,7 @@ function toStageRef(stage: StageRow, ctx: StageContext): BoardStageRef {
 		dependsOnStageId: stage.start_dependency_stage_id
 			? clamp(stage.start_dependency_stage_id, 80)
 			: null,
+		...stageOpeningFor(ctx.openings, stage.id, ctx.stageNames),
 	};
 }
 
@@ -965,6 +973,7 @@ function toHistoryKind(raw: string | null | undefined): TicketHistoryKind {
 		case "chain_held":
 		case "chain_needs_funding":
 		case "chain_off":
+		case "chain_waiting":
 		case "prepaid_ttl_expired":
 		case "claim_expired":
 		case "stage_prepaid":
@@ -1009,9 +1018,23 @@ export function stageMoveSummary(
 		: "moved it to another stage";
 }
 
-/** A Chain Reaction row in the log's words, naming the stage it moved on to as the board does. */
-export function chainSummary(action: string | null, stageName: string | null): string {
+/**
+ * A Chain Reaction row in the log's words, naming the stage it moved on to as the board does. A row
+ * whose freelancer could not carry on there (`changes.unassigned`: `no_seat` · `capacity`, Decision
+ * #593) names the hand-over, not the funding outcome: the ticket went to that stage open to claim.
+ */
+export function chainSummary(
+	action: string | null,
+	stageName: string | null,
+	unassigned: string | null = null,
+): string {
 	const name = stageName ? clamp(stageName, 120) : "";
+	if (unassigned === "no_seat" || unassigned === "capacity") {
+		const where = name ? `moved it on to ${name}` : "moved it on";
+		const when = action === "chain_waiting" ? " once it starts" : "";
+		const why = unassigned === "no_seat" ? "has no seat there" : "has no room there";
+		return clamp(`${where}, open to claim${when}, as its freelancer ${why}`, 200);
+	}
 	switch (action) {
 		case "chain_held":
 			return name
@@ -1021,9 +1044,20 @@ export function chainSummary(action: string | null, stageName: string | null): s
 			return name
 				? `moved it on to ${name}, where its escrow couldn't be held`
 				: "moved it on, where its escrow couldn't be held";
+		case "chain_waiting":
+			return name
+				? `moved it on to ${name}, where work starts once the stage before it completes`
+				: "moved it on to a stage that starts once the one before it completes";
 		default:
 			return name ? `moved it on to ${name}, to be funded there` : "moved it on, to be funded there";
 	}
+}
+
+/** Why a Chain Reaction row's freelancer did not carry on (`changes.unassigned`), else `null`. */
+function unassignedOf(changes: unknown): string | null {
+	if (!changes || typeof changes !== "object") return null;
+	const why = (changes as Record<string, unknown>).unassigned;
+	return typeof why === "string" ? why : null;
 }
 
 /**
@@ -1032,12 +1066,13 @@ export function chainSummary(action: string | null, stageName: string | null): s
  * claim lapsed (Decision #516); the rest by `finance.fn_auto_fund_on_needs_funding` /
  * `fn_auto_fund_drain` as the project owner.
  */
-function fundingSummary(action: string | null, stageName: string | null): string {
+function fundingSummary(action: string | null, stageName: string | null, changes: unknown): string {
 	switch (action) {
 		case "chain_held":
 		case "chain_needs_funding":
 		case "chain_off":
-			return chainSummary(action, stageName);
+		case "chain_waiting":
+			return chainSummary(action, stageName, unassignedOf(changes));
 		case "auto_funded":
 			return "auto-funded this ticket from the business wallet";
 		case "auto_fund_queued":
@@ -1118,7 +1153,7 @@ function historySummary(
 		case "due":
 			return "changed the due date";
 		case "funding":
-			return fundingSummary(row.action_type, stageName);
+			return fundingSummary(row.action_type, stageName, row.changes);
 		default:
 			return "updated the ticket";
 	}
@@ -1854,12 +1889,14 @@ export async function fetchBoardPage(
 		ticketRows,
 		viewerSeats,
 		displays,
+		openings,
 	] = await Promise.all([
 		fetchProjectFacts(db, summary.id),
 		fetchStages(db, summary.id),
 		fetchTickets(db, summary.id),
 		viewerIsClient ? Promise.resolve<ViewerSeatRow[]>([]) : fetchViewerSeats(db, summary.id),
 		fetchStageDisplays(db, [summary.id]),
+		fetchStageOpenings(db, summary.id),
 	]);
 
 	const stageIds = stageRows.map((s) => s.id);
@@ -1936,11 +1973,20 @@ export async function fetchBoardPage(
 	}
 
 	const windows = stageWindows(stageRows);
+	const stageNames = new Map(stageRows.map((s) => [s.id, clampOr(s.name, 120, "Untitled stage")]));
 	// Review authority on a project with a roster routes and pins (Decision #547); the doors re-check
 	// it, `hire` included.
 	const canPin = viewerIsClient && !personal;
 	const stages: BoardStageRef[] = stageRows.map((stage) => ({
-		...toStageRef(stage, { tickets: ticketRows, rosters, assignmentCounts, windows, displays }),
+		...toStageRef(stage, {
+			tickets: ticketRows,
+			rosters,
+			assignmentCounts,
+			windows,
+			displays,
+			openings,
+			stageNames,
+		}),
 		pinnable: canPin ? pinCandidatesOf(stage.id, assignmentRows, ticketRows, parties) : [],
 	}));
 	// #endregion

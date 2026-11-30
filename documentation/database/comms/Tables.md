@@ -94,6 +94,7 @@ emitted by a workspace or money RPC. `spend.approved` / `spend.rejected` were al
 | `team.ownership_transferred` / `business.ownership_transferred` | account · high · in_app + email | yes | `org.transfer_workspace_ownership`, to the successor |
 | `business.invite`                 | account · high · in_app + push + email     | no        | `org.invite_workspace_member` / `resend_workspace_invitation`      |
 | `business.member_joined`          | account · low · in_app (1-hour collapse)   | no        | `org.respond_to_workspace_invitation`, to the inviter              |
+| `stage.opened`                    | work · high · in_app + push + email        | no        | `projects.fn_open_stage` (the sweep, an approval, or `open_stage`), to the stage's seats and the client (PM-D7b) |
 | `application.withdrawn`           | work · low · in_app (digestible)           | no        | `projects.withdraw_application`, to the project owner (DM link to the applicant) |
 | `catalogue.listing_published`     | discovery · low · in_app (digestible, 1-day collapse) | no | `catalogue.set_listing_status` on a listing's **first** publish, to the owning party's followers (never the publisher), grouped per seller and linked to `/view/<slug>`; the template is NULL (Decision #494 (C)) |
 

@@ -120,6 +120,20 @@ export const StageChannelSchema = z.object({
 	display: StageDisplaySchema,
 	/** The single icon-only status signal on this stage (see {@link StageActivity}). */
 	activity: StageActivity.nullable().optional(),
+	/**
+	 * While the stage waits for its predecessor to complete (PM-D7b, Decision #608), that stage's name;
+	 * `null` once it is open. Server-decided (`projects.get_stage_openings`); the header says it as
+	 * MetaLine text ("Starts when … completes").
+	 */
+	waitingFor: z.string().max(200).nullable().default(null),
+	/** ISO instant a waiting stage opens, once known ("Opens …"); `null` otherwise. */
+	opensAt: z.string().max(40).nullable().default(null),
+	/**
+	 * Whether the header offers to open this waiting stage now (`projects.open_stage`, #608 (b)): the
+	 * client side of a live project, while the stage waits. An OFFER only: the door re-checks review
+	 * authority and `hire`.
+	 */
+	canOpen: z.boolean().default(false),
 	channel: ProjectChannelSchema,
 });
 export type StageChannel = z.infer<typeof StageChannelSchema>;

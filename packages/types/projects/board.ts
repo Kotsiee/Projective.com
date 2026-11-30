@@ -1102,8 +1102,56 @@ export const BoardStageRefSchema = z.object({
 	endAt: z.string().max(40).nullable().default(null),
 	/** The stage this one starts after (`project_stages.start_dependency_stage_id`), or `null`. */
 	dependsOnStageId: z.string().max(80).nullable().default(null),
+	/**
+	 * While the stage waits for its predecessor to complete (PM-D7b, Decision #608), that stage's name;
+	 * `null` once it is open, and for a stage that waits for nothing. Server-decided
+	 * (`projects.get_stage_openings`): a claim, an assignment and any move into work are refused
+	 * while it is set, so the surfaces say so rather than offering them.
+	 */
+	waitingFor: z.string().max(200).nullable().default(null),
+	/**
+	 * ISO instant a waiting stage opens, once that is known: its predecessor's completion plus its
+	 * delay, or a negative delay counted back from the predecessor's deadline once it has started
+	 * (#608 (a)). `null` while it is not known yet, for good when the predecessor never completes,
+	 * and once the stage is open.
+	 */
+	opensAt: z.string().max(40).nullable().default(null),
 });
 export type BoardStageRef = z.infer<typeof BoardStageRefSchema>;
+
+/**
+ * The line a stage's surfaces say about when its work can start (PM-D7b, Decision #608): "Opens <date>"
+ * once its opening time is known, "Starts when <stage> completes" while it waits for that, else `null`
+ * for an open stage. The date is formatted by the caller, so the line reads in the viewer's locale.
+ */
+export function stageOpeningLine(
+	stage: Pick<BoardStageRef, "waitingFor" | "opensAt">,
+	formatDate: (iso: string) => string,
+): string | null {
+	if (stage.opensAt) return `Opens ${formatDate(stage.opensAt)}`;
+	if (stage.waitingFor) return `Starts when ${stage.waitingFor} completes`;
+	return null;
+}
+
+/**
+ * The sentence every refusal of work on a waiting stage opens with (`projects.fn_stage_waiting_message`,
+ * 55000, DETAIL `stage_waiting`): "This stage starts when <stage> completes."
+ */
+export const STAGE_WAITING_PREFIX = "This stage starts when ";
+
+/**
+ * A stage's opening day as the surfaces print it ("3 Dec"), in UTC so the server's render and the
+ * island's agree; the empty string for an unreadable instant.
+ */
+export function openingDayLabel(iso: string): string {
+	const ms = Date.parse(iso);
+	if (!Number.isFinite(ms)) return "";
+	return new Date(ms).toLocaleDateString("en-GB", {
+		day: "numeric",
+		month: "short",
+		timeZone: "UTC",
+	});
+}
 
 /** The intensity a ticket starts at in a stage — its stated default, else `standard`. */
 export function stageDefaultIntensity(
@@ -1831,10 +1879,12 @@ export function isSelfClaimable(
 	card: Pick<BoardCard, "status" | "claimed" | "hasDescription" | "stageId" | "personal"> & {
 		pinnedToViewer?: boolean;
 	},
-	stage: Pick<BoardStageRef, "assignmentMode"> | undefined,
+	stage: (Pick<BoardStageRef, "assignmentMode"> & { waitingFor?: string | null }) | undefined,
 ): boolean {
 	if (card.status !== "todo" || card.claimed || !card.hasDescription || !card.stageId) return false;
 	if (card.personal) return false;
+	// A stage still waiting for its predecessor takes no claim until it opens (PM-D7b, #608).
+	if (stage?.waitingFor) return false;
 	if (stage?.assignmentMode === "manual") return card.pinnedToViewer === true;
 	return stage?.assignmentMode === "open_pull";
 }
