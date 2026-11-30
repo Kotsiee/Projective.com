@@ -48,7 +48,7 @@ IW-M10 (§0.0).
 | SSO1 | The SSO entry exists only behind `AUTH_SSO_ENABLED` (off); `/api/auth/sso` answers 404 while off (IW-M11's panel, K8, F6; #613) | `67bd9e6e` | `67bd9e6e^` |
 | MFA1 | Opt-in TOTP for everyone: Settings enrolment (a backup offered), the sign-in code step that holds the session, `StepUpDialog`, the `aal` claim and dev axis, recovery by an operator reset after re-verification (IW-M12; #612) | `9e1f5ccc` | `9e1f5ccc^` |
 | ERA1 | An account erasure reaches every personal row: every person foreign key classified ERASE · HOLD · KEEP-ANONYMISED in `account_erasure_scope.sql`; revisions emptied outside a dispute hold; the erased files' bytes swept and confirmed (IW-H6, K1, SEC G16 = CAS S17; #616) | `daafc08b` | `daafc08b^` |
-| ERA2 | Both erasure windows and every §17 retention period are dials read by `security.fn_retention_period`; an explicit freelancer erasure waits ≤ 30 days beside the 90-day switch, both wordings in Settings; `security-log-retention` blanks old audit-log network detail and deletes GoTrue's old trail; Privacy Policy 1.2 DRAFT (K2, F2, audit §6.5; OPS4 had built step 3; #620) | `ERA2SHA` | `ERA2SHA^` |
+| ERA2 | Both erasure windows and every §17 retention period are dials read by `security.fn_retention_period`; an explicit freelancer erasure waits ≤ 30 days beside the 90-day switch, both wordings in Settings; `security-log-retention` blanks old audit-log network detail and deletes GoTrue's old trail; Privacy Policy 1.2 DRAFT (K2, F2, audit §6.5; OPS4 had built step 3; #620) | `ecca30ec` | `ecca30ec^` |
 
 ### 0.1 Run order
 
