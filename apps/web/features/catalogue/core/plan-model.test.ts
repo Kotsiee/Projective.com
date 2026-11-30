@@ -1,14 +1,23 @@
 import { assertEquals } from "@std/assert";
 import { normaliseSessionPlan } from "@projective/types/catalogue";
-import { SESSION_PLAN_MAX } from "@projective/types/explore";
+import {
+	parseSessionPlan,
+	SESSION_ATTACHMENTS_MAX,
+	SESSION_PLAN_MAX,
+} from "@projective/types/explore";
 import { weeklyTemplatesProblem } from "@projective/types/projects";
 import {
 	canAddSession,
 	hasPlan,
+	NEW_FILE_POLICY,
+	planFileOf,
 	planRows,
 	planSummary,
 	templateRows,
 	type TimedOffer,
+	withFilePolicy,
+	withFileRemoved,
+	withFilesAttached,
 	withSessionAdded,
 	withSessionEntry,
 	withSessionMoved,
@@ -130,3 +139,78 @@ Deno.test("variable lengths start each sitting at the listing's length and price
 	assertEquals(off.pricingUnit, "per_hour");
 	assertEquals(withVariableLengths({ ...OFFER, minutes: 10 }, true).plan[0].durationMinutes, 15);
 });
+
+// #region Session files (MARKETPLACE SC12, Decision #638)
+const FILE_A = { fileId: "11111111-1111-4111-8111-111111111111", name: "Workbook.pdf" };
+const FILE_B = { fileId: "22222222-2222-4222-8222-222222222222", name: "Slides.key" };
+
+Deno.test("attaching files adds each once, held until the session starts", () => {
+	const once = withFilesAttached(OFFER, 1, [FILE_A, FILE_A, FILE_B]);
+	assertEquals(once.plan[1].attachments, [
+		{ ...FILE_A, revealPolicy: NEW_FILE_POLICY },
+		{ ...FILE_B, revealPolicy: NEW_FILE_POLICY },
+	]);
+	assertEquals(NEW_FILE_POLICY, "at_session_start");
+	assertEquals(withFilesAttached(once, 1, [FILE_A]).plan[1].attachments?.length, 2);
+	assertEquals(withFilesAttached(OFFER, 5, [FILE_A]), OFFER);
+});
+
+Deno.test("a sitting holds at most eight files", () => {
+	const many = Array.from({ length: 12 }, (_, i) => ({
+		fileId: `00000000-0000-4000-8000-0000000000${String(i).padStart(2, "0")}`,
+		name: `f${i}.pdf`,
+	}));
+	assertEquals(
+		withFilesAttached(OFFER, 0, many).plan[0].attachments?.length,
+		SESSION_ATTACHMENTS_MAX,
+	);
+});
+
+Deno.test("a file's policy changes and a file is removed on its own sitting only", () => {
+	const both = withFilesAttached(withFilesAttached(OFFER, 0, [FILE_A]), 2, [FILE_A]);
+	const manual = withFilePolicy(both, 0, FILE_A.fileId, "manual");
+	assertEquals(manual.plan[0].attachments?.[0].revealPolicy, "manual");
+	assertEquals(manual.plan[2].attachments?.[0].revealPolicy, NEW_FILE_POLICY);
+	const removed = withFileRemoved(manual, 0, FILE_A.fileId);
+	assertEquals([removed.plan[0].attachments, removed.plan[2].attachments?.length], [[], 1]);
+});
+
+Deno.test("files travel with their sitting when it moves", () => {
+	const moved = withSessionMoved(withFilesAttached(OFFER, 0, [FILE_A]), 0, 2);
+	assertEquals(moved.plan[2].attachments?.[0].fileId, FILE_A.fileId);
+	assertEquals(moved.plan[0].attachments, undefined);
+});
+
+Deno.test("a sitting with only a file is kept when the plan is saved", () => {
+	const filesOnly = withFilesAttached({ ...OFFER, plan: [] }, 2, [FILE_A]);
+	assertEquals(normaliseSessionPlan(filesOnly).length, 3);
+	assertEquals(normaliseSessionPlan({ ...OFFER, plan: [] }).length, 0);
+});
+
+Deno.test("a picked file names its library id and keeps its extension", () => {
+	assertEquals(
+		planFileOf({ id: "q1", assetId: FILE_A.fileId, name: "Workbook", ext: "pdf" }),
+		FILE_A,
+	);
+	assertEquals(planFileOf({ id: FILE_B.fileId, name: "Slides.key", ext: ".key" }), FILE_B);
+	assertEquals(planFileOf({ id: "upload-queue-7", name: "Draft", ext: "txt" }), null);
+	assertEquals(
+		planFileOf({ id: FILE_A.fileId, name: "Profile banner", ext: "PROFILE BANN" }),
+		{ fileId: FILE_A.fileId, name: "Profile banner" },
+	);
+});
+
+Deno.test("a stored file the editor would refuse never blanks its sitting's text", () => {
+	const plan = parseSessionPlan([
+		{
+			title: "Kick-off",
+			description: "",
+			attachments: [{ ...FILE_A, revealPolicy: "whenever" }, { ...FILE_B, revealPolicy: "manual" }],
+		},
+		{ title: "Review", attachments: "nonsense" },
+	]);
+	assertEquals(plan[0].title, "Kick-off");
+	assertEquals(plan[0].attachments, [{ ...FILE_B, revealPolicy: "manual" }]);
+	assertEquals([plan[1].title, plan[1].attachments], ["Review", undefined]);
+});
+// #endregion

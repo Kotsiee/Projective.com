@@ -2545,6 +2545,12 @@ REVOKE ALL ON FUNCTION catalogue.mark_product_version_ready (uuid) FROM PUBLIC, 
 GRANT EXECUTE ON FUNCTION catalogue.mark_product_version_ready (uuid) TO service_role;
 REVOKE ALL ON FUNCTION catalogue.fn_record_delivery (uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION catalogue.fn_record_delivery (uuid, uuid, uuid) TO service_role;
+-- Session plan versions (00001170, MARKETPLACE SC12, Decision #638): the freeze is reached only from
+-- set_listing_status, and the ready stamp is the session-files service's word alone.
+REVOKE ALL ON FUNCTION catalogue.fn_freeze_session_plan_version (uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION catalogue.fn_freeze_session_plan_version (uuid) TO service_role;
+REVOKE ALL ON FUNCTION catalogue.mark_session_plan_version_ready (uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION catalogue.mark_session_plan_version_ready (uuid) TO service_role;
 
 -- --- the Project Details sidebar's Teams group (00001100: get_viewer_hired_teams) ---
 --
@@ -3012,6 +3018,19 @@ REVOKE ALL ON FUNCTION projects.fn_blueprint_timezone (uuid) FROM PUBLIC, anon, 
 REVOKE ALL ON FUNCTION projects.fn_open_template_cohorts (timestamptz, integer, uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.save_group_schedule (uuid, text, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.save_group_schedule (uuid, text, jsonb) TO authenticated;
+-- Session plan files (00001155 region 17, MARKETPLACE SC12, Decision #638): the doors read auth.uid()
+-- (a seat-holder, or the host for the list and Reveal now); the version pin and the file states take a
+-- person as an argument, so they are reached only through those doors.
+REVOKE ALL ON FUNCTION projects.fn_seat_plan_version (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_session_file_states (uuid, uuid, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_session_file_visible (uuid, uuid, timestamptz) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.fn_session_file_visible (uuid, uuid, timestamptz) TO authenticated;
+REVOKE ALL ON FUNCTION projects.session_file_location (uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.session_file_location (uuid, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.session_files (uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.session_files (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.reveal_session_files (uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.reveal_session_files (uuid) TO authenticated;
 -- #endregion
 
 -- #region Disputes (00001260, Decision #212)

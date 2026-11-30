@@ -40,6 +40,10 @@ import {
 	toSessionWorkspace,
 } from "./workspace-model.ts";
 import { fixtureCohortOffer, fixtureWorkspace } from "./session-fixtures.ts";
+import type { RevealSessionFilesResult, SessionFiles } from "@projective/types/projects";
+import type { DeliveryRequest } from "../catalogue/delivery.ts";
+import type { StreamedAsset } from "../media/stream.ts";
+import { listSessionFiles, revealSittingFiles, streamSessionFile } from "./session-files.ts";
 
 /**
  * SessionBackendService — the fat service behind session and group-session engagements (Decision
@@ -692,4 +696,38 @@ export class SessionBackendService {
 		}
 		return ok({ outcomes });
 	}
+
+	// #region Session plan files (MARKETPLACE SC12, Decision #638)
+	/**
+	 * The caller's plan files on one session engagement: an attendee's files with each one's state, or
+	 * the host's sittings to reveal. `files: null` for anyone else.
+	 */
+	static async files(
+		slug: string,
+		actor: ReadActor,
+	): Promise<ServiceResult<{ files: SessionFiles | null }>> {
+		return await listSessionFiles(actor, slug);
+	}
+
+	/**
+	 * Stream one open plan file to a seat-holder. Every refusal is a bodiless 404; 429 past the
+	 * per-identity window; 503 (with `details.retryAfterSeconds`) while its frozen copy lands.
+	 */
+	static async streamFile(
+		slug: string,
+		fileId: string,
+		actor: ReadActor,
+		request: DeliveryRequest,
+	): Promise<ServiceResult<StreamedAsset>> {
+		return await streamSessionFile(actor, slug, fileId, request);
+	}
+
+	/** The host's Reveal now on one sitting: its Manual files open and its attendees are told once. */
+	static async revealFiles(
+		eventId: string,
+		actor: ReadActor,
+	): Promise<ServiceResult<RevealSessionFilesResult>> {
+		return await revealSittingFiles(actor, eventId);
+	}
+	// #endregion
 }

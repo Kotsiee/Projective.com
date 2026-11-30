@@ -129,6 +129,29 @@ entitlement per product line. Zod: `ProductVersionRowSchema` / `ProductEntitleme
 | `ready_at`     | timestamptz NULL         | NULL until every file has been copied into `originals` (`catalogue.mark_product_version_ready`); until then the download route answers 503 + Retry-After.                                                                                                |
 | `created_at`   | timestamptz              |                                                                                                                                                                                                                                                            |
 
+### `catalogue.session_plan_versions`
+
+What a session plan's files deliver (MARKETPLACE SC12, Decision #638 (1); ruling A6 extended). The
+files on `marketplace.service_blueprints.session_plan[k].attachments` are the seller's draft;
+publishing freezes them here (`catalogue.fn_freeze_session_plan_version`) and the session-files
+service copies each into `originals/sessions/{blueprint_id}/{version_id}/{fileId}`. A seat reads the
+version newest at or before it was confirmed (`projects.fn_seat_plan_version`), so a later edit,
+archive or delete in the seller's library never changes what a paying buyer gets, and a re-publish
+reaches new bookings only.
+
+| Column         | Type                 | Notes |
+| :------------- | :------------------- | :---- |
+| `id`           | uuid PK              | |
+| `blueprint_id` | uuid NOT NULL        | → `marketplace.service_blueprints`, CASCADE. |
+| `version`      | integer NOT NULL > 0 | 1, 2, … per blueprint (`session_plan_versions_number_key`). |
+| `manifest`     | jsonb NOT NULL       | `[{ fileId, name, extension, bytes, mime, position, revealPolicy }]` (`SessionPlanVersionFileSchema`, `@projective/types/projects`), by sitting then in the seller's order, one per file per sitting; `position` is the plan entry (0 is session 1). At most 416 (52 × 8, `ck_session_plan_versions_manifest`). Unlike a product's it may be **empty**: a re-publish that removes every file writes one, so later bookings receive nothing. No storage address. |
+| `published_at` | timestamptz          | When this version was frozen; a seat confirmed at or after it reads it. |
+| `ready_at`     | timestamptz NULL     | NULL until every file has been copied into `originals` (`catalogue.mark_session_plan_version_ready`); an empty version is ready at once. Until then the file route answers 503 + Retry-After. |
+| `created_at`   | timestamptz          | |
+
+RLS: the listing's seller reads it (00002020); buyers read through `projects.session_files` and
+`projects.session_file_location` only; `anon` holds nothing and no client writes it (00002520).
+
 ### `catalogue.entitlements`
 
 | Column                       | Type                                 | Notes                                                                                                                                                                       |

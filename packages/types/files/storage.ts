@@ -425,6 +425,19 @@ export function originalLocation(
 	return { bucket: "originals", path: join(productId, versionId, fileId) };
 }
 
+/**
+ * Where one file of a frozen session plan version lives (MARKETPLACE SC12, Decision #638 (1)):
+ * `originals/sessions/{blueprintId}/{versionId}/{fileId}`, beside the products' and as private. The
+ * `sessions/` prefix keeps a blueprint's id out of the products' namespace.
+ */
+export function sessionOriginalLocation(
+	blueprintId: string,
+	versionId: string,
+	fileId: string,
+): StorageLocation {
+	return { bucket: "originals", path: join("sessions", blueprintId, versionId, fileId) };
+}
+
 /** `evidence/{reportId}/{fileId}` — a reported file's frozen copy; service-role ONLY (T&S R1). */
 export function evidenceLocation(reportId: string, fileId: string): StorageLocation {
 	return { bucket: "evidence", path: join(reportId, fileId) };

@@ -1,5 +1,11 @@
 import type { CohortListingOffer, SessionOffer } from "@projective/types/catalogue";
-import { type BlueprintSessionPlanEntry, SESSION_PLAN_MAX } from "@projective/types/explore";
+import {
+	type BlueprintSessionPlanEntry,
+	SESSION_ATTACHMENTS_MAX,
+	SESSION_PLAN_MAX,
+	type SessionFileRevealPolicy,
+	type SessionPlanAttachment,
+} from "@projective/types/explore";
 import type { WeeklySessionTemplate } from "@projective/types/projects";
 
 /**
@@ -79,6 +85,75 @@ export function withSessionEntry<T extends TimedOffer>(
 	rows[index] = { ...rows[index], ...patch };
 	return { ...offer, plan: rows };
 }
+
+// #region Session files (SC12, Decision #638)
+/**
+ * The policy a newly attached file starts on: held until its session starts, so a booking cancelled in
+ * time for a refund has not already taken it (Decision #638 (3)).
+ */
+export const NEW_FILE_POLICY: SessionFileRevealPolicy = "at_session_start";
+
+/** The offer with these library files added to sitting `index`, each once, up to the per-sitting cap. */
+export function withFilesAttached<T extends TimedOffer>(
+	offer: T,
+	index: number,
+	files: readonly Pick<SessionPlanAttachment, "fileId" | "name">[],
+): T {
+	if (index < 0 || index >= offer.count) return offer;
+	const current = planRows(offer)[index].attachments ?? [];
+	const seen = new Set(current.map((f) => f.fileId));
+	const next = [...current];
+	for (const file of files) {
+		if (seen.has(file.fileId) || next.length >= SESSION_ATTACHMENTS_MAX) continue;
+		seen.add(file.fileId);
+		next.push({
+			fileId: file.fileId,
+			name: file.name.slice(0, 200),
+			revealPolicy: NEW_FILE_POLICY,
+		});
+	}
+	return withSessionEntry(offer, index, { attachments: next });
+}
+
+/** The offer without one file on sitting `index`. */
+export function withFileRemoved<T extends TimedOffer>(offer: T, index: number, fileId: string): T {
+	if (index < 0 || index >= offer.count) return offer;
+	const current = planRows(offer)[index].attachments ?? [];
+	return withSessionEntry(offer, index, {
+		attachments: current.filter((f) => f.fileId !== fileId),
+	});
+}
+
+/** The offer with one file on sitting `index` opening by `policy`. */
+export function withFilePolicy<T extends TimedOffer>(
+	offer: T,
+	index: number,
+	fileId: string,
+	policy: SessionFileRevealPolicy,
+): T {
+	if (index < 0 || index >= offer.count) return offer;
+	const current = planRows(offer)[index].attachments ?? [];
+	return withSessionEntry(offer, index, {
+		attachments: current.map((f) => f.fileId === fileId ? { ...f, revealPolicy: policy } : f),
+	});
+}
+
+/** A picked library file's id and the name it is shown under, or `null` when it is not a library file. */
+export function planFileOf(
+	asset: { id: string; assetId?: string | null; name: string; ext?: string },
+): Pick<SessionPlanAttachment, "fileId" | "name"> | null {
+	const fileId = asset.assetId ?? asset.id;
+	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fileId)) return null;
+	const raw = (asset.ext ?? "").replace(/^\./, "");
+	// A picker tile labels an extension-less file from its name, so only a real extension is appended.
+	const ext = /^[a-z0-9]{1,10}$/i.test(raw) ? raw : "";
+	const base = asset.name.trim() || "Untitled file";
+	const name = ext && !base.toLowerCase().endsWith(`.${ext.toLowerCase()}`)
+		? `${base}.${ext}`
+		: base;
+	return { fileId, name: name.slice(0, 200) };
+}
+// #endregion
 
 /**
  * The plan as one meta line's parts, for the Offer section's summary: the sitting count, then how

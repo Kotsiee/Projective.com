@@ -31,6 +31,7 @@ import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { batchOutcomes, type BatchRow, refusalOf } from "./catalogue-refusals.ts";
 import { materialisePublished } from "./delivery.ts";
+import { materialiseSessionsPublished } from "../sessions/session-files.ts";
 import {
 	LISTING_MEDIA_COLUMNS,
 	listingMediaFileIds,
@@ -404,8 +405,12 @@ export async function setListingStatus(
 		p_status: input.status,
 	});
 	if (error) return refusalOf(error);
-	// A published product froze a version; its bytes go into `originals` now (Decision #488).
-	if (input.status === "published") await materialisePublished(db, [l.id]);
+	// A published product froze a version, a session listing its plan's files; their bytes go into
+	// `originals` now (Decisions #488, #638).
+	if (input.status === "published") {
+		await materialisePublished(db, [l.id]);
+		await materialiseSessionsPublished(db, [l.id]);
+	}
 	return ok({ listing: await readBack(input.id, actor) }, { message: statusMessage(input.status) });
 }
 // #endregion
@@ -534,7 +539,9 @@ export async function batchListings(
 		if (error) return refusalOf(error);
 		const rows = (data ?? []) as BatchRow[];
 		if (input.status === "published") {
-			await materialisePublished(db, rows.flatMap((r) => r.ok ? [r.listing_id] : []));
+			const published = rows.flatMap((r) => r.ok ? [r.listing_id] : []);
+			await materialisePublished(db, published);
+			await materialiseSessionsPublished(db, published);
 		}
 		return ok(batchOutcomes(rows, requested));
 	}

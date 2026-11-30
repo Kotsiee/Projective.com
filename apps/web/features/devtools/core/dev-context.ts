@@ -94,6 +94,7 @@ import {
 	type DevPlanCheckout,
 	type DevDisputeState,
 	type DevSessionCancelWindow,
+	type DevSessionFiles,
 	type DevTicketDispute,
 	type DevFairExitFloor,
 	type DevFairExitWindow,
@@ -207,6 +208,7 @@ export type {
 	DevPlanCheckout,
 	DevDisputeState,
 	DevSessionCancelWindow,
+	DevSessionFiles,
 	DevEmailConfirmation,
 	DevContextRanking,
 	DevEmbeddings,
@@ -545,6 +547,11 @@ export interface DevOverrides {
 	 * hour or a provider's late move to reach.
 	 */
 	sessionCancelWindow: DevSessionCancelWindow;
+	/**
+	 * The session sidebar's plan files (MARKETPLACE SC12, Decision #638): `auto` · `open` · `shut` ·
+	 * `none`. A preview over the server's list; the file door still decides what downloads.
+	 */
+	sessionFiles: DevSessionFiles;
 	/** The ticket view's dispute entry (PROJECTS EX2): `auto` · `none` · `raisable`. */
 	ticketDispute: DevTicketDispute;
 	/**
@@ -874,6 +881,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	calendarConnection: "auto",
 	disputeState: "auto",
 	sessionCancelWindow: "auto",
+	sessionFiles: "auto",
 	ticketDispute: "auto",
 	fairExitFloor: "auto",
 	fairExitWindow: "auto",
@@ -1513,6 +1521,14 @@ export const DEV_SESSION_CANCEL_WINDOWS: ReadonlyArray<DevOption<DevSessionCance
 	{ value: "dissent_exit", label: "Dissent exit" },
 ];
 
+/** Session plan file options (MARKETPLACE SC12, Decision #638). */
+export const DEV_SESSION_FILES: ReadonlyArray<DevOption<DevSessionFiles>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "open", label: "Open" },
+	{ value: "shut", label: "Shut" },
+	{ value: "none", label: "None" },
+];
+
 /** No-show dispute options (Decision #212). */
 export const DEV_DISPUTE_STATES: ReadonlyArray<DevOption<DevDisputeState>> = [
 	{ value: "auto", label: "Auto" },
@@ -1859,6 +1875,8 @@ function reflect(next: DevOverrides): void {
 		if (next.sessionCancelWindow !== "auto") {
 			root.dataset.devSessionCancelWindow = next.sessionCancelWindow;
 		} else delete root.dataset.devSessionCancelWindow;
+		if (next.sessionFiles !== "auto") root.dataset.devSessionFiles = next.sessionFiles;
+		else delete root.dataset.devSessionFiles;
 		if (next.ticketDispute !== "auto") root.dataset.devTicketDispute = next.ticketDispute;
 		else delete root.dataset.devTicketDispute;
 		if (next.fairExitFloor !== "auto") root.dataset.devFairExitFloor = next.fairExitFloor;
@@ -2011,6 +2029,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devCalendarConnection;
 		delete root.dataset.devDisputeState;
 		delete root.dataset.devSessionCancelWindow;
+		delete root.dataset.devSessionFiles;
 		delete root.dataset.devTicketDispute;
 		delete root.dataset.devFairExitFloor;
 		delete root.dataset.devFairExitWindow;

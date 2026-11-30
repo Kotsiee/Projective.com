@@ -17,9 +17,16 @@ import { InlineNotice } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import {
 	type BlueprintSessionPlanEntry,
+	SESSION_ATTACHMENTS_MAX,
 	SESSION_PLAN_MAX,
+	type SessionFileRevealPolicy,
 	SittingMinutes,
 } from "@projective/types/explore";
+import type { FileKind } from "@projective/types/files";
+import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
+import { openPicker } from "@web/features/files/core/files-state.ts";
+import type { AssetItem } from "@web/features/files/types/file-types.ts";
+import { PlanFiles } from "./PlanFiles.tsx";
 import {
 	hasVariableSessionLengths,
 	SUB_PAGE_SECTION,
@@ -37,12 +44,16 @@ import { offerEditorFor } from "../../core/offer-model.ts";
 import {
 	canAddSession,
 	hasPlan,
+	planFileOf,
 	planRows,
 	planSummary,
 	SESSIONS_MIN,
 	templateRows,
 	type TimedOffer,
 	WEEKDAYS,
+	withFilePolicy,
+	withFileRemoved,
+	withFilesAttached,
 	withSessionAdded,
 	withSessionEntry,
 	withSessionMoved,
@@ -64,6 +75,18 @@ const SITTING_MIN = SittingMinutes.minValue ?? 15;
 const SITTING_MAX = SittingMinutes.maxValue ?? 600;
 const SITTING_STEP = 5;
 const MODE_HINT_ID = "cat-plan-mode-hint";
+const FILES_PICKER_ID = "cat-plan-files";
+/** What a session hands over: any library file but a link (SC12). */
+const PLAN_FILE_KINDS: FileKind[] = [
+	"image",
+	"video",
+	"audio",
+	"pdf",
+	"doc",
+	"code",
+	"archive",
+	"file",
+];
 
 const MODE_OPTIONS: { label: string; value: GroupScheduleMode }[] = [
 	{ label: "Fixed cohorts", value: "fixed_cohorts" },
@@ -97,6 +120,10 @@ interface SessionRowProps {
 	/** On rolling weekly templates, this sitting's weekday and start time (SC11). */
 	template?: WeeklySessionTemplate;
 	onTemplate?: (patch: Partial<WeeklySessionTemplate>) => void;
+	/** The files this sitting hands over (SC12): open the picker for it, remove one, change when one opens. */
+	onAttach: () => void;
+	onRemoveFile: (fileId: string) => void;
+	onFilePolicy: (fileId: string, policy: SessionFileRevealPolicy) => void;
 }
 
 function SessionRow(props: SessionRowProps): JSX.Element {
@@ -179,6 +206,13 @@ function SessionRow(props: SessionRowProps): JSX.Element {
 				placeholder="What this session covers"
 				aria-label={`Session ${n} description`}
 				fluid
+			/>
+			<PlanFiles
+				number={n}
+				files={props.entry.attachments ?? []}
+				onAttach={props.onAttach}
+				onRemove={props.onRemoveFile}
+				onPolicy={props.onFilePolicy}
 			/>
 			{props.template && props.onTemplate && (
 				<div class="cat-plan__when">
@@ -358,6 +392,29 @@ function PlanRows(
 		gated.set(withSessionRemoved(offer, index));
 		if (templates) keepTemplates(withTemplateRemoved(templates, offer.count, index));
 	};
+	// One picker for the page (SC12): a row's Attach files names the sitting it fills.
+	const attachTo = useSignal<number | null>(null);
+	const attach = (index: number) => {
+		attachTo.value = index;
+		const room = SESSION_ATTACHMENTS_MAX - (rows[index]?.attachments?.length ?? 0);
+		openPicker({
+			requesterId: FILES_PICKER_ID,
+			title: `Attach files to session ${index + 1}`,
+			kinds: PLAN_FILE_KINDS,
+			multiple: true,
+			max: Math.max(1, room),
+		});
+	};
+	const take = (assets: AssetItem[]) => {
+		const index = attachTo.peek();
+		attachTo.value = null;
+		if (index === null) return;
+		const files = assets.flatMap((a) => {
+			const file = planFileOf({ id: a.id, assetId: a.assetId, name: a.name, ext: a.ext });
+			return file ? [file] : [];
+		});
+		if (files.length > 0) gated.set(withFilesAttached(offer, index, files));
+	};
 
 	const from = dragIndex.value;
 	const over = overIndex.value;
@@ -369,6 +426,12 @@ function PlanRows(
 			<p class="cat-sec__value cat-offer__summary-line" id={SUMMARY_ID}>
 				{planSummary(offer).join(" · ")}
 			</p>
+			<p class="cat-sec__hint">
+				Files you attach open to each buyer by the rule beside them. A buyer gets them as they stood
+				when the listing was last published before they booked, so on a live listing, file changes
+				reach later bookings once you pause and resume it.
+			</p>
+			<AssetPicker requesterId={FILES_PICKER_ID} onPick={take} />
 			<div class="cat-plan__switchrow">
 				<FieldHead
 					label="Variable session lengths"
@@ -407,6 +470,10 @@ function PlanRows(
 								only={offer.count <= SESSIONS_MIN}
 								onEntry={(patch) => gated.set(withSessionEntry(offer, i, patch))}
 								onRemove={() => remove(i)}
+								onAttach={() => attach(i)}
+								onRemoveFile={(fileId) => gated.set(withFileRemoved(offer, i, fileId))}
+								onFilePolicy={(fileId, policy) =>
+									gated.set(withFilePolicy(offer, i, fileId, policy))}
 								template={templates?.[i]}
 								onTemplate={templates
 									? (patch) => keepTemplates(withTemplate(templates, offer.count, i, patch))

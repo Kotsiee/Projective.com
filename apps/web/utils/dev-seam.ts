@@ -346,6 +346,14 @@ export type DevSessionCancelWindow =
 	| "provider_moved"
 	| "dissent_exit";
 
+/**
+ * A session plan's files in the sidebar (MARKETPLACE SC12, Decision #638): `open` shows every listed
+ * file open (an attendee's) or every sitting revealed (the host's), `shut` the opposite, `none` an
+ * engagement with no files. A preview over the server's list only: the file door still decides what
+ * downloads, so a previewed-open file the policy keeps shut answers 404.
+ */
+export type DevSessionFiles = "auto" | "open" | "shut" | "none";
+
 export type DevDisputeState =
 	| "auto"
 	| "none"
@@ -912,6 +920,8 @@ export interface DevSeamState {
 	disputeState?: DevDisputeState;
 	/** The simulated seat-cancel window. Optional like `walletAurora`; absent reads as `auto`. */
 	sessionCancelWindow?: DevSessionCancelWindow;
+	/** The previewed session plan files (SC12). Optional; absent reads as `auto`. */
+	sessionFiles?: DevSessionFiles;
 	/** The simulated ticket dispute entry (PROJECTS EX2). Optional; absent reads as `auto`. */
 	ticketDispute?: DevTicketDispute;
 	/** The forced Fair Exit floor (PM-WP4a). Optional; absent reads as `auto`. */
@@ -1198,6 +1208,7 @@ const SESSION_CANCEL_WINDOWS: readonly DevSessionCancelWindow[] = [
 	"provider_moved",
 	"dissent_exit",
 ];
+const SESSION_FILES: readonly DevSessionFiles[] = ["auto", "open", "shut", "none"];
 const DISPUTE_STATES: readonly DevDisputeState[] = [
 	"auto",
 	"none",
@@ -1399,6 +1410,7 @@ export function readDevSeam(): DevSeamState | null {
 		calendarConnection: coerce(ds.devCalendarConnection, CALENDAR_CONNECTIONS, "auto"),
 		disputeState: coerce(ds.devDisputeState, DISPUTE_STATES, "auto"),
 		sessionCancelWindow: coerce(ds.devSessionCancelWindow, SESSION_CANCEL_WINDOWS, "auto"),
+		sessionFiles: coerce(ds.devSessionFiles, SESSION_FILES, "auto"),
 		ticketDispute: coerce(ds.devTicketDispute, TICKET_DISPUTES, "auto"),
 		fairExitFloor: coerce(ds.devFairExitFloor, FAIR_EXIT_FLOORS, "auto"),
 		fairExitWindow: coerce(ds.devFairExitWindow, FAIR_EXIT_WINDOWS, "auto"),

@@ -985,6 +985,10 @@ GRANT ALL ON ALL TABLES IN SCHEMA catalogue TO service_role;
 -- `anon` too, so it is taken back here. `authenticated` keeps SELECT only (00002020: the holder and
 -- the seller); every write is a definer.
 REVOKE ALL ON catalogue.product_versions, catalogue.entitlements FROM anon;
+-- A session plan version (MARKETPLACE SC12, Decision #638) likewise: the seller's SELECT only, every
+-- write the freeze's.
+REVOKE ALL ON catalogue.session_plan_versions FROM anon;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON catalogue.session_plan_versions FROM authenticated;
 -- A request to sell (MARKETPLACE SC7) is never a signed-out read, and its writes are definers.
 REVOKE ALL ON catalogue.sale_requests FROM anon;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON catalogue.sale_requests FROM authenticated;
@@ -1095,6 +1099,10 @@ projects.session_events FROM anon, authenticated;
 -- doors (share_cohort_seats, get_my_cohort_seats, get_cohort_seat_invite, claim_cohort_seat), so the
 -- table has no client policy and no client role holds any privilege on it.
 REVOKE ALL ON TABLE projects.cohort_seat_invites FROM anon, authenticated;
+
+-- A reveal (MARKETPLACE SC12, Decision #638 (2)) is written by projects.reveal_session_files and read
+-- through projects.session_files and the file door, so no client role holds any privilege on it.
+REVOKE ALL ON TABLE projects.session_file_reveals FROM anon, authenticated;
 
 -- A waitlist place is written by projects.join_waitlist, the invite job and fn_confirm_seat only: the
 -- queue is first in, first out by `queued_at`, and a client able to write it could jump the queue or

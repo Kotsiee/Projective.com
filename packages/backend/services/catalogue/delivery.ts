@@ -385,10 +385,14 @@ export async function streamDelivery(
 	}
 }
 
-/** Storage's answer, as the delivery class: forwarded status and validators, our own policy headers. */
-async function settleDelivery(
+/**
+ * Storage's answer, as the delivery class: forwarded status and validators, our own policy headers.
+ * Shared with a session plan's frozen files (`sessions/session-files.ts`, Decision #638), so both
+ * deliveries answer with one header policy.
+ */
+export async function settleDelivery(
 	upstream: Response,
-	file: ProductVersionFile,
+	file: Pick<ProductVersionFile, "name" | "mime" | "bytes">,
 	request: DeliveryRequest,
 	onBody: (sent: number, headers: Headers, status: number) => void,
 ): Promise<ServiceResult<StreamedAsset>> {

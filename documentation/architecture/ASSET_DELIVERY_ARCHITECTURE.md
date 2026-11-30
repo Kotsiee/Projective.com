@@ -101,6 +101,7 @@ Each is written to be testable, and §14 names the check.
 
 ```text
 originals/{product_id}/{version_id}/{file_id}            sale originals, immutable once published (built, #488)
+originals/sessions/{blueprint_id}/{version_id}/{file_id} a session plan's files, frozen the same way (built, SC12 #638)
 deliveries/{entitlement_id}/{delivery_id}/{name}         per-buyer copies, seven-day TTL
 ```
 
@@ -117,6 +118,16 @@ and reaches a browser only in `Content-Disposition`, so no seller-typed string i
 renames, replaces or deletes a library file cannot change what a buyer already paid for. This is a
 deliberate exception to "one asset, never copied" (`PRODUCT_SPEC.md` §Assets & Attachments), and to
 automatic elevation: a sale original is never `link` or `public`, whatever it is attached to.
+
+**A session plan's files are sale originals too** (MARKETPLACE SC12, Decision #638, ruling A6 extended).
+Publishing a Session or Group Session listing freezes the files on its plan entries into a
+`catalogue.session_plan_versions` row and copies them to `originals/sessions/…`; a seat reads the
+version newest when it was confirmed, so a re-publish reaches new bookings only. There is no
+entitlement: the gate is the seat itself, judged at request time by `projects.fn_session_file_visible`
+(the file's reveal policy, its sitting's start or end, the host's Reveal now, and its sitting's money,
+a refund in full closing it for good). `GET|HEAD /api/sessions/[slug]/files/[fileId]` streams the
+frozen copy with the `delivery` header policy (§5.4) and the same refusals as a product download.
+Not built for sessions: a delivery record (`files.download_events`) and per-buyer watermarking.
 
 ### 4.2 Making a public bucket private takes three changes, in this order
 

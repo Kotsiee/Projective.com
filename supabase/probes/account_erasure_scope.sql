@@ -183,6 +183,7 @@ INSERT INTO era_fk (tbl, col, class) VALUES
     ('projects.projects', 'owner_user_id', 'KEEP'),
     ('projects.service_instantiations', 'owner_user_id', 'KEEP'),
     ('projects.session_attendance', 'user_id', 'HOLD'),
+    ('projects.session_file_reveals', 'revealed_by', 'KEEP'),
     ('projects.stage_assignments', 'assigned_by', 'KEEP'),
     ('projects.stage_assignments', 'freelancer_profile_id', 'KEEP'),
     ('projects.stage_invite_links', 'created_by', 'KEEP'),

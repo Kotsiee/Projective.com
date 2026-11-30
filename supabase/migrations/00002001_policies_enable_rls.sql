@@ -184,6 +184,8 @@ ALTER TABLE projects.session_attendance ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE projects.session_events ENABLE ROW LEVEL SECURITY;
 
+ALTER TABLE projects.session_file_reveals ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE projects.stage_assignments ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE projects.stage_budget_rules ENABLE ROW LEVEL SECURITY;
@@ -766,6 +768,8 @@ ALTER TABLE catalogue.collections ENABLE ROW LEVEL SECURITY;
 ALTER TABLE catalogue.collection_listings ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE catalogue.product_versions ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE catalogue.session_plan_versions ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE catalogue.sale_requests ENABLE ROW LEVEL SECURITY;
 

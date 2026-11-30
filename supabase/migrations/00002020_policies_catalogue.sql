@@ -333,6 +333,27 @@ SELECT TO authenticated USING (
         )
     );
 
+-- A session plan version (MARKETPLACE SC12, Decision #638) is read by its listing's seller (the creator,
+-- or an active member of the owning team), so the publish path can find what to copy. A buyer reads none
+-- of it directly: projects.session_files and session_file_location answer for their seat. The manifest
+-- names no storage address.
+CREATE POLICY "Sellers read their session plan versions" ON catalogue.session_plan_versions FOR
+SELECT TO authenticated USING (
+        EXISTS (
+            SELECT 1
+            FROM catalogue.listings l
+            WHERE
+                l.service_blueprint_id = session_plan_versions.blueprint_id
+                AND (
+                    l.owner_user_id = auth.uid ()
+                    OR (
+                        l.owner_team_id IS NOT NULL
+                        AND org.is_active_team_member (l.owner_team_id)
+                    )
+                )
+        )
+    );
+
 -- A request to sell (MARKETPLACE SC7) is read by its parties: the maker who asked (or a member of the
 -- selling team) and the client (the person, or an active member of the client business; deciding one
 -- still needs manage_projects, which catalogue.decide_sale_request checks). Every write is a definer in

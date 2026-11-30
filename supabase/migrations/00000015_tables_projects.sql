@@ -1104,6 +1104,22 @@ CREATE TABLE projects.session_attendance (
     CONSTRAINT ck_session_attendance_span CHECK (left_at IS NULL OR left_at >= joined_at)
 );
 
+-- A seller's Reveal now on one sitting (MARKETPLACE SC12, Decision #638 (2)): every plan file at that
+-- sitting's position with the Manual policy opens to the sitting's attendees, in whichever frozen
+-- version each of them booked (catalogue.session_plan_versions). One row per sitting, written once by
+-- projects.reveal_session_files and never undone, so a revealed file cannot be taken back by a later
+-- press; a refund still closes it (projects.fn_session_file_visible). No client writes it (00002520).
+CREATE TABLE projects.session_file_reveals (
+	id uuid NOT NULL DEFAULT gen_random_uuid(),
+	session_event_id uuid NOT NULL,
+	revealed_by uuid NOT NULL,
+	revealed_at timestamp with time zone NOT NULL DEFAULT now(),
+	CONSTRAINT session_file_reveals_pkey PRIMARY KEY (id),
+	CONSTRAINT session_file_reveals_event_key UNIQUE (session_event_id),
+	CONSTRAINT session_file_reveals_event_fkey FOREIGN KEY (session_event_id) REFERENCES projects.session_events(id),
+	CONSTRAINT session_file_reveals_revealed_by_fkey FOREIGN KEY (revealed_by) REFERENCES org.users_public(user_id)
+);
+
 -- #region Curriculum (Decision #171)
 -- What a session engagement teaches, in order. A module belongs to a STAGE (the listing's standing
 -- lesson plan, which every cohort on that stage follows) or to one COHORT (a plan written for that

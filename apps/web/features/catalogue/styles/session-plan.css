@@ -71,3 +71,81 @@
 	gap: var(--space-2);
 	min-inline-size: 0;
 }
+
+/* The files a sitting hands its buyer (SC12, Decision #638): name, when it opens, Remove; then Attach.
+   One hairline between rows, as a product's file list; the row wraps under its name on a phone. */
+.cat-plan__files {
+	container: cat-plan-files / inline-size;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2);
+	min-inline-size: 0;
+}
+
+.cat-plan__file-list {
+	display: flex;
+	flex-direction: column;
+	align-self: stretch;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	min-inline-size: 0;
+}
+
+.cat-plan__file {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto auto;
+	grid-template-areas: "mark name policy remove";
+	align-items: center;
+	column-gap: var(--space-2);
+	padding-block: var(--space-1);
+	min-inline-size: 0;
+}
+
+.cat-plan__file + .cat-plan__file {
+	border-block-start: 1px solid var(--border-subtle);
+}
+
+.cat-plan__file-mark {
+	grid-area: mark;
+	color: var(--text-secondary);
+}
+
+.cat-plan__file-name {
+	grid-area: name;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--on-surface);
+	font-size: var(--text-sm);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cat-plan__file-policy {
+	grid-area: policy;
+	inline-size: 11rem;
+}
+
+.cat-plan__file > :last-child {
+	grid-area: remove;
+}
+
+@container cat-plan-files (max-width: 30rem) {
+	.cat-plan__file {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			"mark name remove"
+			"mark policy policy";
+		row-gap: var(--space-1);
+	}
+
+	.cat-plan__file-name {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	.cat-plan__file-policy {
+		inline-size: 100%;
+	}
+}

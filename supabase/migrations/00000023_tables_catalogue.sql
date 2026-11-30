@@ -474,4 +474,35 @@ CREATE TABLE catalogue.entitlements (
     CONSTRAINT entitlements_product_fkey FOREIGN KEY (product_id) REFERENCES catalogue.products(id) ON DELETE SET NULL,
     CONSTRAINT entitlements_version_fkey FOREIGN KEY (version_id) REFERENCES catalogue.product_versions(id) ON DELETE SET NULL
 );
+
+-- What a session plan's files deliver (MARKETPLACE SC12, Decision #638 (1)): the files attached to a
+-- session listing's plan entries (`marketplace.service_blueprints.session_plan[k].attachments`) are the
+-- seller's draft; publishing FREEZES them into a numbered version (catalogue.fn_freeze_session_plan_version)
+-- and the service copies each file into `originals` as it does a product's (ruling A6, extended). A
+-- booking reads the version newest when its seat was confirmed, so a later edit, archive or delete in
+-- the seller's library never changes what a paying buyer gets, and a re-publish reaches new bookings only.
+--
+-- `manifest` is [{ fileId, name, extension, bytes, mime, position, revealPolicy }]: `position` is the
+-- plan entry (0 is session 1), `revealPolicy` one of on_booking · at_session_start · on_session_complete ·
+-- manual (`SessionFileRevealPolicy`). Unlike a product's, a version may be EMPTY: a seller who removes
+-- every file and re-publishes writes one, so later bookings receive nothing. A file's place in
+-- `originals` is derived (`originals/sessions/{blueprint_id}/{version_id}/{fileId}`), never stored.
+-- `ready_at` is NULL until every file has been copied (catalogue.mark_session_plan_version_ready).
+CREATE TABLE catalogue.session_plan_versions (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    blueprint_id uuid NOT NULL,
+    version integer NOT NULL CHECK (version > 0),
+    manifest jsonb NOT NULL,
+    published_at timestamptz NOT NULL DEFAULT now(),
+    ready_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT session_plan_versions_pkey PRIMARY KEY (id),
+    CONSTRAINT session_plan_versions_number_key UNIQUE (blueprint_id, version),
+    CONSTRAINT session_plan_versions_blueprint_fkey FOREIGN KEY (blueprint_id) REFERENCES marketplace.service_blueprints(id) ON DELETE CASCADE,
+    -- 52 sessions × 8 files (`SESSION_PLAN_MAX`, `SESSION_ATTACHMENTS_MAX`).
+    CONSTRAINT ck_session_plan_versions_manifest CHECK (
+        jsonb_typeof(manifest) = 'array' AND jsonb_array_length(manifest) <= 416
+    )
+);
 -- #endregion

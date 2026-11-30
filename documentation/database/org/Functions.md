@@ -619,6 +619,7 @@ owner or subject). Columns not listed are not people.
 | `projects.projects` |  |  | `client_user_id`, `owner_user_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.service_instantiations` |  |  | `owner_user_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.session_attendance` |  | `user_id` |  | presence (13 months, its own job) |
+| `projects.session_file_reveals` |  |  | `revealed_by` | the work other people did (projects, tickets, stages, history) |
 | `projects.stage_assignments` |  |  | `assigned_by`, `freelancer_profile_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.stage_invite_links` |  |  | `created_by`, `revoked_by` | the work other people did (projects, tickets, stages, history) |
 | `projects.stage_revision_requests` |  |  | `requested_by` | the work other people did (projects, tickets, stages, history) |

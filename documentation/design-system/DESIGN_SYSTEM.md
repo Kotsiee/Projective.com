@@ -3881,6 +3881,28 @@ group session a tier-5 **Add a session** that opens an inline form (cohort when 
 one, title, day, start in UTC, length) whose **Add session** is the region's one filled button; the
 door's refusal shows beside it as meta text. Renders nothing for anyone but the host.
 
+**`SessionFiles` (`features/projects/components/`, MARKETPLACE SC12, Decision #638).** A session
+plan's files, mounted after `SessionSittings`. For an attendee: "Session files" in the section-header
+register, then one unboxed row per file of the version they booked: an open file is a `--primary`
+link (download glyph and name) to `/api/sessions/[slug]/files/[fileId]`, a shut one plain text with
+a lock glyph, and under each a `--text-secondary` meta line ("Session 2 · PDF · 2 KB" and, while
+shut, when it opens in the sidebar's UTC labels, or "Opens when your host reveals it"). A file whose
+session was refunded in full is not listed. For the host: "Files to reveal", a meta sentence, and one
+row per sitting holding a Manual file (title; "Session 4 · Thu 3 Dec · 18:00 UTC · 1 file"), with a
+tier-5 **Reveal now** that opens `CommitReview` (Session · Opens · Who, "They're told the files are
+ready. You can't hide them again.", its tier-1 **Reveal now** beside **Not yet**); a revealed row
+says when. The list is read on mount and after a reveal. Renders nothing with nothing to list. Dev
+axis: `sessionFiles` (`auto` · `open` · `shut` · `none`), a preview over the server's list.
+
+**`PlanFiles` (`features/catalogue/components/plan/`, MARKETPLACE SC12, Decision #638).** The files
+one sitting hands its buyer, under its description on `/catalogue/[id]/plan`: one row per file (an
+attachment glyph, the name truncated, a small `Select` for when it opens — On booking · At session
+start · After session · Manual reveal, each option carrying its meaning as a description, the On
+booking one naming the cancellation caveat — and an icon-only Remove), one hairline between rows,
+then a tier-4 neutral outlined **Attach files** that opens the page's one `AssetPicker` for that
+sitting. A new file starts At session start; at most eight per sitting. Below a 30rem container the
+row wraps its Select under the name. The page's hint says a buyer gets the files as published.
+
 **`ReportProblemDialog` (`features/checkout/components/`, FBP DB21).** The order history's tier-5
 **Report a problem** on a downloaded product whose sale still clears (`line.problem.canReport`) opens
 it: one `Dialog` (props `open: Signal<boolean>`, `title`, `onSend`) with the purchase's title, a

@@ -259,10 +259,14 @@ export function normaliseSessionPlan(
 		title: entry.title.trim(),
 		description: entry.description.trim(),
 		...(entry.durationMinutes === undefined ? {} : { durationMinutes: entry.durationMinutes }),
+		...(entry.attachments?.length ? { attachments: entry.attachments } : {}),
 	}));
 	while (plan.length > 0) {
 		const last = plan[plan.length - 1];
-		if (last.title || last.description || last.durationMinutes !== undefined) break;
+		if (
+			last.title || last.description || last.durationMinutes !== undefined ||
+			last.attachments?.length
+		) break;
 		plan.pop();
 	}
 	return plan;

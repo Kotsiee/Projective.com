@@ -102,6 +102,10 @@ VALUES
 ('session.scheduling_requested', '{}',           'schedule',  'high',     ARRAY['in_app','email','push']::comms.notification_channel[], false, false, false, false, NULL,              '/projects/{context_id}/calendar',           NULL, 'A set-session block was paid for: its remaining sittings are pencilled in weekly and their times are to be agreed (Decision #211).'),
 ('session.scheduling_reminder', '{}',            'schedule',  'high',     ARRAY['in_app','email','push']::comms.notification_channel[], false, false, false, false, NULL,              '/projects/{context_id}/calendar',           NULL, 'A day before the deadline to agree a set-session block''s remaining times (Decision #211).'),
 ('session.scheduling_lapsed', '{}',              'schedule',  'medium',   ARRAY['in_app','email']::comms.notification_channel[],        false, false, false, false, NULL,              '/projects/{context_id}/calendar',           NULL, 'No other time was agreed by the deadline, so a sitting keeps its pencilled-in time (Decision #211).'),
+-- The host's Reveal now opened a session's Manual files (MARKETPLACE SC12, Decision #638 (2)): one
+-- notice per reveal for each attendee it opens a file for. A timed reveal sends nothing. The template
+-- is NULL because the emitter links the engagement by its slug.
+('session.files_revealed',   '{}',                'schedule',  'medium',   ARRAY['in_app','email']::comms.notification_channel[],        false, false, false, false, NULL,              NULL,                                        NULL, 'The host revealed a session''s files; they are ready to open.'),
 -- The seller's cue that a cohort closed below its minimum and may be cancelled (Decision #498). The
 -- template is NULL because the emitter links the listing's workspace by its slug.
 ('session.cohort_under_filled', '{}',            'schedule',  'high',     ARRAY['in_app','email']::comms.notification_channel[],        false, false, false, false, NULL,              NULL,                                        NULL, 'A cohort''s enrolment closed below its minimum; the seller may cancel it before its first session and refund every seat.'),

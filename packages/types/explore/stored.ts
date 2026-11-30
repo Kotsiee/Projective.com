@@ -86,17 +86,66 @@ export const SESSION_PLAN_MAX = 52;
 export const SittingMinutes = z.number().int().min(15).max(600).multipleOf(5);
 
 /**
+ * When a session's file opens to its buyer (MARKETPLACE SC12, Decision #638): once the seat is booked,
+ * as that sitting starts, once it has ended, or when the host presses Reveal now. Read at request time
+ * by `projects.fn_session_file_visible`, never by the browser.
+ */
+export const SessionFileRevealPolicy = z.enum([
+	"on_booking",
+	"at_session_start",
+	"on_session_complete",
+	"manual",
+]);
+export type SessionFileRevealPolicy = z.infer<typeof SessionFileRevealPolicy>;
+
+/** The most files one sitting hands over (`catalogue.save_listing` holds the same ceiling). */
+export const SESSION_ATTACHMENTS_MAX = 8;
+
+/**
+ * One file a sitting hands its buyer: a file of the seller's own library (`save_listing` refuses any
+ * other, 42501), the name it is shown under, and its {@link SessionFileRevealPolicy}. Publishing
+ * freezes it into `catalogue.session_plan_versions` (Decision #638 (1)); the buyer reads that copy.
+ */
+export const SessionPlanAttachmentSchema = z.object({
+	fileId: z.string().uuid(),
+	name: z.string().trim().min(1).max(200),
+	revealPolicy: SessionFileRevealPolicy,
+});
+export type SessionPlanAttachment = z.infer<typeof SessionPlanAttachmentSchema>;
+
+/**
  * What one sitting of a fixed-count Session covers (`service_blueprints.session_plan`). Positional:
  * entry 0 is session 1. Either text field may be blank, and a blank entry keeps the numbers of the ones
  * after it. `durationMinutes` is the sitting's own length; absent, it runs the listing's
  * `session_minutes`. Only a per-hour listing carries one (`ck_service_blueprints_session_lengths`).
+ * `attachments` are the files it hands over (SC12); absent, none.
  */
 export const BlueprintSessionPlanEntrySchema = z.object({
 	title: z.string().trim().max(80).default(""),
 	description: z.string().trim().max(600).default(""),
 	durationMinutes: SittingMinutes.optional(),
+	attachments: z.array(SessionPlanAttachmentSchema).max(SESSION_ATTACHMENTS_MAX).optional(),
 });
 export type BlueprintSessionPlanEntry = z.infer<typeof BlueprintSessionPlanEntrySchema>;
+
+const PlanEntryTextSchema = BlueprintSessionPlanEntrySchema.omit({ attachments: true });
+
+/** One stored entry: a file the editor would no longer accept is dropped, never the sitting's text. */
+function parsePlanEntry(entry: unknown): BlueprintSessionPlanEntry {
+	const parsed = BlueprintSessionPlanEntrySchema.safeParse(entry);
+	if (parsed.success) return parsed.data;
+	if (typeof entry !== "object" || entry === null) return { title: "", description: "" };
+	const { attachments, ...text } = entry as Record<string, unknown>;
+	const base = PlanEntryTextSchema.safeParse(text);
+	if (!base.success) return { title: "", description: "" };
+	const files = (Array.isArray(attachments) ? attachments : [])
+		.flatMap((a) => {
+			const file = SessionPlanAttachmentSchema.safeParse(a);
+			return file.success ? [file.data] : [];
+		})
+		.slice(0, SESSION_ATTACHMENTS_MAX);
+	return files.length > 0 ? { ...base.data, attachments: files } : base.data;
+}
 
 /**
  * Parse a stored session plan by position. Unlike {@link parseStoredList} a malformed entry reads as
@@ -104,10 +153,7 @@ export type BlueprintSessionPlanEntry = z.infer<typeof BlueprintSessionPlanEntry
  */
 export function parseSessionPlan(raw: unknown): BlueprintSessionPlanEntry[] {
 	if (!Array.isArray(raw)) return [];
-	return raw.slice(0, SESSION_PLAN_MAX).map((entry) => {
-		const parsed = BlueprintSessionPlanEntrySchema.safeParse(entry);
-		return parsed.success ? parsed.data : { title: "", description: "" };
-	});
+	return raw.slice(0, SESSION_PLAN_MAX).map(parsePlanEntry);
 }
 
 // #endregion

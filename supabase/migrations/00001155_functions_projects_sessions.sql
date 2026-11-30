@@ -4788,3 +4788,338 @@ hand) or rolling_templates, with its weekly templates (ISO weekday, start minute
 rolling save opens the published listing''s chains at once. Refusals: 42501 · PM403 · P0002 · PU422 ·
 22023 mode / templates.';
 -- #endregion
+
+-- #region 17. Session plan files — revealed by policy, read through the door (MARKETPLACE SC12, Decision #638)
+-- A session listing's plan may hand each sitting files from the seller's library, each with a reveal
+-- policy: on_booking (once the seat is booked) · at_session_start (from that sitting's start) ·
+-- on_session_complete (from its end) · manual (once the host presses Reveal now). Publishing froze them
+-- into catalogue.session_plan_versions; a seat reads the version newest when it was confirmed (a claimed
+-- seat its sponsor's), so a republish reaches new bookings only (#638 (1)). A plan entry's position k is
+-- the cohort's k-th sitting by start time, the order a booking titled the sittings in. Access follows the
+-- money (#638 (3)): a file is closed, revealed or not, once the escrow that paid for its sitting (a 1-1
+-- sitting's own, or a group seat's one) reads `refunded`, which only a refund in full writes (a split
+-- dispute leaves it `released`); a sitting the buyer kept keeps its files for good. Nothing here is a
+-- public URL: the route streams the frozen copy from `originals` only after these doors say yes.
+
+-- The plan version a seat reads: the newest published at or before the seat was confirmed. NULL when the
+-- listing had frozen none by then.
+CREATE OR REPLACE FUNCTION projects.fn_seat_plan_version(p_membership_id uuid)
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT sv.id
+      FROM projects.cohort_memberships m
+      LEFT JOIN projects.cohort_memberships sp ON sp.id = m.sponsor_membership_id
+      JOIN projects.cohorts c ON c.id = m.cohort_id
+      JOIN projects.projects p ON p.id = c.project_id
+      JOIN catalogue.session_plan_versions sv ON sv.blueprint_id = p.source_blueprint_id
+     WHERE m.id = p_membership_id
+       AND sv.published_at <= COALESCE(sp.joined_at, m.joined_at)
+     ORDER BY sv.version DESC
+     LIMIT 1;
+$$;
+
+COMMENT ON FUNCTION projects.fn_seat_plan_version(uuid) IS
+'The catalogue.session_plan_versions row a seat reads (Decision #638 (1)): the newest published at or
+before the seat (or, for a claimed seat, its sponsor) was confirmed. NULL when none was. Internal.';
+
+-- Every file of a person's seats on one session engagement, judged at `p_now`: one row per seat and file
+-- entry, with the sitting it belongs to, whether its sitting's money came back in full, whether it is
+-- open, and when a timed one opens. The one place the policy is read, so the door, the list and the
+-- location can never disagree. Internal: a caller passes auth.uid(), never a person of its choosing.
+CREATE OR REPLACE FUNCTION projects.fn_session_file_states(p_project_id uuid, p_user_id uuid, p_now timestamptz)
+RETURNS TABLE (
+    membership_id uuid,
+    version_id uuid,
+    blueprint_id uuid,
+    ready boolean,
+    file_id uuid,
+    name text,
+    extension text,
+    bytes bigint,
+    mime text,
+    plan_position integer,
+    reveal_policy text,
+    event_id uuid,
+    event_title text,
+    starts_at timestamptz,
+    ends_at timestamptz,
+    refunded boolean,
+    open boolean,
+    opens_at timestamptz
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH seats AS (
+        SELECT m.id, m.cohort_id, COALESCE(m.sponsor_membership_id, m.id) AS payer_membership,
+               projects.fn_seat_plan_version(m.id) AS version_id
+          FROM projects.cohort_memberships m
+          JOIN projects.cohorts c ON c.id = m.cohort_id
+         WHERE c.project_id = p_project_id AND m.user_id = p_user_id
+    ),
+    entries AS (
+        SELECT s.id AS membership_id, s.cohort_id, s.payer_membership, sv.id AS version_id, sv.blueprint_id,
+               sv.ready_at IS NOT NULL AS ready, e.value AS entry, (e.value ->> 'position')::integer AS pos
+          FROM seats s
+          JOIN catalogue.session_plan_versions sv ON sv.id = s.version_id
+         CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(sv.manifest) AS e (value)
+    ),
+    placed AS (
+        SELECT en.*, se.id AS sitting_id, se.title AS sitting_title, se.start_time, se.end_time,
+               EXISTS (
+                   SELECT 1 FROM finance.escrows x
+                    WHERE x.cohort_membership_id = en.payer_membership
+                      AND x.status = 'refunded'
+                      AND (x.session_event_id IS NULL OR x.session_event_id = se.id)
+               ) AS is_refunded,
+               EXISTS (SELECT 1 FROM projects.session_file_reveals r WHERE r.session_event_id = se.id) AS is_revealed
+          FROM entries en
+          LEFT JOIN LATERAL (
+              SELECT x.id, x.title, x.start_time, x.end_time
+                FROM projects.session_events x
+               WHERE x.cohort_id = en.cohort_id
+               ORDER BY x.start_time, x.id
+              OFFSET en.pos LIMIT 1
+          ) se ON true
+    )
+    SELECT pl.membership_id, pl.version_id, pl.blueprint_id, pl.ready,
+           (pl.entry ->> 'fileId')::uuid, pl.entry ->> 'name', pl.entry ->> 'extension',
+           (pl.entry ->> 'bytes')::bigint, pl.entry ->> 'mime',
+           pl.pos, pl.entry ->> 'revealPolicy',
+           pl.sitting_id, pl.sitting_title, pl.start_time, pl.end_time,
+           pl.is_refunded,
+           NOT pl.is_refunded AND CASE pl.entry ->> 'revealPolicy'
+               WHEN 'on_booking' THEN true
+               WHEN 'at_session_start' THEN pl.start_time IS NOT NULL AND pl.start_time <= p_now
+               WHEN 'on_session_complete' THEN pl.end_time IS NOT NULL AND pl.end_time <= p_now
+               WHEN 'manual' THEN pl.is_revealed
+               ELSE false
+           END,
+           CASE pl.entry ->> 'revealPolicy'
+               WHEN 'at_session_start' THEN pl.start_time
+               WHEN 'on_session_complete' THEN pl.end_time
+           END
+      FROM placed pl;
+$$;
+
+COMMENT ON FUNCTION projects.fn_session_file_states(uuid, uuid, timestamptz) IS
+'Every file of a person''s seats on a session engagement, judged at p_now by its reveal policy, its
+sitting and its sitting''s money (MARKETPLACE SC12, Decision #638): the one reading behind
+fn_session_file_visible, session_files and session_file_location. Internal.';
+
+-- The door (#638): whether the caller may read one file of a session engagement at `p_now`. True only
+-- for a seat-holder whose version holds the file at a sitting whose policy has opened and whose money did
+-- not come back in full. A stranger, the host (their library holds the file) and a signed-out caller get
+-- false, which the route answers as a 404.
+CREATE OR REPLACE FUNCTION projects.fn_session_file_visible(
+    p_project_id uuid,
+    p_file_id uuid,
+    p_now timestamptz DEFAULT pg_catalog.now()
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT auth.uid() IS NOT NULL AND EXISTS (
+        SELECT 1 FROM projects.fn_session_file_states(p_project_id, auth.uid(), COALESCE(p_now, pg_catalog.now())) s
+         WHERE s.file_id = p_file_id AND s.open
+    );
+$$;
+
+COMMENT ON FUNCTION projects.fn_session_file_visible(uuid, uuid, timestamptz) IS
+'Whether the caller may read a session plan file at p_now (MARKETPLACE SC12, Decision #638): a seat whose
+frozen version holds it, its policy opened (on_booking · at_session_start · on_session_complete · manual,
+revealed), its sitting''s money not refunded in full. False for anyone else.';
+
+-- Where an open file's bytes are, for the stream route: the frozen version and the file's manifest entry,
+-- or NULL when the caller may not read it now. The storage address itself is derived by the service
+-- (`originals/sessions/{blueprintId}/{versionId}/{fileId}`), never stored or returned.
+CREATE OR REPLACE FUNCTION projects.session_file_location(p_project_id uuid, p_file_id uuid)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT pg_catalog.jsonb_build_object(
+               'versionId', s.version_id, 'blueprintId', s.blueprint_id, 'ready', s.ready,
+               'file', pg_catalog.jsonb_build_object('fileId', s.file_id, 'name', s.name, 'extension', s.extension,
+                                                     'bytes', s.bytes, 'mime', s.mime))
+      FROM projects.fn_session_file_states(p_project_id, auth.uid(), pg_catalog.now()) s
+     WHERE auth.uid() IS NOT NULL AND s.file_id = p_file_id AND s.open
+     ORDER BY s.version_id
+     LIMIT 1;
+$$;
+
+COMMENT ON FUNCTION projects.session_file_location(uuid, uuid) IS
+'The frozen version and manifest entry of a session plan file the caller may read now
+({ versionId, blueprintId, ready, file: { fileId, name, extension, bytes, mime } }), or NULL
+(MARKETPLACE SC12, Decision #638). The stream route''s gate.';
+
+-- What the session sidebar lists (#638): for a seat-holder, every file of their version with its sitting,
+-- its policy, whether it is open and when a timed one opens; for the host, each sitting that holds a
+-- Manual file in some seat's version, with how many and whether it was revealed. NULL for anyone else.
+CREATE OR REPLACE FUNCTION projects.session_files(p_project_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+BEGIN
+    IF v_uid IS NULL THEN
+        RETURN NULL;
+    END IF;
+    IF projects.fn_is_session_host(p_project_id, v_uid) THEN
+        RETURN pg_catalog.jsonb_build_object('role', 'host', 'sittings', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                       'eventId', q.sitting_id, 'title', q.title, 'startsAt', q.start_time, 'position', q.pos,
+                       'manualFiles', q.files, 'revealedAt', q.revealed_at)
+                   ORDER BY q.start_time, q.sitting_id)
+              FROM (
+                  SELECT se.id AS sitting_id, se.title, se.start_time, k.pos,
+                         pg_catalog.count(DISTINCT e.value ->> 'fileId')::integer AS files,
+                         (SELECT r.revealed_at FROM projects.session_file_reveals r WHERE r.session_event_id = se.id) AS revealed_at
+                    FROM projects.cohorts c
+                    JOIN projects.session_events se ON se.cohort_id = c.id
+                   CROSS JOIN LATERAL (
+                       SELECT pg_catalog.count(*)::integer AS pos FROM projects.session_events x
+                        WHERE x.cohort_id = se.cohort_id AND (x.start_time, x.id) < (se.start_time, se.id)
+                   ) k
+                    JOIN projects.cohort_memberships m ON m.cohort_id = c.id
+                    JOIN catalogue.session_plan_versions sv ON sv.id = projects.fn_seat_plan_version(m.id)
+                   CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(sv.manifest) AS e (value)
+                   WHERE c.project_id = p_project_id
+                     AND e.value ->> 'revealPolicy' = 'manual'
+                     AND (e.value ->> 'position')::integer = k.pos
+                   GROUP BY se.id, se.title, se.start_time, k.pos
+              ) q), '[]'::jsonb));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM projects.cohort_memberships m JOIN projects.cohorts c ON c.id = m.cohort_id
+         WHERE c.project_id = p_project_id AND m.user_id = v_uid
+    ) THEN
+        RETURN NULL;
+    END IF;
+    RETURN pg_catalog.jsonb_build_object('role', 'attendee', 'files', COALESCE((
+        SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                   'fileId', f.file_id, 'name', f.name, 'extension', f.extension, 'bytes', f.bytes, 'mime', f.mime,
+                   'position', f.plan_position, 'sessionTitle', f.event_title, 'revealPolicy', f.reveal_policy,
+                   'open', f.open, 'opensAt', CASE WHEN NOT f.open AND NOT f.refunded THEN f.opens_at END,
+                   'refunded', f.refunded)
+               ORDER BY f.plan_position, f.name, f.file_id)
+          FROM (
+              SELECT s.file_id, s.plan_position, pg_catalog.min(s.name) AS name, pg_catalog.min(s.extension) AS extension,
+                     pg_catalog.max(s.bytes) AS bytes, pg_catalog.min(s.mime) AS mime,
+                     pg_catalog.min(s.event_title) AS event_title, pg_catalog.min(s.reveal_policy) AS reveal_policy,
+                     pg_catalog.bool_or(s.open) AS open, pg_catalog.bool_and(s.refunded) AS refunded,
+                     pg_catalog.min(s.opens_at) AS opens_at
+                FROM projects.fn_session_file_states(p_project_id, v_uid, pg_catalog.now()) s
+               GROUP BY s.file_id, s.plan_position
+          ) f), '[]'::jsonb));
+END;
+$$;
+
+COMMENT ON FUNCTION projects.session_files(uuid) IS
+'A session engagement''s plan files for the caller (MARKETPLACE SC12, Decision #638): a seat-holder''s
+{ role: attendee, files: [{ fileId, name, extension, bytes, mime, position, sessionTitle, revealPolicy,
+open, opensAt, refunded }] }, the host''s { role: host, sittings: [{ eventId, title, startsAt, position,
+manualFiles, revealedAt }] } (sittings holding a Manual file only), NULL for anyone else.';
+
+-- Reveal now (#638 (2)): the host opens every Manual file at one sitting's position, for every seat on
+-- that sitting's cohort, in whichever version each booked. Written once: a second press answers
+-- `already` and tells no one. Each attendee the reveal opens a file for is told once
+-- (session.files_revealed); one whose money for that sitting came back in full is not, as nothing opens.
+-- Refusals: 42501 signed out or not the host · P0002 no such sitting · 22023 no Manual file there.
+CREATE OR REPLACE FUNCTION projects.reveal_session_files(p_event_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_sitting projects.session_events;
+    v_project projects.projects;
+    v_pos integer;
+    v_files integer;
+    v_at timestamptz;
+    v_user uuid;
+    v_told integer := 0;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sign in to reveal a session''s files' USING ERRCODE = '42501';
+    END IF;
+    SELECT * INTO v_sitting FROM projects.session_events se WHERE se.id = p_event_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'That session no longer exists' USING ERRCODE = 'P0002';
+    END IF;
+    SELECT p.* INTO v_project FROM projects.cohorts c JOIN projects.projects p ON p.id = c.project_id
+     WHERE c.id = v_sitting.cohort_id;
+    IF NOT projects.fn_is_session_host(v_project.id, v_uid) THEN
+        RAISE EXCEPTION 'Only the session''s provider can reveal its files' USING ERRCODE = '42501';
+    END IF;
+
+    SELECT pg_catalog.count(*)::integer INTO v_pos FROM projects.session_events x
+     WHERE x.cohort_id = v_sitting.cohort_id AND (x.start_time, x.id) < (v_sitting.start_time, v_sitting.id);
+    SELECT pg_catalog.count(DISTINCT e.value ->> 'fileId')::integer INTO v_files
+      FROM projects.cohort_memberships m
+      JOIN catalogue.session_plan_versions sv ON sv.id = projects.fn_seat_plan_version(m.id)
+     CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(sv.manifest) AS e (value)
+     WHERE m.cohort_id = v_sitting.cohort_id
+       AND e.value ->> 'revealPolicy' = 'manual'
+       AND (e.value ->> 'position')::integer = v_pos;
+    IF v_files = 0 THEN
+        RAISE EXCEPTION 'This session has no file waiting for you to reveal' USING ERRCODE = '22023', DETAIL = 'manual';
+    END IF;
+
+    INSERT INTO projects.session_file_reveals (session_event_id, revealed_by)
+    VALUES (v_sitting.id, v_uid)
+    ON CONFLICT (session_event_id) DO NOTHING
+    RETURNING revealed_at INTO v_at;
+    IF v_at IS NULL THEN
+        RETURN pg_catalog.jsonb_build_object('event_id', v_sitting.id, 'already', true, 'notified', 0, 'files', v_files,
+            'revealed_at', (SELECT r.revealed_at FROM projects.session_file_reveals r WHERE r.session_event_id = v_sitting.id));
+    END IF;
+
+    FOR v_user IN
+        SELECT DISTINCT m.user_id
+          FROM projects.cohort_memberships m
+         WHERE m.cohort_id = v_sitting.cohort_id
+           AND m.user_id <> v_uid
+           AND EXISTS (SELECT 1 FROM projects.fn_session_file_states(v_project.id, m.user_id, pg_catalog.now()) s
+                        WHERE s.event_id = v_sitting.id AND s.reveal_policy = 'manual' AND s.open)
+         ORDER BY m.user_id
+    LOOP
+        PERFORM comms.fn_notify(
+            v_user, 'session.files_revealed', 'Your session''s files are ready',
+            pg_catalog.format('The files for "%s" are ready to open.', v_sitting.title),
+            'projects.session_events', v_sitting.id,
+            pg_catalog.jsonb_build_object('session_event_id', v_sitting.id, 'files', v_files),
+            v_uid, 'project', v_project.id, NULL, '/projects/' || v_project.slug
+        );
+        v_told := v_told + 1;
+    END LOOP;
+
+    RETURN pg_catalog.jsonb_build_object('event_id', v_sitting.id, 'already', false, 'notified', v_told,
+        'files', v_files, 'revealed_at', v_at);
+END;
+$$;
+
+COMMENT ON FUNCTION projects.reveal_session_files(uuid) IS
+'Reveal now (MARKETPLACE SC12, Decision #638 (2)): the host opens every Manual plan file at one sitting
+for its cohort''s seats and tells each attendee it opens a file for (session.files_revealed), once.
+Returns { event_id, already, notified, files, revealed_at }. Refusals: 42501 · P0002 · 22023 (DETAIL
+manual) no Manual file at that sitting.';
+-- #endregion

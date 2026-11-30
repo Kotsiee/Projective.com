@@ -305,6 +305,8 @@ DECLARE
     v_extra bigint;
     v_base bigint;
     v_unit text;
+    v_att jsonb;
+    v_att_ord bigint;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION 'Sign in to edit a listing' USING ERRCODE = '42501';
@@ -549,6 +551,34 @@ BEGIN
                     OR (v_item ->> 'durationMinutes')::numeric % 5 <> 0) THEN
                 RAISE EXCEPTION 'Session % runs 15 to 600 minutes, in steps of 5', v_ord
                     USING ERRCODE = '22023', DETAIL = 'session_plan.' || (v_ord - 1);
+            END IF;
+            -- The files a sitting hands its buyer (SC12, Decision #638): at most 8, each named once, with
+            -- the policy that opens it, and each the seller's own library file, the rule file_manifest's
+            -- attachments meet below (catalogue.fn_listing_file_ok), because a buyer receives it.
+            IF v_item ? 'attachments' AND pg_catalog.jsonb_typeof(v_item -> 'attachments') <> 'null' THEN
+                IF pg_catalog.jsonb_typeof(v_item -> 'attachments') <> 'array'
+                   OR pg_catalog.jsonb_array_length(v_item -> 'attachments') > 8 THEN
+                    RAISE EXCEPTION 'Session % hands over at most 8 files', v_ord
+                        USING ERRCODE = '22023', DETAIL = 'session_plan.' || (v_ord - 1) || '.attachments';
+                END IF;
+                FOR v_att, v_att_ord IN
+                    SELECT a.value, a.ordinality FROM pg_catalog.jsonb_array_elements(v_item -> 'attachments') WITH ORDINALITY AS a
+                LOOP
+                    IF pg_catalog.jsonb_typeof(v_att) IS DISTINCT FROM 'object'
+                       OR pg_catalog.jsonb_typeof(v_att -> 'name') IS DISTINCT FROM 'string'
+                       OR pg_catalog.char_length(pg_catalog.btrim(v_att ->> 'name')) NOT BETWEEN 1 AND 200
+                       OR COALESCE(v_att ->> 'revealPolicy', '') NOT IN ('on_booking', 'at_session_start', 'on_session_complete', 'manual')
+                       OR COALESCE(v_att ->> 'fileId', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                       OR EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(v_item -> 'attachments') WITH ORDINALITY AS o (value, ordinality)
+                                   WHERE o.ordinality < v_att_ord AND o.value ->> 'fileId' = v_att ->> 'fileId') THEN
+                        RAISE EXCEPTION 'Each file on session % is a library file named once, with when it opens', v_ord
+                            USING ERRCODE = '22023', DETAIL = 'session_plan.' || (v_ord - 1) || '.attachments.' || (v_att_ord - 1);
+                    END IF;
+                    IF NOT catalogue.fn_listing_file_ok((v_att ->> 'fileId')::uuid, v_row.owner_team_id) THEN
+                        RAISE EXCEPTION 'A session''s file must be one of your own' USING ERRCODE = '42501',
+                            DETAIL = 'session_plan.' || (v_ord - 1) || '.attachments.' || (v_att_ord - 1);
+                    END IF;
+                END LOOP;
             END IF;
         END LOOP;
     END IF;
@@ -1077,6 +1107,163 @@ COMMENT ON FUNCTION catalogue.mark_product_version_ready(uuid) IS
 the originals bucket (Decision #488). Returns ready_at (the first stamp), NULL for an unknown version.
 Service role only.';
 
+-- Publishing a session listing freezes the files its plan hands buyers (MARKETPLACE SC12, Decision #638
+-- (1), ruling A6 extended): this writes the next catalogue.session_plan_versions row from every plan
+-- entry's attachments, by sitting and then in the seller's order, de-duplicated per sitting, unless the
+-- newest version already holds exactly that, which is answered and nothing is written. Only the entries
+-- the listing books are read (its `session_count`; a group session's cohorts read them all). A file the
+-- plan still names but the library no longer holds refuses the publish (PG422), as a product's does. A
+-- first publish with no file freezes nothing (NULL); a later one with none writes an EMPTY version, so
+-- bookings from then on receive nothing, and an empty version is ready at once. The bytes are copied by
+-- the session-files service (`materialiseSessionVersion`), which then calls
+-- catalogue.mark_session_plan_version_ready. A definer reached only from set_listing_status, which
+-- re-checks what that door checks.
+CREATE OR REPLACE FUNCTION catalogue.fn_freeze_session_plan_version(p_listing uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_listing catalogue.listings;
+    v_bp marketplace.service_blueprints;
+    v_manifest jsonb;
+    v_missing text;
+    v_latest catalogue.session_plan_versions;
+    v_found boolean;
+    v_id uuid;
+    v_version integer;
+    v_empty boolean;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sign in to publish a listing' USING ERRCODE = '42501';
+    END IF;
+    SELECT * INTO v_listing FROM catalogue.listings l WHERE l.id = p_listing;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'That listing no longer exists' USING ERRCODE = 'PB404';
+    END IF;
+    IF v_listing.owner_user_id <> v_uid THEN
+        RAISE EXCEPTION 'Only the seller who created this listing can publish it' USING ERRCODE = '42501';
+    END IF;
+    IF v_listing.kind <> 'service'::catalogue.listing_kind OR v_listing.service_blueprint_id IS NULL THEN
+        RETURN NULL;
+    END IF;
+    IF v_listing.status <> 'published'::catalogue.listing_status THEN
+        RAISE EXCEPTION 'Only a published listing freezes what it delivers' USING ERRCODE = 'PG409';
+    END IF;
+
+    -- Two publishes of one listing queue here, so they cannot both write version N + 1.
+    SELECT * INTO v_bp FROM marketplace.service_blueprints b WHERE b.id = v_listing.service_blueprint_id FOR UPDATE;
+    IF v_bp.delivery_model NOT IN ('session'::marketplace.service_delivery_model,
+                                   'group_session'::marketplace.service_delivery_model) THEN
+        RETURN NULL;
+    END IF;
+
+    WITH entries AS (
+        SELECT (p.ord - 1)::integer AS position, a.value AS e, a.ord AS aord,
+               CASE WHEN (a.value ->> 'fileId') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN (a.value ->> 'fileId')::uuid END AS file_id
+          FROM pg_catalog.jsonb_array_elements(
+                   CASE WHEN pg_catalog.jsonb_typeof(v_bp.session_plan) = 'array' THEN v_bp.session_plan ELSE '[]'::jsonb END
+               ) WITH ORDINALITY AS p (value, ord)
+         CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(
+                   CASE WHEN pg_catalog.jsonb_typeof(p.value -> 'attachments') = 'array' THEN p.value -> 'attachments' ELSE '[]'::jsonb END
+               ) WITH ORDINALITY AS a (value, ord)
+         WHERE NOT v_bp.session_rolling
+           AND (v_bp.session_count IS NULL OR p.ord <= v_bp.session_count)
+    ),
+    firsts AS (
+        SELECT DISTINCT ON (en.position, COALESCE(en.file_id::text, 'bad:' || en.aord::text)) en.position, en.e, en.aord, en.file_id
+          FROM entries en
+         ORDER BY en.position, COALESCE(en.file_id::text, 'bad:' || en.aord::text), en.aord
+    ),
+    resolved AS (
+        SELECT f.position, f.e, f.aord, fi.id, fi.display_name, fi.size_bytes, fi.mime_type,
+               COALESCE(NULLIF(pg_catalog.btrim(f.e ->> 'name'), ''), fi.display_name) AS shown
+          FROM firsts f
+          LEFT JOIN files.items fi
+            ON fi.id = f.file_id
+           AND fi.deleted_at IS NULL
+           AND fi.status = 'uploaded'::files.file_status
+           AND fi.source = 'supabase'::files.file_source
+           -- The rule catalogue.fn_listing_file_ok applied when the seller attached it.
+           AND (fi.owner_user_id = v_listing.owner_user_id
+                OR (v_listing.owner_team_id IS NOT NULL
+                    AND fi.owner_type = 'team'::files.owner_kind
+                    AND fi.owner_entity_id = v_listing.owner_team_id))
+    )
+    SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+               'fileId', r.id,
+               'name', r.shown,
+               'extension', pg_catalog.lower(COALESCE(pg_catalog.substring(r.shown, '\.([A-Za-z0-9]{1,10})$'), '')),
+               'bytes', r.size_bytes,
+               'mime', r.mime_type,
+               'position', r.position,
+               -- A policy this door does not know never opens on its own: it waits for the seller.
+               'revealPolicy', CASE WHEN r.e ->> 'revealPolicy' IN ('on_booking', 'at_session_start', 'on_session_complete', 'manual')
+                                    THEN r.e ->> 'revealPolicy' ELSE 'manual' END
+           ) ORDER BY r.position, r.aord) FILTER (WHERE r.id IS NOT NULL),
+           pg_catalog.min(COALESCE(NULLIF(pg_catalog.btrim(r.e ->> 'name'), ''), 'a session''s file'))
+               FILTER (WHERE r.id IS NULL)
+      INTO v_manifest, v_missing
+      FROM resolved r;
+
+    IF v_missing IS NOT NULL THEN
+        RAISE EXCEPTION 'Attach % again before publishing — it is no longer in your library', v_missing
+            USING ERRCODE = 'PG422', DETAIL = 'every file a session hands over';
+    END IF;
+    v_manifest := COALESCE(v_manifest, '[]'::jsonb);
+    v_empty := pg_catalog.jsonb_array_length(v_manifest) = 0;
+
+    SELECT * INTO v_latest FROM catalogue.session_plan_versions sv
+     WHERE sv.blueprint_id = v_bp.id ORDER BY sv.version DESC LIMIT 1;
+    v_found := FOUND;
+    IF NOT v_found AND v_empty THEN
+        RETURN NULL;
+    END IF;
+    IF v_found AND v_latest.manifest = v_manifest THEN
+        RETURN pg_catalog.jsonb_build_object('version_id', v_latest.id, 'version', v_latest.version,
+            'created', false, 'ready', v_latest.ready_at IS NOT NULL);
+    END IF;
+
+    INSERT INTO catalogue.session_plan_versions (blueprint_id, version, manifest, ready_at)
+    VALUES (v_bp.id, COALESCE(v_latest.version, 0) + 1, v_manifest, CASE WHEN v_empty THEN pg_catalog.now() END)
+    RETURNING id, version INTO v_id, v_version;
+    RETURN pg_catalog.jsonb_build_object('version_id', v_id, 'version', v_version,
+        'created', true, 'ready', v_empty);
+END;
+$$;
+
+COMMENT ON FUNCTION catalogue.fn_freeze_session_plan_version(uuid) IS
+'Freeze a published session listing''s plan files into the next catalogue.session_plan_versions row
+(MARKETPLACE SC12, Decision #638 (1)), as the seller who created it; reached from set_listing_status''s
+publish arm. Answers { version_id, version, created, ready }, the newest version unchanged when it
+already holds exactly these files, or NULL when the listing is not a session listing or a first publish
+names no file. Refusals: 42501 signed out / not the seller · PB404 no such listing · PG409 not published ·
+PG422 an attached file is gone from the seller''s library (DETAIL `every file a session hands over`).';
+
+-- The service's word that every file of a session plan version now sits in `originals`. Idempotent:
+-- the first stamp stands. Service role only.
+CREATE OR REPLACE FUNCTION catalogue.mark_session_plan_version_ready(p_version uuid)
+RETURNS timestamptz
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    UPDATE catalogue.session_plan_versions sv
+       SET ready_at = COALESCE(sv.ready_at, pg_catalog.now())
+     WHERE sv.id = p_version
+    RETURNING sv.ready_at;
+$$;
+
+COMMENT ON FUNCTION catalogue.mark_session_plan_version_ready(uuid) IS
+'Stamp a session plan version ready once the session-files service has copied every file of its
+manifest into the originals bucket (MARKETPLACE SC12, Decision #638). Returns ready_at (the first stamp),
+NULL for an unknown version. Service role only.';
+
 -- One completed delivery of a bought file (ruling A8): the response streamed the whole object to its
 -- last byte. Stamps the entitlement's `first_delivered_at` once — the fact MONEY's refund rule reads —
 -- and writes a files.download_events row (`via = 'purchase'`) for each delivery, while the seller's
@@ -1228,6 +1415,10 @@ BEGIN
     IF p_status = 'published' AND v_row.kind = 'product' THEN
         v_version := catalogue.fn_freeze_product_version(p_listing);
     END IF;
+    -- A session listing freezes the files its plan hands buyers the same way (SC12, Decision #638 (1)).
+    IF p_status = 'published' AND v_row.kind = 'service' THEN
+        v_version := catalogue.fn_freeze_session_plan_version(p_listing);
+    END IF;
 
     -- A first publish is news to the people who follow the seller (Decision #494, (b) and (C)): keyed on
     -- `published_at` being empty before the UPDATE above, so a resume, a re-publish from draft and an
@@ -1273,7 +1464,8 @@ COMMENT ON FUNCTION catalogue.set_listing_status(uuid, text) IS
 'Move a listing to draft / published / paused / archived, as the seller who created it; a service''s
 blueprint follows. The one door to status, published_at and is_published (Decision #494), hence a definer.
 Publishing needs a title, a price, a slot-1 cover image, (Pipeline) a stage and (product) a file to deliver;
-a published product freezes its attached files (catalogue.fn_freeze_product_version, Decision #488); a
+a published product freezes its attached files (catalogue.fn_freeze_product_version, Decision #488) and a
+published session listing its plan''s files (catalogue.fn_freeze_session_plan_version, Decision #638); a
 first publish tells the owning party''s followers (catalogue.listing_published, one daily group).
 Returns { listing_id, status, version } — version is that freeze''s answer, NULL otherwise. Refusals: 42501 not the
 seller · 22023 unknown status · PB404 no such listing · PG422 the publish gate (DETAIL lists what is

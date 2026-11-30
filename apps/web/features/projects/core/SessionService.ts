@@ -1,5 +1,12 @@
 import { getProjects, postProjects } from "./api.ts";
-import type { SessionWorkspace, SittingWrite } from "@projective/types/projects";
+import {
+	type RevealSessionFilesResult,
+	revealSittingHref,
+	type SessionFiles,
+	sessionFilesHref,
+	type SessionWorkspace,
+	type SittingWrite,
+} from "@projective/types/projects";
 import type { DisputeStatus } from "@projective/types/finance";
 import type { ProjectsResult } from "../types/results.ts";
 
@@ -74,5 +81,15 @@ export const SessionService = {
 	/** Give a forfeited seat or sitting back to its attendee in full (FBP DB21; the host only). */
 	refundForfeit(escrowId: string): Promise<ProjectsResult<{ refundedMinor: number; currency: string }>> {
 		return postProjects(`/api/sessions/forfeits/${encodeURIComponent(escrowId)}/refund`, {});
+	},
+
+	/** The viewer's plan files: an attendee's with each one's state, or the host's sittings to reveal (SC12). */
+	files(slug: string): Promise<ProjectsResult<{ files: SessionFiles | null }>> {
+		return getProjects(sessionFilesHref(slug));
+	},
+
+	/** The host's Reveal now on one sitting: its Manual files open, and its attendees are told once (SC12). */
+	revealFiles(eventId: string): Promise<ProjectsResult<RevealSessionFilesResult>> {
+		return postProjects(revealSittingHref(eventId), {});
 	},
 };

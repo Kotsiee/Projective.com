@@ -1121,6 +1121,21 @@ happened, Decision #383, ruling R6).
 | `provider_event_id` | text       | The provider's id for the event that last wrote the row.                         |
 | `ip_address`       | inet        |                                                                                  |
 
+### `projects.session_file_reveals`
+
+A host's **Reveal now** on one sitting (MARKETPLACE SC12, Decision #638 (2)): every plan file at that
+sitting's position with the Manual policy opens to the sitting's attendees, in whichever frozen
+version each booked. One row per sitting, written once by `projects.reveal_session_files` and never
+undone; a refund still closes the files (`projects.fn_session_file_visible`). RLS on, no client
+policy and no client privilege (`00002520`): it is read through the session-file doors only.
+
+| Column             | Type        | Notes |
+| :----------------- | :---------- | :---- |
+| `id`               | uuid        | PK, `DEFAULT gen_random_uuid()`. |
+| `session_event_id` | uuid        | NOT NULL UNIQUE (`session_file_reveals_event_key`). FK → `projects.session_events.id`. |
+| `revealed_by`      | uuid        | NOT NULL. FK → `org.users_public.user_id`: the host who pressed it (KEEP in an erasure). |
+| `revealed_at`      | timestamptz | NOT NULL `DEFAULT now()`. |
+
 ### `projects.waitlists`
 
 A buyer queued on a group-session listing (Decisions #424, #455). Keyed on the blueprint, not a

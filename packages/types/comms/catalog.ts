@@ -119,6 +119,7 @@ export const KNOWN_NOTIFICATION_TYPES = [
 	"session.scheduling_requested",
 	"session.scheduling_reminder",
 	"session.scheduling_lapsed",
+	"session.files_revealed",
 	"session.cohort_under_filled",
 	"availability.booking_request",
 	"waitlist.invited",

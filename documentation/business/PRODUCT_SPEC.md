@@ -232,6 +232,15 @@ released after its last.
    listing sold by the hour prices each sitting at its own length, and checkout, the booking dialog
    and the card show the hourly rate with each sitting's price ([§Why Sessions are
    Fixed](#why-sessions-are-fixed), Decision #642).
+   **Session files** (MARKETPLACE SC12, Decision #638): each session on a plan may hand its Client up
+   to eight files from the Freelancer's library, each with a reveal policy — **On booking**, **At
+   session start**, **After session** or **Manual reveal** (the Freelancer's Reveal now, which tells
+   the Client). The files are frozen when the listing is published, and a booking keeps the copy
+   current when it was placed; a later publish reaches later bookings only. The Client reads them
+   through the platform, never a public link, once the policy allows. Access follows the money: a
+   session refunded in full (cancelled in time, a provider no-show, a forfeit given back) closes its
+   files, revealed or not, while a session the Client kept (attended, forfeited, partly refunded)
+   keeps them. An On booking file can be downloaded before a cancellation in time.
 2. **Coordination:** Parties finalize time/location via the Calendar Proposal interface. A
    **set-session block** needs ONE chosen time — session 1 — and the Client may also choose times
    for any of the later sessions when booking; every chosen sitting is confirmed. The sessions left

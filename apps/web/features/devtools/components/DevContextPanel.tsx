@@ -27,6 +27,7 @@ import {
 	DEV_PLAN_CHECKOUTS,
 	DEV_DISPUTE_STATES,
 	DEV_SESSION_CANCEL_WINDOWS,
+	DEV_SESSION_FILES,
 	DEV_TICKET_DISPUTES,
 	DEV_FAIR_EXIT_FLOORS,
 	DEV_TICKET_HISTORIES,
@@ -1001,6 +1002,20 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.sessionCancelWindow}
 						disabled={!o.enabled}
 						onChange={(sessionCancelWindow) => patchDevContext({ sessionCancelWindow })}
+					/>
+				</Field>
+
+				{
+					/* A session plan's files in the sidebar (MARKETPLACE SC12, Decision #638): every listed file open
+				    or shut, or none. A preview only; the file door still decides what downloads. */
+				}
+				<Field label="Session files" hint="open · shut · none">
+					<Segment
+						name="Session files"
+						options={DEV_SESSION_FILES}
+						value={o.sessionFiles}
+						disabled={!o.enabled}
+						onChange={(sessionFiles) => patchDevContext({ sessionFiles })}
 					/>
 				</Field>
 

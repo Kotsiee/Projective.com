@@ -3322,6 +3322,28 @@ sitting before the close (`PS409`). Zod: `CohortRowSchema`, `CohortStatusSchema`
 `ListingCohortsSchema`, `CohortCancellationSchema` (`sessions.ts`). Readers:
 `CatalogueCohortsBackendService` (`/api/catalogue/cohorts`, the Availability section's `CohortsBlock`).
 
+## Sessions — plan files revealed by policy (`00001155` §17, MARKETPLACE SC12, Decision #638)
+
+A session plan's files reach a seat by their reveal policy, judged here at request time and never in
+the browser. A seat reads the frozen `catalogue.session_plan_versions` row newest when it was
+confirmed (a claimed seat its sponsor's); a plan entry's position k is the cohort's k-th sitting by
+start time, the order a booking titled them. A file is closed, revealed or not, once the escrow that
+paid for its sitting (a 1-1 sitting's own, or a group seat's one, `session_event_id` NULL) reads
+`refunded`, which only a refund in full writes (a split dispute leaves `released`, #638 (3)).
+
+| Function | Callers | Behaviour |
+| :------- | :------ | :-------- |
+| `projects.fn_seat_plan_version(membership uuid) → uuid` | Internal; REVOKEd from every role | The version a seat reads: the newest with `published_at` at or before the seat's (or its sponsor's) `joined_at`. NULL when none was frozen by then. |
+| `projects.fn_session_file_states(project uuid, user uuid, now timestamptz) → table` | Internal; REVOKEd from every role | One row per seat and manifest entry of a person's seats on the engagement: the file, its sitting (event, title, start, end), `refunded`, `open` (on_booking · start ≤ now · end ≤ now · a reveal row, and never when refunded) and `opens_at` for a timed one. The one reading behind the three doors below. |
+| `projects.fn_session_file_visible(project uuid, file uuid, now timestamptz DEFAULT now()) → boolean` | `authenticated` | The door: whether the caller may read the file at `now`. False for a stranger, the host (their library holds it), a file outside their version and a signed-out caller. |
+| `projects.session_file_location(project uuid, file uuid) → jsonb` | `authenticated` | The stream route's gate: `{ versionId, blueprintId, ready, file: { fileId, name, extension, bytes, mime } }` for an open file, else NULL. No storage address. |
+| `projects.session_files(project uuid) → jsonb` | `authenticated` | The sidebar's list: a seat-holder's `{ role: attendee, files: [{ fileId, name, extension, bytes, mime, position, sessionTitle, revealPolicy, open, opensAt, refunded }] }`, the host's `{ role: host, sittings: [{ eventId, title, startsAt, position, manualFiles, revealedAt }] }` (sittings holding a Manual file in some seat's version), NULL for anyone else. |
+| `projects.reveal_session_files(event uuid) → jsonb` | `authenticated` (the sitting's host, `fn_is_session_host`) | Reveal now: writes the sitting's `session_file_reveals` row once and tells each attendee it opens a file for (`session.files_revealed`, schedule, in-app and email, one per reveal, linking `/projects/<slug>`); a second press answers `already: true` and tells no one. Refusals: `42501` · `P0002` · `22023` (DETAIL `manual`) no Manual file at that sitting. Returns `{ event_id, already, notified, files, revealed_at }`. |
+
+Probe: `supabase/probes/session_files.sql` (each policy on its own clock, the host-only reveal and its
+one notice, version 2 not reaching a version-1 seat, a cancel across the notice line closing only the
+refunded sittings' files).
+
 ## Public copy refused at the floor (`00001895`, T&S P2a, Decision #634)
 
 `trg_projects_public_copy` (`security.tg_refuse_public_pii`) holds a brief's `title`, `description`,
