@@ -102,7 +102,7 @@ Billing — by card, recurring; changed or cancelled in the customer portal, a d
 cancellation waiting for the period end — and the seats held at purchase, billed with it. A plan's
 VAT is collected only while `tax_collection_enabled` is on (Decision #618 (1)). The billed seat count
 follows the seats held: a job sets it every 5 minutes, prorated (`581d193a`, #618 (4)). A team's
-owner may grant its billing right to a named admin (`S4C_COMMIT`, #618 (5)). **Not built yet**: a
+owner may grant its billing right to a named admin (`088ccab5`, #618 (5)). **Not built yet**: a
 page that sells the plan.
 
 An Enterprise is **free to draft** — creating and configuring one costs nothing; going active and

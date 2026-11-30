@@ -195,7 +195,7 @@ Both prompts are done (§0.0); S2's text is at `ae70fa5b`.
 > held at purchase billed as a seat Price (`plan_prices.seat_price_ref`), `scripts/stripe-plan-prices.ts`,
 > probe `plan_checkout.sql`, and the four test cards. The seat sync followed (`581d193a`, #618 (4)):
 > `finance.claim_subscription_seat_syncs` / `record_subscription_seats`, `seat-sync.ts` and the 5-minute
-> job `finance-subscription-seats`. Then a team's billing right (`S4C_COMMIT`, #618 (5)): `manage_billing`
+> job `finance-subscription-seats`. Then a team's billing right (`088ccab5`, #618 (5)): `manage_billing`
 > is owner-reserved on a team and grantable to an admin seat, for the team's plan only (probe
 > `team_billing_right.sql`). The business plan gates stay off (#472) until a page sells the plan.
 > Open: the steps below.
