@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { ListingPricing } from "@projective/types/catalogue";
 import {
 	askedPrice,
+	chargeHint,
 	currencyOf,
 	minorOf,
 	priceAsk,
@@ -42,6 +43,15 @@ Deno.test("each archetype asks for its own price", () => {
 	assertEquals(priceAsk("pipeline").field, "ticketPrice");
 	assertEquals(priceAsk("session").label, "Price per session");
 	assertEquals(priceAsk("cohort").label, "Price per seat");
+});
+
+Deno.test("a seat is priced once for its whole cohort, per session or per hour (#642 (a))", () => {
+	assertEquals(priceAsk("cohort").hint.includes("every session of the cohort included"), true);
+	assertEquals(
+		chargeHint("cohort").includes("one seat costs the price, every session of the cohort included"),
+		true,
+	);
+	assertEquals(chargeHint("session").includes("every session costs the price"), true);
 });
 
 Deno.test("the fixed fee reads 0 as unpriced and clears back to 0", () => {

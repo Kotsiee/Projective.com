@@ -23,6 +23,7 @@ import type { ListingDetail } from "../../types/catalogue-types.ts";
 import { draft, edit } from "../../core/workspace-store.ts";
 import {
 	askedPrice,
+	chargeHint,
 	currencyOf,
 	minorOf,
 	priceAsk,
@@ -84,7 +85,7 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 				<div class="cat-sec__field">
 					<FieldHead
 						label="Charge"
-						hint="Per session: every session costs the price. Per hour: the price is an hourly rate, and each session costs it for its own length."
+						hint={chargeHint(timed.archetype)}
 						hintId={UNIT_HINT_ID}
 					/>
 					<SelectButton

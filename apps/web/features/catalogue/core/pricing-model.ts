@@ -90,11 +90,22 @@ export function priceAsk(archetype: FormArchetype, perHour = false): PriceAsk {
 			return {
 				field: "sessionPrice",
 				label: "Price per seat",
-				hint: "What one attendee pays for one sitting.",
+				hint: "What one attendee pays for a seat, every session of the cohort included.",
 			};
 		default:
 			return { field: "amount", label: "Price", hint: "What the buyer pays, in full." };
 	}
+}
+
+/**
+ * What Pricing's Per session · Per hour choice means for a timed archetype (Decision #642 (a)): a 1-1
+ * Session charges the price for every session; a Group Session seat is charged once for its whole
+ * cohort, so per hour a seat covers every hour of the cohort's sessions.
+ */
+export function chargeHint(archetype: "session" | "cohort"): string {
+	return archetype === "cohort"
+		? "Per session: one seat costs the price, every session of the cohort included. Per hour: the price is an hourly rate, and one seat costs it for every hour of the cohort's sessions."
+		: "Per session: every session costs the price. Per hour: the price is an hourly rate, and each session costs it for its own length.";
 }
 
 /** The asked price, in whole units; `0` reads as unpriced for the fixed fee, as it does on the card. */

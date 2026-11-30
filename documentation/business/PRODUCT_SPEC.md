@@ -2766,8 +2766,9 @@ set by the provider. This ensures that advisors and tutors can maintain a consis
 without the administrative friction of haggling over hourly time slots.
 
 **Per session or per hour (SC10, Decision #642).** The provider prices a Session or Group
-Session one of two ways. **Per session**, every sitting costs the listed price. **Per hour**, the
-price is an hourly rate and each sitting costs it for its own length, rounded down to the minor unit
+Session one of two ways. **Per session**, every sitting of a Session costs the listed price, and a
+Group Session seat costs it once, every sitting of its cohort included (Decision #171; #642 (a)).
+**Per hour**, the price is an hourly rate and each sitting costs it for its own length, rounded down to the minor unit
 per sitting ([finance-model.md §4](finance-model.md#session-based-educateadvise)). Per hour is still
 a fixed price, not metered time: every sitting's length is on the listing before anyone books, the
 buyer pays for that length, and a sitting that runs long or short changes nothing. Only a per-hour
