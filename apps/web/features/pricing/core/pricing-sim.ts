@@ -69,3 +69,27 @@ export function simulatedHolder(
 	return SIMULATED_HOLDERS[viewer];
 }
 // #endregion
+
+// #region planCheckout
+/**
+ * The development-only `planCheckout` simulation (SBP S4): the line `/pricing` shows after Stripe sends
+ * a buyer back — paid, cancelled — or about a failed renewal, without going through Stripe. Its own
+ * cookie, read by the route only under `IS_DEV`; it changes the notice and nothing else.
+ */
+export const PLAN_CHECKOUT_SIM_COOKIE = "pj.dev.plan-checkout";
+
+/** `auto` (the real return and the real plan's state), or one notice forced. */
+export const PlanCheckoutSim = z.enum(["auto", "success", "cancelled", "payment_failed"]);
+export type PlanCheckoutSim = z.infer<typeof PlanCheckoutSim>;
+
+/** The cookie value for a position, or `null` for `auto` (the cookie is then removed). */
+export function encodePlanCheckoutSim(sim: PlanCheckoutSim): string | null {
+	return sim === "auto" ? null : sim;
+}
+
+/** Read a cookie value back; anything unrecognised is `auto`. */
+export function parsePlanCheckoutSim(raw: string | null | undefined): PlanCheckoutSim {
+	const parsed = PlanCheckoutSim.safeParse(raw ?? "auto");
+	return parsed.success ? parsed.data : "auto";
+}
+// #endregion

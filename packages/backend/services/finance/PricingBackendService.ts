@@ -12,6 +12,7 @@ import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getAnonClient, getUserClient, mocksForcedResult } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { PlanBackendService } from "./PlanBackendService.ts";
+import { SubscriptionBackendService } from "./SubscriptionBackendService.ts";
 
 /**
  * PricingBackendService — the plan catalogue shaped for display, and the plan the caller's acting
@@ -86,8 +87,10 @@ export class PricingBackendService {
 	/**
 	 * The plan the caller's ACTING subject holds: their own in a personal context, else the team's,
 	 * business's or enterprise's they act as. Delegates to {@link PlanBackendService.current} for that
-	 * holder. `current: null` when it cannot be read (no live finance backend, an entity context with
-	 * no entity), so a page shows the catalogue without a "Your plan" mark rather than failing.
+	 * holder, and answers whether the caller may buy or manage it
+	 * ({@link SubscriptionBackendService.mayBill}). `current: null` when it cannot be read (no live
+	 * finance backend, an entity context with no entity), so a page shows the catalogue without a
+	 * "Your plan" mark rather than failing.
 	 */
 	static async current(
 		viewer: ReadActor,
@@ -95,7 +98,13 @@ export class PricingBackendService {
 		if (!viewer.userId) return fail(401, { message: "Sign in to see your plan." });
 		const holder = planHolderFor(viewer);
 		if (!holder) return ok({ current: null });
-		const result = await PlanBackendService.current(viewer, holder);
+		const subject = viewer.contextType === "personal" || !viewer.contextId
+			? { type: "personal" as const }
+			: { type: holder.audience as "team" | "business" | "enterprise", id: viewer.contextId };
+		const [result, canManage] = await Promise.all([
+			PlanBackendService.current(viewer, holder),
+			SubscriptionBackendService.mayBill(viewer, subject),
+		]);
 		if (!result.ok) {
 			return fail(result.status, { message: result.message, details: result.details });
 		}
@@ -109,6 +118,7 @@ export class PricingBackendService {
 				state: plan.state,
 				renewsAt: plan.renewsAt,
 				cancelAtPeriodEnd: plan.cancelAtPeriodEnd,
+				canManage,
 			},
 		});
 	}

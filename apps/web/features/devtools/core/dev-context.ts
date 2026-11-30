@@ -32,7 +32,12 @@ import {
 } from "@features/projects/core/sale-request-sim.ts";
 import type { ReviewState } from "@projective/types/reviews";
 import { DISCOVERY_SIM_COOKIE, encodeDiscoverySim } from "@features/explore/core/discovery-sim.ts";
-import { encodePricingSim, PRICING_SIM_COOKIE } from "@features/pricing/core/pricing-sim.ts";
+import {
+	encodePlanCheckoutSim,
+	encodePricingSim,
+	PLAN_CHECKOUT_SIM_COOKIE,
+	PRICING_SIM_COOKIE,
+} from "@features/pricing/core/pricing-sim.ts";
 import {
 	CONTEXT_RANKING_OVERRIDE_COOKIE,
 	EMBEDDINGS_OVERRIDE_COOKIE,
@@ -83,6 +88,7 @@ import {
 	type DevGroupSchedule,
 	type DevDiscoveryViewer,
 	type DevPricingViewer,
+	type DevPlanCheckout,
 	type DevDisputeState,
 	type DevSessionCancelWindow,
 	type DevTicketDispute,
@@ -193,6 +199,7 @@ export type {
 	DevGroupSchedule,
 	DevDiscoveryViewer,
 	DevPricingViewer,
+	DevPlanCheckout,
 	DevDisputeState,
 	DevSessionCancelWindow,
 	DevEmailConfirmation,
@@ -667,6 +674,11 @@ export interface DevOverrides {
 	 */
 	pricingViewer: DevPricingViewer;
 	/**
+	 * The line `/pricing` shows after a plan checkout (SBP S4): Stripe's real return, or a paid, cancelled
+	 * or failed-renewal notice forced without Stripe. Server-side, mirrored into `pj.dev.plan-checkout`.
+	 */
+	planCheckout: DevPlanCheckout;
+	/**
 	 * Discovery's voyage-4 ranking (Decision #179): follow `EMBEDDINGS_ENABLED`, or force it on or off
 	 * for this browser — search re-ranking and the `/view` "Similar" rail. Server-side, through the
 	 * `pj.dev.embeddings` cookie; otherwise flipping it means editing the environment and restarting.
@@ -866,6 +878,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	discoveryViewer: "auto",
 	discoveryActivity: "auto",
 	pricingViewer: "auto",
+	planCheckout: "auto",
 	embeddings: "auto",
 	contextRanking: "auto",
 	emailConfirmation: "auto",
@@ -1523,6 +1536,14 @@ export const DEV_PRICING_VIEWERS: ReadonlyArray<DevOption<DevPricingViewer>> = [
 	{ value: "agency", label: "Agency" },
 ];
 
+/** `/pricing` checkout outcome options (SBP S4): the notice the page shows on a buyer's return. */
+export const DEV_PLAN_CHECKOUTS: ReadonlyArray<DevOption<DevPlanCheckout>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "success", label: "Paid" },
+	{ value: "cancelled", label: "Cancelled" },
+	{ value: "payment_failed", label: "Payment failed" },
+];
+
 /** Discovery embeddings options (Decision #179). `Follow env` defers to `EMBEDDINGS_ENABLED`. */
 export const DEV_EMBEDDINGS: ReadonlyArray<DevOption<DevEmbeddings>> = [
 	{ value: "auto", label: "Follow env" },
@@ -1851,6 +1872,8 @@ function reflect(next: DevOverrides): void {
 		} else delete root.dataset.devDiscoveryActivity;
 		if (next.pricingViewer !== "auto") root.dataset.devPricingViewer = next.pricingViewer;
 		else delete root.dataset.devPricingViewer;
+		if (next.planCheckout !== "auto") root.dataset.devPlanCheckout = next.planCheckout;
+		else delete root.dataset.devPlanCheckout;
 		if (next.embeddings !== "auto") root.dataset.devEmbeddings = next.embeddings;
 		else delete root.dataset.devEmbeddings;
 		if (next.contextRanking !== "auto") root.dataset.devContextRanking = next.contextRanking;
@@ -1971,6 +1994,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devDiscoveryViewer;
 		delete root.dataset.devDiscoveryActivity;
 		delete root.dataset.devPricingViewer;
+		delete root.dataset.devPlanCheckout;
 		delete root.dataset.devEmbeddings;
 		delete root.dataset.devContextRanking;
 		delete root.dataset.devEmailConfirmation;
@@ -2000,6 +2024,7 @@ function reflect(next: DevOverrides): void {
 	writeSaleRequestCookie(next);
 	writeDiscoveryCookie(next);
 	writePricingCookie(next);
+	writePlanCheckoutCookie(next);
 	writeEmbeddingsCookie(next);
 	writeContextRankingCookie(next);
 	writeAgeCookie(next);
@@ -2151,6 +2176,18 @@ function writePricingCookie(next: DevOverrides): void {
 	document.cookie = value
 		? `${PRICING_SIM_COOKIE}=${value}; path=/; samesite=lax`
 		: `${PRICING_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/**
+ * Mirror the `/pricing` checkout outcome into the `pj.dev.plan-checkout` cookie (SBP S4): the page's
+ * notice is decided on the SERVER. Written while simulation is on and the axis is not `auto`; removed
+ * otherwise. The server reads it only in development.
+ */
+function writePlanCheckoutCookie(next: DevOverrides): void {
+	const value = next.enabled ? encodePlanCheckoutSim(next.planCheckout) : null;
+	document.cookie = value
+		? `${PLAN_CHECKOUT_SIM_COOKIE}=${value}; path=/; samesite=lax`
+		: `${PLAN_CHECKOUT_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 /**

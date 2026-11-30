@@ -139,6 +139,12 @@ export const PricingCurrentSchema = z.object({
 	state: SubscriptionState.nullable(),
 	renewsAt: timestamp.nullable(),
 	cancelAtPeriodEnd: z.boolean(),
+	/**
+	 * Whether the viewer may buy or manage this holder's plan (SBP S4): always for their own account;
+	 * on a team or business, its owner or an admin holding `manage_billing` (Decisions #230 (d),
+	 * #618 (5)); on an enterprise, its owner.
+	 */
+	canManage: z.boolean(),
 });
 export type PricingCurrent = z.infer<typeof PricingCurrentSchema>;
 

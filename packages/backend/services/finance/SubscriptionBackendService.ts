@@ -12,7 +12,7 @@ import { getStripe, isPaymentsLive, stripeIdempotencyKey } from "../../core/stri
 import { getServiceClient, getUserClient } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { refusalOf } from "./live-payments.ts";
-import { refuseUnlessMoneyLive } from "./money-gate.ts";
+import { moneyWritesLive, refuseUnlessMoneyLive } from "./money-gate.ts";
 
 /**
  * SubscriptionBackendService — buying and managing a plan (SBP S4; Decision #252 (f), #618).
@@ -199,6 +199,31 @@ export class SubscriptionBackendService {
 				message: "We couldn't reach the payment provider. Try again in a moment.",
 			});
 		}
+	}
+
+	/**
+	 * Whether the caller may buy or manage `subject`'s plan, so a page offers a commit only to someone
+	 * the doors would let through: always for their own account; for an entity, the authorisation
+	 * `finance.plan_billing_customer` shares with checkout (a subject with no Stripe Customer yet is
+	 * still a "yes"; any other refusal is a "no"). `false` whenever it cannot be read. A read: it opens
+	 * nothing and records nothing.
+	 */
+	static async mayBill(actor: ReadActor, subject: PlanCheckoutSubject): Promise<boolean> {
+		if (subject.type === "personal") return actor.userId.length > 0;
+		if (!canReadLive(actor)) return false;
+		const { error } = await getUserClient(actor.accessToken).schema("finance").rpc(
+			"plan_billing_customer",
+			subjectArgs(subject),
+		);
+		return !error || detailOf(error) === "no_billing_customer";
+	}
+
+	/**
+	 * Whether plans can be bought on this host at all: the money switch is on and Stripe is configured.
+	 * A page shows "Plan changes open soon" instead of a commit that could only refuse.
+	 */
+	static isOpen(): boolean {
+		return moneyWritesLive() && isPaymentsLive();
 	}
 
 	/**

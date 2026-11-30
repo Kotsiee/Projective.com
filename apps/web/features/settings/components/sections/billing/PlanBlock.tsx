@@ -61,10 +61,10 @@ function stateLine(plan: CurrentPlan, locale: string): string | null {
 }
 
 /**
- * Plan — the subscription placeholder: the plan held (or the free plan every account has), its state
- * and renewal, and the individual plans side by side, every price in the viewer's currency. Read-only
- * until plan checkout exists (SBP S4), and it says so rather than offering an upgrade button that could
- * do nothing.
+ * Plan — the plan held (or the free plan every account has), its state and renewal, and the individual
+ * plans side by side, every price in the viewer's currency. A plan is chosen, changed or cancelled from
+ * `/pricing` (SBP S4: Stripe Billing Checkout and the customer portal), so this block reads and points
+ * there rather than offering a second commit.
  */
 export function PlanBlock(props: PlanBlockProps): JSX.Element {
 	const { plan } = props;
@@ -124,7 +124,7 @@ export function PlanBlock(props: PlanBlockProps): JSX.Element {
 							})}
 						</ul>
 						<p class="stg-note">
-							Changing plans isn't available yet. When it is, you'll do it here.
+							Choose, change or cancel a plan on <a href="/pricing">Pricing</a>.
 						</p>
 					</>
 				)}

@@ -8,6 +8,12 @@ import type {
 	PricingPlan,
 } from "@projective/types/finance";
 import { contactHref } from "@features/contact/core/contact-url.ts";
+import {
+	type PlanCommit as Commitment,
+	planCommit,
+	type PricingBuyer,
+} from "../core/pricing-commit.ts";
+import PlanCommit from "../islands/PlanCommit.island.tsx";
 
 /**
  * PlanColumn — one plan on `/pricing` (SBP S6; SUBSCRIPTIONS_AUDIT D1–D4). An UNBOXED column on the
@@ -23,8 +29,11 @@ import { contactHref } from "@features/contact/core/contact-url.ts";
  * - a paid plan with no annual price (Agency, Enterprise) is annual by contract: on the annual cycle it
  *   offers "Talk to us", tier 4, instead (PRODUCT_SPEC §7: "an annual contract offers a conversation,
  *   not a checkout");
- * - any other plan says when it can be chosen: plan checkout is SBP S4, and until it lands a button
- *   could do nothing, so none renders ("Plan changes open soon").
+ * - any other plan offers what the viewer may do with it (`planCommit`, SBP S4): **Choose …** opens
+ *   Stripe Billing Checkout (a guest signs in first), **Change plan** opens the customer portal for a
+ *   subject already paying, and a viewer who cannot buy it here is told where or who can; the held
+ *   plan adds **Manage plan** (the portal) when Stripe bills it. Where plans cannot be bought (the
+ *   money switch is off, or Stripe is not configured) it reads "Plan changes open soon".
  *
  * What differs by cycle is drawn for both cycles in one grid cell, `data-cycle-only` naming each, so a
  * cycle switch swaps what is visible inside boxes whose size never changes.
@@ -37,15 +46,9 @@ export interface PlanColumnProps {
 	audience: PlanAudience;
 	emphasised: boolean;
 	current: boolean;
+	/** Who is looking and what they may buy, resolved once on the server (`pricingBuyer`). */
+	buyer: PricingBuyer;
 }
-
-/** What one of an audience's plans is attached to, for its free plan's line. */
-const HOLDER_NOUN: Readonly<Record<PlanAudience, string>> = {
-	individual: "account",
-	team: "team",
-	business: "business",
-	enterprise: "enterprise",
-};
 
 /** What a seat is called on a seat-priced plan of each audience (a business pays per manager). */
 const SEAT_NOUN: Readonly<Record<PlanAudience, string>> = {
@@ -110,24 +113,72 @@ function TalkToUs(): JSX.Element {
 	);
 }
 
-/** The column's one commit, or the sentence that stands in for it. */
-function Commit(props: PlanColumnProps): JSX.Element {
-	const { plan } = props;
-	if (props.current) return <p class="pricing-plan__yours">Your plan</p>;
-	if (plan.customPriced) return <TalkToUs />;
-	const monthly = plan.prices.monthly;
-	const annual = plan.prices.annual;
-	if (!monthly && !annual) return <p class="pricing-plan__note">Price coming soon</p>;
-	if ((monthly?.minor ?? 0) === 0 && (annual?.minor ?? 0) === 0) {
-		return <p class="pricing-plan__note">{`Every ${HOLDER_NOUN[props.audience]} starts here.`}</p>;
+/** One resolved commit, drawn. */
+function CommitView(
+	{ commit, props, cycle }: { commit: Commitment; props: PlanColumnProps; cycle: PricingCycle },
+): JSX.Element | null {
+	const subject = props.buyer.subject;
+	switch (commit.kind) {
+		case "yours":
+			return (
+				<>
+					<p class="pricing-plan__yours">Your plan</p>
+					{commit.manage && subject
+						? <PlanCommit action="portal" label="Manage plan" subject={subject} />
+						: null}
+				</>
+			);
+		case "talk":
+			return <TalkToUs />;
+		case "note":
+			return <p class="pricing-plan__note">{commit.text}</p>;
+		case "signin":
+			return (
+				<Button
+					href={commit.href}
+					severity="primary"
+					variant={props.emphasised ? "filled" : "outlined"}
+				>
+					{commit.label}
+				</Button>
+			);
+		case "checkout":
+			return subject
+				? (
+					<PlanCommit
+						action="checkout"
+						label={commit.label}
+						subject={subject}
+						planCode={props.plan.code}
+						cycle={cycle}
+						emphasised={props.emphasised}
+					/>
+				)
+				: null;
+		case "portal":
+			return subject ? <PlanCommit action="portal" label={commit.label} subject={subject} /> : null;
 	}
-	const soon = <p class="pricing-plan__note">Plan changes open soon.</p>;
-	if (annual) return soon;
+}
+
+/**
+ * The column's one commit, or the sentence that stands in for it: once when both cycles answer alike,
+ * else one per cycle in the shared cell (`data-cycle-only`), so a cycle switch never moves the column.
+ */
+function Commit(props: PlanColumnProps): JSX.Element {
+	const at = (cycle: PricingCycle) =>
+		planCommit(props.plan, props.audience, cycle, props.current, props.buyer);
+	const monthly = at("monthly");
+	const annual = at("annual");
+	const perCycle = monthly.kind === "checkout" || monthly.kind === "signin" ||
+		JSON.stringify(monthly) !== JSON.stringify(annual);
+	if (!perCycle) return <CommitView commit={monthly} props={props} cycle="monthly" />;
 	return (
 		<>
-			<div class="pricing-plan__cycle" data-cycle-only="monthly">{soon}</div>
+			<div class="pricing-plan__cycle" data-cycle-only="monthly">
+				<CommitView commit={monthly} props={props} cycle="monthly" />
+			</div>
 			<div class="pricing-plan__cycle" data-cycle-only="annual">
-				<TalkToUs />
+				<CommitView commit={annual} props={props} cycle="annual" />
 			</div>
 		</>
 	);

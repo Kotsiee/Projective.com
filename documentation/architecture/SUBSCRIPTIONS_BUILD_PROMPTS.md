@@ -8,8 +8,8 @@
 > OWNER RULINGS (2026-10-30; the table is [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md)
 > Part C), with #472 for UAT.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 3 partly done, 7 done (§0 ledger).
-> Runnable now: S4 (its open steps), S8, X1 and X2.
+> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 2 partly done, 8 done (§0 ledger).
+> Runnable now: S8, X1 and X2.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -36,6 +36,7 @@
 | S1 | One held-state rule in SQL and TS (past_due keeps the plan for the grace, paused falls back); a guest-readable `finance.get_public_plan_catalogue()`; the business plan gates seeded off for UAT (#472) | `6e76132c`  | `06525205` |
 | S2 | `finance.plan_prices` (a monthly row per plan, annual where ruled) and the catalogue's `prices[]`; seat pricing (`plans.included_seats` beside `per_seat_cents`, a paid plan's seats uncapped); the `team_agency` row; every plan re-seeded to #252's dials (Business Pro £39, Enterprise £89 + £6 and 2 000 GiB); `custom_treasury_export`; probe `agency_plan.sql` (#252, BUILT clause) | `03c48918` | `ae70fa5b` |
 | S3 | `PricingBackendService` (`catalogue`: the public catalogue as planes → audiences → plans, GBP figures, cached 5 minutes per isolate; `current`: the acting subject's plan through `PlanBackendService.current(actor, holder)`) and `GET · HEAD /api/finance/plans`; `pricing.ts` (`PricingCatalogueSchema`, `describeEntitlements`, `PricingQuerySchema`, `pricingHref`) and `planHolderFor` | `d9d3afac` | `5cdf7539` |
+| S4 | Plan checkout on Stripe Billing: `SubscriptionBackendService` (Checkout and the customer portal, one portal configuration per audience), the webhook's six plan events through `apply_subscription_event` (journal `subscription_revenue`, reconciled by MR5), the seat Price and a 5-minute seat sync, a team's billing right (owner-reserved, grantable to an admin), `/pricing`'s commits (`PlanCommit`, offered by `mayBill`), the return notice and the `planCheckout` dev axis; the business plan gates back on (#472) | `55ef2414` · `581d193a` · `088ccab5` · `S4D_COMMIT` | `f2e25929` |
 | S5 | `PlanBlock` prices through `MoneyView` from their GBP origin (no `formatMoney` in `features/settings`); `get_proposal_allowance` names its upgrade by code (`upgrade_plan_code`), so the popover meter links to `pricingHref(<code>)`; the storage sentences link "upgrade" to `/pricing?target=<next plan>` through `nextPlanFor` (`NEXT_PLAN`); probe `allowance_upgrade_offer.sql` (#619) | `44fdc428` | `c4d976c6` |
 | S6 | `/pricing`, lane-less: `pricingHeaderFor` → `PlaneSwitcher` (audience tabs + cycle, acting on the server-rendered page by `data-plane` / `data-cycle` and `replaceState`), unboxed `PlanColumn`s in the viewer's currency with the emphasised plan on `--surface-1` and "Your plan" as text, `PlanMatrix` (the `DataTable`, `<details>` below `--bp-md`, rows from the catalogue's new `levers`), `PricingPrinciples`; the `pricingViewer` dev axis; `/pricing` in the sitemap (#619) | `24d3da68` | `c4d976c6` |
 | S7 | Every "Pricing" link leads to `/pricing`: the header bar and the mobile drawer (`LANDING_NAV_LINKS`) and the footer (`PRICING_HREF`), no longer `/features#pricing`; `/features`' pricing section keeps the fee and gains "Compare plans" → `/pricing`, restating no plan price (#619) | `50ebbacd` | `03fe64d7` |
@@ -45,18 +46,18 @@
 | Phase                           | Prompts      | Why this order                                                                                                                                                                               |
 | :------------------------------ | :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — Database & seeds**        | ✅ S1 → ✅ S2 | Both done. S1 made one held-state rule, added the public catalogue read and switched the business plan gates off for UAT (#472); S2 added the price table, seat pricing and the agency tier. |
-| **2 — Services & routes**       | ✅ S3 → S4    | S3 (done) built the read service and `/api/finance/plans`; the checkout (S4) builds on its contract.                                                                                         |
+| **2 — Services & routes**       | ✅ S3 → ✅ S4 | Both done: the read service and `/api/finance/plans` (S3), then the checkout, the portal, the webhook, seat sync and `/pricing` selling the plan (S4).                                        |
 | **3 — UI**                      | ✅ S5 → ✅ S6 → ✅ S7 | All three done: the plan block's prices, one upgrade-link helper, `/pricing`, and every "Pricing" link leading to it.                                                                                               |
 | **4 — Verification**            | S8           | Playwright across viewports, currencies and contrast modes.                                                                                                                                  |
 | **Roadmap (not buildable yet)** | X1, X2       | Hierarchical treasury and agency importers: ruled, each still to be specified.                                                                                                               |
 | **Last**                        | Z1           | Docs sweep.                                                                                                                                                                                  |
 
-- **✅ S1 → ✅ S2 → ✅ S3 → S4 close PRD-F14** (High · UAT; USER_FLOWS MW-27, MW-20, MW-25,
-  MK-07, MK-24). They run as the second SQL session beside `FINANCE_BUILD_PROMPTS.md` §0.1's finance
+- **✅ S1 → ✅ S2 → ✅ S3 → ✅ S4 closed PRD-F14** (High · UAT; USER_FLOWS MW-27, MW-25 and MW-29
+  closed; MW-20, MW-38, MK-07 and MK-24 narrowed). They run as the second SQL session beside `FINANCE_BUILD_PROMPTS.md` §0.1's finance
   SQL lane, in its Waves 2–3: before each starts, check that its FILES are disjoint from the
   SQL-lane prompt running then. FBP MR8b, which S4 never ran beside (`00001230` +
   `stripe-webhook.ts`), has landed (#607).
-- S8 needed S6 (done) and still needs S4 for its checkout steps.
+- S8 needed S6 and S4 (both done).
 
 ## 1. Standard header — paste above EVERY prompt
 
@@ -109,8 +110,8 @@ Hard rules (merge gates — reject your own diff if any fails):
   - Footprint caps stay fail-open behind security.platform_params (proposal_allowance_enforced,
     footprint_caps_enforced, storage_quota_enforced all 'false'); a refusal records
     entitlement.denied from the APP layer (a RAISE rolls the event back). Plan-gate refusals are
-    PK402 → HTTP 402, never 403. business_plan_gates_enforced is switched 'false' for UAT by S1 and
-    back to 'true' by S4 (#472); split templates are always enforced — do not "make them fail
+    PK402 → HTTP 402, never 403. business_plan_gates_enforced was switched 'false' for UAT by S1 and
+    is back to 'true' since S4 (#472); split templates are always enforced — do not "make them fail
     open".
   UI (DESIGN_SYSTEM.md; root CLAUDE.md §3)
   - Pure CSS, strict BEM, token-only values (var(--*)). No hex/rgb, literal radius, duration, shadow,
@@ -184,45 +185,7 @@ Both prompts are done (§0.0); S2's text is at `ae70fa5b`.
 
 ## 4. Phase 2 — Services & routes
 
-### S4 — Plan checkout on Stripe Billing (#252 (f))
-
-> **Status 2026-11-30:** partly done (`55ef2414`, Decision #618). Built and walked in Stripe test mode:
-> `SubscriptionBackendService` with `POST /api/finance/subscriptions/checkout` and `…/portal` (one
-> portal configuration per audience), `finance.begin_plan_checkout` / `plan_billing_customer` /
-> `record_billing_customer`, the webhook's six plan events through `finance.apply_subscription_event`
-> (idempotent on the event id; a paid invoice is recorded in `finance.subscription_invoices`, posted to
-> the new `subscription_revenue` journal account and matched by the Stripe reconciliation), the seats
-> held at purchase billed as a seat Price (`plan_prices.seat_price_ref`), `scripts/stripe-plan-prices.ts`,
-> probe `plan_checkout.sql`, and the four test cards. The seat sync followed (`581d193a`, #618 (4)):
-> `finance.claim_subscription_seat_syncs` / `record_subscription_seats`, `seat-sync.ts` and the 5-minute
-> job `finance-subscription-seats`. Then a team's billing right (`088ccab5`, #618 (5)): `manage_billing`
-> is owner-reserved on a team and grantable to an admin seat, for the team's plan only (probe
-> `team_billing_right.sql`). The business plan gates stay off (#472) until a page sells the plan.
-> Open: the steps below.
-
-```text
-PROMPT S4 (open steps): Buying a plan — what is left after 55ef2414
-
-ROLE: Payments engineer. Read Decision #618 (rulings (1)–(5)) and 55ef2414's message first: the
-checkout, portal and webhook door exist; build on them.
-
-SPEC:
-  - A page sells the plan (#472): /pricing's plan commit (SBP S6's page) posts
-    /api/finance/subscriptions/checkout and sends the browser to the answered URL; "Your plan" opens
-    the portal. In the same change switch business_plan_gates_enforced back to 'true' in 00005001
-    and show a gated control (monthly invoicing) unlocking by purchase; flip the probes and the test
-    that pin the switch (plan_held_states §4, business_entitlements §0a, plans.contract.test.ts).
-  - Dev Context Switcher: a `planCheckout` axis (auto · success · cancelled · payment_failed)
-    simulating the return states without Stripe (DevOverrides + DEV_DEFAULTS, DevOption,
-    DevContextPanel, reflect() set AND delete).
-
-ACCEPTANCE:
-  - In Stripe test mode, a business buys Business Pro from /pricing and monthly invoicing unlocks.
-  - Readiness: closes PRD-F14 (USER_FLOWS MW-27, MW-20, MW-25, MK-07, MK-24). MK-24 → ✅ only once
-    an on-account order is walked live: finance.place_on_account_order (00001250:494) also needs a
-    KYB-verified business (fn_business_kyb_verified), and the plan gate sits in
-    finance.set_invoicing_terms (00001210:1438).
-```
+Both prompts are done (§0.0); S4's full text is at `f2e25929`, its open steps at `863c6ef1`.
 
 ---
 
@@ -242,7 +205,7 @@ All three prompts are done (§0.0); S7's text is at `03fe64d7`.
 ```text
 PROMPT S8: apps/web/tests/e2e/pricing.spec.ts
 
-ROLE: Test engineer. Needs S6 (done, `24d3da68`) (and S4 for the checkout steps, skipped otherwise). Follow the
+ROLE: Test engineer. Needs S6 (done, `24d3da68`) and S4 (done, `S4D_COMMIT`) for the checkout steps. Follow the
 existing harness: Deno.test + t.step, npm:playwright-core@1.56.1 chromium,
 E2E_BASE_URL, a launch config of its own (copy web-catalogue-e2e on a new port), the seeded
 persona sign-in by email. Add the file to the test:e2e task in deno.json.

@@ -246,7 +246,11 @@ Two link shapes are **fixed platform-wide**; every route, island, and link build
   Zod `PricingQuerySchema` parses all three; an unknown value is dropped from the address with
   `replaceState`, never answered with an error. `target` points; it never selects or charges. Every
   upgrade prompt builds its link with one helper, `pricingHref(target, cycle?)`: the allowance
-  meter and the storage sentences do (SBP S5, Decision #619).
+  meter and the storage sentences do (SBP S5, Decision #619). `?checkout=success|cancelled` (with
+  Stripe's `session_id`) is where Stripe Billing Checkout sends a buyer back (SBP S4, Decision #618):
+  the page shows one line saying what happened and drops the marker from the address with the rest;
+  it records nothing (the webhook does). A guest's **Choose …** goes to
+  `/login?redirectTo=<pricingHref(plan, cycle)>` and comes back to the plan.
 - **`/[handle]?add=1` opens a seller's Add-to-project picker on arrival.** A signed-in visitor of a
   freelancer or team profile lands with the hero's Add-to-project popover open — the business bench's
   Add to project (the Talent module's re-hire, Decision #241) links here so there is one picker. The

@@ -2430,10 +2430,13 @@ Anyone, signed in or not, can compare every plan at **`/pricing`** before they c
   period already paid for (Decision #252, ruling S5). A plan is changed or cancelled in Stripe's
   customer portal, which offers only the plans of the same kind of account; a cancellation keeps
   the plan until the period ends. A plan's VAT is collected only while the platform collects tax
-  at checkout (Decision #618). The checkout exists (SBP S4) but no page offers it yet, so no plan
-  shows a purchase button, and the Business Pro features (spending caps, an approval threshold,
-  monthly invoicing, managers past the free plan's) stay open to every Business until one does, so
-  no control asks for a plan nobody can buy (Decision #472). A paid plan's seats past the ones it
+  at checkout (Decision #618). Each priced plan offers **Choose** to
+  whoever may buy it for the account they are acting as (a guest signs in first and comes back to
+  it); an account already paying switches with **Change plan**, the held plan offers **Manage plan**,
+  and someone who cannot buy it there is told where or who can. Back from Stripe, the page says
+  whether the payment went through. The Business Pro features (spending caps, an approval
+  threshold, monthly invoicing, managers past the free plan's) are Business Pro's again now that it
+  can be bought (Decision #472). A paid plan's seats past the ones it
   includes are never capped, only billed: the seats held when it is bought are billed with it, and
   the billed count follows the seats held within minutes (Decision #252, 2026-11-30; #618).
 - **Which subscriptions keep a plan.** A trialing or active subscription, and a past-due one for 7

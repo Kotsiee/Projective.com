@@ -947,7 +947,7 @@ the sole authority over how much work a freelancer may hold.
 | `standing_efficiency_baseline`      | `0.5`   | The efficiency terms' baseline while no provider has the minimum history.                                                       |
 | `standing_demotion_grace_days`      | `30`    | Reserved anti-flapping guard on demotions.                                                                                      |
 | `finance_simulation_enabled`        | `false` | **Fails closed.** Gates `finance.simulate_wallet_transaction` — see below.                                                      |
-| `business_plan_gates_enforced`      | `false` | **Seeded OFF for UAT** (Decision #472; SBP S4 turns it on). Gates `fn_assert_business_entitlement`'s refusals — see below.      |
+| `business_plan_gates_enforced`      | `true`  | **Seeded ON** since `/pricing` sells Business Pro (Decision #472; SBP S4). Gates `fn_assert_business_entitlement`'s refusals — see below. |
 
 ## 💼 Business plan gates (`00001220` §7, Decision #230 (b), (e))
 

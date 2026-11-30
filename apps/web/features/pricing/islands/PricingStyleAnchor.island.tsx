@@ -1,6 +1,7 @@
 import "../styles/pricing.css";
 import { MetaLine, MoneyView } from "@projective/ui/display";
 import { EmptyState } from "@projective/ui/utils";
+import { InlineNotice } from "@projective/ui/feedback";
 
 /**
  * PricingStyleAnchor — a zero-UI style anchor for `/pricing` (SBP S6), the `CardStyleAnchor` pattern.
@@ -10,7 +11,7 @@ import { EmptyState } from "@projective/ui/utils";
  * `PlaneSwitcher` carries `pricing.css` whenever the band renders, but the page's error state renders
  * no band (there is no catalogue to switch), so that branch would ship unstyled. This island is mounted
  * by every branch: it carries `pricing.css` and the library components the body draws (`MetaLine`,
- * `MoneyView`, and the `EmptyState` of a failed read). It renders a `hidden`, `aria-hidden` stub that
+ * `MoneyView`, the `EmptyState` of a failed read, and the checkout notice's `InlineNotice`, SBP S4). It renders a `hidden`, `aria-hidden` stub that
  * is never visible and never in the accessibility tree.
  */
 export default function PricingStyleAnchor() {
@@ -19,6 +20,7 @@ export default function PricingStyleAnchor() {
 			<MetaLine items={["Anchor"]} />
 			<MoneyView minor={0} currency="GBP" />
 			<EmptyState title="" />
+			<InlineNotice text="" />
 		</div>
 	);
 }

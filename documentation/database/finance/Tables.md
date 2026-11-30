@@ -517,7 +517,7 @@ tool flag: the export door (none is built yet) refuses it `PK402` → 402, like 
 
 The three Business Pro levers `business_managers`, `pooled_wallet_full` and `intervaled_invoicing`
 are **enforced** (`PK402`) behind `security.platform_params.business_plan_gates_enforced`, seeded
-`false` for UAT (Decision #472; SBP S4 turns it on): managers past the plan's (admins and holders of `manage_projects`,
+`true` since `/pricing` sells Business Pro (Decision #472; SBP S4): managers past the plan's (admins and holders of `manage_projects`,
 pending invitations included), a spending ceiling or an approval threshold, and monthly invoicing.
 Where each is refused: [Functions.md § Business plan gates](Functions.md#-business-plan-gates-00001220-7-decision-230-b-e).
 

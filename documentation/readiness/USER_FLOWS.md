@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **89%** |            61 | 49 |  11 |  1 |              10 |
-| **UAT**          | **82%** |           193 | 129 |  59 |  5 |              16 |
-| **Production**   | **75%** |           254 | 141 |  88 | 25 |              26 |
+| **UAT**          | **83%** |           193 | 131 |  58 |  4 |              16 |
+| **Production**   | **76%** |           254 | 144 |  87 | 23 |              26 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -46,7 +46,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | ID — Identity, account, profile & public site    |    56 | 29 | 23 |  2 |  2 |   74% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 55 | 18 |  3 |  2 |   86% |
-| MW — Money, workspaces, legal & operator         |    64 | 25 | 23 | 14 |  2 |   63% |
+| MW — Money, workspaces, legal & operator         |    64 | 28 | 22 | 12 |  2 |   67% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
@@ -67,7 +67,6 @@ PRODUCTION_READINESS.md.
 | ~~Fixtures served under a live gate~~ — closed by LD1 (#495)     | PRD-B1 ✅              | None now. A failed read in PJ-01 – PJ-42 is a 401 / 503 with Try again, never fixtures; no row's status rested on it alone |
 | No malware scan (the link scan fails closed since LK1, PRD-D4 ✅) | PRD-D3                 | ID-50 · PJ-56, 63 · MK-37                                                     |
 | No MFA or step-up before money and ownership moves               | PRD-C17                | ID-24 · MW-12, 15, 39                                                         |
-| Plans enforced but nothing can be bought                         | PRD-F14                | MW-20, 25, 27, 29, 38 · MK-07, 24                                             |
 | Escrow can strand (no ghosting timer, archive)                   | F22, F23               | PJ-21, 31, 41, 42                                                             |
 
 ---
@@ -164,7 +163,7 @@ PRODUCTION_READINESS.md.
 | MK-04 | Guest browsing and search-engine indexing             | Guest   | `/explore`, `/view/:id`, `/:handle/view/:id`   | ✅     | High   | PROD | #452: the sitemap index lists public listings, posts and profiles; both view routes declare `/view/:id` canonical                 |
 | MK-05 | Card menus and `?intent=book\|contact\|apply`         | Any     | Explore cards → `/view/:id?intent=`            | ✅     | Normal | UAT  | — (DS3: a team's or a business's Message reaches its owner; More (⋯) opens the menu on touch; #422 (b), (e))                      |
 | MK-06 | Standing and Reliability shown in discovery           | Buyer   | cards, `/view`, `/:handle`                     | 🟡     | Normal | PROD | Reliability Index unbuilt (#338 P4); #454 retired Pro's `discovery_boost` (ranking is not for sale)                               |
-| MK-07 | Buy a promoted placement                              | Seller  | `/catalogue/:slug` panel → Explore slot        | 🟡     | Normal | PROD | #454: one plan-allocated 7-day labelled slot (Home or results); Pro can't be bought (PRD-F14); 20% tier open (#454 FLAG (a))      |
+| MK-07 | Buy a promoted placement                              | Seller  | `/catalogue/:slug` panel → Explore slot        | 🟡     | Normal | PROD | #454: one plan-allocated 7-day labelled slot (Home or results); Pro is bought on `/pricing` (SBP S4); 20% tier open (#454 FLAG (a)) |
 
 ### Listing view, intents & saves
 
@@ -191,7 +190,7 @@ PRODUCTION_READINESS.md.
 | MK-21 | Pay from the wallet                                      | Buyer           | `/checkout/payment` → `place_wallet_order`                 | ✅     | Critical | MVP  | Wallet + card split unsupported (CO17, planned)                                                                                                |
 | MK-22 | Pay by card (saved or new, 3DS)                          | Buyer           | same → Stripe → order                                      | ✅     | Critical | MVP  | Needs `FINANCE_BACKEND_LIVE` and a Stripe key                                                                                                  |
 | MK-23 | Express pay (Apple Pay, Google Pay, PayPal)              | Buyer           | same                                                       | 🟡     | High     | UAT  | Built to be proven (CK6, #504): `deno task stripe:domains` registers the hosts in test mode and a redirect wallet's return lands on its confirmation once (unit + e2e); left for a human: `--apply` and live domains on a hosted host, then the Apple Pay (iOS Safari), Google Pay (Android Chrome) and PayPal runs recorded in the providers spec §4.3 F |
-| MK-24 | Pay by invoice (on account)                              | Business member | same → `place_on_account_order`                            | 🟡     | Normal   | UAT  | Needs KYB and monthly invoicing, which are plan-gated while plans cannot be bought (PRD-F14)                                                   |
+| MK-24 | Pay by invoice (on account)                              | Business member | same → `place_on_account_order`                            | 🟡     | Normal   | UAT  | Needs KYB and monthly invoicing (Business Pro, bought on `/pricing`, SBP S4); an on-account order not yet walked live |
 | MK-25 | Business checkout spend approval                         | Business member | `/api/checkout/approval`                                   | ✅     | Normal   | UAT  | Notice in-app only                                                                                                                             |
 | MK-26 | Promo code                                               | Buyer · Seller  | `/api/basket/promo` · `/catalogue?view=promotions`         | ✅      | Normal   | UAT  | CK2 (#536): a seller (a person, or a team's `publish_listings` holder) issues, lists and archives codes over all or chosen product listings at `/catalogue?view=promotions`; a seller's code discounts only their lines and they fund it, a platform code is the platform's cost (`losses_promos`); one redemption per account by default (DB19, #511); the route answers 429 with `Retry-After` past 10 tries a window (`promo_redemption_concurrency.sql` 15/15, `basket-promo-route.test.ts`). DB21 must reverse a platform share on refund (#536 (a)) |
 | MK-27 | Pay in the buyer's own currency                          | Buyer           | `?pay_in=`                                                 | ⏸      | High     | PROD | Built, switched off pending counsel and a live rate feed (#435; PRD-F18)                                                                       |
@@ -422,21 +421,21 @@ Refunds are MK-31.
 
 | ID    | Flow                                                 | Persona         | Entry                                                      | Status | Crit   | Gate | What's missing                                                                                             |
 | :---- | :--------------------------------------------------- | :-------------- | :--------------------------------------------------------- | :----- | :----- | :--- | :--------------------------------------------------------------------------------------------------------- |
-| MW-20 | Consolidated monthly invoice; pay on account         | Business member | Billing module, job `finance-billing-cycle`                | 🟡     | High   | UAT  | No tax (A9); `invoice.issued` in-app only; intervaled invoicing is Business Pro's, open to every business for UAT (#472, SBP S1) until a plan can be bought (SBP S4) |
+| MW-20 | Consolidated monthly invoice; pay on account         | Business member | Billing module, job `finance-billing-cycle`                | 🟡     | High   | UAT  | No tax (A9); `invoice.issued` in-app only; intervaled invoicing is Business Pro's, bought on `/pricing` (SBP S4, `S4D_COMMIT`) |
 | MW-21 | Pay an invoice from the wallet                       | Business member | `/businesses/:h/billing`, `/api/finance/invoices/[id]/pay` | ✅     | High   | UAT  | — (KYB-gated, #247 (h))                                                                                    |
 | MW-22 | Auto-funding queue (Off, Add to basket, From wallet) | Business member | Billing module                                             | 🟡     | High   | UAT  | Notices in-app only; the amount assert and the born-in-work gate landed (DB14, #574)                         |
 | MW-23 | Low-balance warning and floor top-up                 | Business member | Billing module                                             | 🟡     | Normal | UAT  | `wallet.low_balance` in-app only; the floor top-up rides the deposits HTTP job (PRD-G6)                    |
 | MW-24 | Spend approvals (request, decide, withdraw, expire)  | Business member | checkout, `/api/workspace/spend-{decide,withdraw}`         | 🟡     | High   | UAT  | Nothing asks for approval away from checkout (#239 (c)); Review now follows the server's `decidable` (V6, #584) |
-| MW-25 | Business spend policy (caps, threshold, approvers)   | Business member | `/businesses/:h/spend`                                     | 🟡     | High   | UAT  | Caps and threshold are Business Pro's, open to every business for UAT (#472, SBP S1) until a plan can be bought (SBP S4; PRD-F14) |
+| MW-25 | Business spend policy (caps, threshold, approvers)   | Business member | `/businesses/:h/spend`                                     | ✅     | High   | UAT  | Caps and threshold are Business Pro's, bought on `/pricing` (SBP S4, `S4D_COMMIT`; the gates back on, #472) |
 
 ### Plans & commission
 
 | ID    | Flow                                     | Persona    | Entry                         | Status | Crit   | Gate | What's missing                                                                           |
 | :---- | :--------------------------------------- | :--------- | :---------------------------- | :----- | :----- | :--- | :--------------------------------------------------------------------------------------- |
 | MW-26 | See my plan (Settings → Billing)         | Any        | `/settings/billing`           | 🟡     | Normal | UAT  | Read-only until a plan can be bought (SBP S4, MW-27); prices in the viewer's currency (SBP S5, `44fdc428`)                                       |
-| MW-27 | Buy, upgrade, downgrade or cancel a plan | Any        | —                             | ❌     | High   | UAT  | The checkout, the portal and the subscription webhook exist (SBP S4 partly, `55ef2414`); no page offers them yet (SBP S4's open steps; PRD-F14) |
+| MW-27 | Buy, upgrade, downgrade or cancel a plan | Any        | —                             | ✅     | High   | UAT  | `/pricing` (SBP S4, `S4D_COMMIT`): **Choose** buys a plan through Stripe Billing Checkout; **Change plan** (an upgrade, or a downgrade at period end) and **Manage plan** (cancel, card) open the customer portal; the webhook records each (`55ef2414`). Offered only to whoever may bill the account (a team's owner, or an admin granted billing, `088ccab5`) |
 | MW-28 | Allowances and entitlements enforced     | Any        | `get_proposal_allowance`      | 🟡     | High   | PROD | Proposal, footprint and storage enforcement switched off; only business gates enforced   |
-| MW-29 | Agency tier and annual prices            | Team admin | —                             | ❌     | Normal | PROD | Agency (`team_agency`) and the annual prices are catalogue rows (SBP S2, `03c48918`: `finance.plan_prices`, `get_public_plan_catalogue`'s `prices[]`); nothing can buy one (SBP S4; PRD-F14) or show one (`/pricing`, S6) |
+| MW-29 | Agency tier and annual prices            | Team admin | —                             | ✅     | Normal | PROD | Agency (`team_agency`, monthly; annual by contract) and the annual prices are on `/pricing` (SBP S6) and bought there (SBP S4, `S4D_COMMIT`) |
 | MW-30 | Standing-tapered marketplace commission  | Freelancer | checkout `place_wallet_order` | ✅     | High   | UAT  | — (DB11)                                                                                 |
 | MW-64 | Every Standing rung is reachable         | Freelancer | `org.fn_recompute_standing`   | ✅     | Normal | PROD | A perfect record reaches Elite and a review moves its subject at once (RV3, #583, `standing_reviews.sql`); a settled ticket or stage marks its providers and the 15-minute Standing sweep refreshes every delivery input live (PM-WP5b, #609, `reliability_inputs.sql`) |
 
@@ -453,7 +452,7 @@ Public pricing is ID-04.
 | MW-35 | Roles: presets, custom, templates, archive                 | Team admin, Business member | `/api/workspace/{role,role-archive}`              | ✅     | High     | UAT  | The Contributor grant is an open flag (#264 (a))                                                |
 | MW-36 | Roster: change role, remove, leave, stake redistribution   | Team admin, Business member | `/api/workspace/{member,roster}`                  | ✅     | High     | MVP  | Scheduling an erasure leaves every seat and the stake redistributes by the split rule (ERA3, #623, `1f5c2e86`); payout readiness is on the roster (SV7)              |
 | MW-37 | Team and business channels                                 | Team admin, Business member | `/teams/:h/channels/*`                            | ✅     | Normal   | UAT  | — (#306)                                                                                        |
-| MW-38 | Team payout splits and distribution                        | Team admin                  | `/teams/:h/payouts`, `/api/workspace/payout`      | 🟡     | Critical | MVP  | Co-op split works; Finder's fee and Benevolent dictator need Pro Team (unbuyable); a team below Pro is paid as Co-op and a departed finder gets 0 (DB20, #579) |
+| MW-38 | Team payout splits and distribution                        | Team admin                  | `/teams/:h/payouts`, `/api/workspace/payout`      | 🟡     | Critical | MVP  | Co-op split works; Finder's fee and Benevolent dictator need Pro Team (bought on `/pricing`, SBP S4); a team below Pro is paid as Co-op and a departed finder gets 0 (DB20, #579) |
 | MW-39 | Transfer ownership                                         | Team admin, Business member | `/api/workspace/transfer-ownership`               | 🟡     | High     | UAT  | Atomic, but no step-up (PRD-C17)                                                                |
 | MW-40 | Archive or restore a team                                  | Team admin                  | Settings, `/api/workspace/update`                 | 🟡     | High     | UAT  | Blockers check held escrow and live assignments only; no wallet-balance blocker (ARC1)          |
 | MW-41 | Team verification, analytics, Standing modules             | Team admin                  | `/teams/:h/{verification,analytics,standing}`     | ❌     | Normal   | PROD | `ModulePlaceholder` "Not built yet" (`ModuleScreen.tsx:224-240`; PRD-A3)                        |
@@ -636,3 +635,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | IDENTITY ERA3 (#623, `1f5c2e86`): ID-34 🟡 → ✅ (switching to client leaves the team seats, behind a team-owner blocker), MW-36 🟡 → ✅ (scheduling an erasure leaves every seat and the stake redistributes by the split rule); ID-46 narrowed (seats left at scheduling; the legal-hold vault remains, ERA4) | 89% | 82% | 74% |
 | 2026-11-30 | LEGAL LG7's page check (#529, `db47ac37`): MW-58 🟡 → ✅ (an operator reads each AML signal kind on `/admin/ledger` at 1440 and 390 px; a member gets 404); the tier board recounted over the committed rows | 89% | 82% | 75% |
 | 2026-11-30 | T&S LK1 (#624, `c0840d7f`): PJ-54 🟡 → ✅ and PJ-64 🟡 → ✅ (no link is `safe` without a clean Web Risk lookup; offline or keyless links read "not checked" and open through `/exit`, and a filed link's "not checked" verdict is rescanned after 30 minutes) | 89% | 82% | 75% |
+| 2026-11-30 | SBP S4 done (#618, `S4D_COMMIT`): MW-27 ❌ → ✅ (buy, change or cancel a plan from `/pricing`), MW-29 ❌ → ✅ (Agency and the annual prices bought there), MW-25 🟡 → ✅ (caps and threshold are Business Pro's, now buyable); MW-20, MW-38, MK-07 and MK-24 narrowed (their plan gaps closed; other gaps remain); the "Plans enforced but nothing can be bought" gap row closed | 89% | 83% | 76% |

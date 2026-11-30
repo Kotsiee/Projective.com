@@ -7,12 +7,14 @@ import { IS_DEV } from "@web/utils/dev.ts";
 import { applyPageMeta, pageMeta } from "@features/marketing/core/seo.ts";
 import { siteOrigin } from "@features/marketing/core/site-origin.ts";
 import { EmptyState } from "@projective/ui/utils";
+import { InlineNotice } from "@projective/ui/feedback";
 import {
 	parsePricingQuery,
 	type PricingCatalogue,
 	type PricingPlane,
 } from "@projective/types/finance";
 import { PricingBackendService } from "@server/services/finance/PricingBackendService.ts";
+import { SubscriptionBackendService } from "@server/services/finance/SubscriptionBackendService.ts";
 import {
 	planeColumns,
 	planeMatrix,
@@ -21,7 +23,20 @@ import {
 	type PricingView,
 	resolvePricingView,
 } from "../core/pricing-view.ts";
-import { parsePricingSim, PRICING_SIM_COOKIE, simulatedHolder } from "../core/pricing-sim.ts";
+import {
+	parsePlanCheckoutSim,
+	parsePricingSim,
+	PLAN_CHECKOUT_SIM_COOKIE,
+	PRICING_SIM_COOKIE,
+	simulatedHolder,
+} from "../core/pricing-sim.ts";
+import {
+	NOTICE_COPY,
+	type PricingBuyer,
+	pricingBuyer,
+	type PricingNotice,
+	pricingNotice,
+} from "../core/pricing-commit.ts";
 import {
 	PLANE_LABELS,
 	PLANE_ORDER,
@@ -44,6 +59,11 @@ import PricingStyleAnchor from "../islands/PricingStyleAnchor.island.tsx";
  * (`resolvePricingView`: plane, cycle, emphasis, address), hand the header band its facts through
  * `state.pricingBand` (`pricingHeaderFor`), and render. In development the Dev Context Switcher's
  * `pricingViewer` stands in for the held plan (`pj.dev.pricing`), never for a price.
+ *
+ * Buying (SBP S4): the controller also resolves the {@link PricingBuyer} — whether plans sell on this
+ * host, the acting subject, and whether the viewer may bill it — so each column offers only a commit
+ * the doors would let through, and the notice Stripe's return (`?checkout=success|cancelled`) or a
+ * failed renewal calls for (the Dev Context Switcher's `planCheckout` forces one, `pj.dev.plan-checkout`).
  */
 
 // #region Copy
@@ -60,6 +80,8 @@ export const PRICING_META = {
 interface PricingPageData {
 	catalogue: PricingCatalogue | null;
 	view: PricingView | null;
+	buyer: PricingBuyer | null;
+	notice: PricingNotice | null;
 }
 
 export const handler = define.handlers({
@@ -81,10 +103,29 @@ export const handler = define.handlers({
 			signedIn ? PricingBackendService.current(viewer) : Promise.resolve(null),
 		]);
 		if (!catalogue.ok || !catalogue.data) {
-			return page<PricingPageData>({ catalogue: null, view: null }, { status: 503 });
+			return page<PricingPageData>({ catalogue: null, view: null, buyer: null, notice: null }, {
+				status: 503,
+			});
 		}
 
 		const held = current?.ok ? current.data?.current ?? null : null;
+		const buyer = pricingBuyer({
+			open: SubscriptionBackendService.isOpen(),
+			signedIn,
+			current: held,
+			subject: viewer.contextType === "personal" || !viewer.contextId
+				? { type: "personal" }
+				: held && held.audience !== "individual"
+				? { type: held.audience, id: viewer.contextId }
+				: null,
+		});
+		const notice = pricingNotice(
+			ctx.url.searchParams.get("checkout"),
+			held?.state ?? null,
+			IS_DEV
+				? noticeSim(parsePlanCheckoutSim(readCookies(ctx.req)[PLAN_CHECKOUT_SIM_COOKIE]))
+				: null,
+		);
 		const real: PricingHolder | null = held ? { planCode: held.planCode, plane: held.plane } : null;
 		const holder = IS_DEV
 			? simulatedHolder(parsePricingSim(readCookies(ctx.req)[PRICING_SIM_COOKIE]), real)
@@ -100,18 +141,24 @@ export const handler = define.handlers({
 			targetPlane,
 			search: view.search,
 		};
-		return page<PricingPageData>({ catalogue: catalogue.data, view });
+		return page<PricingPageData>({ catalogue: catalogue.data, view, buyer, notice });
 	},
 });
+
+/** The notice a `planCheckout` position forces, or `null` for `auto`. */
+function noticeSim(sim: ReturnType<typeof parsePlanCheckoutSim>): PricingNotice | null {
+	return sim === "auto" ? null : sim;
+}
 // #endregion
 
 // #region Page
 /** One plane's plans, grouped by audience where the plane has two (Business / Enterprise). */
 function PlanePanel(
-	{ catalogue, view, plane }: {
+	{ catalogue, view, plane, buyer }: {
 		catalogue: PricingCatalogue;
 		view: PricingView;
 		plane: PricingPlane;
+		buyer: PricingBuyer;
 	},
 ): JSX.Element {
 	const group = catalogue.planes.find((candidate) => candidate.plane === plane);
@@ -126,6 +173,7 @@ function PlanePanel(
 						audience={audience}
 						emphasised={view.emphasis[plane] === plan.code}
 						current={view.currentCode === plan.code}
+						buyer={buyer}
 					/>
 				))}
 			</ul>
@@ -143,8 +191,8 @@ function PlanePanel(
 }
 
 export default define.page<typeof handler>(function PricingPage({ data }) {
-	const { catalogue, view } = data;
-	if (!catalogue || !view) {
+	const { catalogue, view, buyer, notice } = data;
+	if (!catalogue || !view || !buyer) {
 		return (
 			<div class="pricing" id={PRICING_ROOT_ID}>
 				<PricingStyleAnchor />
@@ -167,6 +215,9 @@ export default define.page<typeof handler>(function PricingPage({ data }) {
 					A plan raises what you can do on Projective: seats, storage, proposals and tools. Prices
 					are set in pounds and shown in your currency.
 				</p>
+				{notice
+					? <InlineNotice align="start" class="pricing__notice" text={NOTICE_COPY[notice]} />
+					: null}
 			</header>
 			<div
 				class="pricing__plans"
@@ -175,7 +226,13 @@ export default define.page<typeof handler>(function PricingPage({ data }) {
 				aria-labelledby={planeTabId(view.plane)}
 			>
 				{PLANE_ORDER.map((plane) => (
-					<PlanePanel key={plane} catalogue={catalogue} view={view} plane={plane} />
+					<PlanePanel
+						key={plane}
+						catalogue={catalogue}
+						view={view}
+						plane={plane}
+						buyer={buyer}
+					/>
 				))}
 			</div>
 			<PricingPrinciples />

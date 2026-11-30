@@ -20,8 +20,10 @@
 --      Team Free.
 --   6. Seat sync: the worklist names a Stripe-billed seat plan whose seats past the included ones differ
 --      from the recorded count, until finance.record_subscription_seats records what the job set.
+--   7. Read-only, as PostgREST runs a STABLE door: a business owner gets an answer from
+--      finance.plan_billing_customer and finance.begin_plan_checkout, never 25006 (no row lock).
 --
--- Rollback-safe: one transaction, ends in ROLLBACK. Run against a migrated, seeded DB:
+-- Rollback-safe: two transactions, each ending in ROLLBACK. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     < supabase/probes/plan_checkout.sql
 --
@@ -276,3 +278,41 @@ RESET ROLE;
 -- #endregion
 
 ROLLBACK;
+
+-- #region 7. Through the API the plan doors run read-only
+-- PostgREST runs a STABLE function in a read-only transaction, so for a business both doors must answer
+-- without a row lock (25006 otherwise). Fixture: Helia Finance (owner Priya Raman), Business Free.
+BEGIN;
+SELECT set_config('probe.b', (SELECT id::text FROM org.business_profiles WHERE slug = 'heliafinance'), true);
+SELECT set_config('request.jwt.claims', json_build_object(
+    'sub', (SELECT user_id FROM org.users_public WHERE username = 'priyaraman'), 'role', 'authenticated')::text, true);
+SET LOCAL transaction_read_only = on;
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE
+    v_state text;
+    v_msg text;
+BEGIN
+    BEGIN
+        PERFORM finance.plan_billing_customer('business', current_setting('probe.b')::uuid);
+    EXCEPTION WHEN OTHERS THEN
+        GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+    END;
+    IF v_state IN ('25006', '42501') THEN
+        RAISE EXCEPTION 'FAIL 7a the portal door refused a business owner read-only: % %', v_state, v_msg;
+    END IF;
+    RAISE NOTICE 'PASS 7a the portal door answers a business owner in a read-only transaction';
+    v_state := NULL;
+    BEGIN
+        PERFORM finance.begin_plan_checkout('business_pro', 'monthly', 'business', current_setting('probe.b')::uuid);
+    EXCEPTION WHEN OTHERS THEN
+        GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
+    END;
+    IF v_state IN ('25006', '42501') THEN
+        RAISE EXCEPTION 'FAIL 7b the checkout door refused a business owner read-only: % %', v_state, v_msg;
+    END IF;
+    RAISE NOTICE 'PASS 7b the checkout door answers a business owner in a read-only transaction';
+END $$;
+RESET ROLE;
+ROLLBACK;
+-- #endregion

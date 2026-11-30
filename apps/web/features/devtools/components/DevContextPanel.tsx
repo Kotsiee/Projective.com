@@ -24,6 +24,7 @@ import {
 	DEV_DISCOVERY_ACTIVITIES,
 	DEV_DISCOVERY_VIEWERS,
 	DEV_PRICING_VIEWERS,
+	DEV_PLAN_CHECKOUTS,
 	DEV_DISPUTE_STATES,
 	DEV_SESSION_CANCEL_WINDOWS,
 	DEV_TICKET_DISPUTES,
@@ -1288,6 +1289,19 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						disabled={!o.enabled}
 						onChange={(pricingViewer) => {
 							patchDevContext({ pricingViewer });
+							reloadPricingPage();
+						}}
+					/>
+				</Field>
+
+				<Field label="Plan checkout" hint="/pricing · return notice · reloads">
+					<Segment
+						name="Plan checkout"
+						options={DEV_PLAN_CHECKOUTS}
+						value={o.planCheckout}
+						disabled={!o.enabled}
+						onChange={(planCheckout) => {
+							patchDevContext({ planCheckout });
 							reloadPricingPage();
 						}}
 					/>

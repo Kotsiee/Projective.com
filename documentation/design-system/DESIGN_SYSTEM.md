@@ -2758,8 +2758,13 @@ verbatim because every component depends only on the token contract (Part A) —
 > as one `MetaLine`, and at most one commit, with the held plan reading "Your plan" as text and the
 > emphasised plan on a solid `--surface-1` region. `PlanMatrix` (`components/`, with the
 > `PlanMatrixTable` island) is the comparison: the `DataTable` from `--bp-md` with no sort, filter or
-> resize controls, and one `<details>` per plan below it. Feature components, not `@projective/ui`
-> roster entries, until a second surface needs them.
+> resize controls, and one `<details>` per plan below it. `PlanCommit` (`islands/`, SBP S4) is a
+> column's one live commit: **Choose …** (`primary`, filled on the emphasised plan, outlined
+> elsewhere) opens Stripe Billing Checkout, **Change plan** and **Manage plan** (`neutral` outlined)
+> the customer portal; it shows `loading` while it runs and a refusal's sentence beneath it
+> (`--danger`, `role="alert"`). A guest's **Choose …** is a plain `Button` link to sign in. Back from
+> Stripe, one `InlineNotice` under the lede says what happened. Feature components, not
+> `@projective/ui` roster entries, until a second surface needs them.
 
 > **The Universal Invite modal (app composite, Decisions #318, #405).** `UniversalInviteModal`
 > (`apps/web/features/invites/components/`) is the ONE invite surface for a project, a team and a

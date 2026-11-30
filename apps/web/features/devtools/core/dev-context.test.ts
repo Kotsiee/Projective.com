@@ -588,6 +588,37 @@ Deno.test("pricingViewer — auto is inert; every other position reaches /pricin
 });
 // #endregion
 
+// #region planCheckout (/pricing's return notice, server-side through its own cookie, SBP S4)
+const PLAN_CHECKOUT_ATTR = "data-dev-plan-checkout";
+
+Deno.test("planCheckout — auto is inert; a forced notice reaches /pricing through pj.dev.plan-checkout", async () => {
+	assertEquals(ctx.DEV_DEFAULTS.planCheckout, "auto");
+	assertEquals(ctx.DEV_PLAN_CHECKOUTS.map((o) => o.value), [
+		"auto",
+		"success",
+		"cancelled",
+		"payment_failed",
+	]);
+	const last = (writes: readonly string[]) =>
+		writes.filter((w) => w.startsWith("pj.dev.plan-checkout=")).at(-1);
+	await withCookieJar((root, writes) => {
+		ctx.patchDevContext({ enabled: true, planCheckout: "payment_failed" });
+		assertEquals(root.attributes.get(PLAN_CHECKOUT_ATTR), "payment_failed");
+		assertEquals(seam.readDevSeam()?.planCheckout, "payment_failed");
+		assertEquals(last(writes), "pj.dev.plan-checkout=payment_failed; path=/; samesite=lax");
+
+		ctx.patchDevContext({ planCheckout: "auto" });
+		assertFalse(root.attributes.has(PLAN_CHECKOUT_ATTR));
+		assertEquals(last(writes), "pj.dev.plan-checkout=; path=/; max-age=0; samesite=lax");
+
+		ctx.patchDevContext({ planCheckout: "success" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(PLAN_CHECKOUT_ATTR));
+		assertEquals(last(writes), "pj.dev.plan-checkout=; path=/; max-age=0; samesite=lax");
+	});
+});
+// #endregion
+
 // #region aal (a stub session's two-step assurance, server-side through a cookie, Decision #612)
 const AAL_ATTR = "data-dev-aal";
 

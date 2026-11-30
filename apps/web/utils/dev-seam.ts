@@ -25,7 +25,7 @@ import type {
 	ContextRankingOverride,
 	EmbeddingsOverride,
 } from "@projective/types/explore";
-import type { PricingViewerSim } from "@features/pricing/core/pricing-sim.ts";
+import type { PlanCheckoutSim, PricingViewerSim } from "@features/pricing/core/pricing-sim.ts";
 import { IS_DEV } from "./dev.ts";
 
 // #region Contract
@@ -555,6 +555,13 @@ export type DevDiscoveryActivity = DiscoveryActivitySim;
 export type DevPricingViewer = PricingViewerSim;
 
 /**
+ * The line `/pricing` shows after a plan checkout (SBP S4): `auto` (Stripe's real return and the plan's
+ * real state), or `success` · `cancelled` · `payment_failed` forced. SERVER-side, through its own
+ * `pj.dev.plan-checkout` cookie (`features/pricing/core/pricing-sim.ts`); it changes the notice only.
+ */
+export type DevPlanCheckout = PlanCheckoutSim;
+
+/**
  * Discovery's embeddings switch (Decision #179): `auto` follows `EMBEDDINGS_ENABLED`; `on` / `off`
  * override it for this browser. SERVER-side: the switcher mirrors it into the `pj.dev.embeddings`
  * cookie, which only a development build reads, and a discovery page reloads to apply it. Turning it
@@ -933,6 +940,8 @@ export interface DevSeamState {
 	discoveryActivity?: DevDiscoveryActivity;
 	/** The simulated `/pricing` viewer. Optional like `walletAurora`; absent reads as `auto`. */
 	pricingViewer?: DevPricingViewer;
+	/** The simulated `/pricing` checkout outcome. Optional like `walletAurora`; absent reads as `auto`. */
+	planCheckout?: DevPlanCheckout;
 	/** The embeddings switch override. Optional like `walletAurora`; absent reads as `auto`. */
 	embeddings?: DevEmbeddings;
 	/** The context-ranking override. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1259,6 +1268,12 @@ const PRICING_VIEWERS: readonly DevPricingViewer[] = [
 	"team_pro",
 	"agency",
 ];
+const PLAN_CHECKOUTS: readonly DevPlanCheckout[] = [
+	"auto",
+	"success",
+	"cancelled",
+	"payment_failed",
+];
 const EMBEDDINGS_MODES: readonly DevEmbeddings[] = ["auto", "on", "off"];
 const CONTEXT_RANKING_MODES: readonly DevContextRanking[] = ["auto", "on", "off"];
 const EMAIL_CONFIRMATIONS: readonly DevEmailConfirmation[] = [
@@ -1384,6 +1399,7 @@ export function readDevSeam(): DevSeamState | null {
 		discoveryViewer: coerce(ds.devDiscoveryViewer, DISCOVERY_VIEWERS, "auto"),
 		discoveryActivity: coerce(ds.devDiscoveryActivity, DISCOVERY_ACTIVITIES, "auto"),
 		pricingViewer: coerce(ds.devPricingViewer, PRICING_VIEWERS, "auto"),
+		planCheckout: coerce(ds.devPlanCheckout, PLAN_CHECKOUTS, "auto"),
 		embeddings: coerce(ds.devEmbeddings, EMBEDDINGS_MODES, "auto"),
 		contextRanking: coerce(ds.devContextRanking, CONTEXT_RANKING_MODES, "auto"),
 		emailConfirmation: coerce(ds.devEmailConfirmation, EMAIL_CONFIRMATIONS, "auto"),

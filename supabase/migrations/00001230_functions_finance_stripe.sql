@@ -3338,8 +3338,14 @@ BEGIN
         IF NOT COALESCE(v_can_bill, false) THEN
             RAISE EXCEPTION 'auth: only a member who manages billing can buy a plan for it' USING ERRCODE = '42501';
         END IF;
-        IF p_subject_type = 'business' THEN
-            PERFORM org.fn_assert_business_not_archived(p_subject_id);
+        -- An archived business buys nothing (Decision #248 (k)). The plain read of
+        -- org.fn_assert_business_not_archived, without its FOR SHARE: PostgREST runs these STABLE doors in a
+        -- read-only transaction, which refuses a row lock (25006).
+        IF p_subject_type = 'business'
+           AND (SELECT b.status FROM org.business_profiles b WHERE b.id = p_subject_id) = 'archived' THEN
+            RAISE EXCEPTION USING ERRCODE = '55000',
+                MESSAGE = 'business_not_active: this business is archived — restore it first',
+                DETAIL = pg_catalog.jsonb_build_object('business_id', p_subject_id, 'status', 'archived')::text;
         END IF;
         v_name := CASE p_subject_type
             WHEN 'team' THEN (SELECT t.name FROM org.teams t WHERE t.id = p_subject_id)

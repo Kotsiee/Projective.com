@@ -13,8 +13,8 @@
 --      or finance.plan_entitlements. It returns every public plan (9 seeded since SBP S2), audience
 --      then sort_order, each with its active prices and its entitlements, and nothing about a
 --      subscription, grant or subject (agency_plan.sql checks the prices themselves).
---   3. business_plan_gates_enforced is seeded false (#472): a Business Free entity is not refused
---      PK402 for monthly invoicing.
+--   3. business_plan_gates_enforced is seeded true (#472; SBP S4: /pricing sells Business Pro): a
+--      Business Free entity is refused PK402 for monthly invoicing.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -277,17 +277,17 @@ END $$;
 RESET ROLE;
 -- #endregion
 
--- #region 4. The business plan gates are off for UAT (#472)
+-- #region 4. The business plan gates are on now that a page sells the plan (#472, SBP S4)
 DO $$
 BEGIN
     IF (SELECT (p.value #>> '{}')::boolean FROM security.platform_params p WHERE p.key = 'business_plan_gates_enforced')
-       IS DISTINCT FROM false THEN
-        RAISE EXCEPTION 'FAIL 4a business_plan_gates_enforced is not seeded false (Decision #472)';
+       IS DISTINCT FROM true THEN
+        RAISE EXCEPTION 'FAIL 4a business_plan_gates_enforced is not seeded true (Decision #472, SBP S4)';
     END IF;
-    IF finance.fn_business_plan_gates_enforced() THEN
-        RAISE EXCEPTION 'FAIL 4a the gates read as on';
+    IF NOT finance.fn_business_plan_gates_enforced() THEN
+        RAISE EXCEPTION 'FAIL 4a the gates read as off';
     END IF;
-    RAISE NOTICE 'PASS 4a business_plan_gates_enforced is seeded false for UAT';
+    RAISE NOTICE 'PASS 4a business_plan_gates_enforced is seeded true';
 END $$;
 
 SELECT pg_temp.act(pg_temp.id('O'));
@@ -303,10 +303,10 @@ BEGIN
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT;
     END;
-    IF v_state IS NOT NULL THEN
-        RAISE EXCEPTION 'FAIL 4b a Business Free owner was refused monthly invoicing: % "%"', v_state, v_msg;
+    IF v_state IS DISTINCT FROM 'PK402' OR v_msg NOT LIKE 'entitlement: intervaled_invoicing:%' THEN
+        RAISE EXCEPTION 'FAIL 4b a Business Free owner was not refused monthly invoicing PK402: % "%"', v_state, v_msg;
     END IF;
-    RAISE NOTICE 'PASS 4b a Business Free entity sets monthly invoicing with the gates off';
+    RAISE NOTICE 'PASS 4b a Business Free entity is refused monthly invoicing (PK402): it is Business Pro''s';
 END $$;
 RESET ROLE;
 -- #endregion
