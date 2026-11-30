@@ -316,6 +316,14 @@ GRANT ALL ON TABLE finance.stripe_balance_snapshots TO service_role;
 REVOKE ALL ON TABLE finance.stripe_reconciliation_items FROM PUBLIC, anon, authenticated;
 GRANT ALL ON TABLE finance.stripe_reconciliation_items TO service_role;
 
+-- The shadow journal (FBP MR8a): definers write it; no client role holds it. The service role reads.
+REVOKE ALL ON TABLE finance.journal_accounts FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE finance.journal_accounts TO service_role;
+REVOKE ALL ON TABLE finance.journal_entries FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE finance.journal_entries TO service_role;
+REVOKE ALL ON TABLE finance.journal_lines FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE finance.journal_lines TO service_role;
+
 GRANT ALL ON TABLE finance.idempotency_keys TO service_role;
 
 -- finance.v_wallet_reconciliation grant → 00003005_permissions_view_grants.sql (view, Category 3).

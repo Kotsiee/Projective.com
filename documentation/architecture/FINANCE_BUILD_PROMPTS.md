@@ -8,7 +8,7 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 10 open, 4 partly done, 38 done or superseded
+> **Verified against code 2026-11-23 at `f2e25929`.** 8 open, 4 partly done, 40 done or superseded
 > (§0 ledger). Runnable now: UI1
 > and UI3 (app lane); SV8 step 3.
 >
@@ -75,6 +75,8 @@
 | MR5  | The platform's Stripe balance reconciled with the ledger daily, line by line and in total, read-only and never correcting: `finance.stripe_reconciliation_*`, `StripeReconciliationService`, `/admin/ledger` Stripe (#600) | `fabb52fe`             | `fabb52fe^`    |
 | MR6  | A read-only `deno task stripe:preflight` and the SA §Stripe 1.4 go-live runbook (#476)                    | `cb01469d`, `e9e36f8d` | `f2e25929` |
 | MR7  | One counsel brief (`FOUNDER_QUESTIONNAIRE.md` Part D, #473) and the Escrow age reader                     | `14f36cb0`             | `f2e25929` |
+| MR8a | The shadow journal (`finance.journal_*`): the chart, append-only, refused at commit unless balanced; the primitives and the escrow doors post (#607) | `MR8_COMMIT`           | `MR8_PARENT` |
+| MR8b | Every other money door posts; `v_trial_balance` / `v_journal_ties` tie it to DB16 and MR5 nightly (`finance-journal-check`); `/admin/ledger` Journal (#607) | `MR8_COMMIT`           | `MR8_PARENT` |
 
 ### 0.1 Run order
 
@@ -93,13 +95,13 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | 2 (UAT) | ✅ PM-GH1 (F23, #599) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · **UI1**                                                                      |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
 | 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → **UI6** · **UI4** (both after UI1) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
-| 4       | **MR8a → MR8b** (F16), alone: nothing else runs in the SQL lane beside them                                                        | —                                                                                                         |
+| 4       | ✅ MR8a → MR8b (F16, #607), alone in the SQL lane                                                                                   | —                                                                                                         |
 | Later   | **DB18 step 4** (MR5 done, #600) · **E3** (SCH-WP6 landed, #581)                                                                                          | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
 **SBP ✅ S1 → S2 → S3 → S4** (F14, UAT) run in Waves 2–3 as the second SQL session from
 another track: before each starts, check that its FILES are disjoint from the SQL-lane prompt
-running then. S4 never runs beside MR8b (`00001230` + `stripe-webhook.ts`).
+running then.
 
 Why this order:
 
@@ -116,17 +118,14 @@ Why this order:
   entity currency (DB9), fresh rates (DB17, done: #539, #573), then the own-wallet conversion (DB18: built, locked, #586; step 4 left).
 - **External reconciliation (MR5) ✅ (#600):** built after MR3, on DB16's terms and DB9's settlement
   currencies; it recognises MR3's refunds (`finance.card_refunds`).
-- **The journal runs last and alone:** it touches every money definer.
+- **The journal ran last and alone** (MR8a + MR8b, #607): it touches every money definer, so a money
+  prompt from here on posts its own entry in the same change (`finance-model.md` §6).
 
 ### 0.2 Prompts in this file that may not run in parallel
 
-- `00001240`: MR8b.
-- `00001210`: MR8b. `00001200`: MR8a, DB18 step 4.
-- `00000017`: MR8a.
-- `00001230` + `stripe-webhook.ts`: MR8b.
-- `00001830`: MR8a. `00003004`: MR8a. `00001150`: MR8b. `00001510`: MR8b.
-- `/admin/ledger` (`features/admin`, `LedgerHealthService`): MR8b and DB18 step 4 each add a
-  section, one at a time (MR3's Unledgered payments landed, #589).
+- `00001200`: DB18 step 4 (MR8a and MR8b landed, #607).
+- `/admin/ledger` (`features/admin`, `LedgerHealthService`): DB18 step 4 adds its section after
+  MR8b's Journal (#607) and MR3's Unledgered payments (#589).
 - The wallet stylesheets: UI1 with every UI prompt. `WalletDialogs.tsx`, `WalletHome.island.tsx`:
   UI3, UI5.
 - `apps/web/features/checkout/**`: UI5, UI6. Check `git status` for the Decision #243 peers
@@ -137,14 +136,14 @@ Why this order:
 
 | Hot file                             | Finance prompts that write it                            | Other writers (never at the same time)                             |
 | :----------------------------------- | :------------------------------------------------------- | :----------------------------------------------------------------- |
-| `00001240` (finance money)           | MR8b                                                     | PM-WP4, LEGAL_COMPLIANCE LG4                                       |
+| `00001240` (finance money)           | — (MR8b done, #607)                                      | PM-WP4, LEGAL_COMPLIANCE LG4                                       |
 | `00005060` (jobs)                    | —                                                        | comms, PM, scheduling and security packages that add a job         |
-| `00001150` (stage funding)           | MR8b                                                     | every P-track SQL step on it                                       |
-| `00001155` (sessions)                | MR8b                                                     | every SCH work package                                             |
-| `00001510` (scheduling)              | MR8b                                                     | every SCH work package                                             |
+| `00001150` (stage funding)           | — (MR8b done, #607)                                      | every P-track SQL step on it                                       |
+| `00001155` (sessions)                | — (MR8b done, #607)                                      | every SCH work package                                             |
+| `00001510` (scheduling)              | — (MR8b done, #607)                                      | every SCH work package                                             |
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
 | `00002510` (grants)                  | —                                                        | many                                                               |
-| `stripe-webhook.ts` + `00001230`     | MR8b                                                     | SBP S4                                                             |
+| `stripe-webhook.ts` + `00001230`     | — (MR8b done, #607)                                      | SBP S4                                                             |
 | `live-wallet.ts` / `wallet-scope.ts` | SV8, UI3                                                 | RED WP2                                                            |
 | `features/devtools` + `dev-seam.ts`  | UI3                                                      | SBP S4, S6; IDG F6                                                 |
 
@@ -160,7 +159,6 @@ Why this order:
   writes the escrow's `bonus_deadline_at` (#572 (c)).
 - **DB13** (done) changed the project setup copy (`apps/web/features/projects/components/setup/*`):
   the deadline bonus toggle now shows on One-Offs and Pipelines (#578).
-- **SBP S4** never runs beside MR8b (`stripe-webhook.ts`, `00001230`).
 - **RED WP2 / WP11** (the wallet read path, SQL aggregates) no longer wait: SV5 landed (#588; its
   flag (a) asks WP11 for a `DISTINCT ON` view of the newest rate per quote). **RED WP4** (keyboard on
   money paths) waits for UI3 and UI5. **RED WP7** (the money sweep and its lint ban) waits for
@@ -182,8 +180,8 @@ Why this order:
 **🧑 stops in this file.** None is open: DB18's (whether to offer an own-wallet Convert at all) was
 ruled build it, locked (#586).
 
-**Ruled, and written into their prompts as steps:** DB18's margin (#435 (C)) and its Convert (#586) and MR8a
-(#463); MR3's (#464) and MR5's (#460) are built (#589, #600).
+**Ruled, and written into their prompts as steps:** DB18's margin (#435 (C)) and its Convert (#586);
+MR3's (#464), MR5's (#460) and MR8a's (#463) are built (#589, #600, #607).
 
 **⚖️ ruled, pending counsel** (build behind a flag that stays off; never switch it on). One brief
 holds all three: `FOUNDER_QUESTIONNAIRE.md` Part D (#473, MR7).
@@ -220,7 +218,7 @@ S1 (`6e76132c`) and back on in S4.
 - **Planned, no prompt:** the Income Smoother engine (ruling M6: a `PRODUCT_SPEC.md` entry first),
   instant payouts and maintenance cycles (ruling P3), and the wallet-plus-card split payment (CO17).
   The Stripe-balance reconciliation (FA L6) and the shadow journal (ruling M2 B) have left Planned:
-  MR5 (#460, built: #600) and MR8a → MR8b (#463).
+  MR5 (#460, built: #600) and MR8a → MR8b (#463, built: #607).
 
 ### 0.7 PRODUCTION_READINESS §F row map
 
@@ -243,7 +241,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F13   | Normal · PROD           | ✅  | DB13, DB20, DB13b and the quote-offer bonus done (#578, #579, #582)    | —                               |
 | PRD-F14   | High · UAT              | ❌  | SBP S1 done (`6e76132c`) · **S2 → S3 → S4**                              | ruled (#252 (f); #472)          |
 | PRD-F15   | Critical · PROD         | ❌  | No prompt: counsel (MR7 done wrote the brief, #473)                     | ⚖️ counsel + Stripe             |
-| PRD-F16   | High · PROD             | ❌  | **MR8a → MR8b**                                                         | ruled (#463)                    |
+| PRD-F16   | High · PROD             | ✅  | MR8a + MR8b done (#607)                                                 | —                               |
 | PRD-F17   | Critical · PROD         | 🟡  | No prompt: a human's live run of MR6's preflight (MR6 done, #476)       | human Dashboard acts            |
 | PRD-F18   | ⏸                       |  ⏸  | not scored (rides counsel #435 (a); the feed is built, DB17)            | —                               |
 | PRD-F19   | ⏸                       |  ⏸  | not scored (#343)                                                       | —                               |
@@ -453,92 +451,7 @@ STEPS:
 
 ACCEPTANCE: ledger_health probe (or its section of an existing one) reads the key; a converted
 amount in the fixture shows in both currencies; the section renders at 1440 and 390.
-HOT: /admin/ledger, after MR8b's section (one at a time); MR5's landed (#600).
-```
-
-### MR8a / MR8b — The shadow double-entry journal (PRD-F16)
-
-```text
-PROMPT MR8a: The shadow double-entry journal — accounts, entries and the primitives that write
-them
-
-ROLE: Ledger architect.
-
-CONTEXT: The ledger is single-entry with materialised balances (00001200:44, :148). Ruling M2 B:
-"shadow double-entry written by every money definer once live money passes a pilot, an enterprise
-asks for an audit trail, or an auditor or regulator does." System wallets are not materialised
-(ruling M2; DB8 removed 'system' from WalletOwnerType, #538), so system accounts live in the journal,
-never in finance.wallets. Its hard WAIT on MR5 (#463 (a)) is met: MR5 landed (#600), and DB16 has too. MR8b follows it.
-
-Ruled (Decision #463, owner, 2026-11-18: A · A): a public launch IS "live money past a pilot", so
-the journal is built before PROD (a journal added after live volume must be rebuilt from
-single-entry rows, which DB16 showed cannot tell cash from credit without the event tables). It is
-written inside the money primitives and the doors that move money without a wallet leg (escrow hold
-and release, fees, chargeback loss, settlement, conversion): one balanced entry per movement in the
-same transaction, as M2 says ("every money definer"), never an AFTER INSERT trigger on
-finance.transactions.
-
-FILES (MR8a): 00000017 (finance.journal_accounts: code, currency, kind, system; finance.
-journal_entries: occurred_at, source_kind, source_id, idempotency_key, transaction_id;
-finance.journal_lines: entry, account, wallet_id, debit_minor, credit_minor, exactly one of them
-> 0); 00001830 (append-only, plus a DEFERRABLE constraint trigger: Σ debit = Σ credit per entry per
-currency at commit); 00001200 (fn_wallet_credit, fn_wallet_debit, fn_wallet_credit_pending and
-the escrow hold and release write entries); 00003004 (finance.v_trial_balance per currency);
-supabase/seeds/gen/emit-finance.ts (the seed goes through doors since DB16, so the journal fills
-itself; regenerate 07_finance.sql); probes journal_balance.sql (new);
-documentation/database/finance/*, finance-model.md §6, SYSTEM_ARCHITECTURE.md (Integration
-Blueprints: B built).
-
-THE CHART (per currency; refine it in the change and document it): stripe_platform_cash ·
-connected_in_transit · wallet_liability (one control account, with a subledger by wallet_id) ·
-escrow_liability · pending_liability · fee_revenue · fx_spread_revenue · stripe_fees ·
-platform_loss · fx_position.
-
-STEPS (MR8a):
-  0. The ruling (above): nothing to ask.
-  1. Tables, the append-only trigger and the balance constraint.
-  2. The primitives and the escrow doors write their entries.
-  3. Before and after the change, measure fn_wallet_credit's cost (EXPLAIN ANALYZE on a seeded
-     wallet), and report both figures.
-
-ACCEPTANCE (MR8a): journal_balance.sql proves:
-  - every movement through the primitives and escrow doors writes one balanced entry;
-  - an unbalanced entry is refused at commit;
-  - the trial balance nets to zero per currency;
-  - the wallet_liability subledger equals balance_cents for every wallet;
-  - escrow_liability equals the held escrows.
-Every existing finance probe passes unchanged.
-```
-
-```text
-PROMPT MR8b: Every remaining money door writes the journal, and the journal ties to DB16 and MR5
-
-ROLE: Ledger engineer. Runs alone in the SQL lane: it touches 00001150, 00001155, 00001210,
-00001230, 00001240, 00001260 and 00001510.
-
-STEPS:
-  1. Grep every door that changes money: card settlement, refunds, chargebacks and losses,
-     transfers and payouts (connected_in_transit), the fees, team splits and vault retention, Fair
-     Exit, session forfeits, orders and product sales, #435's conversions, MR3's card refunds.
-     Each writes its entry. A door you cannot place in the chart is a finding to report, never an
-     account to invent. SCH-WP6's paid consultations (a6fe17fe, #581) are among them:
-     place_wallet_order's discovery_call line (00001210); projects.fn_book_consultation's escrow
-     hold and projects.fn_unwind_consultation's full refund through fn_refund_seat_escrow
-     (00001155); scheduling.trg_paid_call_settles (00001510, fired from 00001860). A paid call's
-     release, cancellation and no-show refund go through the existing session doors.
-  2. The ties:
-     - v_trial_balance's cash and liability accounts reproduce v_conservation_identity's two sides
-       per currency (DB16);
-     - stripe_platform_cash equals MR5's latest snapshot, less in-flight timing.
-     Each gap writes ops.log_entries (scope finance.journal), which MR4's pipeline routes.
-  3. /admin/ledger: a trial balance per currency.
-
-ACCEPTANCE: journal_balance.sql extended to every door; conservation_identity.sql and every other
-finance probe stay green; the seed's trial balance nets to zero.
-
-SAME CHANGE (MR8b): PRD-F16 ❌ → ✅; the M2 B markers in finance-model.md §6 and SA; both
-scoreboards; one Score history line.
-HOT: every finance SQL file. Nothing else runs in the SQL lane beside MR8a or MR8b.
+HOT: /admin/ledger, after MR8b's Journal section (#607) and MR5's (#600).
 ```
 
 ---
@@ -1056,6 +969,6 @@ or Planned.
 | MONEY §4 delta for PM-GH1                        | handed off to `PM_BUILD_PROMPTS.md` PM-GH1                                                                                |
 | MONEY §4 delta for SBP S1 → S4                   | `SUBSCRIPTIONS_BUILD_PROMPTS.md` §0 and S4                                                                                |
 | MONEY §5 MR0, MR1, MR2, MR4, MR6, MR7            | done, §0.0                                                                                                                |
-| MONEY §5 MR3, MR5, MR8a / MR8b                   | §3, after DB21                                                                                                            |
+| MONEY §5 MR3, MR5, MR8a / MR8b                   | done, §0.0                                                                                                                |
 | MONEY §5 MR9                                     | §7, before Z1                                                                                                             |
 | MONEY §6 "What no prompt here can close"         | §0.7, after the row map                                                                                                   |

@@ -309,19 +309,46 @@ Projective uses a tiered ledger, not a single monolithic wallet:
   area), the **Fee Collection Account** (routes the service fee + marketplace commissions), and the
   **Dispute Lockbox** (holds contested funds).
 
-> **Not built — and the ledger model is ruled** (Decision #337, ruling M2). None of the three system
-> wallets exists, and money is not derived double-entry: it is a per-wallet single-entry ledger
-> (§7). The ruling is **A now, B before scale**. A: a per-currency **conservation-identity view**
-> (`finance.v_conservation_identity`: Σ external in − Σ external out = Σ held + Σ fees retained − Σ
-> platform losses, the external terms read from the event tables), checked nightly after
-> `finance.fn_reconcile_wallets` by `finance.fn_check_conservation`, and read by operators on
-> `/admin/ledger` (FBP DB16). A new money flow adds its terms to the view in the same change. B: a
-> **shadow double-entry** journal written by every money definer — **Planned**, built when any of
-> three triggers fires: live money beyond a pilot, an enterprise audit-trail ask, or an auditor or
-> regulator. The first is ruled to fire at the public launch (Decision #463), so B is built before
-> PROD, after the conservation view. Each money definer posts one balanced entry per movement in its
-> own transaction; a trigger on `finance.transactions` is not enough, because escrow and fee moves
-> write no `transactions` row. Derived balances by a big-bang rewrite are not on the table.
+> **The ledger model is ruled** (Decision #337, ruling M2: A now, B before scale) **and both halves
+> are built.** Balances stay a per-wallet single-entry ledger with materialised balances (§7); the
+> system wallets are not wallets but accounts of the journal below. **A**, the per-currency
+> **conservation-identity view** (`finance.v_conservation_identity`: Σ external in − Σ external out =
+> Σ held + Σ fees retained − Σ platform losses, the external terms read from the event tables), is
+> checked nightly after `finance.fn_reconcile_wallets` by `finance.fn_check_conservation` and read by
+> operators on `/admin/ledger` (FBP DB16). A new money flow adds its terms to the view in the same
+> change. **B**, the **shadow double-entry journal** (`finance.journal_accounts` /
+> `journal_entries` / `journal_lines`), is built before PROD because a public launch is "live money
+> past a pilot" (Decision #463; FBP MR8a, MR8b, Decision #607). Every movement is posted twice, as one
+> entry whose debits equal its credits per currency, in the transaction that moves it: the
+> primitives post their wallet leg and its counterpart (`finance.fn_journal_contra` places every
+> ledger reason), and every door that moves money without a wallet leg posts that leg itself (an
+> escrow's fee, a transfer leaving the platform's Stripe balance, a lost chargeback, a refund's
+> uncovered part, an order's commission and tax). An entry that does not balance is refused at
+> commit. Nothing reads a balance from the journal: `finance.v_journal_ties` ties it to the books
+> every night (`finance.fn_check_journal`, scope `finance.journal`) and on `/admin/ledger`'s Journal
+> section. A new money flow posts its entry in the same change, and a door that cannot be placed in
+> the chart is a finding, never a new account.
+>
+> **The chart**, per currency (the account's normal side in brackets):
+>
+> | Account                 | Kind          | What it holds                                                                                               |
+> | :---------------------- | :------------ | :---------------------------------------------------------------------------------------------------------- |
+> | `stripe_platform_cash`  | asset (Dr)    | card money in the platform's Stripe balance: top-ups in, card refunds and lost chargebacks out, transfers out |
+> | `receivable_on_account` | asset (Dr)    | what a business owes on account: an on-account credit until its invoice is paid                            |
+> | `connected_in_transit`  | liability (Cr)| a withdrawal debited from its wallet whose transfer has not yet left the platform's balance                |
+> | `wallet_liability`      | liability (Cr)| what the platform owes each wallet; its subledger by wallet equals every `balance_cents`                  |
+> | `escrow_liability`      | liability (Cr)| the Escrow Pool: every escrow held, reserved or disputed, with its deadline bonus still held               |
+> | `pending_liability`     | liability (Cr)| earned money in the pending window, subledger by wallet; the Dispute Lockbox is its `on_hold` rows (a state, not an account) |
+> | `tax_payable`           | liability (Cr)| tax checkout collected for the platform to remit (Decision #490)                                           |
+> | `fee_revenue`           | revenue (Cr)  | the Fee Collection Account: stage-completion fees and marketplace commission kept                         |
+> | `fx_spread_revenue`     | revenue (Cr)  | the disclosed FX margin (Decision #435)                                                                     |
+> | `stripe_fees`           | expense (Dr)  | Stripe's own fees: in the chart, posted by nothing, because the ledger never holds them (MR5 reads them)   |
+> | `platform_loss`         | expense (Dr)  | unrecovered chargebacks and refunds, and the promo share the platform funds                               |
+> | `fx_position`           | clearing (Dr) | each conversion's two sides: per currency, what conversions brought in less what they took out           |
+>
+> Two kinds of money have no account and are reported, not posted (Decision #607 flag (c)): money
+> Stripe settled that the ledger never credited (a payment held for reconciliation) and the developer
+> simulator's `simulated_*` rows, which mint what they credit (#423 (A)).
 
 ## 7. Wallet States & the Financial State Machine
 

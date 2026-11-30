@@ -6,10 +6,18 @@ import type {
 	ConservationNight,
 	ConversionDrift,
 	EscrowAge,
+	JournalAccountCode,
+	JournalAccountKind,
+	JournalNight,
+	JournalSubledgerDrift,
+	JournalTie,
+	JournalTieRow,
 	LedgerConservation,
 	LedgerDrift,
 	LedgerHealth,
+	LedgerJournal,
 	StripeReconciliationRead,
+	TrialBalanceRow,
 	UnledgeredPaymentsRead,
 	WalletDrift,
 } from "@projective/types/finance";
@@ -27,10 +35,11 @@ import { StripeReconciliationService } from "./StripeReconciliationService.ts";
  * (00001200), Escrow age from `finance.read_escrow_age()` (MR7, Decision #473), Alerts from
  * `ops.read_alert_deliveries()` (MR4, Decision #461), AML signals from `finance.read_aml_signals()`
  * (LG7, Decision #529), Unledgered payments from `finance.read_unledgered_payments()` (MR3, Decision
- * #464), Stripe from `finance.read_stripe_reconciliation()` (MR5, Decision #460). Each door is the gate: it
+ * #464), Stripe from `finance.read_stripe_reconciliation()` (MR5, Decision #460), and the shadow journal's
+ * trial balance and ties from `get_ledger_health()` again (MR8b, Decision #463). Each door is the gate: it
  * refuses anyone but a platform operator (`security.is_admin()`) with 42501, which maps to 403 and the
  * page answers with a 404, as `/admin/disputes` does (Decision #212). Nothing here decides or moves
- * money; the database computes every figure. MR8b adds one read for its section.
+ * money; the database computes every figure.
  */
 
 // #region Raw rows (the SQL jsonb, as written by the function)
@@ -90,6 +99,42 @@ interface RawConversionDrift {
 	ledger_minor: number;
 }
 
+interface RawTrialBalanceRow {
+	currency: string;
+	code: JournalAccountCode;
+	kind: JournalAccountKind;
+	debit_minor: number;
+	credit_minor: number;
+	balance_minor: number;
+}
+
+interface RawTie {
+	currency: string;
+	tie: JournalTie;
+	journal_minor: number;
+	ledger_minor: number;
+	gap_minor: number;
+}
+
+interface RawSubledgerDrift {
+	wallet_id: string;
+	owner_type: string;
+	currency: string;
+	balance_minor: number;
+	journal_wallet_minor: number;
+	pending_minor: number;
+	journal_pending_minor: number;
+}
+
+interface RawJournalNight {
+	run_id: string | null;
+	checked_at: string;
+	currency: string | null;
+	tied: boolean;
+	gaps: number | null;
+	drifted_wallets: number | null;
+}
+
 /** `finance.get_ledger_health()`'s answer. */
 export interface RawLedgerHealth {
 	as_of: string;
@@ -100,6 +145,13 @@ export interface RawLedgerHealth {
 		conversions: RawConversionDrift[] | null;
 		logged_30d: number | null;
 		last_logged_at: string | null;
+	} | null;
+	/** The shadow journal (FBP MR8b); absent from a database the journal has not reached. */
+	journal?: {
+		trial_balance: RawTrialBalanceRow[] | null;
+		ties: RawTie[] | null;
+		drift: RawSubledgerDrift[] | null;
+		nights: RawJournalNight[] | null;
 	} | null;
 }
 // #endregion
@@ -173,6 +225,70 @@ function toConversionDrift(raw: RawConversionDrift): ConversionDrift {
 	};
 }
 
+function toTrialBalanceRow(raw: RawTrialBalanceRow): TrialBalanceRow {
+	return {
+		currency: raw.currency,
+		code: raw.code,
+		kind: raw.kind,
+		debitMinor: raw.debit_minor,
+		creditMinor: raw.credit_minor,
+		balanceMinor: raw.balance_minor,
+	};
+}
+
+function toTie(raw: RawTie): JournalTieRow {
+	return {
+		currency: raw.currency,
+		tie: raw.tie,
+		journalMinor: raw.journal_minor,
+		ledgerMinor: raw.ledger_minor,
+		gapMinor: raw.gap_minor,
+	};
+}
+
+function toSubledgerDrift(raw: RawSubledgerDrift): JournalSubledgerDrift {
+	return {
+		walletId: raw.wallet_id,
+		ownerType: raw.owner_type,
+		currency: raw.currency,
+		balanceMinor: raw.balance_minor,
+		journalWalletMinor: raw.journal_wallet_minor,
+		pendingMinor: raw.pending_minor,
+		journalPendingMinor: raw.journal_pending_minor,
+	};
+}
+
+/** A logged journal night missing its figures is dropped, as a conservation night is. */
+function toJournalNight(raw: RawJournalNight): JournalNight | null {
+	if (
+		raw.run_id === null || raw.currency === null || raw.gaps === null ||
+		raw.drifted_wallets === null
+	) {
+		return null;
+	}
+	return {
+		runId: raw.run_id,
+		checkedAt: raw.checked_at,
+		currency: raw.currency,
+		tied: raw.tied,
+		gaps: raw.gaps,
+		driftedWallets: raw.drifted_wallets,
+	};
+}
+
+/** The journal section of the jsonb (FBP MR8b). */
+function toJournal(raw: RawLedgerHealth | null, asOf: string): LedgerJournal {
+	return {
+		asOf,
+		trialBalance: (raw?.journal?.trial_balance ?? []).map(toTrialBalanceRow),
+		ties: (raw?.journal?.ties ?? []).map(toTie),
+		drift: (raw?.journal?.drift ?? []).map(toSubledgerDrift),
+		nights: (raw?.journal?.nights ?? []).map(toJournalNight).filter((
+			night,
+		): night is JournalNight => night !== null),
+	};
+}
+
 /**
  * The jsonb onto {@link LedgerHealth}, order kept (currencies A–Z, nights newest first, drift by
  * currency). Pure; pinned by `LedgerHealthService.test.ts`.
@@ -194,6 +310,7 @@ export function toLedgerHealth(raw: RawLedgerHealth | null): LedgerHealth {
 			logged30d: raw?.drift?.logged_30d ?? 0,
 			lastLoggedAt: raw?.drift?.last_logged_at ?? null,
 		},
+		journal: toJournal(raw, asOf),
 	};
 }
 // #endregion
@@ -262,6 +379,10 @@ export const LedgerHealthService = {
 	/** Stripe: the platform's Stripe balance against the ledger, and the open lines (MR5, Decision #460). */
 	stripe(actor: ReadActor): Promise<ServiceResult<StripeReconciliationRead>> {
 		return StripeReconciliationService.read(actor);
+	},
+	/** Journal: the shadow journal's trial balance per currency and its ties to the books (MR8b, #463). */
+	journal(actor: ReadActor): Promise<ServiceResult<LedgerJournal>> {
+		return sectionOf(actor, "journal");
 	},
 };
 // #endregion

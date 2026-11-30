@@ -9,13 +9,18 @@ import type {
 	ConversionDrift,
 	EscrowAge,
 	EscrowAgeRow,
+	JournalNight,
+	JournalSubledgerDrift,
+	JournalTieRow,
 	LedgerConservation,
 	LedgerDrift,
+	LedgerJournal,
 	StripeBalanceSnapshotView,
 	StripeReconciliationIdentity,
 	StripeReconciliationItem,
 	StripeReconciliationRead,
 	StripeReconciliationRunView,
+	TrialBalanceRow,
 	UnledgeredPayment,
 	UnledgeredPaymentsRead,
 	WalletDrift,
@@ -41,6 +46,10 @@ import {
 	ESCROW_AGE_KIND_COPY,
 	identityStatus,
 	imbalancedNights,
+	JOURNAL_ACCOUNT_LABEL,
+	JOURNAL_TIE_LABEL,
+	journalCurrencies,
+	journalNightStatus,
 	LEDGER_SECTION_COPY,
 	type LedgerSectionResult,
 	RECONCILIATION_KIND_LABEL,
@@ -48,7 +57,9 @@ import {
 	reconciliationIds,
 	reconciliationStatus,
 	shortId,
+	tieStatus,
 	unledgeredProblem,
+	untiedCurrencies,
 	walletLabel,
 } from "../core/ledger-health.ts";
 
@@ -290,6 +301,92 @@ const ALERT_COLUMNS: readonly DataColumn<AlertDeliveryView>[] = [
 	},
 ];
 
+// The journal (MR8b, Decision #463): each tie, the trial balance, the subledger drift and the nights.
+// On a narrow screen the currency goes first (each figure names it), the journal and book figures
+// next, and the tie's words truncate, so the status, the tie and its gap stay in view.
+const TIE_COLUMNS: readonly DataColumn<JournalTieRow>[] = [
+	{
+		id: "currency",
+		header: "Currency",
+		type: "text",
+		width: 88,
+		priority: 3,
+		value: (r) => r.currency,
+	},
+	{ id: "status", header: "Status", type: "status", width: 88, value: (r) => tieStatus(r) },
+	{
+		id: "tie",
+		header: "Tie",
+		type: "text",
+		fill: true,
+		minWidth: 132,
+		value: (r) => JOURNAL_TIE_LABEL[r.tie],
+	},
+	money("journal", "Journal", (r) => ({ minor: r.journalMinor, currency: r.currency }), true, 1),
+	money("books", "Books", (r) => ({ minor: r.ledgerMinor, currency: r.currency }), true, 1),
+	// The one figure that must stay in view, narrow enough to fit beside the tie on a phone.
+	{
+		...money("gap", "Gap", (r) => ({ minor: r.gapMinor, currency: r.currency }), true),
+		width: 120,
+	},
+];
+
+const TRIAL_BALANCE_COLUMNS: readonly DataColumn<TrialBalanceRow>[] = [
+	{
+		id: "account",
+		header: "Account",
+		type: "text",
+		fill: true,
+		minWidth: 140,
+		value: (r) => JOURNAL_ACCOUNT_LABEL[r.code],
+	},
+	{ id: "kind", header: "Kind", type: "text", width: 104, priority: 2, value: (r) => r.kind },
+	money("debit", "Debits", (r) => ({ minor: r.debitMinor, currency: r.currency }), false, 1),
+	money("credit", "Credits", (r) => ({ minor: r.creditMinor, currency: r.currency }), false, 1),
+	money("balance", "Balance", (r) => ({ minor: r.balanceMinor, currency: r.currency }), true),
+];
+
+const SUBLEDGER_DRIFT_COLUMNS: readonly DataColumn<JournalSubledgerDrift>[] = [
+	walletId("wallet", "Wallet", (r) => r.walletId),
+	{ id: "owner", header: "Owner", type: "text", width: 112, value: (r) => r.ownerType },
+	money("balance", "Balance", (r) => ({ minor: r.balanceMinor, currency: r.currency })),
+	money(
+		"journal",
+		"Journal says",
+		(r) => ({ minor: r.journalWalletMinor, currency: r.currency }),
+		true,
+	),
+	money("pending", "Clearing", (r) => ({ minor: r.pendingMinor, currency: r.currency }), false, 1),
+	money(
+		"journal_pending",
+		"Journal clearing",
+		(r) => ({ minor: r.journalPendingMinor, currency: r.currency }),
+		true,
+		1,
+	),
+];
+
+const JOURNAL_NIGHT_COLUMNS: readonly DataColumn<JournalNight>[] = [
+	{
+		id: "checked",
+		header: "Checked",
+		type: "date",
+		format: "datetime",
+		fill: true,
+		minWidth: 144,
+		value: (r) => r.checkedAt,
+	},
+	{ id: "currency", header: "Currency", type: "text", width: 88, value: (r) => r.currency },
+	{
+		id: "status",
+		header: "Status",
+		type: "status",
+		width: 144,
+		value: (r) => journalNightStatus(r),
+	},
+	figure("gaps", "Ties with a gap", (r) => r.gaps.toLocaleString("en-GB"), 128),
+	figure("drift", "Wallets drifting", (r) => r.driftedWallets.toLocaleString("en-GB"), 128, 1),
+];
 const ESCROW_AGE_COLUMNS: readonly DataColumn<EscrowAgeRow>[] = [
 	{
 		id: "kind",
@@ -990,6 +1087,91 @@ function DriftSection({ data }: { data: LedgerDrift }): JSX.Element {
 	);
 }
 
+/**
+ * Journal (MR8b, Decision #463): the shadow journal tied to the books per currency, its trial balance,
+ * the wallets whose subledger drifts now, and the last 30 nightly checks. Read-only.
+ */
+function JournalSection({ data }: { data: LedgerJournal }): JSX.Element {
+	const currencies = journalCurrencies(data);
+	const untied = untiedCurrencies(data);
+	const badNights = data.nights.filter((n) => !n.tied).length;
+	return (
+		<>
+			<MetaLine
+				items={[
+					{ text: plural(currencies.length, "currency", "currencies"), tabular: true },
+					untied === 0
+						? "every one tied to the books"
+						: { text: `${untied} with a gap`, tabular: true },
+					{
+						text: `${plural(data.drift.length, "wallet", "wallets")} drifting from their subledger`,
+						tabular: true,
+					},
+					{
+						text: `${plural(badNights, "untied check", "untied checks")} in 30 nights`,
+						tabular: true,
+					},
+				]}
+			/>
+			{currencies.length === 0
+				? <p class="ledger-section__empty">Nothing has been posted to the journal yet.</p>
+				: (
+					<>
+						<DataTable
+							rows={data.ties}
+							rowKey={(r) => `${r.currency}:${r.tie}`}
+							columns={TIE_COLUMNS}
+							aria-label="The journal tied to the books, per currency"
+							virtualize={false}
+							columnChooser={false}
+							reorderable={false}
+						/>
+						<h3 class="ledger-section__subhead">Trial balance</h3>
+						{currencies.map((currency) => (
+							<DataTable
+								key={currency}
+								rows={data.trialBalance.filter((r) => r.currency === currency)}
+								rowKey={(r) => `${r.currency}:${r.code}`}
+								columns={TRIAL_BALANCE_COLUMNS}
+								aria-label={`Trial balance in ${currency}`}
+								virtualize={false}
+								columnChooser={false}
+								reorderable={false}
+							/>
+						))}
+					</>
+				)}
+			{data.drift.length > 0
+				? (
+					<DataTable
+						rows={data.drift}
+						rowKey={(r) => r.walletId}
+						columns={SUBLEDGER_DRIFT_COLUMNS}
+						aria-label="Wallets drifting from their journal subledger"
+						virtualize={false}
+						columnChooser={false}
+						reorderable={false}
+					/>
+				)
+				: null}
+			<h3 class="ledger-section__subhead">The last 30 nights</h3>
+			{data.nights.length === 0
+				? <p class="ledger-section__empty">No nightly journal check has run in the last 30 days.</p>
+				: (
+					<DataTable
+						rows={data.nights}
+						rowKey={(r) => `${r.runId}:${r.currency}`}
+						columns={JOURNAL_NIGHT_COLUMNS}
+						aria-label="Nightly journal checks, newest first"
+						virtualize={false}
+						columnChooser={false}
+						reorderable={false}
+					/>
+				)}
+		</>
+	);
+}
+
 function EscrowAgeSection({ data }: { data: EscrowAge }): JSX.Element {
 	if (data.rows.length === 0) {
 		return <p class="ledger-section__empty">No money is held right now.</p>;
@@ -1100,6 +1282,8 @@ function SectionBody({ section }: { section: LedgerSectionResult }): JSX.Element
 			return <UnledgeredPaymentsSection data={section.data} />;
 		case "stripe":
 			return <StripeSection data={section.data} />;
+		case "journal":
+			return <JournalSection data={section.data} />;
 	}
 }
 // #endregion
@@ -1111,7 +1295,8 @@ function SectionBody({ section }: { section: LedgerSectionResult }): JSX.Element
  * Decision #461: what was raised, and whether it was sent) and AML signals (LG7, Decision #529: what
  * the money doors recorded, with no action to take) and Unledgered payments (MR3, Decision #464: each
  * refundable to card, the one money act on the page) and Stripe (MR5, Decision #460: the platform's
- * Stripe balance against the ledger, each open line resolved with a note, which moves no money). A list of
+ * Stripe balance against the ledger, each open line resolved with a note, which moves no money) and
+ * Journal (MR8b, Decision #463: the shadow journal's trial balance and its ties to the books). A list of
  * sections, each filled by one `LedgerHealthService` read in the controller; a section whose read
  * failed says so in place and the rest still render. Every figure is exact in its own currency
  * (`MoneyView exact`) and `tabular-nums`; kinds and terms are inline meta text, statuses one Tag. Its

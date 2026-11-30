@@ -74,6 +74,9 @@ SELECT v.name, 'sql', v.schedule, v.command, NULL, NULL, v.description
     ('finance-conservation-check', '50 3 * * *', 'SELECT finance.fn_check_conservation();',
         'finance.fn_check_conservation()',
         'Conservation identity after the reconciliation: one ops row per currency, an error for any imbalance; never corrects (Decision #337, ruling M2).'),
+    ('finance-journal-check', '55 3 * * *', 'SELECT finance.fn_check_journal();',
+        'finance.fn_check_journal()',
+        'The shadow journal tied to the books after the conservation check: one ops row per currency, an error for any tie with a gap or a wallet drifting from its subledger; never corrects (Decision #463, FBP MR8b).'),
     ('finance-mature-pending-releases', '5 * * * *', 'SELECT finance.fn_mature_pending_releases();',
         'finance.fn_mature_pending_releases(integer)',
         'Credits every pending release past its 7-day window to the available balance (Decision #191).')

@@ -292,3 +292,31 @@ CREATE TRIGGER trg_service_blueprints_settlement_currency
     BEFORE INSERT OR UPDATE OF currency ON marketplace.service_blueprints
     FOR EACH ROW EXECUTE FUNCTION org.trg_settlement_currency ();
 -- #endregion
+
+-- #region The shadow journal (00001200, FBP MR8a; Decision #463)
+-- Append-only for every role: a correction is a new entry. Each entry balances per currency when its
+-- transaction commits, whichever door wrote its lines (finance.fn_journal_assert_balanced, PL422).
+CREATE TRIGGER trg_journal_accounts_append_only
+    BEFORE UPDATE OR DELETE ON finance.journal_accounts
+    FOR EACH ROW EXECUTE FUNCTION finance.fn_journal_append_only ();
+CREATE TRIGGER trg_journal_accounts_no_truncate
+    BEFORE TRUNCATE ON finance.journal_accounts
+    FOR EACH STATEMENT EXECUTE FUNCTION finance.fn_journal_append_only ();
+CREATE TRIGGER trg_journal_entries_append_only
+    BEFORE UPDATE OR DELETE ON finance.journal_entries
+    FOR EACH ROW EXECUTE FUNCTION finance.fn_journal_append_only ();
+CREATE TRIGGER trg_journal_entries_no_truncate
+    BEFORE TRUNCATE ON finance.journal_entries
+    FOR EACH STATEMENT EXECUTE FUNCTION finance.fn_journal_append_only ();
+CREATE TRIGGER trg_journal_lines_append_only
+    BEFORE UPDATE OR DELETE ON finance.journal_lines
+    FOR EACH ROW EXECUTE FUNCTION finance.fn_journal_append_only ();
+CREATE TRIGGER trg_journal_lines_no_truncate
+    BEFORE TRUNCATE ON finance.journal_lines
+    FOR EACH STATEMENT EXECUTE FUNCTION finance.fn_journal_append_only ();
+
+CREATE CONSTRAINT TRIGGER trg_journal_lines_balanced
+    AFTER INSERT ON finance.journal_lines
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION finance.fn_journal_assert_balanced ();
+-- #endregion

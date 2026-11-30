@@ -3980,8 +3980,19 @@ It is a satellite of this section: where they differ, this section wins, and its
   imbalance) and never corrects anything; operators read both checks and the escrow-age figures
   through `finance.get_ledger_health()` and `finance.read_escrow_age()` on `/admin/ledger`
   (`LedgerHealthService`, one read per section). Every money flow adds its terms to the view in the
-  same change. **B, a shadow double-entry journal written inside the money doors, is built before
-  PROD** (Decision #463; MR8a → MR8b). Proven by `supabase/probes/conservation_identity.sql`.
+  same change. Proven by `supabase/probes/conservation_identity.sql`. **B, the shadow double-entry
+  journal, is built** (Decision #463, #607; FBP MR8a, MR8b): `finance.journal_accounts` /
+  `journal_entries` / `journal_lines` (`00000017`), posted in the transaction that moves the money by
+  the primitives (each wallet leg and its counterpart, `finance.fn_journal_contra`) and by every door
+  that moves money without a wallet leg (`finance.fn_journal_move`: an escrow's fee, a transfer out of
+  the platform's Stripe balance, a lost chargeback, a refund's loss, an order's commission and tax),
+  one entry per source per transaction, refused at commit unless it balances per currency
+  (`trg_journal_lines_balanced`, PL422), append-only. It is a shadow: no balance is read from it.
+  `finance.v_trial_balance` and `finance.v_journal_ties` (`00003004`) tie it to DB16's two sides and
+  to MR5's expected Stripe balance; `finance.fn_check_journal()` (job `finance-journal-check`, 03:55
+  UTC) logs one `finance.journal` row per currency, which MR4 routes; `/admin/ledger` shows the trial
+  balance in its Journal section. A new money flow posts its entry in the same change. Proven by
+  `supabase/probes/journal_balance.sql`.
 - **Alerts (Decision #461; MR4):** a check that finds a problem tells a person within minutes. Every
   `finance.*` row at `error` (drift, an imbalance, a held settlement, an unrecovered refund, a failed
   schedule) and every `ops.scheduler` failure becomes one alert per scope and fingerprint per dedupe

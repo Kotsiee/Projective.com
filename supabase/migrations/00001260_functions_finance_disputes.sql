@@ -337,6 +337,7 @@ BEGIN
                finance.fn_escrow_fee_bp(r.payer_business_id, r.payer_user_id)) s;
 
     UPDATE finance.escrows SET status = 'released', platform_fee_cents = v_fee, released_at = now() WHERE id = r.id;
+    PERFORM finance.fn_journal_move('escrows', r.id, r.currency, 'escrow_liability', 'fee_revenue', v_fee);
     IF v_payout > 0 THEN
         IF r.payee_type = 'team'::assignment_type THEN
             PERFORM finance.fn_split_team_payout(r.id, r.payee_id, v_payout, r.currency, 'escrow_release');
@@ -1750,7 +1751,7 @@ BEGIN
             v_left_rows := v_rows;
             v_left_recover := v_recover;
             FOR r IN
-                SELECT pr.id, pr.amount_cents - pr.recovered_cents AS left_cents
+                SELECT pr.id, pr.wallet_id, pr.amount_cents - pr.recovered_cents AS left_cents
                   FROM finance.pending_releases pr
                  WHERE pr.escrow_id = e.id AND pr.hold_dispute_id = v_d.id AND pr.state = 'on_hold'
                  ORDER BY pr.amount_cents - pr.recovered_cents DESC, pr.id
@@ -1765,7 +1766,13 @@ BEGIN
                                     THEN 'available'::finance.fund_state ELSE 'pending'::finance.fund_state END,
                        matured_at = CASE WHEN recovered_cents + v_take = amount_cents THEN pg_catalog.now() END
                  WHERE id = r.id;
+                -- The journal: what is taken back returns to the escrow it was released from (FBP MR8b).
+                PERFORM finance.fn_journal_move('escrows', e.id, e.currency, 'pending_liability', 'escrow_liability',
+                    v_take, r.wallet_id, NULL);
             END LOOP;
+            -- …and so does the fee given back, before the escrow refunds both to the payer.
+            PERFORM finance.fn_journal_move('escrows', e.id, e.currency, 'fee_revenue', 'escrow_liability',
+                e.platform_fee_cents - v_fee_due);
             PERFORM finance.fn_refund_escrow_to_payer(e.id, v_recover + e.platform_fee_cents - v_fee_due, 'escrow_refund');
             v_payee := v_payee + v_due;
             v_fee := v_fee + v_fee_due;

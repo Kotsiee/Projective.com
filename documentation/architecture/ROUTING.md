@@ -1376,7 +1376,9 @@ place (Decision #88). **Stripe** (`finance.read_stripe_reconciliation()`, MR5, D
 the latest external reconciliation per balance currency and its open lines; each line's **Resolve**
 opens `ResolveItemDialog`, which commits a note to
 `POST /api/finance/reconciliation/items/[id]/resolve` (an operator door; 404 for anyone else) and
-moves no money. MR8b adds its section here.
+moves no money. **Journal** (`finance.get_ledger_health()`'s `journal` key, MR8b, Decision #463,
+#607) is the shadow journal tied to the books per currency, its trial balance, the wallets drifting
+from their subledger and the last 30 nightly journal checks; it has no control.
 
 | Path | Method / body | Delegates to |
 | :-- | :-- | :-- |

@@ -104,6 +104,57 @@ function raw(): RawLedgerHealth {
 			logged_30d: 3,
 			last_logged_at: "2026-11-18T03:40:00.0+00:00",
 		},
+		journal: {
+			trial_balance: [
+				{
+					currency: "USD",
+					code: "escrow_liability",
+					kind: "liability",
+					debit_minor: 400,
+					credit_minor: 1000,
+					balance_minor: 600,
+				},
+				{
+					currency: "USD",
+					code: "fx_position",
+					kind: "clearing",
+					debit_minor: 0,
+					credit_minor: 250,
+					balance_minor: -250,
+				},
+			],
+			ties: [
+				{ currency: "USD", tie: "balanced", journal_minor: 1650, ledger_minor: 1650, gap_minor: 0 },
+				{ currency: "USD", tie: "escrows", journal_minor: 600, ledger_minor: 700, gap_minor: -100 },
+			],
+			drift: [{
+				wallet_id: "5d3b0b3a-1f6c-4a8e-9a7d-2c1b0e9f8a7b",
+				owner_type: "freelancer",
+				currency: "USD",
+				balance_minor: 500,
+				journal_wallet_minor: 499,
+				pending_minor: 0,
+				journal_pending_minor: 0,
+			}],
+			nights: [
+				{
+					run_id: "c0ffee00-3143-4e96-b4e2-20f762a01d9e",
+					checked_at: "2026-11-18T03:55:00.0+00:00",
+					currency: "USD",
+					tied: false,
+					gaps: 1,
+					drifted_wallets: 1,
+				},
+				{
+					run_id: null,
+					checked_at: "2026-11-17T03:55:00.0+00:00",
+					currency: "USD",
+					tied: true,
+					gaps: 0,
+					drifted_wallets: 0,
+				},
+			],
+		},
 	};
 }
 // #endregion
@@ -158,9 +209,31 @@ Deno.test("toLedgerHealth of nothing is an empty, valid read", () => {
 	assertEquals(health.drift.wallets, []);
 	assertEquals(health.drift.logged30d, 0);
 	assertEquals(health.drift.lastLoggedAt, null);
+	assertEquals(health.journal.trialBalance, []);
+	assertEquals(health.journal.ties, []);
 });
 
-Deno.test("the page's sections are conservation, drift, escrow age, alerts, AML signals, unledgered payments and Stripe, in that order", () => {
+Deno.test("toLedgerHealth maps the journal: signs, gaps and nights kept, a figureless night dropped", () => {
+	const journal = toLedgerHealth(raw()).journal;
+	assertEquals(journal.trialBalance[1], {
+		currency: "USD",
+		code: "fx_position",
+		kind: "clearing",
+		debitMinor: 0,
+		creditMinor: 250,
+		balanceMinor: -250,
+	});
+	assertEquals(
+		journal.ties[1].gapMinor,
+		journal.ties[1].journalMinor - journal.ties[1].ledgerMinor,
+	);
+	assertEquals(journal.drift[0].balanceMinor - journal.drift[0].journalWalletMinor, 1);
+	assertEquals(journal.nights.length, 1);
+	assertEquals(journal.nights[0].driftedWallets, 1);
+	assertEquals(journal.asOf, "2026-11-18T22:10:04.120771+00:00");
+});
+
+Deno.test("the page's sections are conservation, drift, escrow age, alerts, AML signals, unledgered payments, Stripe and the journal, in that order", () => {
 	assertEquals(LedgerSectionId.options, [
 		"conservation",
 		"drift",
@@ -169,5 +242,6 @@ Deno.test("the page's sections are conservation, drift, escrow age, alerts, AML 
 		"aml_signals",
 		"unledgered_payments",
 		"stripe",
+		"journal",
 	]);
 });

@@ -3246,6 +3246,10 @@ GRANT EXECUTE ON FUNCTION finance.read_aml_signals (integer) TO authenticated;
 -- security.is_admin() (42501), which /admin/ledger answers with a 404.
 REVOKE ALL ON FUNCTION finance.fn_check_conservation () FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION finance.fn_check_conservation () TO service_role;
+-- The shadow journal's nightly check (FBP MR8b): the scheduler and the service role only. Its posting
+-- core (finance.fn_journal_*) is internal and holds no grant.
+REVOKE ALL ON FUNCTION finance.fn_check_journal () FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.fn_check_journal () TO service_role;
 REVOKE ALL ON FUNCTION finance.get_ledger_health () FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION finance.get_ledger_health () TO authenticated;
 -- #endregion

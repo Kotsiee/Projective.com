@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { currency, minorUnits, minorUnitsNonNeg, timestamp, uuid } from "./common.ts";
+import { LedgerJournalSchema } from "./journal.ts";
 
 /**
  * finance ledger health: the conservation identity and the open drift, for operators (FBP DB16;
@@ -13,7 +14,8 @@ import { currency, minorUnits, minorUnitsNonNeg, timestamp, uuid } from "./commo
 /**
  * The `/admin/ledger` sections, in page order. Each is one `LedgerHealthService` read; `alerts` is
  * MR4's (Decision #461), `aml_signals` LG7's (Decision #529), `unledgered_payments` MR3's (Decision
- * #464), `stripe` MR5's (Decision #460), and MR8b adds its own (FINANCE_BUILD_PROMPTS.md §0).
+ * #464), `stripe` MR5's (Decision #460), `journal` MR8b's (Decision #463): the shadow journal's trial
+ * balance and its ties to the books.
  */
 export const LedgerSectionId = z.enum([
 	"conservation",
@@ -23,6 +25,7 @@ export const LedgerSectionId = z.enum([
 	"aml_signals",
 	"unledgered_payments",
 	"stripe",
+	"journal",
 ]);
 export type LedgerSectionId = z.infer<typeof LedgerSectionId>;
 // #endregion
@@ -117,10 +120,11 @@ export const LedgerDriftSchema = z.object({
 });
 export type LedgerDrift = z.infer<typeof LedgerDriftSchema>;
 
-/** `finance.get_ledger_health()`: both sections in one read. */
+/** `finance.get_ledger_health()`: its three sections in one read (the journal's is `journal.ts`). */
 export const LedgerHealthSchema = z.object({
 	conservation: LedgerConservationSchema,
 	drift: LedgerDriftSchema,
+	journal: LedgerJournalSchema,
 });
 export type LedgerHealth = z.infer<typeof LedgerHealthSchema>;
 // #endregion

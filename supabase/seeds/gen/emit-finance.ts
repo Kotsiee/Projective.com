@@ -31,6 +31,16 @@
  * Planned, ruling P3). A service line settles by holding an escrow on the engagement it creates
  * (Decision #457), and the seeded service orders have no engagement behind them, so they move no money.
  * No reason here is one a function does not write.
+ *
+ * ## The shadow journal is posted as the doors post it (FBP MR8a, Decision #463)
+ *
+ * The rows above are written directly, not through the doors, so this emitter also writes the
+ * journal the doors would have posted (`finance.journal_entries` / `journal_lines`): each ledger row's
+ * wallet leg and its counterpart by `finance.fn_journal_contra`'s rules (`journalContra` below), an
+ * earned credit through `pending_liability` from the escrow it came out of, each released escrow's fee,
+ * each order's commission and still-clearing sales, and each paid payout's transfer out of the
+ * platform's Stripe balance. Every entry balances or the generator refuses to emit it, as the commit
+ * check (`trg_journal_lines_balanced`) would refuse it at load.
  */
 
 import { PLATFORM_FEE_BP, platformFeeFor } from "@projective/types/finance";
@@ -64,6 +74,52 @@ import { SCHEDULES } from "./schedules.ts";
 
 
 const VAULT_BP = 1000;
+
+/** The earned-credit reasons (`finance.fn_is_income_reason`): credited through the pending window. */
+const INCOME_REASONS = new Set([
+	"escrow_release",
+	"escrow_release_vault_retention",
+	"fair_exit_release",
+	"fair_exit_release_vault_retention",
+	"team_split",
+	"team_finder_fee",
+	"product_sale",
+	"product_royalty",
+]);
+
+/** The journal's chart (`finance.fn_journal_account_kind`): each account's kind. */
+const JOURNAL_KIND: Record<string, string> = {
+	stripe_platform_cash: "asset",
+	receivable_on_account: "asset",
+	connected_in_transit: "liability",
+	wallet_liability: "liability",
+	escrow_liability: "liability",
+	pending_liability: "liability",
+	tax_payable: "liability",
+	fee_revenue: "revenue",
+	fx_spread_revenue: "revenue",
+	stripe_fees: "expense",
+	platform_loss: "expense",
+	fx_position: "clearing",
+};
+
+/**
+ * The account across from a wallet leg (`finance.fn_journal_contra`, 00001200) for the reasons this
+ * world writes; `null` when the movement's other legs are posted beside it (an order's sale). A reason
+ * the seed starts writing has to be placed here, as it has in SQL.
+ */
+function journalContra(direction: "credit" | "debit", reason: string): string | null {
+	if (direction === "credit") {
+		if (reason === "topup") return "stripe_platform_cash";
+		if (INCOME_REASONS.has(reason)) return "pending_liability";
+	} else {
+		if (reason === "escrow_hold") return "escrow_liability";
+		if (reason === "payout") return "connected_in_transit";
+		if (reason === "refund") return "stripe_platform_cash";
+		if (reason === "order_payment") return null;
+	}
+	throw new Error(`journal: the seed writes a ${reason} ${direction} that journalContra does not place`);
+}
 /** `security.platform_params.pending_release_days` (00005001): an earned credit waits this long. */
 const PENDING_RELEASE_DAYS = 7;
 
@@ -292,6 +348,56 @@ export function emitFinance(world: World): string {
 	const push = (key: string, e: Omit<LedgerEvent, "order"> & { order?: number }) =>
 		walletOf(key).events.push({ order: 0, ...e });
 
+	// #region The shadow journal's entries, collected as the movements are (posted at the end)
+	interface JournalLine {
+		code: string;
+		walletId: string | null;
+		debit: number;
+		credit: number;
+	}
+	interface JournalEntry {
+		key: string;
+		kind: string;
+		sourceId: string | null;
+		daysAgo: number;
+		transactionId: string | null;
+		lines: JournalLine[];
+	}
+	const journal = new Map<string, JournalEntry>();
+	/** The entry of one source's movement on one day (the doors' "one entry per source per transaction"). */
+	const entryOf = (kind: string, sourceId: string | null, daysAgo: number): JournalEntry => {
+		const key = `${kind}:${sourceId ?? ""}:${daysAgo}`;
+		let e = journal.get(key);
+		if (!e) {
+			e = { key, kind, sourceId, daysAgo, transactionId: null, lines: [] };
+			journal.set(key, e);
+		}
+		return e;
+	};
+	const post = (e: JournalEntry, code: string, walletId: string | null, debit: number, credit: number) => {
+		if (debit === 0 && credit === 0) return;
+		e.lines.push({ code, walletId, debit, credit });
+	};
+	/** A pending credit (`fn_wallet_credit_pending`): `pending_liability` under the wallet, from the escrow. */
+	const postPending = (e: JournalEntry, refTable: string | null, walletId: string, amount: number) => {
+		post(e, "pending_liability", walletId, 0, amount);
+		if (refTable === "escrows") post(e, "escrow_liability", null, amount, 0);
+	};
+	/** A wallet row's leg and its counterpart (`fn_journal_wallet_leg`). */
+	const postWalletLeg = (walletId: string, ev: LedgerEvent, txId: string) => {
+		const e = entryOf(ev.refTable ?? "unsourced", ev.refId, ev.daysAgo);
+		e.transactionId ??= txId;
+		const credit = ev.direction === "credit";
+		const contra = journalContra(ev.direction, ev.reason);
+		// A seeded earned credit has cleared: it passed through the window (credit_pending, then the sweep).
+		if (credit && INCOME_REASONS.has(ev.reason)) postPending(e, ev.refTable, walletId, ev.amount);
+		post(e, "wallet_liability", walletId, credit ? 0 : ev.amount, credit ? ev.amount : 0);
+		if (contra) {
+			post(e, contra, contra === "pending_liability" ? walletId : null, credit ? ev.amount : 0, credit ? 0 : ev.amount);
+		}
+	};
+	// #endregion
+
 	/** Who a payment was made by: the person, or the entity's owner. */
 	const payerUserOf = (key: string): string => {
 		const who = party(world, key);
@@ -448,6 +554,9 @@ export function emitFinance(world: World): string {
 			if (released) {
 				const releasedDaysAgo = t.releasedDaysAgo ?? 0;
 				const payout = amount - platformFee;
+				// The fee leaves the escrow for the platform at the release (fn_release_ticket_escrow).
+				post(entryOf("escrows", r.escrowId, releasedDaysAgo), "escrow_liability", null, platformFee, 0);
+				post(entryOf("escrows", r.escrowId, releasedDaysAgo), "fee_revenue", null, 0, platformFee);
 				if (payee.kind === "user") {
 					push(payee.persona.key, {
 						daysAgo: releasedDaysAgo,
@@ -618,6 +727,7 @@ export function emitFinance(world: World): string {
 				? principal.entityKey!
 				: [...world.personas.values()].find((p) => p.userId === principal.accountUserId)!.key;
 			if (o.daysAgo < PENDING_RELEASE_DAYS) {
+				postPending(entryOf("orders", orderId, o.daysAgo), "orders", walletOf(sellerKey).id, price - lineFee);
 				pendingRows.push([
 					id(uuidFor("pending_release", `${o.key}:${corpusId}`)),
 					id(orderId),
@@ -642,6 +752,8 @@ export function emitFinance(world: World): string {
 				});
 			}
 		});
+		// The order's commission is the platform's (place_wallet_order); its sales were posted above.
+		post(entryOf("orders", orderId, o.daysAgo), "fee_revenue", null, 0, feeTotal);
 		if (productPaid > 0) {
 			// A card order is a checkout top-up, then the wallet order that spends it (Decision #153).
 			const payment = o.fromWallet
@@ -723,6 +835,9 @@ export function emitFinance(world: World): string {
 			fundState: "available",
 			txId,
 		});
+		// Paid: its transfer left the platform's Stripe balance (fn_journal_payout_transferred).
+		post(entryOf("payouts", payoutId, po.daysAgo), "connected_in_transit", null, po.cents, 0);
+		post(entryOf("payouts", payoutId, po.daysAgo), "stripe_platform_cash", null, 0, po.cents);
 		payoutRows.push([
 			id(payoutId),
 			id(walletOf(po.owner).id),
@@ -755,6 +870,7 @@ export function emitFinance(world: World): string {
 			}
 			const txId = e.txId ??
 				uuidFor("transaction", `${w.id}:${e.reason}:${e.refId ?? ""}:${e.daysAgo}:${e.amount}`);
+			postWalletLeg(w.id, e, txId);
 			txRows.push([
 				id(txId),
 				id(w.id),
@@ -1585,6 +1701,67 @@ export function emitFinance(world: World): string {
 				"created_at",
 			],
 			auditRows,
+		),
+	);
+	// #endregion
+
+	// #region The shadow journal (FBP MR8a): every entry balances, or nothing is emitted
+	const entries = [...journal.values()].filter((e) => e.lines.length > 0)
+		.sort((a, b) => (b.daysAgo - a.daysAgo) || a.key.localeCompare(b.key));
+	for (const e of entries) {
+		const gap = e.lines.reduce((s, l) => s + l.debit - l.credit, 0);
+		if (gap !== 0) throw new Error(`journal: the seed's entry ${e.key} does not balance (${gap})`);
+	}
+	const codes = [...new Set(entries.flatMap((e) => e.lines.map((l) => l.code)))].sort();
+	// An account may already exist (a door posted while an earlier seed file ran), so a line names its
+	// account by code and currency, never by a generated id.
+	const accountId = (code: string) => uuidFor("journal_account", `${code}:USD`);
+	const accountRef = (code: string) =>
+		`(SELECT a.id FROM finance.journal_accounts a WHERE a.code = ${q(code)} AND a.currency = 'USD')`;
+	out.push(
+		insert(
+			"finance.journal_accounts",
+			["id", "code", "currency", "kind", "system"],
+			codes.map((code) => [
+				id(accountId(code)),
+				q(code),
+				"'USD'",
+				q(JOURNAL_KIND[code]),
+				code === "wallet_liability" || code === "pending_liability" ? "false" : "true",
+			]),
+			"(code, currency)",
+		),
+	);
+	out.push(
+		insert(
+			"finance.journal_entries",
+			["id", "occurred_at", "source_kind", "source_id", "transaction_id", "txid"],
+			// Each seeded movement is its own transaction: a negative txid no real one ever takes.
+			entries.map((e, i) => [
+				id(uuidFor("journal_entry", e.key)),
+				ago(e.daysAgo),
+				q(e.kind),
+				id(e.sourceId),
+				id(e.transactionId),
+				String(-(i + 1)),
+			]),
+		),
+	);
+	out.push(
+		insert(
+			"finance.journal_lines",
+			["id", "entry_id", "account_id", "wallet_id", "debit_minor", "credit_minor", "created_at"],
+			entries.flatMap((e) =>
+				e.lines.map((l, i) => [
+					id(uuidFor("journal_line", `${e.key}:${i}`)),
+					id(uuidFor("journal_entry", e.key)),
+					accountRef(l.code),
+					id(l.walletId),
+					String(l.debit),
+					String(l.credit),
+					ago(e.daysAgo),
+				])
+			),
 		),
 	);
 	// #endregion

@@ -55,6 +55,12 @@ REVOKE ALL ON finance.v_conservation_identity FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON finance.v_conservation_identity TO service_role;
 REVOKE ALL ON finance.v_stripe_expected_balance FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON finance.v_stripe_expected_balance TO service_role;
+REVOKE ALL ON finance.v_trial_balance FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON finance.v_trial_balance TO service_role;
+REVOKE ALL ON finance.v_journal_subledger_drift FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON finance.v_journal_subledger_drift TO service_role;
+REVOKE ALL ON finance.v_journal_ties FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON finance.v_journal_ties TO service_role;
 -- #endregion
 
 -- #region analytics

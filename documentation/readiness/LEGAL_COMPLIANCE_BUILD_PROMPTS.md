@@ -520,7 +520,8 @@ PRD-M7 → 🟡.
 PROMPT LG8: The platform's own fees carry their tax: a tax line on each fee, and a monthly fee
 statement per payer, behind a switch that stays off
 
-ROLE: Payments engineer. Queue M (00000017, the fee lines), after CK4. Never beside MR8a/MR8b.
+ROLE: Payments engineer. Queue M (00000017, the fee lines), after CK4. MR8a/MR8b have landed
+(#607): a fee line that moves money posts its journal entry (finance-model.md §6).
 
 CONTEXT (verified at 197b0d0c; re-check every line):
   - #490 (a): the 5% stage-completion fee (kept by transferring less), the marketplace

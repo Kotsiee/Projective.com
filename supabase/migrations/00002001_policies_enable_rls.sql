@@ -439,6 +439,12 @@ ALTER TABLE finance.stripe_reconciliation_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE finance.stripe_balance_snapshots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE finance.stripe_reconciliation_items ENABLE ROW LEVEL SECURITY;
 
+-- The shadow journal (FBP MR8a, Decision #463): no client policy; the money doors write it and an
+-- operator reads its trial balance through finance.get_ledger_health.
+ALTER TABLE finance.journal_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE finance.journal_entries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE finance.journal_lines ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE finance.idempotency_keys ENABLE ROW LEVEL SECURITY;
 
 

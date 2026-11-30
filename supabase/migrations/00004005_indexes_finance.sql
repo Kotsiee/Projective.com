@@ -256,3 +256,10 @@ CREATE INDEX IF NOT EXISTS idx_aml_signals_subject
     ON finance.aml_signals (subject_user_id, kind, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_aml_signals_created ON finance.aml_signals (created_at DESC);
 -- #endregion
+
+-- The shadow journal (FBP MR8a): an entry's lines (the commit check, the trial balance), an account's
+-- lines, and a wallet's subledger (finance.v_journal_ties).
+CREATE INDEX idx_journal_lines_entry ON finance.journal_lines (entry_id);
+CREATE INDEX idx_journal_lines_account ON finance.journal_lines (account_id);
+CREATE INDEX idx_journal_lines_wallet ON finance.journal_lines (wallet_id) WHERE wallet_id IS NOT NULL;
+CREATE INDEX idx_journal_entries_source ON finance.journal_entries (source_kind, source_id);

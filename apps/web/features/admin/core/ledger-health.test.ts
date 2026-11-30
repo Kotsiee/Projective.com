@@ -1,5 +1,10 @@
 import { assertEquals } from "@std/assert";
-import { EscrowAgeKind, LedgerSectionId } from "@projective/types/finance";
+import {
+	EscrowAgeKind,
+	JournalAccountCode,
+	JournalTie,
+	LedgerSectionId,
+} from "@projective/types/finance";
 import type { ConservationCurrency } from "@projective/types/finance";
 import {
 	alertChannelLabel,
@@ -12,8 +17,14 @@ import {
 	conservationStatus,
 	daysText,
 	ESCROW_AGE_KIND_COPY,
+	JOURNAL_ACCOUNT_LABEL,
+	JOURNAL_TIE_LABEL,
+	journalCurrencies,
+	journalNightStatus,
 	LEDGER_SECTION_COPY,
 	shortId,
+	tieStatus,
+	untiedCurrencies,
 } from "./ledger-health.ts";
 
 /*
@@ -62,6 +73,34 @@ Deno.test("conservationStatus: zero is balanced, either sign is out of balance",
 	assertEquals(conservationStatus({ imbalanceMinor: 0 }).tone, "success");
 	assertEquals(conservationStatus({ imbalanceMinor: 4321 }).label, "Out of balance");
 	assertEquals(conservationStatus({ imbalanceMinor: -1 }).tone, "danger");
+});
+
+Deno.test("the journal: every account and tie is worded, a gap is a gap, currencies counted once", () => {
+	for (const code of JournalAccountCode.options) {
+		assertEquals(Boolean(JOURNAL_ACCOUNT_LABEL[code]), true);
+	}
+	for (const tie of JournalTie.options) assertEquals(Boolean(JOURNAL_TIE_LABEL[tie]), true);
+	assertEquals(tieStatus({ gapMinor: 0 }).label, "Tied");
+	assertEquals(tieStatus({ gapMinor: -1 }).tone, "danger");
+	assertEquals(journalNightStatus({ tied: false }).label, "Does not tie");
+	const ties = [
+		{ currency: "USD", tie: "escrows" as const, journalMinor: 1, ledgerMinor: 2, gapMinor: -1 },
+		{ currency: "USD", tie: "wallets" as const, journalMinor: 1, ledgerMinor: 0, gapMinor: 1 },
+		{ currency: "GBP", tie: "wallets" as const, journalMinor: 5, ledgerMinor: 5, gapMinor: 0 },
+	];
+	assertEquals(untiedCurrencies({ ties }), 1);
+	const row = (currency: string) => ({
+		currency,
+		code: "fee_revenue" as const,
+		kind: "revenue" as const,
+		debitMinor: 0,
+		creditMinor: 1,
+		balanceMinor: 1,
+	});
+	assertEquals(journalCurrencies({ trialBalance: [row("USD"), row("GBP"), row("USD")] }), [
+		"GBP",
+		"USD",
+	]);
 });
 
 Deno.test("every section and every escrow-age kind has copy", () => {

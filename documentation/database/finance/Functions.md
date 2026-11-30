@@ -2259,6 +2259,41 @@ matched; nothing in this region moves money or corrects anything. Probe: `stripe
 | `PA403`  | `needs_approval:` — a business escrow lock at or above the approval threshold with no approval for that ref (BB3) |
 | `PR429`  | the daily identity-check limit                                                  |
 
+## The shadow journal (FBP MR8a, MR8b; Decision #463, #607)
+
+Every movement is posted to the journal ([Tables.md § The shadow double-entry journal](Tables.md#the-shadow-double-entry-journal-fbp-mr8a-mr8b-decision-463-607--00000017))
+in the transaction that moves it. Lines join the **entry of their source** (the row the money moved
+for, in this transaction), so the legs one door writes for one row make one entry; the commit check
+refuses an entry that does not balance. Probe: `journal_balance.sql`.
+
+| Function | Kind | What it does |
+| :-- | :-- | :-- |
+| `finance.fn_journal_account_kind(text)`, `fn_journal_refuse(text)`, `fn_journal_account(text, text)` | internal (no grant) | The chart (22023 for a code it does not hold); an account in a currency, created on its first posting. |
+| `finance.fn_journal_entry(p_source_kind, p_source_id)` → uuid | internal | This transaction's entry for the source, or a new one; while `finance.fn_journal_begin` has named a source, every posting joins that one. |
+| `finance.fn_journal_begin(p_source_kind, p_source_id)` → text · `fn_journal_end(p_before)` | internal | Name one source for a movement whose legs name different rows (`finance.transfer_funds`), and restore the one before, so doors nest. |
+| `finance.fn_journal_post(p_entry, p_code, p_currency, p_wallet, p_debit, p_credit)` | internal | One line; nothing for 0; a subledger line names its wallet and no other does (22023). |
+| `finance.fn_journal_move(p_source_kind, p_source_id, p_currency, p_debit_code, p_credit_code, p_amount, p_debit_wallet DEFAULT NULL, p_credit_wallet DEFAULT NULL)` | internal | A balanced two-line movement; a negative amount swaps the sides. |
+| `finance.fn_journal_contra(p_direction, p_reason, p_ref_table, p_fx)` → text | internal, STABLE | The account across from a wallet leg: `topup` / `refund` / `card_refund_reversal` ↔ `stripe_platform_cash`; `escrow_hold` / `forfeit_refund` and the escrow refunds ↔ `escrow_liability` (`fx_position` on a conversion's leg); `payout` / `payout_reversal` ↔ `connected_in_transit`; `on_account_credit` / `invoice_payment` ↔ `receivable_on_account`; `fx_conversion` ↔ `fx_position`; `fx_spread` ↔ `fx_spread_revenue`; an earned credit ↔ `pending_liability`; NULL where the door posts the other side (`order_payment`, `order_refund`, `transfer_*`, `team_distribution`, `chargeback`). Every other reason is refused 22023, the simulator's included. |
+| `finance.fn_journal_wallet_leg(…)` | internal | A primitive's leg: the wallet's `wallet_liability` line and its counterpart, in the entry of the row the ledger row names. |
+| `finance.fn_journal_assert_balanced()` · `fn_journal_append_only()` | trigger functions | The commit check (PL422 with the entry, its source and the gap per currency) and the append-only guard (PL403). |
+| `finance.fn_journal_payout_transferred(finance.payouts)` | internal (`00001240`) | The transfer leaving the platform's Stripe balance (`connected_in_transit` → `stripe_platform_cash`), posted once by whichever door first binds the payout's transfer (`complete_payout`, `record_transfer_created`, `record_transfer_reversed`). |
+| `finance.fn_check_journal()` → integer | nightly check (`service_role`) | One `ops.log_entries` row per currency of `v_journal_ties` (scope `finance.journal`; `error` when a tie has a gap or a wallet drifts from its subledger, `metric` otherwise); corrects nothing. Job `finance-journal-check`, `55 3 * * *`, after the conservation check. |
+
+**Who posts what.** The primitives (`fn_wallet_credit_fx`, `fn_wallet_debit_fx`, so their plain
+forms too) post their wallet leg; `fn_wallet_credit_pending` posts `pending_liability` under the
+wallet against `escrow_liability` (an order's sale is placed by its order). The doors with a leg of
+their own: every escrow release posts its fee (`fn_release_ticket_escrow`, `fn_fair_exit_release`,
+`fn_release_seat_escrow`, `fn_split_seat_escrow`); `fn_refund_escrow_to_payer` posts the escrow side of
+an unwind; `place_wallet_order` posts the commission, the tax and the promo share the platform funds;
+`fn_refund_product_line` unwinds a line's sale, fee, tax and promo; `refund_session_forfeit` and a
+pending-window dispute ruling return what was released, and its fee, to the escrow before refunding
+it; `record_dispute_closed` (lost) stands each recovery and the platform's loss against the cash the
+bank took; `record_charge_refunded` posts the uncovered part of a refund as a loss;
+`fn_reverse_card_refund` lifts it; `record_transfer_reversed` brings a reversal back through the
+platform's balance; `transfer_funds` names one source for both wallets. `finance.get_ledger_health()`
+carries a `journal` key: the trial balance, the ties, the subledger drift and the last 30 nightly
+checks.
+
 ## 💸 Money movement after the fiat rails (`00001240`, Decision #126)
 
 Same two-door split as `00001230`: USER doors (`authenticated`) authorise the caller through

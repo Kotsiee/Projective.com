@@ -2105,3 +2105,77 @@ CREATE TABLE finance.stripe_reconciliation_items (
     CONSTRAINT uq_stripe_reconciliation_items_line UNIQUE NULLS NOT DISTINCT (run_id, kind, stripe_object_id, ledger_id, balance_transaction_id)
 );
 -- #endregion
+
+-- #region The shadow double-entry journal (Decision #337, ruling M2 (B); Decision #463; FBP MR8a, MR8b)
+-- The ledger above is single-entry: each wallet keeps its own rows and a materialised balance. The
+-- journal states every movement twice, as one balanced entry: Σ debit = Σ credit per currency, refused
+-- at commit otherwise (trg_journal_lines_balanced, 00001830). It is written in the same transaction by
+-- the money primitives (finance.fn_wallet_credit_fx / fn_wallet_debit_fx / fn_wallet_credit_pending) and
+-- by every door that moves money without a wallet leg (an escrow's fee, a transfer leaving the platform's
+-- Stripe balance, a chargeback lost, a card refund's loss, the tax and fees of an order), never by a
+-- trigger on finance.transactions, which sees neither of those. It is a SHADOW: no balance is read from
+-- it, and finance.v_trial_balance / finance.v_journal_ties (00003004) prove the two books agree.
+
+-- The chart, one row per account per currency, created the first time a currency posts to it
+-- (finance.fn_journal_account). `system` is false only for the two accounts that keep a subledger by
+-- wallet (`wallet_liability`, `pending_liability`): a line on either names its wallet, and a line on any
+-- other names none. Debit-normal: `asset`, `expense`; credit-normal: `liability`, `revenue`; `clearing`
+-- (`fx_position`) nets the two sides of a conversion, so per currency its balance is what conversions
+-- brought in less what they took out. The accounts and what posts to each are finance-model.md §6.
+CREATE TABLE finance.journal_accounts (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    code text NOT NULL,
+    currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    kind text NOT NULL,
+    system boolean NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_journal_accounts_chart CHECK ((code, kind) IN (
+        ('stripe_platform_cash', 'asset'),
+        ('receivable_on_account', 'asset'),
+        ('connected_in_transit', 'liability'),
+        ('wallet_liability', 'liability'),
+        ('escrow_liability', 'liability'),
+        ('pending_liability', 'liability'),
+        ('tax_payable', 'liability'),
+        ('fee_revenue', 'revenue'),
+        ('fx_spread_revenue', 'revenue'),
+        ('stripe_fees', 'expense'),
+        ('platform_loss', 'expense'),
+        ('fx_position', 'clearing')
+    )),
+    CONSTRAINT ck_journal_accounts_system CHECK (system = (code NOT IN ('wallet_liability', 'pending_liability'))),
+    CONSTRAINT uq_journal_accounts_code_currency UNIQUE (code, currency)
+);
+
+-- One movement: every line one door wrote for one source in one database transaction (`txid`). A door
+-- names its source by the row it moves money for (`source_kind` = that row's table, `source_id` its id,
+-- the same `ref_table` / `ref_id` the ledger rows carry); a movement whose legs name different rows (a
+-- transfer between two wallets) names one source for all of them (finance.fn_journal_begin).
+-- `transaction_id` is the first finance.transactions row the entry's wallet legs wrote, NULL when it has
+-- none; `idempotency_key` the attempt or Stripe-event key the door claimed, when it has one.
+-- Append-only (trg_journal_entries_append_only, 00001830).
+CREATE TABLE finance.journal_entries (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    source_kind text NOT NULL CHECK (source_kind ~ '^[a-z][a-z_]{1,62}$'),
+    source_id uuid,
+    idempotency_key text CHECK (idempotency_key IS NULL OR char_length(idempotency_key) BETWEEN 1 AND 255),
+    transaction_id uuid REFERENCES finance.transactions (id) ON DELETE RESTRICT,
+    txid bigint NOT NULL DEFAULT txid_current(),
+    CONSTRAINT uq_journal_entries_movement UNIQUE NULLS NOT DISTINCT (txid, source_kind, source_id)
+);
+
+-- One side of one entry on one account: exactly one of `debit_minor` / `credit_minor` is above 0, in the
+-- account's currency's minor units. `wallet_id` is the subledger key, set exactly on the lines of the two
+-- non-`system` accounts (finance.fn_journal_post refuses either mismatch). Append-only.
+CREATE TABLE finance.journal_lines (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    entry_id uuid NOT NULL REFERENCES finance.journal_entries (id) ON DELETE RESTRICT,
+    account_id uuid NOT NULL REFERENCES finance.journal_accounts (id) ON DELETE RESTRICT,
+    wallet_id uuid REFERENCES finance.wallets (id) ON DELETE RESTRICT,
+    debit_minor bigint NOT NULL DEFAULT 0 CHECK (debit_minor >= 0),
+    credit_minor bigint NOT NULL DEFAULT 0 CHECK (credit_minor >= 0),
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    CONSTRAINT ck_journal_lines_one_side CHECK ((debit_minor > 0) <> (credit_minor > 0))
+);
+-- #endregion

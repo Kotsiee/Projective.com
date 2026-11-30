@@ -49,8 +49,8 @@
 - **✅ S1 → S2 → S3 → S4 close PRD-F14** (High · UAT; USER_FLOWS MW-27, MW-20, MW-25,
   MK-07, MK-24). They run as the second SQL session beside `FINANCE_BUILD_PROMPTS.md` §0.1's finance
   SQL lane, in its Waves 2–3: before each starts, check that its FILES are disjoint from the
-  SQL-lane prompt running then. S4 never runs beside FBP MR8b (`00001230` +
-  `stripe-webhook.ts`).
+  SQL-lane prompt running then. FBP MR8b, which S4 never ran beside (`00001230` +
+  `stripe-webhook.ts`), has landed (#607).
 - Prompts that may **not** run in parallel because they edit the same files: S2/S3
   (`plan-catalogue.ts`: S2 adds `prices[]` to S1's catalogue, S3 reads it) · S5/S6
   (`features/pricing/`, `PlanBlock.tsx`). S7 needs S6.
@@ -332,8 +332,9 @@ S1 switched the business plan gates off for UAT; this change switches business_p
 back to 'true' in 00005001 and shows a gated control unlocking by purchase.
 
 HANDLED_STRIPE_EVENTS gains the subscription events; FINANCE_BUILD_PROMPTS MR6's preflight reads
-that list, so it needs no edit. Never run beside FBP MR8b (00001230 +
-stripe-webhook.ts); its old wait, FBP DB2, has landed (dd3986e5).
+that list, so it needs no edit. FBP MR8b (00001230 + stripe-webhook.ts) has landed (#607): its
+journal posts every money effect a webhook door applies, so a door added here posts its entry too;
+its old wait, FBP DB2, has landed (dd3986e5).
 
 SPEC:
   - packages/backend/services/finance/SubscriptionBackendService.ts (new — there is no existing

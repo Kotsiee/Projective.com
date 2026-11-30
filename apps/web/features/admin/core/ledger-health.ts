@@ -9,8 +9,11 @@ import type {
 	ConservationCurrency,
 	EscrowAge,
 	EscrowAgeKind,
+	JournalAccountCode,
+	JournalTie,
 	LedgerConservation,
 	LedgerDrift,
+	LedgerJournal,
 	LedgerSectionId,
 	StripeReconciliationIdentity,
 	StripeReconciliationItem,
@@ -39,6 +42,7 @@ export type LedgerSectionResult =
 	| { id: "aml_signals"; ok: true; data: AmlSignalsRead }
 	| { id: "unledgered_payments"; ok: true; data: UnledgeredPaymentsRead }
 	| { id: "stripe"; ok: true; data: StripeReconciliationRead }
+	| { id: "journal"; ok: true; data: LedgerJournal }
 	| { id: LedgerSectionId; ok: false; message: string };
 
 /** Each section's heading and the one sentence that says what it is for. */
@@ -77,6 +81,11 @@ export const LEDGER_SECTION_COPY: Record<LedgerSectionId, { title: string; lede:
 		title: "Stripe",
 		lede:
 			"What the platform's Stripe balance holds, matched line by line and in total against what the ledger says it should hold. Every other check here compares the ledger with itself; this one sees a lost or misapplied webhook. Checked every day; nothing is corrected, and each line is resolved here with a note.",
+	},
+	journal: {
+		title: "Journal",
+		lede:
+			"Every movement written a second time, as debits and credits that must balance, by the same door in the same transaction. The trial balance per currency, and each of its accounts tied to the books above. Checked every night after the conservation check; nothing here corrects anything.",
 	},
 };
 // #endregion
@@ -153,6 +162,62 @@ export function conservationGroups(row: ConservationCurrency): ConservationGroup
 /** How many of the 30-night rows are imbalances. */
 export function imbalancedNights(data: LedgerConservation): number {
 	return data.nights.filter((n) => !n.balanced).length;
+}
+// #endregion
+
+// #region Journal (MR8b, Decision #463)
+/** Each account of the journal's chart, as an operator reads it (finance-model.md §6). */
+export const JOURNAL_ACCOUNT_LABEL: Record<JournalAccountCode, string> = {
+	stripe_platform_cash: "Card money in the platform's Stripe balance",
+	receivable_on_account: "Owed on account by businesses",
+	connected_in_transit: "Withdrawals not yet transferred",
+	wallet_liability: "Owed to wallets",
+	escrow_liability: "Held in escrow",
+	pending_liability: "Released, in the pending window",
+	tax_payable: "Tax to remit",
+	fee_revenue: "Fees and commission earned",
+	fx_spread_revenue: "FX margin earned",
+	stripe_fees: "Stripe's fees",
+	platform_loss: "Platform losses",
+	fx_position: "Currency conversion position",
+};
+
+/** What each tie compares, journal side against the books' side (finance.v_journal_ties). */
+export const JOURNAL_TIE_LABEL: Record<JournalTie, string> = {
+	balanced: "Debits against credits",
+	wallets: "Owed to wallets against wallet balances",
+	escrows: "Escrow account against escrows held",
+	pending: "Pending account against releases still clearing",
+	tax: "Tax account against tax collected",
+	fees: "Fee account against fees kept",
+	fx_spread: "FX margin account against spreads kept",
+	losses: "Loss account against losses",
+	external: "Cash and positions against money in less money out",
+	stripe_cash: "Stripe cash against what Stripe should hold",
+};
+
+/** A tie's status, as one toned Tag: tied, or a gap. */
+export function tieStatus(
+	row: { gapMinor: number },
+): { label: string; tone: "success" | "danger" } {
+	return row.gapMinor === 0 ? { label: "Tied", tone: "success" } : { label: "Gap", tone: "danger" };
+}
+
+/** A night's status, as one toned Tag. */
+export function journalNightStatus(
+	row: { tied: boolean },
+): { label: string; tone: "success" | "danger" } {
+	return row.tied ? { label: "Tied", tone: "success" } : { label: "Does not tie", tone: "danger" };
+}
+
+/** How many currencies have at least one tie with a gap now. */
+export function untiedCurrencies(data: Pick<LedgerJournal, "ties">): number {
+	return new Set(data.ties.filter((t) => t.gapMinor !== 0).map((t) => t.currency)).size;
+}
+
+/** The currencies the trial balance holds, A–Z. */
+export function journalCurrencies(data: Pick<LedgerJournal, "trialBalance">): string[] {
+	return [...new Set(data.trialBalance.map((r) => r.currency))].sort();
 }
 // #endregion
 

@@ -3,12 +3,344 @@
 -- Consolidated verbatim from: 0009_finance_tables.sql, 0305_stage_funding_payout.sql, 0309_business_finance_overview.sql, 0310_ticket_automation_engine.sql
 -- ============================================================================
 
+-- #region The shadow journal's posting core (Decision #337, ruling M2 (B); Decision #463; FBP MR8a)
+-- Every movement is posted twice, as one balanced entry (finance.journal_entries / journal_lines,
+-- 00000017), in the transaction that moves it. The primitives below post their wallet leg and, when the
+-- leg's reason has one fixed counterpart, that counterpart too (finance.fn_journal_contra); a door whose
+-- money also moves without a wallet leg (an escrow's fee, a transfer leaving the platform's balance, a
+-- chargeback lost) posts those legs itself (finance.fn_journal_move). Lines join the entry of their
+-- source — the row the money moves for, in this transaction — so the legs one door writes for one row
+-- make one entry, and trg_journal_lines_balanced (00001830) refuses at commit any entry whose debits and
+-- credits differ in a currency. Nothing reads a balance from the journal: it is a shadow, and
+-- finance.v_trial_balance / v_journal_ties (00003004) prove it against the single-entry books.
+
+-- What each account is, by code: the chart (00000017's ck_journal_accounts_chart, finance-model §6).
+-- 22023 for a code the chart does not hold, so a door cannot invent an account. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_journal_account_kind(p_code text)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+BEGIN
+    RETURN CASE p_code
+        WHEN 'stripe_platform_cash' THEN 'asset'
+        WHEN 'receivable_on_account' THEN 'asset'
+        WHEN 'connected_in_transit' THEN 'liability'
+        WHEN 'wallet_liability' THEN 'liability'
+        WHEN 'escrow_liability' THEN 'liability'
+        WHEN 'pending_liability' THEN 'liability'
+        WHEN 'tax_payable' THEN 'liability'
+        WHEN 'fee_revenue' THEN 'revenue'
+        WHEN 'fx_spread_revenue' THEN 'revenue'
+        WHEN 'stripe_fees' THEN 'expense'
+        WHEN 'platform_loss' THEN 'expense'
+        WHEN 'fx_position' THEN 'clearing'
+        ELSE finance.fn_journal_refuse(pg_catalog.format('journal: %s is not an account in the chart', COALESCE(p_code, 'nothing')))
+    END;
+END;
+$$;
+
+-- Raise 22023 with `p_message`; a function so a CASE arm can refuse. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_journal_refuse(p_message text)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+BEGIN
+    RAISE EXCEPTION '%', p_message USING ERRCODE = '22023';
+END;
+$$;
+
+-- The account `p_code` in `p_currency`, created on its first posting. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_journal_account(p_code text, p_currency text)
+RETURNS uuid
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_currency text := pg_catalog.upper(pg_catalog.btrim(COALESCE(p_currency, '')));
+    v_id uuid;
+BEGIN
+    SELECT a.id INTO v_id FROM finance.journal_accounts a WHERE a.code = p_code AND a.currency = v_currency;
+    IF v_id IS NOT NULL THEN
+        RETURN v_id;
+    END IF;
+    INSERT INTO finance.journal_accounts (code, currency, kind, system)
+    VALUES (p_code, v_currency, finance.fn_journal_account_kind(p_code),
+            p_code NOT IN ('wallet_liability', 'pending_liability'))
+    ON CONFLICT (code, currency) DO NOTHING
+    RETURNING id INTO v_id;
+    IF v_id IS NULL THEN
+        SELECT a.id INTO v_id FROM finance.journal_accounts a WHERE a.code = p_code AND a.currency = v_currency;
+    END IF;
+    RETURN v_id;
+END;
+$$;
+
+-- The entry for a movement: the one this transaction already opened for the source, else a new one.
+-- While a door has named one source for several rows (finance.fn_journal_begin), every posting joins
+-- that source instead of its own. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_journal_entry(p_source_kind text, p_source_id uuid)
+RETURNS uuid
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_override text := NULLIF(pg_catalog.current_setting('finance.journal_source', true), '');
+    v_kind text := COALESCE(p_source_kind, 'unsourced');
+    v_source uuid := p_source_id;
+    v_txid bigint := pg_catalog.txid_current();
+    v_id uuid;
+BEGIN
+    IF v_override IS NOT NULL THEN
+        v_kind := pg_catalog.split_part(v_override, ':', 1);
+        v_source := NULLIF(pg_catalog.split_part(v_override, ':', 2), '')::uuid;
+    END IF;
+    SELECT e.id INTO v_id FROM finance.journal_entries e
+     WHERE e.txid = v_txid AND e.source_kind = v_kind AND e.source_id IS NOT DISTINCT FROM v_source;
+    IF v_id IS NULL THEN
+        INSERT INTO finance.journal_entries (source_kind, source_id, txid)
+        VALUES (v_kind, v_source, v_txid)
+        RETURNING id INTO v_id;
+    END IF;
+    RETURN v_id;
+END;
+$$;
+
+-- Name one source for every posting until finance.fn_journal_end, for a movement whose legs name
+-- different rows (a transfer debits one wallet naming the other and credits the other naming the
+-- first). Returns the source in force before, for fn_journal_end to restore, so doors nest. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_journal_begin(p_source_kind text, p_source_id uuid)
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_before text := COALESCE(pg_catalog.current_setting('finance.journal_source', true), '');
+BEGIN
+    PERFORM pg_catalog.set_config('finance.journal_source', p_source_kind || ':' || COALESCE(p_source_id::text, ''), true);
+    RETURN v_before;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION finance.fn_journal_end(p_before text)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    PERFORM pg_catalog.set_config('finance.journal_source', COALESCE(p_before, ''), true);
+END;
+$$;
+
+-- One line: `p_debit` or `p_credit` (the other 0) on `p_code` in `p_currency`. A line on
+-- `wallet_liability` or `pending_liability` names its wallet and a line on any other account names none
+-- (22023 otherwise). Nothing is written for an amount of 0. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_journal_post(
+    p_entry uuid, p_code text, p_currency text, p_wallet uuid, p_debit bigint, p_credit bigint
+)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF COALESCE(p_debit, 0) = 0 AND COALESCE(p_credit, 0) = 0 THEN
+        RETURN;
+    END IF;
+    IF (p_wallet IS NULL) = (p_code IN ('wallet_liability', 'pending_liability')) THEN
+        RAISE EXCEPTION 'journal: a % line % name a wallet', p_code,
+            CASE WHEN p_wallet IS NULL THEN 'must' ELSE 'may not' END USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO finance.journal_lines (entry_id, account_id, wallet_id, debit_minor, credit_minor)
+    VALUES (p_entry, finance.fn_journal_account(p_code, p_currency), p_wallet,
+            COALESCE(p_debit, 0), COALESCE(p_credit, 0));
+END;
+$$;
+
+-- A balanced two-line movement with no wallet leg of its own (or whose wallet lines a door names
+-- itself): debit `p_debit_code`, credit `p_credit_code`, `p_amount` in `p_currency`, in the entry of
+-- the source. An amount of 0 posts nothing; a negative one swaps the sides. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_journal_move(
+    p_source_kind text, p_source_id uuid, p_currency text,
+    p_debit_code text, p_credit_code text, p_amount bigint,
+    p_debit_wallet uuid DEFAULT NULL, p_credit_wallet uuid DEFAULT NULL
+)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_entry uuid;
+BEGIN
+    IF p_amount IS NULL OR p_amount = 0 THEN
+        RETURN;
+    END IF;
+    IF p_amount < 0 THEN
+        PERFORM finance.fn_journal_move(p_source_kind, p_source_id, p_currency, p_credit_code, p_debit_code,
+            -p_amount, p_credit_wallet, p_debit_wallet);
+        RETURN;
+    END IF;
+    v_entry := finance.fn_journal_entry(p_source_kind, p_source_id);
+    PERFORM finance.fn_journal_post(v_entry, p_debit_code, p_currency, p_debit_wallet, p_amount, 0);
+    PERFORM finance.fn_journal_post(v_entry, p_credit_code, p_currency, p_credit_wallet, 0, p_amount);
+END;
+$$;
+
+-- The account across from a wallet leg, by what the leg is (direction, ledger reason, the table the row
+-- names, and whether it is one side of a conversion), or NULL when the door that writes it posts the
+-- counterpart itself (a transfer's or a distribution's other wallet, an order's sale, fee and tax, a
+-- chargeback's recovery, a product refund). Every (direction, reason) the ledger's reason CHECK holds is
+-- placed here or refused with 22023, so a new reason has to choose (supabase/probes/journal_balance.sql
+-- section 1). The `simulated_*` reasons are not placed: the developer simulator writes its rows
+-- directly and mints what it credits (#423 (A)), so the journal has no account for it. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_journal_contra(
+    p_direction text, p_reason text, p_ref_table text, p_fx boolean
+)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+BEGIN
+    IF p_direction = 'credit' THEN
+        RETURN CASE
+            WHEN p_reason = 'topup' THEN 'stripe_platform_cash'
+            WHEN p_reason IN ('transfer_in', 'team_distribution', 'order_refund') THEN NULL
+            WHEN p_reason IN ('escrow_refund', 'fair_exit_refund', 'deadline_bonus_refund')
+                THEN CASE WHEN p_fx THEN 'fx_position' ELSE 'escrow_liability' END
+            WHEN p_reason = 'payout_reversal' THEN 'connected_in_transit'
+            WHEN p_reason = 'on_account_credit' THEN 'receivable_on_account'
+            WHEN p_reason = 'card_refund_reversal' THEN 'stripe_platform_cash'
+            WHEN p_reason = 'fx_conversion' THEN 'fx_position'
+            WHEN finance.fn_is_income_reason(p_reason) THEN 'pending_liability'
+            ELSE finance.fn_journal_refuse(pg_catalog.format(
+                'journal: a %s credit has no counterpart account; place it in finance.fn_journal_contra', COALESCE(p_reason, 'nothing')))
+        END;
+    ELSIF p_direction = 'debit' THEN
+        RETURN CASE
+            WHEN p_reason IN ('escrow_hold', 'forfeit_refund') THEN 'escrow_liability'
+            WHEN p_reason IN ('order_payment', 'transfer_out', 'team_distribution', 'chargeback') THEN NULL
+            WHEN p_reason = 'invoice_payment' THEN 'receivable_on_account'
+            WHEN p_reason = 'payout' THEN 'connected_in_transit'
+            WHEN p_reason = 'fx_conversion' THEN 'fx_position'
+            WHEN p_reason = 'fx_spread' THEN 'fx_spread_revenue'
+            WHEN p_reason = 'refund' THEN 'stripe_platform_cash'
+            ELSE finance.fn_journal_refuse(pg_catalog.format(
+                'journal: a %s debit has no counterpart account; place it in finance.fn_journal_contra', COALESCE(p_reason, 'nothing')))
+        END;
+    END IF;
+    RAISE EXCEPTION 'journal: % is not a direction', COALESCE(p_direction, 'nothing') USING ERRCODE = '22023';
+END;
+$$;
+
+-- A primitive's wallet leg: the wallet's line on `wallet_liability` (a credit credits it, a debit debits
+-- it) and, when the reason has one, its counterpart (finance.fn_journal_contra), both in the entry of the
+-- row the ledger row names; the entry keeps the first finance.transactions row it was given. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_journal_wallet_leg(
+    p_wallet uuid, p_currency text, p_direction text, p_amount bigint,
+    p_reason text, p_ref_table text, p_ref_id uuid, p_fx boolean, p_transaction uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_entry uuid := finance.fn_journal_entry(p_ref_table, p_ref_id);
+    v_contra text := finance.fn_journal_contra(p_direction, p_reason, p_ref_table, p_fx);
+    v_credit boolean := p_direction = 'credit';
+BEGIN
+    UPDATE finance.journal_entries SET transaction_id = p_transaction
+     WHERE id = v_entry AND transaction_id IS NULL;
+    PERFORM finance.fn_journal_post(v_entry, 'wallet_liability', p_currency, p_wallet,
+        CASE WHEN v_credit THEN 0 ELSE p_amount END, CASE WHEN v_credit THEN p_amount ELSE 0 END);
+    IF v_contra IS NOT NULL THEN
+        -- A matured earned credit leaves the wallet's own subledger on `pending_liability`.
+        PERFORM finance.fn_journal_post(v_entry, v_contra, p_currency,
+            CASE WHEN v_contra = 'pending_liability' THEN p_wallet END,
+            CASE WHEN v_credit THEN p_amount ELSE 0 END, CASE WHEN v_credit THEN 0 ELSE p_amount END);
+    END IF;
+END;
+$$;
+
+-- An entry whose debits and credits differ in a currency is refused when its transaction commits
+-- (constraint trigger trg_journal_lines_balanced, DEFERRABLE INITIALLY DEFERRED, 00001830). PL422
+-- names the entry, its source and the gap per currency.
+CREATE OR REPLACE FUNCTION finance.fn_journal_assert_balanced()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_gap jsonb;
+    e finance.journal_entries;
+BEGIN
+    SELECT pg_catalog.jsonb_object_agg(x.currency, x.gap) INTO v_gap
+      FROM (
+        SELECT a.currency::text AS currency, pg_catalog.sum(l.debit_minor - l.credit_minor) AS gap
+          FROM finance.journal_lines l
+          JOIN finance.journal_accounts a ON a.id = l.account_id
+         WHERE l.entry_id = NEW.entry_id
+         GROUP BY a.currency
+        HAVING pg_catalog.sum(l.debit_minor - l.credit_minor) <> 0
+      ) x;
+    IF v_gap IS NOT NULL THEN
+        SELECT * INTO e FROM finance.journal_entries WHERE id = NEW.entry_id;
+        RAISE EXCEPTION 'journal: entry % (% %) does not balance: %', e.id, e.source_kind, e.source_id, v_gap
+            USING ERRCODE = 'PL422',
+                  DETAIL = pg_catalog.jsonb_build_object('entry_id', e.id, 'source_kind', e.source_kind,
+                      'source_id', e.source_id, 'gap', v_gap)::text;
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+-- The journal is append-only for every role (trg_journal_*_append_only, 00001830): a correction is a
+-- new entry, never an edit. Accounts are never removed or renamed either. The one change an entry takes
+-- is its first finance.transactions row, filled once while its own transaction is still posting it
+-- (a fee leg can open the entry before the wallet leg that names the row).
+CREATE OR REPLACE FUNCTION finance.fn_journal_append_only()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND TG_TABLE_NAME = 'journal_entries' THEN
+        IF OLD.transaction_id IS NULL AND NEW.transaction_id IS NOT NULL
+           AND OLD.txid = pg_catalog.txid_current()
+           AND (NEW.id, NEW.occurred_at, NEW.source_kind, NEW.source_id, NEW.idempotency_key, NEW.txid)
+               IS NOT DISTINCT FROM (OLD.id, OLD.occurred_at, OLD.source_kind, OLD.source_id, OLD.idempotency_key, OLD.txid) THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    RAISE EXCEPTION 'journal: % is append-only — % refused; post a correcting entry', TG_TABLE_NAME, TG_OP
+        USING ERRCODE = 'PL403';
+END;
+$$;
+-- #endregion
 -- Ledger primitives: credit / debit an EXISTING wallet and append its ledger row (the balance CHECK
 -- enforces sufficient funds). A missing wallet raises PW404 instead of returning: a credit with nowhere
 -- to land must fail its caller, never vanish (Decision #186). A caller that may be the first to pay an
 -- owner runs finance.fn_ensure_wallet before crediting. The `_fx` forms also stamp the row's FX snapshot
 -- (`fx_base`, `fx_rate`, `fx_as_of`), which only a conversion writes (Decision #435); the plain forms
--- stamp none.
+-- stamp none. Each posts its wallet leg to the shadow journal in the same transaction
+-- (finance.fn_journal_wallet_leg, FBP MR8a).
 CREATE OR REPLACE FUNCTION finance.fn_wallet_credit_fx(
     p_owner_id uuid, p_owner_type text, p_currency text, p_amount bigint,
     p_reason text, p_ref_table text, p_ref_id uuid,
@@ -17,6 +349,7 @@ CREATE OR REPLACE FUNCTION finance.fn_wallet_credit_fx(
 DECLARE
     v_wallet uuid;
     v_balance bigint;
+    v_tx uuid;
 BEGIN
     IF p_amount IS NULL OR p_amount <= 0 THEN RETURN; END IF;
     SELECT id INTO v_wallet FROM finance.wallets
@@ -31,13 +364,17 @@ BEGIN
 
     IF p_fx_rate IS NULL THEN
         INSERT INTO finance.transactions (wallet_id, direction, amount_cents, currency, reason, ref_table, ref_id, balance_after_cents)
-        VALUES (v_wallet, 'credit', p_amount, p_currency, p_reason, p_ref_table, p_ref_id, v_balance);
+        VALUES (v_wallet, 'credit', p_amount, p_currency, p_reason, p_ref_table, p_ref_id, v_balance)
+        RETURNING id INTO v_tx;
     ELSE
         INSERT INTO finance.transactions (wallet_id, direction, amount_cents, currency, reason, ref_table, ref_id, balance_after_cents,
                                           fx_base, fx_rate, fx_as_of)
         VALUES (v_wallet, 'credit', p_amount, p_currency, p_reason, p_ref_table, p_ref_id, v_balance,
-                p_fx_base, p_fx_rate, p_fx_as_of);
+                p_fx_base, p_fx_rate, p_fx_as_of)
+        RETURNING id INTO v_tx;
     END IF;
+    PERFORM finance.fn_journal_wallet_leg(v_wallet, p_currency, 'credit', p_amount, p_reason, p_ref_table, p_ref_id,
+        p_fx_rate IS NOT NULL, v_tx);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, finance;
 
@@ -120,6 +457,8 @@ BEGIN
                 p_fx_base, p_fx_rate, p_fx_as_of)
         RETURNING id INTO v_tx;
     END IF;
+    PERFORM finance.fn_journal_wallet_leg(v_wallet.id, p_currency, 'debit', p_amount, p_reason, p_ref_table, p_ref_id,
+        p_fx_rate IS NOT NULL, v_tx);
 
     v_excess := v_earmarked - v_balance;
     IF v_excess > 0 THEN
@@ -437,6 +776,8 @@ BEGIN
         'unwind', c.id, w.owner_type, w.owner_id, NULL, w.id, r.currency, w.currency,
         p_amount, p_amount, v_back, c.rate_base, c.mid_rate, c.rate_as_of, 'escrows', r.id
     );
+    -- The escrow's side of the unwind, in its currency; the payer's side is the credit's counterpart.
+    PERFORM finance.fn_journal_move('escrows', r.id, r.currency, 'escrow_liability', 'fx_position', p_amount);
     PERFORM finance.fn_wallet_credit_fx(w.owner_id, w.owner_type, w.currency, v_back, p_reason, 'escrows', r.id,
         c.rate_base, c.mid_rate, c.rate_as_of);
     RETURN v_back;
@@ -1749,6 +2090,7 @@ BEGIN
         WHERE id = r.id AND status = 'held'
         RETURNING id INTO v_flipped;
         CONTINUE WHEN v_flipped IS NULL;
+        PERFORM finance.fn_journal_move('escrows', r.id, r.currency, 'escrow_liability', 'fee_revenue', v_fee);
 
         IF r.payee_type = 'team'::assignment_type THEN
             PERFORM finance.fn_split_team_payout(r.id, r.payee_id, v_payout, r.currency);
@@ -2033,6 +2375,7 @@ BEGIN
         WHERE id = r.id AND status = 'held'
         RETURNING id INTO v_flipped;
         CONTINUE WHEN v_flipped IS NULL;
+        PERFORM finance.fn_journal_move('escrows', r.id, r.currency, 'escrow_liability', 'fee_revenue', v_fee);
 
         IF r.payee_type = 'team'::assignment_type THEN
             PERFORM finance.fn_split_team_payout(r.id, r.payee_id, v_payout, r.currency, 'fair_exit_release');
@@ -2332,12 +2675,76 @@ for a balanced currency, every term in data. Never corrects anything. Service ro
 -- Scheduled nightly at 03:50 UTC, after the 03:40 reconciliation, as `finance-conservation-check` by
 -- the job registry (`ops.scheduled_jobs`, 00005060).
 
+-- The shadow journal's nightly check (Decision #463; FBP MR8b): one ops.log_entries row per currency
+-- of finance.v_journal_ties, scope `finance.journal`, source `server`: `error` when a tie has a gap or
+-- a wallet of that currency drifts from its subledger (finance.v_journal_subledger_drift), `metric`
+-- when the journal ties to the books, every tie's figures in `data` under one `run_id`. MR4's
+-- `finance.%` error rule routes an error (#507). Like the conservation check it corrects nothing.
+-- Returns how many currencies do not tie and raises a WARNING when any does. Service role / pg_cron only.
+CREATE OR REPLACE FUNCTION finance.fn_check_journal()
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_run uuid := pg_catalog.gen_random_uuid();
+    v_bad integer;
+BEGIN
+    WITH per_currency AS (
+        SELECT t.currency,
+               pg_catalog.jsonb_object_agg(t.tie, pg_catalog.jsonb_build_object(
+                   'journal_minor', t.journal_minor, 'ledger_minor', t.ledger_minor, 'gap_minor', t.gap_minor)) AS ties,
+               pg_catalog.count(*) FILTER (WHERE t.gap_minor <> 0) AS gaps,
+               (SELECT pg_catalog.count(*) FROM finance.v_journal_subledger_drift d
+                 WHERE pg_catalog.upper(d.currency) = t.currency) AS drifted
+          FROM finance.v_journal_ties t
+         GROUP BY t.currency
+    ), logged AS (
+        INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
+        SELECT 'journal:' || v_run::text,
+               CASE WHEN c.gaps > 0 OR c.drifted > 0 THEN 'error' ELSE 'metric' END,
+               CASE WHEN c.gaps > 0 OR c.drifted > 0
+                    THEN pg_catalog.format('%s: the journal does not tie to the books (%s tie(s) with a gap, %s wallet(s) drifting from their subledger)',
+                             c.currency, c.gaps, c.drifted)
+                    ELSE pg_catalog.format('%s: the journal ties to the books', c.currency)
+               END,
+               pg_catalog.now(),
+               'server',
+               'finance.journal',
+               pg_catalog.jsonb_build_object('run_id', v_run, 'currency', c.currency, 'ties', c.ties,
+                   'gaps', c.gaps, 'drifted_wallets', c.drifted)
+          FROM per_currency c
+        RETURNING level
+    )
+    SELECT pg_catalog.count(*) FILTER (WHERE level = 'error')::integer INTO v_bad FROM logged;
+
+    IF v_bad > 0 THEN
+        RAISE WARNING 'finance.fn_check_journal: % currency(ies) do not tie to the books (run %)', v_bad, v_run;
+    END IF;
+    RETURN v_bad;
+END;
+$$;
+
+COMMENT ON FUNCTION finance.fn_check_journal() IS
+'Nightly journal check (Decision #463; FBP MR8b): one ops.log_entries row per currency of
+finance.v_journal_ties, scope finance.journal, level error when a tie has a gap or a wallet drifts from
+its journal subledger, metric when the journal ties to the books. Never corrects anything. Service role /
+pg_cron only.';
+
+-- Scheduled nightly at 03:55 UTC, after the 03:50 conservation check, as `finance-journal-check` by the
+-- job registry (`ops.scheduled_jobs`, 00005060).
+
 -- The operator read behind /admin/ledger's Conservation and Wallet drift sections: security.is_admin()
 -- only; anyone else gets 42501, which the page answers with a 404, as /admin/disputes does (Decision
 -- #212). `currencies` is the identity now; `nights` the checks of the last 30 days, newest first (one
 -- row per currency per run); `drift` what is open now (every wallet finance.v_wallet_drift lists, every
 -- conversion finance.v_fx_conversion_reconciliation does) and how many drift rows the nightly
--- reconciliation logged in those 30 days. Reads only; ids, no names.
+-- reconciliation logged in those 30 days. `journal` is the shadow journal's section (FBP MR8b): the
+-- trial balance per currency and account (finance.v_trial_balance), its ties to the books
+-- (finance.v_journal_ties), the wallets drifting from their subledger now, and the nightly journal
+-- checks of the last 30 days. Reads only; ids, no names.
 CREATE OR REPLACE FUNCTION finance.get_ledger_health()
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -2405,6 +2812,54 @@ BEGIN
                   FROM ops.log_entries l
                  WHERE l.scope = 'finance.reconcile_wallets' AND l.source = 'server' AND l.level = 'error'
             )
+        ),
+        'journal', pg_catalog.jsonb_build_object(
+            'trial_balance', COALESCE((
+                SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                           'currency', t.currency,
+                           'code', t.code,
+                           'kind', t.kind,
+                           'debit_minor', t.debit_minor,
+                           'credit_minor', t.credit_minor,
+                           'balance_minor', t.balance_minor
+                       ) ORDER BY t.currency, t.code)
+                  FROM finance.v_trial_balance t
+            ), '[]'::jsonb),
+            'ties', COALESCE((
+                SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                           'currency', t.currency,
+                           'tie', t.tie,
+                           'journal_minor', t.journal_minor,
+                           'ledger_minor', t.ledger_minor,
+                           'gap_minor', t.gap_minor
+                       ) ORDER BY t.currency, t.tie)
+                  FROM finance.v_journal_ties t
+            ), '[]'::jsonb),
+            'drift', COALESCE((
+                SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                           'wallet_id', d.wallet_id,
+                           'owner_type', d.owner_type,
+                           'currency', d.currency,
+                           'balance_minor', d.balance_cents,
+                           'journal_wallet_minor', d.journal_wallet_minor,
+                           'pending_minor', d.pending_minor,
+                           'journal_pending_minor', d.journal_pending_minor
+                       ) ORDER BY d.currency, d.wallet_id)
+                  FROM finance.v_journal_subledger_drift d
+            ), '[]'::jsonb),
+            'nights', COALESCE((
+                SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                           'run_id', l.data ->> 'run_id',
+                           'checked_at', l.created_at,
+                           'currency', l.data ->> 'currency',
+                           'tied', l.level = 'metric',
+                           'gaps', (l.data ->> 'gaps')::integer,
+                           'drifted_wallets', (l.data ->> 'drifted_wallets')::integer
+                       ) ORDER BY l.created_at DESC, l.data ->> 'currency')
+                  FROM ops.log_entries l
+                 WHERE l.scope = 'finance.journal' AND l.source = 'server'
+                   AND l.created_at >= pg_catalog.now() - interval '30 days'
+            ), '[]'::jsonb)
         )
     );
 END;

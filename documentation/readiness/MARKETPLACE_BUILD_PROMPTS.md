@@ -127,7 +127,7 @@ is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 | File                                             | Writers here          | Writers elsewhere (never at the same time)                        |
 | :----------------------------------------------- | :-------------------- | :---------------------------------------------------------------- |
 | `00001210` (`place_wallet_order`, promo, orders) | SC10                  | FBP DB10, DB11, DB13, DB13b (done); SCH-WP6                       |
-| `00000017` (finance tables)                      | —                     | FBP MR8a                                                          |
+| `00000017` (finance tables)                      | —                     | — (FBP MR8a done, #607)                                           |
 | `00001170` (catalogue doors, `save_listing`)     | SC6, SC10, SC12       | —                                                                 |
 | `00001155` (sessions, cohorts)                   | SC10                  | every SCH package                                                 |
 | `00005060` (jobs)                                | RV2                   | —                                                                 |

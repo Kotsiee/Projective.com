@@ -255,6 +255,10 @@ BEGIN
                matured_at = CASE WHEN recovered_cents + v_take = amount_cents THEN pg_catalog.now() END,
                hold_chargeback_id = CASE WHEN v_take > 0 THEN v_case.id ELSE hold_chargeback_id END
          WHERE id = v_row.id;
+        -- The journal (FBP MR8b): the bank took the disputed amount out of the platform's Stripe balance;
+        -- each part recovered, and the part that is not, stands against it in the case's entry.
+        PERFORM finance.fn_journal_move('chargebacks', v_case.id, v_case.currency, 'pending_liability',
+            'stripe_platform_cash', v_take, v_row.wallet_id, NULL);
     END LOOP;
 
     IF v_case.wallet_id IS NOT NULL THEN
@@ -262,15 +266,21 @@ BEGIN
     END IF;
     IF v_wallet.id IS NOT NULL AND pg_catalog.upper(v_wallet.currency) = pg_catalog.upper(v_case.currency) THEN
         v_from_pending := finance.fn_recover_from_pending(v_wallet.id, v_case.amount_cents - v_from_payee);
+        PERFORM finance.fn_journal_move('chargebacks', v_case.id, v_case.currency, 'pending_liability',
+            'stripe_platform_cash', v_from_pending, v_wallet.id, NULL);
         v_recover := LEAST(v_wallet.balance_cents, v_case.amount_cents - v_from_payee - v_from_pending);
         IF v_recover > 0 THEN
             PERFORM finance.fn_wallet_debit(
                 v_wallet.owner_id, v_wallet.owner_type, v_wallet.currency, v_recover,
                 'chargeback', 'chargebacks', v_case.id
             );
+            PERFORM finance.fn_journal_post(finance.fn_journal_entry('chargebacks', v_case.id),
+                'stripe_platform_cash', v_case.currency, NULL, 0, v_recover);
         END IF;
     END IF;
     v_short := v_case.amount_cents - v_from_payee - v_from_pending - v_recover;
+    PERFORM finance.fn_journal_move('chargebacks', v_case.id, v_case.currency, 'platform_loss',
+        'stripe_platform_cash', v_short);
 
     UPDATE finance.chargebacks
        SET status = 'lost', resolved_at = pg_catalog.now(), unrecovered_cents = v_short, resolution_note = v_note
@@ -383,16 +393,25 @@ DECLARE
     l finance.order_lines;
     w finance.wallets;
     v_paid bigint;
+    v_row_wallet uuid;
+    v_row_minor bigint;
+    v_journal uuid;
 BEGIN
     SELECT * INTO l FROM finance.order_lines WHERE id = p_line_id FOR UPDATE;
     v_paid := GREATEST(l.line_total_minor - l.promo_discount_minor, 0);
+    -- The journal (FBP MR8b): the line's entry unwinds its sale — the clearing credits taken back, the
+    -- fee and the tax no longer the platform's, a promo share it funded no longer its cost — against
+    -- the buyer's `order_refund`.
+    v_journal := finance.fn_journal_entry('order_lines', l.id);
     IF p_release_id IS NOT NULL THEN
         UPDATE finance.pending_releases
            SET recovered_cents = amount_cents, state = 'available', matured_at = pg_catalog.now()
-         WHERE id = p_release_id AND state IN ('pending', 'on_hold') AND recovered_cents = 0;
+         WHERE id = p_release_id AND state IN ('pending', 'on_hold') AND recovered_cents = 0
+        RETURNING wallet_id, amount_cents INTO v_row_wallet, v_row_minor;
         IF NOT FOUND THEN
             RAISE EXCEPTION 'The seller''s earnings from this sale are no longer clearing' USING ERRCODE = 'PO409';
         END IF;
+        PERFORM finance.fn_journal_post(v_journal, 'pending_liability', l.currency, v_row_wallet, v_row_minor, 0);
     END IF;
     IF l.royalty_minor > 0 THEN
         UPDATE finance.pending_releases
@@ -402,10 +421,17 @@ BEGIN
                         AND pr.amount_cents = l.royalty_minor AND pr.recovered_cents = 0
                         AND pr.state IN ('pending', 'on_hold')
                       ORDER BY pr.id
-                      LIMIT 1);
+                      LIMIT 1)
+        RETURNING wallet_id, amount_cents INTO v_row_wallet, v_row_minor;
         IF NOT FOUND THEN
             RAISE EXCEPTION 'The client''s royalty from this sale is no longer clearing' USING ERRCODE = 'PO409';
         END IF;
+        PERFORM finance.fn_journal_post(v_journal, 'pending_liability', l.currency, v_row_wallet, v_row_minor, 0);
+    END IF;
+    PERFORM finance.fn_journal_post(v_journal, 'fee_revenue', l.currency, NULL, l.platform_fee_minor, 0);
+    PERFORM finance.fn_journal_post(v_journal, 'tax_payable', l.currency, NULL, l.tax_minor, 0);
+    IF l.promo_funded_by = 'platform' THEN
+        PERFORM finance.fn_journal_post(v_journal, 'platform_loss', l.currency, NULL, 0, l.promo_discount_minor);
     END IF;
     SELECT * INTO w FROM finance.wallets WHERE id = finance.fn_order_paying_wallet(l.order_id, l.currency);
     IF w.id IS NULL THEN
@@ -600,6 +626,9 @@ BEGIN
                state = CASE WHEN recovered_cents + v_take = amount_cents THEN 'available'::finance.fund_state ELSE state END,
                matured_at = CASE WHEN recovered_cents + v_take = amount_cents THEN pg_catalog.now() ELSE matured_at END
          WHERE id = r.id;
+        -- The journal (FBP MR8b): what the payee gives back returns to the escrow, which refunds it.
+        PERFORM finance.fn_journal_move('escrows', e.id, e.currency, 'pending_liability', 'escrow_liability',
+            v_take, r.wallet_id, NULL);
         v_left := v_left - v_take;
         v_from_pending := v_from_pending + v_take;
     END LOOP;
@@ -617,6 +646,8 @@ BEGIN
     END IF;
 
     UPDATE finance.escrows SET status = 'refunded' WHERE id = e.id;
+    -- …and so does the fee, since the attendee gets the whole price back.
+    PERFORM finance.fn_journal_move('escrows', e.id, e.currency, 'fee_revenue', 'escrow_liability', e.platform_fee_cents);
     v_back := finance.fn_refund_escrow_to_payer(e.id, e.amount_cents, 'escrow_refund');
     IF e.payer_user_id IS NOT NULL THEN
         PERFORM comms.fn_notify(
@@ -920,6 +951,25 @@ BEGIN
 END;
 $$;
 
+-- The journal's side of a transfer (FBP MR8b): the payout's money leaves the platform's Stripe balance
+-- for the owner's connected account, so it is no longer `connected_in_transit`. Called once per payout,
+-- by whichever door first binds its transfer (complete_payout, record_transfer_created,
+-- record_transfer_reversed). Internal.
+CREATE OR REPLACE FUNCTION finance.fn_journal_payout_transferred(p_payout finance.payouts)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF p_payout.transaction_id IS NULL THEN
+        RETURN;
+    END IF;
+    PERFORM finance.fn_journal_move('payouts', p_payout.id, p_payout.currency, 'connected_in_transit',
+        'stripe_platform_cash', p_payout.amount_cents);
+END;
+$$;
 -- The transfer exists (processor door): the payout has left the platform for the owner's Connect
 -- account, which pays it to their bank on the processor's own schedule. Idempotent.
 CREATE OR REPLACE FUNCTION finance.complete_payout(p_payout_id uuid, p_transfer_ref text)
@@ -948,6 +998,9 @@ BEGIN
     END IF;
     IF v_payout.status <> 'pending' THEN
         RAISE EXCEPTION 'payout: a % payout cannot be completed', v_payout.status USING ERRCODE = 'PX409';
+    END IF;
+    IF v_payout.provider_ref IS NULL THEN
+        PERFORM finance.fn_journal_payout_transferred(v_payout);
     END IF;
     UPDATE finance.payouts
        SET status = 'paid', settled_at = pg_catalog.now(), provider_ref = p_transfer_ref
@@ -1112,6 +1165,13 @@ BEGIN
     END IF;
 
     SELECT * INTO v_wallet FROM finance.wallets WHERE id = v_payout.wallet_id FOR UPDATE;
+    -- The journal (FBP MR8b): a transfer this door is the first to see had left the platform's balance;
+    -- what is reversed comes back into it, and through `connected_in_transit` to the wallet.
+    IF v_payout.provider_ref IS NULL THEN
+        PERFORM finance.fn_journal_payout_transferred(v_payout);
+    END IF;
+    PERFORM finance.fn_journal_move('payouts', v_payout.id, v_payout.currency, 'stripe_platform_cash',
+        'connected_in_transit', v_delta);
     PERFORM finance.fn_wallet_credit(
         v_wallet.owner_id, v_wallet.owner_type, v_wallet.currency, v_delta, 'payout_reversal', 'payouts', v_payout.id
     );
@@ -3402,7 +3462,10 @@ $$;
 -- Holds `p_amount` for `pending_release_days` against its source (`escrows` or `orders`); a window of
 -- 0 days credits at once and earmarks it into the wallet's pots, as the sweep does. Only an earned
 -- reason (finance.fn_is_income_reason) is accepted. A missing wallet raises PW404, as the primitive
--- does. Internal.
+-- does. Internal. It posts the credit to the journal's `pending_liability` under the wallet, against
+-- the escrow it came out of (`escrow_liability`); an order's sale is placed by the order's door
+-- (finance.place_wallet_order), which posts what the buyer paid. A zero-day window then matures it at
+-- once, as the sweep would: the wallet credit's counterpart is `pending_liability` (FBP MR8a).
 CREATE OR REPLACE FUNCTION finance.fn_wallet_credit_pending(
     p_owner_id uuid, p_owner_type text, p_currency text, p_amount bigint,
     p_reason text, p_ref_table text, p_ref_id uuid
@@ -3417,6 +3480,7 @@ DECLARE
     v_wallet finance.wallets;
     v_days integer;
     v_tx uuid;
+    v_entry uuid;
 BEGIN
     IF p_amount IS NULL OR p_amount <= 0 THEN
         RETURN;
@@ -3433,6 +3497,12 @@ BEGIN
      WHERE owner_type = p_owner_type AND owner_id = p_owner_id AND currency = p_currency;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'wallet: % % holds no % wallet', p_owner_type, p_owner_id, p_currency USING ERRCODE = 'PW404';
+    END IF;
+
+    v_entry := finance.fn_journal_entry(p_ref_table, p_ref_id);
+    PERFORM finance.fn_journal_post(v_entry, 'pending_liability', v_wallet.currency, v_wallet.id, 0, p_amount);
+    IF p_ref_table = 'escrows' THEN
+        PERFORM finance.fn_journal_post(v_entry, 'escrow_liability', v_wallet.currency, NULL, p_amount, 0);
     END IF;
 
     v_days := GREATEST(COALESCE((

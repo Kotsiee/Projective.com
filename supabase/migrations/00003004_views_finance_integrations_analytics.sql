@@ -410,6 +410,137 @@ SELECT j.*,
          - (j.out_payouts_minor - j.payouts_unsent_minor) - j.disputes_withdrawn_minor)::bigint AS expected_minor
   FROM joined j;
 
+-- #region The shadow journal's reads (Decision #463; FBP MR8a, MR8b)
+-- The trial balance: every account of the journal (finance.journal_accounts, 00000017) with what was
+-- debited and credited to it, and its balance on its normal side (`balance_minor`: debit − credit for
+-- an asset, an expense or `fx_position`; credit − debit for a liability or revenue). Per currency the
+-- debits equal the credits, because every entry balanced at commit; finance.v_journal_ties checks it
+-- with the rest. Service role only.
+CREATE OR REPLACE VIEW finance.v_trial_balance AS
+SELECT a.currency::text AS currency,
+       a.code,
+       a.kind,
+       a.system,
+       COALESCE(SUM(l.debit_minor), 0)::bigint AS debit_minor,
+       COALESCE(SUM(l.credit_minor), 0)::bigint AS credit_minor,
+       (CASE WHEN a.kind IN ('asset', 'expense', 'clearing')
+             THEN COALESCE(SUM(l.debit_minor - l.credit_minor), 0)
+             ELSE COALESCE(SUM(l.credit_minor - l.debit_minor), 0) END)::bigint AS balance_minor
+  FROM finance.journal_accounts a
+  LEFT JOIN finance.journal_lines l ON l.account_id = a.id
+ GROUP BY a.currency, a.code, a.kind, a.system;
+
+-- Every wallet whose subledger in the journal differs from the single-entry books: `wallet_liability`
+-- under the wallet against its `balance_cents`, and `pending_liability` under it against its
+-- finance.pending_releases still in the window (`pending` or `on_hold`, net of what was taken back).
+-- Empty while every movement went through a door. Service role only.
+CREATE OR REPLACE VIEW finance.v_journal_subledger_drift AS
+WITH journal AS (
+    SELECT l.wallet_id,
+           COALESCE(SUM(l.credit_minor - l.debit_minor) FILTER (WHERE a.code = 'wallet_liability'), 0)::bigint AS wallet_minor,
+           COALESCE(SUM(l.credit_minor - l.debit_minor) FILTER (WHERE a.code = 'pending_liability'), 0)::bigint AS pending_minor
+      FROM finance.journal_lines l
+      JOIN finance.journal_accounts a ON a.id = l.account_id
+     WHERE l.wallet_id IS NOT NULL
+     GROUP BY l.wallet_id
+), pending AS (
+    SELECT pr.wallet_id, SUM(pr.amount_cents - pr.recovered_cents)::bigint AS pending_minor
+      FROM finance.pending_releases pr
+     WHERE pr.state <> 'available'
+     GROUP BY pr.wallet_id
+)
+SELECT w.id AS wallet_id, w.owner_type, w.owner_id, w.currency,
+       w.balance_cents, COALESCE(j.wallet_minor, 0) AS journal_wallet_minor,
+       COALESCE(p.pending_minor, 0) AS pending_minor, COALESCE(j.pending_minor, 0) AS journal_pending_minor
+  FROM finance.wallets w
+  LEFT JOIN journal j ON j.wallet_id = w.id
+  LEFT JOIN pending p ON p.wallet_id = w.id
+ WHERE w.balance_cents <> COALESCE(j.wallet_minor, 0)
+    OR COALESCE(p.pending_minor, 0) <> COALESCE(j.pending_minor, 0);
+
+-- The journal tied to the single-entry books, per currency and tie (FBP MR8b). `journal_minor` is what
+-- the journal says, `ledger_minor` what the books say, `gap_minor` the first less the second, 0 while
+-- both were written by the same doors:
+--   balanced     Σ debit against Σ credit over every account (the trial balance nets to zero)
+--   wallets      `wallet_liability` against DB16's `held_wallets`
+--   escrows      `escrow_liability` against `held_escrows` (every escrow not yet released or refunded,
+--                with the deadline bonus still held with it)
+--   pending      `pending_liability` against `held_pending` (the Dispute Lockbox's `on_hold` rows too)
+--   tax          `tax_payable` against `tax_payable`
+--   fees         `fee_revenue` against `fees_escrows` + `fees_orders`
+--   fx_spread    `fx_spread_revenue` against `fees_fx`
+--   losses       `platform_loss` against the three losses
+--   external     `stripe_platform_cash` − `connected_in_transit` + `receivable_on_account` + `fx_position`
+--                against DB16's external side (in − out): the identity's two sides, which the trial
+--                balance makes equal, each reproduced from its own book
+--   stripe_cash  `stripe_platform_cash` against what finance.v_stripe_expected_balance (FBP MR5) says the
+--                platform's Stripe balance should hold, plus the disputed funds Stripe has withdrawn from
+--                an open case (in flight: the journal moves them only when the case is lost); MR5's run
+--                compares that expectation with Stripe's own snapshot
+-- finance.fn_check_journal logs every non-zero gap nightly; finance.get_ledger_health shows them.
+-- Service role only.
+CREATE OR REPLACE VIEW finance.v_journal_ties AS
+WITH tb AS (
+    SELECT t.currency,
+           SUM(t.debit_minor)::bigint AS debit_minor,
+           SUM(t.credit_minor)::bigint AS credit_minor,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'wallet_liability'), 0)::bigint AS wallets,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'escrow_liability'), 0)::bigint AS escrows,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'pending_liability'), 0)::bigint AS pending,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'tax_payable'), 0)::bigint AS tax,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'fee_revenue'), 0)::bigint AS fees,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'fx_spread_revenue'), 0)::bigint AS fx_spread,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'platform_loss'), 0)::bigint AS losses,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'stripe_platform_cash'), 0)::bigint AS cash,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'connected_in_transit'), 0)::bigint AS in_transit,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'receivable_on_account'), 0)::bigint AS receivable,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'fx_position'), 0)::bigint AS fx_position
+      FROM finance.v_trial_balance t
+     GROUP BY t.currency
+), books AS (
+    SELECT COALESCE(c.currency, s.currency) AS currency,
+           COALESCE(c.held_wallets_minor, 0) AS wallets,
+           COALESCE(c.held_escrows_minor, 0) AS escrows,
+           COALESCE(c.held_pending_minor, 0) AS pending,
+           COALESCE(c.tax_payable_minor, 0) AS tax,
+           COALESCE(c.fees_escrows_minor + c.fees_orders_minor, 0) AS fees,
+           COALESCE(c.fees_fx_minor, 0) AS fx_spread,
+           COALESCE(c.losses_chargebacks_minor + c.losses_card_refunds_minor + c.losses_promos_minor, 0) AS losses,
+           COALESCE(c.external_minor, 0) AS external,
+           COALESCE(s.expected_minor + s.disputes_withdrawn_minor, 0) AS stripe_cash
+      FROM finance.v_conservation_identity c
+      FULL JOIN finance.v_stripe_expected_balance s ON s.currency = c.currency
+), joined AS (
+    SELECT COALESCE(t.currency, b.currency) AS currency,
+           COALESCE(t.debit_minor, 0) AS debit_minor, COALESCE(t.credit_minor, 0) AS credit_minor,
+           COALESCE(t.wallets, 0) AS j_wallets, COALESCE(b.wallets, 0) AS b_wallets,
+           COALESCE(t.escrows, 0) AS j_escrows, COALESCE(b.escrows, 0) AS b_escrows,
+           COALESCE(t.pending, 0) AS j_pending, COALESCE(b.pending, 0) AS b_pending,
+           COALESCE(t.tax, 0) AS j_tax, COALESCE(b.tax, 0) AS b_tax,
+           COALESCE(t.fees, 0) AS j_fees, COALESCE(b.fees, 0) AS b_fees,
+           COALESCE(t.fx_spread, 0) AS j_fx_spread, COALESCE(b.fx_spread, 0) AS b_fx_spread,
+           COALESCE(t.losses, 0) AS j_losses, COALESCE(b.losses, 0) AS b_losses,
+           COALESCE(t.cash - t.in_transit + t.receivable + t.fx_position, 0) AS j_external,
+           COALESCE(b.external, 0) AS b_external,
+           COALESCE(t.cash, 0) AS j_cash, COALESCE(b.stripe_cash, 0) AS b_cash
+      FROM tb t
+      FULL JOIN books b ON b.currency = t.currency
+)
+SELECT j.currency, x.tie, x.journal_minor, x.ledger_minor, (x.journal_minor - x.ledger_minor)::bigint AS gap_minor
+  FROM joined j
+ CROSS JOIN LATERAL (VALUES
+        ('balanced', j.debit_minor, j.credit_minor),
+        ('wallets', j.j_wallets, j.b_wallets),
+        ('escrows', j.j_escrows, j.b_escrows),
+        ('pending', j.j_pending, j.b_pending),
+        ('tax', j.j_tax, j.b_tax),
+        ('fees', j.j_fees, j.b_fees),
+        ('fx_spread', j.j_fx_spread, j.b_fx_spread),
+        ('losses', j.j_losses, j.b_losses),
+        ('external', j.j_external, j.b_external),
+        ('stripe_cash', j.j_cash, j.b_cash)
+ ) AS x (tie, journal_minor, ledger_minor);
+-- #endregion
 -- The ONLY connection shape a client sees: a definer view (runs as owner, reads the un-policied
 -- base table) filtered to the caller. It cannot project a token — the token vault
 -- (integrations.connection_secrets) is a separate table this view never joins.

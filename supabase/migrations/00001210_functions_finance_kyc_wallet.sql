@@ -1982,6 +1982,8 @@ DECLARE
     v_tax bigint := 0;
     v_total bigint;
     v_fee_total bigint := 0;
+    v_promo_platform bigint := 0;
+    v_journal uuid;
     v_remaining_promo bigint;
     v_eligible_base bigint;
     v_covered uuid[] := '{}';
@@ -3016,6 +3018,9 @@ BEGIN
         END IF;
         v_remaining_promo := v_remaining_promo - v_share;
         v_funder := CASE WHEN v_share = 0 THEN NULL WHEN v_promo.issuer_type IS NULL THEN 'platform' ELSE 'seller' END;
+        IF v_funder = 'platform' THEN
+            v_promo_platform := v_promo_platform + v_share;
+        END IF;
         -- The sale the seller is paid on: what the buyer paid, unless the platform funded the share
         -- (#485 (a)), when it is the line before the share and the share is the platform's cost.
         v_paid := (v_line.l ->> 'gross')::bigint - (v_line.l ->> 'creator')::bigint
@@ -3156,6 +3161,12 @@ BEGIN
     END IF;
     UPDATE finance.orders SET platform_fee_minor = v_fee_total WHERE id = v_order_id;
     UPDATE finance.baskets SET updated_at = pg_catalog.now(), promo_code = NULL WHERE id = v_basket.id;
+    -- The order's journal entry (FBP MR8b): beside the buyer's `order_payment` and the sellers' pending
+    -- credits, the commission earned, the tax held to remit, and the promo share the platform funded.
+    v_journal := finance.fn_journal_entry('orders', v_order_id);
+    PERFORM finance.fn_journal_post(v_journal, 'fee_revenue', v_currency, NULL, 0, v_fee_total);
+    PERFORM finance.fn_journal_post(v_journal, 'tax_payable', v_currency, NULL, 0, v_tax);
+    PERFORM finance.fn_journal_post(v_journal, 'platform_loss', v_currency, NULL, v_promo_platform, 0);
 
     RETURN pg_catalog.jsonb_build_object(
         'order_id', v_order_id, 'reference', v_reference, 'status', 'confirmed',
@@ -3324,6 +3335,7 @@ DECLARE
     v_scope text;
     v_hash text;
     v_prior finance.idempotency_keys;
+    v_journal_before text;
     v_from finance.wallets;
     v_to finance.wallets;
     v_note text := NULLIF(pg_catalog.btrim(COALESCE(p_note, '')), '');
@@ -3406,11 +3418,14 @@ BEGIN
         RAISE EXCEPTION 'That wallet doesn''t hold enough for this transfer' USING ERRCODE = 'PF402';
     END IF;
 
-    -- Each side's ledger line points at the OTHER wallet, so either reader can say where it went.
+    -- Each side's ledger line points at the OTHER wallet, so either reader can say where it went; the
+    -- journal posts both legs as one entry (FBP MR8b).
+    v_journal_before := finance.fn_journal_begin('wallet_transfers', pg_catalog.gen_random_uuid());
     PERFORM finance.fn_wallet_debit (v_from.owner_id, v_from.owner_type, v_from.currency, p_amount,
         'transfer_out', 'wallets', v_to.id);
     PERFORM finance.fn_wallet_credit (v_to.owner_id, v_to.owner_type, v_to.currency, p_amount,
         'transfer_in', 'wallets', v_from.id);
+    PERFORM finance.fn_journal_end(v_journal_before);
 
     IF v_from.owner_type IN ('team', 'business', 'enterprise') THEN
         INSERT INTO finance.ledger_audit (wallet_id, actor_user_id, action, amount_cents, currency, ref_table, ref_id, metadata)

@@ -1747,6 +1747,9 @@ BEGIN
             'transfer', p_transfer_ref, 'payout_id', p_payout_id));
     END IF;
 
+    IF v_payout.provider_ref IS NULL THEN
+        PERFORM finance.fn_journal_payout_transferred(v_payout);
+    END IF;
     UPDATE finance.payouts
        SET provider_ref = p_transfer_ref,
            status = CASE WHEN status = 'pending' THEN 'paid'::finance.payout_status ELSE status END,
@@ -2180,6 +2183,10 @@ BEGIN
         );
     END IF;
     v_short := v_delta - v_debit;
+    -- The journal (FBP MR8b): the part of the refund the wallet could not cover left the platform's
+    -- Stripe balance as the platform's loss; the wallet's part is the `refund` debit's counterpart.
+    PERFORM finance.fn_journal_move('inbound_payments', v_payment.id, v_payment.currency, 'platform_loss',
+        'stripe_platform_cash', v_short);
 
     UPDATE finance.inbound_payments
        SET refunded_cents = v_total,
@@ -2461,6 +2468,10 @@ BEGIN
         );
     END IF;
     IF v_p.transaction_id IS NOT NULL THEN
+        -- The journal (FBP MR8b): the platform's share comes back into its Stripe balance and stops
+        -- being a loss; the wallet's share is the `card_refund_reversal` credit's counterpart.
+        PERFORM finance.fn_journal_move('card_refunds', v_r.id, v_r.currency, 'stripe_platform_cash',
+            'platform_loss', v_r.unrecovered_minor);
         UPDATE finance.inbound_payments
            SET refunded_cents = refunded_cents - v_r.applied_minor,
                refund_unrecovered_cents = refund_unrecovered_cents - v_r.unrecovered_minor,

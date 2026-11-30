@@ -22,6 +22,7 @@ export * from "./disputes.ts";
 export * from "./escrow-age.ts";
 export * from "./aml-signals.ts";
 export * from "./tax-reporting.ts";
+export * from "./journal.ts";
 export * from "./ledger-health.ts";
 export * from "./stripe-reconciliation.ts";
 export * from "./business-billing.ts";

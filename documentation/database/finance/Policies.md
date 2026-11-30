@@ -65,7 +65,11 @@ door, read by an operator only through `quote_card_refund` / `read_unledgered_pa
 `finance.stripe_reconciliation_runs`, `finance.stripe_balance_snapshots` and
 `finance.stripe_reconciliation_items` (the external reconciliation, FBP MR5: written by
 `record_stripe_reconciliation`, read and resolved by an operator only through
-`read_stripe_reconciliation` / `resolve_stripe_reconciliation_item`), the service-role
+`read_stripe_reconciliation` / `resolve_stripe_reconciliation_item`), the shadow journal
+`finance.journal_accounts`, `finance.journal_entries` and `finance.journal_lines` (FBP MR8a / MR8b,
+Decision #463: posted only by the money doors, SELECT for the service role, read by an operator only
+through `get_ledger_health`'s `journal` key) with its service-role views `finance.v_trial_balance`,
+`finance.v_journal_subledger_drift` and `finance.v_journal_ties`, the service-role
 `finance.v_stripe_expected_balance` view, and the
 `finance.v_wallet_reconciliation` view (service role only), as is the
 `finance.v_ops_unledgered_payments` ops view (Decision #200).

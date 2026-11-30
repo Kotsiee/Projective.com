@@ -22,12 +22,14 @@ governance, statements, and idempotency.
   are refused (23514; `EURO` into a `char(3)` column fails first, 22001, too long). A nullable one
   admits NULL. `char(3)` columns keep their type. `supabase/probes/currency_integrity.sql` fails on
   any currency column without the CHECK.
-- **Materialised balance (⚠️ not derived double-entry).** `finance.wallets.balance_cents` is the
-  live Available balance, kept in step by `finance.fn_wallet_credit`/`fn_wallet_debit`, which also
+- **Materialised balance, shadowed by a double-entry journal.** `finance.wallets.balance_cents` is
+  the live Available balance, kept in step by `finance.fn_wallet_credit`/`fn_wallet_debit`, which also
   append a `finance.transactions` line carrying `balance_after_cents`. This is a **per-wallet
-  single-entry running ledger**, not the derived-balance double-entry model `finance-model.md` §7
-  aspires to. The gap is documented, not silently "fixed"; converting to derived double-entry is a
-  future migration flagged for human sign-off (root `CLAUDE.md` §8). Because the cache can drift,
+  single-entry running ledger**; balances are not derived from a journal, and converting to derived
+  balances is a future migration flagged for human sign-off (root `CLAUDE.md` §8). Since FBP MR8a /
+  MR8b (Decision #463, #607) every movement is ALSO posted to the **shadow journal**
+  ([below](#the-shadow-double-entry-journal-fbp-mr8a-mr8b-decision-463-607--00000017)), which nothing
+  reads a balance from and which `finance.v_journal_ties` proves against these books nightly. Because the cache can drift,
   the ledger is **append-only** and `finance.fn_reconcile_wallets` checks nightly that every
   `balance_cents` still equals its ledger (Decision #186, [Functions.md § Ledger integrity](Functions.md#ledger-integrity-decision-186)).
 - **Fund-state projection.** The three-state balance is a **projection**, never stored on the
@@ -1045,6 +1047,65 @@ once, by its resolution. Zod `StripeReconciliationRunSchema`, `StripeBalanceSnap
 **Indexes** (`00004005`): `idx_stripe_reconciliation_items_open` (`created_at DESC` WHERE open),
 `idx_stripe_reconciliation_items_run` (`run_id`), `idx_stripe_reconciliation_runs_mode_end`
 (`livemode, window_end DESC`).
+
+### The shadow double-entry journal (FBP MR8a, MR8b; Decision #463, #607) — `00000017`
+
+Every movement posted twice, as one **entry** whose debits equal its credits per currency, by the
+door that moves it, in its transaction (Decision #337 ruling M2 (B)). The primitives post their wallet
+leg and its counterpart (`finance.fn_journal_contra`); a door that moves money without a wallet leg
+posts that leg (`finance.fn_journal_move`); see [Functions.md § The shadow journal](Functions.md#the-shadow-journal-fbp-mr8a-mr8b-decision-463-607).
+The chart and what posts to each account are `finance-model.md` §6. **Access:** RLS on, no policy, no
+client grant; the service role may read. **Guards** (00001830): `trg_journal_*_append_only` /
+`_no_truncate` refuse UPDATE, DELETE and TRUNCATE (PL403; the one exception is an entry's
+`transaction_id`, filled once inside the transaction that posts it), and the DEFERRABLE INITIALLY
+DEFERRED constraint trigger `trg_journal_lines_balanced` refuses at commit any entry whose debits and
+credits differ in a currency (PL422, `finance.fn_journal_assert_balanced`). Zod
+`JournalAccountSchema`, `JournalEntrySchema`, `JournalLineSchema` (`journal.ts`,
+`finance-tables.contract.test.ts`; the chart is pinned by `journal.contract.test.ts`). Probe:
+`journal_balance.sql`.
+
+#### `finance.journal_accounts` — one account of the chart, per currency
+
+| Column | Type | Notes |
+| :-- | :-- | :-- |
+| `id` | uuid | PK. |
+| `code` | text | CHECK `ck_journal_accounts_chart`: `stripe_platform_cash` · `receivable_on_account` · `connected_in_transit` · `wallet_liability` · `escrow_liability` · `pending_liability` · `tax_payable` · `fee_revenue` · `fx_spread_revenue` · `stripe_fees` · `platform_loss` · `fx_position`, each with its `kind`. UNIQUE `(code, currency)`. |
+| `currency` | char(3) | ISO. An account is created by the first posting in its currency (`finance.fn_journal_account`). |
+| `kind` | text | `asset` · `expense` (debit-normal), `liability` · `revenue` (credit-normal), `clearing` (`fx_position`). |
+| `system` | boolean | False exactly for `wallet_liability` and `pending_liability`, the two accounts with a subledger by wallet (`ck_journal_accounts_system`). |
+| `created_at` | timestamptz | |
+
+#### `finance.journal_entries` — one movement
+
+| Column | Type | Notes |
+| :-- | :-- | :-- |
+| `id` | uuid | PK. |
+| `occurred_at` | timestamptz | `clock_timestamp()`. |
+| `source_kind` · `source_id` | text · uuid | The row the money moved for, as the ledger rows name it (`escrows`, `orders`, `order_lines`, `inbound_payments`, `payouts`, `chargebacks`, `card_refunds`, `fx_conversions`, `invoices`, `baskets`, `team_distribution`), or the one source a door named for legs that name different rows (`wallet_transfers`). |
+| `idempotency_key` | text | The attempt or Stripe-event key, when the door has one (1–255). |
+| `transaction_id` | uuid | The first `finance.transactions` row the entry's wallet legs wrote; NULL with none. → `transactions` ON DELETE RESTRICT. |
+| `txid` | bigint | The database transaction that posted it (`txid_current()`); negative on a seeded entry. UNIQUE NULLS NOT DISTINCT `(txid, source_kind, source_id)`: one entry per source per transaction. |
+
+#### `finance.journal_lines` — one side of one entry
+
+| Column | Type | Notes |
+| :-- | :-- | :-- |
+| `id` | uuid | PK. |
+| `entry_id` | uuid | → `journal_entries` ON DELETE RESTRICT. |
+| `account_id` | uuid | → `journal_accounts` ON DELETE RESTRICT. |
+| `wallet_id` | uuid | The subledger key: set exactly on a `wallet_liability` or `pending_liability` line (`finance.fn_journal_post` refuses either mismatch, 22023). → `wallets` ON DELETE RESTRICT. |
+| `debit_minor` · `credit_minor` | bigint | ≥ 0; exactly one above 0 (`ck_journal_lines_one_side`). |
+| `created_at` | timestamptz | |
+
+**Indexes** (`00004005`): `idx_journal_lines_entry`, `idx_journal_lines_account`,
+`idx_journal_lines_wallet` (WHERE `wallet_id` IS NOT NULL), `idx_journal_entries_source`.
+
+**Views** (`00003004`, service role only): `finance.v_trial_balance` (every account's debits,
+credits and normal-side balance), `finance.v_journal_subledger_drift` (every wallet whose
+`wallet_liability` subledger differs from its `balance_cents`, or whose `pending_liability` subledger
+differs from its releases still clearing) and `finance.v_journal_ties` (per currency: debits against
+credits, and each account against the term of `finance.v_conservation_identity` or
+`finance.v_stripe_expected_balance` it reproduces, with the gap).
 
 > **Individual clients lock escrow by card too.** `finance.escrows.payer_business_id` is nullable
 > (Decision #126) and `ck_escrows_one_payer` requires exactly one of `payer_business_id` /

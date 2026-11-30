@@ -32,6 +32,7 @@ import {
 	TransactionSchema,
 	WalletSchema,
 } from "./ledger.ts";
+import { JournalAccountSchema, JournalEntrySchema, JournalLineSchema } from "./journal.ts";
 import {
 	DepositRuleSchema,
 	IncomeSmoothingSchema,
@@ -125,6 +126,9 @@ const ROWS: Readonly<Record<string, RowContract>> = {
 	"finance.stripe_reconciliation_runs": { schema: StripeReconciliationRunSchema },
 	"finance.stripe_balance_snapshots": { schema: StripeBalanceSnapshotSchema },
 	"finance.stripe_reconciliation_items": { schema: StripeReconciliationItemSchema },
+	"finance.journal_accounts": { schema: JournalAccountSchema },
+	"finance.journal_entries": { schema: JournalEntrySchema },
+	"finance.journal_lines": { schema: JournalLineSchema },
 };
 
 /**
