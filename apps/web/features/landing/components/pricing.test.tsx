@@ -80,6 +80,13 @@ Deno.test("with the fee: one labelled h2 naming it, the body, both examples and 
 	assertMatch(html, /lp-pricing__inner lp-pricing__inner--calc/);
 });
 
+Deno.test("the plans live on /pricing: one link there, and no plan price restated here (SBP S7)", () => {
+	for (const html of [section(500), section(null)]) {
+		assertMatch(html, /<a class="lp-section__link" href="\/pricing">Compare plans<\/a>/);
+		assertFalse(/£12\.99|£29|£39|£89|a month/.test(text(html)), "no plan price on /features");
+	}
+});
+
 Deno.test("the fee is read, never assumed: another rate changes every figure", () => {
 	const words = text(section(250));
 	assert(words.includes("A 2.5% fee."));

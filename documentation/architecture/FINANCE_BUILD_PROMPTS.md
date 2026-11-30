@@ -160,7 +160,7 @@ Why this order:
 - **RED WP2 / WP11** (the wallet read path, SQL aggregates) no longer wait: SV5 landed (#588; its
   flag (a) asks WP11 for a `DISTINCT ON` view of the newest rate per quote). **RED WP4** (keyboard on
   money paths) waits for UI3 and UI5. **RED WP7** (the money sweep and its lint ban) waits for
-  UI5 (and SBP S5).
+  UI5 (SBP S5 is done, `44fdc428`).
 - **Marketplace:** CK4 (checkout tax, #490) has landed, off (#544); SC7 (#493) has landed (#545):
   its royalty leg is a `product_royalty` pending credit, recovered with the seller's by DB21's paths.
 - **LEGAL_COMPLIANCE LG4** adds one enqueue line each to `fn_mature_pending_releases` and

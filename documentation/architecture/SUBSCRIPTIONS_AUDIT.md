@@ -15,8 +15,8 @@
 > lines in §1.3, §2.2, §2.4, §2.5, §4, §7, and §8 except flag (i). G4, flag (i) and the `—` rows
 > keep their 2026-11-11 status, which was derived from the docs. S0 ran on 2026-10-30 (Wave 1.1,
 > `94d22e84`): #252's OWNER RULINGS live in
-> `reference/decisions/decisions-122-126.md` (index §8 below). SBP S1, S2, S3, S5 and S6 have landed (`6e76132c`,
-> `03c48918`, `d9d3afac`, `44fdc428`, `24d3da68`); S4, S7 and S8 have not. The
+> `reference/decisions/decisions-122-126.md` (index §8 below). SBP S1, S2, S3, S5, S6 and S7 have landed (`6e76132c`,
+> `03c48918`, `d9d3afac`, `44fdc428`, `24d3da68`, `S7_COMMIT`); S4 and S8 have not. The
 > audit's own "S1" (the agency seed) and "S2" (`/pricing`) read as SBP S2 and S6. Pre-annotation
 > text: `git show 08296359:documentation/architecture/SUBSCRIPTIONS_AUDIT.md`.
 >
@@ -344,7 +344,7 @@ stays in the finding rows above.
 | D11                                                                                         | P0       | SBP S5                | Fixed (S5, `44fdc428`)                                                                                    |
 | L13, §4.2, §4.3 (public plan read, `/api/finance/plans`, `PricingBackendService`)           | P1       | SBP S1 (the read), S3 | Fixed: the read (S1, `6e76132c`); the route and service (S3, `d9d3afac`)                     |
 | §4.1, D1–D10, R5 (`/pricing` route, switcher band, columns, matrix)                         | P1       | SBP S6                | Fixed (S6, `24d3da68`)                                                                                    |
-| §0 row 3 (megamenu / footer "Pricing" → `/pricing`); §4.2 upgrade links via `pricingHref`   | P1       | SBP S7; S5            | Partly fixed (P8, `9d5bc074`; `c82008df` → `/features#pricing`) · upgrade links Fixed (S5, `44fdc428`) · Open → S7              |
+| §0 row 3 (megamenu / footer "Pricing" → `/pricing`); §4.2 upgrade links via `pricingHref`   | P1       | SBP S7; S5            | Fixed: P8 (`9d5bc074`), every "Pricing" link → `/pricing` (S7, `S7_COMMIT`); upgrade links (S5, `44fdc428`)              |
 | Pricing Dev Context Switcher axis (`pricingViewer`: guest · free · pro · team_pro · agency) | P1       | SBP S6                | Fixed (S6, `24d3da68`)                                                                                    |
 | §4.4, L4, L6, L7 (Stripe Billing checkout + webhook → `subscriptions`)                      | P2       | SBP S4                | Open → S4 (ruled S5)                                                                         |
 | L3, L5, §1.3, M2, M3, R6 (annual prices; agency plan seed + `custom_treasury_export`)       | P2       | SBP S2                | Fixed (SBP S2, `03c48918`)                                                              |

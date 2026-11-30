@@ -8,8 +8,8 @@
 > OWNER RULINGS (2026-10-30; the table is [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md)
 > Part C), with #472 for UAT.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 2 partly done, 6 done (§0 ledger).
-> Runnable now: S4, S7, S8, X1 and X2.
+> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 2 partly done, 7 done (§0 ledger).
+> Runnable now: S4, S8, X1 and X2.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -38,6 +38,7 @@
 | S3 | `PricingBackendService` (`catalogue`: the public catalogue as planes → audiences → plans, GBP figures, cached 5 minutes per isolate; `current`: the acting subject's plan through `PlanBackendService.current(actor, holder)`) and `GET · HEAD /api/finance/plans`; `pricing.ts` (`PricingCatalogueSchema`, `describeEntitlements`, `PricingQuerySchema`, `pricingHref`) and `planHolderFor` | `d9d3afac` | `5cdf7539` |
 | S5 | `PlanBlock` prices through `MoneyView` from their GBP origin (no `formatMoney` in `features/settings`); `get_proposal_allowance` names its upgrade by code (`upgrade_plan_code`), so the popover meter links to `pricingHref(<code>)`; the storage sentences link "upgrade" to `/pricing?target=<next plan>` through `nextPlanFor` (`NEXT_PLAN`); probe `allowance_upgrade_offer.sql` (#619) | `44fdc428` | `c4d976c6` |
 | S6 | `/pricing`, lane-less: `pricingHeaderFor` → `PlaneSwitcher` (audience tabs + cycle, acting on the server-rendered page by `data-plane` / `data-cycle` and `replaceState`), unboxed `PlanColumn`s in the viewer's currency with the emphasised plan on `--surface-1` and "Your plan" as text, `PlanMatrix` (the `DataTable`, `<details>` below `--bp-md`, rows from the catalogue's new `levers`), `PricingPrinciples`; the `pricingViewer` dev axis; `/pricing` in the sitemap (#619) | `24d3da68` | `c4d976c6` |
+| S7 | Every "Pricing" link leads to `/pricing`: the header bar and the mobile drawer (`LANDING_NAV_LINKS`) and the footer (`PRICING_HREF`), no longer `/features#pricing`; `/features`' pricing section keeps the fee and gains "Compare plans" → `/pricing`, restating no plan price (#619) | `S7_COMMIT` | `03fe64d7` |
 
 ### 0.1 Run order
 
@@ -45,7 +46,7 @@
 | :------------------------------ | :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — Database & seeds**        | ✅ S1 → ✅ S2 | Both done. S1 made one held-state rule, added the public catalogue read and switched the business plan gates off for UAT (#472); S2 added the price table, seat pricing and the agency tier. |
 | **2 — Services & routes**       | ✅ S3 → S4    | S3 (done) built the read service and `/api/finance/plans`; the checkout (S4) builds on its contract.                                                                                         |
-| **3 — UI**                      | ✅ S5 → ✅ S6 → S7 | S5 and S6 (done) fixed the plan block, routed every upgrade link through `pricingHref` and built `/pricing`; the entry points (S7) are next.                                                                                               |
+| **3 — UI**                      | ✅ S5 → ✅ S6 → ✅ S7 | All three done: the plan block's prices, one upgrade-link helper, `/pricing`, and every "Pricing" link leading to it.                                                                                               |
 | **4 — Verification**            | S8           | Playwright across viewports, currencies and contrast modes.                                                                                                                                  |
 | **Roadmap (not buildable yet)** | X1, X2       | Hierarchical treasury and agency importers: ruled, each still to be specified.                                                                                                               |
 | **Last**                        | Z1           | Docs sweep.                                                                                                                                                                                  |
@@ -55,7 +56,7 @@
   SQL lane, in its Waves 2–3: before each starts, check that its FILES are disjoint from the
   SQL-lane prompt running then. FBP MR8b, which S4 never ran beside (`00001230` +
   `stripe-webhook.ts`), has landed (#607).
-- S7 and S8 needed S6 (done); S8 still needs S4 for its checkout steps.
+- S8 needed S6 (done) and still needs S4 for its checkout steps.
 
 ## 1. Standard header — paste above EVERY prompt
 
@@ -252,27 +253,7 @@ ACCEPTANCE:
 
 ## 5. Phase 3 — UI
 
-### S7 — Entry points
-
-```text
-PROMPT S7: Every "Pricing" link leads to /pricing
-
-ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT §0 row 3. Needs S6 (done, `24d3da68`). It edits on top of
-PUBLIC_ROUTES P8 (landed, 73550174; text at f2e25929), which did the footer and megamenu sweep.
-
-FILES:
-  - apps/web/features/landing/core/header.ts (LANDING_NAV_LINKS "Pricing") and
-    apps/web/features/marketing/core/footer-links.ts (PRICING_HREF): both point at
-    /features#pricing since c82008df (Decision #349, which moved the pricing section to /features);
-    both → /pricing. megamenu-data.ts no longer carries a Pricing link.
-  - /features' pricing section: its CTA → /pricing; it keeps the 5% fee statement and does not
-    restate plan prices (rollup, not restatement).
-  - The account popover allowance meter already moved in S5; the popover gains no new "Upgrade" row.
-
-ACCEPTANCE:
-  - No link points at /features#pricing any more: LANDING_NAV_LINKS and PRICING_HREF read /pricing.
-  - The mobile drawer, desktop header and footer each reach /pricing by keyboard alone.
-```
+All three prompts are done (§0.0); S7's text is at `03fe64d7`.
 
 ---
 

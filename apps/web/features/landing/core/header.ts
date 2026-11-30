@@ -22,7 +22,7 @@ const ANCHOR_PAGE = "/features";
 /**
  * The bar's links (`flows/LANDING.md` §4.0), in its order: "How it works" (`/features#demo`, the demo
  * stage — the money flow it used to name left with `/`'s landing, Decision #349) · "Explore" (the
- * item that carries the discovery megamenu) · "Pricing" (`/features#pricing`) · "Features"
+ * item that carries the discovery megamenu) · "Pricing" (`/pricing`, the plans page, SBP S7) · "Features"
  * (`/features`, the chapter index of everything Projective does, L5). An entry is listed only once
  * its destination exists — a link to a page or an anchor that is not there would render and do
  * nothing (root CLAUDE.md §3 gate 11). The anchors are written with their page, so they land on its
@@ -31,11 +31,11 @@ const ANCHOR_PAGE = "/features";
 export const LANDING_NAV_LINKS: readonly LandingNavLink[] = [
 	{ label: "How it works", href: `${ANCHOR_PAGE}#demo` },
 	{ label: "Explore", href: "/explore" },
-	{ label: "Pricing", href: `${ANCHOR_PAGE}#pricing` },
+	{ label: "Pricing", href: "/pricing" },
 	{ label: "Features", href: ANCHOR_PAGE },
 ];
 
-/** The anchors the bar links to on `/features` (`demo`, `pricing`). */
+/** The anchors the bar links to on `/features` (`demo`). */
 export function landingNavAnchors(links: readonly LandingNavLink[] = LANDING_NAV_LINKS): string[] {
 	return links.flatMap((link) =>
 		link.href.startsWith(`${ANCHOR_PAGE}#`) ? [link.href.slice(ANCHOR_PAGE.length + 1)] : []

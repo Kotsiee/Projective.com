@@ -31,11 +31,11 @@ Deno.test("the bar's links: How it works · Explore · Pricing · Features", () 
 		[
 			["How it works", "/features#demo"],
 			["Explore", "/explore"],
-			["Pricing", "/features#pricing"],
+			["Pricing", "/pricing"],
 			["Features", "/features"],
 		],
 	);
-	assertEquals(landingNavAnchors(), ["demo", "pricing"]);
+	assertEquals(landingNavAnchors(), ["demo"]);
 });
 
 Deno.test("every whole-page link in the bar has a route file behind it", () => {

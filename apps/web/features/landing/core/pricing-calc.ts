@@ -146,6 +146,12 @@ export const PRICING_COPY = {
 	/** The h2's two sentences — C1, then C2. */
 	headingFee: (fee: string) => `A ${fee} fee.`,
 	headingPrice: "You pay the price you see.",
+	/**
+	 * The section's one way on to the plans: `/pricing` compares them, so this section states the fee
+	 * and restates no plan price (SBP S7; rollup, not restatement).
+	 */
+	plansLink: "Compare plans",
+	plansHref: "/pricing",
 	/** C3 · C2 · C7. */
 	body: [
 		"The fee comes out of the team's payment when it's paid out.",

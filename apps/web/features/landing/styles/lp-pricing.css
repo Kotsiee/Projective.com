@@ -75,6 +75,20 @@
 	color: var(--lp-warm-text-2);
 }
 
+/* The way on to `/pricing`, in the band's own warm ink (the text link's recipe, `lp-sections.css`). */
+.lp-pricing__plans {
+	margin: calc(var(--lp-stack-lg) - var(--lp-heading-gap)) 0 0;
+}
+
+.lp-pricing .lp-section__link {
+	color: var(--lp-warm-text);
+	text-decoration-color: var(--lp-warm-hair);
+}
+
+.lp-pricing .lp-section__link:hover {
+	text-decoration-color: currentColor;
+}
+
 .lp-pricing__examples {
 	display: flex;
 	flex-direction: column;

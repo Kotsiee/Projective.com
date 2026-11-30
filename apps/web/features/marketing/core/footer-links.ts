@@ -36,8 +36,8 @@ export interface FooterLinkGroup {
 // #region Pages the footer names
 /** "Safe & easy payments" — how money is held before work starts. */
 export const HELP_WHAT_IS_ESCROW = "/help/escrow-and-payments/what-is-escrow";
-/** "Pricing" — the plans section of `/features`, until `/pricing` ships (Decision #252). */
-export const PRICING_HREF = "/features#pricing";
+/** "Pricing" — the plans page, every plan by audience in the viewer's currency (SBP S7, Decision #252). */
+export const PRICING_HREF = "/pricing";
 /** "Start a team" — the team create flow; `/teams*` is freelancer-only (Decision #228 (A)). */
 export const START_TEAM_HREF = "/teams/create";
 // #endregion

@@ -51,7 +51,8 @@ export interface PricingSectionProps {
  * note 21, §2.3 note 20, §4.9; claims C1–C7, E1, N9). On its own warm editorial band: the section
  * header, the serif display h2 "A {fee} fee. You pay the price you see." (each sentence its own
  * line), the lead, then the worked example (C4) and the rounding example (C5), both computed with
- * `platformFeeFor` and visible with no JavaScript. Beside them, the calculator panel: the island's
+ * `platformFeeFor` and visible with no JavaScript, and "Compare plans" to `/pricing` (SBP S7: the plans
+ * live there, so this section names no plan price). Beside them, the calculator panel: the island's
  * field and rows, then the three notes. Without a fee the h2 keeps only "You pay the price you
  * see.", and the examples, the panel and its notes are omitted (§4 "If the fee is unavailable").
  */
@@ -78,6 +79,9 @@ export function PricingSection({ fee, calculator }: PricingSectionProps): JSX.El
 							<p class="lp-body lp-pricing__example">{PRICING_COPY.roundingExample(fee.bp)}</p>
 						</div>
 					)}
+					<p class="lp-pricing__plans">
+						<a class="lp-section__link" href={PRICING_COPY.plansHref}>{PRICING_COPY.plansLink}</a>
+					</p>
 				</div>
 				{fee
 					? (
