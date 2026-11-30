@@ -101,7 +101,7 @@ Business Pro; the Agency plan row; and each seat-priced plan's `included_seats` 
 Billing — by card, recurring; changed or cancelled in the customer portal, a downgrade or a
 cancellation waiting for the period end — and the seats held at purchase, billed with it. A plan's
 VAT is collected only while `tax_collection_enabled` is on (Decision #618 (1)). The billed seat count
-follows the seats held: a job sets it every 5 minutes, prorated (`S4B_COMMIT`, #618 (4)). **Not built
+follows the seats held: a job sets it every 5 minutes, prorated (`581d193a`, #618 (4)). **Not built
 yet**: a page that sells the plan, and a team co-owner's billing right (#618 (5)).
 
 An Enterprise is **free to draft** — creating and configuring one costs nothing; going active and
@@ -1113,7 +1113,7 @@ A team must hold **≥ 2 members** before it may send proposals.
 Pro Team's `team_seats` and Business Pro's `business_managers` are uncapped, with 10 included
 (`finance.plans.included_seats`). A seat or manager past the included number is never capped, only
 billed: the seats held when the plan was bought are billed with it, and a job keeps the billed count
-in step every 5 minutes (SBP S4, `S4B_COMMIT`; #618 (4)) — the owner's choice over a cap (Decision #252 flag (a), ruled
+in step every 5 minutes (SBP S4, `581d193a`; #618 (4)) — the owner's choice over a cap (Decision #252 flag (a), ruled
 2026-11-30). S4 bills each seat past `included_seats` at `per_seat_cents`.
 
 **Agency and Enterprise** — two plans with one price (Decision #252, ruling S2): **£89/mo** base

@@ -459,7 +459,7 @@ price) and an annual row only where the owner ruled one. A **seat-priced** plan 
 Business Pro, Enterprise) never caps its seat count — its seat entitlement (`team_seats`,
 `business_managers`, `enterprise_seats`) is `is_unlimited` — and bills each seat past
 `included_seats` at `per_seat_cents` (an annual plan at 12×, prorated, never discounted); the seats held
-when a plan is bought are billed with it (SBP S4, `55ef2414`), and the seat-sync job keeps the billed count in step as seats change, recorded in `finance.subscriptions.seats` (SBP S4, `S4B_COMMIT`; #618 (4)). A free plan keeps a cap and names neither column.
+when a plan is bought are billed with it (SBP S4, `55ef2414`), and the seat-sync job keeps the billed count in step as seats change, recorded in `finance.subscriptions.seats` (SBP S4, `581d193a`; #618 (4)). A free plan keeps a cap and names neither column.
 
 ### The entitlement matrix (starting dials)
 
