@@ -197,6 +197,15 @@
 	background: color-mix(in srgb, var(--warning) 12%, transparent);
 }
 
+/* The action the refusal names, in the note's own ink so it keeps the note's contrast; the underline
+   is what says it is a link, never colour alone. */
+.fh-upl__upgrade {
+	color: inherit;
+	font-weight: var(--fw-medium);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
 .fh-upl__rowactions {
 	display: flex;
 	align-items: center;

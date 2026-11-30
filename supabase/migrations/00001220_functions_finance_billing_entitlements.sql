@@ -507,6 +507,7 @@ DECLARE
     v_members integer;
     v_can_bind boolean;
     v_team_status text;
+    v_up_code text;
     v_up_label text;
     v_up_weekly integer;
 BEGIN
@@ -539,10 +540,11 @@ BEGIN
     SELECT * INTO v_plan FROM finance.plans p
     WHERE p.id = finance.fn_active_plan (v_subject_type, v_subject_id);
 
-    -- What upgrading would give — the same audience's public Pro plan and its weekly base — so the
-    -- "upgrade for N a week" offer reads the catalogue rather than repeating a number. Free tiers only.
+    -- What upgrading would give — the same audience's public Pro plan, its weekly base and its code —
+    -- so the "upgrade for N a week" offer reads the catalogue rather than repeating a number, and its
+    -- link names the plan it offers (`/pricing?target=<code>`, SBP S5). Free tiers only.
     IF v_plan.tier = 'free' THEN
-        SELECT p.label, e.limit_value INTO v_up_label, v_up_weekly
+        SELECT p.code, p.label, e.limit_value INTO v_up_code, v_up_label, v_up_weekly
         FROM finance.plans p
         JOIN finance.plan_entitlements e ON e.plan_id = p.id AND e.entitlement_key = 'weekly_proposals'
         WHERE p.audience = v_plan.audience AND p.tier = 'pro' AND p.is_public
@@ -568,6 +570,7 @@ BEGIN
         'plan_label', v_plan.label,
         'plan_tier', v_plan.tier,
         'plan_audience', v_plan.audience,
+        'upgrade_plan_code', v_up_code,
         'upgrade_plan_label', v_up_label,
         'upgrade_weekly_units', v_up_weekly,
         'standing_level', finance.fn_subject_standing_level (v_subject_type, v_subject_id),

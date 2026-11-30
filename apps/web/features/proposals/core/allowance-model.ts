@@ -162,7 +162,7 @@ export function simulateAllowance(
 		planCode: "individual_free",
 		planLabel: "Free",
 		planTier: "free",
-		upgrade: { planLabel: "Individual Pro", weeklyUnits: 150 },
+		upgrade: { planCode: "individual_pro", planLabel: "Individual Pro", weeklyUnits: 150 },
 		standingLevel: 1,
 		standingBonus: 0,
 		teamStatus: null,

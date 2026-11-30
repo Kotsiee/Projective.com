@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import "../styles/files-hub.css";
+import { nextPlanFor, pricingHref } from "@projective/types/finance";
 import { formatMib, quotaState, type StorageQuota } from "../types/file-types.ts";
 
 /**
@@ -27,6 +28,10 @@ import { formatMib, quotaState, type StorageQuota } from "../types/file-types.ts
  * fill width is never transitioned, because motion may decorate `transform`/`opacity` but must never
  * animate a property that ENCODES data (a frozen animation clock left `/wallet`'s meter at zero width
  * for a funded wallet, Decision #60).
+ *
+ * **A sentence that names an action offers it.** "Upgrade" links to `/pricing` on the plan above the
+ * one the allowance came from (`nextPlanFor`, `pricingHref`; SBP S5). On a top plan there is nothing to
+ * upgrade to, so the sentence names only what can be done: free up space.
  *
  * Dumb: no data access. Rendered by the hub body and, when the lane wants it, by the lane.
  */
@@ -61,6 +66,7 @@ export function QuotaMeter(
 
 	const state = quotaState(quota);
 	const unlimited = quota.limitMib === null;
+	const next = nextPlanFor(quota.planCode);
 	const used = formatMib(quota.usedMib);
 
 	if (unlimited) {
@@ -116,9 +122,16 @@ export function QuotaMeter(
 			{state === "exceeded" && !compact
 				? (
 					<p class="fh-quota__note" role="status">
-						{quota.enforced
-							? "New uploads will be refused until you free up space or upgrade."
-							: "Uploads still work for now — this is a heads-up, not a block."}
+						{!quota.enforced
+							? "Uploads still work for now — this is a heads-up, not a block."
+							: next
+							? (
+								<>
+									New uploads will be refused until you free up space or{" "}
+									<a class="fh-quota__upgrade" href={pricingHref(next)}>upgrade</a>.
+								</>
+							)
+							: "New uploads will be refused until you free up space."}
 					</p>
 				)
 				: null}

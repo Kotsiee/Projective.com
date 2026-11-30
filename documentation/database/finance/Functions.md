@@ -790,8 +790,9 @@ Both are mirrored by pure TypeScript twins in `packages/types/finance/entitlemen
   and returns `subject_type`, `subject_id`, `period_start`, `period_end`, `granted_units`,
   `consumed_units`, `base_units`, `standing_bonus_units`, `buffer_units`, `buffer_cap`,
   `buffer_refreshed_at`, `buffer_window_hours`, `buffer_drip`, `plan_code` / `plan_label` /
-  `plan_tier` / `plan_audience`, `upgrade_plan_label` / `upgrade_weekly_units` (the same audience's
-  public Pro plan, free tiers only), `standing_level`, `enforced` (`proposal_allowance_enforced`),
+  `plan_tier` / `plan_audience`, `upgrade_plan_code` / `upgrade_plan_label` / `upgrade_weekly_units`
+  (the same audience's public Pro plan, all three from its one catalogue row, free tiers only; the code
+  is the `target` of the meter's `/pricing` link, SBP S5), `standing_level`, `enforced` (`proposal_allowance_enforced`),
   `team_status`, `team_member_count` and `can_bind_seat` (team only), and `server_now`. Resolved by
   `resolveProposalAllowance` (`@projective/types/finance`). A report only — the apply doors enforce
   through `projects.fn_assert_team_can_apply`.

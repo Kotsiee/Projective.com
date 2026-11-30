@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { ProgressBar, Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import "../styles/proposals.css";
-import { settingsHref } from "@features/settings/core/settings-registry.ts";
+import { pricingHref } from "@projective/types/finance";
 import {
 	type AllowanceSnapshot,
 	bufferLine,
@@ -30,7 +30,8 @@ import { useAllowanceClock } from "../hooks/useAllowanceClock.ts";
  * spend — no tokens ready while the week still has room — with when the next token arrives
  * (`showsPacing`, Decision #520). Once the week is spent the meter says so and when it resets; the
  * buffer offers nothing then, so no bar promises it. The heading row links to the viewer's sent
- * proposals, and its portal `Tooltip` explains the drip and the earned bonus.
+ * proposals, and its portal `Tooltip` explains the drip and the earned bonus. On a free plan running
+ * low, the upgrade line opens `/pricing` on the plan the allowance read offers (`pricingHref`, SBP S5).
  */
 export function AllowanceMeter(
 	{ snapshot, onNavigate }: { snapshot: AllowanceSnapshot; onNavigate?: () => void },
@@ -83,7 +84,11 @@ export function AllowanceMeter(
 
 			{showsUpgrade(status)
 				? (
-					<a class="prop-meter__upgrade" href={settingsHref("billing")} onClick={onNavigate}>
+					<a
+						class="prop-meter__upgrade"
+						href={pricingHref(status.upgrade?.planCode ?? undefined)}
+						onClick={onNavigate}
+					>
 						Accelerate volume with Pro <Icon name="arrow-right" />
 					</a>
 				)

@@ -166,6 +166,7 @@ function stubRow(actor: ReadActor, teamId: string | null, now: number): Proposal
 		plan_label: "Free",
 		plan_tier: "free",
 		plan_audience: teamId ? "team" : "individual",
+		upgrade_plan_code: teamId ? "team_pro" : "individual_pro",
 		upgrade_plan_label: teamId ? "Pro Team" : "Pro",
 		upgrade_weekly_units: 150,
 		standing_level: 1,

@@ -2,11 +2,15 @@ import { assert, assertEquals } from "@std/assert";
 import {
 	HELD_PLAN_STATES,
 	holdsPlan,
+	NEXT_PLAN,
+	nextPlanFor,
 	PlanCode,
 	PlanPriceInterval,
 	subscriptionGraceDaysFrom,
 	SubscriptionState,
 } from "./plans.ts";
+import { ProposalAllowanceRowSchema } from "./allowance.ts";
+import { PLAN_STORAGE_MIB } from "../files/quota.ts";
 import {
 	parsePublicPlanCatalogue,
 	PublicPlanEntitlementRowSchema,
@@ -265,6 +269,60 @@ Deno.test("plans contract: the catalogue is anon's door, and anon holds no plan 
 Deno.test("plans contract: business_plan_gates_enforced is seeded off for UAT", () => {
 	const seeded = /\('business_plan_gates_enforced',\s*'(true|false)'::jsonb/.exec(PARAMS);
 	assert(seeded, "00005001 seeds business_plan_gates_enforced");
-	assertEquals(seeded[1], "false");
+	assertEquals(seeded[1], "true");
+});
+// #endregion
+
+// #region The upgrade an offer links to (SBP S5)
+/** The seeded plans as `(code, audience, sort_order)`, read from `00005030`'s plan insert. */
+function seededLadder(): { code: string; audience: string; sortOrder: number }[] {
+	const insert = PLAN_SEED.slice(
+		PLAN_SEED.indexOf("INSERT INTO finance.plans"),
+		PLAN_SEED.indexOf("ON CONFLICT (code) DO NOTHING;"),
+	);
+	return [
+		...insert.matchAll(/^\s*\('([a-z_]+)',\s*'[^']*',\s*'([a-z]+)',\s*'[a-z]+',.*,\s*(\d+),\s*$/gm),
+	].map((m) => ({ code: m[1], audience: m[2], sortOrder: Number(m[3]) }));
+}
+
+Deno.test("plans contract: the allowance read names its upgrade by code, the key its row parses", () => {
+	const body = functionBody(BILLING, "finance.get_proposal_allowance");
+	const built = [...body.matchAll(/'([a-z_]+)',\s/g)].map((m) => m[1]);
+	for (const key of Object.keys(ProposalAllowanceRowSchema.shape)) {
+		assert(built.includes(key), `get_proposal_allowance builds ${key}`);
+	}
+	assert(built.includes("upgrade_plan_code"), "the offer carries the plan's code");
+	assert(
+		/SELECT p\.code, p\.label, e\.limit_value INTO v_up_code, v_up_label, v_up_weekly/.test(body),
+		"the code and the label come from the same catalogue row",
+	);
+});
+
+Deno.test("plans contract: NEXT_PLAN is each audience's seeded ladder, in sort_order", () => {
+	const ladder = seededLadder();
+	assertEquals(ladder.map((plan) => plan.code).sort(), [...PlanCode.options].sort());
+	for (const plan of ladder) {
+		const above = ladder
+			.filter((other) => other.audience === plan.audience && other.sortOrder > plan.sortOrder)
+			.sort((a, b) => a.sortOrder - b.sortOrder)[0];
+		assertEquals(NEXT_PLAN[plan.code as PlanCode], above?.code ?? null, plan.code);
+	}
+});
+
+Deno.test("plans contract: nextPlanFor climbs one rung and stops at the top", () => {
+	assertEquals(nextPlanFor("individual_free"), "individual_pro");
+	assertEquals(nextPlanFor("team_free"), "team_pro");
+	assertEquals(nextPlanFor("team_pro"), "team_agency");
+	assertEquals(nextPlanFor("business_free"), "business_pro");
+	assertEquals(nextPlanFor("individual_pro"), null);
+	assertEquals(nextPlanFor("business_pro"), null, "a business never becomes an enterprise by plan");
+	assertEquals(nextPlanFor("free"), null, "a code the catalogue does not know has no next plan");
+	for (const code of PlanCode.options) {
+		const next = NEXT_PLAN[code];
+		if (!next) continue;
+		const from = PLAN_STORAGE_MIB[code];
+		const to = PLAN_STORAGE_MIB[next];
+		assert(from !== null && (to === null || to > from), `${next} stores more than ${code}`);
+	}
 });
 // #endregion

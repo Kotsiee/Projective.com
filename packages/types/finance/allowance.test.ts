@@ -41,6 +41,7 @@ function row(overrides: Partial<ProposalAllowanceRow> = {}): ProposalAllowanceRo
 		plan_label: "Pro",
 		plan_tier: "free",
 		plan_audience: "individual",
+		upgrade_plan_code: "individual_pro",
 		upgrade_plan_label: "Pro",
 		upgrade_weekly_units: 150,
 		standing_level: 1,
@@ -59,7 +60,11 @@ Deno.test("a healthy allowance applies, with no reason and no refill while the b
 	assertStrictEquals(status.blockReason, undefined);
 	assertStrictEquals(status.weeklyRemaining, 38);
 	assertStrictEquals(status.nextBufferRefillAt, null);
-	assertEquals(status.upgrade, { planLabel: "Individual Pro", weeklyUnits: 150 });
+	assertEquals(status.upgrade, {
+		planCode: "individual_pro",
+		planLabel: "Individual Pro",
+		weeklyUnits: 150,
+	});
 });
 
 Deno.test("the next refill is one window after the drip clock, only while below the cap", () => {
@@ -177,9 +182,20 @@ Deno.test("the weekly notice offers the catalogue's upgrade, and says so when it
 
 Deno.test("a paid plan is offered no upgrade", () => {
 	const status = resolveProposalAllowance(
-		row({ plan_tier: "pro", upgrade_plan_label: null, upgrade_weekly_units: null }),
+		row({
+			plan_tier: "pro",
+			upgrade_plan_code: null,
+			upgrade_plan_label: null,
+			upgrade_weekly_units: null,
+		}),
 	);
 	assertStrictEquals(status.upgrade, null);
+});
+
+Deno.test("an upgrade the catalogue names by a code PlanCode does not know links to every plan", () => {
+	const status = resolveProposalAllowance(row({ upgrade_plan_code: "individual_max" }));
+	assertEquals(status.upgrade?.planCode, null);
+	assertEquals(status.upgrade?.planLabel, "Individual Pro");
 });
 
 Deno.test("countdowns are zero-padded, never negative, and the short form rounds up", () => {

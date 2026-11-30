@@ -26,6 +26,7 @@ function teamRow(overrides: Partial<ProposalAllowanceRow> = {}): ProposalAllowan
 		plan_label: "Free",
 		plan_tier: "free",
 		plan_audience: "team",
+		upgrade_plan_code: "team_pro",
 		upgrade_plan_label: "Pro Team",
 		upgrade_weekly_units: 150,
 		standing_level: 1,

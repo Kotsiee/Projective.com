@@ -40,6 +40,7 @@ import {
 	uploadQueue,
 	uploadsActive,
 } from "../core/files-state.ts";
+import { nextPlanFor, type PlanCode, pricingHref } from "@projective/types/finance";
 import {
 	type AssetOwnerType,
 	canAccept,
@@ -187,6 +188,17 @@ function isSettled(phase: UploadPhase): boolean {
 
 /** Whether this task is parked waiting for a person rather than for the network. */
 const awaitsDecision = awaitsAnswer;
+
+/**
+ * Why a file the full allowance will not take was not uploaded, as plain text (the task's `error`,
+ * which every reader of the queue shares). It names "upgrade" only when there is a plan above the
+ * allowance's own (`nextPlanFor`), since a sentence that names an action must be able to offer it.
+ */
+function allowanceRefusal(sizeLabel: string, next: PlanCode | null): string {
+	return `This file needs ${sizeLabel} and your allowance is full. Free up space${
+		next ? " or upgrade" : ""
+	}, then try again.`;
+}
 
 /** The queue mark. Shape carries the state, so it survives a colour-blindness overlay. */
 function phaseIcon(task: UploadTask): IconName {
@@ -544,8 +556,7 @@ export default function UploadDrawer(props: UploadDrawerProps): JSX.Element {
 			patchUpload(id, {
 				phase: "blocked",
 				progress: 0,
-				error:
-					`This file needs ${task.sizeLabel} and your allowance is full. Free up space or upgrade, then try again.`,
+				error: allowanceRefusal(task.sizeLabel, nextPlanFor(limit.planCode)),
 			});
 			return;
 		}
@@ -863,6 +874,22 @@ export default function UploadDrawer(props: UploadDrawerProps): JSX.Element {
 	// #endregion
 
 	// #region Row
+	/**
+	 * The allowance refusal with its "upgrade" as a link to `/pricing` on the plan above the allowance's
+	 * own (SBP S5), or `null` for any other note, which renders as its plain text.
+	 */
+	function blockedNote(task: UploadTask): JSX.Element | null {
+		if (task.phase !== "blocked") return null;
+		const next = allowance.value ? nextPlanFor(allowance.value.planCode) : null;
+		if (!next || task.error !== allowanceRefusal(task.sizeLabel, next)) return null;
+		return (
+			<>
+				This file needs {task.sizeLabel} and your allowance is full. Free up space or{" "}
+				<a class="fh-upl__upgrade" href={pricingHref(next)}>upgrade</a>, then try again.
+			</>
+		);
+	}
+
 	function row(task: UploadTask): JSX.Element {
 		const awaiting = awaitsDecision(task);
 		const note = task.error ??
@@ -898,7 +925,7 @@ export default function UploadDrawer(props: UploadDrawerProps): JSX.Element {
 						)
 						: null}
 
-					{note ? <p class="fh-upl__note">{note}</p> : null}
+					{note ? <p class="fh-upl__note">{blockedNote(task) ?? note}</p> : null}
 
 					{awaiting && task.verdict && task.verdict.existing
 						? (

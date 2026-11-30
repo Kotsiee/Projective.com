@@ -5517,8 +5517,9 @@ engine hides the bar and the other does not.
     (`--text-xs` · `--fw-normal` · `--text-secondary`, figures `tabular-nums`): `Proposals: 38/50 weekly
     · 12/12 ready` as a link to the sent proposals on `/projects` whose portal `Tooltip` names the drip
     and the earned bonus, the refill line (`Next token in 2h 45m`, on the server's clock), and — at ≤ 5
-    weekly or an empty buffer on a free plan — the text link `Accelerate volume with Pro →`; never a
-    chip. **Decision #520 re-cuts this popover:** the "Acting as" row is gone — the acting context is
+    weekly or an empty buffer on a free plan — the text link `Accelerate volume with Pro →` to
+    `/pricing?target=<the offered plan>` (`pricingHref`, the plan the allowance read names by code, SBP
+    S5); never a chip. **Decision #520 re-cuts this popover:** the "Acting as" row is gone — the acting context is
     a `--text-xs` / `--fw-medium` / `--on-surface-variant` line under the name, and the whole identity
     block is one stretched button (`.shell-account__identity-hit`, the crest and presence link layered
     above it) that opens the switcher, a `ContextSwitcherView` whose Teams and Businesses are two

@@ -26,6 +26,7 @@ import { Splitter, SplitterPanel } from "@projective/ui/layout";
 import { Button, InputText } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon, type IconName } from "@projective/ui/icons";
+import { nextPlanFor, pricingHref } from "@projective/types/finance";
 import {
 	DndContext,
 	type DragEndEvent,
@@ -2193,7 +2194,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 										onClick={() => pickSource("link")}
 									/>
 								</Tooltip>
-								<QuotaRing quota={quota.value} upgradeHref="/settings/billing#plan" />
+								<QuotaRing quota={quota.value} upgradeHref={storageUpgradeHref(quota.value)} />
 							</div>
 
 							<div class="apk-tray" role="group" aria-label="Chosen files">
@@ -2322,5 +2323,15 @@ function uploadPhaseLabel(task: UploadTask): string {
 		case "cancelled":
 			return "Cancelled";
 	}
+}
+
+/**
+ * Where the storage ring's "Upgrade plan" leads: `/pricing` on the plan above the one the allowance
+ * came from (`nextPlanFor`, `pricingHref`; SBP S5), or no link at all on a top plan, where there is
+ * nothing to upgrade to.
+ */
+function storageUpgradeHref(quota: StorageQuota | null): string | undefined {
+	const next = quota ? nextPlanFor(quota.planCode) : null;
+	return next ? pricingHref(next) : undefined;
 }
 // #endregion

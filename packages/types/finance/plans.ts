@@ -71,6 +71,36 @@ export const PlanCode = z.enum([
 ]);
 export type PlanCode = z.infer<typeof PlanCode>;
 
+/**
+ * Each plan's next rung: the plan in the same audience that a subject moves up to, or `null` at the
+ * top of its audience's ladder. It mirrors the seed's `sort_order` within each audience
+ * (`plans.contract.test.ts` holds the two equal). A business never becomes an enterprise by changing
+ * plan: Enterprise is a buyer entity kind of its own (Decision #231), so Business Pro is a top rung.
+ *
+ * Exhaustive by type, so a new plan without a rung is a compile error.
+ */
+export const NEXT_PLAN: Readonly<Record<PlanCode, PlanCode | null>> = {
+	individual_free: "individual_pro",
+	individual_pro: null,
+	team_free: "team_pro",
+	team_pro: "team_agency",
+	team_agency: null,
+	business_free: "business_pro",
+	business_pro: null,
+	enterprise_free: "enterprise",
+	enterprise: null,
+};
+
+/**
+ * The plan an upgrade offer names for a subject holding `code`, the `target` of its `/pricing` link
+ * (`pricingHref`). `null` when there is no plan above it, or the code is not a known plan: an offer
+ * then names no upgrade.
+ */
+export function nextPlanFor(code: string): PlanCode | null {
+	const parsed = PlanCode.safeParse(code);
+	return parsed.success ? NEXT_PLAN[parsed.data] : null;
+}
+
 /** Which entity a subscription is attached to. Mirrors the finance owner-scope vocabulary. */
 export const SubscriptionSubject = z.enum([
 	"user",

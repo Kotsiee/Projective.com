@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PlanAudience, PlanTier } from "./plans.ts";
+import { PlanAudience, PlanCode, PlanTier } from "./plans.ts";
 import { timestamp, uuid } from "./common.ts";
 import { WorkspaceStatus } from "../workspace/common.ts";
 
@@ -108,10 +108,16 @@ export const ProposalAllowanceStatusSchema = z.object({
 	planLabel: z.string(),
 	planTier: PlanTier,
 	/**
-	 * What upgrading would give — the same audience's Pro plan, named for an offer ("Individual Pro"),
-	 * and its weekly base. `null` on a paid plan, where there is nothing to accelerate to.
+	 * What upgrading would give — the same audience's Pro plan, by code (the `target` of its
+	 * `/pricing` link, `pricingHref`; `null` when `PlanCode` does not know the code yet, so the link
+	 * opens on every plan), named for an offer ("Individual Pro"), and its weekly base. `null` on a paid
+	 * plan, where there is nothing to accelerate to.
 	 */
-	upgrade: z.object({ planLabel: z.string(), weeklyUnits: z.number().int().min(0) }).nullable(),
+	upgrade: z.object({
+		planCode: PlanCode.nullable(),
+		planLabel: z.string(),
+		weeklyUnits: z.number().int().min(0),
+	}).nullable(),
 	/** The earned rung, 1–5. */
 	standingLevel: z.number().int().min(1).max(5),
 	/** Weekly units the rung adds on top of the plan's base. */
@@ -144,6 +150,7 @@ export const ProposalAllowanceRowSchema = z.object({
 	plan_label: z.string().nullable(),
 	plan_tier: PlanTier.nullable(),
 	plan_audience: PlanAudience.nullable(),
+	upgrade_plan_code: z.string().nullable(),
 	upgrade_plan_label: z.string().nullable(),
 	upgrade_weekly_units: z.number().int().nullable(),
 	standing_level: z.number().int(),
@@ -254,6 +261,7 @@ export function resolveProposalAllowance(row: ProposalAllowanceRow): ProposalAll
 		planTier: row.plan_tier ?? "free",
 		upgrade: row.upgrade_plan_label && row.upgrade_weekly_units !== null
 			? {
+				planCode: PlanCode.safeParse(row.upgrade_plan_code).data ?? null,
 				planLabel: upgradeLabel(row.upgrade_plan_label, row.plan_audience),
 				weeklyUnits: row.upgrade_weekly_units,
 			}

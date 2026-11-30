@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
+import { MoneyView } from "@projective/ui/display";
 import { InlineNotice } from "@projective/ui/feedback";
-import { useMaskFigures } from "@projective/ui/utils/screen-share";
-import { type CurrentPlan, formatMoney, type PlanOffer } from "@projective/types/finance";
+import type { CurrentPlan, PlanOffer } from "@projective/types/finance";
 import { SettingsBlock, StatusMark } from "../../SettingsParts.tsx";
 import { longDate } from "../../../core/settings-dates.ts";
 
@@ -17,13 +17,29 @@ const INTERVAL: Readonly<Record<PlanOffer["billingInterval"], string>> = {
 	custom: "",
 };
 
-/** `£12.99 a month`, `Free`, or `Priced for you`. */
-function priceLine(offer: PlanOffer, locale: string): string {
+/** A plan's price in words when it has no figure to show: `Priced for you`, `Free`, else `null`. */
+function priceWords(offer: PlanOffer): string | null {
 	if (offer.isCustomPriced || offer.priceCents === null) return "Priced for you";
 	if (offer.priceCents === 0) return "Free";
-	const price = formatMoney(offer.priceCents, offer.currency, locale);
+	return null;
+}
+
+/**
+ * `£12.99 a month`, `Free`, or `Priced for you`. The figure goes through `MoneyView` from its stored
+ * GBP origin, so it reads in the viewer's currency with the origin disclosed (`€15.20 (~£12.99 GBP)`)
+ * and a currency switch re-projects it from that origin, never from the last conversion (SBP S5,
+ * SUBSCRIPTIONS_AUDIT D11). `MoneyView` also masks it while screen sharing.
+ */
+function PlanPrice({ offer }: { offer: PlanOffer }): JSX.Element {
+	const words = priceWords(offer);
+	if (words !== null || offer.priceCents === null) return <>{words}</>;
 	const per = INTERVAL[offer.billingInterval];
-	return per ? `${price} ${per}` : price;
+	return (
+		<>
+			<MoneyView minor={offer.priceCents} currency={offer.currency} />
+			{per ? ` ${per}` : null}
+		</>
+	);
 }
 
 /** What the held plan's state means for the person, or `null` when there is nothing to say. */
@@ -46,12 +62,12 @@ function stateLine(plan: CurrentPlan, locale: string): string | null {
 
 /**
  * Plan — the subscription placeholder: the plan held (or the free plan every account has), its state
- * and renewal, and the individual plans side by side. Read-only until plan checkout exists, and it
- * says so rather than offering an upgrade button that could do nothing.
+ * and renewal, and the individual plans side by side, every price in the viewer's currency. Read-only
+ * until plan checkout exists (SBP S4), and it says so rather than offering an upgrade button that could
+ * do nothing.
  */
 export function PlanBlock(props: PlanBlockProps): JSX.Element {
 	const { plan } = props;
-	const mask = useMaskFigures();
 	return (
 		<SettingsBlock
 			anchor="plan"
@@ -67,10 +83,10 @@ export function PlanBlock(props: PlanBlockProps): JSX.Element {
 								<dt>Current plan</dt>
 								<dd>
 									{plan.current.label}
-									{priceLine(plan.current, props.locale) !== plan.current.label
+									{priceWords(plan.current) !== plan.current.label
 										? (
 											<span class="stg-facts__note stg-tabular">
-												{mask(priceLine(plan.current, props.locale))}
+												<PlanPrice offer={plan.current} />
 											</span>
 										)
 										: null}
@@ -101,7 +117,7 @@ export function PlanBlock(props: PlanBlockProps): JSX.Element {
 												: null}
 										</div>
 										<span class="stg-plans__price stg-tabular">
-											{mask(priceLine(offer, props.locale))}
+											<PlanPrice offer={offer} />
 										</span>
 									</li>
 								);

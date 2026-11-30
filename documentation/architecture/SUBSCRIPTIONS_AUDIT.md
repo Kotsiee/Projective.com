@@ -15,8 +15,8 @@
 > lines in §1.3, §2.2, §2.4, §2.5, §4, §7, and §8 except flag (i). G4, flag (i) and the `—` rows
 > keep their 2026-11-11 status, which was derived from the docs. S0 ran on 2026-10-30 (Wave 1.1,
 > `94d22e84`): #252's OWNER RULINGS live in
-> `reference/decisions/decisions-122-126.md` (index §8 below). SBP S1 landed (`6e76132c`); no S2–S8
-> prompt has. The
+> `reference/decisions/decisions-122-126.md` (index §8 below). SBP S1, S2, S3 and S5 have landed (`6e76132c`,
+> `03c48918`, `d9d3afac`, `S5_COMMIT`); S4 and S6–S8 have not. The
 > audit's own "S1" (the agency seed) and "S2" (`/pricing`) read as SBP S2 and S6. Pre-annotation
 > text: `git show 08296359:documentation/architecture/SUBSCRIPTIONS_AUDIT.md`.
 >
@@ -262,7 +262,8 @@ Parsed by one Zod `PricingQuerySchema` (`@projective/types/finance`); the canoni
 helper, `pricingHref(target, cycle?)`.
 
 **Status:** Fixed (SBP S3, `d9d3afac`): `PricingQuerySchema` (+ `parsePricingQuery`) and
-`pricingHref` in `@projective/types/finance` (`pricing.ts`) · the upgrade links are Open → S5.
+`pricingHref` in `@projective/types/finance` (`pricing.ts`) · the upgrade links Fixed (SBP S5, `S5_COMMIT`): the allowance meter names its plan by code
+(`upgrade_plan_code`), the storage sentences take `nextPlanFor`.
 
 ### 4.3 Currency presentation
 
@@ -277,7 +278,7 @@ amount charged (`PRODUCT_SPEC.md` §6, line 1339's rule for checkout).
 
 **Existing defect:** `PlanBlock.tsx:23` (`/settings/billing#plan`) formats with `formatMoney`, not
 `MoneyView`, so plan prices are never converted — a breach of "`MoneyView` is the only component
-permitted to render money" (`PRODUCT_SPEC.md:411`). This is D11 (Open → SBP S5); the `MoneyView`
+permitted to render money" (`PRODUCT_SPEC.md:411`). This is D11 (Fixed, SBP S5, `S5_COMMIT`); the `MoneyView`
 doctrine itself is RED's (FQ E2).
 
 ### 4.4 The commit path
@@ -309,7 +310,7 @@ buyers are a team owner (and, by the owner's follow-up, a co-owner) or a busines
 | D8  | Responsive §3.3         | Desktop: plans side by side, matrix below. Tablet: plans in two columns. Below `--bp-md`: one plan per row, the matrix collapses to per-plan accordions (`<details>`), the switcher band stays pinned under the header. Container queries where the frame narrows the canvas (`@container`, memory: laned surfaces).        | —                                                                                                      | Open → SBP S6, S8                                                                                                                               |
 | D9  | Overlays §B.10.9        | Analytics "enlarge" replaces in place or hands off to a query-filtered page (`/wallet/analytics?w=team:{id}`); never a second scrim over a first. FINANCE_AUDIT §4.4's single-`Dialog` proposal is the pattern.                                                                                                             | —                                                                                                      | Ruled → E3 FA (h): an optional Expand opens one Dialog, no `/inspect` (the wallet's is FBP UI4) · Open → SBP S6. The overlay inventory is MOD's |
 | D10 | Roster §3.5             | Every new component (`PlanColumn`, `PlanMatrix`, `PlaneSwitcher`) lands in `DESIGN_SYSTEM.md` §C.1.                                                                                                                                                                                                                         | —                                                                                                      | Open → SBP S6                                                                                                                                   |
-| D11 | Money rendering         | `MoneyView` only (§4.3).                                                                                                                                                                                                                                                                                                    | `PlanBlock.tsx:23` ❌                                                                                  | Open → SBP S5                                                                                                                                   |
+| D11 | Money rendering         | `MoneyView` only (§4.3).                                                                                                                                                                                                                                                                                                    | `PlanBlock.tsx:23` ❌                                                                                  | Fixed (SBP S5, `S5_COMMIT`)                                                                                                                                   |
 
 ---
 
@@ -339,10 +340,10 @@ stays in the finding rows above.
 | :------------------------------------------------------------------------------------------ | :------- | :-------------------- | :------------------------------------------------------------------------------------------- |
 | #252 (a)–(m)                                                                                | P0       | SBP S0                | Fixed (S0, Wave 1.1, `94d22e84`); Agency and Enterprise storage ruled 2026-11-27 (2 000 GiB) |
 | L14, L15, L16                                                                               | P0       | SBP S1                | Fixed: L14, L15 (S1, `6e76132c`); L16 (S0, `94d22e84`)                                        |
-| D11                                                                                         | P0       | SBP S5                | Open → S5                                                                                    |
+| D11                                                                                         | P0       | SBP S5                | Fixed (S5, `S5_COMMIT`)                                                                                    |
 | L13, §4.2, §4.3 (public plan read, `/api/finance/plans`, `PricingBackendService`)           | P1       | SBP S1 (the read), S3 | Fixed: the read (S1, `6e76132c`); the route and service (S3, `d9d3afac`)                     |
 | §4.1, D1–D10, R5 (`/pricing` route, switcher band, columns, matrix)                         | P1       | SBP S6                | Open → S6                                                                                    |
-| §0 row 3 (megamenu / footer "Pricing" → `/pricing`); §4.2 upgrade links via `pricingHref`   | P1       | SBP S7; S5            | Partly fixed (P8, `9d5bc074`; `c82008df` → `/features#pricing`) · Open → S7, S5              |
+| §0 row 3 (megamenu / footer "Pricing" → `/pricing`); §4.2 upgrade links via `pricingHref`   | P1       | SBP S7; S5            | Partly fixed (P8, `9d5bc074`; `c82008df` → `/features#pricing`) · upgrade links Fixed (S5, `S5_COMMIT`) · Open → S7              |
 | Pricing Dev Context Switcher axis (`pricingViewer`: guest · free · pro · team_pro · agency) | P1       | SBP S6                | Open → S6                                                                                    |
 | §4.4, L4, L6, L7 (Stripe Billing checkout + webhook → `subscriptions`)                      | P2       | SBP S4                | Open → S4 (ruled S5)                                                                         |
 | L3, L5, §1.3, M2, M3, R6 (annual prices; agency plan seed + `custom_treasury_export`)       | P2       | SBP S2                | Fixed (SBP S2, `03c48918`)                                                              |
