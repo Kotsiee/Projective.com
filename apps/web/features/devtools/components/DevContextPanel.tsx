@@ -54,6 +54,7 @@ import {
 	DEV_OPERATOR_MODES,
 	DEV_TERMS_ACCEPTANCES,
 	DEV_CAPTCHAS,
+	DEV_SSO,
 	DEV_PAYOUT_READINESS,
 	DEV_PROFILE_SETUPS,
 	DEV_PROJECT_ACCESSES,
@@ -1376,6 +1377,16 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.captcha}
 						disabled={!o.enabled}
 						onChange={(captcha) => patchDevContext({ captcha })}
+					/>
+				</Field>
+
+				<Field label="Enterprise SSO" hint="AUTH_SSO_ENABLED · reload">
+					<Segment
+						name="Enterprise SSO"
+						options={DEV_SSO}
+						value={o.sso}
+						disabled={!o.enabled}
+						onChange={(sso) => patchDevContext({ sso })}
 					/>
 				</Field>
 

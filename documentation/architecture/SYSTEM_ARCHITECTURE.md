@@ -2489,7 +2489,13 @@ is left to the command palette.
   machinery — the verifier cookie is set on the POST response and the IdP → GoTrue → **the same
   `/api/auth/callback`** completes the exchange. Enabling SAML needs `[auth.sso.saml]` +
   `SAML_PRIVATE_KEY` and a per-domain provider registered via the CLI (see `supabase/config.toml`);
-  with none configured the panel shows a friendly "no provider" note.
+  with none configured the panel shows a friendly "no provider" note. **Behind `AUTH_SSO_ENABLED`**
+  (default off; IDENTITY SSO1, Decision #336 ruling S7 (b)): `isSsoEnabled(req)`
+  (`packages/backend/core/sso-gate.ts`, the pure `resolveSsoGate` in `@projective/types/auth`)
+  decides per request. Off, the `/login` handler and the `[handle]` layout pass `ssoEnabled: false`
+  to `LoginForm` and `SignInPrompt`, which render no `SsoPanel`, and `POST /api/auth/sso` answers 404
+  before it reads the body (`resolveSso` refuses too). In development the Dev Context Switcher's
+  `pj.dev.sso` cookie (`on` | `off`) overrides the env; production never reads it.
 - **No corporate-domain member signal (removed 2026-10-29, Decision #336 (e)).** Sign-up used to
   notify the owners and admins of every enterprise whose free-text `org.enterprises.website` matched
   the new address's domain, naming the address. Nothing verified that domain: anyone could register
@@ -3345,10 +3351,12 @@ PostgreSQL RLS.
     verification off (Authentication → Multi-Factor; `mfa_totp_enroll_enabled` and
     `mfa_totp_verify_enabled` false). Rows `auth.mfa.totp.*`. MFA1 turns them on in `config.toml`,
     the check's fixture and this step together.
-- **Enterprise SSO is SAML-first and flag-hidden.** Today `/login` and the sign-in prompt still show
-  the SSO entry (`SsoPanel`) with no provider configured. The ruled roadmap is to hide the panel
-  now, then verified domains → SAML through GoTrue → JIT seats, on the Enterprise plan only. **Not
-  built yet** (Decision #336 (f), ruling S7).
+- **Enterprise SSO is SAML-first and flag-hidden.** The SSO entry (`SsoPanel` on `/login` and in
+  the sign-in prompt, and `POST /api/auth/sso`) exists only while `AUTH_SSO_ENABLED` is on, and it
+  is off: no identity provider can answer a domain yet (IDENTITY SSO1). The ruled roadmap is verified
+  domains → SAML through GoTrue → JIT seats, on the Enterprise plan only. **Not built yet:** that
+  roadmap (Decision #336 (f), ruling S7; IDENTITY X1). Whoever builds it must also forward a Turnstile
+  token on `signInWithSSO`, because GoTrue's `/sso` is CAPTCHA-gated (Decision #447 flag (b)).
 - **Extensibility:** The architecture must be built to support a unified integration model later. As
   traction builds, the platform will expand to include Microsoft (Azure AD), GitHub, and Apple SSO.
 - **Database Sync:** A Supabase trigger automatically creates a corresponding public `users` profile
@@ -4740,6 +4748,13 @@ LINK_SAFETY_API_KEY=XXXX-XXXX
 EMBEDDINGS_ENABLED=false
 VOYAGE_API_KEY=XXXX-XXXX
 # VOYAGE_API_BASE=https://api.voyageai.com
+
+# Enterprise SSO (Decision #336, ruling S7 (b); IDENTITY SSO1). AUTH_SSO_ENABLED is a boolean gate,
+# default false: off, /login and the sign-in dialog render no SSO panel and POST /api/auth/sso
+# answers 404. It stays false until an identity provider can answer a domain (verified domains →
+# SAML through GoTrue → JIT seats, Enterprise only; IDENTITY X1). In development the Dev Context
+# Switcher overrides it per browser (`pj.dev.sso`); production never reads that cookie.
+AUTH_SSO_ENABLED=false
 
 # Stripe (Finance) — read only by packages/backend/core/stripe.ts; a value not shaped like its key
 # (sk_/rk_, whsec_, pk_) counts as absent, so the placeholder degrades to "not connected here".

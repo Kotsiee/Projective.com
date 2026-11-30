@@ -44,8 +44,8 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | Tier             |   Score | Rows counted | ✅ | 🟡 | ❌ | Critical ❌ |
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **82%** |           14 | 11 |  0 |  3 |           1 |
-| **UAT**          | **78%** |           73 | 50 |  9 | 14 |           2 |
-| **Production**   | **58%** |          163 | 74 | 32 | 57 |          12 |
+| **UAT**          | **79%** |           73 | 51 |  9 | 13 |           2 |
+| **Production**   | **58%** |          163 | 75 | 32 | 56 |          12 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -53,7 +53,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | :--------------------------------- | ---: | -: | -: | -: | ----: |
 | A. Product surfaces & navigation   |   10 |  4 |  0 |  6 |   38% |
 | B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
-| C. Security & access control       |   36 | 20 |  4 | 12 |   64% |
+| C. Security & access control       |   36 | 21 |  4 | 11 |   65% |
 | D. Trust, safety & moderation      |   15 |  3 |  1 | 11 |   23% |
 | E. Communications & delivery       |   21 |  9 |  7 |  5 |   64% |
 | F. Money, ledger & reconciliation  |   25 | 16 |  6 |  3 |   77% |
@@ -132,7 +132,7 @@ order).
 | PRD-C15 | Bot protection on sign-up and sign-in                                                     | 🟡     | High     | PROD | Proven locally (#447). Hosted: `auth:parity` (a test secret counts as drift) + the SA runbook (#465). Left: widget, hostnames, keys, secret; a dated refused token   | AU3, SAC6  |
 | PRD-C16 | `secure_password_change` on; manual identity linking reviewed                             | 🟡     | Normal   | PROD | Local done (#449), pinned; linking reviewed and kept. Hosted: `auth:parity` + the SA runbook (#465). Left: the hosted settings (PRD-G8)                              | AU2, SAC6  |
 | PRD-C17 | MFA (TOTP), an `aal` claim and step-up before money moves                                 | ❌     | Critical | PROD | `config.toml:348-354` off; no `aal` claim, step-up helper or `PT401`. Six actions since #451 (the sign-in address move re-authenticates by password until MFA2)            | MFA1–MFA3  |
-| PRD-C18 | The SSO entry is hidden until SSO exists                                                  | ❌     | Normal   | UAT  | `SsoPanel` renders (`LoginForm.island.tsx:58`, `SignInPrompt.island.tsx:98`)                                                                                          | SSO1       |
+| PRD-C18 | The SSO entry is hidden until SSO exists                                                  | ✅     | Normal   | UAT  | #613 (SSO1, `SSO1_COMMIT`): `SsoPanel` renders only behind `AUTH_SSO_ENABLED` (default off; dev cookie `pj.dev.sso`), on `/login` and in `SignInPrompt`; `POST /api/auth/sso` answers 404 while off, pinned by `sso-route.test.ts`. The SAML roadmap is X1 | SSO1       |
 | PRD-C19 | Account erasure reaches every personal row                                                | ❌     | Critical | PROD | `fn_erase_account` (`00001060:555-582`) reaches eight tables; erasure windows hard-coded (`:434`, `:490`)                                                             | ERA1–ERA4  |
 | PRD-C20 | Minors: the proxy flag, the under-16 marketing rule and adult-only settings withheld      | ❌     | High     | PROD | No minors-proxy flag; the under-16 marketing rule unbuilt (MIN1). The adult-only Settings payloads are withheld: `GET /api/settings/:section` answers a restricted account `403` for billing, verification and scheduling (LOW1 item 3, `6b4cf32b`, IW-L5) | MIN1, MIN2 |
 | PRD-C21 | The `users_public` row policy is narrowed                                                 | ❌     | Normal   | PROD | `00002010:10-13` unchanged                                                                                                                                            | RLS1       |
@@ -528,3 +528,4 @@ Work orders for every open row, with the run order:
 | 2026-11-30 | FBP MR8a + MR8b (#607, `b39997dc`): PRD-F16 ❌ → ✅ (every movement is posted twice, as one entry that balances per currency or is refused at commit, by the primitives and the doors that move money without a wallet leg; the trial balance ties to the conservation identity and to MR5's expected Stripe balance, nightly and on `/admin/ledger`) | 82% | 78% | 57% |
 | 2026-11-30 | IDENTITY LOW1 items 1–3, 8, 9 (`75b39a6d`, `e8b563b8`, `6b4cf32b`, `77b44320`): PRD-C20 narrowed (`GET /api/settings/:section` refuses a restricted account the adult-only sections, IW-L5); still ❌ until MIN1 | 82% | 78% | 57% |
 | 2026-11-30 | IDENTITY HK1 (#614, `ea2765cf`): PRD-C23 ❌ → ✅ (the two dead `security` tables are dropped, and no delete of a team, person, escrow, wallet or identity can erase split or seat history: the four split tables and `enterprise_members.user_id` are ON DELETE RESTRICT) | 82% | 78% | 58% |
+| 2026-11-30 | IDENTITY SSO1 (#613, `SSO1_COMMIT`): PRD-C18 ❌ → ✅ (the Enterprise SSO panel and `POST /api/auth/sso` exist only behind `AUTH_SSO_ENABLED`, off by default; a `pj.dev.sso` cookie shows them in development) | 82% | 79% | 58% |

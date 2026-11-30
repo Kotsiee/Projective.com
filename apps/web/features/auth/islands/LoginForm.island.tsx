@@ -9,12 +9,18 @@ import { withRedirect } from "../core/redirect.ts";
  * LoginForm — the `/login` screen: Google OAuth, the **Enterprise SSO** path ({@link SsoPanel}) and
  * email/password sign-in ({@link CredentialsForm}), on the soft, filled auth surface. The same three
  * parts compose the in-page `SignInPrompt` dialog, so signing in from either lands identically.
+ *
+ * The SSO path renders only when the page resolved `ssoEnabled` server-side (`isSsoEnabled`,
+ * `AUTH_SSO_ENABLED`; Decision #336, ruling S7 (b)): until an identity provider can answer a domain
+ * it would be a control that does nothing.
  */
 export default function LoginForm(
-	{ redirectTo, notice, captchaSiteKey = null }: {
+	{ redirectTo, notice, captchaSiteKey = null, ssoEnabled = false }: {
 		redirectTo: string;
 		notice?: string | null;
 		captchaSiteKey?: string | null;
+		/** Whether the Enterprise SSO entry exists for this request, resolved by the page handler. */
+		ssoEnabled?: boolean;
 	},
 ) {
 	return (
@@ -59,7 +65,7 @@ export default function LoginForm(
 				: null}
 
 			<OAuthButtons redirectTo={redirectTo} label="Sign in" mode="signin" />
-			<SsoPanel redirectTo={redirectTo} />
+			{ssoEnabled ? <SsoPanel redirectTo={redirectTo} /> : null}
 
 			<div class="auth-divider">
 				<span>or</span>

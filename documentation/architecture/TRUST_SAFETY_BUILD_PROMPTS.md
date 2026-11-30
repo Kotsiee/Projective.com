@@ -107,7 +107,7 @@ workload-verdict appeal on R1's sink (landed), R3 and R4.
 | `00001300` (comms)                                      | P1d, P2b, P2c, P2d, SN6                | COMMS MS5 ✅ (#595); every CAS messaging step                 |
 | `00002510` (grants)                                     | P1d, P2d, R3, R4, SN6                  | many                                                              |
 | `00002012` (comms policies)                             | P2d                                    | —                                                                |
-| `features/devtools` + `dev-seam.ts`                     | SN1, SN3, R3                           | identity SSO1, MFA1, MIN1; PROJECTS and PM (PROJECTS §0.2's list) |
+| `features/devtools` + `dev-seam.ts`                     | SN1, SN3, R3                           | identity MFA1, MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
 | `00001400` (search functions)                           | P2d                                    | COMMS SR4 (SR1, SR2 and SR3 have landed)                          |
 | `00002520` (table grants)                               | P2d, R5                                | many                                                              |
 | `00000012` (security tables)                            | R4                                     | — (identity HK1's drops landed, #614)                             |

@@ -57,3 +57,18 @@ Deno.test("the Turnstile pair is read from its canonical names", () => {
 		});
 	}
 });
+
+Deno.test("AUTH_SSO_ENABLED is a boolean gate that defaults off (IDENTITY SSO1)", () => {
+	const before = Deno.env.get("AUTH_SSO_ENABLED");
+	try {
+		Deno.env.delete("AUTH_SSO_ENABLED");
+		assertEquals(serverEnv().authSsoEnabled, false);
+		Deno.env.set("AUTH_SSO_ENABLED", "XXXX-XXXX");
+		assertEquals(serverEnv().authSsoEnabled, false);
+		Deno.env.set("AUTH_SSO_ENABLED", "TRUE");
+		assertEquals(serverEnv().authSsoEnabled, true);
+	} finally {
+		if (before === undefined) Deno.env.delete("AUTH_SSO_ENABLED");
+		else Deno.env.set("AUTH_SSO_ENABLED", before);
+	}
+});

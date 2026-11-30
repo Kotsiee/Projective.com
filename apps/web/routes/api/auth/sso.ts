@@ -4,6 +4,9 @@ import { safeRedirect, withRedirect } from "@features/auth/core/redirect.ts";
 import { oauthStoreCookies } from "@web/utils/auth-cookies.ts";
 import { authSubject, refuseIfThrottled } from "@features/auth/core/throttle.ts";
 import { AuthBackendService } from "@server/services/auth/AuthBackendService.ts";
+import { isSsoEnabled } from "@projective/backend/core/sso-gate.ts";
+
+const NOT_FOUND = { ok: false, message: "Not found." } as const;
 
 /**
  * `POST /api/auth/sso` — Enterprise SSO discovery. Thin route: validate the corporate domain, then
@@ -12,9 +15,15 @@ import { AuthBackendService } from "@server/services/auth/AuthBackendService.ts"
  * and hand the island the external `ssoUrl` to navigate to; the IdP → GoTrue → `/api/auth/callback`
  * completes the exchange (the same callback OAuth uses). When no provider is configured the island
  * shows the returned message instead.
+ *
+ * While `AUTH_SSO_ENABLED` is off (the default; a `pj.dev.sso` cookie may flip it in development)
+ * the route does not exist: it answers 404 before it reads the body (Decision #336, ruling S7 (b)).
  */
 export const handler = define.handlers({
 	async POST(ctx) {
+		const enabled = isSsoEnabled(ctx.req);
+		if (!enabled) return Response.json(NOT_FOUND, { status: 404 });
+
 		const body = await ctx.req.json().catch(() => null);
 		if (!body) {
 			return Response.json({ ok: false, message: "Invalid request body." }, { status: 400 });
@@ -36,11 +45,13 @@ export const handler = define.handlers({
 		const callbackUrl =
 			new URL(withRedirect("/api/auth/callback", redirectTo), ctx.url.origin).href;
 
-		const { url, store, message } = await AuthBackendService.resolveSso({
+		const { url, store, message, disabled } = await AuthBackendService.resolveSso({
 			domain: parsed.data.domain,
 			callbackUrl,
+			enabled,
 		});
 
+		if (disabled) return Response.json(NOT_FOUND, { status: 404 });
 		if (!url) {
 			return Response.json({ ok: true, message }, { status: 200 });
 		}

@@ -44,6 +44,7 @@ import {
 	AGE_OVERRIDE_COOKIE,
 	CAPTCHA_OVERRIDE_COOKIE,
 	OPERATOR_MODE_OVERRIDE_COOKIE,
+	SSO_OVERRIDE_COOKIE,
 	TERMS_DUE_OVERRIDE_COOKIE,
 } from "@projective/types/auth";
 import {
@@ -69,6 +70,7 @@ import {
 	type DevBusinessKyb,
 	type DevBusinessPlanGates,
 	type DevCaptcha,
+	type DevSso,
 	type DevCatalogueAnalytics,
 	type DevCheckoutGate,
 	type DevCheckoutPayment,
@@ -176,6 +178,7 @@ export type {
 	DevBusinessKyb,
 	DevBusinessPlanGates,
 	DevCaptcha,
+	DevSso,
 	DevCatalogueAnalytics,
 	DevCheckoutGate,
 	DevCheckoutPayment,
@@ -703,6 +706,12 @@ export interface DevOverrides {
 	 */
 	captcha: DevCaptcha;
 	/**
+	 * The Enterprise SSO entry (Decision #336, ruling S7 (b)): follow `AUTH_SSO_ENABLED`, or force the
+	 * `/login` and sign-in-dialog panel and `POST /api/auth/sso` on or off. Server-side, through the
+	 * `pj.dev.sso` cookie; grants nothing, since GoTrue refuses every domain until SAML is configured.
+	 */
+	sso: DevSso;
+	/**
 	 * The operator dispute desk (Decision #212): let the database decide who is an operator, or render
 	 * `/admin/disputes` with sample cases (`queue`) or none (`empty`) for anyone. Grants nothing — a
 	 * ruling still goes to the database. Server-side, through the `pj.dev.operator` cookie.
@@ -838,6 +847,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	operatorMode: "auto",
 	termsAcceptance: "auto",
 	captcha: "auto",
+	sso: "auto",
 	operatorDesk: "auto",
 	catalogueAnalytics: "auto",
 	clientPipeline: "auto",
@@ -1531,6 +1541,13 @@ export const DEV_CAPTCHAS: ReadonlyArray<DevOption<DevCaptcha>> = [
 	{ value: "interactive", label: "Challenge" },
 ];
 
+/** Enterprise SSO entry positions (#336, ruling S7 (b)). `Follow env` defers to `AUTH_SSO_ENABLED`. */
+export const DEV_SSO: ReadonlyArray<DevOption<DevSso>> = [
+	{ value: "auto", label: "Follow env" },
+	{ value: "on", label: "Shown" },
+	{ value: "off", label: "Hidden" },
+];
+
 /** Operator-desk previews (Decision #212). `Database` lets `security.is_admin()` decide. */
 export const DEV_OPERATOR_DESKS: ReadonlyArray<DevOption<DevOperatorDesk>> = [
 	{ value: "auto", label: "Database" },
@@ -1794,6 +1811,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devTerms;
 		if (next.captcha !== "auto") root.dataset.devCaptcha = next.captcha;
 		else delete root.dataset.devCaptcha;
+		if (next.sso !== "auto") root.dataset.devSso = next.sso;
+		else delete root.dataset.devSso;
 		if (next.operatorDesk !== "auto") root.dataset.devOperatorDesk = next.operatorDesk;
 		else delete root.dataset.devOperatorDesk;
 		if (next.catalogueAnalytics !== "auto") {
@@ -1897,6 +1916,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devOperator;
 		delete root.dataset.devTerms;
 		delete root.dataset.devCaptcha;
+		delete root.dataset.devSso;
 		delete root.dataset.devOperatorDesk;
 		delete root.dataset.devCatalogueAnalytics;
 		delete root.dataset.devClientPipeline;
@@ -1922,6 +1942,7 @@ function reflect(next: DevOverrides): void {
 	writeOperatorModeCookie(next);
 	writeTermsCookie(next);
 	writeCaptchaCookie(next);
+	writeSsoCookie(next);
 	writeOperatorDeskCookie(next);
 	writeCheckoutPaymentCookie(next);
 	writeFxCheckoutCookie(next);
@@ -2003,6 +2024,13 @@ function writeCaptchaCookie(next: DevOverrides): void {
 	document.cookie = next.enabled && next.captcha !== "auto"
 		? `${CAPTCHA_OVERRIDE_COOKIE}=${next.captcha}; path=/; samesite=lax`
 		: `${CAPTCHA_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/** Mirror the SSO axis into `pj.dev.sso`: what `/login`, `[handle]` and `/api/auth/sso` read. */
+function writeSsoCookie(next: DevOverrides): void {
+	document.cookie = next.enabled && next.sso !== "auto"
+		? `${SSO_OVERRIDE_COOKIE}=${next.sso}; path=/; samesite=lax`
+		: `${SSO_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 /** Mirror the operator-desk axis into `pj.dev.operator` — the only channel `/admin/disputes` reads. */

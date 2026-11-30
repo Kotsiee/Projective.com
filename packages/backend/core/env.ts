@@ -459,6 +459,14 @@ export interface ServerEnv {
 	/** The VAPID `sub` claim: `mailto:` an operator mailbox, or an https URL, from `VAPID_SUBJECT`. */
 	vapidSubject: string | undefined;
 	/**
+	 * Whether the Enterprise SSO entry exists (Decision #336, ruling S7 (b); IDENTITY SSO1), from
+	 * `AUTH_SSO_ENABLED`. Defaults **off**: `/login` and the sign-in dialog render no SSO panel and
+	 * `POST /api/auth/sso` answers 404, because no identity provider can answer a domain yet. In
+	 * development the Dev Context Switcher's `pj.dev.sso` cookie may override it per request;
+	 * production never reads the cookie. Read it through `isSsoEnabled` (`core/sso-gate.ts`).
+	 */
+	authSsoEnabled: boolean;
+	/**
 	 * The Cloudflare Turnstile site key (public), from `TURNSTILE_SITE_KEY` (Decision #447). It reaches
 	 * the widget only through a page handler or `GET /api/auth/captcha`. Absent: no widget renders.
 	 * Read through `resolveTurnstileKeys` (`core/turnstile.ts`), which drops the placeholder and, outside
@@ -558,6 +566,7 @@ export function serverEnv(): ServerEnv {
 		vapidPublicKey: firstEnv("VAPID_PUBLIC_KEY"),
 		vapidPrivateKey: firstEnv("VAPID_PRIVATE_KEY"),
 		vapidSubject: firstEnv("VAPID_SUBJECT"),
+		authSsoEnabled: (firstEnv("AUTH_SSO_ENABLED") ?? "false").toLowerCase() === "true",
 		turnstileSiteKey: firstEnv("TURNSTILE_SITE_KEY"),
 		turnstileSecretKey: firstEnv("TURNSTILE_SECRET_KEY"),
 		fxFeedUrl: firstEnv("FX_FEED_URL"),

@@ -34,6 +34,7 @@
 		"./core/env.ts": "./core/env.ts",
 		"./core/env-manifest.ts": "./core/env-manifest.ts",
 		"./core/turnstile.ts": "./core/turnstile.ts",
+		"./core/sso-gate.ts": "./core/sso-gate.ts",
 		"./core/data-source.ts": "./core/data-source.ts",
 		"./core/supabase.ts": "./core/supabase.ts",
 		"./core/stripe.ts": "./core/stripe.ts",

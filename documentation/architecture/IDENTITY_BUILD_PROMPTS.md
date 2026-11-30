@@ -8,8 +8,8 @@
 > owns the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §C
 > (Security & access control); §0.6 maps each row to its prompt.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 14 open, 2 partly done, 9 done (§0 ledger).
-> Runnable now: ERA1, SSO1, MFA1, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
+> **Verified against code 2026-11-23 at `f2e25929`.** 13 open, 2 partly done, 10 done (§0 ledger).
+> Runnable now: ERA1, MFA1, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -45,6 +45,7 @@ IW-M10 (§0.0).
 | SAC5 | 68 planned segments reserved in TS and SQL, pinned by an equality test (C22, #444 (c))             | `c062b5ab` (+ `4e5bfc33` C25)                          | `f2e25929` (`readiness/SECURITY_ACCESS_BUILD_PROMPTS.md`) |
 | SAC6 | `deno task auth:parity` and the hosted auth runbook, the tooling for C13–C16 (#465)                | `6cc5611f`                                             | `f2e25929` (`readiness/SECURITY_ACCESS_BUILD_PROMPTS.md`) |
 | HK1  | IW-M6's two dead `security` tables dropped; the seven split-table CASCADEs and `enterprise_members.user_id` are ON DELETE RESTRICT (IW-M10, K11, IW-L7; #614) | `ea2765cf` | `ea2765cf^` |
+| SSO1 | The SSO entry exists only behind `AUTH_SSO_ENABLED` (off); `/api/auth/sso` answers 404 while off (IW-M11's panel, K8, F6; #613) | `SSO1_COMMIT` | `SSO1_COMMIT^` |
 
 ### 0.1 Run order
 
@@ -52,7 +53,7 @@ IW-M10 (§0.0).
 | :------------------------ | :------------------------ | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **2 — Approved hygiene**  | ✅ HK1 (#614)             | SQL                    | Landed (§0.0).                                                                                                                                                      |
 | **3 — The erasure chain** | ERA1 → ERA2 → ERA3 → ERA4 | SQL                    | Serial on `00001060`: scope, then windows, then seats, then the vault, which captures the identity set before ERA1's erasure blanks it. ERA3 and ERA4 stop at a 🧑. |
-| **4 — SSO hidden**        | SSO1                      | app                    | No SQL, so it may overlap phase 3.                                                                                                                                  |
+| **4 — SSO hidden**        | ✅ SSO1 (#613)            | app                    | Landed (§0.0).                                                                                                                                                      |
 | **5 — Archive**           | ARC1                      | SQL                    | After ERA3 (`00001020`).                                                                                                                                            |
 | **6 — MFA and the guard** | MFA1 → MFA2 → MFA3        | app · SQL+app · SQL    | MFA1 may start any time (🧑 recovery). MFA2 follows ARC1 and ERA4 (`00001020`, `00001060`). MFA3 runs inside the F·DB phase.                                        |
 | **7 — Minors**            | MIN1; MIN2                | app (+1 SQL step); SQL | MIN1 any time. MIN2 after MFA2 (`00001020`), ⚖️ off; its 🧑 is ruled A (#611): business seats only.                                                                 |
@@ -64,24 +65,23 @@ IW-M10 (§0.0).
 
 - **Part B names.** §B.3's steps map onto this file as:
   - the erasure chain = ERA1 → ERA4;
-  - the F6 SSO-panel flag = SSO1;
+  - the F6 SSO-panel flag = SSO1 (done, §0.0);
   - IW-M5 = ARC1;
   - MFA + session guard = MFA1 → MFA3;
   - IW-M13 = RLS1.
   - Not in §B.3: HK1 (done, §0.0), MIN1, MIN2, LOW1, X1 and X2.
 - **One identity SQL session at a time.** The SQL chain (ERA1 → ERA2 → ERA3 → ERA4 → ARC1 →
   MFA2 → MIN2 → RLS1) is serial, so the track holds at most one of the two shared-DB slots (§B.0
-  rule 1). App-lane prompts (SSO1, MFA1, MIN1's app half, LOW1) run beside it.
+  rule 1). App-lane prompts (MFA1, MIN1's app half, LOW1) run beside it.
 
 ### 0.2 May not run in parallel (same files)
 
-- SSO1 / LOW1: `AuthBackendService.ts`, `features/auth/`.
 - ERA1 → ERA2 → ERA3 → ERA4 → MFA2: `00001060`, serial.
 - ERA3 / ARC1 / MFA2 / MIN2: `00001020`.
 - ERA2 / ERA4: `00005060`, `features/legal/core/content/privacy.ts`.
 - ERA1 / ERA2 / ERA3 / MFA2: `AccountLifecycleBackendService.ts` and the Settings account blocks
   (`features/settings/components/sections/account/`).
-- SSO1 / MFA1 / MIN1: `features/devtools/` + `apps/web/utils/dev-seam.ts`.
+- MFA1 / MIN1: `features/devtools/` + `apps/web/utils/dev-seam.ts`.
 - MFA1 / MIN1: `features/settings/core/settings-registry.ts`.
 - Every prompt that edits `00002510` (ERA1, ERA2, ERA4, MFA2, MFA3, MIN2): one at a time, across
   **all** tracks.
@@ -99,7 +99,7 @@ IW-M10 (§0.0).
 | `00002510` (grants)                  | ERA1, ERA2, ERA4, MFA2, MFA3, MIN2     | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
 | `stripe-webhook.ts` + `00001230`     | MFA3 (`finance.record_payout_account`) | SBP S4 (FBP DB6 landed, #532)                     | MFA3 never at the same time as S4.                                                                                                       |
 | `live-wallet.ts` / `wallet-scope.ts` | RLS1 (its `users_public` reads)        | RED WP2 (FBP SV5 merged, #588)                    | RLS1 after both.                                                                                                                            |
-| `features/devtools` + `dev-seam.ts`  | SSO1 (IDG F6), MFA1, MIN1              | FBP UI3; SBP S4, S6                               | One writer at a time.                                                                                                                       |
+| `features/devtools` + `dev-seam.ts`  | MFA1, MIN1                             | FBP UI3; SBP S4, S6                               | One writer at a time.                                                                                                                       |
 
 Shared files outside §B.0 that still collide:
 
@@ -182,8 +182,6 @@ Shared files outside §B.0 that still collide:
 - **ERA2.** The prune functions live in `00001060`, not `00001400`.
 - **ERA4.** The hold stores the dates its classes run from and the jurisdiction, never a computed
   purge date, so a changed dial applies at the next purge.
-- **SSO1.** The flag is the env key `AUTH_SSO_ENABLED` plus a `pj.dev.sso` dev override (the
-  `EMBEDDINGS_ENABLED` precedent).
 - **MFA2.** The SQL step-up helper also checks that the session is live.
 - **ARC1.** A `pending_funds` team-archive blocker sits beside `wallet_balance`.
 
@@ -199,7 +197,6 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 | PRD-C15 | PROD | High     | You: the hosted auth runbook              | Parity green; the hosted widget, keys and secret set; a dated refused token, live |
 | PRD-C16 | PROD | Normal   | You: the hosted auth runbook              | Parity green                                                                      |
 | PRD-C17 | PROD | Critical | MFA1 → MFA2 → MFA3 (§7)                   | MFA3 lands (⏳ the finance F·DB phase); MFA1 → 🟡                                 |
-| PRD-C18 | UAT  | Normal   | SSO1 (§5)                                 | `SsoPanel` renders only behind `AUTH_SSO_ENABLED`                                 |
 | PRD-C19 | PROD | Critical | ERA1 → ERA2 → ERA3 → ERA4 (§4)            | ERA4 lands; ERA1 → 🟡                                                             |
 | PRD-C20 | PROD | High     | MIN1 + MIN2 (§8); LOW1 item 3 done (`6b4cf32b`) | All three land (MIN2's flag built and **off**); MIN1 with LOW1 item 3 → 🟡        |
 | PRD-C21 | PROD | Normal   | RLS1 (§9), last of all                    | RLS1 lands                                                                        |
@@ -207,13 +204,13 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 
 - **Done:** C6, C7, C9, C10, C26, C28, C29 (SAC1; C6's other claimant,
   [`TRUST_SAFETY_BUILD_PROMPTS.md`](TRUST_SAFETY_BUILD_PROMPTS.md) P2d step 4, is done with it), C8
-  (SAC2), C11 (SAC3), C12 (SAC4), C22 and C25 (SAC5), C27 (`18e51318`, #482), C23 (HK1, #614).
+  (SAC2), C11 (SAC3), C12 (SAC4), C22 and C25 (SAC5), C27 (`18e51318`, #482), C23 (HK1, #614),
+  C18 (SSO1, #613).
 - **No work order yet** (no prompt in their Track cells at `f2e25929`): C31 and C32 (#478 (d), (e)),
   C33 (#482 (b)), C35 and C36. C34 is
   [`MARKETPLACE_BUILD_PROMPTS.md`](../readiness/MARKETPLACE_BUILD_PROMPTS.md) SC6. C30 is ⏸ (#478
   (a)).
-- **What UAT needs from §C:** SSO1 (C18) and the hosted runbook for C13 and C14; outside this file,
-  C34 and C35.
+- **What UAT needs from §C:** the hosted runbook for C13 and C14; outside this file, C34 and C35.
 - **Hosted rows (C13–C16)** need a hosted Supabase project (PRD-G8). Each goes to ✅ with that
   environment's parity output; C14's evidence also needs a dated live Google sign-in, and C15's a
   dated refused-token check.
@@ -796,64 +793,6 @@ ACCEPTANCE:
 
 ---
 
-## 5. Phase 4 — SSO hidden (ruling S7 (b))
-
-### SSO1 — Hide the SSO panel until an identity provider can answer it
-
-```text
-PROMPT SSO1: Hide the SSO panel until an identity provider can answer it
-
-ROLE: Frontend and auth-service engineer. App lane, no SQL. Any time; one writer at a time on
-features/devtools.
-
-CONTEXT:
-  Findings: IW-M11 / K8.
-  - SsoPanel renders on /login and in the SignInPrompt dialog.
-  - signInWithSSO is SAML-only, and [auth.sso.saml] is commented out (supabase/config.toml:356),
-    so every domain is refused.
-  - That makes it a dead control, against root CLAUDE.md §3.11.
-  Ruled: hide the SSO panel now. The roadmap is verified domains → SAML through GoTrue → JIT seats,
-  on the Enterprise plan only (Decision #336, ruling S7 (b), (c); X1 below).
-
-FILES:
-  - packages/backend/core/env.ts and env.test.ts: AUTH_SSO_ENABLED, a boolean, default false. The
-    EMBEDDINGS_ENABLED precedent is SYSTEM_ARCHITECTURE.md:833 and :4527.
-    packages/backend/core/env-manifest.ts:277 already lists it as planned("AUTH_SSO_ENABLED", …,
-    "SSO1"): make it a live entry.
-  - apps/web/features/auth/islands/LoginForm.island.tsx (:62) and SignInPrompt.island.tsx (:98):
-    render <SsoPanel> only when a server-resolved ssoEnabled prop is true.
-  - Whatever mounts them (apps/web/routes/(public)/(auth)/login.tsx and the SignInPrompt host):
-    resolve the flag server-side and pass it down. Islands stay dumb.
-  - apps/web/routes/api/auth/sso.ts and AuthBackendService.resolveSso (:1221+): refuse 404 while the
-    flag is off.
-  - An `sso` axis in apps/web/features/devtools/core/dev-context.ts,
-    components/DevContextPanel.tsx and apps/web/utils/dev-seam.ts: auto (follow
-    AUTH_SSO_ENABLED), on or off. Cookie pj.dev.sso, honoured only under DENO_ENV=development. The
-    embeddings axis is the template.
-  - Docs: .env.example; SYSTEM_ARCHITECTURE.md §Environment Variable Contract and §Authentication
-    (:2430-2435, :3250-3253); PRODUCT_SPEC.md §Authentication (:3926-3930); ROUTING.md
-    (/api/auth/sso answers 404 while off).
-
-STEPS:
-  1. Reproduce: /login shows "Enterprise SSO", and every domain answers with a refusal.
-  2. Add the flag and the axis: DevOverrides + DEV_DEFAULTS, the DevOption list, the
-     DevContextPanel control, and reflect()'s set AND delete.
-  3. Gate both islands and the route on it. Keep SsoPanel.tsx and resolveSso intact for X1.
-
-SAME CHANGE: the env contract and .env.example; the Dev Context Switcher axis. Remove
-PRODUCT_SPEC's "Not built yet: today /login still shows an SSO panel…" sentence; SSO itself stays
-**Planned**. Narrow SA §Authentication's "Not built yet" to the roadmap.
-
-ACCEPTANCE:
-  - With the flag unset, /login and the sign-in dialog render no SSO entry. With pj.dev.sso=on in
-    development, they do.
-  - POST /api/auth/sso answers 404 while the flag is off (a unit test).
-  - Screenshots of /login at 1440 and 390 px, light and dark, with no orphaned divider or gap.
-  - deno task check, lint and test:unit green.
-```
-
----
-
 ## 6. Phase 5 — Workspace archive (IW-M5)
 
 ### ARC1 — An archived workspace holds no money rights and strands no money
@@ -1353,7 +1292,7 @@ four edit `features/auth/`, so they wait for SSO1 to land (§0.2).
 ```text
 PROMPT LOW1 (items 4–7 of 9): the remaining Low auth findings
 
-ROLE: Full-stack engineer. App lane; never at the same time as SSO1 (features/auth).
+ROLE: Full-stack engineer. App lane.
 
 CONTEXT: IDENTITY_AND_WORKSPACES_AUDIT §7, the Low list. No ruling is needed. Items 1–3, 8 and 9
 landed (75b39a6d, e8b563b8, 6b4cf32b, 77b44320). Check each item against the code before you

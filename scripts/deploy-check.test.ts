@@ -35,9 +35,10 @@ const FIXTURES: Record<Target, Record<string, string>> = {
 	),
 };
 
-/** The declaration the fixtures are written against: every gate on, embeddings off. */
+/** The declaration the fixtures are written against: every gate on, embeddings and SSO off. */
+const GATES_OFF = new Set(["EMBEDDINGS_ENABLED", "AUTH_SSO_ENABLED"]);
 const GATES: GateDeclaration = Object.fromEntries(
-	liveAppGates().map((name) => [name, name !== "EMBEDDINGS_ENABLED"]),
+	liveAppGates().map((name) => [name, !GATES_OFF.has(name)]),
 );
 const GATES_JSON = JSON.stringify({ staging: GATES, production: GATES });
 
@@ -313,6 +314,7 @@ Deno.test("rule use-mocks — either name of the no-database switch set true", a
 Deno.test("rule gates — every live gate set as the release declares it", async () => {
 	await failsOn("staging", { FINANCE_BACKEND_LIVE: "false" }, "gates", "FINANCE_BACKEND_LIVE");
 	await failsOn("production", { EMBEDDINGS_ENABLED: "true" }, "gates", "EMBEDDINGS_ENABLED");
+	await failsOn("staging", { AUTH_SSO_ENABLED: "true" }, "gates", "AUTH_SSO_ENABLED");
 	await failsOn("production", { PROJECTS_BACKEND_LIVE: "yes" }, "gates", "PROJECTS_BACKEND_LIVE");
 	await failsOn("staging", { CONTACT_BACKEND_LIVE: null }, "gates", "CONTACT_BACKEND_LIVE");
 

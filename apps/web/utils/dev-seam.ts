@@ -611,6 +611,14 @@ export type DevTermsAcceptance = "auto" | "due" | "current";
 export type DevCaptcha = "auto" | "pass" | "fail" | "interactive";
 
 /**
+ * The Enterprise SSO entry (Decision #336, ruling S7 (b)): `auto` follows `AUTH_SSO_ENABLED`; `on`
+ * shows the panel on `/login` and in the sign-in dialog and opens `POST /api/auth/sso`; `off` hides
+ * and closes them. Reaches the server through the `pj.dev.sso` cookie, which only a development
+ * build reads. Grants nothing: GoTrue still refuses every domain while no identity provider exists.
+ */
+export type DevSso = "auto" | "on" | "off";
+
+/**
  * The operator dispute desk (`/admin/disputes`, Decision #212) — a capability only `ops.admin_users`
  * holds, which no page control grants. `auto` lets the database decide (a non-operator gets the 404);
  * `queue` renders the desk with sample cases (one per live status plus an overdue one), `empty` with
@@ -911,6 +919,8 @@ export interface DevSeamState {
 	termsAcceptance?: DevTermsAcceptance;
 	/** The simulated bot check. Optional like `walletAurora`; absent reads as `auto`. */
 	captcha?: DevCaptcha;
+	/** The simulated SSO switch. Optional like `walletAurora`; absent reads as `auto`. */
+	sso?: DevSso;
 	/** The operator-desk preview. Optional like `walletAurora`; absent reads as `auto`. */
 	operatorDesk?: DevOperatorDesk;
 	/** The simulated catalogue analytics. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1218,6 +1228,7 @@ const BUSINESS_PLAN_GATES: readonly DevBusinessPlanGates[] = ["auto", "enforced"
 const OPERATOR_MODES: readonly DevOperatorMode[] = ["auto", "on", "off"];
 const TERMS_ACCEPTANCES: readonly DevTermsAcceptance[] = ["auto", "due", "current"];
 const CAPTCHAS: readonly DevCaptcha[] = ["auto", "pass", "fail", "interactive"];
+const SSO_MODES: readonly DevSso[] = ["auto", "on", "off"];
 const OPERATOR_DESKS: readonly DevOperatorDesk[] = ["auto", "queue", "empty"];
 const CATALOGUE_ANALYTICS: readonly DevCatalogueAnalytics[] = ["auto", "empty", "sparse", "rich"];
 const CLIENT_PIPELINES: readonly DevClientPipeline[] = ["auto", "empty", "action_required", "busy"];
@@ -1334,6 +1345,7 @@ export function readDevSeam(): DevSeamState | null {
 		operatorMode: coerce(ds.devOperator, OPERATOR_MODES, "auto"),
 		termsAcceptance: coerce(ds.devTerms, TERMS_ACCEPTANCES, "auto"),
 		captcha: coerce(ds.devCaptcha, CAPTCHAS, "auto"),
+		sso: coerce(ds.devSso, SSO_MODES, "auto"),
 		operatorDesk: coerce(ds.devOperatorDesk, OPERATOR_DESKS, "auto"),
 		catalogueAnalytics: coerce(ds.devCatalogueAnalytics, CATALOGUE_ANALYTICS, "auto"),
 		clientPipeline: coerce(ds.devClientPipeline, CLIENT_PIPELINES, "auto"),

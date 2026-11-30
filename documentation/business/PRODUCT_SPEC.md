@@ -4372,8 +4372,7 @@ confirmed on another device, the page says "Email confirmed" and asks the reader
 no SSO path while no identity provider can answer it. The roadmap is verified company domains first,
 then SAML through the platform's auth provider, then seats granted on a member's first sign-in — on
 Enterprise plans only; this sits alongside the roadmap's Microsoft/GitHub/Apple SSO in
-`SYSTEM_ARCHITECTURE.md` §Authentication. **Not built yet:** today `/login` still shows an SSO panel
-(a corporate domain field, `/api/auth/sso`) that cannot complete. Alerting a domain's existing
+`SYSTEM_ARCHITECTURE.md` §Authentication. Alerting a domain's existing
 colleagues when someone signs up with it is off, and will return only for DNS-verified domains with
 free-mail domains excluded — **Planned** (ruling S7 (a)).
 

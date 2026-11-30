@@ -491,6 +491,32 @@ Deno.test("captcha — auto is inert; pass, fail and interactive reach the serve
 });
 // #endregion
 
+// #region sso (the Enterprise SSO entry, server-side through a cookie, Decision #336 S7 (b))
+const SSO_ATTR = "data-dev-sso";
+
+Deno.test("sso — auto is inert; on and off reach the server through pj.dev.sso", async () => {
+	assertEquals(ctx.DEV_DEFAULTS.sso, "auto");
+	assertEquals(ctx.DEV_SSO.map((o) => o.value), ["auto", "on", "off"]);
+	const last = (writes: readonly string[]) =>
+		writes.filter((w) => w.startsWith("pj.dev.sso=")).at(-1);
+	await withCookieJar((root, writes) => {
+		ctx.patchDevContext({ enabled: true, sso: "on" });
+		assertEquals(root.attributes.get(SSO_ATTR), "on");
+		assertEquals(seam.readDevSeam()?.sso, "on");
+		assertEquals(last(writes), "pj.dev.sso=on; path=/; samesite=lax");
+
+		ctx.patchDevContext({ sso: "auto" });
+		assertFalse(root.attributes.has(SSO_ATTR));
+		assertEquals(last(writes), "pj.dev.sso=; path=/; max-age=0; samesite=lax");
+
+		ctx.patchDevContext({ sso: "off" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(SSO_ATTR));
+		assertEquals(last(writes), "pj.dev.sso=; path=/; max-age=0; samesite=lax");
+	});
+});
+// #endregion
+
 // #region notificationDelivery (Settings → Notifications' channel liveness, server-side through a cookie)
 const DELIVERY_ATTR = "data-dev-notification-delivery";
 const DELIVERY_COOKIE = "pj.dev.notification-delivery";

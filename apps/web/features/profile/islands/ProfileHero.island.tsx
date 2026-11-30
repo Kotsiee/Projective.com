@@ -116,6 +116,11 @@ export interface ProfileHeroProps {
 	/** Whether the viewer is signed in — a guest's account-bound presses open the sign-in prompt. */
 	authed: boolean;
 	/**
+	 * Whether the sign-in prompt offers Enterprise SSO, resolved by the layout (`isSsoEnabled`;
+	 * Decision #336, ruling S7 (b)). Absent: hidden.
+	 */
+	ssoEnabled?: boolean;
+	/**
 	 * The viewer is a restricted (13–17) account (Decision #192): Hire and Add-to-project are left
 	 * out, because both lead only to buying.
 	 */
@@ -538,7 +543,7 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 					)}
 				</>
 			)}
-			{!authed && <SignInPrompt />}
+			{!authed && <SignInPrompt ssoEnabled={props.ssoEnabled ?? false} />}
 			{expandable && profile.avatarFull && (
 				<AvatarLightbox
 					open={lightboxOpen}

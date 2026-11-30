@@ -30,6 +30,9 @@ import {
  * Mounted ONCE per page (a surface that has guest-gated controls renders it beside them); every
  * trigger reaches it through {@link requestSignIn}. Reuses the `@projective/ui` `Dialog` (portal,
  * backdrop, focus trap, Escape, bottom-sheet below `--bp-md`).
+ *
+ * The SSO path renders only when its host resolved `ssoEnabled` server-side and passed it down
+ * (`isSsoEnabled`, `AUTH_SSO_ENABLED`; Decision #336, ruling S7 (b)).
  */
 const INTENT_COPY: Record<SignInIntent, { title: string; lead: (subject?: string) => string }> = {
 	hire: {
@@ -69,7 +72,13 @@ function copyFor(request: SignInRequest | null) {
 	return { title: entry.title, lead: entry.lead(request?.subject) };
 }
 
-export default function SignInPrompt(): JSX.Element {
+/** What the host resolved on the server for this dialog. */
+export interface SignInPromptProps {
+	/** Whether the Enterprise SSO entry exists for this request (`isSsoEnabled`). Absent: hidden. */
+	ssoEnabled?: boolean;
+}
+
+export default function SignInPrompt({ ssoEnabled = false }: SignInPromptProps): JSX.Element {
 	const request = signInRequest.value;
 	const { title, lead } = copyFor(request);
 	// Sanitised ONCE here; the three parts and the join link all receive the same destination.
@@ -95,7 +104,7 @@ export default function SignInPrompt(): JSX.Element {
 				<p class="auth-prompt__lead">{lead}</p>
 
 				<OAuthButtons redirectTo={redirectTo} label="Sign in" mode="signin" />
-				<SsoPanel redirectTo={redirectTo} />
+				{ssoEnabled ? <SsoPanel redirectTo={redirectTo} /> : null}
 
 				<div class="auth-divider">
 					<span>or</span>

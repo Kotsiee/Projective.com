@@ -184,6 +184,7 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	app("VITE_USE_MOCKS", "gate"),
 	...BACKEND_GATES.map((name) => app(name, "gate", HOSTED)),
 	app("EMBEDDINGS_ENABLED", "gate", HOSTED),
+	app("AUTH_SSO_ENABLED", "gate", HOSTED),
 
 	// Search
 	app("VOYAGE_API_KEY", "secret"),
@@ -282,7 +283,6 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	planned("MODERATION_BACKEND_LIVE", "app", "gate", "T&S SN1"),
 	planned("MODERATION_CRON_SECRET", "app", "secret", "T&S SN1"),
 	planned("FILES_CRON_SECRET", "app", "secret", "T&S SN1"),
-	planned("AUTH_SSO_ENABLED", "app", "gate", "SSO1"),
 	planned("TWILIO_AUTH_TOKEN", "app", "secret", "COMMS NT5"),
 ];
 // #endregion

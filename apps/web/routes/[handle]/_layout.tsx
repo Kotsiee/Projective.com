@@ -28,6 +28,7 @@ import {
 import { viewHeaderFor } from "@features/view/core/view-header-slot.tsx";
 import { publicFooterFor } from "@features/marketing/core/footer-slot.tsx";
 import { readActor } from "@web/utils/api-session.ts";
+import { isSsoEnabled } from "@projective/backend/core/sso-gate.ts";
 import { PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
 import { isRestrictedRequest } from "@web/utils/age-gate.ts";
 import {
@@ -278,6 +279,7 @@ export default define.page(async function ProfileLayout(ctx) {
 					spend={estimatedSpendFor(services)}
 					preview={owner}
 					authed={authed}
+					ssoEnabled={!authed && isSsoEnabled(ctx.req)}
 					restricted={restricted}
 					hireProjects={hireProjects}
 					defaultCurrency={context?.homeCurrency ?? PLATFORM_BASE_CURRENCY}

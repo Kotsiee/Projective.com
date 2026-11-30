@@ -959,7 +959,7 @@ are in `SYSTEM_ARCHITECTURE.md` §Authentication & Identity.
 | `/api/auth/forgot-password`     | `POST` | Begin recovery; anti-enumeration (always the same answer)                                    |
 | `/api/auth/reset`               | `POST` | The recovery code plus the new password                                                      |
 | `/api/auth/oauth/google`        | `GET`  | Google OAuth entry (PKCE; sets the verifier cookie)                                          |
-| `/api/auth/sso`                 | `POST` | Enterprise SSO discovery by corporate domain                                                 |
+| `/api/auth/sso`                 | `POST` | Enterprise SSO discovery by corporate domain; `404` while `AUTH_SSO_ENABLED` is off (SSO1)    |
 | `/api/auth/callback`            | `GET`  | The OAuth / SSO PKCE callback; a Settings connect that fails returns `?connect=failed`       |
 | `/api/auth/refresh`             | `POST` | Silent session renewal for the client 401 interceptor                                        |
 | `/api/auth/logout`              | `POST` | End the session                                                                              |

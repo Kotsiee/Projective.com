@@ -1220,11 +1220,16 @@ export class AuthBackendService {
 	 *
 	 * Returns `{ url: null, message }` when no provider is configured for the domain (or non-live), so
 	 * the login panel shows a friendly note instead of redirecting.
+	 *
+	 * `enabled` is the caller's `isSsoEnabled(req)` (`core/sso-gate.ts`; Decision #336, ruling S7
+	 * (b)). While it is false the entry does not exist: the answer is `{ url: null, disabled: true }`,
+	 * GoTrue is never asked, and the route answers 404.
 	 */
 	static async resolveSso(
-		input: { domain: string; callbackUrl: string },
-	): Promise<{ url: string | null; store: CookieStore; message?: string }> {
+		input: { domain: string; callbackUrl: string; enabled: boolean },
+	): Promise<{ url: string | null; store: CookieStore; message?: string; disabled?: true }> {
 		const store = new CookieStore();
+		if (!input.enabled) return { url: null, store, disabled: true };
 		const notConfigured = `No SSO provider is configured for ${input.domain} yet.`;
 		if (!isAuthBackendLive()) return { url: null, store, message: notConfigured };
 		try {

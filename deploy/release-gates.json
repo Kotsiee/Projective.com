@@ -1,5 +1,5 @@
 {
-	"$comment": "What each hosted release declares for every live feature gate the app reads (packages/backend/core/env-manifest.ts liveAppGates; OPERATIONS_BUILD_PROMPTS.md OPS6, PRD-G8). `deno task deploy:check` fails when the env file's value differs from this, or when a gate is missing here. The mock switches (USE_MOCKS, VITE_USE_MOCKS) are not declared: a hosted release never turns them on. Change a value here only as a release decision, in the change that ships it, and say why in its commit. EMBEDDINGS_ENABLED stays false until Voyage's DPA and written no-training terms are signed (Decision #340, ruling T5; providers spec §5).",
+	"$comment": "What each hosted release declares for every live feature gate the app reads (packages/backend/core/env-manifest.ts liveAppGates; OPERATIONS_BUILD_PROMPTS.md OPS6, PRD-G8). `deno task deploy:check` fails when the env file's value differs from this, or when a gate is missing here. The mock switches (USE_MOCKS, VITE_USE_MOCKS) are not declared: a hosted release never turns them on. Change a value here only as a release decision, in the change that ships it, and say why in its commit. EMBEDDINGS_ENABLED stays false until Voyage's DPA and written no-training terms are signed (Decision #340, ruling T5; providers spec §5). AUTH_SSO_ENABLED stays false until an identity provider can answer a domain: verified domains, SAML through GoTrue and JIT seats, on the Enterprise plan only (Decision #336, ruling S7 (b), (c); IDENTITY SSO1, X1).",
 	"staging": {
 		"AUTH_BACKEND_LIVE": true,
 		"EXPLORE_BACKEND_LIVE": true,
@@ -14,7 +14,8 @@
 		"FINANCE_BACKEND_LIVE": true,
 		"FILES_BACKEND_LIVE": true,
 		"INTEGRATIONS_BACKEND_LIVE": true,
-		"EMBEDDINGS_ENABLED": false
+		"EMBEDDINGS_ENABLED": false,
+		"AUTH_SSO_ENABLED": false
 	},
 	"production": {
 		"AUTH_BACKEND_LIVE": true,
@@ -30,6 +31,7 @@
 		"FINANCE_BACKEND_LIVE": true,
 		"FILES_BACKEND_LIVE": true,
 		"INTEGRATIONS_BACKEND_LIVE": true,
-		"EMBEDDINGS_ENABLED": false
+		"EMBEDDINGS_ENABLED": false,
+		"AUTH_SSO_ENABLED": false
 	}
 }
