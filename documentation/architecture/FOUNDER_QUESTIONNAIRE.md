@@ -1326,8 +1326,8 @@ amount until payout, possibly for weeks (#435, #436 (C)).
 >
 > **Sources.** The library, the code and the decision log were read at `3ec3592c`. Every clause of
 > every document names its source in the code (`content.test.ts` pins a citation on each). LEGAL LG1
-> is bringing the drafts in line with the product in a parallel change, and E.1.7 is filled from its
-> drift table.
+> brought the drafts in line with the product (#531, #540; the monitoring signals with LG7, #529),
+> and E.1.7 is its drift table.
 
 ## E.1 The library
 
@@ -1380,22 +1380,23 @@ once per version (LG3, #534). Checkout and an owner's assignment are not asked y
 
 ### E.1.3 Privacy Policy (`privacy`)
 
-- **Newest version:** 1.1, effective 2026-11-18 (the self-serve data copy, #450). 1.0 is effective
-  2026-10-17.
+- **Newest version:** 1.2, effective 2026-11-30 (the erasure windows, IDENTITY ERA2, #620). 1.1 is
+  effective 2026-11-18 (the self-serve data copy, #450) and 1.0 2026-10-17.
 - **Governs:** what personal data Projective stores, why, who processes it, how long it is kept, and
   the rights over it.
 - **Rules it states:** the data categories the schema stores; the uses (leakage screening, identity
-  checks, reputation, notifications); young people (high-privacy defaults for 13–17 under the
-  Children's Code; nothing kept for an under-13 attempt); the processors the server talks to
-  (Supabase, Stripe, Google Web Risk, Voyage AI, sign-in providers, S3-compatible storage, calendar
-  providers, Zoom), some only "when switched on" (#270 (h)); identity documents through Stripe
+  checks, the AML monitoring signals on legitimate interest from 1.1 (#529), reputation,
+  notifications, the newsletter and marketing email only with a yes); young people (high-privacy
+  defaults for 13–17 under the Children's Code; nothing kept for an under-13 attempt); the
+  processors the server talks to (Supabase, Stripe, Google Web Risk, Voyage AI, sign-in providers,
+  S3-compatible storage, calendar providers, Zoom), some only "when switched on" (#270 (h));
+  identity documents through Stripe
   Identity, with personal data encrypted in Supabase Vault; retention "typically 7 years", a 30-day
   erasure and a 90-day freelancer removal; a self-serve copy of your data (#450); security.
 - **Open clause-level questions:** the data controller's identity is absent (#270 (h); E.5); the
   owner's per-class retention table (E2.2) and the backup statement (E2.3) are not stated yet; the
-  newsletter and the Marketing consent are not named (the monitoring signals are, since LG7, #529) (§0.2 finding 7; LG1
-  step 6); the explicit ≤ 30-day erasure path is in the 1.2 draft, with security logs at 12 months
-  and searches at 90 days (IDENTITY ERA2, #620).
+  explicit ≤ 30-day erasure path is in the 1.2 draft, with security logs at 12 months and searches
+  at 90 days (IDENTITY ERA2, #620).
 
 ### E.1.4 Cookie Policy (`cookies`)
 
@@ -1596,8 +1597,8 @@ Only the owner can supply these:
 3. **The VAT position:** whether the company is registered, and where, for E2.20–E2.23.
 4. ~~**The answer to LG1 stop (a):** which new documents to add.~~ Answered 2026-11-23 (#540): both
    recommended documents are in the library, so counsel reviews all eight at once.
-5. **The drafts brought current:** LG1's changes and its drift table (E.1.7). That is agent work, in
-   progress, not the owner's.
+5. ~~**The drafts brought current:** LG1's changes and its drift table (E.1.7).~~ Done (LG1: #531,
+   #540, and the monitoring signals with LG7, #529); what stays open is E.1.7's table.
 
 **Counsel's answer:** E.1 documents approved ______ · E2.1–E2.24 ______ · E.3 regimes in / out
 ______ (by, date)

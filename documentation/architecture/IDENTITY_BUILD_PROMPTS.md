@@ -1066,7 +1066,7 @@ ACCEPTANCE: the three docs agree, and no code changed.
 ### X2 — The AML-ready programme, dormant behind flags (⚖️)
 
 > **Status 2026-11-23:** stop ruled **A** (Decision #529 (a)). The monitoring signals, their operator
-> reader and the Safety Hold landed in LEGAL_COMPLIANCE LG7 (LG7_COMMIT); X2 builds only the dormant
+> reader and the Safety Hold landed in LEGAL_COMPLIANCE LG7 (`9329d713`); X2 builds only the dormant
 > programme, and is runnable.
 
 ```text

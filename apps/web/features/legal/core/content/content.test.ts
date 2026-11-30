@@ -15,6 +15,7 @@ import {
 	nodesText,
 	RESERVED_ANCHOR_IDS,
 } from "@projective/types/content";
+import { AmlSignalKind } from "@projective/types/finance";
 import { isPdfEncodable, pdfSafe } from "@server/services/legal/legal-pdf.ts";
 import { LEGAL_LIBRARY } from "../registry.ts";
 import { legalRailId } from "../view.ts";
@@ -171,6 +172,48 @@ Deno.test("legal content: every clause constant carries a JSDoc citation a revie
 		}
 	}
 });
+
+// #region The Privacy Policy and the AML signals
+/**
+ * The words the Privacy Policy's `how-we-use` clause gives each signal kind `finance.aml_signals`
+ * records (Decision #529). `safety_hold` has none: the Safety Hold ships off
+ * (`aml_safety_hold_enabled`, finance-model.md §13.1), so it records nothing and the policy is silent
+ * on it. A new kind fails the type check here until the policy names it.
+ */
+const AML_SIGNAL_WORDS: Readonly<Record<AmlSignalKind, string | null>> = {
+	round_trip: "one person paying and being paid for the same work",
+	rapid_churn: "a large card payment withdrawn soon after it came in",
+	safety_hold: null,
+};
+
+Deno.test("legal content: the Privacy Policy names each AML signal and its basis from 1.1 on, and 1.0 keeps its first wording (Decisions #529, #531 (A))", () => {
+	const privacy = LEGAL_LIBRARY.find((f) => f.slug === "privacy")!;
+	for (const doc of privacy.versions) {
+		const howWeUse = doc.sections.find((s) => s.id === "how-we-use");
+		assert(howWeUse, `privacy ${doc.version} has no how-we-use clause`);
+		const text = nodesText(howWeUse.body);
+		if (doc.version === "1.0") {
+			assertFalse(
+				text.includes("legitimate interest"),
+				"privacy 1.0 is history and keeps its wording",
+			);
+			continue;
+		}
+		for (const kind of AmlSignalKind.options) {
+			const words = AML_SIGNAL_WORDS[kind];
+			if (words) assert(text.includes(words), `privacy ${doc.version} does not name ${kind}`);
+		}
+		assert(
+			text.includes("never from your device, IP address or location"),
+			`privacy ${doc.version} does not say what a signal is built from`,
+		);
+		assert(
+			text.includes("legitimate interest in preventing fraud and money laundering"),
+			`privacy ${doc.version} does not state the basis`,
+		);
+	}
+});
+// #endregion
 
 Deno.test("defineLegalVersions: refuses a family that breaks its rules", () => {
 	const base = {

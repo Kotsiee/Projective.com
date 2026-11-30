@@ -6,9 +6,8 @@
 > PRD-A4. The rulings it builds on are the legal library's (#270), the AML posture (#336 I1) and
 > checkout tax (#490).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 2 partly done, 4 done (§0 ledger).
-> Runnable now: LG4 (DB6, LG2 and LG3 have landed); LG7's page check (§3); LG7's commit also
-> closes LG1.
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 1 partly done, 5 done (§0 ledger).
+> Runnable now: LG4 (DB6, LG2 and LG3 have landed); LG7's page check (§3).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -39,13 +38,14 @@ A landed prompt gets its row here.
 | LG0 | The unbuilt IP workspace's three addresses answer 404 (owner ruling 2026-11-23), PRD-A4 ✅ | `d4dd7749` | `6621eeeb` |
 | LG2 | The counsel brief: FOUNDER_QUESTIONNAIRE Part E with the sign-off runbook (#528); E.1.7 filled from LG1's drift table (#531) | `b3148e47`, `9325e5df` | `dea66769` |
 | LG6 | Stripe first (#527): the operator seller tax-report CSV over the ledger, a private residence certificate shown to one client, finance-model §9 corrected | `6e7487ea` | `a3a1ace4` |
-| LG3 | The first paid claim asks for the IP Transfer Deed and the first funding (every client door, card included) for the Escrow Terms, once per version (#534): `org.fn_require_legal_acceptance`, surfaces `claim` and `fund`, `CommitAcceptanceDialog` in four hosts; new PRD-M10 (checkout and an owner's assignment) | LG3_COMMIT | LG3_TEXT_AT |
+| LG3 | The first paid claim asks for the IP Transfer Deed and the first funding (every client door, card included) for the Escrow Terms, once per version (#534): `org.fn_require_legal_acceptance`, surfaces `claim` and `fund`, `CommitAcceptanceDialog` in four hosts; new PRD-M10 (checkout and an owner's assignment) | `9329d713` | `86843081` |
+| LG1 | The eight legal drafts say what the product does: every newest draft corrected and the Cookie Policy matched to what the code stores (#531); a Copyright & Notice Policy and Marketplace Licence Terms (#540); the Privacy Policy names the AML monitoring signals and their basis, landed with LG7 (#529). Stop (b), the controller's identity, stays yours (§0.4) | `9325e5df`, `23d6adb9`, `9329d713` | `99eb8b9f` |
 
 ### 0.1 Row → work order
 
 | Row    | Gate | Crit     | Work order                           | The row flips when                                                                                                                                                           |
 | :----- | :--- | :------- | :----------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PRD-M1 | PROD | Critical | LG1 (step 6's rest, LG7) → ⚖️ counsel → you | ✅ only when a human sets `reviewedAt` on every current version after counsel signs off, and the reconstructed 1.0 baselines are gone (#270 (b)). No agent sets `reviewedAt` |
+| PRD-M1 | PROD | Critical | LG1 (landed, §0.0) → ⚖️ counsel → you       | ✅ only when a human sets `reviewedAt` on every current version after counsel signs off, and the reconstructed 1.0 baselines are gone (#270 (b)). No agent sets `reviewedAt` |
 | PRD-M2 | PROD | Critical | — (✅, AU1 #446; LG3 landed, §0.0)   | — (LG3 extended it to the IP Transfer Deed and the Escrow Terms at first commit, #534; the gaps it found are PRD-M10)                                                     |
 | PRD-M3 | PROD | Normal   | OPS7 (OPERATIONS)                    | ✅ when `account-data-exports` returns a 2xx from the hosted scheduler                                                                                                       |
 | PRD-M4 | PROD | High     | LG3 (landed) → **LG4** → **LG5**     | 🟡 on LG4 (a signed transfer record on each final release) · ✅ on LG5 (audit packs)                                                                                         |
@@ -99,9 +99,11 @@ These facts shape the prompts. Each prompt re-verifies the ones it relies on.
    Nobody has checked that for a GB platform. Seller reporting under the UK platform-operator rules
    (2023 regulations) and EU DAC7 appears only in the retention table (FOUNDER_QUESTIONNAIRE I1).
 7. **The library matches the product (#531).** LG1 corrected every newest draft and settled #270
-   (c), (d), (e), (g) and (o); newsletter consent is in the Privacy Policy. Still uncovered: #496's
-   notice regime and #493's royalty (they wait for LG1 stop (a)'s documents), #270 (h)'s data
-   controller identity (stop (b)) and #270 (f). The open rows are FOUNDER_QUESTIONNAIRE E.1.7.
+   (c), (d), (e), (g) and (o); newsletter consent and the AML monitoring signals (#529) are in the
+   Privacy Policy. #496's notice regime is in the Copyright & Notice Policy as the platform runs it
+   today, and the Marketplace Licence Terms leave #493's royalty to counsel (#540; E2.10, E2.14).
+   Still uncovered: #270 (h)'s data controller identity (stop (b)) and #270 (f). The open rows are
+   FOUNDER_QUESTIONNAIRE E.1.7.
 8. **No cancellation-right step at checkout.** Nothing in `features/checkout` or the legal content
    mentions a consumer's statutory right to cancel. Since #488, `/checkout/payment` shows
    `DeliveryTermsNotice` for a basket that delivers files: a notice and an unticked box before Pay,
@@ -112,7 +114,7 @@ These facts shape the prompts. Each prompt re-verifies the ones it relies on.
 
 | Wave | Content / docs lane | SQL lane (serial)                                                                        | App lane                 | Waits for                                                                                       |
 | :--- | :------------------ | :--------------------------------------------------------------------------------------- | :----------------------- | :---------------------------------------------------------------------------------------------- |
-| 1    | — (LG1 done once LG7's commit lands) | —                                                                                        | —                        | Step 4 landed (#540); step 6's rest lands with LG7's commit (#529) |
+| 1    | — (LG1 landed, §0.0)                 | —                                                                                        | —                        | —                                                                  |
 | 2    | —                   | LG3 (landed, §0.0) → **LG4** → **LG5**                                                   | (LG4/LG5's UI halves)    | LG4 builds once LG2's brief is sent and LG3 and FINANCE DB6 land (#530 (g)); counsel rules text |
 | 3    | —                   | LG7 (built, #529; its page check is left, §3)                                            | — (LG6 landed, §0.0)     | LG7's page check: a dev server and a seeded DB                                                  |
 | 4    | —                   | **LG8**, in Queue M after CK4                                                            | —                        | CK4 (landed, #544)                                                                              |
@@ -144,9 +146,9 @@ line to `00001240`, so it takes the finance SQL lane (FINANCE_BUILD_PROMPTS.md �
 2. **LG1 (ruled 2026-11-23, #540):** both recommended documents were added, a Copyright & Notice
    Policy and Marketplace Licence Terms. A Data Processing Addendum with a sub-processor list waits
    until the first business client asks for one; sellers' tax duty stays in the Terms.
-3. **LG1 (🖊 yours alone):** the data controller's identity: legal name, company number,
-   registered address, ICO registration number and the data-protection contact. No agent invents
-   them.
+3. **LG1 stop (b) (🖊 yours alone; LG1 itself landed, §0.0):** the data controller's identity:
+   legal name, company number, registered address, ICO registration number and the
+   data-protection contact. No agent invents them.
 4. **LG3 (⚖️):** ruled A (owner, 2026-11-23, #534): the maker accepts the IP Transfer Deed and the
    payer the Escrow Terms once per version, at the first paid claim or the first funding. Landed
    (§0.0). Counsel may still say the Terms' links are enough (E2.16), which makes the ask
@@ -290,41 +292,6 @@ said nothing new, and X2's went to IDENTITY. Nothing is left here.
 ---
 
 ## 3. New prompts
-
-### LG1 — The six legal documents say what the product does
-
-> **Status 2026-11-23:** partly done. Steps 1–3 and 5 landed in `9325e5df` (Decision #531), step 4
-> in `23d6adb9` (Decision #540: the Copyright & Notice Policy and the Marketplace Licence Terms).
-> Step 6 landed, its monitoring-signals clause with LG7 (LG7_COMMIT, #529); once that commit lands, LG1 moves to §0.0. Stop (b) is yours to supply. No contradiction waits on you:
-> #531 (A) and (B) and #540 (A) were ruled the same day.
-
-Prepares PRD-M1. Nothing flips to ✅.
-
-```text
-PROMPT LG1 (the rest): Name the monitoring signals in the Privacy Policy once LG7 lands
-
-ROLE: Legal-content engineer. Content lane: apps/web/features/legal/core/content/privacy.ts
-and its tests. Not beside another prompt that edits features/legal/**.
-
-CONTEXT:
-  - The eight drafts match the product as built (#531, #540). Corrections to an unpublished
-    draft go in place with `updatedAt` moved; a clause an older version shares is split into
-    _V1 / _V2 constants (#531 (A)).
-
-🧑 STOP (yours alone, not blocking this step): (b) the data controller's identity (#270 (h)):
-legal name, company number, registered address, ICO registration number and a data-protection
-contact. Until then the Privacy Policy keeps no placeholder text (E.5 item 1).
-
-STEPS:
-  6. (The rest.) Once LG7 lands, the Privacy Policy's `how-we-use` clause names the monitoring
-     signals and their basis as LG7 records them, by #531's convention; E.1.7's row leaves.
-
-ACCEPTANCE: content.test.ts and legal-views.test.tsx are green; check, lint and test:unit are
-green.
-SAME CHANGE: FOUNDER_QUESTIONNAIRE E.1.7.
-```
-
-Readiness rows (§1.1): **PRD-M1** stays ❌. Step 6's rest closes E.1.7's monitoring row.
 
 ### LG4 — A signed transfer record on each final release
 
@@ -489,7 +456,7 @@ Readiness rows (§1.1): **PRD-M4** → ✅; **MW-55** → ✅.
 
 ### LG7 — AML signals and the Safety Hold
 
-> **Status 2026-11-23:** partly done. Steps 1–5 landed in LG7_COMMIT (Decision #529; stops ruled:
+> **Status 2026-11-23:** partly done. Steps 1–5 landed in `9329d713` (Decision #529; stops ruled:
 > (a) A, so X2 builds only the dormant programme; (b) the dials as proposed, finance-model §13.1;
 > (c) the switch ships off; (d) A, no new capture, the second-account gap is PRD-M9). Probe
 > `aml_signals.sql`, `finance_invariants.sql` and `conservation_identity.sql` are green. Left: the
