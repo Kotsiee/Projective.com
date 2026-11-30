@@ -36,8 +36,8 @@
 | S1 | One held-state rule in SQL and TS (past_due keeps the plan for the grace, paused falls back); a guest-readable `finance.get_public_plan_catalogue()`; the business plan gates seeded off for UAT (#472) | `6e76132c`  | `06525205` |
 | S2 | `finance.plan_prices` (a monthly row per plan, annual where ruled) and the catalogue's `prices[]`; seat pricing (`plans.included_seats` beside `per_seat_cents`, a paid plan's seats uncapped); the `team_agency` row; every plan re-seeded to #252's dials (Business Pro £39, Enterprise £89 + £6 and 2 000 GiB); `custom_treasury_export`; probe `agency_plan.sql` (#252, BUILT clause) | `03c48918` | `ae70fa5b` |
 | S3 | `PricingBackendService` (`catalogue`: the public catalogue as planes → audiences → plans, GBP figures, cached 5 minutes per isolate; `current`: the acting subject's plan through `PlanBackendService.current(actor, holder)`) and `GET · HEAD /api/finance/plans`; `pricing.ts` (`PricingCatalogueSchema`, `describeEntitlements`, `PricingQuerySchema`, `pricingHref`) and `planHolderFor` | `d9d3afac` | `5cdf7539` |
-| S5 | `PlanBlock` prices through `MoneyView` from their GBP origin (no `formatMoney` in `features/settings`); `get_proposal_allowance` names its upgrade by code (`upgrade_plan_code`), so the popover meter links to `pricingHref(<code>)`; the storage sentences link "upgrade" to `/pricing?target=<next plan>` through `nextPlanFor` (`NEXT_PLAN`); probe `allowance_upgrade_offer.sql` (#619) | `S5_COMMIT` | `c4d976c6` |
-| S6 | `/pricing`, lane-less: `pricingHeaderFor` → `PlaneSwitcher` (audience tabs + cycle, acting on the server-rendered page by `data-plane` / `data-cycle` and `replaceState`), unboxed `PlanColumn`s in the viewer's currency with the emphasised plan on `--surface-1` and "Your plan" as text, `PlanMatrix` (the `DataTable`, `<details>` below `--bp-md`, rows from the catalogue's new `levers`), `PricingPrinciples`; the `pricingViewer` dev axis; `/pricing` in the sitemap (#619) | `S6_COMMIT` | `c4d976c6` |
+| S5 | `PlanBlock` prices through `MoneyView` from their GBP origin (no `formatMoney` in `features/settings`); `get_proposal_allowance` names its upgrade by code (`upgrade_plan_code`), so the popover meter links to `pricingHref(<code>)`; the storage sentences link "upgrade" to `/pricing?target=<next plan>` through `nextPlanFor` (`NEXT_PLAN`); probe `allowance_upgrade_offer.sql` (#619) | `44fdc428` | `c4d976c6` |
+| S6 | `/pricing`, lane-less: `pricingHeaderFor` → `PlaneSwitcher` (audience tabs + cycle, acting on the server-rendered page by `data-plane` / `data-cycle` and `replaceState`), unboxed `PlanColumn`s in the viewer's currency with the emphasised plan on `--surface-1` and "Your plan" as text, `PlanMatrix` (the `DataTable`, `<details>` below `--bp-md`, rows from the catalogue's new `levers`), `PricingPrinciples`; the `pricingViewer` dev axis; `/pricing` in the sitemap (#619) | `24d3da68` | `c4d976c6` |
 
 ### 0.1 Run order
 
@@ -257,7 +257,7 @@ ACCEPTANCE:
 ```text
 PROMPT S7: Every "Pricing" link leads to /pricing
 
-ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT §0 row 3. Needs S6 (done, `S6_COMMIT`). It edits on top of
+ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT §0 row 3. Needs S6 (done, `24d3da68`). It edits on top of
 PUBLIC_ROUTES P8 (landed, 73550174; text at f2e25929), which did the footer and megamenu sweep.
 
 FILES:
@@ -286,7 +286,7 @@ ACCEPTANCE:
 ```text
 PROMPT S8: apps/web/tests/e2e/pricing.spec.ts
 
-ROLE: Test engineer. Needs S6 (done, `S6_COMMIT`) (and S4 for the checkout steps, skipped otherwise). Follow the
+ROLE: Test engineer. Needs S6 (done, `24d3da68`) (and S4 for the checkout steps, skipped otherwise). Follow the
 existing harness: Deno.test + t.step, npm:playwright-core@1.56.1 chromium,
 E2E_BASE_URL, a launch config of its own (copy web-catalogue-e2e on a new port), the seeded
 persona sign-in by email. Add the file to the test:e2e task in deno.json.
