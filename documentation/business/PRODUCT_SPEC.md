@@ -3364,7 +3364,12 @@ location requirements, and the stage architecture — per stage its scope, tasks
 after its stated delay, and — when the run uses the Chain Reaction — its escrow is held on arrival
 from the stage's own price (§Escrow, Wallets & Finance 2). Dependencies never loop: a dependency
 that would make a cycle, or that names another project's stage, is refused (Decision #338, ruling
-P3). **Not built yet:** today a dependency is drawn on the Timeline and drives nothing.
+P3). A delay of 0 or more counts from the predecessor's completion; a negative delay opens the stage
+that many days before the predecessor's deadline once that stage has started, and at its completion
+when it has no deadline. A predecessor that never completes (ended under a Fair Exit, or archived)
+leaves the stages after it waiting: the client opens one by hand, which is also how any waiting stage
+is opened early, and its freelancers are told (Decision #608). **Not built yet:** today a dependency
+is drawn on the Timeline and drives nothing.
 
 A stepper would impose an order on decisions that have none, and would hide from the client how
 much is left. The setup ladder measures progress instead, and its **required** subset (title, type,

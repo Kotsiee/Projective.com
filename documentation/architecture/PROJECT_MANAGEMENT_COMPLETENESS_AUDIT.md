@@ -844,8 +844,8 @@ roadmap (grant, Staffing control and Dev axis when the Agency tier needs team fa
 
 **Ruled:** P3 ✎ — the owner chose **Build**, read as (A): a stage opens, and with `chain_reaction`
 funds, when its predecessor completes, built after the cycle guard and priced per P6 (Decision #338,
-flag (g)). **Status:** the guard Fixed (PM-D7a, #593); Open → PM-D7b (the engine; 🧑 a negative delay and a
-predecessor that never completes, PMBP §0.5 #7).
+flag (g)). **Status:** the guard Fixed (PM-D7a, #593); Open → PM-D7b (the engine; a negative delay and a
+predecessor that never completes: Ruled, #608).
 
 #### D8 — Kanban at scale
 

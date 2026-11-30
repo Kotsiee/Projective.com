@@ -295,7 +295,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 
 Answer them in one sitting and each prompt runs straight through. Each prompt keeps its own 🧑
 block, so a question you defer still stops the build at the right step. The PM prompts' stops
-(P6, WP6 and D7b) are in PM §0.5; D7a's were ruled (#593), WP5a's and WP5b's (#597), WP4a's (#594). The numbers
+(P6, WP6 and D7b) were ruled (#598, #596, #608); D7a's (#593), WP5a's and WP5b's (#597), WP4a's (#594). The numbers
 below are kept from 2026-11-19, so the missing ones moved to PM §0.5 or were ruled.
 
 | #  | Question                                                                                                                                     | Prompt        | Recommendation                                                                                                                                                                                                           |

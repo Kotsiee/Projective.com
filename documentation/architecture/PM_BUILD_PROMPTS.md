@@ -115,13 +115,12 @@ Inside this track:
 
 The prompts stop at these. #4 (#344 (e)) is ruled by #598; #8 and #10 were ruled by #596 (PM-WP6,
 2026-11-28); #2 (#344 (d)) and #9, PM-D7a's, by #593 (Option A: "the stage above" is stored by id;
-the Chain Reaction onto a stage its assignee cannot take enters it unassigned and claimable).
+the Chain Reaction onto a stage its assignee cannot take enters it unassigned and claimable); #7,
+PM-D7b's, by #608 (2026-11-30, both as recommended).
 (#1, the CREATE category label, was ruled by #416 and #417; #3, how a
 Fair Exit contest holds money, by #594: a 48-hour contest window, on a project cancel too; PM-WP4a built it, #602.)
 
-| #  | Question                                                                                                                                                                                                                                                                                | Stops         | Recommendation                                                                              |
-| :- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------ | :------------------------------------------------------------------------------------------ |
-| 7  | A negative delay, and a predecessor that never completes                                                                                                                                                                                                                                | D7b steps 4–5 | Open before the predecessor's deadline; a manual open door                                  |
+None is open: every 🧑 stop in this file has been ruled.
 
 #5 and #6, the workload-report penalties and the delivery-efficiency inputs, were ruled by #597
 (PM-WP5a, PM-WP5b, 2026-11-28): 2 / 1 / 3 lapsing after 90 days, an optional estimate at claim,
@@ -499,18 +498,14 @@ get_stage_display_statuses (00001100 §4) say when a stage's work is completed b
 fn_guard_stage_status keeps project_stages.status for the definer doors, so the engine writes it
 from a definer.
 
-🧑 DECISION — two runtime gaps no source covers (PM §0.5 #7). STOP before steps 4 and 5; build
-1-3, 6 and 7 now.
-  (a) A negative delay. setup.ts:277-281 calls it "the overlap a real schedule has", but a
-      completion cannot be anticipated. Recommended: a delay of 0 or more opens that many days
-      after the predecessor completes; a negative delay opens that many days before the
-      predecessor's deadline when it has one and has started (PM-WP4a's clock), else at its
-      completion. Alternative: a negative delay opens at completion, and the Timeline alone shows
-      the planned overlap.
-  (b) A predecessor that never completes (ended under Fair Exit, or archived). Recommended: the
-      dependant keeps waiting, and review authority may open it by hand (projects.open_stage),
-      which is also how a client opens a stage early; its seats are told. Alternative: a cancelled
-      predecessor opens its dependants at once.
+RULED (Decision #608, PM §0.5 #7, 2026-11-30; both as recommended):
+  (a) A negative delay. A delay of 0 or more opens the stage that many days after the predecessor
+      completes; a negative delay opens it that many days before the predecessor's deadline when
+      it has one and has started (project_stages.started_at, PM-WP4a's clock, #602), else at its
+      completion.
+  (b) A predecessor that never completes (ended under Fair Exit, or archived): the dependant keeps
+      waiting, and review authority may open it by hand (projects.open_stage), which is also how a
+      client opens a stage early; its seats are told.
 
 FILES:
   - supabase/migrations/00000015_tables_projects.sql (project_stages.opened_at, set once)
@@ -548,9 +543,13 @@ STEPS:
      as Draft.
   3. A multi-stage ticket the Chain Reaction (force_complete_stage) carries onto a waiting stage
      arrives and waits there; its work starts when the stage opens.
-  4. (After (a).) The negative delay.
-  5. (After (b).) projects.open_stage(p_project_id, p_stage_id): review authority plus `hire`; it
-     opens the stage now and funds it as in step 2.
+  4. The negative delay (#608 (a)): a dependant with a negative delay whose predecessor has a
+     deadline gets its opening time once the predecessor has started (started_at): that deadline
+     minus the delay's days, never earlier than the predecessor's start. A predecessor with no
+     deadline, or one not started, opens it at completion as step 2 does.
+  5. projects.open_stage(p_project_id, p_stage_id) (#608 (b)): review authority plus `hire`; it
+     opens a waiting stage now, whatever its predecessor's state, and funds it as in step 2. A
+     predecessor ended under Fair Exit or archived leaves its dependants waiting for this door.
   6. The stage header and the Timeline say "Starts when <stage> completes" or "Opens <date>" as
      MetaLine text from the DTO's waitingFor and opensAt, never derived in the island. The setup
      form's dependency copy promises what the engine now does.
