@@ -2932,6 +2932,16 @@ BEGIN
               FROM finance.payouts po
              WHERE po.provider = 'stripe' AND po.provider_ref = ANY (v_tr)
         ), '[]'::jsonb),
+        -- A plan's paid invoices (SBP S4, Decision #618 (2)) by the PaymentIntent that paid them: the
+        -- platform's own revenue, posted to `subscription_revenue` when the invoice was recorded.
+        'subscription_payments', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                       'id', si.id, 'provider_ref', si.payment_intent_ref, 'invoice_ref', si.invoice_ref,
+                       'currency', si.currency, 'amount_minor', si.amount_minor, 'livemode', si.livemode,
+                       'paid_at', si.paid_at) ORDER BY si.payment_intent_ref)
+              FROM finance.subscription_invoices si
+             WHERE si.payment_intent_ref = ANY (v_pi)
+        ), '[]'::jsonb),
         -- The ledger's own Stripe facts in the window. A payment by the instant it settled, a refund by
         -- when it succeeded, a chargeback by when Stripe withdrew its funds, a payout by when it began.
         'window_facts', COALESCE((
@@ -3269,3 +3279,517 @@ END;
 $$;
 -- #endregion
 
+
+-- #region 10. Plans bought through Stripe Billing (SBP S4; Decision #252 (f), #618)
+-- A plan is the platform's own revenue: a Billing Checkout charges the buyer's card on the platform
+-- account, recurring, and no wallet moves (the wallet holds client money bound for escrow). The user door
+-- authorises the purchase and answers what Checkout needs; Stripe then makes the subscription, and the one
+-- processor door below records it from the subscription the server re-read, never from the browser.
+
+-- Who a plan is bought or managed for, and whether the caller may bill them (SBP S4): the one authorisation
+-- finance.begin_plan_checkout and finance.plan_billing_customer share. Answers the subscription subject, its
+-- plan audience, the processor_customers owner its Stripe Customer is paired under, and its name.
+--   personal    the caller in person (a `user` subscription; their personal Customer)
+--   team        the owner, or a member holding `manage_billing`
+--   business    a member holding `manage_billing` (the owner, or the admin they granted it, #238);
+--               an archived business buys nothing (Decision #248 (k))
+--   enterprise  the enterprise's owner
+-- 42501 when signed out or not allowed; 22023 for a subject that is not one. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_plan_billing_subject(p_subject_type text, p_subject_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_subject_type text;
+    v_subject_id uuid;
+    v_audience text;
+    v_owner_type text;
+    v_name text;
+    v_can_bill boolean;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'auth: sign in to manage a plan' USING ERRCODE = '42501';
+    END IF;
+    IF p_subject_type = 'personal' THEN
+        v_subject_type := 'user';
+        v_subject_id := v_uid;
+        v_audience := 'individual';
+        v_owner_type := finance.fn_person_wallet_type(v_uid);
+        SELECT COALESCE(NULLIF(pg_catalog.btrim(pg_catalog.concat_ws(' ', u.first_name, u.last_name)), ''), u.username)
+          INTO v_name FROM org.users_public u WHERE u.user_id = v_uid;
+    ELSIF p_subject_type IN ('team', 'business', 'enterprise') AND p_subject_id IS NOT NULL THEN
+        v_subject_type := p_subject_type;
+        v_subject_id := p_subject_id;
+        v_audience := p_subject_type;
+        v_owner_type := p_subject_type;
+        v_can_bill := CASE p_subject_type
+            WHEN 'team' THEN
+                EXISTS (SELECT 1 FROM org.teams t WHERE t.id = p_subject_id AND t.owner_user_id = v_uid)
+                OR org.fn_member_can('team', p_subject_id, 'manage_billing'::org.workspace_capability)
+            WHEN 'business' THEN
+                org.fn_member_can('business', p_subject_id, 'manage_billing'::org.workspace_capability)
+            ELSE
+                EXISTS (SELECT 1 FROM org.enterprises e WHERE e.id = p_subject_id AND e.owner_user_id = v_uid)
+        END;
+        IF NOT COALESCE(v_can_bill, false) THEN
+            RAISE EXCEPTION 'auth: only a member who manages billing can buy a plan for it' USING ERRCODE = '42501';
+        END IF;
+        IF p_subject_type = 'business' THEN
+            PERFORM org.fn_assert_business_not_archived(p_subject_id);
+        END IF;
+        v_name := CASE p_subject_type
+            WHEN 'team' THEN (SELECT t.name FROM org.teams t WHERE t.id = p_subject_id)
+            WHEN 'business' THEN (SELECT b.name FROM org.business_profiles b WHERE b.id = p_subject_id)
+            ELSE (SELECT e.legal_name FROM org.enterprises e WHERE e.id = p_subject_id)
+        END;
+    ELSE
+        RAISE EXCEPTION 'subject: choose who the plan is for' USING ERRCODE = '22023';
+    END IF;
+    RETURN pg_catalog.jsonb_build_object(
+        'subject_type', v_subject_type, 'subject_id', v_subject_id, 'audience', v_audience,
+        'owner_type', v_owner_type, 'name', v_name);
+END;
+$$;
+
+-- Start buying a plan: authorise the caller to bill the subject, check the plan can be bought for it, and
+-- answer what the server needs to open a Checkout — the Stripe Prices, the seats to bill past the ones the
+-- plan includes, the Customer already paired with the subject's billing owner (if any), and whether tax is
+-- collected (#618 (1): only while `tax_collection_enabled` is on). Records nothing. Who may buy for whom is
+-- finance.fn_plan_billing_subject.
+-- Refusals: 42501 not signed in, or cannot bill this subject; 22023 a plan this subject cannot buy (not
+-- public, free, custom-priced, another audience, or not offered for the cycle); 55000 with DETAIL
+-- `already_on_plan`, `change_in_portal` (a plan Stripe already bills changes through the customer
+-- portal, where a downgrade waits for the period end) or `not_on_sale` (its Stripe Price is not set up).
+CREATE OR REPLACE FUNCTION finance.begin_plan_checkout(
+    p_plan_code text, p_cycle text, p_subject_type text, p_subject_id uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_subject_type text;
+    v_subject_id uuid;
+    v_audience text;
+    v_owner_type text;
+    v_plan finance.plans;
+    v_price finance.plan_prices;
+    v_live finance.subscriptions;
+    v_customer text;
+    v_seat_key finance.entitlement_key;
+    v_used integer := 0;
+    v_extra integer := 0;
+    v_name text;
+    v_email text;
+    v_who jsonb;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'auth: sign in to buy a plan' USING ERRCODE = '42501';
+    END IF;
+    IF p_cycle IS NULL OR p_cycle NOT IN ('monthly', 'annual') THEN
+        RAISE EXCEPTION 'cycle: expected monthly or annual' USING ERRCODE = '22023';
+    END IF;
+
+    v_who := finance.fn_plan_billing_subject(p_subject_type, p_subject_id);
+    v_subject_type := v_who ->> 'subject_type';
+    v_subject_id := (v_who ->> 'subject_id')::uuid;
+    v_audience := v_who ->> 'audience';
+    v_owner_type := v_who ->> 'owner_type';
+    v_name := v_who ->> 'name';
+    SELECT u.email INTO v_email FROM auth.users u WHERE u.id = v_uid;
+
+    SELECT * INTO v_plan FROM finance.plans p WHERE p.code = p_plan_code AND p.is_public;
+    IF NOT FOUND OR v_plan.audience::text <> v_audience OR v_plan.tier = 'free' OR v_plan.is_custom_priced THEN
+        RAISE EXCEPTION 'plan: % is not a plan this account can buy', COALESCE(p_plan_code, 'nothing')
+            USING ERRCODE = '22023';
+    END IF;
+    SELECT * INTO v_price FROM finance.plan_prices pp
+     WHERE pp.plan_id = v_plan.id AND pp.billing_interval::text = p_cycle AND pp.is_active;
+    IF NOT FOUND OR v_price.price_cents IS NULL THEN
+        RAISE EXCEPTION 'cycle: % is not offered %', v_plan.label, p_cycle USING ERRCODE = '22023';
+    END IF;
+
+    SELECT c.customer_ref INTO v_customer FROM finance.processor_customers c
+     WHERE c.provider = 'stripe' AND c.owner_type = v_owner_type AND c.owner_id = v_subject_id;
+
+    -- A plan Stripe already bills (a live subscription with a Customer paired) changes in the portal; a
+    -- held plan nothing bills (a comp, or a seeded row) is replaced when Stripe confirms the purchase.
+    SELECT * INTO v_live FROM finance.subscriptions s
+     WHERE s.subject_type = v_subject_type AND s.subject_id = v_subject_id
+       AND s.state IN ('trialing', 'active', 'past_due', 'paused')
+     ORDER BY s.started_at DESC
+     LIMIT 1;
+    IF FOUND THEN
+        IF v_live.plan_id = v_plan.id AND v_live.billing_interval::text = p_cycle THEN
+            RAISE EXCEPTION 'plan: this account is already on %', v_plan.label
+                USING ERRCODE = '55000', DETAIL = 'already_on_plan';
+        END IF;
+        IF v_customer IS NOT NULL AND v_live.provider_ref LIKE 'sub\_%' THEN
+            RAISE EXCEPTION 'plan: change this plan from billing settings'
+                USING ERRCODE = '55000', DETAIL = 'change_in_portal';
+        END IF;
+    END IF;
+
+    IF v_price.provider_price_ref IS NULL THEN
+        RAISE EXCEPTION 'plan: % is not on sale yet', v_plan.label USING ERRCODE = '55000', DETAIL = 'not_on_sale';
+    END IF;
+    v_seat_key := CASE v_audience
+        WHEN 'team' THEN 'team_seats'
+        WHEN 'business' THEN 'business_managers'
+        WHEN 'enterprise' THEN 'enterprise_seats'
+    END;
+    IF v_plan.included_seats IS NOT NULL AND v_plan.per_seat_cents IS NOT NULL AND v_seat_key IS NOT NULL THEN
+        v_used := finance.fn_footprint_usage(v_subject_type, v_subject_id, v_seat_key);
+        v_extra := GREATEST(v_used - v_plan.included_seats, 0);
+        IF v_extra > 0 AND v_price.seat_price_ref IS NULL THEN
+            RAISE EXCEPTION 'plan: % is not on sale yet', v_plan.label USING ERRCODE = '55000', DETAIL = 'not_on_sale';
+        END IF;
+    END IF;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'subject_type', v_subject_type,
+        'subject_id', v_subject_id,
+        'owner_type', v_owner_type,
+        'plan_id', v_plan.id,
+        'plan_code', v_plan.code,
+        'plan_label', v_plan.label,
+        'cycle', p_cycle,
+        'price_ref', v_price.provider_price_ref,
+        'seat_price_ref', v_price.seat_price_ref,
+        'seats_used', v_used,
+        'included_seats', v_plan.included_seats,
+        'extra_seats', v_extra,
+        'customer_ref', v_customer,
+        'customer_name', v_name,
+        'customer_email', v_email,
+        'automatic_tax', COALESCE((SELECT pp.value FROM security.platform_params pp
+                                    WHERE pp.key = 'tax_collection_enabled') = 'true'::jsonb, false)
+    );
+END;
+$$;
+
+-- The Stripe Customer a plan's subject is billed through, for the customer portal (cancel, change plan,
+-- change card): the caller must be one who may bill the subject (finance.fn_plan_billing_subject). 55000
+-- `no_billing_customer` when nothing has been bought for it yet. Records nothing.
+CREATE OR REPLACE FUNCTION finance.plan_billing_customer(p_subject_type text, p_subject_id uuid)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_who jsonb := finance.fn_plan_billing_subject(p_subject_type, p_subject_id);
+    v_ref text;
+BEGIN
+    SELECT c.customer_ref INTO v_ref FROM finance.processor_customers c
+     WHERE c.provider = 'stripe' AND c.owner_type = v_who ->> 'owner_type'
+       AND c.owner_id = (v_who ->> 'subject_id')::uuid;
+    IF v_ref IS NULL THEN
+        RAISE EXCEPTION 'plan: nothing has been bought for this account yet'
+            USING ERRCODE = '55000', DETAIL = 'no_billing_customer';
+    END IF;
+    RETURN v_ref;
+END;
+$$;
+
+-- Pair a Stripe Customer the server just made with a billing owner (processor door): one Customer per owner
+-- per provider (finance.processor_customers). A pairing that already exists wins, and is returned, so two
+-- concurrent checkouts end on one Customer. Service role only.
+CREATE OR REPLACE FUNCTION finance.record_billing_customer(p_owner_type text, p_owner_id uuid, p_customer_ref text)
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_ref text;
+BEGIN
+    IF p_customer_ref IS NULL OR p_customer_ref !~ '^cus_[A-Za-z0-9]{1,250}$' THEN
+        RAISE EXCEPTION 'customer: expected a Stripe customer id' USING ERRCODE = '22023';
+    END IF;
+    IF p_owner_type IS NULL OR p_owner_type NOT IN ('user', 'freelancer', 'business', 'team', 'enterprise') OR p_owner_id IS NULL THEN
+        RAISE EXCEPTION 'owner: expected a billing owner' USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO finance.processor_customers (owner_type, owner_id, provider, customer_ref)
+    VALUES (p_owner_type, p_owner_id, 'stripe', p_customer_ref)
+    ON CONFLICT (provider, owner_type, owner_id) DO NOTHING;
+    SELECT c.customer_ref INTO v_ref FROM finance.processor_customers c
+     WHERE c.provider = 'stripe' AND c.owner_type = p_owner_type AND c.owner_id = p_owner_id;
+    RETURN v_ref;
+END;
+$$;
+
+-- Record what a plan event did (processor door; the webhook's `checkout.session.completed`,
+-- `customer.subscription.*` and `invoice.paid` / `invoice.payment_failed`), idempotent on the Stripe event
+-- id. `p_subscription` is the subscription as the server re-read it from Stripe (stripe-webhook.ts,
+-- subscription-events.ts): its id, Customer, status, `cancel_at_period_end`, ended/canceled times, the
+-- subject its metadata names, and its items (Price, quantity, period). `p_invoice` is the re-read invoice
+-- for an invoice event. In one transaction:
+--   * the subject must be the one the subscription's Customer is paired with, and a Price on it must be a
+--     plan's for that subject's audience (else `unmatched`, acknowledged, nothing written);
+--   * the subscription row is upserted by its Stripe id: plan, state (Stripe's status read as
+--     finance.subscription_state; `incomplete` records nothing yet), interval, period, cancel-at-period-end,
+--     and `seats` = the billed seat Price's quantity. A new live subscription retires the subject's other
+--     live row (a comp or seeded plan; an older Stripe one is logged for a human to cancel at Stripe);
+--   * one finance.subscription_events row says what changed (started, upgraded, downgraded, paused,
+--     resumed, cancelled, expired; renewed for a cycle's paid invoice; payment_failed), and
+--     analytics.fn_emit records subscription.started / changed / cancelled;
+--   * a paid invoice is recorded once (finance.subscription_invoices) and posted to the shadow journal:
+--     debit `stripe_platform_cash`, credit `subscription_revenue` (#618 (2)), the gross amount (Stripe's fee
+--     is read from the balance activity, Decision #607 flag (c)).
+-- Service role only.
+CREATE OR REPLACE FUNCTION finance.apply_subscription_event(
+    p_event_id text,
+    p_event_type text,
+    p_subscription jsonb,
+    p_invoice jsonb,
+    p_livemode boolean
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_sub_ref text := p_subscription ->> 'id';
+    v_subject_type text := p_subscription ->> 'subject_type';
+    v_subject_text text := p_subscription ->> 'subject_id';
+    v_subject_id uuid;
+    v_customer text := p_subscription ->> 'customer';
+    v_status text := p_subscription ->> 'status';
+    v_state finance.subscription_state;
+    v_item jsonb;
+    v_hit record;
+    v_plan_id uuid;
+    v_interval text;
+    v_price_cents bigint;
+    v_seats integer := 0;
+    v_period_start timestamptz;
+    v_period_end timestamptz;
+    v_ended_at timestamptz;
+    v_row finance.subscriptions;
+    v_prev finance.subscriptions;
+    v_found boolean;
+    v_old_state finance.subscription_state;
+    v_from_plan uuid;
+    v_event text;
+    v_emit text;
+    v_invoice_id uuid;
+    v_amount bigint;
+    v_currency text;
+BEGIN
+    IF NOT finance.fn_claim_stripe_event(p_event_id, p_event_type) THEN
+        RETURN finance.fn_stripe_event_replay(p_event_id);
+    END IF;
+    IF v_sub_ref IS NULL OR v_sub_ref !~ '^sub_[A-Za-z0-9_]{1,250}$' THEN
+        RAISE EXCEPTION 'subscription: expected a Stripe subscription id' USING ERRCODE = '22023';
+    END IF;
+
+    IF v_subject_type IS NULL OR v_subject_type NOT IN ('user', 'team', 'business', 'enterprise')
+       OR v_subject_text IS NULL
+       OR v_subject_text !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
+            'outcome', 'unmatched', 'detail', 'the subscription names no subject Projective sold a plan to'));
+    END IF;
+    v_subject_id := v_subject_text::uuid;
+    IF NOT EXISTS (
+        SELECT 1 FROM finance.processor_customers c
+         WHERE c.provider = 'stripe' AND c.customer_ref = v_customer AND c.owner_id = v_subject_id
+           AND CASE WHEN v_subject_type = 'user' THEN c.owner_type IN ('user', 'freelancer')
+                    ELSE c.owner_type = v_subject_type END
+    ) THEN
+        RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
+            'outcome', 'unmatched', 'detail', 'the subscription''s Customer is not its subject''s'));
+    END IF;
+
+    -- The plan and the billed seats, from the Prices on the subscription.
+    FOR v_item IN SELECT * FROM pg_catalog.jsonb_array_elements(COALESCE(p_subscription -> 'items', '[]'::jsonb)) LOOP
+        SELECT pp.plan_id, pp.billing_interval::text AS billing_interval, pp.price_cents INTO v_hit
+          FROM finance.plan_prices pp
+          JOIN finance.plans p ON p.id = pp.plan_id
+         WHERE pp.provider_price_ref = v_item ->> 'price'
+           AND p.audience::text = CASE WHEN v_subject_type = 'user' THEN 'individual' ELSE v_subject_type END
+         ORDER BY pp.is_active DESC
+         LIMIT 1;
+        IF FOUND THEN
+            v_plan_id := v_hit.plan_id;
+            v_interval := v_hit.billing_interval;
+            v_price_cents := v_hit.price_cents;
+            v_period_start := pg_catalog.to_timestamp((v_item ->> 'current_period_start')::double precision);
+            v_period_end := pg_catalog.to_timestamp((v_item ->> 'current_period_end')::double precision);
+        ELSIF EXISTS (SELECT 1 FROM finance.plan_prices pp WHERE pp.seat_price_ref = v_item ->> 'price') THEN
+            v_seats := v_seats + GREATEST(COALESCE((v_item ->> 'quantity')::integer, 0), 0);
+        END IF;
+    END LOOP;
+    IF v_plan_id IS NULL THEN
+        RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
+            'outcome', 'unmatched', 'detail', 'no Price on the subscription is a plan this subject can hold'));
+    END IF;
+
+    v_state := CASE v_status
+        WHEN 'trialing' THEN 'trialing'
+        WHEN 'active' THEN 'active'
+        WHEN 'past_due' THEN 'past_due'
+        WHEN 'unpaid' THEN 'past_due'
+        WHEN 'paused' THEN 'paused'
+        WHEN 'canceled' THEN 'cancelled'
+        WHEN 'incomplete_expired' THEN 'expired'
+    END::finance.subscription_state;
+    v_ended_at := COALESCE(
+        pg_catalog.to_timestamp((p_subscription ->> 'ended_at')::double precision),
+        pg_catalog.to_timestamp((p_subscription ->> 'canceled_at')::double precision));
+
+    SELECT * INTO v_row FROM finance.subscriptions s
+     WHERE s.provider = 'stripe' AND s.provider_ref = v_sub_ref
+       FOR UPDATE;
+    v_found := FOUND;
+
+    IF v_state IS NULL AND NOT v_found THEN
+        RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
+            'outcome', 'ignored', 'detail', 'the subscription has not started: its first payment is incomplete'));
+    END IF;
+    v_state := COALESCE(v_state, v_row.state);
+
+    IF NOT v_found THEN
+        IF v_state IN ('trialing', 'active', 'past_due', 'paused') THEN
+            FOR v_prev IN
+                SELECT * FROM finance.subscriptions s
+                 WHERE s.subject_type = v_subject_type AND s.subject_id = v_subject_id
+                   AND s.state IN ('trialing', 'active', 'past_due', 'paused')
+                   FOR UPDATE
+            LOOP
+                v_from_plan := v_prev.plan_id;
+                UPDATE finance.subscriptions
+                   SET state = 'cancelled', ends_at = pg_catalog.now(), cancel_at_period_end = false
+                 WHERE id = v_prev.id;
+                IF v_prev.provider_ref LIKE 'sub\_%' AND EXISTS (
+                    SELECT 1 FROM finance.processor_customers c
+                     WHERE c.provider = 'stripe' AND c.owner_id = v_subject_id
+                ) THEN
+                    INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
+                    VALUES ('stripe:' || p_event_id, 'error',
+                        pg_catalog.format('Subscription %s replaced %s for one subject; cancel the older one at Stripe',
+                            v_sub_ref, v_prev.provider_ref),
+                        pg_catalog.now(), 'server', 'finance.apply_subscription_event',
+                        pg_catalog.jsonb_build_object('event_id', p_event_id, 'subscription_id', v_prev.id,
+                            'provider_ref', v_prev.provider_ref, 'replaced_by', v_sub_ref));
+                END IF;
+            END LOOP;
+        END IF;
+        INSERT INTO finance.subscriptions (
+            subject_type, subject_id, plan_id, state, billing_interval, current_period_start, current_period_end,
+            cancel_at_period_end, trial_ends_at, seats, price_cents, currency, provider, provider_ref, started_at, ends_at
+        )
+        VALUES (
+            v_subject_type, v_subject_id, v_plan_id, v_state, v_interval::finance.billing_interval,
+            v_period_start, v_period_end, COALESCE((p_subscription ->> 'cancel_at_period_end')::boolean, false),
+            pg_catalog.to_timestamp((p_subscription ->> 'trial_end')::double precision),
+            NULLIF(v_seats, 0), v_price_cents, 'GBP', 'stripe', v_sub_ref, pg_catalog.now(),
+            CASE WHEN v_state IN ('cancelled', 'expired') THEN COALESCE(v_ended_at, pg_catalog.now()) END
+        )
+        RETURNING * INTO v_row;
+        v_event := 'started';
+        v_emit := 'subscription.started';
+    ELSE
+        v_old_state := v_row.state;
+        v_from_plan := v_row.plan_id;
+        UPDATE finance.subscriptions
+           SET plan_id = v_plan_id,
+               state = v_state,
+               billing_interval = v_interval::finance.billing_interval,
+               current_period_start = COALESCE(v_period_start, current_period_start),
+               current_period_end = COALESCE(v_period_end, current_period_end),
+               cancel_at_period_end = COALESCE((p_subscription ->> 'cancel_at_period_end')::boolean, cancel_at_period_end),
+               seats = NULLIF(v_seats, 0),
+               price_cents = v_price_cents,
+               ends_at = CASE WHEN v_state IN ('cancelled', 'expired')
+                              THEN COALESCE(ends_at, v_ended_at, pg_catalog.now()) END
+         WHERE id = v_row.id
+        RETURNING * INTO v_row;
+        v_event := CASE
+            WHEN v_state = 'cancelled' AND v_old_state <> 'cancelled' THEN 'cancelled'
+            WHEN v_state = 'expired' AND v_old_state <> 'expired' THEN 'expired'
+            WHEN v_state = 'paused' AND v_old_state <> 'paused' THEN 'paused'
+            WHEN v_old_state = 'paused' AND v_state IN ('active', 'trialing') THEN 'resumed'
+            WHEN v_from_plan IS DISTINCT FROM v_plan_id THEN
+                CASE WHEN COALESCE((SELECT p.price_cents FROM finance.plans p WHERE p.id = v_plan_id), 0)
+                          >= COALESCE((SELECT p.price_cents FROM finance.plans p WHERE p.id = v_from_plan), 0)
+                     THEN 'upgraded' ELSE 'downgraded' END
+        END;
+        v_emit := CASE
+            WHEN v_event IN ('cancelled', 'expired') THEN 'subscription.cancelled'
+            WHEN v_event IN ('upgraded', 'downgraded') THEN 'subscription.changed'
+        END;
+    END IF;
+
+    IF v_event IS NOT NULL THEN
+        INSERT INTO finance.subscription_events (
+            subscription_id, subject_type, subject_id, event_type, from_plan_id, to_plan_id,
+            amount_cents, currency, provider_ref, reason
+        )
+        VALUES (v_row.id, v_subject_type, v_subject_id, v_event,
+                CASE WHEN v_event IN ('upgraded', 'downgraded', 'started') THEN v_from_plan END, v_plan_id,
+                NULL, NULL, p_event_id, p_event_type);
+    END IF;
+
+    IF p_invoice IS NOT NULL AND p_event_type = 'invoice.paid'
+       AND COALESCE((p_invoice ->> 'amount_paid')::bigint, 0) > 0 THEN
+        v_amount := (p_invoice ->> 'amount_paid')::bigint;
+        v_currency := pg_catalog.upper(pg_catalog.btrim(p_invoice ->> 'currency'));
+        INSERT INTO finance.subscription_invoices (
+            subscription_id, subject_type, subject_id, invoice_ref, payment_intent_ref, amount_minor, currency,
+            billing_reason, livemode
+        )
+        VALUES (v_row.id, v_subject_type, v_subject_id, p_invoice ->> 'id', p_invoice ->> 'payment_intent',
+                v_amount, v_currency, p_invoice ->> 'billing_reason', COALESCE(p_livemode, false))
+        ON CONFLICT (invoice_ref) DO NOTHING
+        RETURNING id INTO v_invoice_id;
+        IF v_invoice_id IS NOT NULL THEN
+            PERFORM finance.fn_journal_move('subscription_invoices', v_invoice_id, v_currency,
+                'stripe_platform_cash', 'subscription_revenue', v_amount);
+            IF p_invoice ->> 'billing_reason' = 'subscription_cycle' THEN
+                INSERT INTO finance.subscription_events (
+                    subscription_id, subject_type, subject_id, event_type, to_plan_id, amount_cents, currency,
+                    provider_ref, reason
+                )
+                VALUES (v_row.id, v_subject_type, v_subject_id, 'renewed', v_plan_id, v_amount, v_currency,
+                        p_event_id, p_invoice ->> 'id');
+            END IF;
+        END IF;
+    ELSIF p_invoice IS NOT NULL AND p_event_type = 'invoice.payment_failed' THEN
+        INSERT INTO finance.subscription_events (
+            subscription_id, subject_type, subject_id, event_type, to_plan_id, amount_cents, currency,
+            provider_ref, reason
+        )
+        VALUES (v_row.id, v_subject_type, v_subject_id, 'payment_failed', v_plan_id,
+                NULLIF((p_invoice ->> 'amount_due')::bigint, 0),
+                NULLIF(pg_catalog.upper(pg_catalog.btrim(p_invoice ->> 'currency')), ''),
+                p_event_id, p_invoice ->> 'id');
+    END IF;
+
+    IF v_emit IS NOT NULL THEN
+        PERFORM analytics.fn_emit(
+            v_emit,
+            (CASE WHEN v_subject_type = 'user' THEN 'user' ELSE v_subject_type END)::analytics.subject_kind,
+            v_subject_id,
+            pg_catalog.jsonb_build_object('plan_id', v_plan_id, 'from_plan_id', v_from_plan,
+                'state', v_state, 'interval', v_interval, 'event', v_event)
+        );
+    END IF;
+
+    RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
+        'outcome', 'applied', 'subscription_id', v_row.id, 'state', v_row.state, 'plan_id', v_plan_id,
+        'event', v_event, 'invoice_id', v_invoice_id));
+END;
+$$;
+-- #endregion

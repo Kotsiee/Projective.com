@@ -8,8 +8,8 @@
 > OWNER RULINGS (2026-10-30; the table is [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md)
 > Part C), with #472 for UAT.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 2 partly done, 7 done (§0 ledger).
-> Runnable now: S4, S8, X1 and X2.
+> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 3 partly done, 7 done (§0 ledger).
+> Runnable now: S4 (its open steps), S8, X1 and X2.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -186,63 +186,50 @@ Both prompts are done (§0.0); S2's text is at `ae70fa5b`.
 
 ### S4 — Plan checkout on Stripe Billing (#252 (f))
 
+> **Status 2026-11-30:** partly done (`S4_COMMIT`, Decision #618). Built and walked in Stripe test mode:
+> `SubscriptionBackendService` with `POST /api/finance/subscriptions/checkout` and `…/portal` (one
+> portal configuration per audience), `finance.begin_plan_checkout` / `plan_billing_customer` /
+> `record_billing_customer`, the webhook's six plan events through `finance.apply_subscription_event`
+> (idempotent on the event id; a paid invoice is recorded in `finance.subscription_invoices`, posted to
+> the new `subscription_revenue` journal account and matched by the Stripe reconciliation), the seats
+> held at purchase billed as a seat Price (`plan_prices.seat_price_ref`), `scripts/stripe-plan-prices.ts`,
+> probe `plan_checkout.sql`, and the four test cards. The business plan gates stay off (#472) until a
+> page sells the plan. Open: the steps below.
+
 ```text
-PROMPT S4: Buying a plan — Stripe Billing Checkout and the subscription webhook
+PROMPT S4 (open steps): Buying a plan — what is left after S4_COMMIT
 
-ROLE: Payments engineer. Evidence: SUBSCRIPTIONS_AUDIT §0 last row, L4, L6, L7, §4.4. Needs S3 (done, `d9d3afac`).
-
-How a plan is paid (ruled: Decision #252 (f), [1]): Stripe Billing Checkout, card only, recurring;
-the platform's own revenue, never a wallet debit (the wallet holds client money bound for escrow).
-Buyers: a team owner or co-owner (the team role filter must keep manage_billing for a co-owner), or
-a business member holding manage_billing (#238). Downgrades take effect at period end. ALSO (#472):
-S1 switched the business plan gates off for UAT; this change switches business_plan_gates_enforced
-back to 'true' in 00005001 and shows a gated control unlocking by purchase.
-
-HANDLED_STRIPE_EVENTS gains the subscription events; FINANCE_BUILD_PROMPTS MR6's preflight reads
-that list, so it needs no edit. FBP MR8b (00001230 + stripe-webhook.ts) has landed (#607): its
-journal posts every money effect a webhook door applies, so a door added here posts its entry too;
-its old wait, FBP DB2, has landed (dd3986e5).
+ROLE: Payments engineer. Read Decision #618 (rulings (1)–(5)) and S4_COMMIT's message first: the
+checkout, portal and webhook door exist; build on them.
 
 SPEC:
-  - packages/backend/services/finance/SubscriptionBackendService.ts (new — there is no existing
-    one to extend): startCheckout(actor, { planCode, cycle, subject }) → { url } after: the actor
-    may bill the subject; the plan is public, priced, of the subject's audience, not the current
-    one; a Stripe Price exists (plan_prices.provider_price_ref). Stripe objects are created
-    server-side with the SECRET key from .env.local (env contract in SYSTEM_ARCHITECTURE.md);
-    metadata carries subject_type, subject_id, plan_id, cycle — never trusted on return without
-    re-reading the Stripe object.
-  - Webhook: extend the existing stripe-webhook.ts planStripeEvent with checkout.session.completed
-    (mode=subscription), customer.subscription.created/updated/deleted, invoice.payment_failed,
-    invoice.paid → a service-role definer finance.apply_subscription_event(...) in
-    00001230_functions_finance_stripe.sql that upserts finance.subscriptions (state,
-    billing_interval, period, cancel_at_period_end, provider_ref) and appends
-    finance.subscription_events, idempotent on the Stripe event id. Emit subscription.started /
-    changed / cancelled through analytics.fn_emit (registered in 00005050).
-  - Routes: POST /api/finance/subscriptions/checkout { planCode, cycle, subject } → 200 { url } |
-    402 (PK402) | 403 (cannot bill this subject) | 409 (already on it); POST
-    /api/finance/subscriptions/portal → the Stripe customer portal for cancel / card change.
-  - Seat billing (ruled: Decision #252 flag (a), 2026-11-30 — seats stay uncapped until this bills
-    them): a seat-priced plan (finance.plans.included_seats + per_seat_cents: Pro Team, Business Pro,
-    Agency, Enterprise) bills each seat past included_seats at per_seat_cents a month (an annual plan
-    at 12×, prorated from the day the seat is added, never discounted). The Stripe subscription
-    carries the seat count as a quantity, kept in step when a seat is filled or freed (on a team,
-    org.fn_team_seats_used; on a business, the business_managers count; on an enterprise, its
-    active members), and finance.subscriptions.seats records the count billed. The seat entitlement
-    stays is_unlimited: a seat is billed, never refused.
+  - Seat sync (ruled: #618 (4); #252 flag (a)): a worklist finds subscriptions whose live seat count
+    (team: org.fn_team_seats_used; business: the business_managers count; enterprise: its active
+    members, all through finance.fn_footprint_usage) past the plan's included_seats differs from
+    finance.subscriptions.seats; a cron route (every 5 minutes, scheduled-jobs seed 00005060) sets the
+    Stripe seat item's quantity (adding the seat item when there is none, prorated) and the next
+    customer.subscription.updated records it. A plan change in the portal moves the seat item to the
+    new plan's seat Price. The seat entitlement stays is_unlimited: a seat is billed, never refused.
+  - Team billing right (ruled: #618 (5)): manage_billing becomes an owner-reserved right on a team that
+    the owner can grant to an admin, as on a business (only manage_billing is reserved on a team):
+    org.fn_kind_capabilities, fn_reserved_capabilities, fn_assert_reserved_change,
+    update_workspace_member (relinquish and the reserved branch), fn_vault_capabilities_for and
+    transfer_workspace_ownership (00001020); the TS twin in packages/types/workspace/common.ts
+    (BUSINESS_ONLY, reservedCapabilities) with a contract test pinning fn_reserved_capabilities; probe
+    business_vault_alignment check 4w. finance.fn_plan_billing_subject then reads it for a team.
+  - A page sells the plan (#472): /pricing's plan commit (SBP S6's page) posts
+    /api/finance/subscriptions/checkout and sends the browser to the answered URL; "Your plan" opens
+    the portal. In the same change switch business_plan_gates_enforced back to 'true' in 00005001
+    and show a gated control (monthly invoicing) unlocking by purchase; flip the probes and the test
+    that pin the switch (plan_held_states §4, business_entitlements §0a, plans.contract.test.ts).
   - Dev Context Switcher: a `planCheckout` axis (auto · success · cancelled · payment_failed)
     simulating the return states without Stripe (DevOverrides + DEV_DEFAULTS, DevOption,
     DevContextPanel, reflect() set AND delete).
-  - Docs: SYSTEM_ARCHITECTURE.md Stripe section (Billing next to Connect), database/finance/
-    Functions.md, PRODUCT_SPEC.md §7 (how a plan is bought and cancelled), PRODUCT_MANAGEMENT.md
-    subscription lifecycle (which webhook moves which state).
 
 ACCEPTANCE:
-  - Unit tests on planStripeEvent for every new event; a probe replays the same event twice and
-    finds one subscription_events row.
   - A seat filled past included_seats raises the Stripe quantity and finance.subscriptions.seats; a
     freed seat lowers both; nothing refuses the seat (#252 flag (a)).
-  - Stripe test mode only, with test keys from .env.local; the four test cards for success,
-    decline, 3DS and insufficient funds.
+  - In Stripe test mode, a business buys Business Pro from /pricing and monthly invoicing unlocks.
   - Readiness: closes PRD-F14 (USER_FLOWS MW-27, MW-20, MW-25, MK-07, MK-24). MK-24 → ✅ only once
     an on-account order is walked live: finance.place_on_account_order (00001250:494) also needs a
     KYB-verified business (fn_business_kyb_verified), and the plan gate sits in

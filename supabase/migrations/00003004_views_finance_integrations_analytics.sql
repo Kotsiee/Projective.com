@@ -149,7 +149,8 @@ SELECT r.wallet_id, r.owner_type, r.owner_id, r.currency, r.balance_cents, r.led
 --           on-account receivables (an `invoiced` order's credit, in the currency it was credited in:
 --           its conversion's `from_minor`, or its own total) · the target side of every FX conversion
 --           (#435: a purchase's `to_minor`, an unwind's payer-currency `to_minor`; FBP DB18: an own-wallet
---           conversion's `to_minor`, external-in for the currency it bought)
+--           conversion's `to_minor`, external-in for the currency it bought) · a plan's paid
+--           invoices (`in_subscriptions`, card money in on the platform account, SBP S4)
 --   out     payouts sent or in flight, net of reversals (not `failed` / `cancelled`, which returned the
 --           debit) · card refunds (`refunded_cents`) · lost chargebacks, whole (the bank takes the
 --           disputed amount) · paid invoices' `amount_due_cents` (the on-account receivable settled) ·
@@ -162,7 +163,8 @@ SELECT r.wallet_id, r.owner_type, r.owner_id, r.currency, r.balance_cents, r.led
 --   fees    released escrows' `platform_fee_cents`, less the fee a ticket dispute gave back on money
 --           already in its pending window (`settlement.fee_returned_minor`, PROJECTS EX2) · orders'
 --           `platform_fee_minor` (the product lines' commission) · FX spreads (`spread_minor`, in the
---           source currency)
+--           source currency) · a plan's paid invoices (`fees_subscriptions`: the platform's own
+--           revenue, SBP S4, Decision #618 (2))
 --   losses  lost chargebacks' `unrecovered_cents` · card refunds' `refund_unrecovered_cents` · the
 --           platform-funded share of a promo code (order lines' `promo_discount_minor` where
 --           `promo_funded_by = 'platform'`, Decision #485 (a)): the seller is credited the line before it
@@ -177,6 +179,11 @@ WITH terms (currency, term, minor) AS (
     SELECT p.currency::text, 'in_cash', p.amount_received_cents
       FROM finance.inbound_payments p
      WHERE p.transaction_id IS NOT NULL
+    UNION ALL
+    -- A plan's paid invoice (SBP S4): card money in, and the platform's own revenue on the other side.
+    SELECT si.currency::text, 'in_subscriptions', si.amount_minor FROM finance.subscription_invoices si
+    UNION ALL
+    SELECT si.currency::text, 'fees_subscriptions', si.amount_minor FROM finance.subscription_invoices si
     UNION ALL
     SELECT COALESCE(c.from_currency::text, o.currency), 'in_on_account', COALESCE(c.from_minor, o.total_minor)
       FROM finance.orders o
@@ -264,6 +271,7 @@ WITH terms (currency, term, minor) AS (
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'in_cash'), 0)::bigint AS in_cash_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'in_on_account'), 0)::bigint AS in_on_account_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'in_fx'), 0)::bigint AS in_fx_minor,
+           COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'in_subscriptions'), 0)::bigint AS in_subscriptions_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'out_payouts'), 0)::bigint AS out_payouts_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'out_card_refunds'), 0)::bigint AS out_card_refunds_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'out_chargebacks'), 0)::bigint AS out_chargebacks_minor,
@@ -276,6 +284,7 @@ WITH terms (currency, term, minor) AS (
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'fees_escrows'), 0)::bigint AS fees_escrows_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'fees_orders'), 0)::bigint AS fees_orders_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'fees_fx'), 0)::bigint AS fees_fx_minor,
+           COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'fees_subscriptions'), 0)::bigint AS fees_subscriptions_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'losses_chargebacks'), 0)::bigint AS losses_chargebacks_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'losses_card_refunds'), 0)::bigint AS losses_card_refunds_minor,
            COALESCE(SUM(t.minor) FILTER (WHERE t.term = 'losses_promos'), 0)::bigint AS losses_promos_minor
@@ -283,16 +292,16 @@ WITH terms (currency, term, minor) AS (
      GROUP BY 1
 )
 SELECT c.*,
-       (c.in_cash_minor + c.in_on_account_minor + c.in_fx_minor)
+       (c.in_cash_minor + c.in_subscriptions_minor + c.in_on_account_minor + c.in_fx_minor)
          - (c.out_payouts_minor + c.out_card_refunds_minor + c.out_chargebacks_minor + c.out_invoices_minor
             + c.out_fx_minor) AS external_minor,
        (c.held_wallets_minor + c.held_escrows_minor + c.held_pending_minor + c.tax_payable_minor)
-         + (c.fees_escrows_minor + c.fees_orders_minor + c.fees_fx_minor)
+         + (c.fees_escrows_minor + c.fees_orders_minor + c.fees_fx_minor + c.fees_subscriptions_minor)
          - (c.losses_chargebacks_minor + c.losses_card_refunds_minor + c.losses_promos_minor) AS accounted_minor,
        ((c.held_wallets_minor + c.held_escrows_minor + c.held_pending_minor + c.tax_payable_minor)
-         + (c.fees_escrows_minor + c.fees_orders_minor + c.fees_fx_minor)
+         + (c.fees_escrows_minor + c.fees_orders_minor + c.fees_fx_minor + c.fees_subscriptions_minor)
          - (c.losses_chargebacks_minor + c.losses_card_refunds_minor + c.losses_promos_minor))
-       - ((c.in_cash_minor + c.in_on_account_minor + c.in_fx_minor)
+       - ((c.in_cash_minor + c.in_subscriptions_minor + c.in_on_account_minor + c.in_fx_minor)
          - (c.out_payouts_minor + c.out_card_refunds_minor + c.out_chargebacks_minor + c.out_invoices_minor
             + c.out_fx_minor)) AS imbalance_minor
   FROM per_currency c;
@@ -368,7 +377,7 @@ WHERE k.scope = 'stripe.webhook'
 
 -- What the platform's Stripe balance should hold in each LEDGER currency, built from DB16's terms
 -- (finance.v_conservation_identity) for the external reconciliation (FBP MR5, Decision #460). Card money
--- in (`in_cash`), less the card refunds and lost chargebacks that went back out, less what was
+-- in (`in_cash`, and a plan's paid invoices, `in_subscriptions`: SBP S4), less the card refunds and lost chargebacks that went back out, less what was
 -- transferred to connected accounts (`out_payouts`, Separate Charges & Transfers: the money leaves the
 -- platform balance at the transfer). Two timing terms the identity does not need and Stripe does: a
 -- withdrawal begun but not yet sent (no transfer id) is still in the balance, and the disputed funds
@@ -395,6 +404,7 @@ WITH timing (currency, term, minor) AS (
 ), joined AS (
     SELECT COALESCE(c.currency, t.currency) AS currency,
            COALESCE(c.in_cash_minor, 0) AS in_cash_minor,
+           COALESCE(c.in_subscriptions_minor, 0) AS in_subscriptions_minor,
            COALESCE(c.out_card_refunds_minor, 0) AS out_card_refunds_minor,
            COALESCE(c.out_chargebacks_minor, 0) AS out_chargebacks_minor,
            COALESCE(c.out_payouts_minor, 0) AS out_payouts_minor,
@@ -406,7 +416,7 @@ WITH timing (currency, term, minor) AS (
       FULL JOIN timed t ON t.currency = c.currency
 )
 SELECT j.*,
-       (j.in_cash_minor - j.out_card_refunds_minor - j.out_chargebacks_minor
+       (j.in_cash_minor + j.in_subscriptions_minor - j.out_card_refunds_minor - j.out_chargebacks_minor
          - (j.out_payouts_minor - j.payouts_unsent_minor) - j.disputes_withdrawn_minor)::bigint AS expected_minor
   FROM joined j;
 
@@ -469,6 +479,7 @@ SELECT w.id AS wallet_id, w.owner_type, w.owner_id, w.currency,
 --   tax          `tax_payable` against `tax_payable`
 --   fees         `fee_revenue` against `fees_escrows` + `fees_orders`
 --   fx_spread    `fx_spread_revenue` against `fees_fx`
+--   subscriptions `subscription_revenue` against `fees_subscriptions` (a plan's paid invoices, SBP S4)
 --   losses       `platform_loss` against the three losses
 --   external     `stripe_platform_cash` − `connected_in_transit` + `receivable_on_account` + `fx_position`
 --                against DB16's external side (in − out): the identity's two sides, which the trial
@@ -490,6 +501,7 @@ WITH tb AS (
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'tax_payable'), 0)::bigint AS tax,
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'fee_revenue'), 0)::bigint AS fees,
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'fx_spread_revenue'), 0)::bigint AS fx_spread,
+           COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'subscription_revenue'), 0)::bigint AS subscriptions,
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'platform_loss'), 0)::bigint AS losses,
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'stripe_platform_cash'), 0)::bigint AS cash,
            COALESCE(SUM(t.balance_minor) FILTER (WHERE t.code = 'connected_in_transit'), 0)::bigint AS in_transit,
@@ -505,6 +517,7 @@ WITH tb AS (
            COALESCE(c.tax_payable_minor, 0) AS tax,
            COALESCE(c.fees_escrows_minor + c.fees_orders_minor, 0) AS fees,
            COALESCE(c.fees_fx_minor, 0) AS fx_spread,
+           COALESCE(c.fees_subscriptions_minor, 0) AS subscriptions,
            COALESCE(c.losses_chargebacks_minor + c.losses_card_refunds_minor + c.losses_promos_minor, 0) AS losses,
            COALESCE(c.external_minor, 0) AS external,
            COALESCE(s.expected_minor + s.disputes_withdrawn_minor, 0) AS stripe_cash
@@ -519,6 +532,7 @@ WITH tb AS (
            COALESCE(t.tax, 0) AS j_tax, COALESCE(b.tax, 0) AS b_tax,
            COALESCE(t.fees, 0) AS j_fees, COALESCE(b.fees, 0) AS b_fees,
            COALESCE(t.fx_spread, 0) AS j_fx_spread, COALESCE(b.fx_spread, 0) AS b_fx_spread,
+           COALESCE(t.subscriptions, 0) AS j_subscriptions, COALESCE(b.subscriptions, 0) AS b_subscriptions,
            COALESCE(t.losses, 0) AS j_losses, COALESCE(b.losses, 0) AS b_losses,
            COALESCE(t.cash - t.in_transit + t.receivable + t.fx_position, 0) AS j_external,
            COALESCE(b.external, 0) AS b_external,
@@ -536,6 +550,7 @@ SELECT j.currency, x.tie, x.journal_minor, x.ledger_minor, (x.journal_minor - x.
         ('tax', j.j_tax, j.b_tax),
         ('fees', j.j_fees, j.b_fees),
         ('fx_spread', j.j_fx_spread, j.b_fx_spread),
+        ('subscriptions', j.j_subscriptions, j.b_subscriptions),
         ('losses', j.j_losses, j.b_losses),
         ('external', j.j_external, j.b_external),
         ('stripe_cash', j.j_cash, j.b_cash)

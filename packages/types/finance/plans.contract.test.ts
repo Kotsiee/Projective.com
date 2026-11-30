@@ -269,7 +269,7 @@ Deno.test("plans contract: the catalogue is anon's door, and anon holds no plan 
 Deno.test("plans contract: business_plan_gates_enforced is seeded off for UAT", () => {
 	const seeded = /\('business_plan_gates_enforced',\s*'(true|false)'::jsonb/.exec(PARAMS);
 	assert(seeded, "00005001 seeds business_plan_gates_enforced");
-	assertEquals(seeded[1], "true");
+	assertEquals(seeded[1], "false");
 });
 // #endregion
 

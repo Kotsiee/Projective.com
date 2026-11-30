@@ -97,8 +97,12 @@ subscription is `trialing` or `active`, and while `past_due` for `subscription_g
 row for every plan (a free plan's £0 included) and an annual row for Individual Pro, Pro Team and
 Business Pro; the Agency plan row; and each seat-priced plan's `included_seats` beside its
 `per_seat_cents` (Pro Team 10 + £3.50, Business Pro 10 managers + £4.00, Agency and Enterprise 15 +
-£6.00), whose seat count is never capped. **Not built yet**: plan checkout, and billing a seat past
-the included number (SBP S4).
+£6.00), whose seat count is never capped. **Built** (SBP S4, `S4_COMMIT`): plan checkout through Stripe
+Billing — by card, recurring; changed or cancelled in the customer portal, a downgrade or a
+cancellation waiting for the period end — and the seats held at purchase, billed with it. A plan's
+VAT is collected only while `tax_collection_enabled` is on (Decision #618 (1)). **Not built yet**: a
+page that sells the plan, keeping the billed seat count in step as seats change (#618 (4)), and a
+team co-owner's billing right (#618 (5)).
 
 An Enterprise is **free to draft** — creating and configuring one costs nothing; going active and
 adding seats requires the subscription, the same draft-first pattern used everywhere else.
@@ -345,6 +349,7 @@ Projective uses a tiered ledger, not a single monolithic wallet:
 > | `tax_payable`           | liability (Cr)| tax checkout collected for the platform to remit (Decision #490)                                           |
 > | `fee_revenue`           | revenue (Cr)  | the Fee Collection Account: stage-completion fees and marketplace commission kept                         |
 > | `fx_spread_revenue`     | revenue (Cr)  | the disclosed FX margin (Decision #435)                                                                     |
+> | `subscription_revenue`  | revenue (Cr)  | a plan's paid subscription invoices: the platform's own revenue (SBP S4, Decision #618 (2))              |
 > | `stripe_fees`           | expense (Dr)  | Stripe's own fees: in the chart, posted by nothing, because the ledger never holds them (MR5 reads them)   |
 > | `platform_loss`         | expense (Dr)  | unrecovered chargebacks and refunds, and the promo share the platform funds                               |
 > | `fx_position`           | clearing (Dr) | each conversion's two sides: per currency, what conversions brought in less what they took out           |
@@ -1107,8 +1112,8 @@ A team must hold **≥ 2 members** before it may send proposals.
 **Seeded** (Decision #252, ruling S2; SBP S2): Team Free caps 3 seats and draws on a 50/wk team pool;
 Pro Team's `team_seats` and Business Pro's `business_managers` are uncapped, with 10 included
 (`finance.plans.included_seats`). **Not built yet**: nothing bills a seat or manager above the
-included number until plan checkout exists (SBP S4), so until then a paid plan's extra seats are
-neither capped nor billed — the owner's choice over an interim cap (Decision #252 flag (a), ruled
+included number past the ones held when the plan was bought (SBP S4 bills those; the count is not
+kept in step yet, #618 (4)), so a seat added later is neither capped nor billed — the owner's choice over an interim cap (Decision #252 flag (a), ruled
 2026-11-30). S4 bills each seat past `included_seats` at `per_seat_cents`.
 
 **Agency and Enterprise** — two plans with one price (Decision #252, ruling S2): **£89/mo** base

@@ -718,6 +718,40 @@ result.
   (`@projective/types/finance`, `plan-catalogue.ts`); probes `plan_held_states.sql` §3 and
   `agency_plan.sql` §5. `PricingBackendService.catalogue` (SBP S3) reads it for
   `GET /api/finance/plans`, shaped by `toPricingCatalogue` (`pricing.ts`) and cached 5 minutes.
+
+**Buying a plan** (SBP S4; Decision #252 (f), #618; `00001230` §10). A plan is the platform's own
+revenue, bought by card through Stripe Billing Checkout, never from a wallet.
+
+- **`finance.fn_plan_billing_subject(p_subject_type, p_subject_id) → jsonb`** — internal. Who a plan is
+  bought or managed for and whether the caller may bill them: `personal` (the caller, a `user`
+  subscription), a team's owner or a member holding `manage_billing`, a business member holding
+  `manage_billing` (an archived business buys nothing), an enterprise's owner. 42501 otherwise.
+- **`finance.begin_plan_checkout(p_plan_code, p_cycle, p_subject_type, p_subject_id) → jsonb`** — user
+  door (`authenticated`), STABLE, records nothing. Answers what a Checkout needs: the subject, the
+  plan, its Stripe Price for the cycle, the seat Price and the seats held past `included_seats`, the
+  Customer already paired with the billing owner, and `automatic_tax` (on only while
+  `tax_collection_enabled` is, #618 (1)). 22023 for a plan the subject cannot buy (not public, free,
+  custom-priced, another audience, not offered for the cycle); 55000 with DETAIL `already_on_plan`,
+  `change_in_portal` (a plan Stripe already bills changes in the portal) or `not_on_sale` (no Stripe
+  Price set up: `scripts/stripe-plan-prices.ts`).
+- **`finance.plan_billing_customer(p_subject_type, p_subject_id) → text`** — user door, STABLE: the
+  Stripe Customer the subject is billed through, for the customer portal; 55000
+  `no_billing_customer` before a first purchase.
+- **`finance.record_billing_customer(p_owner_type, p_owner_id, p_customer_ref) → text`** — service
+  role. Pairs a Customer the server made with a billing owner in `finance.processor_customers`; an
+  existing pairing wins and is returned.
+- **`finance.apply_subscription_event(p_event_id, p_event_type, p_subscription, p_invoice, p_livemode) →
+  jsonb`** — service role, the webhook's plan door, idempotent on the Stripe event id
+  (`fn_claim_stripe_event`). From the subscription (and invoice) the server re-read from Stripe: the
+  subject must be the one the Customer is paired with and a Price on it a plan's of that audience
+  (else `unmatched`); the row is upserted by its Stripe id (state as Stripe reports it — `unpaid`
+  reads `past_due`, `incomplete` records nothing yet, `incomplete_expired` reads `expired` — plan,
+  interval, period, `cancel_at_period_end`, `seats` = the seat Price's quantity); a new live one
+  retires the subject's other live row (an older Stripe one is logged for a human); one
+  `subscription_events` row says what changed and `analytics.fn_emit` records
+  `subscription.started` / `changed` / `cancelled`; a paid invoice is recorded once in
+  `finance.subscription_invoices` and posted to the journal (debit `stripe_platform_cash`, credit
+  `subscription_revenue`, gross). Probe `plan_checkout.sql`.
 - **`finance.fn_subject_standing_level(subject_type, subject_id) → smallint`** — defers to
   `org.fn_standing_level` for earning subjects; buyer subjects (`business`/`enterprise`) resolve
   to rung `1`, because they carry the Client Trust Score rather than Standing. A person metered as
@@ -2254,7 +2288,7 @@ matched; nothing in this region moves money or corrects anything. Probe: `stripe
 | Function | Kind | What it does |
 | :-- | :-- | :-- |
 | `finance.stripe_reconciliation_window(p_livemode boolean)` → jsonb | service read, STABLE (`service_role`) | Where the mode's next window starts (its last run's `window_end`, or the epoch) and the `positions` that run left. |
-| `finance.stripe_reconciliation_ledger(p_livemode, p_window_start, p_window_end, p_refs jsonb DEFAULT '{}')` → jsonb | service read, STABLE (`service_role`) | What the ledger says about one window: the payments, card refunds, chargebacks and payouts the activity named (`p_refs`: `payment_intents`, `refunds`, `disputes`, `transfers`), the ledger's own Stripe facts inside the window (a payment by `succeeded_at`, a refund by `settled_at`, a chargeback by `funds_withdrawn_at`, a payout by `initiated_at`; signed as the balance moves), `v_stripe_expected_balance`, and up to 50 connected accounts with a transfer whose bank payout is not `paid`, with what the ledger says sits there. 22023 for a window that does not move forward. |
+| `finance.stripe_reconciliation_ledger(p_livemode, p_window_start, p_window_end, p_refs jsonb DEFAULT '{}')` → jsonb | service read, STABLE (`service_role`) | What the ledger says about one window: the payments, a plan's paid invoices (`subscription_payments`, by PaymentIntent, SBP S4), card refunds, chargebacks and payouts the activity named (`p_refs`: `payment_intents`, `refunds`, `disputes`, `transfers`), the ledger's own Stripe facts inside the window (a payment by `succeeded_at`, a refund by `settled_at`, a chargeback by `funds_withdrawn_at`, a payout by `initiated_at`; signed as the balance moves), `v_stripe_expected_balance`, and up to 50 connected accounts with a transfer whose bank payout is not `paid`, with what the ledger says sits there. 22023 for a window that does not move forward. |
 | `finance.record_stripe_reconciliation(p_run jsonb)` → jsonb | record door, definer (`service_role`) | Records a run, its snapshots and items, all or none, and one `ops.log_entries` error per balance currency whose identity does not hold (scope `finance.stripe_reconciliation`) plus one `metric` heartbeat. The same `(livemode, window_start)` replays (`replayed`) and writes nothing; a new window must start at the mode's last end (`window_gap`, P0001; an advisory lock per mode); a connected account's mismatch already open with the same figures is not itemised again. Moves no money. |
 | `finance.read_stripe_reconciliation(p_limit integer DEFAULT 200)` → jsonb | operator read, STABLE (`authenticated`) | `/admin/ledger`'s Stripe section: the latest run with its identities, the last 30 runs, the latest run's snapshots, the open items (≤ 500) and the open / resolved counts. 42501 for anyone but `security.is_admin()`. |
 | `finance.resolve_stripe_reconciliation_item(p_item_id uuid, p_note text)` → jsonb | operator door, definer (`authenticated`) | Writes the note (trimmed, 1–1000), who and when on one open item, and nothing else. 42501 not an operator · 22023 no note · P0002 unknown item · P0001 `already_resolved`. |

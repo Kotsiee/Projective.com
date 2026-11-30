@@ -155,13 +155,19 @@ Deno.test("only a reconciliation marker turns a ledgerless settlement into a 2xx
 	);
 	assertThrows(() =>
 		requireLedgerRow(
-			outcome({ outcome: "unmatched", raw: { reconciliation: "something_else", transaction_id: null } }),
+			outcome({
+				outcome: "unmatched",
+				raw: { reconciliation: "something_else", transaction_id: null },
+			}),
 		)
 	);
 	// The marker never makes an `applied` without a ledger row, or an `ignored`, acceptable.
 	assertThrows(() =>
 		requireLedgerRow(
-			outcome({ outcome: "applied", raw: { reconciliation: SETTLEMENT_MISMATCH, transaction_id: null } }),
+			outcome({
+				outcome: "applied",
+				raw: { reconciliation: SETTLEMENT_MISMATCH, transaction_id: null },
+			}),
 		)
 	);
 	assertThrows(() =>
@@ -446,8 +452,15 @@ Deno.test("setup_intent.succeeded saves a card only for a SetupIntent Projective
 		id: "seti_1",
 		status: "succeeded",
 		customer: "cus_1",
-		payment_method: { id: "pm_1", card: { brand: "visa", last4: "4242", exp_month: 12, exp_year: 2030 } },
-		metadata: { projective_owner_type: "user", projective_owner_id: "u1", projective_created_by: "u1" },
+		payment_method: {
+			id: "pm_1",
+			card: { brand: "visa", last4: "4242", exp_month: 12, exp_year: 2030 },
+		},
+		metadata: {
+			projective_owner_type: "user",
+			projective_owner_id: "u1",
+			projective_created_by: "u1",
+		},
 	}));
 	assertEquals(ours.kind, "card_saved");
 	if (ours.kind === "card_saved") {
@@ -571,3 +584,116 @@ Deno.test("a connected account's payout.canceled is a bank outcome with no failu
 		},
 	);
 });
+
+// #region Plans (SBP S4)
+const planMetadata = {
+	projective_subject_type: "team",
+	projective_subject_id: "213dc9f8-3ad7-4f35-ac4b-baa674bf48b3",
+	projective_plan_id: "6f1f0d7e-2b0a-4c1e-9d6a-3b8e5f2a1c90",
+	projective_cycle: "monthly",
+};
+
+Deno.test("checkout.session.completed for a plan plans the subscription it made, by id only", () => {
+	assertEquals(
+		planStripeEvent(event("checkout.session.completed", {
+			id: "cs_test_1",
+			mode: "subscription",
+			subscription: "sub_1",
+			metadata: planMetadata,
+		})),
+		{ kind: "subscription_checkout", session: "cs_test_1", subscription: "sub_1" },
+	);
+	assertEquals(
+		planStripeEvent(event("checkout.session.completed", {
+			id: "cs_test_1",
+			mode: "subscription",
+			subscription: { id: "sub_1", object: "subscription" },
+			metadata: planMetadata,
+		})),
+		{ kind: "subscription_checkout", session: "cs_test_1", subscription: "sub_1" },
+	);
+});
+
+Deno.test("a Checkout Session that is not a plan Projective started is ignored", () => {
+	const base = { id: "cs_test_1", subscription: "sub_1", metadata: planMetadata };
+	assertEquals(
+		planStripeEvent(event("checkout.session.completed", { ...base, mode: "payment" })).kind,
+		"ignore",
+	);
+	assertEquals(
+		planStripeEvent(
+			event("checkout.session.completed", { ...base, mode: "subscription", metadata: {} }),
+		).kind,
+		"ignore",
+	);
+	assertEquals(
+		planStripeEvent(
+			event("checkout.session.completed", { ...base, mode: "subscription", subscription: null }),
+		).kind,
+		"ignore",
+	);
+});
+
+Deno.test("customer.subscription.* plans a re-read of the subscription, for each of the three", () => {
+	for (
+		const type of [
+			"customer.subscription.created",
+			"customer.subscription.updated",
+			"customer.subscription.deleted",
+		] as const
+	) {
+		assertEquals(
+			planStripeEvent(event(type, { id: "sub_1", status: "active", metadata: planMetadata })),
+			{ kind: "subscription_changed", eventType: type, subscription: "sub_1" },
+		);
+	}
+	assertEquals(
+		planStripeEvent(event("customer.subscription.updated", { id: "sub_1", metadata: {} })).kind,
+		"ignore",
+		"a subscription made by hand in the Dashboard is not a plan",
+	);
+	assertEquals(
+		planStripeEvent(
+			event("customer.subscription.updated", {
+				id: "sub_1",
+				metadata: { ...planMetadata, projective_subject_id: "not-a-uuid" },
+			}),
+		).kind,
+		"ignore",
+	);
+});
+
+Deno.test("invoice.paid and invoice.payment_failed plan the invoice and its subscription", () => {
+	for (const type of ["invoice.paid", "invoice.payment_failed"] as const) {
+		assertEquals(
+			planStripeEvent(event(type, {
+				id: "in_1",
+				parent: {
+					type: "subscription_details",
+					subscription_details: { subscription: "sub_1", metadata: planMetadata },
+				},
+			})),
+			{ kind: "subscription_invoice", eventType: type, invoice: "in_1", subscription: "sub_1" },
+		);
+	}
+});
+
+Deno.test("an invoice that is not a plan subscription's is ignored", () => {
+	assertEquals(
+		planStripeEvent(event("invoice.paid", { id: "in_1", parent: null })).kind,
+		"ignore",
+		"a one-off invoice",
+	);
+	assertEquals(
+		planStripeEvent(event("invoice.paid", {
+			id: "in_1",
+			parent: {
+				type: "subscription_details",
+				subscription_details: { subscription: "sub_1", metadata: {} },
+			},
+		})).kind,
+		"ignore",
+		"a subscription Projective did not sell",
+	);
+});
+// #endregion

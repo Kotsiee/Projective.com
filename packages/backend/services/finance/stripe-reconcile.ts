@@ -128,6 +128,18 @@ export interface LedgerPayment {
 	refundedUnledgeredMinor: number;
 }
 
+/**
+ * A plan's paid subscription invoice the activity named, by the PaymentIntent that paid it
+ * (`finance.subscription_invoices`, SBP S4): the platform's own revenue, journaled when recorded.
+ */
+export interface LedgerSubscriptionPayment {
+	id: string;
+	providerRef: string;
+	invoiceRef: string;
+	currency: string;
+	amountMinor: number;
+}
+
 /** A card refund the activity named, by its `re_…` (`finance.card_refunds`, MR3). */
 export interface LedgerRefund {
 	id: string;
@@ -191,6 +203,8 @@ export interface ConnectedExpectation {
 /** Everything the ledger door answers for one window. */
 export interface LedgerView {
 	payments: LedgerPayment[];
+	/** A plan's paid invoices (SBP S4), matched to their charges by PaymentIntent. */
+	subscriptionPayments: LedgerSubscriptionPayment[];
 	refunds: LedgerRefund[];
 	disputes: LedgerDispute[];
 	payouts: LedgerPayout[];
@@ -316,6 +330,9 @@ export function classify(
 	ledger: LedgerView,
 ): { lines: ClassifiedLine[]; items: ReconciliationItem[] } {
 	const payments = new Map(ledger.payments.map((p) => [p.providerRef, p]));
+	const subscriptionPayments = new Map(
+		ledger.subscriptionPayments.map((s) => [s.providerRef, s]),
+	);
 	const refunds = new Map(ledger.refunds.map((r) => [r.providerRef, r]));
 	const disputes = new Map(ledger.disputes.map((d) => [d.providerRef, d]));
 	const payouts = new Map(ledger.payouts.map((p) => [p.providerRef, p]));
@@ -347,7 +364,26 @@ export function classify(
 		switch (treatmentOf(txn.type)) {
 			case "charge": {
 				const p = src?.paymentIntent ? payments.get(src.paymentIntent) : undefined;
-				if (!p) {
+				const sub = !p && src?.paymentIntent
+					? subscriptionPayments.get(src.paymentIntent)
+					: undefined;
+				if (sub) {
+					// A plan's paid invoice (SBP S4): in the books as recorded, gross, like a card payment.
+					const clean = same(sub.currency, sub.amountMinor);
+					if (!clean) {
+						items.push(item("amount_mismatch", "subscription_amount", txn, {
+							table: "subscription_invoices",
+							id: sub.id,
+							minor: sub.amountMinor,
+							currency: sub.currency,
+						}, {
+							objectId: src?.id ?? null,
+							minor: src?.amountMinor ?? null,
+							currency: src?.currency ?? null,
+						}));
+					}
+					line(txn, "ledger", { currency: sub.currency, minor: sub.amountMinor, clean });
+				} else if (!p) {
 					items.push(item("stripe_only", "no_ledger_payment", txn, null, null));
 					line(txn, "ledger");
 				} else if (!p.credited) {

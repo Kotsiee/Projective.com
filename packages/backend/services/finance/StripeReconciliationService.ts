@@ -112,6 +112,13 @@ export function toLedgerView(raw: unknown): LedgerView {
 			refundedMinor: n(p.refunded_minor),
 			refundedUnledgeredMinor: n(p.refunded_unledgered_minor),
 		})),
+		subscriptionPayments: arr(r.subscription_payments).map((x) => ({
+			id: s(x.id),
+			providerRef: s(x.provider_ref),
+			invoiceRef: s(x.invoice_ref),
+			currency: s(x.currency).trim(),
+			amountMinor: n(x.amount_minor),
+		})),
 		refunds: arr(r.refunds).map((x) => ({
 			id: s(x.id),
 			providerRef: s(x.provider_ref),

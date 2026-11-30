@@ -165,12 +165,13 @@ BEGIN
     SELECT pg_catalog.count(*) INTO v_bad
       FROM finance.v_stripe_expected_balance e
       JOIN finance.v_conservation_identity c ON c.currency = e.currency
-     WHERE e.in_cash_minor <> c.in_cash_minor OR e.out_card_refunds_minor <> c.out_card_refunds_minor
+     WHERE e.in_cash_minor <> c.in_cash_minor OR e.in_subscriptions_minor <> c.in_subscriptions_minor
+        OR e.out_card_refunds_minor <> c.out_card_refunds_minor
         OR e.out_chargebacks_minor <> c.out_chargebacks_minor OR e.out_payouts_minor <> c.out_payouts_minor
         OR e.held_minor <> c.held_wallets_minor + c.held_escrows_minor + c.held_pending_minor + c.tax_payable_minor
-        OR e.expected_minor <> e.in_cash_minor - e.out_card_refunds_minor - e.out_chargebacks_minor
+        OR e.expected_minor <> e.in_cash_minor + e.in_subscriptions_minor - e.out_card_refunds_minor - e.out_chargebacks_minor
                               - (e.out_payouts_minor - e.payouts_unsent_minor) - e.disputes_withdrawn_minor;
-    PERFORM pg_temp.ok(v_bad = 0, '2 every currency''s expected balance is DB16''s card money in, less refunds, lost chargebacks and transfers');
+    PERFORM pg_temp.ok(v_bad = 0, '2 every currency''s expected balance is DB16''s card money in (a plan''s paid invoices too, SBP S4), less refunds, lost chargebacks and transfers');
 
     v_before := pg_temp.expected(v_cur);
     PERFORM pg_temp.ok(v_before >= 4200, '2 the settled top-up is in the expected balance');

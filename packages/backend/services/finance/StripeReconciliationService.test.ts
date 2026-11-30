@@ -35,6 +35,7 @@ function memoryLedger(view: Partial<LedgerView>) {
 		ledger: (_livemode, start, end) =>
 			Promise.resolve({
 				payments: [],
+				subscriptionPayments: [],
 				refunds: [],
 				disputes: [],
 				payouts: [],
@@ -221,6 +222,52 @@ Deno.test("a charge Stripe has and the ledger lacks (a lost payment_intent.succe
 	assertEquals(gbp.completenessGapMinor, 0, "the activity list is still whole");
 	assertEquals(gbp.expectedGapMinor, 500, "Stripe holds the lost charge the ledger never recorded");
 	assert(!gbp.balanced);
+});
+
+Deno.test("a plan's paid invoice (SBP S4) matches its charge by PaymentIntent: no item, no gap", async () => {
+	const { fixture, view } = completeWindow();
+	fixture.txns.push(txn({
+		id: "txn_plan",
+		type: "charge",
+		amountMinor: 500,
+		feeMinor: 20,
+		currency: "GBP",
+		created: T0 + 240,
+		source: source({
+			id: "ch_plan",
+			object: "charge",
+			amountMinor: 500,
+			currency: "GBP",
+			paymentIntent: "pi_plan",
+		}),
+	}));
+	fixture.available = [{ currency: "GBP", minor: 1020 }];
+	const ledger = memoryLedger({
+		...view,
+		subscriptionPayments: [{
+			id: "6f1f0d7e-2b0a-4c1e-9d6a-3b8e5f2a1c90",
+			providerRef: "pi_plan",
+			invoiceRef: "in_plan",
+			currency: "GBP",
+			amountMinor: 500,
+		}],
+		expected: (view.expected ?? []).map((e) =>
+			e.currency === "GBP" ? { ...e, expectedMinor: e.expectedMinor + 500 } : e
+		),
+	});
+	const out = await runReconciliation({
+		stripe: fixtureStripeReadPort(fixture),
+		ledger: ledger.port,
+	}, {
+		livemode: false,
+		now: NOW,
+	});
+	assertEquals(out.gapCount, 0);
+	const items = [...ledger.runs.values()][0].run.items as Record<string, unknown>[];
+	assertEquals(items.length, 0);
+	const gbp = out.identities.find((i) => i.currency === "GBP")!;
+	assertEquals(gbp.expectedGapMinor, 0, "the books expect the plan's revenue Stripe holds");
+	assert(gbp.balanced);
 });
 
 Deno.test("a payout whose transfer Stripe lacks is a ledger_only item", async () => {

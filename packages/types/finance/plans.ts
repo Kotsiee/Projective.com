@@ -218,6 +218,11 @@ export const PlanPriceSchema = z.object({
 	currency,
 	/** The Stripe Price this interval is bought through (SBP S4) — `XXXX-XXXX` in docs. */
 	providerPriceRef: z.string().max(200).nullable(),
+	/**
+	 * The Stripe Price of each seat past the plan's `includedSeats`, billed as a quantity (Decision #618
+	 * (3)); `null` on a plan that bills no seats.
+	 */
+	seatPriceRef: z.string().max(200).nullable(),
 	isActive: z.boolean(),
 	createdAt: timestamp,
 	updatedAt: timestamp,
@@ -325,6 +330,29 @@ export const SubscriptionEventSchema = z.object({
 	createdAt: timestamp,
 });
 export type SubscriptionEvent = z.infer<typeof SubscriptionEventSchema>;
+
+/**
+ * A row of `finance.subscription_invoices` — a plan's paid invoice (SBP S4; Decision #618 (2)): the
+ * platform's own revenue, recorded once per Stripe invoice by `finance.apply_subscription_event`, posted
+ * to the shadow journal (`subscription_revenue`) and matched by the Stripe reconciliation through its
+ * PaymentIntent. GBP minor units as charged.
+ */
+export const SubscriptionInvoiceSchema = z.object({
+	id: uuid,
+	subscriptionId: uuid,
+	subjectType: SubscriptionSubject,
+	subjectId: uuid,
+	/** The Stripe invoice (`in_…`). */
+	invoiceRef: z.string().max(255),
+	/** The PaymentIntent that paid it (`pi_…`); `null` when Stripe named none. */
+	paymentIntentRef: z.string().max(255).nullable(),
+	amountMinor: minorUnitsNonNeg,
+	currency,
+	billingReason: z.string().nullable(),
+	livemode: z.boolean(),
+	paidAt: timestamp,
+});
+export type SubscriptionInvoice = z.infer<typeof SubscriptionInvoiceSchema>;
 // #endregion
 
 // #region Rates

@@ -158,6 +158,8 @@ INSERT INTO probe_actor_reviewed VALUES
     ('comms.send_request_message(uuid,text,uuid)',           'authorised: the other side of the caller''s pending invitation or application', NULL),
     ('files.get_storage_quota(files.owner_kind,uuid)',       'authorised: self, or an entity the caller belongs to', NULL),
     ('finance.ensure_purchase_wallet(text,uuid,text)',       'authorised: own wallet, or spend on the entity''s', NULL),
+    ('finance.begin_plan_checkout(text,text,text,uuid)',     'authorised: self, or an entity the caller may bill (fn_plan_billing_subject, SBP S4)', NULL),
+    ('finance.plan_billing_customer(text,uuid)',             'authorised: self, or an entity the caller may bill (fn_plan_billing_subject, SBP S4)', NULL),
     ('finance.fn_can_manage_basket(text,uuid)',              'predicate: admin, self or spend capability', NULL),
     ('finance.fn_owner_capability(text,uuid,finance.vault_capability)', 'predicate: the caller''s own vault capability', NULL),
     ('finance.fn_owner_visible(text,uuid)',                  'predicate: admin, self or an active member', NULL),

@@ -1275,6 +1275,17 @@ REVOKE ALL ON FUNCTION finance.resolve_stripe_reconciliation_item (uuid, text) F
 GRANT EXECUTE ON FUNCTION finance.resolve_stripe_reconciliation_item (uuid, text) TO authenticated;
 REVOKE ALL ON FUNCTION finance.fn_stripe_reconciliation_item_json (finance.stripe_reconciliation_items) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION finance.fn_stripe_reconciliation_guard () FROM PUBLIC, anon, authenticated, service_role;
+-- SBP S4 (Decision #252 (f), #618): buying a plan. The checkout door authorises the caller themselves and
+-- records nothing; pairing a Customer and recording what a plan event did are the service's.
+REVOKE ALL ON FUNCTION finance.begin_plan_checkout (text, text, text, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.begin_plan_checkout (text, text, text, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION finance.record_billing_customer (text, uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.record_billing_customer (text, uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION finance.apply_subscription_event (text, text, jsonb, jsonb, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.apply_subscription_event (text, text, jsonb, jsonb, boolean) TO service_role;
+REVOKE ALL ON FUNCTION finance.plan_billing_customer (text, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.plan_billing_customer (text, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION finance.fn_plan_billing_subject (text, uuid) FROM PUBLIC, anon, authenticated, service_role;
 
 -- Internal helpers: called only from inside the doors above, never over the API.
 REVOKE ALL ON FUNCTION finance.fn_open_chargeback (text, text, bigint, text, text, boolean) FROM PUBLIC, anon, authenticated, service_role;

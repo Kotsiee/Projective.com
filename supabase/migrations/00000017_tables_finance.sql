@@ -376,7 +376,9 @@ CREATE TABLE finance.plans (
 
 -- One price per plan and billing interval (Decision #252, ruling S2; SBP S2), so a plan keeps one code
 -- and one entitlement set whether it is bought monthly or annually. `price_cents` NULL = that
--- interval is not offered; `provider_price_ref` is the Stripe Price (SBP S4). `finance.plans.price_cents`
+-- interval is not offered; `provider_price_ref` is the Stripe Price (SBP S4), and `seat_price_ref` the
+-- Stripe Price of each seat past the plan's `included_seats` (Decision #618 (3); NULL on a plan that
+-- bills no seats). `finance.plans.price_cents`
 -- stays the catalogue's monthly headline and equals the active monthly row (probe `agency_plan.sql`;
 -- the seed is the only writer of both). A retired price is `is_active = false`, never deleted.
 CREATE TABLE finance.plan_prices (
@@ -386,6 +388,7 @@ CREATE TABLE finance.plan_prices (
     price_cents bigint CHECK (price_cents IS NULL OR price_cents >= 0),
     currency char(3) NOT NULL DEFAULT 'GBP' CHECK (currency ~ '^[A-Z]{3}$'),
     provider_price_ref text,
+    seat_price_ref text,
     is_active boolean NOT NULL DEFAULT true,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
@@ -902,6 +905,27 @@ CREATE TABLE finance.subscription_events (
     provider_ref text,
     reason text,
     created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- A plan's paid subscription invoice (SBP S4; Decision #618 (2)): the platform's own revenue, recorded
+-- once per Stripe invoice by finance.apply_subscription_event from `invoice.paid`, posted to the shadow
+-- journal in the same transaction (debit `stripe_platform_cash`, credit `subscription_revenue`), and
+-- matched by the Stripe reconciliation (FBP MR5) through `payment_intent_ref`. Only paid invoices are
+-- rows: a failed one is a finance.subscription_events `payment_failed` row. Definer-only (RLS on, no
+-- client policy); append-only by use: nothing updates or deletes one.
+CREATE TABLE finance.subscription_invoices (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    subscription_id uuid NOT NULL REFERENCES finance.subscriptions (id) ON DELETE RESTRICT,
+    subject_type text NOT NULL CHECK (subject_type IN ('user', 'freelancer', 'business', 'team', 'enterprise')),
+    subject_id uuid NOT NULL,
+    invoice_ref text NOT NULL CHECK (invoice_ref ~ '^in_[A-Za-z0-9_]{1,250}$'),
+    payment_intent_ref text CHECK (payment_intent_ref IS NULL OR payment_intent_ref ~ '^pi_[A-Za-z0-9_]{1,250}$'),
+    amount_minor bigint NOT NULL CHECK (amount_minor > 0),
+    currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    billing_reason text,
+    livemode boolean NOT NULL DEFAULT false,
+    paid_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_subscription_invoices_ref UNIQUE (invoice_ref)
 );
 
 CREATE TABLE finance.entitlement_grants (
@@ -2114,7 +2138,7 @@ CREATE TABLE finance.stripe_reconciliation_items (
     stripe_object_id text CHECK (stripe_object_id IS NULL OR stripe_object_id ~ '^[a-z]{2,8}_[A-Za-z0-9_]{1,250}$'),
     balance_transaction_id text CHECK (balance_transaction_id IS NULL OR balance_transaction_id ~ '^txn_[A-Za-z0-9_]{1,250}$'),
     stripe_type text CHECK (stripe_type IS NULL OR stripe_type ~ '^[a-z][a-z0-9_]{0,63}$'),
-    ledger_table text CHECK (ledger_table IN ('inbound_payments', 'card_refunds', 'chargebacks', 'payouts')),
+    ledger_table text CHECK (ledger_table IN ('inbound_payments', 'card_refunds', 'chargebacks', 'payouts', 'subscription_invoices')),
     ledger_id uuid,
     -- What each side says, each in its own currency's minor units; signed as the balance moves.
     stripe_amount_minor bigint,
@@ -2172,6 +2196,7 @@ CREATE TABLE finance.journal_accounts (
         ('tax_payable', 'liability'),
         ('fee_revenue', 'revenue'),
         ('fx_spread_revenue', 'revenue'),
+        ('subscription_revenue', 'revenue'),
         ('stripe_fees', 'expense'),
         ('platform_loss', 'expense'),
         ('fx_position', 'clearing')

@@ -147,6 +147,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_subscription_active_subject
     WHERE subject_type IS NOT NULL AND state IN ('trialing', 'active', 'past_due', 'paused');
 CREATE INDEX IF NOT EXISTS idx_subscription_events_subject
     ON finance.subscription_events (subject_type, subject_id, created_at DESC);
+-- A plan's paid invoices: by subject, and by the PaymentIntent the Stripe reconciliation matches (SBP S4).
+CREATE INDEX IF NOT EXISTS idx_subscription_invoices_subject
+    ON finance.subscription_invoices (subject_type, subject_id, paid_at DESC);
+CREATE INDEX IF NOT EXISTS idx_subscription_invoices_payment_intent
+    ON finance.subscription_invoices (payment_intent_ref) WHERE payment_intent_ref IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_subscriptions_provider_ref
+    ON finance.subscriptions (provider, provider_ref) WHERE provider_ref IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_entitlement_grants_lookup
     ON finance.entitlement_grants (subject_type, subject_id, entitlement_key, expires_at);
 CREATE INDEX IF NOT EXISTS idx_negotiated_rates_subject

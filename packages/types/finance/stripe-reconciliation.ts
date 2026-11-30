@@ -35,6 +35,8 @@ export const StripeReconciliationLedgerTable = z.enum([
 	"card_refunds",
 	"chargebacks",
 	"payouts",
+	/** A plan's paid invoice (SBP S4, Decision #618 (2)). */
+	"subscription_invoices",
 ]);
 export type StripeReconciliationLedgerTable = z.infer<typeof StripeReconciliationLedgerTable>;
 // #endregion

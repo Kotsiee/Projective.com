@@ -1027,6 +1027,14 @@ export const HANDLED_STRIPE_EVENTS = [
 	"refund.created",
 	"refund.updated",
 	"refund.failed",
+	// SBP S4 (Decision #252 (f), #618): a plan bought through Stripe Billing Checkout, its subscription's
+	// life, and each invoice it pays or fails to pay. The platform's own revenue: no wallet moves.
+	"checkout.session.completed",
+	"customer.subscription.created",
+	"customer.subscription.updated",
+	"customer.subscription.deleted",
+	"invoice.paid",
+	"invoice.payment_failed",
 ] as const;
 export type HandledStripeEvent = (typeof HANDLED_STRIPE_EVENTS)[number];
 

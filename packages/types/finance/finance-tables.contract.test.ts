@@ -53,6 +53,7 @@ import {
 	PlanSchema,
 	StandingCommissionTierSchema,
 	SubscriptionEventSchema,
+	SubscriptionInvoiceSchema,
 	SubscriptionSchema,
 } from "./plans.ts";
 import {
@@ -116,6 +117,7 @@ const ROWS: Readonly<Record<string, RowContract>> = {
 	"finance.idempotency_keys": { schema: IdempotencyKeySchema },
 	"finance.plan_entitlements": { schema: PlanEntitlementSchema },
 	"finance.subscription_events": { schema: SubscriptionEventSchema },
+	"finance.subscription_invoices": { schema: SubscriptionInvoiceSchema },
 	"finance.entitlement_grants": { schema: EntitlementGrantSchema },
 	"finance.standing_commission_tiers": { schema: StandingCommissionTierSchema },
 	"finance.negotiated_rates": { schema: NegotiatedRateSchema },

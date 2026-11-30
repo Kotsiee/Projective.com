@@ -908,6 +908,8 @@ GRANT SELECT, INSERT ON TABLE finance.fx_conversions TO service_role;
 -- Processor customers (Decision #126): definer-only, so no client grant at all.
 REVOKE ALL ON TABLE finance.processor_customers FROM anon, authenticated;
 GRANT ALL ON TABLE finance.processor_customers TO service_role;
+REVOKE ALL ON TABLE finance.subscription_invoices FROM anon, authenticated;
+GRANT ALL ON TABLE finance.subscription_invoices TO service_role;
 
 -- AML monitoring signals (Decision #529): written only by the money-path definers and read only through
 -- finance.read_aml_signals, so no role but the owner holds the table, the service role included.

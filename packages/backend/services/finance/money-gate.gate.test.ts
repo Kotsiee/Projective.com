@@ -40,6 +40,8 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
 		"A seller shows their own certificate to one project's client through files.set_item_access; writes file access, never money (LEGAL LG6, #527).",
 	"live-payments.ts#serviceRpc":
 		"Service role: the doors only the signature-verified Stripe webhook and the FINANCE_CRON_SECRET crons reach. Not user-initiated; those entry points refuse while the switch is off (PaymentBackendService.liveSettings).",
+	"subscription-events.ts#apply_subscription_event":
+		"Service role: the plan door only the signature-verified Stripe webhook reaches (SBP S4). Not user-initiated; the webhook entry point refuses while the switch is off (PaymentBackendService.liveSettings).",
 	"live-payments.ts#claim_unsettled_card_payments":
 		"Service role: the card-payment sweep cron's claim. Not user-initiated; the sweep refuses while the switch is off.",
 	"live-payments.ts#fn_claim_stale_payouts":

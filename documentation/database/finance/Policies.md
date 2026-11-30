@@ -56,7 +56,10 @@ Reachable only through `SECURITY DEFINER` functions and the service role; no cli
 `finance.promo_codes` (a list of codes **is** the leak — a checkout resolves one code at a time,
 server-side), `finance.ratings` (nothing reads it), `finance.idempotency_keys` (system table),
 `finance.processor_customers` (the Stripe Customer each owner's cards attach to — reached only through
-`card_owner_for` / `record_processor_customer` / `claim_due_deposit_rules`, Decision #126),
+`card_owner_for` / `record_processor_customer` / `claim_due_deposit_rules`, Decision #126, and the
+plan doors `begin_plan_checkout` / `plan_billing_customer` / `record_billing_customer`, SBP S4),
+`finance.subscription_invoices` (a plan's paid invoices, SBP S4: written only by
+`apply_subscription_event`, read by the Stripe reconciliation and the money views),
 `finance.aml_signals` (the AML monitoring signals, Decision #529: never visible to the subject, no
 grant to the service role either; written by `begin_payout` and the escrow trigger, read only through
 the operator door `read_aml_signals`), `finance.card_refunds` (every card refund, FBP MR3: written by

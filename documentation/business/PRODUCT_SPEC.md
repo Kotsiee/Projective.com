@@ -2417,11 +2417,15 @@ Anyone, signed in or not, can compare every plan at **`/pricing`** before they c
 - **How a plan is bought.** Through Stripe Billing Checkout, by card, as a recurring subscription: a
   plan is platform revenue and never comes out of a wallet. On a team the owner or a co-owner buys;
   on a business, a member holding the billing right. A downgrade takes effect at the end of the
-  period already paid for (Decision #252, ruling S5). Until that checkout exists, no plan offers a
-  purchase button, and the Business Pro features (spending caps, an approval threshold, monthly
-  invoicing, managers past the free plan's) are open to every Business, so no control asks for a
-  plan nobody can buy (Decision #472). Likewise, a paid plan's seats past the ones it includes are
-  neither capped nor billed until checkout can bill them (Decision #252, 2026-11-30).
+  period already paid for (Decision #252, ruling S5). A plan is changed or cancelled in Stripe's
+  customer portal, which offers only the plans of the same kind of account; a cancellation keeps
+  the plan until the period ends. A plan's VAT is collected only while the platform collects tax
+  at checkout (Decision #618). The checkout exists (SBP S4) but no page offers it yet, so no plan
+  shows a purchase button, and the Business Pro features (spending caps, an approval threshold,
+  monthly invoicing, managers past the free plan's) stay open to every Business until one does, so
+  no control asks for a plan nobody can buy (Decision #472). A paid plan's seats past the ones it
+  includes are never capped: the seats held when it is bought are billed with it, and the billed
+  count is not yet kept in step as seats change (Decision #252, 2026-11-30; #618).
 - **Which subscriptions keep a plan.** A trialing or active subscription, and a past-due one for 7
   grace days; a paused subscription falls back to the free plan (Decision #252, ruling S6).
 - **Your plan.** A signed-in visitor sees which plan the account or entity they are acting as holds.

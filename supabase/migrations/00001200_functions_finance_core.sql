@@ -33,6 +33,7 @@ BEGIN
         WHEN 'tax_payable' THEN 'liability'
         WHEN 'fee_revenue' THEN 'revenue'
         WHEN 'fx_spread_revenue' THEN 'revenue'
+        WHEN 'subscription_revenue' THEN 'revenue'
         WHEN 'stripe_fees' THEN 'expense'
         WHEN 'platform_loss' THEN 'expense'
         WHEN 'fx_position' THEN 'clearing'

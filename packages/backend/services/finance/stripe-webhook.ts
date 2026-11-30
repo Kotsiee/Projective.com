@@ -2,6 +2,7 @@ import {
 	type BankPayoutStatus,
 	type HandledStripeEvent,
 	payoutAccountStatusFor,
+	PLAN_CHECKOUT_METADATA,
 } from "@projective/types/finance";
 import { getStripe, type Stripe } from "../../core/stripe.ts";
 import {
@@ -10,10 +11,10 @@ import {
 	recordBankPayout,
 	recordCardPaymentFailure,
 	recordChargeRefunded,
-	recordRefundEvent,
 	recordDisputeClosed,
 	recordDisputeOpened,
 	recordDisputeUpdated,
+	recordRefundEvent,
 	recordSavedCard,
 	recordTransferCreated,
 	recordTransferReversed,
@@ -26,6 +27,7 @@ import {
 	confirmedCardOf,
 	retrieveTransfersCapability,
 } from "./stripe-rails.ts";
+import { applySubscriptionPlan } from "./subscription-events.ts";
 
 /**
  * stripe-webhook — what a VERIFIED Stripe event means for the ledger, as a pure plan, and the one
@@ -138,6 +140,23 @@ export type StripePlan =
 	}
 	| { kind: "account_updated"; account: string }
 	| { kind: "card_saved"; card: ConfirmedCard }
+	| {
+		/** A plan's Billing Checkout finished (SBP S4): the subscription it made is re-read, never trusted. */
+		kind: "subscription_checkout";
+		session: string;
+		subscription: string;
+	}
+	| {
+		kind: "subscription_changed";
+		eventType: Extract<HandledStripeEvent, `customer.subscription.${string}`>;
+		subscription: string;
+	}
+	| {
+		kind: "subscription_invoice";
+		eventType: Extract<HandledStripeEvent, `invoice.${string}`>;
+		invoice: string;
+		subscription: string;
+	}
 	| { kind: "ignore"; reason: string };
 
 /** What every dispute event carries about its dispute: enough to record the case whichever comes first. */
@@ -185,6 +204,17 @@ function disputeFactsOf(dispute: Stripe.Dispute | null | undefined): DisputeFact
 		currency: dispute.currency.toUpperCase(),
 		reason: text(dispute.reason, 120),
 	};
+}
+
+/**
+ * Whether Stripe metadata names a plan Projective sold: every Billing Checkout this platform starts
+ * stamps the subject on the session and its subscription (`PLAN_CHECKOUT_METADATA`, SBP S4). Anything
+ * else on the account (a subscription made by hand in the Dashboard) is acknowledged and ignored.
+ */
+function isPlanCheckout(metadata: Stripe.Metadata | null | undefined): boolean {
+	const subjectType = text(metadata?.[PLAN_CHECKOUT_METADATA.subjectType], 20);
+	const subjectId = text(metadata?.[PLAN_CHECKOUT_METADATA.subjectId], 64);
+	return subjectType !== null && subjectId !== null && UUID_RE.test(subjectId);
 }
 
 /**
@@ -391,6 +421,50 @@ export function planStripeEvent(event: Stripe.Event): StripePlan {
 			}
 			return { kind: "card_saved", card };
 		}
+		// SBP S4: only ids are taken from a subscription event. The door's facts come from the objects
+		// re-read from Stripe (subscription-events.ts), so a replayed or out-of-order delivery applies the
+		// subscription as it is now, and nothing a browser could touch is trusted.
+		case "checkout.session.completed": {
+			const session = event.data.object;
+			if (session.mode !== "subscription") {
+				return { kind: "ignore", reason: "the Checkout Session is not a plan purchase" };
+			}
+			const subscription = idOf(session.subscription);
+			if (!session.id || !subscription || !isPlanCheckout(session.metadata)) {
+				return { kind: "ignore", reason: "the Checkout Session is not a plan Projective started" };
+			}
+			return { kind: "subscription_checkout", session: session.id, subscription };
+		}
+		case "customer.subscription.created":
+		case "customer.subscription.updated":
+		case "customer.subscription.deleted": {
+			const subscription = event.data.object;
+			if (!subscription.id || !isPlanCheckout(subscription.metadata)) {
+				return { kind: "ignore", reason: "the subscription is not a plan Projective sold" };
+			}
+			return { kind: "subscription_changed", eventType: event.type, subscription: subscription.id };
+		}
+		case "invoice.paid":
+		case "invoice.payment_failed": {
+			const invoice = event.data.object;
+			const details = invoice.parent?.subscription_details ?? null;
+			const subscription = idOf(details?.subscription);
+			if (!invoice.id || !subscription) {
+				return { kind: "ignore", reason: "the invoice is not a subscription's" };
+			}
+			if (!isPlanCheckout(details?.metadata)) {
+				return {
+					kind: "ignore",
+					reason: "the invoice's subscription is not a plan Projective sold",
+				};
+			}
+			return {
+				kind: "subscription_invoice",
+				eventType: event.type,
+				invoice: invoice.id,
+				subscription,
+			};
+		}
 		default:
 			return { kind: "ignore", reason: `event type ${event.type} is not handled` };
 	}
@@ -578,6 +652,10 @@ export function applyStripePlan(
 			return syncConnectAccount(plan.account);
 		case "card_saved":
 			return saveCardFromEvent(plan.card);
+		case "subscription_checkout":
+		case "subscription_changed":
+		case "subscription_invoice":
+			return applySubscriptionPlan(eventId, plan, livemode);
 	}
 }
 
@@ -601,7 +679,11 @@ export async function syncConnectAccount(accountId: string): Promise<EventOutcom
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		if (/P0002|no payout account is recorded/.test(message)) {
-			return { outcome: "unmatched", detail: "no payout account is recorded for that account", raw: {} };
+			return {
+				outcome: "unmatched",
+				detail: "no payout account is recorded for that account",
+				raw: {},
+			};
 		}
 		throw error;
 	}
@@ -648,6 +730,10 @@ async function saveCardFromEvent(card: ConfirmedCard): Promise<EventOutcome> {
 		createdBy: card.createdBy,
 		makeDefault: false,
 	});
-	return { outcome: "applied", detail: `card saved (${saved.brand} ${saved.last4 ?? ""})`, raw: {} };
+	return {
+		outcome: "applied",
+		detail: `card saved (${saved.brand} ${saved.last4 ?? ""})`,
+		raw: {},
+	};
 }
 // #endregion

@@ -3971,6 +3971,16 @@ It is a satellite of this section: where they differ, this section wins, and its
   is known only at claim), and has one destination (a team payout splits across members).
   **Confirmed by the product owner 2026-09-29** (Decision #125): Separate Charges & Transfers is the
   pattern.
+- **Plans (Stripe Billing, SBP S4; Decision #252 (f), #618):** a plan is bought through a Stripe
+  Billing **Checkout Session** (`mode: subscription`, card only) on the platform account: the
+  platform's own revenue, never a wallet debit. `SubscriptionBackendService` asks
+  `finance.begin_plan_checkout` (the caller's JWT) who may buy what, pairs the subject's billing
+  owner with one Stripe Customer (`finance.processor_customers`), and opens the session with the
+  plan's Price and, for a seat-priced plan, its seat Price (`finance.plan_prices`, set per account
+  by `scripts/stripe-plan-prices.ts`). The webhook re-reads every subscription and invoice before
+  `finance.apply_subscription_event` records it; a paid invoice posts to the journal's
+  `subscription_revenue` and the external reconciliation matches its charge. Changes and
+  cancellations go through the **customer portal**, one configuration per plan audience.
 - **Identity & readiness (KYC/KYB):** **Stripe Identity** performs the freelancer Level-2 gov-ID /
   liveness check; **Stripe Connect** onboarding performs business KYB. The verdicts are mirrored
   into the app-owned caches (`org.freelancer_profiles.kyc_*`, `org.business_profiles.kyb_*`) and the
