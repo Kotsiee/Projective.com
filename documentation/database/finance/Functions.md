@@ -716,7 +716,8 @@ result.
   subscription, grant or subject. Prices are GBP minor units, never converted. Parsed by
   `PublicPlanCatalogueRowSchema` and mapped by `parsePublicPlanCatalogue`
   (`@projective/types/finance`, `plan-catalogue.ts`); probes `plan_held_states.sql` §3 and
-  `agency_plan.sql` §5.
+  `agency_plan.sql` §5. `PricingBackendService.catalogue` (SBP S3) reads it for
+  `GET /api/finance/plans`, shaped by `toPricingCatalogue` (`pricing.ts`) and cached 5 minutes.
 - **`finance.fn_subject_standing_level(subject_type, subject_id) → smallint`** — defers to
   `org.fn_standing_level` for earning subjects; buyer subjects (`business`/`enterprise`) resolve
   to rung `1`, because they carry the Client Trust Score rather than Standing. A person metered as

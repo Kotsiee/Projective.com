@@ -261,7 +261,8 @@ Parsed by one Zod `PricingQuerySchema` (`@projective/types/finance`); the canoni
 `/settings/billing`, `AllowanceMeter.tsx:43-48`) become `/pricing?target=<next plan>` built by one
 helper, `pricingHref(target, cycle?)`.
 
-**Status:** Open → SBP S3 (`PricingQuerySchema`, `pricingHref`), S5 (the upgrade links).
+**Status:** Fixed (SBP S3, `S3_COMMIT`): `PricingQuerySchema` (+ `parsePricingQuery`) and
+`pricingHref` in `@projective/types/finance` (`pricing.ts`) · the upgrade links are Open → S5.
 
 ### 4.3 Currency presentation
 
@@ -339,7 +340,7 @@ stays in the finding rows above.
 | #252 (a)–(m)                                                                                | P0       | SBP S0                | Fixed (S0, Wave 1.1, `94d22e84`); Agency and Enterprise storage ruled 2026-11-27 (2 000 GiB) |
 | L14, L15, L16                                                                               | P0       | SBP S1                | Fixed: L14, L15 (S1, `6e76132c`); L16 (S0, `94d22e84`)                                        |
 | D11                                                                                         | P0       | SBP S5                | Open → S5                                                                                    |
-| L13, §4.2, §4.3 (public plan read, `/api/finance/plans`, `PricingBackendService`)           | P1       | SBP S1 (the read), S3 | The read fixed (S1, `6e76132c`) · Open → S3                                                   |
+| L13, §4.2, §4.3 (public plan read, `/api/finance/plans`, `PricingBackendService`)           | P1       | SBP S1 (the read), S3 | Fixed: the read (S1, `6e76132c`); the route and service (S3, `S3_COMMIT`)                     |
 | §4.1, D1–D10, R5 (`/pricing` route, switcher band, columns, matrix)                         | P1       | SBP S6                | Open → S6                                                                                    |
 | §0 row 3 (megamenu / footer "Pricing" → `/pricing`); §4.2 upgrade links via `pricingHref`   | P1       | SBP S7; S5            | Partly fixed (P8, `9d5bc074`; `c82008df` → `/features#pricing`) · Open → S7, S5              |
 | Pricing Dev Context Switcher axis (`pricingViewer`: guest · free · pro · team_pro · agency) | P1       | SBP S6                | Open → S6                                                                                    |

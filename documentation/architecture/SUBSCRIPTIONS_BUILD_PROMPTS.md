@@ -8,8 +8,8 @@
 > OWNER RULINGS (2026-10-30; the table is [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md)
 > Part C), with #472 for UAT.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 2 partly done, 3 done (§0 ledger).
-> Runnable now: S3, X1 and X2.
+> **Verified against code 2026-11-23 at `f2e25929`.** 6 open, 2 partly done, 4 done (§0 ledger).
+> Runnable now: S4, S5, X1 and X2.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -35,19 +35,20 @@
 | S0 | #252's OWNER RULINGS recorded on the row; finance-model.md §16.1 numbers; PRODUCT_SPEC §7 wording | `94d22e84` | `f2e25929` |
 | S1 | One held-state rule in SQL and TS (past_due keeps the plan for the grace, paused falls back); a guest-readable `finance.get_public_plan_catalogue()`; the business plan gates seeded off for UAT (#472) | `6e76132c`  | `06525205` |
 | S2 | `finance.plan_prices` (a monthly row per plan, annual where ruled) and the catalogue's `prices[]`; seat pricing (`plans.included_seats` beside `per_seat_cents`, a paid plan's seats uncapped); the `team_agency` row; every plan re-seeded to #252's dials (Business Pro £39, Enterprise £89 + £6 and 2 000 GiB); `custom_treasury_export`; probe `agency_plan.sql` (#252, BUILT clause) | `03c48918` | `ae70fa5b` |
+| S3 | `PricingBackendService` (`catalogue`: the public catalogue as planes → audiences → plans, GBP figures, cached 5 minutes per isolate; `current`: the acting subject's plan through `PlanBackendService.current(actor, holder)`) and `GET · HEAD /api/finance/plans`; `pricing.ts` (`PricingCatalogueSchema`, `describeEntitlements`, `PricingQuerySchema`, `pricingHref`) and `planHolderFor` | `S3_COMMIT` | `5cdf7539` |
 
 ### 0.1 Run order
 
 | Phase                           | Prompts      | Why this order                                                                                                                                                                               |
 | :------------------------------ | :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — Database & seeds**        | ✅ S1 → ✅ S2 | Both done. S1 made one held-state rule, added the public catalogue read and switched the business plan gates off for UAT (#472); S2 added the price table, seat pricing and the agency tier. |
-| **2 — Services & routes**       | S3 → S4      | The read service and `/api/finance/plans` first; the checkout (S4) needs S3's contract.                                                                                                      |
+| **2 — Services & routes**       | ✅ S3 → S4    | S3 (done) built the read service and `/api/finance/plans`; the checkout (S4) builds on its contract.                                                                                         |
 | **3 — UI**                      | S5 → S6 → S7 | Fix the existing plan UI and the link helper; then the `/pricing` page; then the entry points.                                                                                               |
 | **4 — Verification**            | S8           | Playwright across viewports, currencies and contrast modes.                                                                                                                                  |
 | **Roadmap (not buildable yet)** | X1, X2       | Hierarchical treasury and agency importers: ruled, each still to be specified.                                                                                                               |
 | **Last**                        | Z1           | Docs sweep.                                                                                                                                                                                  |
 
-- **✅ S1 → ✅ S2 → S3 → S4 close PRD-F14** (High · UAT; USER_FLOWS MW-27, MW-20, MW-25,
+- **✅ S1 → ✅ S2 → ✅ S3 → S4 close PRD-F14** (High · UAT; USER_FLOWS MW-27, MW-20, MW-25,
   MK-07, MK-24). They run as the second SQL session beside `FINANCE_BUILD_PROMPTS.md` §0.1's finance
   SQL lane, in its Waves 2–3: before each starts, check that its FILES are disjoint from the
   SQL-lane prompt running then. FBP MR8b, which S4 never ran beside (`00001230` +
@@ -181,52 +182,12 @@ Both prompts are done (§0.0); S2's text is at `ae70fa5b`.
 
 ## 4. Phase 2 — Services & routes
 
-### S3 — `PricingBackendService` and `GET /api/finance/plans`
-
-```text
-PROMPT S3: One read for the plan catalogue, shaped for display
-
-ROLE: Backend engineer. Evidence: SUBSCRIPTIONS_AUDIT L13, §4.2, §4.3. Needs S1 (done, `6e76132c`:
-the RPC finance.get_public_plan_catalogue(), parsed and mapped by parsePublicPlanCatalogue in
-@projective/types/finance; HELD_PLAN_STATES + holdsPlan for the held plan) and S2 (done,
-`03c48918`: each catalogue plan's active prices[] — monthly, and annual where ruled — and its
-includedSeats beside perSeatCents; a seat-priced plan never caps its seats).
-
-FILES:
-  - packages/backend/services/finance/PricingBackendService.ts (new):
-      * static catalogue(viewer | null): ServiceResult<PricingCatalogue> — calls
-        finance.get_public_plan_catalogue with the anon client for a guest and the viewer's JWT
-        for a signed-in caller; maps to PricingCatalogue (packages/types/finance/pricing.ts, new):
-        planes → audiences → plans → { code, label, tier, prices: { monthly?, annual? } as
-        MoneyFigure (minor units + 'GBP' origin, NEVER converted here), customPriced,
-        perSeat?, highlights: string[] built from entitlements by ONE pure function
-        describeEntitlements() (e.g. "15 seats", "Unlimited seats", "150 proposals a week") }.
-      * static current(viewer): delegates to PlanBackendService.current for the viewer's ACTING
-        subject (personal, team, business, enterprise) — extend PlanBackendService.current to take
-        the acting subject instead of reading audience='individual' only.
-      * Cache the catalogue per isolate for 5 minutes (it is public and changes on deploy).
-  - packages/types/finance/pricing.ts (new): PricingCatalogueSchema, PricingQuerySchema
-    ({ plane?: 'individual'|'team'|'business', cycle?: 'monthly'|'annual', target?: PlanCode }, every
-    unknown value parsed to undefined — never a 400 for a marketing URL), pricingHref(target?, cycle?).
-  - apps/web/routes/api/finance/plans.ts (new): GET · HEAD; parse nothing but optional ?plane=; call
-    PricingBackendService.catalogue; Cache-Control public, max-age=300 for a guest, private for a
-    signed-in caller (the response then carries `current`).
-  - documentation/architecture/ROUTING.md API table: the /api/finance/plans row (the "Planned"
-    marker S6 removes for the page row).
-
-ACCEPTANCE:
-  - Unit tests: describeEntitlements() for unlimited, limit, flag and standing-scaled keys
-    (published_listings reads "2× your Standing base", never a number); PricingQuerySchema drops
-    unknown values; pricingHref('team_pro', 'annual') === '/pricing?target=team_pro&cycle=annual'.
-  - curl as a guest returns 200 with the public plans and no `current`.
-```
-
 ### S4 — Plan checkout on Stripe Billing (#252 (f))
 
 ```text
 PROMPT S4: Buying a plan — Stripe Billing Checkout and the subscription webhook
 
-ROLE: Payments engineer. Evidence: SUBSCRIPTIONS_AUDIT §0 last row, L4, L6, L7, §4.4. Needs S3.
+ROLE: Payments engineer. Evidence: SUBSCRIPTIONS_AUDIT §0 last row, L4, L6, L7, §4.4. Needs S3 (done, `S3_COMMIT`).
 
 How a plan is paid (ruled: Decision #252 (f), [1]): Stripe Billing Checkout, card only, recurring;
 the platform's own revenue, never a wallet debit (the wallet holds client money bound for escrow).
@@ -285,7 +246,7 @@ ACCEPTANCE:
 ```text
 PROMPT S5: Plan prices in the viewer's currency, and one way to say "see plans"
 
-ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT D11, §4.2. Needs S3 (pricingHref).
+ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT D11, §4.2. Needs S3 (done, `S3_COMMIT`: pricingHref).
 
 FILES:
   - apps/web/features/settings/components/sections/billing/PlanBlock.tsx: render every price
@@ -310,7 +271,7 @@ ACCEPTANCE:
 ```text
 PROMPT S6: /pricing — two planes, three audiences, one comparison, in the viewer's currency
 
-ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT §4, §5 (D1–D10). Needs S3. Read
+ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT §4, §5 (D1–D10). Needs S3 (done, `S3_COMMIT`). Read
 DESIGN_SYSTEM.md Part D (GuestShell, slot resolvers §D.7.5), §B.4, §B.8, §B.9, §B.11, §C.1.
 Ruled (#252 S1, (l)): the three tabs read Individual · Team / Agency · Business / Enterprise, and
 Enterprise is a priced column; the fee is one sentence ("5% on every plan") and the Standing taper

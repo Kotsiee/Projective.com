@@ -3,6 +3,8 @@ import {
 	type CurrentPlan,
 	HELD_PLAN_STATES,
 	holdsPlan,
+	type PlanHolder,
+	planHolderFor,
 	type PlanOffer,
 	PlanTier,
 	subscriptionGraceDaysFrom,
@@ -13,9 +15,11 @@ import { getUserClient, isFinanceBackendLive } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 
 /**
- * PlanBackendService — the person's own plan for Settings → Billing's subscription placeholder: the
- * plan held (or the individual audience's free default when no subscription row exists), its state
- * and renewal date, and the audience's public plans for the comparison.
+ * PlanBackendService — the plan a holder holds: the person's own for Settings → Billing's
+ * subscription placeholder, or the acting team's, business's or enterprise's for `/pricing`'s "Your
+ * plan" (SBP S3). It answers the plan held (or the holder's audience's free default when no
+ * subscription row exists), its state and renewal date, and the audience's public plans for the
+ * comparison.
  *
  * Read-only by design: there is no plan checkout yet, so nothing here changes a subscription. The
  * reads run on the caller's token under `finance.plans` "Read public plans",
@@ -71,9 +75,19 @@ export function toPlanOffer(row: PlanRow): PlanOffer | null {
 // #endregion
 
 export class PlanBackendService {
-	/** The caller's plan, its state and the individual plans it compares with. */
-	static async current(actor: ReadActor): Promise<ServiceResult<{ plan: CurrentPlan | null }>> {
+	/**
+	 * The plan `holder` holds, its state and the plans of its audience it compares with. The holder
+	 * defaults to the caller in person (Settings → Billing); `/pricing` passes the acting subject. RLS
+	 * decides what is visible: `finance.subscriptions` "View own subscriptions" shows a team's,
+	 * business's or enterprise's rows to its members only, so a holder the caller does not belong to
+	 * reads as its free default.
+	 */
+	static async current(
+		actor: ReadActor,
+		holder: PlanHolder | null = planHolderFor({ ...actor, contextType: "personal" }),
+	): Promise<ServiceResult<{ plan: CurrentPlan | null }>> {
 		if (!actor.userId) return fail(401, { message: "Sign in to see your plan." });
+		if (!holder) return ok({ plan: null });
 		if (!isFinanceBackendLive() || !canReadLive(actor)) return ok({ plan: null });
 		try {
 			const client = getUserClient(actor.accessToken);
@@ -81,13 +95,13 @@ export class PlanBackendService {
 			const [plans, subs, grace] = await Promise.all([
 				db.from("plans")
 					.select(PLAN_COLUMNS)
-					.eq("audience", "individual")
+					.eq("audience", holder.audience)
 					.eq("is_public", true)
 					.order("sort_order"),
 				db.from("subscriptions")
 					.select("plan_id, state, current_period_end, cancel_at_period_end")
-					.in("subject_type", ["user", "freelancer"])
-					.eq("subject_id", actor.userId)
+					.in("subject_type", [...holder.subjectTypes])
+					.eq("subject_id", holder.subjectId)
 					.in("state", [...HELD_PLAN_STATES])
 					.order("started_at", { ascending: false })
 					.limit(1),

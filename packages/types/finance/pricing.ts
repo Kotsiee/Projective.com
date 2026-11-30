@@ -1,0 +1,443 @@
+import { z } from "zod";
+import { minorUnitsNonNeg, timestamp } from "./common.ts";
+import type { EntitlementKey } from "./entitlements.ts";
+import type { PublicPlan, PublicPlanCatalogue, PublicPlanEntitlement } from "./plan-catalogue.ts";
+import { PlanAudience, PlanCode, PlanTier, SubscriptionState } from "./plans.ts";
+
+/**
+ * The plan catalogue shaped for display — what `GET /api/finance/plans` answers and `/pricing`
+ * (SBP S6) draws: planes → audiences → plans, each plan with its prices as GBP figures and its
+ * entitlements described in words (SBP S3; SUBSCRIPTIONS_AUDIT L13, §4.2, §4.3).
+ *
+ * Built from the public catalogue (`plan-catalogue.ts`, `finance.get_public_plan_catalogue()`) by one
+ * pure mapper, {@link toPricingCatalogue}, so the service, a test and a client preview all shape it the
+ * same way. Prices stay GBP minor units here: a page converts them through `MoneyView` from that
+ * origin and never from another conversion (§4.3).
+ *
+ * Nothing here can monetise execution capacity or Standing: a Standing-scaled entitlement is
+ * described relative to the Standing the subject earned ("2× your Standing base"), never as a number
+ * a plan could be said to sell (finance-model.md §16.1).
+ */
+
+// #region Planes
+/**
+ * The three planes `/pricing` switches between (Decision #252 (e), (k)): Individual · Team / Agency ·
+ * Business / Enterprise. A plane groups one or more plan audiences.
+ */
+export const PricingPlane = z.enum(["individual", "team", "business"]);
+export type PricingPlane = z.infer<typeof PricingPlane>;
+
+/** Which audiences each plane shows, in display order. */
+export const PRICING_PLANE_AUDIENCES: Readonly<Record<PricingPlane, readonly PlanAudience[]>> = {
+	individual: ["individual"],
+	team: ["team"],
+	business: ["business", "enterprise"],
+};
+
+/** The plane an audience is shown on. */
+export function planeOf(audience: PlanAudience): PricingPlane {
+	switch (audience) {
+		case "individual":
+			return "individual";
+		case "team":
+			return "team";
+		default:
+			return "business";
+	}
+}
+
+/** The billing cycles `/pricing` offers. A `custom` plan is priced by contract and shows no figure. */
+export const PricingCycle = z.enum(["monthly", "annual"]);
+export type PricingCycle = z.infer<typeof PricingCycle>;
+// #endregion
+
+// #region Catalogue
+/**
+ * A price as `finance.plans` stores it: GBP minor units, never converted at rest or in transit. A
+ * page renders it through `MoneyView` with this origin.
+ */
+export const MoneyFigureSchema = z.object({
+	minor: minorUnitsNonNeg,
+	currency: z.literal("GBP"),
+});
+export type MoneyFigure = z.infer<typeof MoneyFigureSchema>;
+
+/** The prices a plan is offered at, by cycle. A cycle with no figure is not offered. */
+export const PricingPricesSchema = z.object({
+	monthly: MoneyFigureSchema.optional(),
+	annual: MoneyFigureSchema.optional(),
+});
+export type PricingPrices = z.infer<typeof PricingPricesSchema>;
+
+/** One plan as `/pricing` draws it. */
+export const PricingPlanSchema = z.object({
+	/** The catalogue's code: a string, so a plan the RPC adds is shown before `PlanCode` learns it. */
+	code: z.string().min(1).max(60),
+	label: z.string().min(1).max(80),
+	tier: PlanTier,
+	prices: PricingPricesSchema,
+	/** Priced by contract: no figure is shown, only "Talk to us". */
+	customPriced: z.boolean(),
+	/**
+	 * The seats the price includes, on a seat-priced plan (a manager is a seat on a business plan).
+	 * Absent on a plan that is not seat-priced, which keeps its seat cap instead.
+	 */
+	includedSeats: z.number().int().min(0).optional(),
+	/** The monthly price of each seat past {@link includedSeats}; present exactly when it is. */
+	perSeat: MoneyFigureSchema.optional(),
+	/** The plan's entitlements in words, from {@link describeEntitlements}. */
+	highlights: z.array(z.string().min(1).max(120)),
+});
+export type PricingPlan = z.infer<typeof PricingPlanSchema>;
+
+/** The public plans of one audience, `sort_order` first. */
+export const PricingAudienceSchema = z.object({
+	audience: PlanAudience,
+	plans: z.array(PricingPlanSchema),
+});
+export type PricingAudience = z.infer<typeof PricingAudienceSchema>;
+
+/** One plane of the catalogue and its audiences. */
+export const PricingPlaneSchema = z.object({
+	plane: PricingPlane,
+	audiences: z.array(PricingAudienceSchema),
+});
+export type PricingPlaneGroup = z.infer<typeof PricingPlaneSchema>;
+
+/** The whole display catalogue: the planes in switcher order. */
+export const PricingCatalogueSchema = z.object({
+	planes: z.array(PricingPlaneSchema),
+});
+export type PricingCatalogue = z.infer<typeof PricingCatalogueSchema>;
+
+/**
+ * The plan the signed-in caller's ACTING subject holds (the personal account, or the team, business
+ * or enterprise being acted as): the plan `/pricing` marks "Your plan".
+ */
+export const PricingCurrentSchema = z.object({
+	audience: PlanAudience,
+	plane: PricingPlane,
+	planCode: z.string().min(1).max(60),
+	/** `null` = holding the audience's free default, with no subscription behind it. */
+	state: SubscriptionState.nullable(),
+	renewsAt: timestamp.nullable(),
+	cancelAtPeriodEnd: z.boolean(),
+});
+export type PricingCurrent = z.infer<typeof PricingCurrentSchema>;
+
+/**
+ * `GET /api/finance/plans`. A guest's answer carries no `current`; a signed-in caller's carries it,
+ * `null` when the plan could not be read.
+ */
+export const PricingResponseSchema = z.object({
+	ok: z.literal(true),
+	catalogue: PricingCatalogueSchema,
+	current: PricingCurrentSchema.nullable().optional(),
+});
+export type PricingResponse = z.infer<typeof PricingResponseSchema>;
+// #endregion
+
+// #region Entitlements in words
+/** How one entitlement key reads as a highlight. */
+type EntitlementWording =
+	| { kind: "count"; one: string; many: string }
+	| { kind: "storage" }
+	| { kind: "retention" }
+	| { kind: "flag"; label: string }
+	| { kind: "hidden"; why: string };
+
+/**
+ * Every entitlement key's wording, in the order highlights are listed (the finance-model.md §16.1
+ * matrix order). A key the enum gains reads as hidden until it is worded here, and
+ * `pricing.test.ts` fails until it is: the vocabulary and this table change in the same commit.
+ */
+const ENTITLEMENT_WORDING: Readonly<Partial<Record<EntitlementKey, EntitlementWording>>> = {
+	team_seats: { kind: "count", one: "seat", many: "seats" },
+	enterprise_seats: { kind: "count", one: "seat", many: "seats" },
+	business_managers: { kind: "count", one: "manager", many: "managers" },
+	enterprise_businesses: { kind: "count", one: "business", many: "businesses" },
+	departments: { kind: "count", one: "department", many: "departments" },
+	private_drafts: { kind: "count", one: "private draft", many: "private drafts" },
+	active_public_projects: {
+		kind: "count",
+		one: "live public project",
+		many: "live public projects",
+	},
+	team_public_projects: { kind: "count", one: "live public project", many: "live public projects" },
+	business_public_projects: {
+		kind: "count",
+		one: "live public project",
+		many: "live public projects",
+	},
+	published_listings: { kind: "count", one: "published listing", many: "published listings" },
+	weekly_proposals: { kind: "count", one: "proposal a week", many: "proposals a week" },
+	proposal_buffer_per_10h: {
+		kind: "count",
+		one: "proposal every 10 hours",
+		many: "proposals every 10 hours",
+	},
+	teams_owned: { kind: "count", one: "team owned", many: "teams owned" },
+	businesses_owned: { kind: "count", one: "business owned", many: "businesses owned" },
+	teams_joined: { kind: "count", one: "team joined", many: "teams joined" },
+	businesses_joined: { kind: "count", one: "business joined", many: "businesses joined" },
+	storage_megabytes: { kind: "storage" },
+	split_template_co_op: { kind: "flag", label: "Co-op splits" },
+	split_template_finders_fee: { kind: "flag", label: "Finder's fee splits" },
+	split_template_benevolent_dictator: { kind: "flag", label: "Benevolent dictator splits" },
+	pooled_wallet_full: { kind: "flag", label: "Full pooled wallet with spending caps" },
+	intervaled_invoicing: { kind: "flag", label: "Monthly invoicing" },
+	promoted_placement: { kind: "flag", label: "Promoted placement" },
+	advanced_analytics: { kind: "flag", label: "Advanced analytics" },
+	audit_log_retention_days: { kind: "retention" },
+	custom_treasury_export: { kind: "flag", label: "Custom treasury export" },
+	discovery_boost: {
+		kind: "hidden",
+		why: "Retired: organic ranking is never for sale (Decision #454).",
+	},
+	sso_enabled: { kind: "hidden", why: "SSO is Planned and hidden (#336, #252 ruling S7)." },
+	negotiated_platform_fee: {
+		kind: "hidden",
+		why: "A negotiated rate is a contract term, never a plan perk or a /pricing claim (#252 (l)).",
+	},
+	instant_payouts_included: {
+		kind: "hidden",
+		why: "Instant payout pricing is still TBD platform-wide (Decision #55).",
+	},
+	api_access: { kind: "hidden", why: "Not a finance-model.md §16.1 lever: nothing offers it yet." },
+	dedicated_support: {
+		kind: "hidden",
+		why: "Not a finance-model.md §16.1 lever: nothing offers it yet.",
+	},
+};
+
+/** The order highlights are listed in: the wording table's own order, one entry per worded key. */
+export const HIGHLIGHT_ORDER: readonly EntitlementKey[] = Object.keys(
+	ENTITLEMENT_WORDING,
+) as EntitlementKey[];
+
+/** `2048000` → `"2,048,000"`: whole numbers grouped in threes, the en-GB way. */
+function groupDigits(value: number): string {
+	return String(Math.trunc(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+/** A basis-point multiplier as a factor: `20000` → `"2"`, `15000` → `"1.5"`. */
+function factorOf(multiplierBp: number): string {
+	const whole = Math.floor(multiplierBp / 10000);
+	const rest = multiplierBp % 10000;
+	if (rest === 0) return String(whole);
+	return `${whole}.${String(rest).padStart(4, "0").replace(/0+$/, "")}`;
+}
+
+/** One count entitlement in words, or `null` when it grants nothing to show. */
+function describeCount(
+	entitlement: PublicPlanEntitlement,
+	wording: { one: string; many: string },
+): string | null {
+	if (entitlement.isUnlimited) return `Unlimited ${wording.many}`;
+	if (entitlement.scaling === "standing_base") {
+		if (entitlement.multiplierBp <= 0) return null;
+		const factor = factorOf(entitlement.multiplierBp);
+		const capitalised = wording.many.charAt(0).toUpperCase() + wording.many.slice(1);
+		return factor === "1"
+			? `${capitalised} at your Standing base`
+			: `${capitalised} at ${factor}× your Standing base`;
+	}
+	const limit = entitlement.limitValue;
+	if (limit === null || limit <= 0) return null;
+	const counted = `${groupDigits(limit)} ${limit === 1 ? wording.one : wording.many}`;
+	return entitlement.scaling === "standing_bonus" ? `${counted} + your Standing bonus` : counted;
+}
+
+/** Storage in GiB (the column is MiB, `storage_megabytes`), or `null` when it grants none. */
+function describeStorage(entitlement: PublicPlanEntitlement): string | null {
+	if (entitlement.isUnlimited) return "Unlimited storage";
+	const mebibytes = entitlement.limitValue;
+	if (mebibytes === null || mebibytes <= 0) return null;
+	if (mebibytes % 1024 === 0) return `${groupDigits(mebibytes / 1024)} GiB storage`;
+	return `${groupDigits(mebibytes)} MiB storage`;
+}
+
+/** Audit-log retention, or `null` when it grants none. */
+function describeRetention(entitlement: PublicPlanEntitlement): string | null {
+	if (entitlement.isUnlimited) return "Audit log kept indefinitely";
+	const days = entitlement.limitValue;
+	if (days === null || days <= 0) return null;
+	return `${groupDigits(days)}-day audit log`;
+}
+
+/**
+ * The entitlement a seat-priced plan bills per seat, by audience: on a business plan a seat is a
+ * manager (finance-model.md §16.1). An individual plan is never seat-priced.
+ */
+export const SEAT_ENTITLEMENT: Readonly<Partial<Record<PlanAudience, EntitlementKey>>> = {
+	team: "team_seats",
+	business: "business_managers",
+	enterprise: "enterprise_seats",
+};
+
+/** The seats a seat-priced plan's price includes, and which entitlement counts them. */
+export interface IncludedSeats {
+	key: EntitlementKey;
+	included: number;
+}
+
+/**
+ * A plan's entitlements in words, in the §16.1 matrix order: "3 seats", "10 seats included", "150
+ * proposals a week + your Standing bonus", "Published listings at 2× your Standing base", "500 GiB
+ * storage", "Promoted placement".
+ *
+ * A seat-priced plan (`seats`) never caps its seat entitlement, but each seat past the included ones
+ * is billed, so that entitlement reads "10 seats included", never "Unlimited seats"; the page adds
+ * the per-seat price from `PricingPlan.perSeat` through `MoneyView`, since money is never copy here.
+ *
+ * The one place an entitlement becomes copy (SBP S3). What it leaves out:
+ * - a limit of 0, or a missing one, and a flag that is off: the plan does not grant them;
+ * - a Standing-scaled value as a number: it depends on the Standing the subject earned, so it reads
+ *   relative to that ("2× your Standing base"), never as a figure a plan could be said to sell;
+ * - the keys worded `hidden` above (retired, planned and hidden, or not a §16.1 lever), whatever the
+ *   plan grants;
+ * - a line another key already said (Enterprise grants both `active_public_projects` and
+ *   `business_public_projects` unlimited: "Unlimited live public projects" reads once).
+ */
+export function describeEntitlements(
+	entitlements: readonly PublicPlanEntitlement[],
+	seats?: IncludedSeats,
+): string[] {
+	const byKey = new Map(
+		entitlements.map((entitlement) => [entitlement.entitlementKey, entitlement]),
+	);
+	const highlights: string[] = [];
+	for (const key of HIGHLIGHT_ORDER) {
+		const entitlement = byKey.get(key);
+		if (!entitlement) continue;
+		const wording = ENTITLEMENT_WORDING[key];
+		if (!wording) continue;
+		let line: string | null = null;
+		if (wording.kind === "flag") {
+			line = entitlement.kind === "flag" && entitlement.flagValue ? wording.label : null;
+		} else if (entitlement.kind !== "limit") {
+			line = null;
+		} else if (wording.kind === "count" && seats?.key === key && entitlement.isUnlimited) {
+			line = `${groupDigits(seats.included)} ${
+				seats.included === 1 ? wording.one : wording.many
+			} included`;
+		} else if (wording.kind === "count") {
+			line = describeCount(entitlement, wording);
+		} else if (wording.kind === "storage") {
+			line = describeStorage(entitlement);
+		} else if (wording.kind === "retention") {
+			line = describeRetention(entitlement);
+		}
+		if (line && !highlights.includes(line)) highlights.push(line);
+	}
+	return highlights;
+}
+// #endregion
+
+// #region Mapper
+/** A price in GBP minor units → its figure; `null` when there is none to show. */
+function figureOf(minor: number | null): MoneyFigure | undefined {
+	return minor === null ? undefined : { minor, currency: "GBP" };
+}
+
+/**
+ * One public plan → its display shape, or `null` when a price is not in GBP: plans are priced in GBP
+ * and never converted at rest, so another currency is outside the SSOT (§4.3).
+ *
+ * The figures are the plan's active `finance.plan_prices` rows (SBP S2): an interval with no row, or a
+ * `null` price, is not offered, while a free plan's 0 is a real £0. A custom-priced plan shows none.
+ */
+export function toPricingPlan(plan: PublicPlan): PricingPlan | null {
+	if (plan.currency !== "GBP") return null;
+	if (plan.prices.some((price) => price.currency !== "GBP")) return null;
+	const prices: PricingPrices = {};
+	if (!plan.isCustomPriced) {
+		for (const price of plan.prices) {
+			const figure = figureOf(price.priceCents);
+			if (figure) prices[price.billingInterval] = figure;
+		}
+	}
+	const seatPriced = plan.includedSeats !== null && plan.perSeatCents !== null;
+	const perSeat = seatPriced ? figureOf(plan.perSeatCents) : undefined;
+	const seatKey = SEAT_ENTITLEMENT[plan.audience];
+	const seats = seatPriced && seatKey && plan.includedSeats !== null
+		? { key: seatKey, included: plan.includedSeats }
+		: undefined;
+	return {
+		code: plan.code,
+		label: plan.label,
+		tier: plan.tier,
+		prices,
+		customPriced: plan.isCustomPriced,
+		...(seatPriced && plan.includedSeats !== null ? { includedSeats: plan.includedSeats } : {}),
+		...(perSeat ? { perSeat } : {}),
+		highlights: describeEntitlements(plan.entitlements, seats),
+	};
+}
+
+/**
+ * The public catalogue → the display catalogue: every plane in switcher order, each with the audiences
+ * that have a public plan, each audience's plans in the catalogue's own order. `null` when any plan is
+ * outside the SSOT, so a page shows nothing rather than a partial price list.
+ */
+export function toPricingCatalogue(catalogue: PublicPlanCatalogue): PricingCatalogue | null {
+	const byAudience = new Map<PlanAudience, PricingPlan[]>();
+	for (const plan of catalogue) {
+		const shaped = toPricingPlan(plan);
+		if (!shaped) return null;
+		const plans = byAudience.get(plan.audience) ?? [];
+		plans.push(shaped);
+		byAudience.set(plan.audience, plans);
+	}
+	return {
+		planes: PricingPlane.options.map((plane) => ({
+			plane,
+			audiences: PRICING_PLANE_AUDIENCES[plane]
+				.filter((audience) => (byAudience.get(audience)?.length ?? 0) > 0)
+				.map((audience) => ({ audience, plans: byAudience.get(audience) ?? [] })),
+		})),
+	};
+}
+
+/** The catalogue narrowed to one plane; the whole catalogue when `plane` is absent. */
+export function pricingCatalogueFor(
+	catalogue: PricingCatalogue,
+	plane?: PricingPlane,
+): PricingCatalogue {
+	return plane ? { planes: catalogue.planes.filter((group) => group.plane === plane) } : catalogue;
+}
+// #endregion
+
+// #region Query
+/**
+ * `/pricing`'s query (SUBSCRIPTIONS_AUDIT §4.2): `plane`, `cycle` and `target`. A marketing URL is
+ * never refused: every unknown or malformed value parses to `undefined`, and an unknown parameter is
+ * dropped. Whether `target` is a PUBLIC plan, and whether `cycle=annual` has a price, are answered by
+ * the page against the catalogue (SBP S6), not here.
+ */
+export const PricingQuerySchema = z.object({
+	plane: PricingPlane.optional().catch(undefined),
+	cycle: PricingCycle.optional().catch(undefined),
+	target: PlanCode.optional().catch(undefined),
+});
+export type PricingQuery = z.infer<typeof PricingQuerySchema>;
+
+/** A request's search params → the query, never throwing. A repeated parameter reads its last value. */
+export function parsePricingQuery(params: URLSearchParams): PricingQuery {
+	const parsed = PricingQuerySchema.safeParse(Object.fromEntries(params));
+	return parsed.success ? parsed.data : {};
+}
+
+/**
+ * The link to `/pricing`, emphasising `target` and opening on `cycle`. The one helper every upgrade
+ * link uses (§4.2): `pricingHref("team_pro", "annual")` → `/pricing?target=team_pro&cycle=annual`.
+ * `monthly` is the default cycle, so it is left out of the address, as the page drops it.
+ */
+export function pricingHref(target?: PlanCode, cycle?: PricingCycle): string {
+	const params = new URLSearchParams();
+	if (target) params.set("target", target);
+	if (cycle && cycle !== "monthly") params.set("cycle", cycle);
+	const query = params.toString();
+	return query ? `/pricing?${query}` : "/pricing";
+}
+// #endregion

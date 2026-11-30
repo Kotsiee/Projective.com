@@ -80,6 +80,47 @@ export const SubscriptionSubject = z.enum([
 	"enterprise",
 ]);
 export type SubscriptionSubject = z.infer<typeof SubscriptionSubject>;
+
+/**
+ * Who holds a plan: the audience it shops from and the subscription rows that are its own. A person
+ * holds an `individual` plan through `user` or `freelancer` rows keyed by their own id; a team, a
+ * business or an enterprise holds its audience's plan through rows keyed by its id.
+ */
+export interface PlanHolder {
+	audience: PlanAudience;
+	subjectTypes: readonly SubscriptionSubject[];
+	subjectId: string;
+}
+
+/** The acting context a {@link PlanHolder} is resolved from (the chrome context's three facts). */
+export interface PlanHolderContext {
+	userId: string;
+	contextType: "personal" | "team" | "business" | "enterprise";
+	/** The entity acted as; ignored in a personal context. */
+	contextId: string;
+}
+
+/**
+ * The plan holder an acting context names: the person in a personal context, else the team, business
+ * or enterprise acted as. `null` when there is no one to name (no user, or an entity context with no
+ * entity id).
+ */
+export function planHolderFor(context: PlanHolderContext): PlanHolder | null {
+	if (!context.userId) return null;
+	if (context.contextType === "personal") {
+		return {
+			audience: "individual",
+			subjectTypes: ["user", "freelancer"],
+			subjectId: context.userId,
+		};
+	}
+	if (!context.contextId) return null;
+	return {
+		audience: context.contextType,
+		subjectTypes: [context.contextType],
+		subjectId: context.contextId,
+	};
+}
 // #endregion
 
 // #region Plans
