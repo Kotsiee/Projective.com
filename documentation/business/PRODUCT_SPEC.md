@@ -4251,9 +4251,20 @@ never sees it, and nothing acts on it except the Safety Hold below.
 
 Compliance doesn't end with money; it extends to the **Chain of Title** for Intellectual Property.
 
-- **The IP Transfer Deed:** Upon the release of Escrow, Projective generates a cryptographically
-  signed **Deed of Transfer**. This document links the specific file hashes, project IDs, and
-  participant IDs, serving as a permanent legal record of the IP handover.
+- **The IP Transfer Deed and its signed record (Decisions #530, #643):** once a ticket escrow's money
+  has **finally cleared** to its payee (when its clearing window matures, or at once when the window is
+  0 days), Projective issues one cryptographically signed **transfer record** for that escrow: the
+  delivered files of the accepted submission, each stored file with the SHA-256 of its bytes read on
+  the server, the project, stage and ticket, both parties (the maker, a person or a team; the payer, a
+  person or a business), the project's effective IP setting and portfolio right at that moment, the
+  deed version in effect and the maker's acceptance by reference. It is RFC 8785 canonical JSON signed
+  with the platform's Ed25519 key, a permanent record of the IP handover. No record issues for money
+  that went back: a refund, a lost dispute, or a Fair Exit or split ruling (what happens to the IP
+  there is counsel's, ⚖️ FOUNDER_QUESTIONNAIRE E2.18). Its parties keep it in the IP workspace
+  (`/legal/workspace/transfers`, with its PDF and signed JSON); anyone can check a record's address and
+  hash at `/legal/verify`, which says only whether Projective issued it and when, and names no party.
+  Every reader-facing word says **Transfer record** until counsel rules on "deed" (⚖️ E2.17). A 13–17
+  account never reads one.
 - **When each party accepts (Decision #534):** a maker accepts the IP Transfer Deed on their **first
   paid claim** (a claim that holds escrow, on any project but a personal one), and a payer accepts the
   Escrow Terms on their **first funding** (a stage, a ticket or a paid revision round, from a wallet,
@@ -4263,8 +4274,8 @@ Compliance doesn't end with money; it extends to the **Chain of Title** for Inte
   never asked (it cannot transact, Decision #190), and checkout does not ask yet. Whether this click
   is the assignor's signature an assignment needs is counsel's (⚖️, FOUNDER_QUESTIONNAIRE E2.16).
 - **Verified Audit Trail:** In the event of a dispute or an acquisition, Projective can provide an
-  "Audit Pack," which includes all contracts, invoices, and IP deeds in a single,
-  verified bundle.
+  "Audit Pack," which includes all contracts, invoices, and transfer records in a single,
+  verified bundle. **Not built yet** (LEGAL LG5, Decision #530 (B)).
 
 #### 5. Data Privacy & The "Vault"
 
@@ -5138,9 +5149,9 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               | `/disputes`               | `index`                  |                                                                                                |
 |               |                           | `[dispute id]`           |                                                                                                |
 |               | `/admin/disputes`         |                          | **Operator dispute desk** (Decision #212) — platform operators only (`ops.admin_users`); 404 for anyone else. The live queue by status (Under review · Awaiting response · Open), oldest-due first with overdue reviews flagged; a case opens in a dialog (never its own URL) to read the Evidence Vault and rule release · refund · split, with reasons both parties read |
-|               | `/legal/workspace`        | `index`                  | The IP chain-of-title workspace (signed in; moved from the bare `/legal`, which is now the public document hub — Decision #270). Not built yet |
-|               |                           | `audit-packs`            | A project's agreements, invoices and IP deeds in one verified bundle (§Identity, Taxes & Compliance 4) |
-|               |                           | `transfers`              | The deeds of transfer issued on escrow release (§Identity, Taxes & Compliance 4)               |
+|               | `/legal/workspace`        | `index`                  | The IP chain-of-title workspace (signed in; moved from the bare `/legal`, which is now the public document hub — Decision #270): what a transfer record is, the latest ones, how to check one (Decision #643) |
+|               |                           | `audit-packs`            | A project's agreements, invoices and transfer records in one verified bundle (§Identity, Taxes & Compliance 4). Not built yet (LG5) |
+|               |                           | `transfers`              | The signed transfer records the viewer is party to, issued once an escrow's money finally clears, each with its PDF and signed JSON (§Identity, Taxes & Compliance 4; Decision #643) |
 | **Public**    | `/index`                  |                          | Front page (Decision #349): a guest's Explore Home (the `/explore` feed); a signed-in visitor is sent on to `/explore`|
 |               | `/features`               |                          | Everything Projective does (L5, [`flows/LANDING.md`](../flows/LANDING.md) §2.5–§2.6, §4.12): an editorial chapter index — Find & hire · Run the work · Money · Trust · Coming soon — where each feature is a row with its one-line description, "Try it" (the landing's example demo, example data, no real money moves) only where a demo exists, and "Learn more" only where a help article exists; the Coming soon rows are static. After the index, the deep dives that left `/` (Decision #349): the demo stage, Payment protection, Pricing and the common questions. Off-system (`LandingShell`, Decision #280), indexable, listed in the sitemap, linked from the header, the footer and `/about` |
 |               | `/about`                  |                          | The mission page (Decision #277): the shift from working alone to protected teamwork, the friction set against the model, live platform figures (money protected in escrow, stages delivered, median funding → approval, the platform fee — real aggregates only, each hidden below `public_metrics_min_n`, updated hourly), an interactive walkthrough of one stage's money (Fund → Prepaid escrow → Claim → In progress → Submit → Accept & release → 7-day clearing → Withdraw), the founders (once real ones are supplied; until then the band is not drawn), how it's built (no certification claims), and Start a project / Talk to sales |
@@ -5157,6 +5168,7 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               | `/share/[slug]`           |                          | Share-link resolution. Renders the asset for a holder of the opaque slug; every dead state (missing / expired / revoked / exhausted) returns an identical 404 |
 |               | `/rsvp/[token]`           |                          | A guest's invitation (Decision #391), for somebody with no account. No shell and no sign-in: the emailed link shows the invitation and takes Accept, Tentative or Decline, and joining the call takes a code sent to the invited address. Every dead state reads the same. `noindex`, `no-referrer`, `no-store`, because the path is a capability. |
 |               | `/legal`                  | `index`                  | The legal hub — every legal document, in two groups, with its version in effect, its effective date and a plain-English line (Decision #270) |
+|               | `/legal/verify`           |                          | The public check of a transfer record: its address and its SHA-256 in, "valid, issued <date>" or "not valid" out, never a party (Decision #530 (e), #643) |
 |               | `/legal/[slug]`           | `index`                  | One legal document: `terms` · `privacy` · `cookies` · `acceptable-use` · `copyright` · `escrow-terms` · `ip-transfer-deed` · `marketplace-licence` (Decision #540). Numbered clauses, each with a plain-English summary; `?v=` reads an earlier version, `?compare=` shows what changed clause by clause. A draft until a lawyer signs it off: a visible "Draft — pending legal review" disclosure and never indexed (Decision #270) |
 |               |                           | `pdf`                    | The same version as a PDF download                                                             |
 |               | `/changelog`              | `index`                  | The changelog (Decision #278): every published release, newest first, ten to a page (`?page=`), filterable by category (`?category=`, repeatable — a release in ANY selected category); a dated timeline with each release's pictures in a lightbox (`?image=`); an RSS link and the changelog newsletter list |

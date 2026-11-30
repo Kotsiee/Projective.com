@@ -100,3 +100,10 @@ DROP TRIGGER IF EXISTS trg_items_slug ON files.items;
 CREATE TRIGGER trg_items_slug
     BEFORE INSERT OR UPDATE ON files.items
     FOR EACH ROW EXECUTE FUNCTION security.fn_slug_guard('fil');
+
+-- A transfer record's address (`ipt-…`, LEGAL LG4, Decision #643): its PDF and the public check name
+-- it. projects.fn_record_ip_transfer_request never supplies one.
+DROP TRIGGER IF EXISTS trg_ip_transfer_deeds_slug ON projects.ip_transfer_deeds;
+CREATE TRIGGER trg_ip_transfer_deeds_slug
+    BEFORE INSERT OR UPDATE ON projects.ip_transfer_deeds
+    FOR EACH ROW EXECUTE FUNCTION security.fn_slug_guard('ipt');

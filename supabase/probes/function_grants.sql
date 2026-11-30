@@ -127,6 +127,8 @@ INSERT INTO probe_anon_allow VALUES
     ('projects.has_stage_access(uuid)',                       'RLS predicate about auth.uid()'),
     ('projects.is_cohort_member(uuid)',                       'RLS predicate about auth.uid()'),
     ('projects.is_ticket_manager(uuid)',                      'RLS predicate about auth.uid()'),
+    ('projects.list_ip_deed_keys()',                          'the published transfer-record signing keys: key ids and public keys only (LG4, #643)'),
+    ('projects.verify_ip_transfer_deed(text,text)',           'the public check: valid + issue date for a slug and payload hash, names no party (LG4, #530 (e))'),
     ('scheduling.fn_can_view_schedule(uuid)',                 'SELECT policy of availability_rules and call_platforms (anon)'),
     ('scheduling.fn_local_minute_of_day(timestamp with time zone,text)', 'booking-engine time helper; pure'),
     ('scheduling.fn_local_weekday(timestamp with time zone,text)', 'booking-engine time helper; pure'),

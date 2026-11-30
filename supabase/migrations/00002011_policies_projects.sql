@@ -1309,3 +1309,13 @@ SELECT TO authenticated USING (
         )
     );
 
+-- The signed transfer records (LEGAL LG4, Decision #643): an issued record is read by its parties,
+-- the person paid or paying, or a member of the paid team or the paying business who holds
+-- `manage_projects`, and never by a 13–17 account (projects.fn_ip_deed_reader). A request still being
+-- issued, or a withdrawn one, is read by nobody. No write policy.
+CREATE POLICY "Parties read their issued transfer records" ON projects.ip_transfer_deeds FOR
+SELECT TO authenticated USING (
+        state = 'issued'
+        AND projects.fn_ip_deed_reader (assignor_user_id, assignor_team_id, assignee_user_id, assignee_business_id)
+    );
+

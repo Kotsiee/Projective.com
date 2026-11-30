@@ -608,6 +608,7 @@ owner or subject). Columns not listed are not people.
 | `projects.cohort_seat_holds` |  |  | `user_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.cohorts` |  |  | `opened_by` | the work other people did (projects, tickets, stages, history) |
 | `projects.fair_exit_windows` |  | `opened_by` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
+| `projects.ip_transfer_deeds` |  | `assignee_user_id`, `assignor_user_id` |  | IP chain of title: the signed transfer records (LEGAL LG4, #643; held as contract evidence, life of the account + 6 years) |
 | `projects.lesson_progress` |  |  | `user_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.maintenance_contracts` |  |  | `freelancer_profile_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.project_activity` |  |  | `actor_user_id`, `entity_id†` | the work other people did (projects, tickets, stages, history) |

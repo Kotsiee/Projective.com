@@ -107,6 +107,11 @@ export const SLUG_PREFIXES = {
 	 * The uuid stays the row's key and the media proxy's address.
 	 */
 	file: "fil",
+	/**
+	 * A signed transfer record (`projects.ip_transfer_deeds`, LEGAL LG4, Decision #643): its PDF and the
+	 * public check name it (`/legal/workspace/transfers/ipt-…`, `/legal/verify?record=ipt-…`).
+	 */
+	transferRecord: "ipt",
 } as const;
 
 /** An entity addressed by a prefixed slug. */

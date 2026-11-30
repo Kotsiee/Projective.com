@@ -1433,8 +1433,8 @@ once per version (LG3, #534). Checkout and an owner's assignment are not asked y
 - **Rules it states:** the project's IP setting (`projects.projects.ip_ownership_mode`:
   `exclusive_transfer`, `licensed_use`, `shared_ownership`, `projective_partner`; and
   `portfolio_display_rights`); ownership passes on final escrow release; the maker's portfolio
-  right; Request to Sell (#493); work made outside a project; the record of transfer (not built:
-  LG4); IP disputes; only an adult account transfers ownership (PRODUCT_SPEC §Age guardrails).
+  right; Request to Sell (#493); work made outside a project; the record of transfer (built: LG4,
+  #643); IP disputes; only an adult account transfers ownership (PRODUCT_SPEC §Age guardrails).
 - **Open clause-level questions:** the assignor's signature (finding 2; E2.16); the word "deed"
   (finding 3; E2.17); "finally released" against escrow that releases per ticket and matures 7 days
   later (finding 5; LG4 stop (a)); a Fair Exit's partial release (E2.18); `projective_partner` has

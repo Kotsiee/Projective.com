@@ -207,6 +207,10 @@ ALTER TABLE projects.ticket_workload_reports ENABLE ROW LEVEL SECURITY;
 -- write them (00001150).
 ALTER TABLE projects.fair_exit_windows ENABLE ROW LEVEL SECURITY;
 
+-- The signed transfer records (LEGAL LG4, Decision #643): the parties read issued ones under their
+-- policy (00002011), and no client writes; only the projects definers do (00001180).
+ALTER TABLE projects.ip_transfer_deeds ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE projects.waitlists ENABLE ROW LEVEL SECURITY;
 
 

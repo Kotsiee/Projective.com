@@ -3515,6 +3515,7 @@ BEGIN
            AND t.ref_table = p_ref_table AND t.ref_id = p_ref_id
          ORDER BY t.created_at DESC, t.id DESC LIMIT 1;
         PERFORM finance.fn_apply_pot_allocations(v_wallet.id, p_amount, p_reason, 'transactions', v_tx);
+        PERFORM projects.fn_record_ip_transfer_request(CASE WHEN p_ref_table = 'escrows' THEN p_ref_id END, p_reason);
         RETURN;
     END IF;
 
@@ -3608,6 +3609,7 @@ BEGIN
         UPDATE finance.pending_releases
            SET state = 'available', matured_at = pg_catalog.now(), transaction_id = v_tx
          WHERE id = r.id;
+        PERFORM projects.fn_record_ip_transfer_request(r.escrow_id, r.reason, r.id);
         v_count := v_count + 1;
     END LOOP;
     RETURN v_count;

@@ -1643,6 +1643,29 @@ commits, so it runs against a disposable copy of the database (recipe in its hea
 
 ---
 
+## The signed transfer record (`00001180`, LEGAL LG4, Decision #643)
+
+A ticket escrow whose money has finally cleared to its payee gets one signed transfer record
+(`projects.ip_transfer_deeds`, Tables.md; rulings #530 (a)–(g)). The database decides when and what; the
+app (`IpTransferDeedBackendService`, the `legal-issue-deeds` job) hashes the stored bytes and signs.
+Every function is a definer with `search_path = ''`.
+
+| Function | Who | What |
+| :------- | :-- | :--- |
+| `projects.fn_ip_deed_escrow_final(p_escrow uuid) → boolean` | internal | Whether the escrow finally released: a ticket escrow, `released`, payee bound; not settled through Fair Exit's split (no `fair_exit_refund` credit, no Fair Exit window that did not close by fact, no `fair_exit_release` clearing reason, no `resolved_split` / `resolved_refund` ruling on its ticket's stage since it was funded); none of its clearing rows `pending` or `on_hold`; none ever recovered by a lost dispute (`hold_chargeback_id` or `hold_dispute_id` with `recovered_cents` > 0; a won one counts); and it paid something out. PL/pgSQL, because `finance.fn_is_income_reason` is created later. |
+| `projects.fn_record_ip_transfer_request(p_escrow uuid, p_reason text DEFAULT NULL, p_release uuid DEFAULT NULL) → void` | internal | Records the escrow's request when it finally released, once (`ON CONFLICT (escrow_id) DO NOTHING`). Called by `finance.fn_mature_pending_releases` for each row it closes and by `finance.fn_wallet_credit_pending`'s zero-day branch for each credit, one PERFORM each; a NULL escrow (an order) and a Fair Exit clearing reason return at once. A team release is recorded by the row that clears last. Moves no money. |
+| `projects.fn_ip_deed_party(p_kind text, p_id uuid) → jsonb` | internal | One party as a record names it: kind, id, handle, name (a business's legal name too). |
+| `projects.fn_ip_deed_facts(p_deed uuid) → jsonb` | internal | What a record states: the project, stage and ticket (id, slug, title or name), the escrow (id, currency, amount, released and cleared), both parties, the effective IP setting and portfolio right now, the deed version in effect, the assignor's acceptance by reference, and the accepted submissions' files with where their bytes are stored. |
+| `projects.claim_ip_transfer_requests(p_limit integer DEFAULT 10) → jsonb` | `service_role` | Claims up to 50 requests, oldest first, `FOR UPDATE SKIP LOCKED`, each leased 15 minutes, and answers their facts with the attempt number. A request whose escrow no longer reads as finally released is withdrawn here (`not_finally_released`), never handed out. |
+| `projects.issue_ip_transfer_deed(p_deed uuid, p_payload text, p_sha256 text, p_signature text, p_key_id text, p_public_key text) → jsonb` | `service_role` | Issues a record once. Refuses, writing nothing, unless the request is still `requested`, the escrow still finally released, `p_sha256` is the SHA-256 of `p_payload`, and the payload names exactly the database's facts (slug, key id, escrow, project, stage, ticket, parties, IP setting, deed version, acceptances, the delivered files each with a 64-hex hash when stored), with `issuedAt` in the last 15 minutes: answers `{issued: false, reason}` (`not_found` · `not_requested` · `not_finally_released` · `hash_mismatch` · `payload_unreadable` · `facts_changed` · `manifest_mismatch`). Then it tells both parties (`ip_transfer.issued`: the person on each side, or the members of the paid team or paying business holding `manage_projects`; never a 13–17 account). |
+| `projects.fail_ip_transfer_deed(p_deed uuid, p_error text) → void` | `service_role` | A failed attempt: keeps the error and backs the request off 5 minutes doubling per attempt, at most 12 hours. Nothing partial is ever written. |
+| `projects.fn_ip_deed_reader(p_assignor_user uuid, p_assignor_team uuid, p_assignee_user uuid, p_assignee_business uuid) → boolean` | `authenticated` (the policy) | Whether the caller is a party: the paid or paying person, or a member of the paid team or paying business holding `manage_projects`; never a 13–17 account (`org.fn_is_minor`). |
+| `projects.verify_ip_transfer_deed(p_slug text, p_sha256 text) → jsonb` | `anon`, `authenticated` | The public check (#530 (e)): `{valid: true, issuedAt}` for an issued record with that slug and payload hash (case-insensitive), else `{valid: false}`. Names no party, project or file. |
+| `projects.list_ip_deed_keys() → jsonb` | `anon`, `authenticated` | Every public key a record was signed with: key id, key, first and last use. `/api/legal/transfer-keys` adds the key in use now. |
+| `projects.trg_ip_transfer_deeds_guard() → trigger` | trigger | The table's guard (`00001820`): DELETE and TRUNCATE refused; an issued or withdrawn row never changes; a request's subject columns never change (`55000`). |
+
+Probe: [`supabase/probes/ip_transfer_deeds.sql`](../../../supabase/probes/ip_transfer_deeds.sql).
+
 ## Assignment routing & workload (`00001140`)
 
 How a freelancer comes to hold a ticket, the concurrency caps that bound it, and the workload-report

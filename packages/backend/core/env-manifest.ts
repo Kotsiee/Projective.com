@@ -136,6 +136,7 @@ const CRON_BEARERS = [
 	"OPS_CRON_SECRET",
 	"FILES_CRON_SECRET",
 	"COMMS_DISPATCH_SECRET",
+	"LEGAL_CRON_SECRET",
 ] as const;
 
 /** The test harness variables under `apps/web/tests/e2e/`. */
@@ -209,6 +210,11 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 
 	// The scheduler's bearers
 	...CRON_BEARERS.map((name) => app(name, "secret", HOSTED)),
+
+	// The transfer records' signing key (LEGAL LG4, Decision #530 (c)): read by parseSigningKey
+	// (services/legal/transfer-record-signing.ts); unset, the legal-issue-deeds job issues nothing and
+	// reports signing_key_missing. The owner generates it; required in production.
+	app("LEGAL_DEED_SIGNING_KEY", "secret", PRODUCTION),
 
 	// The erasure tombstones' off-database copy (IDENTITY ERA4, Decisions #610 (B), #631): read by
 	// tombstoneBucketConfig (services/user/erasure-tombstone-bucket.ts); unset, the erasure sweep sends

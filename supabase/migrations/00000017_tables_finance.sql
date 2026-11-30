@@ -1754,6 +1754,79 @@ CREATE TABLE finance.pending_releases (
 );
 -- #endregion
 
+-- #region The signed transfer record on each final release (LEGAL_COMPLIANCE LG4; Decisions #530, #643)
+-- One row per ticket escrow whose money has finally cleared to its payee (Decision #530 (a)): recorded
+-- `requested` in the transaction that cleared its last clearing row, or at the zero-day immediate
+-- credit, by projects.fn_record_ip_transfer_request (00001180); `issued` once the `legal-issue-deeds`
+-- job has hashed the delivered files' stored bytes on the server and signed the record's RFC 8785
+-- canonical JSON with the platform's Ed25519 key (`LEGAL_DEED_SIGNING_KEY`, key id `key_id`), through
+-- projects.issue_ip_transfer_deed, which checks the payload against the database; `withdrawn` when the
+-- job's claim finds the escrow did not finally release after all (Decision #643 (B)). Never deleted,
+-- and final once issued or withdrawn (projects.trg_ip_transfer_deeds_guard, 00001820). Code says
+-- "deed"; the UI says "Transfer record" until counsel rules (Decision #530 (d), E2.17).
+--
+-- The assignor is the payee (a person, or a team), the assignee the payer (a person, or a business).
+-- The IP setting is the effective one as at issue, COALESCE(stage override, project mode), with the
+-- project's portfolio rights (Decision #530 (f)); the assignor's acceptance is referenced by id, never
+-- copied (Decision #530 (g)). `manifest` equals the payload's `files`; `payload_canonical` is the exact
+-- text signed, so a verifier hashes and checks it byte for byte. Read by the parties through
+-- projects.fn_ip_deed_reader (00002011), never by a 13–17 account; the public check answers only valid
+-- or not (projects.verify_ip_transfer_deed). HOLD under erasure (org Functions.md § Account lifecycle).
+--
+-- In the projects schema, written here because it names finance.escrows and finance.pending_releases,
+-- which 00000015 is applied before, after the pending window it names.
+CREATE TABLE projects.ip_transfer_deeds (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    slug text NOT NULL,
+    escrow_id uuid NOT NULL REFERENCES finance.escrows (id) ON DELETE RESTRICT,
+    ticket_id uuid NOT NULL REFERENCES projects.tickets (id) ON DELETE RESTRICT,
+    stage_id uuid NOT NULL REFERENCES projects.project_stages (id) ON DELETE RESTRICT,
+    project_id uuid NOT NULL REFERENCES projects.projects (id) ON DELETE RESTRICT,
+    -- The clearing row whose maturity recorded the request; NULL for the zero-day immediate credit.
+    pending_release_id uuid REFERENCES finance.pending_releases (id) ON DELETE RESTRICT,
+    assignor_user_id uuid REFERENCES org.users_public (user_id) ON DELETE RESTRICT,
+    assignor_team_id uuid REFERENCES org.teams (id) ON DELETE RESTRICT,
+    assignee_user_id uuid REFERENCES org.users_public (user_id) ON DELETE RESTRICT,
+    assignee_business_id uuid REFERENCES org.business_profiles (id) ON DELETE RESTRICT,
+    state text NOT NULL DEFAULT 'requested' CHECK (state IN ('requested', 'issued', 'withdrawn')),
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    -- The issue job's bookkeeping while `requested`: attempts so far, the lease or backoff, the last error.
+    attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    claimed_until timestamptz,
+    last_error text,
+    withdrawn_at timestamptz,
+    withdrawn_reason text CHECK (withdrawn_reason IS NULL OR withdrawn_reason IN ('not_finally_released')),
+    -- As at issue.
+    ip_mode public.ip_option_mode,
+    portfolio_rights public.portfolio_rights,
+    document_slug text NOT NULL CHECK (document_slug = 'ip-transfer-deed'),
+    document_version text,
+    acceptance_ids uuid[] NOT NULL DEFAULT '{}',
+    manifest jsonb,
+    payload_canonical text,
+    payload_sha256 text CHECK (payload_sha256 IS NULL OR payload_sha256 ~ '^[0-9a-f]{64}$'),
+    signature text,
+    key_id text,
+    public_key text,
+    issued_at timestamptz,
+    CONSTRAINT ck_ip_transfer_deeds_slug_shape CHECK (slug ~ '^ipt-[23456789abcdefghjkmnopqrstuvwxyz]{10}$'),
+    CONSTRAINT ip_transfer_deeds_slug_key UNIQUE (slug),
+    CONSTRAINT uq_ip_transfer_deeds_escrow UNIQUE (escrow_id),
+    CONSTRAINT ip_transfer_deeds_document_fkey FOREIGN KEY (document_slug, document_version)
+        REFERENCES org.legal_document_versions (slug, version) ON DELETE RESTRICT,
+    CONSTRAINT ck_ip_transfer_deeds_assignor CHECK (num_nonnulls (assignor_user_id, assignor_team_id) = 1),
+    CONSTRAINT ck_ip_transfer_deeds_assignee CHECK (num_nonnulls (assignee_user_id, assignee_business_id) = 1),
+    CONSTRAINT ck_ip_transfer_deeds_issued CHECK (
+        (state = 'issued') = (issued_at IS NOT NULL)
+        AND (state <> 'issued' OR num_nulls (ip_mode, portfolio_rights, document_version, manifest,
+             payload_canonical, payload_sha256, signature, key_id, public_key) = 0)
+    ),
+    CONSTRAINT ck_ip_transfer_deeds_withdrawn CHECK (
+        (state = 'withdrawn') = (withdrawn_at IS NOT NULL) AND (withdrawn_at IS NULL) = (withdrawn_reason IS NULL)
+    )
+);
+-- #endregion
+
 -- #region Inbound payments (Stripe fiat rails, Phase 1 — Decision #125)
 -- The EXECUTION log for money ENTERING the platform from an external instrument, and the twin of
 -- finance.payouts, which logs money leaving it.

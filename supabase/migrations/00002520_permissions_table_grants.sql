@@ -1115,6 +1115,17 @@ REVOKE ALL ON projects.invitation_mail FROM anon, authenticated;
 -- read theirs through projects.ticket_fair_exit_state, so the schema's default grant is taken back.
 REVOKE ALL ON projects.fair_exit_windows FROM anon, authenticated;
 
+-- The signed transfer records (LEGAL LG4, Decision #643): the parties read issued ones under the policy
+-- (00002011) and only the projects definers write (00001180), so the default grant is taken back and
+-- the issue job's bookkeeping (attempts, lease, last error) stays unread.
+REVOKE ALL ON projects.ip_transfer_deeds FROM anon, authenticated;
+GRANT SELECT (
+    id, slug, state, escrow_id, ticket_id, stage_id, project_id,
+    assignor_user_id, assignor_team_id, assignee_user_id, assignee_business_id,
+    ip_mode, portfolio_rights, document_slug, document_version, acceptance_ids, manifest,
+    payload_canonical, payload_sha256, signature, key_id, public_key, issued_at
+) ON projects.ip_transfer_deeds TO authenticated;
+
 GRANT SELECT (
     id,
     cohort_id,

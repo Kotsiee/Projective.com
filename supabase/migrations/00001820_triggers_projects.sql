@@ -151,3 +151,16 @@ CREATE TRIGGER trg_projects_open_business_rooms
     FOR EACH ROW
     WHEN (NEW.client_business_id IS NOT NULL AND NEW.client_business_id IS DISTINCT FROM OLD.client_business_id)
     EXECUTE FUNCTION comms.trg_open_private_rooms();
+
+-- The signed transfer record (LEGAL LG4, Decision #643): a request changes only while it is
+-- `requested`, an issued or withdrawn record never changes, and nothing is deleted or truncated
+-- (projects.trg_ip_transfer_deeds_guard, 00001180).
+CREATE TRIGGER trg_ip_transfer_deeds_guard
+    BEFORE UPDATE OR DELETE ON projects.ip_transfer_deeds
+    FOR EACH ROW
+    EXECUTE FUNCTION projects.trg_ip_transfer_deeds_guard();
+
+CREATE TRIGGER trg_ip_transfer_deeds_no_truncate
+    BEFORE TRUNCATE ON projects.ip_transfer_deeds
+    FOR EACH STATEMENT
+    EXECUTE FUNCTION projects.trg_ip_transfer_deeds_guard();

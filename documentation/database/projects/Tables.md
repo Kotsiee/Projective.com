@@ -685,6 +685,58 @@ Never deleted. Zod: `FairExitWindowRowSchema`.
 Indexes (`00004003`): `idx_fair_exit_windows_open` (`ends_at`, open ones), `idx_fair_exit_windows_ticket`
 (live ones), `idx_fair_exit_windows_dispute`.
 
+### `projects.ip_transfer_deeds`
+
+The signed transfer record (LEGAL LG4; Decisions #530, #643): one row per ticket escrow whose money has
+finally cleared to its payee. Written in `00000017_tables_finance.sql`, after `finance.pending_releases`,
+because it names `finance.escrows` and `finance.pending_releases`. Lifecycle (PRODUCT_MANAGEMENT §3.12)
+`requested → issued`, or `requested → withdrawn`; never deleted, and final once issued or withdrawn
+(`projects.trg_ip_transfer_deeds_guard`, `00001820`: a request changes only in the issue job's bookkeeping
+and its one move; what it is about never changes; DELETE and TRUNCATE refused for every role). Recorded by
+`projects.fn_record_ip_transfer_request` from the two money doors (`00001240`), issued by
+`projects.issue_ip_transfer_deed` for the `legal-issue-deeds` job (Functions.md § The signed transfer
+record). Read by its parties under RLS (Policies.md); the public check answers only valid or not. Code says
+"deed"; the UI says "Transfer record" until counsel rules (#530 (d)). HOLD under erasure (org
+Functions.md § Account lifecycle). Zod: `IpTransferDeedRowSchema` (`@projective/types/legal`), the payload
+`TransferRecordPayloadSchema`; `transfer-record.contract.test.ts` holds the columns to zero drift.
+
+| Column                 | Type        | Notes |
+| :--------------------- | :---------- | :---- |
+| `id`                   | uuid PK     | `gen_random_uuid()`. |
+| `slug`                 | text UNIQUE | NOT NULL, `ipt-` + 10 symbols (`ck_ip_transfer_deeds_slug_shape`), minted by `security.fn_slug_guard('ipt')` (`00001890`, Decision #88). The record's address: its PDF and the public check name it. |
+| `escrow_id`            | uuid UNIQUE | NOT NULL. FK → `finance.escrows.id` ON DELETE RESTRICT. One record per escrow (`uq_ip_transfer_deeds_escrow`), however many clearing rows it paid out as. |
+| `ticket_id`            | uuid        | NOT NULL. FK → `projects.tickets.id` ON DELETE RESTRICT. |
+| `stage_id`             | uuid        | NOT NULL. FK → `projects.project_stages.id` ON DELETE RESTRICT. The escrow's stage. |
+| `project_id`           | uuid        | NOT NULL. FK → `projects.projects.id` ON DELETE RESTRICT. |
+| `pending_release_id`   | uuid        | FK → `finance.pending_releases.id` ON DELETE RESTRICT. The clearing row whose maturity recorded the request; NULL for the zero-day immediate credit. |
+| `assignor_user_id`     | uuid        | FK → `org.users_public.user_id` ON DELETE RESTRICT. The payee, when a person. |
+| `assignor_team_id`     | uuid        | FK → `org.teams.id` ON DELETE RESTRICT. The payee, when a team. Exactly one assignor (`ck_ip_transfer_deeds_assignor`). |
+| `assignee_user_id`     | uuid        | FK → `org.users_public.user_id` ON DELETE RESTRICT. The payer, when a person. |
+| `assignee_business_id` | uuid        | FK → `org.business_profiles.id` ON DELETE RESTRICT. The payer, when a business. Exactly one assignee (`ck_ip_transfer_deeds_assignee`). |
+| `state`                | text        | NOT NULL, default `requested`: `requested` · `issued` · `withdrawn`. |
+| `requested_at`         | timestamptz | NOT NULL, default `now()`. |
+| `attempts`             | integer     | NOT NULL, default 0. The issue job's attempts so far. |
+| `claimed_until`        | timestamptz | The job's 15-minute lease, then the backoff after a failure (5 minutes doubling, at most 12 hours). |
+| `last_error`           | text        | The last failed attempt's reason (a file that could not be read, a refused issue). Never granted to a client. |
+| `withdrawn_at`         | timestamptz | Set exactly when `state = 'withdrawn'`, with `withdrawn_reason` (`not_finally_released`). |
+| `withdrawn_reason`     | text        | `not_finally_released`: the job's claim found the escrow did not finally release (a split at the zero-day credit). |
+| `ip_mode`              | ip_option_mode | As at issue: the effective setting, COALESCE(stage `ip_ownership_override`, project `ip_ownership_mode`) (#530 (f)). |
+| `portfolio_rights`     | portfolio_rights | As at issue: the project's `portfolio_display_rights`. |
+| `document_slug`        | text        | NOT NULL, always `ip-transfer-deed`; with `document_version`, FK → `org.legal_document_versions` ON DELETE RESTRICT. |
+| `document_version`     | text        | The IP Transfer Deed's version in effect at issue (`org.fn_current_legal_version`). |
+| `acceptance_ids`       | uuid[]      | NOT NULL, default `{}`. The assignor's acceptances, by reference (#530 (g)): the acting person's newest IP Transfer Deed acceptance (LG3's), else their newest Terms acceptance. |
+| `manifest`             | jsonb       | As at issue, equal to the payload's `files`: each delivered file's id, name, MIME type, size, whether its bytes are stored here, and for a stored one the SHA-256 of its stored bytes, read on the server. Never a storage path. |
+| `payload_canonical`    | text        | The exact text signed: the record's RFC 8785 canonical JSON. |
+| `payload_sha256`       | text        | SHA-256 of `payload_canonical`'s UTF-8 bytes, 64 lowercase hex. |
+| `signature`            | text        | Ed25519 over the same bytes, base64url. |
+| `key_id`               | text        | The first 16 hex of SHA-256 of the signing key's raw public key. |
+| `public_key`           | text        | The raw 32-byte Ed25519 public key, base64url, so a record verifies after the key is rotated. |
+| `issued_at`            | timestamptz | Set exactly when `state = 'issued'` (the payload's `issuedAt`), with every column above (`ck_ip_transfer_deeds_issued`). |
+
+Indexes (`00004003`): `idx_ip_transfer_deeds_requested` (open requests, oldest first), one per party
+column over issued records (`…_assignor_user`, `…_assignor_team`, `…_assignee_user`, `…_assignee_business`),
+`idx_ip_transfer_deeds_project`.
+
 ### `projects.stage_invite_links`
 
 A stage's shareable invite link (Decision #145). Holding it lets a signed-in person **ask** to join

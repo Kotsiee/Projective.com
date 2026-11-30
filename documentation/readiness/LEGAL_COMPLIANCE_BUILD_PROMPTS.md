@@ -6,9 +6,9 @@
 > PRD-A4. The rulings it builds on are the legal library's (#270), the AML posture (#336 I1) and
 > checkout tax (#490).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 6 done (§0 ledger).
-> Runnable now: LG4 (DB6, LG2 and LG3 have landed), once the finance SQL lane has a slot; LG5 and
-> then LG8 follow it in its session (#626).
+> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 7 done (§0 ledger).
+> Runnable now: LG5 (LG4 landed, #643), then LG8 in the same session (#626); both take the finance
+> SQL lane's turn when it has a slot.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -42,6 +42,7 @@ A landed prompt gets its row here.
 | LG3 | The first paid claim asks for the IP Transfer Deed and the first funding (every client door, card included) for the Escrow Terms, once per version (#534): `org.fn_require_legal_acceptance`, surfaces `claim` and `fund`, `CommitAcceptanceDialog` in four hosts; new PRD-M10 (checkout and an owner's assignment) | `9329d713` | `86843081` |
 | LG1 | The eight legal drafts say what the product does: every newest draft corrected and the Cookie Policy matched to what the code stores (#531); a Copyright & Notice Policy and Marketplace Licence Terms (#540); the Privacy Policy names the AML monitoring signals and their basis, landed with LG7 (#529). Stop (b), the controller's identity, stays yours (§0.4) | `9325e5df`, `23d6adb9`, `9329d713` | `99eb8b9f` |
 | LG7 | AML monitoring signals at the money doors (a round trip at funding and release, rapid churn at withdrawal), read by operators on `/admin/ledger`; the 72-hour Safety Hold built, off (#529); the page check: an operator reads each kind at 1440 and 390 px, a member gets 404 | `9329d713`, `db47ac37` | `db47ac37^` |
+| LG4 | A signed transfer record once a ticket escrow's money has finally cleared (#530, #643): `projects.ip_transfer_deeds` requested in the clearing transaction (one PERFORM in each of `fn_mature_pending_releases` and the zero-day `fn_wallet_credit_pending`), the `legal-issue-deeds` job hashing the stored bytes and signing RFC 8785 JSON with Ed25519, a door that checks it against the database; `/legal/workspace`, `/transfers`, PDF, signed JSON, `/legal/verify`, `/api/legal/transfer-keys` | `LG4SHA` | `LG4SHA^` |
 
 ### 0.1 Row → work order
 
@@ -50,20 +51,20 @@ A landed prompt gets its row here.
 | PRD-M1 | PROD | Critical | LG1 (landed, §0.0) → ⚖️ counsel → you       | ✅ only when a human sets `reviewedAt` on every current version after counsel signs off, and the reconstructed 1.0 baselines are gone (#270 (b)). No agent sets `reviewedAt` |
 | PRD-M2 | PROD | Critical | — (✅, AU1 #446; LG3 landed, §0.0)   | — (LG3 extended it to the IP Transfer Deed and the Escrow Terms at first commit, #534; the gaps it found are PRD-M10)                                                     |
 | PRD-M3 | PROD | Normal   | OPS7 (OPERATIONS)                    | ✅ when `account-data-exports` returns a 2xx from the hosted scheduler                                                                                                       |
-| PRD-M4 | PROD | High     | LG3 (landed) → **LG4** → **LG5**     | 🟡 on LG4 (a signed transfer record on each final release) · ✅ on LG5 (audit packs)                                                                                         |
+| PRD-M4 | PROD | High     | LG3, LG4 (landed) → **LG5**          | 🟡 now (LG4 landed, #643; your signing key per environment) · ✅ on LG5 (audit packs)                                                                                         |
 | PRD-M5 | PROD | High     | CK4 (#544) + LG6 (landed, §0.0)     | 🟡 now: CK4 built with its switch off · ✅ when counsel confirms the obligations and its switch is on in the target environment                                       |
 | PRD-M6 | PROD | Normal   | LG7 (landed, §0.0) + X2 | ✅ (LG7's page check ran 2026-11-30: an operator reads the signals on `/admin/ledger` and a member gets 404); X2's dormant programme stays ⚖️ |
 | PRD-M9 | PROD | Normal   | — (🧑 #529 (d))                      | ✅ when a card and payout-bank fingerprint is captured and a second-account round trip records a signal; needs its own decision row first                                    |
 | PRD-M7 | PROD | High     | **LG8** (CK4 landed, #544)          | 🟡 when built behind `platform_fee_tax_enabled` (off) · ✅ when counsel confirms and the switch is on                                                                        |
-| PRD-A4 | UAT  | Normal   | LG0 (landed, §0.0)                   | ✅ when no placeholder is reachable. It stays ✅ when LG4 and LG5 open the pages again                                                                                       |
+| PRD-A4 | UAT  | Normal   | LG0 (landed, §0.0)                   | ✅ when no placeholder is reachable. It stayed ✅: LG4 opened two (#643), LG5 opens the third                                                                                    |
 
 **USER_FLOWS rows that move:**
 
 | Flow  | Crit     | Moves                                                                                                          |
 | :---- | :------- | :------------------------------------------------------------------------------------------------------------- |
 | ID-11 | Critical | 🟡 → ✅ with PRD-M1                                                                                            |
-| MW-55 | Normal   | ❌ → 🟡 on LG4 (the workspace and its transfers page) · ✅ on LG5                                              |
-| MW-56 | High     | ❌ → 🟡 on LG4 · ✅ once the IP Transfer Deed's text is counsel-reviewed (PRD-M1)                              |
+| MW-55 | Normal   | 🟡 now (LG4 landed, #643: the workspace and its transfers page) · ✅ on LG5                                    |
+| MW-56 | High     | 🟡 now (LG4 landed, #643) · ✅ once the IP Transfer Deed's text is counsel-reviewed (PRD-M1)                   |
 | MW-57 | High     | 🟡 now (CK4 built, switch off, #544; LG6 landed) · ✅ when the switch is on                                 |
 | MW-58 | Normal   | ✅ on LG7 (landed, §0.0; its page check ran 2026-11-30); the reporting programme stays dormant by ruling |
 
@@ -117,14 +118,14 @@ These facts shape the prompts. Each prompt re-verifies the ones it relies on.
 | Wave | Content / docs lane | SQL lane (serial)                                                                        | App lane                 | Waits for                                                                                       |
 | :--- | :------------------ | :--------------------------------------------------------------------------------------- | :----------------------- | :---------------------------------------------------------------------------------------------- |
 | 1    | — (LG1 landed, §0.0)                 | —                                                                                        | —                        | —                                                                  |
-| 2    | —                   | LG3 (landed, §0.0) → **LG4** → **LG5**                                                   | (LG4/LG5's UI halves)    | LG4 builds once LG2's brief is sent and LG3 and FINANCE DB6 land (#530 (g)); counsel rules text |
+| 2    | —                   | LG3, LG4 (landed, §0.0) → **LG5**                                                        | (LG5's UI half)          | LG5 after LG4 (landed, #643); counsel rules text                                                |
 | 3    | —                   | LG7 (landed, §0.0)                                                                       | — (LG6 landed, §0.0)     | —                                                                                               |
 | 4    | —                   | **LG8**, in Queue M after CK4; in the LG4/LG5 session, after LG5 (#626)                   | —                        | CK4 (landed, #544)                                                                              |
 | Last | **LG9**             | —                                                                                        | —                        | Everything above that can land                                                                  |
 
-**Hot files.** LG4 and LG5 each edit
-`00002510` (one writer across all tracks) and `00005060` (jobs: one writer). LG4 adds one enqueue
-line to `00001240`, so it takes the finance SQL lane (FINANCE_BUILD_PROMPTS.md §0).
+**Hot files.** LG5 edits `00002510` (one writer across all tracks) and `00005060` (jobs: one
+writer); LG4 did the same and added one enqueue line to each of two money doors in `00001240` (landed,
+#643). LG8 edits `00000017`. All three take the finance SQL lane (FINANCE_BUILD_PROMPTS.md §0).
 
 **§M score projection** (weights: Critical 3 · High 2 · Normal 1; total 14):
 
@@ -155,7 +156,7 @@ line to `00001240`, so it takes the finance SQL lane (FINANCE_BUILD_PROMPTS.md �
    payer the Escrow Terms once per version, at the first paid claim or the first funding. Landed
    (§0.0). Counsel may still say the Terms' links are enough (E2.16), which makes the ask
    unnecessary, not wrong.
-5. **LG4:** ruled (#530), every recommendation taken:
+5. **LG4:** ruled (#530), every recommendation taken; built (#643, §0.0):
    - (a) a record issues at maturity, one per ticket escrow, and never for money that went back;
    - (b) no record on a Fair Exit; what happens to its IP is counsel's (⚖️, E2.18);
    - (c) a platform Ed25519 signature over RFC 8785 JSON, with a key id and published keys;
@@ -187,8 +188,9 @@ line to `00001240`, so it takes the finance SQL lane (FINANCE_BUILD_PROMPTS.md �
   remove the reconstructed baselines, mark material versions. That is the only route to PRD-M1 ✅.
 - **You:** the switches (`tax_collection_enabled`, LG7's Safety Hold, LG8's) in each hosted
   environment, once counsel has answered. No agent turns a ⚖️ switch on.
-- **You:** generate LG4's signing key and put it in each environment's secrets. No agent sees the
-  private key.
+- **You:** generate LG4's signing key (`LEGAL_DEED_SIGNING_KEY`; `.env.example` has a one-line
+  generator) and put it in each environment's secrets, with `LEGAL_CRON_SECRET` and its Vault copy
+  (`deno task cron:vault`). No agent sees the private key. Until then the job issues nothing.
 
 ---
 
@@ -296,119 +298,11 @@ said nothing new, and X2's went to IDENTITY. Nothing is left here.
 
 ## 3. New prompts
 
-### LG4 — A signed transfer record on each final release
-
-> **Status 2026-11-23:** open; its stops are ruled (#530). FINANCE DB6 has landed (#532); it builds once
-> LG2's brief is sent (not answered) and LG3 has landed (#530 (g)). Step 1 was run red in the ruling
-> session and lands with step 2, so peers' gates stay green.
-
-PRD-M4 → 🟡, MW-56 → 🟡, MW-55 → 🟡.
-
-```text
-PROMPT LG4: When a ticket's escrow finally releases, Projective issues a signed transfer record
-naming the files (hashed on the server), the project, the parties and the IP setting
-
-ROLE: Backend engineer (Postgres + a Fresh job + crypto) with one UI page. SQL lane: 00002510,
-00005060 and one enqueue line in 00001240, taken in the finance SQL lane (FINANCE_BUILD_PROMPTS.md
-§0).
-
-CONTEXT (verified at 197b0d0c; re-check every line):
-  - Release is per ticket: finance.fn_release_ticket_escrow (00001200:1341) moves the payout to
-    finance.pending_releases. finance.fn_mature_pending_releases (00001240:2611) credits it
-    once available_at passes (7 days, #191). A Fair Exit releases part (fn_fair_exit_release,
-    00001200:1585). Sessions and cohort seats release too, but carry no IP.
-  - Deliverables: projects.stage_submissions (ticket_id) → projects.submission_files →
-    files.items. files.items.content_hash is computed in the browser and may be sampled
-    (00000010:130-140), so it cannot anchor a legal record.
-  - The IP setting (ip_option_mode, 00000003:41): projects.ip_ownership_mode, overridden per
-    stage by project_stages.ip_ownership_override (NULL inherits), plus
-    portfolio_display_rights. project_stages.ip_mode is a copy written at stage creation that
-    falls back to exclusive_transfer (00001130:541), and nothing reads it (#530 (D) 1).
-  - The clearing window: a lost chargeback recovers from the payee's pending rows across the
-    whole wallet, soonest first (finance.fn_recover_from_pending), until DB6 ties a hold to the
-    disputed escrow. With pending_release_days at 0, fn_wallet_credit_pending credits at once
-    and writes no row. A team release clears as several rows (members, finder, vault), and a
-    team Fair Exit's member rows carry `team_split`, as a full release's do (#530 (D) 2–4).
-  - The deed text (ip-transfer-deed.ts): ownership passes "when the escrow for that work is
-    finally released"; the record clause says a signed deed is being built.
-  - Machinery to reuse: the PDF writer (packages/backend/core/pdf.ts + services/legal/
-    legal-pdf.ts); the HTTP job pattern and its bearer registry (OPS1); the notification
-    catalogue (00005010).
-  - LG3's acceptance rows if LG3 ran; otherwise the assignor's latest acceptance of the Terms.
-
-RULED (Decision #530; the owner took every recommendation):
-  (a) A record issues when the escrow's money has cleared to its payee, never at release: at
-      the sweep's maturity, and at the immediate credit when pending_release_days is 0. One
-      request per ticket escrow, however many rows it cleared as. An escrow whose clearing
-      money went back (DB6's hold, then a lost dispute) gets none.
-  (b) A Fair Exit partial release issues no record. Tell it apart by how the escrow settled
-      (its `fair_exit_refund`), not by the row's reason. ⚖️ What happens to the IP after a
-      Fair Exit is counsel's (FOUNDER_QUESTIONNAIRE E2.18); the deed's text follows the answer.
-  (c) An Ed25519 platform signature over the record's canonical JSON (RFC 8785), with a key
-      id. The private key is env LEGAL_DEED_SIGNING_KEY, which the owner generates; the public
-      keys are published at a stable URL.
-  (d) ⚖️ The code keeps "deed"; the UI says "Transfer record" until counsel rules (E2.17).
-  (e) A public check: given a record's slug and hash, it answers only "valid, issued <date>"
-      or "not valid", and names no party.
-  (f) Every IP setting issues a record, and the record names the setting as at issue: the
-      effective one, COALESCE(stage ip_ownership_override, project ip_ownership_mode).
-  (g) Who signs (#530 (C); counsel: E2.16): the record carries the platform's signature and
-      the assignor's acceptance by reference.
-
-STEPS:
-  1. Red: a probe that a matured ticket release under exclusive_transfer creates exactly one
-     pending record request per escrow (individual, and a team release that clears as several
-     rows) and that a second sweep adds none; a probe that a refund, a dispute reversal or a
-     Fair Exit (individual and team) creates none; a unit test that the canonical payload
-     signs and verifies, and fails verification if one byte changes.
-  2. Schema, additive and in place: projects.ip_transfer_deeds (or the schema you justify in a
-     decision row). It holds a prefixed opaque slug (pick an unused prefix, Decision #88); the
-     ticket, stage, project, pending release and escrow; the assignor (person or team) and the
-     assignee party (person or business); the ip mode and portfolio rights as at issue; the
-     document version and the acceptance ids; the file manifest (file id, name, size, server
-     SHA-256); the canonical payload, its SHA-256, the signature and key id; and issued_at.
-     Append-only by trigger. Its lifecycle (requested → issued; never deleted) goes into
-     PRODUCT_MANAGEMENT.md. Read by the parties through RLS helpers (a business party's
-     members by the capability you name), and never by a 13–17 account. In the same change,
-     either make project_stages.ip_mode follow the effective setting (if the P track is clear
-     of 00001130) or give the stale copy a PRODUCTION_READINESS row (#530 (D) 1).
-  3. Enqueue, per (a): fn_mature_pending_releases and fn_wallet_credit_pending's immediate
-     branch each record the escrow's request in the same transaction, with one PERFORM line
-     each in 00001240 (one request per escrow, a replay adds none). DB6 holds only some of an
-     escrow's rows when the disputed amount is smaller, so the request waits for the escrow's
-     last row to mature. An escrow with any row on hold, or ever recovered by a lost dispute
-     (`hold_chargeback_id`, kept after the dispute closes), gets none.
-  4. The job `legal-issue-deeds` (registered in 00005060, its bearer added to OPS1's registry)
-     takes requests, streams each submission file from storage and hashes the stored bytes,
-     builds the payload, signs it, and writes the record through a service-role definer door.
-     It is idempotent per request; a failed hash retries and never issues a partial manifest.
-  5. Notify both parties (a catalogue event in 00005010, through comms.fn_notify).
-  6. UI: open /legal/workspace (its index: a short explanation and the latest records) and
-     /legal/workspace/transfers (the records the viewer is party to), undoing LG0 for these
-     two. Add a per-record PDF (legal-pdf, the hash, the key id and the verify address) and the
-     public check from (e). /audit-packs stays 404 until LG5.
-  7. Erasure: the records are HOLD. Classify every person column of the new tables HOLD in
-     supabase/probes/account_erasure_scope.sql and database/org/Functions.md § Account lifecycle
-     (ERA1 landed, #616): the probe fails on an unclassified person foreign key.
-
-ACCEPTANCE: on a seeded project, approve a ticket, advance time past maturity in a probe, run
-the job, and see one signed record whose file hashes equal sha256 of the stored objects; the
-verify check passes, and fails for an altered payload; a refunded ticket has no record; a
-13–17 account cannot read one. test:probes, check, lint and test:unit are green; screenshots of
-both pages at 1440 and 390 px.
-SAME CHANGE: documentation/database/projects/*; Zod; ROUTING.md (the two pages, the PDF, the
-verify address); SYSTEM_ARCHITECTURE §Scheduled jobs and §Environment Variable Contract;
-.env.example (LEGAL_DEED_SIGNING_KEY=XXXX-XXXX); PRODUCT_SPEC §Identity, Taxes & Compliance 4
-("Not built yet" removed for the record); PRODUCT_MANAGEMENT.md; the deed's record clause in
-LG1's convention; the decision rows.
-```
-
-Readiness rows (§1.1): **PRD-M4** → 🟡; **MW-56** → 🟡 ("text pending counsel, PRD-M1"); **MW-55** →
-🟡.
-
 ### LG5 — Audit packs
 
-> **Status 2026-11-23:** open; its stop is ruled (#530); waits for LG4.
+> **Status 2026-11-30:** open and runnable: its stop is ruled (#530) and LG4 has landed (#643). The
+> client party's capability is LG4's, `manage_projects`; the manifest is signed with LG4's key
+> (`parseSigningKey`, `transfer-record-signing.ts`); the job shares `LEGAL_CRON_SECRET`.
 
 PRD-M4 → ✅, MW-55 → ✅.
 

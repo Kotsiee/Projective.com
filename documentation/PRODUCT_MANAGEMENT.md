@@ -957,6 +957,29 @@ Requested ──(the maker withdraws) ──────────────
 ⚖️ A grant is refused while `sale_grants_enabled` is off (counsel writes the licence it creates). A
 13–17 account can neither ask nor grant. Nothing is deleted.
 
+### 3.12 Transfer record lifecycle (per ticket escrow)
+
+A legal domain lifecycle in the §3.5 sense (LEGAL LG4, Decisions #530, #643), stored as
+`projects.ip_transfer_deeds.state`. It is not a board state. Canonical business text: `PRODUCT_SPEC.md`
+§Identity, Taxes & Compliance 4. Code says "deed"; every reader-facing word is "Transfer record" until
+counsel rules (#530 (d)).
+
+```text
+(a ticket escrow's last clearing row matures, none on hold or recovered by a lost dispute;
+ or the zero-day credit pays it out at once) ──────────────────────────────► Requested
+Requested ──(the issue job hashes the stored files, signs, and the database accepts it) ──► Issued
+Requested ──(the job's claim finds the escrow did not finally release after all) ───────► Withdrawn
+```
+
+| State | Meaning | Who can act | What unlocks the next state |
+| :-- | :-- | :-- | :-- |
+| **Requested** | The escrow's money has finally cleared to its payee; one request per escrow, never for a refund, a lost dispute, a Fair Exit or a split ruling. Read by nobody. | **The `legal-issue-deeds` job** (service role). | Every stored file hashed and the signed payload matching the database. A failure keeps it here and retries after a backoff. |
+| **Issued** | Signed and final: the files with their hashes, the project, both parties, the IP setting as at issue, the deed version and the maker's acceptance by reference. Terminal; it never changes. | **Its parties** read it, its PDF and its signed JSON; **anyone** checks its address and hash at `/legal/verify`. | — |
+| **Withdrawn** | The claim found the escrow had not finally released (a split settled at the zero-day credit). Terminal; never issued. | Nobody. | — |
+
+A 13–17 account never reads one. Nothing is deleted, and an issued or withdrawn record never changes
+(`projects.trg_ip_transfer_deeds_guard`). The record is HOLD under an account erasure.
+
 ## 4. Estimation & Capacity (Workload Intensity)
 
 We estimate build work in the platform's own **Workload Intensity ($W_i$)** unit so the tracker and

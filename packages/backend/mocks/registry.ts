@@ -332,15 +332,20 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 	},
 	legal: {
 		domain: "legal",
-		label: "Legal acceptance",
+		label: "Legal acceptance and transfer records",
 		gate: "AUTH_BACKEND_LIVE",
+		alsoGatedBy: ["PROJECTS_BACKEND_LIVE"],
 		liveImplemented: true,
 		fixtureRoad: true,
-		gated: ["re-accepting changed terms (off: answered, nothing stored)"],
+		gated: [
+			"re-accepting changed terms (off: answered, nothing stored)",
+			"the signed transfer records: issuing, a party's list, PDF and signed JSON, the public check (PROJECTS_BACKEND_LIVE; off: 503)",
+		],
 		ungated: [],
 		modules: [],
-		schemas: ["security"],
-		description: "Recording a person's acceptance of the current legal documents.",
+		schemas: ["security", "projects"],
+		description:
+			"Recording a person's acceptance of the current legal documents, and the signed transfer record issued once a ticket escrow's money has cleared (LEGAL LG4, Decision #643).",
 	},
 	logging: {
 		domain: "logging",

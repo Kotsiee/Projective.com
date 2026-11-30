@@ -6,9 +6,10 @@
  * Handover & IP Documents), with the project-level IP setting as it is stored today
  * (`projects.projects.ip_ownership_mode`: `exclusive_transfer` · `licensed_use` · `shared_ownership` ·
  * `projective_partner`; `portfolio_display_rights`: `allowed` · `forbidden` · `embargoed`, labelled
- * in `packages/types/projects/workspace.ts`). The signed Deed of Transfer document and the Audit Pack
- * are not built yet — the signed-in IP workspace at `/legal/workspace` is where they will live — so the
- * record clause says what exists today and what is coming, and claims nothing more.
+ * in `packages/types/projects/workspace.ts`). The signed transfer record is built (LEGAL LG4, Decision
+ * #643): issued once an escrow's money has finally cleared, kept in the signed-in IP workspace at
+ * `/legal/workspace` and checkable by anyone at `/legal/verify`. The Audit Pack is not built yet, so
+ * the record clause says what exists today and what is coming, and claims nothing more.
  *
  * @module
  */
@@ -142,7 +143,7 @@ const RECORD: LegalClause = {
 	id: "the-record",
 	heading: "The record of transfer",
 	tldr:
-		"Projective keeps the record of every handover. A signed deed and an audit pack for each project are on their way.",
+		"Projective keeps the record of every handover and signs a transfer record for each one. An audit pack for each project is on its way.",
 	body: [
 		{
 			type: "p",
@@ -152,7 +153,7 @@ const RECORD: LegalClause = {
 		{
 			type: "p",
 			content:
-				"Projective is building a signed Deed of Transfer, issued on each escrow release and linking the exact files, the project and the people involved, and an Audit Pack that bundles a project's agreements, invoices and deeds. Both will be available in the IP workspace.",
+				"When the escrow for a piece of work is finally released and its money has cleared to the Freelancer or Team, Projective issues a signed transfer record. It names the delivered files, each file stored on Projective with a SHA-256 fingerprint of its bytes, the project, both parties, the project's IP setting at that moment and the version of this deed, and refers to the Freelancer's acceptance of this deed. Projective signs it with its own key, both parties keep it in the IP workspace, and anyone can confirm a record at /legal/verify, which says only whether Projective issued it and when. An Audit Pack that bundles a project's agreements, invoices and transfer records is on its way.",
 		},
 	],
 };
@@ -198,7 +199,7 @@ export const IP_TRANSFER_DEED_VERSIONS = defineLegalVersions([
 		summary:
 			"Who owns the work delivered through a Projective project, when ownership passes, and the record Projective keeps of it.",
 		version: "1.0",
-		updatedAt: "2026-11-23",
+		updatedAt: "2026-11-30",
 		effectiveDate: "2026-10-17",
 		reviewedAt: null,
 		changeSummary: "First published.",

@@ -134,7 +134,7 @@ Why this order:
 
 | Hot file                             | Finance prompts that write it                            | Other writers (never at the same time)                             |
 | :----------------------------------- | :------------------------------------------------------- | :----------------------------------------------------------------- |
-| `00001240` (finance money)           | — (MR8b done, #607)                                      | PM-WP4, LEGAL_COMPLIANCE LG4                                       |
+| `00001240` (finance money)           | — (MR8b done, #607)                                      | PM-WP4; LEGAL_COMPLIANCE LG4 landed (#643), LG8 next on `00000017` |
 | `00005060` (jobs)                    | —                                                        | comms, PM, scheduling and security packages that add a job         |
 | `00001150` (stage funding)           | — (MR8b done, #607)                                      | every P-track SQL step on it                                       |
 | `00001155` (sessions)                | — (MR8b done, #607)                                      | every SCH work package                                             |
@@ -163,9 +163,11 @@ Why this order:
   UI5 (SBP S5 is done, `44fdc428`).
 - **Marketplace:** CK4 (checkout tax, #490) has landed, off (#544); SC7 (#493) has landed (#545):
   its royalty leg is a `product_royalty` pending credit, recovered with the seller's by DB21's paths.
-- **LEGAL_COMPLIANCE LG4** adds one enqueue line each to `fn_mature_pending_releases` and
-  `fn_wallet_credit_pending`'s immediate branch (`00001240`), and takes its turn here after DB6 (landed, #532),
-  whose clearing-window holds decide which escrows count as finally released (#530 (g)).
+- **LEGAL_COMPLIANCE LG4** (landed, #643) added one enqueue line each to `fn_mature_pending_releases`
+  and `fn_wallet_credit_pending`'s immediate branch (`00001240`): a ticket escrow's transfer request,
+  written once its last clearing row matures with none on hold or recovered by a lost dispute (DB6,
+  EX2). It moves no money, so it posts no journal entry. #643 flag (a) may add a third, on the
+  wallet-wide recovery path, in a later turn.
 - **Identity:** MFA's AAL2 step-up on withdrawals and payout-account changes, and IW-M13, wait for
   the finance SQL lane (`begin_payout`, `record_payout_account`). DB9 (done) added the confirmed
   country to the identity track's sign-up wizard (`StepForm.tsx`, `wizardValidation.ts`): an identity

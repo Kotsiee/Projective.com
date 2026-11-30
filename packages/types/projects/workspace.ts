@@ -610,14 +610,16 @@ function dueLabelOf(ms: number): string {
 	return `Due ${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
-const IP_OWNERSHIP_LABEL: Readonly<Record<ProjectRules["ipOwnershipMode"], string>> = {
+/** The IP setting in a reader's words: the Overview's rules and the transfer record (LG4) say the same. */
+export const IP_OWNERSHIP_LABEL: Readonly<Record<ProjectRules["ipOwnershipMode"], string>> = {
 	exclusive_transfer: "Transferred exclusively to the client",
 	licensed_use: "Licensed for the client's use",
 	shared_ownership: "Shared between client and freelancer",
 	projective_partner: "Projective partner terms",
 };
 
-const PORTFOLIO_LABEL: Readonly<Record<ProjectRules["portfolioDisplayRights"], string>> = {
+/** The portfolio right in a reader's words: the Overview's rules and the transfer record (LG4). */
+export const PORTFOLIO_LABEL: Readonly<Record<ProjectRules["portfolioDisplayRights"], string>> = {
 	allowed: "May be shown in a portfolio",
 	forbidden: "May not be shown publicly",
 	embargoed: "May be shown after an embargo",

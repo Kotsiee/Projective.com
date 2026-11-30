@@ -182,3 +182,23 @@ CREATE INDEX IF NOT EXISTS idx_fair_exit_windows_ticket
 CREATE INDEX IF NOT EXISTS idx_fair_exit_windows_dispute
     ON projects.fair_exit_windows (dispute_id)
     WHERE dispute_id IS NOT NULL;
+
+-- The signed transfer records (LEGAL LG4): the issue job claims open requests oldest first, and each
+-- party's list reads its issued records newest first.
+CREATE INDEX IF NOT EXISTS idx_ip_transfer_deeds_requested
+    ON projects.ip_transfer_deeds (requested_at)
+    WHERE state = 'requested';
+CREATE INDEX IF NOT EXISTS idx_ip_transfer_deeds_assignor_user
+    ON projects.ip_transfer_deeds (assignor_user_id, issued_at DESC)
+    WHERE state = 'issued' AND assignor_user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_ip_transfer_deeds_assignor_team
+    ON projects.ip_transfer_deeds (assignor_team_id, issued_at DESC)
+    WHERE state = 'issued' AND assignor_team_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_ip_transfer_deeds_assignee_user
+    ON projects.ip_transfer_deeds (assignee_user_id, issued_at DESC)
+    WHERE state = 'issued' AND assignee_user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_ip_transfer_deeds_assignee_business
+    ON projects.ip_transfer_deeds (assignee_business_id, issued_at DESC)
+    WHERE state = 'issued' AND assignee_business_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_ip_transfer_deeds_project
+    ON projects.ip_transfer_deeds (project_id);

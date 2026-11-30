@@ -1,2 +1,2 @@
-/** `/legal/workspace` — the signed-in IP workspace (ruling (a), Decision #270): a 404 until LG4 builds it. */
-export { unbuiltWorkspaceHandler as handler } from "@features/legal/workspace/routes/workspace-handler.ts";
+/** `/legal/workspace` — the IP workspace's index: what a transfer record is and the latest ones (LG4, Decision #643). */
+export { default, handler } from "@features/legal/workspace/routes/WorkspaceScreen.tsx";

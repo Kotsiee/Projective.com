@@ -30,9 +30,10 @@ export interface LegalHubViewProps {
 /**
  * A Meta-register facts line: items as siblings, `aria-hidden` middots between them (§B.11.2). Every
  * item opens with its separator and the wrapper clips the one that would start a line, so a line
- * that wraps on a phone never begins with a middot (legal.css, "Non-actionable facts").
+ * that wraps on a phone never begins with a middot (legal.css, "Non-actionable facts"). The IP
+ * workspace's transfer records use it too (`LegalFacts`, LG4).
  */
-function Facts({ items }: { items: ComponentChildren[] }): JSX.Element {
+export function LegalFacts({ items }: { items: ComponentChildren[] }): JSX.Element {
 	return (
 		<div class="lgl-facts">
 			<ul class="lgl-facts__list">
@@ -80,7 +81,7 @@ export function LegalHubView({ groups, draft, styleAnchor }: LegalHubViewProps):
 											<a class="lgl-hub__link" href={legalDocumentHref(doc.slug)}>{doc.title}</a>
 										</h3>
 										<p class="lgl-hub__summary">{doc.summary}</p>
-										<Facts
+										<LegalFacts
 											items={[
 												`Version ${doc.version}`,
 												<DocumentDate key="effective" prefix="Effective" iso={doc.effectiveDate} />,

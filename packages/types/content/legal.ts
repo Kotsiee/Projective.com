@@ -50,9 +50,10 @@ export type LegalSlug = z.infer<typeof LegalSlugSchema>;
 
 /**
  * Path segments under `/legal/` that are NOT documents and never may be: `workspace` is the signed-in
- * IP chain-of-title workspace (`/legal/workspace/{audit-packs,transfers}`, ruling (a)).
+ * IP chain-of-title workspace (`/legal/workspace/{audit-packs,transfers}`, ruling (a)), and `verify` the
+ * public check of a transfer record (LEGAL LG4, Decision #530 (e)).
  */
-export const LEGAL_RESERVED_SLUGS: readonly string[] = ["workspace"];
+export const LEGAL_RESERVED_SLUGS: readonly string[] = ["workspace", "verify"];
 
 /** Whether `value` names a legal document (and is therefore never a reserved segment). */
 export function isLegalSlug(value: string): value is LegalSlug {

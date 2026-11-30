@@ -503,6 +503,21 @@ SELECT 'account-data-exports', 'http', '9,24,39,54 * * * *', NULL, '/api/user/cr
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
 
+-- #region [legal] The signed transfer records (LEGAL LG4, Decision #643)
+-- Every 10 minutes: the app claims each requested record (projects.claim_ip_transfer_requests), hashes
+-- the delivered files' stored bytes, signs the record with LEGAL_DEED_SIGNING_KEY and issues it through
+-- projects.issue_ip_transfer_deed, which tells both parties. Idempotent per request; a failed hash
+-- retries with backoff and never issues part of a manifest. With no signing key the run reports
+-- `signing_key_missing` and claims nothing. On its own bearer, which LG5's audit packs share.
+-- Registered only where its claim door exists, like the sweeps above.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description)
+SELECT 'legal-issue-deeds', 'http', '3,13,23,33,43,53 * * * *', NULL, '/api/legal/cron/deeds?limit=10',
+       'LEGAL_CRON_SECRET',
+       'Issues each requested transfer record: hashes the delivered files'' stored bytes, signs the record''s canonical JSON with the platform''s Ed25519 key and writes it once, telling both parties (IpTransferDeedBackendService.sweep).'
+ WHERE pg_catalog.to_regprocedure('projects.claim_ip_transfer_requests(integer)') IS NOT NULL
+ON CONFLICT (name) DO NOTHING;
+-- #endregion
+
 -- #region [newsletter] The newsletter's provider sync (CD1 step 5, Decision #480 Q1 A)
 -- Pushes each send-eligible newsletter address and its topics to the mail provider's contact list and
 -- deletes the contact of an address that left or is suppressed (NewsletterProviderSync.run). An http

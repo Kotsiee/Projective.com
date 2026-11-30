@@ -1703,6 +1703,30 @@ REVOKE ALL ON FUNCTION projects.ticket_fair_exit_state (uuid) FROM PUBLIC, anon,
 GRANT EXECUTE ON FUNCTION projects.ticket_fair_exit_state (uuid) TO authenticated;
 REVOKE ALL ON FUNCTION projects.fn_settle_fair_exit_windows (timestamptz, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION projects.fn_settle_fair_exit_windows (timestamptz, integer) TO service_role;
+
+-- #region [ip_transfer_deeds] The signed transfer record (00001180, LEGAL LG4, Decision #643)
+-- The final-release test, the request recorder, the facts and the guard are internal: only the money
+-- doors (00001240) and the issue job's doors call them. The claim, issue and fail doors are the
+-- `legal-issue-deeds` job's, through the service role. The reader runs as the invoking role inside
+-- the table's policy (00002011). The public check and the key list are open to anyone and name no party.
+REVOKE ALL ON FUNCTION projects.fn_ip_deed_escrow_final (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_record_ip_transfer_request (uuid, text, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_ip_deed_party (text, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_ip_deed_facts (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.trg_ip_transfer_deeds_guard () FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.claim_ip_transfer_requests (integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.claim_ip_transfer_requests (integer) TO service_role;
+REVOKE ALL ON FUNCTION projects.issue_ip_transfer_deed (uuid, text, text, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.issue_ip_transfer_deed (uuid, text, text, text, text, text) TO service_role;
+REVOKE ALL ON FUNCTION projects.fail_ip_transfer_deed (uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.fail_ip_transfer_deed (uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION projects.fn_ip_deed_reader (uuid, uuid, uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.fn_ip_deed_reader (uuid, uuid, uuid, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.verify_ip_transfer_deed (text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION projects.verify_ip_transfer_deed (text, text) TO anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.list_ip_deed_keys () FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION projects.list_ip_deed_keys () TO anon, authenticated, service_role;
+-- #endregion
 REVOKE ALL ON FUNCTION projects.fn_fair_exit_floor (uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_fair_exit_floors (uuid, uuid, boolean) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_fair_exit_lowest_floor (jsonb) FROM PUBLIC, anon, authenticated, service_role;

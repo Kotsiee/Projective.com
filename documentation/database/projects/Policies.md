@@ -518,6 +518,15 @@ Tables whose only writes are definer functions (no client write policy, by desig
 (PM-WP4a, Decision #594) have no policy of any kind, read or write, and no client grant (`00002520`): both
 sides read a Fair Exit window through `projects.ticket_fair_exit_state`, and only the projects definers write it.
 
+`ip_transfer_deeds` (LEGAL LG4, Decision #643) has one policy, `Parties read their issued transfer records`
+(SELECT, `authenticated`): an issued record whose parties include the caller, through
+`projects.fn_ip_deed_reader` (the paid or paying person, or a manager of the paid team or the paying
+business, `manage_projects`; never a 13–17 account). A request still being issued, or a withdrawn one, is
+read by nobody. No write policy and no client write grant: only the projects definers write it
+(`00001180`). `00002520` takes back the schema's default grant and grants `authenticated` SELECT on every
+column but the issue job's bookkeeping (`attempts`, `claimed_until`, `last_error`, `withdrawn_*`,
+`requested_at`, `pending_release_id`).
+
 **Policy defects.**
 
 1. ~~🚨 **_View session events_ is open to any cohort member on the platform.**~~ — resolved

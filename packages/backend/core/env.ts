@@ -354,6 +354,21 @@ export interface ServerEnv {
 	 */
 	searchCronSecret: string | undefined;
 	/**
+	 * The bearer token the scheduler presents to `POST /api/legal/cron/deeds`, the `legal-issue-deeds`
+	 * job (LEGAL LG4, Decision #643), from `LEGAL_CRON_SECRET`; LG5's audit packs will share it. Vault
+	 * holds the same value under the same name. Like the other cron routes it answers 404 to anything
+	 * else, including every request while this is unset, the `XXXX-XXXX` placeholder or shorter than 32
+	 * characters.
+	 */
+	legalCronSecret: string | undefined;
+	/**
+	 * The platform's Ed25519 private key that signs every transfer record (LEGAL LG4, Decision #530 (c)),
+	 * from `LEGAL_DEED_SIGNING_KEY`: base64 PKCS#8, a PEM `PRIVATE KEY` block or the 32-byte seed. The
+	 * owner generates it and keeps it in each environment's secrets; no agent sees it. Unset, the issue
+	 * job claims nothing and reports `signing_key_missing`. Server-only.
+	 */
+	legalDeedSigningKey: string | undefined;
+	/**
 	 * Where money and job alerts are posted, from `OPS_ALERT_WEBHOOK_URL` (Decision #461 (A)): an
 	 * incoming-webhook URL that takes Slack-compatible JSON (`{ text }`). Server-only; an `https://` URL
 	 * or the webhook channel stays off. The receiver sees figures, short ids and a link to
@@ -587,6 +602,8 @@ export function serverEnv(): ServerEnv {
 		commsDispatchSecret: firstEnv("COMMS_DISPATCH_SECRET"),
 		opsCronSecret: firstEnv("OPS_CRON_SECRET"),
 		searchCronSecret: firstEnv("SEARCH_CRON_SECRET"),
+		legalCronSecret: firstEnv("LEGAL_CRON_SECRET"),
+		legalDeedSigningKey: firstEnv("LEGAL_DEED_SIGNING_KEY"),
 		opsAlertWebhookUrl: firstEnv("OPS_ALERT_WEBHOOK_URL"),
 		opsAlertEmail: firstEnv("OPS_ALERT_EMAIL"),
 		opsHealthToken: firstEnv("OPS_HEALTH_TOKEN"),

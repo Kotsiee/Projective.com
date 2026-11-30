@@ -2515,14 +2515,18 @@ stay immediate; pending money can be neither spent nor withdrawn.
   (`fn_apply_pot_allocations`). Called by `fn_release_ticket_escrow`
   (`escrow_release`), `fn_fair_exit_release` (`fair_exit_release`), `fn_split_team_payout`
   (`team_split` · `team_finder_fee` · `<reason>_vault_retention`), `fn_release_seat_escrow`
-  (its `p_reason`) and `place_wallet_order` (`product_sale`).
+  (its `p_reason`) and `place_wallet_order` (`product_sale`). The zero-day branch also records the
+  escrow's transfer request (`projects.fn_record_ip_transfer_request`, one PERFORM, LEGAL LG4, Decision
+  #643): a ticket escrow that has finally released gets one, once.
 - `finance.fn_mature_pending_releases(p_limit = 1000)` → integer (service role / pg_cron
   `finance-mature-pending-releases`, hourly at :05) — credits every row past `available_at` through
   `fn_wallet_credit` with its original `reason` and source reference, so a matured release reads in
   the ledger exactly as an immediate credit did, earmarks that credit into the wallet's pots
   (`fn_apply_pot_allocations`, once per credit); sets `state = 'available'`, `matured_at`,
   `transaction_id`. Claims rows `FOR UPDATE SKIP LOCKED`; a replay credits and earmarks nothing twice.
-  Returns the rows matured.
+  Each row it closes then records its escrow's transfer request (`projects.fn_record_ip_transfer_request`,
+  one PERFORM, LEGAL LG4, Decision #643), which only the escrow's last clearing row, with none on hold or
+  recovered by a lost dispute, actually writes. Returns the rows matured.
 - `finance.fn_recover_from_pending(wallet_id, amount)` → bigint (internal) — takes up to `amount` from
   the wallet's pending rows, soonest-to-clear first, into `recovered_cents`; an emptied row closes with
   no credit. Used by the lost-dispute recovery above.
