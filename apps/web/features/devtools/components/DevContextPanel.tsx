@@ -57,6 +57,7 @@ import {
 	DEV_OPERATOR_MODES,
 	DEV_TERMS_ACCEPTANCES,
 	DEV_CAPTCHAS,
+	DEV_MALWARE,
 	DEV_SSO,
 	DEV_AAL,
 	DEV_PAYOUT_READINESS,
@@ -1429,6 +1430,16 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.captcha}
 						disabled={!o.enabled}
 						onChange={(captcha) => patchDevContext({ captcha })}
+					/>
+				</Field>
+
+				<Field label="Upload scan" hint="malware verdict · next upload">
+					<Segment
+						name="Upload scan"
+						options={DEV_MALWARE}
+						value={o.malware}
+						disabled={!o.enabled}
+						onChange={(malware) => patchDevContext({ malware })}
 					/>
 				</Field>
 

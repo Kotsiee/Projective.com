@@ -5,6 +5,7 @@ import {
 	PLAN_GATES_OVERRIDE_COOKIE,
 } from "@projective/types/finance";
 import type { UserContext } from "@projective/types/auth";
+import { MALWARE_OVERRIDE_COOKIE, parseMalwareOverride } from "@projective/types/files";
 import { actorFrom, type ReadActor } from "@server/services/read-actor.ts";
 import { readCookies, SB_ACCESS_COOKIE } from "./auth-cookies.ts";
 import { resolveRequestContext } from "./user-context.ts";
@@ -79,9 +80,11 @@ export function readActor(ctx: SessionContext): ReadActor {
 	const cookies = readCookies(ctx.req);
 	const planGatesOverride = parsePlanGatesOverride(cookies[PLAN_GATES_OVERRIDE_COOKIE]);
 	const fxCheckoutOverride = parseFxCheckoutOverride(cookies[FX_CHECKOUT_OVERRIDE_COOKIE]);
+	const malwareOverride = parseMalwareOverride(cookies[MALWARE_OVERRIDE_COOKIE]);
 	return {
 		...actor,
 		...(planGatesOverride ? { planGatesOverride } : {}),
 		...(fxCheckoutOverride ? { fxCheckoutOverride } : {}),
+		...(malwareOverride ? { malwareOverride } : {}),
 	};
 }

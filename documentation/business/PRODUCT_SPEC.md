@@ -4194,8 +4194,8 @@ counsel's (#527 (A)); this section describes what is built, not that it meets th
   given: Projective makes no VIES check of its own before the calculation.
 - **Tax Residence Certificates:** a seller uploads their certificate in Tax documents. It is private
   to them until they show it to the client of one of their projects, one client at a time, and they
-  can make it private again whenever they like. It is malware-scanned when the upload pipeline is
-  (PRD-D3, not built yet); until then it is content-checked like every upload.
+  can make it private again whenever they like. It is content-checked and malware-scanned like
+  every upload.
 
 #### 3. Anti-Money Laundering (AML) & Fraud Detection
 
@@ -4870,7 +4870,10 @@ scope, nor to its files': it opens every file in the folder, whatever each one's
 **What is admitted.** Every file is checked from its own bytes before it is admitted, and scanned
 for malware on the platform's own safety service. A document carrying macros (an Office file with
 macros) is admitted for private use only: it is recorded as such and never published (Decision #340,
-ruling T5). **Not built yet** for the malware scan and the macro rule.
+ruling T5). A file that matches known malware is refused, and the uploader is told why. Where the
+scan cannot run, the upload waits and can be finished later; it is never admitted unscanned
+(Decision #621). **Not built yet** for keeping a macro file from being published: the scan records
+it, but nothing yet bars it from Public.
 
 ### Storage quotas
 

@@ -180,6 +180,12 @@ anyone can open. Probe `file_purge.sql`.
 - The nightly `files-soft-delete-purge` job (`POST /api/files/cron/purge`, `OPS_CRON_SECRET`) runs
   them (`packages/backend/services/files/purge.ts`): claim, delete each bucket's objects through the
   Storage API, release what failed.
+- The daily `files-av-rescan` job (`POST /api/files/cron/av-rescan`, `FILES_CRON_SECRET`; T&S SN1,
+  SEC AV-3) needs no function: as the service role, `services/files/av-rescan.ts` reads the
+  `uploaded` rows whose `metadata.av.at` is within `av_rescan_days` and whose `metadata.av.db_version`
+  is not the safety node's current one, rescans their bytes, refreshes `metadata.av`, and on a hit
+  removes the object and its tiers and sets the row `quarantined`. `deno task files:av-backfill` does
+  the same, once, for rows with no `metadata.av`.
 
 ---
 

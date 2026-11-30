@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MalwareScanRecordSchema } from "./malware.ts";
 
 /**
  * files.metadata — the Zod SSOT for what was READ out of an asset's bytes, persisted verbatim into
@@ -208,8 +209,22 @@ export const AssetMetadataSchema = z.object({
 	 * wrong one forever.
 	 */
 	notes: z.array(z.string().max(200)).max(8).default([]),
+	/**
+	 * The upload malware scan's record (AV-2, T&S SN1): engine, signature database, verdict, the
+	 * signature on an `infected` row, the `macros` flag, and when. Written by the server only, at
+	 * admission and by the daily rescan; absent on a file admitted before the scan existed (the
+	 * backfill's work list) or while a development build skips it.
+	 */
+	av: MalwareScanRecordSchema.optional(),
 });
 export type AssetMetadata = z.infer<typeof AssetMetadataSchema>;
+
+/**
+ * The envelope a browser may send with an upload: everything but `av`, which only the server's scan
+ * writes. Zod drops unknown keys, so a client's `av` never reaches the row.
+ */
+export const ClientAssetMetadataSchema = AssetMetadataSchema.omit({ av: true });
+export type ClientAssetMetadata = z.infer<typeof ClientAssetMetadataSchema>;
 
 const SANITISED_NOTE = "Removed to keep this file safe: ";
 const MAX_NOTE_LENGTH = 200;

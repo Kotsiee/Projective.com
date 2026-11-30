@@ -1,5 +1,6 @@
 import type { UserContext } from "@projective/types/auth";
 import type { FxCheckoutOverride, PlanGatesOverride } from "@projective/types/finance";
+import type { MalwareOverride } from "@projective/types/files";
 import type { CacheTenant } from "../core/cache.ts";
 
 /**
@@ -72,6 +73,12 @@ export interface ReadActor {
 	 * sender, and `on` counts only where the database itself honours development overrides.
 	 */
 	fxCheckoutOverride?: FxCheckoutOverride;
+	/**
+	 * The Dev Context Switcher's upload-scan override (`pj.dev.malware`, T&S SN1), set only by a
+	 * development build's route resolver. The scan honours it only under `DENO_ENV=development`
+	 * (`services/files/malware-scan.ts`), so a forged one changes nothing in production.
+	 */
+	malwareOverride?: MalwareOverride;
 }
 
 /** The anonymous caller. Frozen and shared so "no session" is one identity, not a fresh object. */

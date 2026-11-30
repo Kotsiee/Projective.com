@@ -23,6 +23,14 @@ import { imageEnvelope, objectName, writeTiers } from "../media/library.ts";
 import { MediaPipeline, MediaRejectedError } from "../media/pipeline.ts";
 import { canFileInto, dedupVerdicts, type FilesOwner, readAsset, readQuota } from "./live-library.ts";
 import { sanitizeSvg } from "./svg-sanitize.ts";
+import {
+	MALWARE_FOUND,
+	MALWARE_SCAN_TOO_LARGE,
+	MALWARE_SCAN_UNAVAILABLE,
+	scanForMalware,
+	withMalwareRecord,
+	withoutMalwareRecord,
+} from "./malware-scan.ts";
 import { acceptUpload, UNDECODABLE } from "./upload-acceptance.ts";
 
 /**
@@ -35,7 +43,9 @@ import { acceptUpload, UNDECODABLE } from "./upload-acceptance.ts";
  *  2. The browser PUTs the file straight to storage.
  *  3. {@link completeUpload} claims the row (`pending_upload → scanning`, so two completes cannot both
  *     process one upload), reads the stored bytes, sniffs what they really are (a filename's type is a
- *     guess), refuses a program or a picture that will not decode, sanitises an SVG and files other
+ *     guess), refuses a program, scans the bytes for malware on the safety node (`malware-scan.ts`:
+ *     infected is refused, no answer is a 503 and the row goes back to `pending_upload`), refuses a
+ *     picture that will not decode, sanitises an SVG and files other
  *     markup as inert text (`upload-acceptance.ts`), re-digests the
  *     content in full (a client's hash is a hint, never
  *     evidence), processes a picture into WebP tiers and a BlurHash through the media pipeline, and
@@ -45,8 +55,8 @@ import { acceptUpload, UNDECODABLE } from "./upload-acceptance.ts";
  * The promotion runs as the service role — it writes exactly the columns the pipeline guard withholds
  * from a client — and is reached only after the caller's session has proved the row is theirs.
  *
- * There is no malware scanner in this deployment: "scanning" is the sniff that refuses programs and
- * the byte-level checks above. Recorded here rather than implied by the status name.
+ * "scanning" is the claim's status while the sniff, the malware scan (T&S SN1, Decision #621) and the
+ * byte-level checks above run; the scan's record lands on the row as `metadata.av` (AV-2).
  */
 
 type Actor = ReadActor & { accessToken: string };
@@ -211,11 +221,19 @@ interface PendingRow {
 	purpose: string;
 }
 
-/** Set a row's processing status (service role). Best-effort: the row then stays for a sweep to find. */
-async function markRow(id: string, status: "error" | "quarantined" | "pending_upload"): Promise<void> {
+/**
+ * Set a row's processing status (service role), with the malware scan's envelope when it has one to
+ * keep. Best-effort: the row then stays for a sweep to find.
+ */
+async function markRow(
+	id: string,
+	status: "error" | "quarantined" | "pending_upload",
+	metadata?: AssetMetadata,
+): Promise<void> {
 	try {
 		await getServiceClient().schema("files").from("items")
-			.update({ status, updated_at: new Date().toISOString() }).eq("id", id);
+			.update({ status, ...(metadata ? { metadata } : {}), updated_at: new Date().toISOString() })
+			.eq("id", id);
 	} catch { /* the sweep finds it */ }
 }
 
@@ -235,9 +253,14 @@ function noted(metadata: AssetMetadata | undefined, note: string): AssetMetadata
 	return { ...base, notes: [note, ...base.notes].slice(0, MAX_METADATA_NOTES) };
 }
 
-async function refuse(row: PendingRow, hostile: boolean, message: string): Promise<Result<never>> {
+async function refuse(
+	row: PendingRow,
+	hostile: boolean,
+	message: string,
+	metadata?: AssetMetadata,
+): Promise<Result<never>> {
 	await removeObjects("quarantine", [row.storage_path]);
-	await markRow(row.id, hostile ? "quarantined" : "error");
+	await markRow(row.id, hostile ? "quarantined" : "error", metadata);
 	return { ok: false, status: 422, message, errors: { file: hostile ? "rejected" : "unsupported" } };
 }
 
@@ -293,13 +316,24 @@ export async function completeUpload(actor: Actor, input: UploadComplete): Promi
 		const sniffed = sniffBytes(bytes.subarray(0, SNIFF_BYTES));
 		const verdict = acceptUpload(sniffed, input.metadata, row.display_name);
 		if (!verdict.ok) return await refuse(row, verdict.hostile, verdict.message);
+
+		// ClamAV on the safety node, on the bytes already in memory, before anything is decoded or written.
+		const scan = await scanForMalware(bytes, { override: actor.malwareOverride, requestId: row.id });
+		if (scan.kind === "unavailable") {
+			await markRow(row.id, "pending_upload");
+			return { ok: false, status: 503, message: MALWARE_SCAN_UNAVAILABLE };
+		}
+		if (scan.kind === "too_large") return await refuse(row, false, MALWARE_SCAN_TOO_LARGE);
+		if (scan.kind === "infected") {
+			return await refuse(row, true, MALWARE_FOUND, withMalwareRecord(undefined, scan.record));
+		}
 		const mime = verdict.mime;
 		const ext = sniffed?.ext ?? ((/\.([a-z0-9]{1,8})$/i.exec(row.display_name)?.[1] ?? "bin").toLowerCase());
 		const destination = destinationFor(owner, row.owner_user_id, row.id, objectName(row.display_name, ext));
 
 		// A picture the pipeline can read gets its tiers and a measured envelope. Bytes that sniff as a
 		// picture but will not decode are refused, not stored; a pipeline outage is a 503 and a retry.
-		let metadata: AssetMetadata | undefined = verdict.metadata;
+		let metadata: AssetMetadata | undefined = withoutMalwareRecord(verdict.metadata);
 		let tiers: Awaited<ReturnType<typeof writeTiers>> = [];
 		if (verdict.decode) {
 			let result;
@@ -345,6 +379,7 @@ export async function completeUpload(actor: Actor, input: UploadComplete): Promi
 			status: "uploaded",
 			updated_at: new Date().toISOString(),
 		};
+		if (scan.kind === "clean") metadata = withMalwareRecord(metadata, scan.record);
 		if (metadata) update.metadata = metadata;
 		const promoted = await service.from("items").update(update).eq("id", row.id);
 		if (promoted.error) throw new Error(promoted.error.message);

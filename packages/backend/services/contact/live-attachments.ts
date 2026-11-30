@@ -9,8 +9,10 @@ import {
 	formatBytes,
 } from "@projective/types/contact";
 import {
+	type AssetMetadata,
 	contactLocation,
 	describeFile,
+	type MalwareOverride,
 	quarantineLocation,
 	SNIFF_BYTES,
 	sniffBytes,
@@ -24,6 +26,13 @@ import {
 	uploadObject,
 } from "../../core/storage-signed.ts";
 import { objectName } from "../media/library.ts";
+import {
+	MALWARE_FOUND,
+	MALWARE_SCAN_TOO_LARGE,
+	MALWARE_SCAN_UNAVAILABLE,
+	scanForMalware,
+	withMalwareRecord,
+} from "../files/malware-scan.ts";
 
 /**
  * live-attachments — a `/contact` request's files, through the files upload pipeline (Decision #276).
@@ -45,9 +54,10 @@ import { objectName } from "../media/library.ts";
  *     linkable by `ops.submit_contact_request`. A refused file's bytes are never kept.
  *
  * The promotion runs as the service role (it writes the columns the pipeline guard withholds from a
- * client) and is reached only after the caller's session has proved the row is theirs. There is no
- * malware scanner in this deployment: "checking" is the byte sniff and the type rule above, as for
- * every upload on the platform.
+ * client) and is reached only after the caller's session has proved the row is theirs. "Checking" is
+ * the byte sniff, the type rule above and the malware scan on the safety node
+ * (`files/malware-scan.ts`, T&S SN1), as for every upload on the platform: an infected file is
+ * refused as hostile, and a scan that could not run leaves the row `pending_upload` behind a 503.
  *
  * A file that is never sent does not linger. {@link discardContactUpload} is Remove: the caller's
  * session soft-deletes their own unsent row (`ops.discard_contact_attachment`) and the service role
@@ -56,7 +66,7 @@ import { objectName } from "../media/library.ts";
  * deleted the same way — through the Storage API, because storage objects cannot be deleted from SQL.
  */
 
-type Actor = { userId: string; accessToken: string };
+type Actor = { userId: string; accessToken: string; malwareOverride?: MalwareOverride };
 
 const UNAVAILABLE = "Attachments are unavailable right now. Try again in a moment.";
 const NOT_FOUND = "That attachment could not be found. Attach the file again.";
@@ -127,10 +137,12 @@ interface PendingRow {
 async function markRow(
 	id: string,
 	status: "error" | "quarantined" | "pending_upload",
+	metadata?: AssetMetadata,
 ): Promise<void> {
 	try {
 		await getServiceClient().schema("files").from("items")
-			.update({ status, updated_at: new Date().toISOString() }).eq("id", id);
+			.update({ status, ...(metadata ? { metadata } : {}), updated_at: new Date().toISOString() })
+			.eq("id", id);
 	} catch { /* the sweep finds it */ }
 }
 
@@ -139,9 +151,10 @@ async function refuse(
 	row: PendingRow,
 	hostile: boolean,
 	message: string,
+	metadata?: AssetMetadata,
 ): Promise<ServiceResult<never>> {
 	await removeObjects("quarantine", [row.storage_path]);
-	await markRow(row.id, hostile ? "quarantined" : "error");
+	await markRow(row.id, hostile ? "quarantined" : "error", metadata);
 	return fail(422, { message, errors: { file: hostile ? "rejected" : "unsupported" } });
 }
 
@@ -223,6 +236,20 @@ export async function completeContactUpload(
 		const verdict = classifyContactBytes(sniffed, row.mime_type, bytes);
 		if (!verdict.ok) return await refuse(row, verdict.hostile, verdict.message);
 
+		// ClamAV on the safety node, on the bytes already in memory, before anything is written.
+		const scan = await scanForMalware(bytes, {
+			override: actor.malwareOverride,
+			requestId: row.id,
+		});
+		if (scan.kind === "unavailable") {
+			await markRow(row.id, "pending_upload");
+			return fail(503, { message: MALWARE_SCAN_UNAVAILABLE });
+		}
+		if (scan.kind === "too_large") return await refuse(row, false, MALWARE_SCAN_TOO_LARGE);
+		if (scan.kind === "infected") {
+			return await refuse(row, true, MALWARE_FOUND, withMalwareRecord(undefined, scan.record));
+		}
+
 		const ext = sniffed?.ext ?? (verdict.mime === "application/pdf" ? "pdf" : "txt");
 		const destination = contactLocation(
 			row.owner_user_id,
@@ -246,6 +273,7 @@ export async function completeContactUpload(
 			hash_sampled: false,
 			status: "uploaded",
 			purpose: "contact",
+			...(scan.kind === "clean" ? { metadata: withMalwareRecord(undefined, scan.record) } : {}),
 			updated_at: new Date().toISOString(),
 		}).eq("id", row.id);
 		if (promoted.error) throw new Error(promoted.error.message);

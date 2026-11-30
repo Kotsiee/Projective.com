@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AssetOwnerType, AssetVisibility } from "./assets.ts";
 import { ContentFingerprintSchema, DedupVerdictSchema } from "./dedup.ts";
 import { FolderColor } from "./folders.ts";
-import { AssetMetadataSchema } from "./metadata.ts";
+import { ClientAssetMetadataSchema } from "./metadata.ts";
 import { StorageBucket } from "./storage.ts";
 
 /**
@@ -99,7 +99,8 @@ export type UploadTicket = z.infer<typeof UploadTicketSchema>;
 export const UploadCompleteSchema = z.object({
 	assetId,
 	etag: z.string().max(120).nullable(),
-	metadata: AssetMetadataSchema.nullable().optional(),
+	/** The browser's reading of the bytes; never the scan's record (`ClientAssetMetadataSchema`). */
+	metadata: ClientAssetMetadataSchema.nullable().optional(),
 });
 export type UploadComplete = z.infer<typeof UploadCompleteSchema>;
 

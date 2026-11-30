@@ -347,8 +347,11 @@ evidence/
 ### `quarantine` (Restricted)
 
 The entry point for **all** user uploads. Files are moved to their target bucket only after passing
-the service's checks: the magic-byte sniff and a full decode. No AV scan runs yet (see Deferred
-below; #340 (h)). It is the only bucket a client writes. The INSERT policy checks the path's first
+the service's checks: the magic-byte sniff, a ClamAV scan on the safety node (T&S SN1, Decision
+#621; EPI §6.4) and, for a picture, a full decode. An infected file is deleted from here and its row
+`quarantined`; a scan that could not run leaves the object here and the row `pending_upload` behind a
+503. The verdict is kept as `files.items.metadata.av` ([Tables.md](Tables.md)). It is the only bucket a
+client writes. The INSERT policy checks the path's first
 segment against `auth.uid()` as well as `owner`, so a user cannot write under another user's prefix.
 
 ```text
@@ -636,11 +639,12 @@ an island can classify identically for instant UI.
 
 ## 🚧 Deferred / live-path TODOs
 
-- **There is no malware scanner.** Promotion out of quarantine is wired, in-process, as the service
-  role (`live-uploads.ts`, `media/library.ts`) — but `scanning` is only the magic-byte sniff that
-  refuses programs and executable markup. A real AV scan belongs between the sniff and the promote:
-  ClamAV on the self-hosted safety node, called from `completeUpload` (EPI §6.4; #340 (h)), **not
-  built yet** (Decision #340, ruling T5). `files.items.target_bucket` is written only as the contact
+- **The malware scan is built and gated.** Every promotion out of quarantine (`live-uploads.ts`,
+  `media/library.ts`, `contact/live-attachments.ts`) is scanned by ClamAV on the safety node between
+  the sniff and the promote (`services/files/malware-scan.ts`; T&S SN1, Decision #621), and the daily
+  `files-av-rescan` job rescans recent originals. It runs only where `MALWARE_SCAN_LIVE` is on and a
+  node answers; until then production refuses every promote with a 503 and development skips it.
+  T&S SN2 folds the three hooks into one admission sequence. `files.items.target_bucket` is written only as the contact
   pipeline's destination marker (`'contact'` at declare, cleared on promotion —
   `services/contact/live-attachments.ts`), and nothing writes `target_path`:
   `fn_guard_pipeline_columns` refuses a client INSERT naming any other target. The unauthenticated

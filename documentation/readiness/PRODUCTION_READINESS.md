@@ -44,8 +44,8 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | Tier             |   Score | Rows counted | ✅ | 🟡 | ❌ | Critical ❌ |
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **82%** |           14 | 11 |  0 |  3 |           1 |
-| **UAT**          | **81%** |           73 | 53 |  9 | 11 |           2 |
-| **Production**   | **60%** |          167 | 79 | 33 | 55 |          10 |
+| **UAT**          | **82%** |           73 | 53 | 10 | 10 |           1 |
+| **Production**   | **61%** |          167 | 79 | 34 | 54 |           9 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -54,7 +54,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | A. Product surfaces & navigation   |   10 |  4 |  0 |  6 |   38% |
 | B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
 | C. Security & access control       |   40 | 21 |  6 | 13 |   65% |
-| D. Trust, safety & moderation      |   15 |  5 |  1 |  9 |   35% |
+| D. Trust, safety & moderation      |   15 |  5 |  2 |  8 |   39% |
 | E. Communications & delivery       |   21 |  9 |  7 |  5 |   64% |
 | F. Money, ledger & reconciliation  |   25 | 17 |  6 |  2 |   80% |
 | G. Scheduled jobs & operations     |   10 |  6 |  2 |  2 |   68% |
@@ -68,7 +68,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 **Critical path per tier** (the open Critical rows, in suggested order):
 
 - **MVP:** PRD-A1 (`/home`).
-- **UAT:** PRD-D3 (malware scan) → PRD-E4 + PRD-E5 + PRD-E6 (dispatcher, notification email, auth
+- **UAT:** PRD-D3 (malware scan: built, T&S SN1; a hosted node with its gate on, §8.3 H3) → PRD-E4 + PRD-E5 + PRD-E6 (dispatcher, notification email, auth
   SMTP: built, a hosted send to prove) → PRD-G6
   (hosted cron secrets: the tool and check are built, #514, and OPS7 runs them).
 - **PROD:** PRD-C17 (MFA + step-up) · PRD-C19 (erasure: its windows, seats and the legal-hold vault;
@@ -167,7 +167,7 @@ Work orders for every open row, with the run order:
 | :------ | :----------------------------------------------------------------------- | :----- | :------- | :--- | :-------------------------------------------------------------------------------------------------------------------- | :------- |
 | PRD-D1  | P0s E1–E8 closed (client bucket writes, comms definers, search definers) | ✅     | Critical | UAT  | `TRUST_SAFETY_BUILD_PROMPTS.md` §0 (E8 `dd4206d3`)                                                                    | E1–E8    |
 | PRD-D2  | Upload admission: magic-byte sniff, full decode, sanitised SVG           | ✅     | High     | UAT  | Wave 0; #396                                                                                                          | —        |
-| PRD-D3  | A malware scan before an upload leaves quarantine                        | ❌     | Critical | UAT  | `services/files/live-uploads.ts:36-49, 349` promotes after sniff and decode only; contact attachments the same        | SN1      |
+| PRD-D3  | A malware scan before an upload leaves quarantine                        | 🟡     | Critical | UAT  | Built (T&S SN1, #621, `SN1SHA`): every upload (the `/files` hub, the media picker, `/contact`) is scanned by ClamAV on the safety node between the sniff and the promote (`services/files/malware-scan.ts`), its verdict kept as `metadata.av`, rescanned daily (`files-av-rescan`) and backfilled once (`deno task files:av-backfill`). Passes against a local node: EICAR refused and its object deleted, a PDF admitted with its record, an Excel 4.0 macro workbook admitted flagged `macros`, the node stopped → 503 and `pending_upload`, a retry completes. Fails closed: production refuses every promote while the gate is off (#621 (A)). ✅ when the target environment's node answers with `MALWARE_SCAN_LIVE=true` (TRUST §8.3 H3) | you (TRUST §8.3 H3) |
 | PRD-D4  | The link scan fails closed                                               | ✅     | High     | UAT  | Built (LK1, #624, `c0840d7f`): no check, no `safe`. Offline an https link is `unscannable` ("link checks are off in this environment"); live, a page is `safe` only after Web Risk answers `clean`, else `unscannable`, through `/exit`; a stored `unscannable` verdict is rescanned after 30 min (`link-rescan.ts`). `link-scan.test.ts` LK1 (a)–(d) | LK1      |
 | PRD-D5  | Link reputation is live                                                  | 🟡     | Normal   | PROD | Web Risk built (W1). Its code half is done (LK1, #624, `c0840d7f`): without `LINK_SAFETY_API_KEY` every link reads `unscannable`, never `safe`, and production prints one boot warning. Missing: a key in each hosted environment and a recorded live lookup of the test threat URL | you      |
 | PRD-D6  | Tier 2 SQL masking floor (`comms.mask_pii`)                              | ✅     | High     | UAT  | Built; L8's categories added (P1d, #628): every category Tier 1 refuses, `STABLE`, no client grant                    | —        |
@@ -273,7 +273,7 @@ Work orders for every open row, with the run order:
 | PRD-H2 | Vault key rotation and rewrap                                           | ❌     | High     | PROD | `SYSTEM_ARCHITECTURE.md` §The token vault                                                                                                                     | CFG2  |
 | PRD-H3 | A live Stripe key is refused outside production                         | ✅     | High     | UAT  | `core/stripe.ts:145-154`; `apps/web/main.ts:18`                                                                                                               | —     |
 | PRD-H4 | The env contract is complete and read through `env.ts`                  | 🟡     | Normal   | PROD | SA's contract lacks `RESEND_API_KEY`, `MAIL_FROM`, `USE_MOCKS`; `APP_URL` and `SUPABASE_*` read directly (`routes/api/_middleware.ts:10`, `utils/csp.ts:141`) | CFG1  |
-| PRD-H5 | Keys for the planned providers named in the contract                    | ❌      | Normal   | PROD | VAPID, `SAFETY_NODE_*`, `COMMS_DISPATCH_SECRET`, `RESEND_WEBHOOK_SECRET` absent everywhere (#335); Turnstile is in the contract, test keys only (#447)        | #335 · CFG1 |
+| PRD-H5 | Keys for the planned providers named in the contract                    | ❌      | Normal   | PROD | VAPID, `SAFETY_NODE_URL` / `SAFETY_NODE_TOKEN` (in the contract with their reader since T&S SN1, #621), `COMMS_DISPATCH_SECRET`, `RESEND_WEBHOOK_SECRET` absent everywhere (#335); Turnstile is in the contract, test keys only (#447)        | #335 · CFG1 |
 
 ## I. Data contract
 
@@ -553,3 +553,4 @@ Work orders for every open row, with the run order:
 | 2026-11-30 | T&S R5 (#629, `b944f0ab`): no row flips; PRD-D9 narrowed (penalties move Standing through one `trust_score` sum on every write, reversal and expiry, the reporter's lapse penalty is `trust_score` by the owner's ruling, a daily job expires lapsed penalties, and no guest or user reads the discovery penalty; the reviewer and the report route remain, R3 → R2) | 82% | 80% | 59% |
 | 2026-11-30 | T&S P1d (#628, `1bc5fa57`): PRD-D7 ❌ → ✅ (Tier 1 refuses a contact detail at the one send door and a request's intro while the conversation is protected: a 422 naming the categories, nothing stored, the refusal counted per person and day; Tier 2 masks every category it refuses, and one corpus runs against both); PRD-D6 narrowed (L8's categories) | 82% | 80% | 60% |
 | 2026-11-30 | SBP S4 done (#618, `86c9048c`): PRD-F14 ❌ → ✅ (`/pricing` sells every priced plan through Stripe Billing Checkout and the customer portal, offered only to whoever may bill the account; walked in test mode, a Business bought Business Pro from the page and its Business Pro billing control unlocked; the business plan gates are back on, #472) | 82% | 81% | 60% |
+| 2026-11-30 | T&S SN1 (#621, `SN1SHA`): PRD-D3 ❌ → 🟡 (every upload is scanned by ClamAV on the safety node before it leaves quarantine, and passes against a local node; ✅ once a hosted node answers with the gate on); PRD-H5 narrowed (`SAFETY_NODE_URL`, `SAFETY_NODE_TOKEN`, `MALWARE_SCAN_LIVE` and `FILES_CRON_SECRET` have their reader) | 82% | 82% | 61% |

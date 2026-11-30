@@ -292,6 +292,21 @@ export interface ServerEnv {
 	 */
 	accountCronSecret: string | undefined;
 	/**
+	 * The erasure tombstones' off-database copy (IDENTITY ERA4, Decisions #610 (B), #631): an
+	 * S3-compatible bucket OUTSIDE the Supabase project, so a PITR restore cannot roll it back. The
+	 * erasure sweep PUTs one PII-free object per completed erasure (subject id, scope, time) with a
+	 * credential that may only put objects. `ERASURE_TOMBSTONE_BUCKET_URL` is the path-style bucket
+	 * address (`https://<endpoint>/<bucket>`); `ERASURE_TOMBSTONE_REGION` defaults to `auto`. Unset, the
+	 * sweep copies nothing and reports the tombstones it holds back for the next run.
+	 */
+	erasureTombstoneBucketUrl: string | undefined;
+	/** The tombstone bucket's region, from `ERASURE_TOMBSTONE_REGION` (`auto` when unset). */
+	erasureTombstoneRegion: string | undefined;
+	/** The tombstone bucket's put-only access key id, from `ERASURE_TOMBSTONE_ACCESS_KEY_ID`. */
+	erasureTombstoneAccessKeyId: string | undefined;
+	/** The tombstone bucket's put-only secret, from `ERASURE_TOMBSTONE_SECRET_ACCESS_KEY`. */
+	erasureTombstoneSecretAccessKey: string | undefined;
+	/**
 	 * The bearer token the scheduler presents to `POST /api/scheduling/cron/horizon`, from
 	 * `SCHEDULING_CRON_SECRET`. The route recompiles availability presets running short of their
 	 * occurrence horizon, and like the other cron routes answers 404 to anything else — including every
@@ -366,6 +381,34 @@ export interface ServerEnv {
 	 * the reputation check rather than failing it.
 	 */
 	linkSafetyApiKey: string | undefined;
+	/**
+	 * Whether every upload is scanned for malware on the safety node before it leaves quarantine
+	 * (T&S SN1, EPI §6.4), from `MALWARE_SCAN_LIVE`. Defaults **off**. On, with a usable
+	 * {@link safetyNodeUrl} and {@link safetyNodeToken}, the scan runs and fails closed: a node that
+	 * does not answer leaves the upload `pending_upload` behind a 503. Off, or without a usable node,
+	 * production refuses the promote the same way (Decision #621 (A)) and development skips the scan
+	 * with one log line. Read through `core/safety-node.ts`.
+	 */
+	malwareScanLive: boolean;
+	/**
+	 * The safety node's origin (`Projective-Safety`, Decision #345), from `SAFETY_NODE_URL`: the private
+	 * link's `https://…:8443` when hosted, `http://127.0.0.1:8443` locally. Not an `http(s)` URL, or the
+	 * `XXXX-XXXX` placeholder, counts as absent.
+	 */
+	safetyNodeUrl: string | undefined;
+	/**
+	 * The bearer every request to the safety node carries, from `SAFETY_NODE_TOKEN` (the node's own
+	 * `SAFETY_NODE_TOKEN`). Server-only, sent only as `Authorization: Bearer`. Shorter than 32
+	 * characters, whitespace inside or the placeholder counts as absent.
+	 */
+	safetyNodeToken: string | undefined;
+	/**
+	 * The bearer token the scheduler presents to `POST /api/files/cron/av-rescan`, the `files-av-rescan`
+	 * job (T&S SN1, AV-3), from `FILES_CRON_SECRET`. Vault holds the same value under the same name.
+	 * Like the other cron routes it answers 404 to anything else, including every request while this is
+	 * unset, the `XXXX-XXXX` placeholder or shorter than 32 characters.
+	 */
+	filesCronSecret: string | undefined;
 	/**
 	 * The Secret Token of the Zoom app's Event Subscription, from `ZOOM_WEBHOOK_SECRET` (Decision #171).
 	 * Server-only. It signs every `POST {APP_URL}/api/integrations/webhooks/zoom` delivery
@@ -533,6 +576,10 @@ export function serverEnv(): ServerEnv {
 		stripeApplePayDomainAssociation: firstEnv("STRIPE_APPLE_PAY_DOMAIN_ASSOCIATION"),
 		financeCronSecret: firstEnv("FINANCE_CRON_SECRET"),
 		accountCronSecret: firstEnv("ACCOUNT_CRON_SECRET"),
+		erasureTombstoneBucketUrl: firstEnv("ERASURE_TOMBSTONE_BUCKET_URL"),
+		erasureTombstoneRegion: firstEnv("ERASURE_TOMBSTONE_REGION"),
+		erasureTombstoneAccessKeyId: firstEnv("ERASURE_TOMBSTONE_ACCESS_KEY_ID"),
+		erasureTombstoneSecretAccessKey: firstEnv("ERASURE_TOMBSTONE_SECRET_ACCESS_KEY"),
 		schedulingCronSecret: firstEnv("SCHEDULING_CRON_SECRET"),
 		contactCronSecret: firstEnv("CONTACT_CRON_SECRET"),
 		integrationsCronSecret: firstEnv("INTEGRATIONS_CRON_SECRET"),
@@ -543,6 +590,10 @@ export function serverEnv(): ServerEnv {
 		opsAlertEmail: firstEnv("OPS_ALERT_EMAIL"),
 		opsHealthToken: firstEnv("OPS_HEALTH_TOKEN"),
 		linkSafetyApiKey: firstEnv("LINK_SAFETY_API_KEY"),
+		malwareScanLive: (firstEnv("MALWARE_SCAN_LIVE") ?? "false").toLowerCase() === "true",
+		safetyNodeUrl: firstEnv("SAFETY_NODE_URL"),
+		safetyNodeToken: firstEnv("SAFETY_NODE_TOKEN"),
+		filesCronSecret: firstEnv("FILES_CRON_SECRET"),
 		zoomWebhookSecret: firstEnv("ZOOM_WEBHOOK_SECRET"),
 		encryptionKey: firstEnv("ENCRYPTION_KEY"),
 		googleIntegrationClientId: firstEnv("GOOGLE_INTEGRATION_CLIENT_ID"),

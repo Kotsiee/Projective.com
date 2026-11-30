@@ -35,8 +35,8 @@ const FIXTURES: Record<Target, Record<string, string>> = {
 	),
 };
 
-/** The declaration the fixtures are written against: every gate on, embeddings and SSO off. */
-const GATES_OFF = new Set(["EMBEDDINGS_ENABLED", "AUTH_SSO_ENABLED"]);
+/** The declaration the fixtures are written against: every gate on, embeddings, SSO and the malware scan off. */
+const GATES_OFF = new Set(["EMBEDDINGS_ENABLED", "AUTH_SSO_ENABLED", "MALWARE_SCAN_LIVE"]);
 const GATES: GateDeclaration = Object.fromEntries(
 	liveAppGates().map((name) => [name, !GATES_OFF.has(name)]),
 );
@@ -406,13 +406,13 @@ Deno.test("notes — an unknown key, a CLI-only key and a planned key break noth
 	const env = variant("staging", {
 		STRIPE_WEBHOOK_SECRT: "whsec_fixture-typo",
 		SUPABASE_AUTH_SMTP_PASS: "fixture-smtp-pass",
-		SAFETY_NODE_URL: "https://safety.example.com",
+		MODERATION_CRON_SECRET: "fixture-moderation-bearer-000000000000",
 	});
 	const { code, out } = await check("staging", env);
 	assertEquals(code, 0, out);
 	assertStringIncludes(out, "STRIPE_WEBHOOK_SECRT  is not in the env manifest");
 	assertStringIncludes(out, "SUPABASE_AUTH_SMTP_PASS  is read only by the Supabase CLI");
-	assertStringIncludes(out, "SAFETY_NODE_URL  is planned (T&S SN1)");
+	assertStringIncludes(out, "MODERATION_CRON_SECRET  is planned (T&S SN6)");
 });
 
 Deno.test("cli — a bad argument, an unreadable file or a bad gates file cannot run (exit 2)", async () => {

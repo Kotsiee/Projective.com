@@ -300,7 +300,9 @@ that stays off; provider, reporting body and preservation are counsel's).
   scanner" (#340 (h)).
 
 **Status:** `scan-file` deleted (`660c9658`); the doc corrections ruled under Q0.4 and applied in
-Wave 1.1 (`94d22e84`). ClamAV itself → T·SN1 (node N2 first, in the node's repo).
+Wave 1.1 (`94d22e84`). ClamAV itself → T·SN1 (node N2 first, in the node's repo): built
+(T&S SN1, #621). Every promote out of quarantine is scanned on the node, AV-2's record and AV-3's
+rescan and backfill landed with it, and AV-5's `macros` flag is recorded; its publication bar is SN2's.
 
 ### 4.2 Upload-acceptance gaps a scanner will not fix on its own
 
@@ -369,7 +371,7 @@ little: every analyzer sits **behind** a door the attacker can walk around today
 | Step | Close first                                        | Then plug in                              | Fail mode (EPI §6.6)       | Status                                                                  |
 | :--- | :------------------------------------------------- | :---------------------------------------- | :------------------------- | :---------------------------------------------------------------------- |
 | 1    | E1–E3 (masking edits, forged unlock, comms grants) | Tier 1 in-process (§2.3) — no node needed | n/a (refuse `422`)         | Closed first (`660c9658`) · Tier 1 fixed (T·P1d, `1bc5fa57`)             |
-| 2    | E4, E8 (scan-file, direct bucket writes)           | ClamAV at admission (§4.3)                | Closed                     | Closed first (`660c9658`, `dd4206d3`) · ClamAV Open → T·SN1             |
+| 2    | E4, E8 (scan-file, direct bucket writes)           | ClamAV at admission (§4.3)                | Closed                     | Closed first (`660c9658`, `dd4206d3`) · ClamAV built (T·SN1, #621); hosted node → TRUST §8.3 H3 |
 | 3    | Z2–Z5 prerequisites (§3.2)                         | NudeNet + OCR at publication              | Closed                     | Prerequisites partly closed (Z3 writes, Z2 refusal) · Open → T·SN3, SN5 |
 | 4    | R1 (`ops.reports` with `source`)                   | Presidio Tier 3 (§2.4)                    | Open — Tier 2 is the floor | Sink fixed (T·R1, `00f8e1f9`); open → T·SN6                                                 |
 
@@ -433,7 +435,7 @@ priority is kept. Fix text stays in the finding rows. The Wave 0 status note tha
 | Z2; V1, V2; V4                                                            | P1       | Wave 0 SEC-P1c; T·SN5                         | V2, V4 Fixed; V1 Superseded by #396; Z2 Partly fixed → T·SN5  |
 | Tier 1 (§2.3); L8                                                         | P1       | T·P1d                                         | Fixed (`1bc5fa57`, #628)                                         |
 | (R1, R4, R5 done) R3 → R2                                                      | P1       | T·R3, R2 (R1, R4, R5 done)                          | Ruled T4 · Open                                               |
-| Safety node: ClamAV (§4.3) → NudeNet gate (§3.2) → Presidio Tier 3 (§2.4) | P2       | T·SN1 → SN2 → SN3 → SN4 → SN5; SN6            | Ruled T5 · Open (node N1–N4 first, #345)                      |
+| Safety node: ClamAV (§4.3) → NudeNet gate (§3.2) → Presidio Tier 3 (§2.4) | P2       | T·SN1 → SN2 → SN3 → SN4 → SN5; SN6            | Ruled T5 · ClamAV built (SN1, #621) · Open → SN2–SN6           |
 | L7                                                                        | P2       | T·P2c; COMMS MS5 (reactions)                  | Partly fixed (reactions: one of six emoji by a CHECK, MS5 #595) · Open → T·P2c |
 | §2.5 public-copy triggers                                                 | P2       | T·P2a                                         | Ruled T2 (a) · Open                                           |
 | G5, G6, G13, G14                                                          | P2       | T·P2d; SAC2 (G13); SAC1 (G14)             | G13 Fixed (#462), G14 Fixed (#477); G5, G6 Open              |

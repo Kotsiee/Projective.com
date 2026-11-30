@@ -69,7 +69,7 @@ or Upwork-style platform that pipes every message through a hosted trust-and-saf
 | 4  | Voyage AI `voyage-4` (`api.voyageai.com` only, T5)      | AI / embeddings        | MVP (off by default) | **Wired · gated off**                                        | `EMBEDDINGS_ENABLED` (+ `pj.dev.embeddings` in development)       | `services/search/{EmbeddingBackendService,voyage-client,embedding-sync}.ts`                  |
 | 5  | Microsoft Presidio Analyzer + Anonymizer                | Content safety         | MVP (Tier 3)         | **Planned (SSOT)**                                           | **Proposed** `MODERATION_BACKEND_LIVE`                            | **Proposed** `services/moderation/`                                                          |
 | 6  | NudeNet + Presidio Image Redactor                       | Content safety         | MVP (public media)   | **Planned (SSOT)**                                           | same                                                              | `services/media/MediaBackendService.ts` (publish step)                                       |
-| 7  | ClamAV                                                  | Upload hygiene         | MVP                  | **Stub**: magic-byte sniff only                              | **Proposed** `MALWARE_SCAN_LIVE`                                  | `services/files/live-uploads.ts` · `services/contact/live-attachments.ts`                    |
+| 7  | ClamAV                                                  | Upload hygiene         | MVP                  | **Built · gated off** (T&S SN1, #621): every promote scanned   | `MALWARE_SCAN_LIVE` (+ `pj.dev.malware` in development)           | `services/files/malware-scan.ts` (+ `av-rescan.ts`), `core/safety-node.ts`                   |
 | 8  | VirusTotal                                              | Upload hygiene         | Growth, optional     | **Stub**: an unused key in a defective Edge Function         | none                                                              | none (see §6.4)                                                                              |
 | 9  | Google Web Risk (§6.5; replaced Safe Browsing v4, T5)   | Link safety            | MVP                  | **Wired · gated off**; unchecked is `unscannable` (#624)     | `FILES_BACKEND_LIVE`                                              | `services/files/link-reputation.ts`                                                          |
 | 10 | Google Calendar + Meet                                  | Connector              | MVP                  | **Wired · gated off**: consent and refresh; no room or sync  | `INTEGRATIONS_BACKEND_LIVE` + `integrations.providers.is_enabled` | `services/integrations/IntegrationsBackendService.ts`                                        |
@@ -243,7 +243,7 @@ Each provider fails in a fixed direction:
 | Voyage           | Heuristic ranking for that request, plus one `[embeddings]` log line                               | Fail open (harmless)        |
 | Link reputation  | `unavailable`; the guards still run; the link is `unscannable`, not `safe`, behind `/exit` (#624)  | Fail safe                   |
 | Publication gate | 503, retryable; nothing is published unscreened (Decision #148)                                    | Fail closed                 |
-| Malware scan     | **Proposed**: 503 and the row returns to `pending_upload` so the client can retry                  | Fail closed                 |
+| Malware scan     | **Built** (SN1): 503 and the row returns to `pending_upload` so the client can retry; production with the gate off refuses the same way (#621 (A)) | Fail closed                 |
 | Presidio Tier 3  | The queue backs up; Tier 2 still masks                                                             | Fail open (the floor holds) |
 | Turnstile        | **Built** for `/join` (#447): production refuses (503); development with no secret skips and logs  | Fail closed (prod)          |
 | Email            | `logged` in development; `unavailable` in production, and the UI says no mail went out             | Surfaced                    |
@@ -340,7 +340,7 @@ These **Proposed** axes land with their providers. Each is a cookie honoured onl
 | Cookie              | Values                                        | Drives                                                                                          |
 | :------------------ | :-------------------------------------------- | :---------------------------------------------------------------------------------------------- |
 | `pj.dev.moderation` | `auto` · `clean` · `flagged` · `unavailable`  | The publication gate's verdict without the safety node (§6.3)                                   |
-| `pj.dev.malware`    | `auto` · `clean` · `infected` · `unavailable` | The upload scan's verdict without ClamAV (§6.4)                                                 |
+| `pj.dev.malware`    | `auto` · `clean` · `infected` · `unavailable` | **Built** (SN1): the upload scan's verdict without ClamAV (§6.4), for all three upload pipelines |
 | `pj.dev.captcha`    | `auto` · `pass` · `fail` · `interactive`      | **Built** (#447): which of Cloudflare's test pairs the widget and `/join`'s verifier use (§9.1) |
 
 ---
@@ -943,9 +943,18 @@ is ever enabled, it receives public-bound images only and becomes a listed sub-p
 ### 6.4 ClamAV (and VirusTotal): upload hygiene
 
 **Role.** Run a real anti-virus scan between the magic-byte sniff and promotion out of quarantine.
-`documentation/database/files/Storage.md` §Deferred already names this as the gap.
 
-**Hook points (Proposed):**
+> **As built (T&S SN1, Decision #621).** `services/files/malware-scan.ts` `scanForMalware` is the one
+> scan, called by all three hooks below on the bytes they already hold; `core/safety-node.ts` is the
+> app's one client of the node (URL, bearer, timeouts, the placeholder rule); the contract's
+> `FileScanVerdict` is copied as Zod in `@projective/types/files` (`malware.ts`). The verdict lands on
+> the row as `files.items.metadata.av = { engine, db_version, verdict, signature?, flags?, at }`
+> (AV-2), which only the server writes. The daily `files-av-rescan` job (`00005060`,
+> `FILES_CRON_SECRET`) rescans originals scanned within `av_rescan_days` (`00005001`, 7) under an
+> older signature database, and `deno task files:av-backfill` scans those admitted before the scan
+> existed (AV-3). SN2 folds the three hooks into one admission sequence.
+
+**Hook points:**
 
 - `services/files/live-uploads.ts` `completeUpload`: after `sniffBytes(...)` refuses executables and
   before the promote;
@@ -992,7 +1001,8 @@ to `infected`. `INSTREAM size limit exceeded` answers a typed `413` and a socket
 | `clean`                                       | Continue to the promote                                                                                                            |
 | `infected`                                    | `refuse(row, hostile = true, …)`: the quarantine object is deleted and the row becomes `quarantined` with a person-readable reason |
 | `503` / unreachable, `MALWARE_SCAN_LIVE=true` | `markRow(id, "pending_upload")` and answer 503. The client retries `uploadComplete`                                                |
-| `MALWARE_SCAN_LIVE=false`                     | Skip, as today, and log one line per upload in development                                                                         |
+| `MALWARE_SCAN_LIVE=false`                     | Development: skip, with one log line per upload. Production: 503 and nothing promoted; the object stays in quarantine (#621 (A))     |
+| `413` (past clamd's stream limit)             | `refuse(row, hostile = false, …)`: nothing unscanned is promoted                                                                   |
 
 **`clamd.conf` essentials.**
 
@@ -2060,8 +2070,10 @@ removed.
 | `*_CRON_SECRET` (finance, account, scheduling, contact, integrations, search)                                  | In contract                       | cron routes                                                   | secret                 |
 | `COMMS_DISPATCH_SECRET`                                                                                        | In contract (NT2, #344 (a))       | `NotificationDispatchService` (both dispatch routes) + Vault  | secret                 |
 | `INTEGRATIONS_BACKEND_LIVE` · `FILES_BACKEND_LIVE` · `FINANCE_BACKEND_LIVE` · …                                | In contract                       | `core/supabase.ts`                                            | gate                   |
-| `MODERATION_BACKEND_LIVE` · `MALWARE_SCAN_LIVE`                                                                | **Proposed**                      | the moderation and upload services                            | gate                   |
-| `SAFETY_NODE_URL` · `SAFETY_NODE_TOKEN`                                                                        | **Proposed**                      | `services/moderation/`, upload scan                           | config · secret        |
+| `MODERATION_BACKEND_LIVE`                                                                                      | **Proposed** (SN3)                | the publication gate                                          | gate                   |
+| `MALWARE_SCAN_LIVE`                                                                                            | **In contract** (SN1, #621)       | `services/files/malware-scan.ts`                              | gate                   |
+| `SAFETY_NODE_URL` · `SAFETY_NODE_TOKEN`                                                                        | **In contract** (SN1)             | `core/safety-node.ts` (the upload scan; SN3, SN6 later)       | url · secret           |
+| `FILES_CRON_SECRET`                                                                                            | **In contract** (SN1)             | `POST /api/files/cron/av-rescan` + Vault                      | secret                 |
 | `MODERATION_CRON_SECRET`                                                                                       | **Proposed**                      | cron routes + Vault                                           | secret                 |
 | `TURNSTILE_SITE_KEY` · `TURNSTILE_SECRET_KEY`                                                                  | **In contract** (#447)            | `core/turnstile.ts`; site key served by a route               | public · secret        |
 | `SUPABASE_AUTH_CAPTCHA_SECRET`                                                                                 | **In contract** (#447)            | `supabase/config.toml` `env(...)`                             | secret                 |
@@ -2076,11 +2088,8 @@ removed.
 ```env
 # PROPOSED additions. Not in .env.example until their code lands (same-change rule, Decision #335).
 
-# Safety node (§6). The gates are booleans that default to false; the secrets are placeholders.
+# Safety node (§6). MALWARE_SCAN_LIVE, SAFETY_NODE_URL and SAFETY_NODE_TOKEN are in the contract (SN1).
 MODERATION_BACKEND_LIVE=false
-MALWARE_SCAN_LIVE=false
-SAFETY_NODE_URL=XXXX-XXXX               # e.g. the node's private https origin; http://127.0.0.1:8443 locally
-SAFETY_NODE_TOKEN=XXXX-XXXX             # ≥ 32 chars; the gateway's bearer
 MODERATION_CRON_SECRET=XXXX-XXXX        # ≥ 32 chars; also a Vault secret
 
 # Transactional email (§8.5)

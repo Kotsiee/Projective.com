@@ -1,0 +1,144 @@
+import { assertEquals } from "@std/assert";
+import type { MalwareScanRecord } from "@projective/types/files";
+import {
+	type AvRescanDeps,
+	backfillUnscanned,
+	rescanRecentOriginals,
+	type RescanRow,
+} from "./av-rescan.ts";
+import type { MalwareScanOutcome } from "./malware-scan.ts";
+
+const NOW = new Date("2026-11-30T12:00:00Z");
+
+function record(verdict: "clean" | "infected"): MalwareScanRecord {
+	return {
+		engine: "clamav 1.5.4",
+		db_version: "27900",
+		verdict,
+		...(verdict === "infected" ? { signature: "Eicar-Test-Signature" } : {}),
+		at: NOW.toISOString(),
+	};
+}
+
+function row(id: string, bucket = "personal"): RescanRow {
+	return {
+		id,
+		bucket_id: bucket,
+		storage_path: `${id}/file.bin`,
+		metadata: { version: 1, media: { kind: "generic" } },
+	};
+}
+
+/** A harness: answers per row id, and a ledger of what the run wrote and removed. */
+function harness(
+	answers: Record<string, MalwareScanOutcome | "missing">,
+	over: Partial<AvRescanDeps> = {},
+) {
+	const updates: Array<
+		{ id: string; patch: { metadata: Record<string, unknown>; status?: string } }
+	> = [];
+	const removed: Array<{ bucket: string; paths: readonly string[] }> = [];
+	const hits: string[] = [];
+	const listed: Array<{ since?: string; dbVersion?: string; afterId?: string }> = [];
+	const rows = Object.keys(answers).map((id) => row(id));
+	const deps: AvRescanDeps = {
+		currentDbVersion: () => Promise.resolve("27900"),
+		rescanDays: () => Promise.resolve(7),
+		listStale: (since, dbVersion) => {
+			listed.push({ since, dbVersion });
+			return Promise.resolve(rows);
+		},
+		listUnscanned: (_limit, afterId) => {
+			listed.push({ afterId });
+			return Promise.resolve(rows);
+		},
+		download: (_bucket, path) =>
+			Promise.resolve(answers[path.split("/")[0]] === "missing" ? null : new Uint8Array([1, 2, 3])),
+		scan: (_bytes, id) => Promise.resolve(answers[id] as MalwareScanOutcome),
+		update: (id, patch) => {
+			updates.push({ id, patch });
+			return Promise.resolve();
+		},
+		tierPaths: (id) => Promise.resolve([`${id}/file.bin.lg.webp`]),
+		remove: (bucket, paths) => {
+			removed.push({ bucket, paths });
+			return Promise.resolve(true);
+		},
+		logHit: (r) => {
+			hits.push(r.id);
+			return Promise.resolve();
+		},
+		now: () => NOW,
+		...over,
+	};
+	return { deps, updates, removed, hits, listed };
+}
+
+Deno.test("rescan — clean refreshes metadata.av; a hit leaves storage, is quarantined and logged", async () => {
+	const h = harness({
+		a: { kind: "clean", record: record("clean") },
+		b: { kind: "infected", record: record("infected") },
+		c: "missing",
+	});
+	const result = await rescanRecentOriginals(50, h.deps);
+	assertEquals(result.ok, true);
+	if (!result.ok) return;
+	assertEquals(result.data!, { scanned: 2, clean: 1, infected: 1, skipped: 1, dbVersion: "27900" });
+	assertEquals(h.listed[0], { since: "2026-11-23T12:00:00.000Z", dbVersion: "27900" });
+	assertEquals(
+		h.updates.map((
+			u,
+		) => [u.id, u.patch.status ?? "kept", (u.patch.metadata.av as MalwareScanRecord).verdict]),
+		[
+			["a", "kept", "clean"],
+			["b", "quarantined", "infected"],
+		],
+	);
+	assertEquals(
+		h.updates[0].patch.metadata.media,
+		{ kind: "generic" },
+		"the rest of the envelope is kept",
+	);
+	assertEquals(h.removed, [{ bucket: "personal", paths: ["b/file.bin", "b/file.bin.lg.webp"] }]);
+	assertEquals(h.hits, ["b"]);
+});
+
+Deno.test("rescan — gate off scans nothing; a node that does not answer is a 503", async () => {
+	const off = await rescanRecentOriginals(
+		50,
+		harness({}, { currentDbVersion: () => Promise.resolve(undefined) }).deps,
+	);
+	assertEquals(off.data?.idle, "gate_off");
+	const down = await rescanRecentOriginals(
+		50,
+		harness({}, { currentDbVersion: () => Promise.resolve(null) }).deps,
+	);
+	assertEquals(down.ok ? 200 : down.status, 503);
+	const midway = harness({
+		a: { kind: "clean", record: record("clean") },
+		b: { kind: "unavailable", cause: "node" },
+		c: { kind: "clean", record: record("clean") },
+	});
+	const stopped = await rescanRecentOriginals(50, midway.deps);
+	assertEquals(stopped.ok ? 200 : stopped.status, 503);
+	assertEquals(
+		midway.updates.map((u) => u.id),
+		["a"],
+		"the run stops where the node stopped answering",
+	);
+});
+
+Deno.test("backfill — walks on by cursor and says when another batch may follow", async () => {
+	const h = harness({ a: { kind: "clean", record: record("clean") }, b: "missing" });
+	const result = await backfillUnscanned(2, "0000", h.deps);
+	assertEquals(h.listed[0], { afterId: "0000" });
+	assertEquals({
+		lastId: result.data?.lastId,
+		more: result.data?.more,
+		skipped: result.data?.skipped,
+	}, {
+		lastId: "b",
+		more: true,
+		skipped: 1,
+	});
+});

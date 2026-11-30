@@ -6,8 +6,8 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 19 open, 2 partly done, 10
-> done (§0 ledger). Runnable now: P2d, R3, SN1 (its step 4 ruled, #621); in
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 17 open, 2 partly done, 13
+> done (§0 ledger). Runnable now: P2d, R3, SN2 (it follows SN1 in the same session, #621); in
 > `Projective-Safety`, N3's remux, N5 and N7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -54,12 +54,13 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | R5 | Penalties move Standing: the aggregates trigger writes `penalty_severity` from one `trust_score` sum (`security.fn_standing_penalty`, the sweep's too) and recomputes; the reporter's lapse penalty is `trust_score` (#629 ruling); the daily `penalty-expiry` job; `discovery_penalty` server-side only (G15) | `b944f0ab` | `7b2530c3` |
 | LK1 | No check, no `safe`: offline and keyless links read `unscannable` and open through `/exit`; `safe` needs Web Risk's `clean`; a stored `unscannable` verdict is rescanned after 30 minutes; a production boot warning (#624) | `c0840d7f` | `4bbe2422` |
 | P1d | Tier 1 at the one send door and a request's intro (`pii-detect.ts`, `tldts`; 422 naming the categories, nothing stored); `comms.fn_send_is_protected`; Tier 2's nine categories in `comms.mask_pii` / `fn_pii_categories` (`STABLE`, no client grant); one corpus run against both (`pii_corpus.sql`); `ops.refusal_counts` (#628) | `1bc5fa57` | `4cae0ca5` |
+| SN1 | ClamAV on the safety node scans every upload (the `/files` hub, the media picker, `/contact`) before it leaves quarantine, failing closed (production refuses with the gate off, #621 (A)); `metadata.av`; the daily `files-av-rescan` and `deno task files:av-backfill`; `pj.dev.malware` (#621) | `SN1SHA` | `SN1BASE` |
 
 | Phase                        | Prompts                                                         | Why this order                                                                                                                                                                                                                                                                                                                      |
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — The leakage pipeline** | ✅ P1d → P2a → P2b → P2c; P2d                                      | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
 | **2 — The moderation loop**  | (R4, R5 done) R3 → R2                                           | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
-| **3 — The safety node**      | SN1 → SN2 → SN3 → SN4 → SN5; SN6 after R3 and P2b; H1 after SN2 | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 can start now: E8 has merged and the node's N1 and N2 are built. It is file-disjoint from phases 1–2 apart from `00005060`. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate. |
+| **3 — The safety node**      | (SN1 ✅, #621) SN2 → SN3 → SN4 → SN5; SN6 after R3 and P2b; H1 after SN2 | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate. |
 | **Last**                     | Z1                                                              | Docs sweep, the SEC status column and the decision rows.                                                                                                                                                                                                                                                                            |
 
 **Across this repo, the node repo and the people who act.** SQL steps take the gaps in §0.3's serial
@@ -67,12 +68,12 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
-| 1 (now) | R3 (SQL) · ✅ P1d · P2d (SQL) · SN1 → SN2             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
+| 1 (now) | R3 (SQL) · ✅ P1d · P2d (SQL) · SN2 (SN1 ✅)             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
 | 2       | R2 · SN3 · H1 · P2a → P2b → P2c                                           | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | R3 (R2; COMMS MS3 landed); SN2 (SN3); SN2 (H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c)    |
 | 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | P2a (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and P2b (SN6); P1d and SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
-**SQL lane (Part B §B.0).** P2a, P2b, P2c, P2d, R3, SN1 (its job), SN2 (its job),
+**SQL lane (Part B §B.0).** P2a, P2b, P2c, P2d, R3, SN2 (its job),
 SN3, SN4 (dials) and SN6 run SQL (LK1 ran none, #624). At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
@@ -103,30 +104,30 @@ workload-verdict appeal on R1's sink and R4's reversal (both landed, #533, #625)
 
 | File                                                    | T writers                              | Other writers                                                     |
 | :------------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------- |
-| `00005060` (jobs)                                       | SN1, SN2, SN6 (R5 landed, #629)        | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
+| `00005060` (jobs)                                       | SN2, SN6 (R5 landed, #629)             | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
 | `00001060` (erasure)                                    | none (P1d's arm went to I, #628)      | I (ERA4; ERA1 #616, ERA2 #620, ERA3 #623 landed), SEC G16 (landed)     |
 | `00001300` (comms)                                      | P2b, P2c, P2d, SN6                     | COMMS MS5 ✅ (#595); every CAS messaging step                 |
 | `00002510` (grants)                                     | P2d, R3, SN6                           | many                                                              |
 | `00002012` (comms policies)                             | P2d                                    | —                                                                |
-| `features/devtools` + `dev-seam.ts`                     | SN1, SN3, R3                           | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
+| `features/devtools` + `dev-seam.ts`                     | SN3, R3                                | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
 | `00001400` (search functions)                           | P2d                                    | — (COMMS SR1–SR4 have landed, #615)                               |
 | `00002520` (table grants)                               | P2d (R5 landed, #629)                  | many                                                              |
 | `00000012` (security tables)                            | none (R4 landed, #625)                 | — (identity HK1's drops landed, #614)                             |
 | `00000013` (ops tables), `00001665` (R1's)              | R3, SN6                                | —                                                                 |
 | `00000016` (comms tables)                               | P2b, P2d                               | —                                                                 |
 | `00001840` (comms triggers)                             | P2c, P2d, SN6                          | COMMS                                                             |
-| `00005001` (platform params)                            | P2b, P2d, SN1, SN2, SN3, SN4, SN6      | F (FX margin and dials)                                           |
+| `00005001` (platform params)                            | P2b, P2d, SN2, SN3, SN4, SN6           | F (FX margin and dials)                                           |
 | `00005010` (notification catalog)                       | R3, SN3                                | COMMS NT1–NT5                                                     |
 | `MessagingBackendService.ts`, `projects/live-writes.ts` | R2                                     | COMMS MS5 ✅ (#595); O D-06 / SC-9             |
-| `services/files/*`, `services/links/*`                  | SN1, SN2, SN3, H1 (LK1 landed, #624)   | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
+| `services/files/*`, `services/links/*`                  | SN2, SN3, H1 (LK1 landed, #624)        | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
 
 ### 0.3 These cannot run in parallel inside T
 
 - P2b / P2c / P2d / SN6 (`00001300`)
 - P2d / R3 / SN6 (`00002510`)
 - R3 / SN6 (`00000013`, `00001665`)
-- SN1 / SN2 / SN6 (`00005060`)
-- R3 / SN1 / SN3 (devtools + `dev-seam.ts`)
+- SN2 / SN6 (`00005060`)
+- R3 / SN3 (devtools + `dev-seam.ts`)
 - SN2 / SN3 / SN5 / H1 (the upload and publish pipeline: `services/files/*`, `services/media/*`)
 - P2a / SN4 (the public-copy write services)
 - P2c / P2d / SN6 (`00001840`)
@@ -145,12 +146,11 @@ P2a's stop and P2b's two the same day (#622); every other stop holds its options
 | P2a       | Decision #147 flag (a): structured links (`org.profile_links`, a business's `website`) and article bodies                                                                                     | Structured links refuse only payment and messaging hosts; article bodies follow the free-text rule                                                                                               | **Ruled #622 (A)**: A, tightened (https only; payment, messaging, booking and other-marketplace hosts refused)                           |
 | P2b       | The cooling-off length (T1 names the window, not its length)                                                                                                                                  | 30 days, its own dial                                                                                                                                                                            | **Ruled #622 (B)**: 30 days, its own dial                             |
 | P2b       | A cold DM opened from a profile reached through Explore (T1 covers marketplace surfaces and connected people only)                                                                            | Protect a thread between people who were not connected when it opened                                                                                                                            | **Ruled #622 (C)**: protected, tightened (a mutual follow counts once 30 days older than the thread; a marketplace opener re-arms a reused thread)                                 |
-| SN1       | In production, with `MALWARE_SCAN_LIVE` off or the node unreachable, what happens to an upload                                                                                                | Architect default: it stays in quarantine and the uploader sees a 503 (OPERATIONS LD4's rule); development skips the scan                                                                        | Ruled #621 (A): the default               |
 | SN3       | T3 (a) for a library file that is not an image or video                                                                                                                                       | Only images (and videos after SN5) may be made Public                                                                                                                                            | Ruled #621 (B): Option A                  |
 | SN4       | PRODUCT_SPEC §Messaging 1.C screens public text before publication and exempts nothing, but a hosted classifier cannot run in a trigger while clients hold direct write grants on public copy | Revoke the client write grants on public-copy columns (an approval like Q0.2 (a))                                                                                                                | Ruled #621 (C), #344 (b): Option A′, the doors closed to clients too |
 | SN4       | Sightengine's data-processing terms                                                                                                                                                           | A human signs them before `HOSTED_MODERATION_LIVE` is set                                                                                                                                        | Action                                    |
 | W1 (done) | Voyage's written no-training terms                                                                                                                                                            | A human obtains them before `EMBEDDINGS_ENABLED` is set (ruling T5)                                                                                                                              | Action                                    |
-| SN1       | The node's VM and private link (4 vCPU / 8 GB, ruling T5; §8.3 H3)                                                                                                                            | A human provisions them; nothing here deploys. For UAT, provision once SN1 passes against a local node: don't wait for N5 or N3's remux, which deploy onto the same box later with no app change | Action; the timing is yours               |
+| SN1 (done) | The node's VM and private link (4 vCPU / 8 GB, ruling T5; §8.3 H3)                                                                                                                            | A human provisions them; nothing here deploys. For UAT, provision once SN1 passes against a local node: don't wait for N5 or N3's remux, which deploy onto the same box later with no app change | Action; the timing is yours               |
 | PRD-D5    | A Web Risk key for every hosted environment (§8.3 H1.1) and a recorded live lookup of the test threat URL                                                                                     | —                                                                                                                                                                                                | Action                                    |
 | H1        | ⚖️ Known-image hash matching: provider, reporting body, preservation                                                                                                                          | Counsel decides; the flag stays off. PRD-D14 cannot reach ✅ without it                                                                                                                          | ⚖️                                        |
 | N7        | Only if the measured peaks do not fit the 8 GB VM with at least 1 GiB left for the host: a 16 GB VM, EPI §6.1's two nodes (text and media), or lower concurrency                              | A 16 GB VM if clamd's signature reload is what overflows; lower concurrency slows every upload, and two nodes double the operations                                                              | Conditional; a cost line                  |
@@ -168,7 +168,7 @@ creates `infra/safety-node/`.
   `POST /scan/file`, `POST /screen/image`, `POST /screen/video`, `POST /presidio/analyzer/analyze`
   and `POST /presidio/anonymizer/anonymize`; N3's open remux adds `POST /remux/video`. EPI §6's
   `/v1/…` examples yield to it, and the app's Zod is copied from it.
-- **Order across the two repos.** N1 and N2 are built, so SN1 can run. N3's screen routes are built
+- **Order across the two repos.** N1 and N2 are built, and SN1 has landed (#621). N3's screen routes are built
   (SN3); its remux is not (SN5). N4 is built (SN6). N5, N7 and N8 make the node fit for production
   (PRD-D15); N9 keeps its Tier 3 corpus in step with the app once SN6 lands; N10 scans files above
   64 MiB once ruling A7 sets the ceiling.
@@ -191,7 +191,7 @@ header's READINESS line).
 
 | Row     | Gate · Crit     | Prompt                 | USER_FLOWS rows                          | The row flips when                                                                                                              |
 | :------ | :-------------- | :--------------------- | :--------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
-| PRD-D3  | UAT · Critical  | SN1                    | PJ-56, PJ-63 (their scan half, with SN2) | 🟡 when SN1 merges and passes against a local node; ✅ when the target environment's node answers with `MALWARE_SCAN_LIVE=true` |
+| PRD-D3  | UAT · Critical  | SN1 ✅ (#621) → you     | PJ-56, PJ-63 (their scan half, with SN2) | 🟡 when SN1 merges and passes against a local node; ✅ when the target environment's node answers with `MALWARE_SCAN_LIVE=true` |
 | PRD-D4  | UAT · High      | LK1 ✅ (#624)          | PJ-54, PJ-64 → ✅                        | Flipped ✅ by LK1: no path answers `safe` without a clean reputation lookup                                                     |
 | PRD-D5  | PROD · Normal   | you (W1, LK1 done)     | —                                        | ✅ when each hosted environment has a Web Risk key and a recorded live lookup of the test threat URL                            |
 | PRD-D7  | PROD · High     | P1d                    | PJ-57 (with P2a–P2c and SN6)             | ✅ on P1d                                                                                                                       |
@@ -206,7 +206,7 @@ header's READINESS line).
 | —       | —               | P2d                    | PJ-47 (G5, G6)                           | No §D row: G5, G6 and G18 are comms hardening, not "public copy masked", so P2d does not gate PRD-D8                            |
 
 **What UAT needs from §D:** only D3 (D4 closed by LK1, #624). D3's path: SN1 against a local node
-(D3 → 🟡), then SN2; then a human does §8.3 H1 (secrets) and H3 (host and private link) and turns on
+(D3 → 🟡, landed, #621), then SN2; then a human does §8.3 H1 (secrets) and H3 (host and private link) and turns on
 `MALWARE_SCAN_LIVE` in the UAT environment (D3 → ✅). Every other §D row is a PROD row.
 
 ---
@@ -675,81 +675,6 @@ SAME CHANGE: ROUTING.md; the §C.1 roster; PRODUCT_SPEC §1.C status.
 
 ## 6. Phase 3 — The safety node
 
-### SN1 — The node, and ClamAV before every promote
-
-```text
-PROMPT SN1: The safety node runs, and ClamAV scans every upload before it is promoted
-
-ROLE: Infrastructure + backend engineer. EPI §6.1, §6.4, §6.6; SEC §4, AV-1 to AV-3, AV-5 (the
-node's half); #340 (h) (Decision #340, ruling T5: the node, 4 vCPU / 8 GB).
-DEPENDS: met. E8 (AV-1) has merged, and the node's N1 (gateway, fea1e02) and N2 (ClamAV,
-d7e82a1) are built in Projective-Safety.
-
-RULED (#621 (A)): in production (DENO_ENV=production, or unset), a gate that is off refuses the
-promote rather than skipping the scan, following OPERATIONS LD4's rule. Development skips the scan
-as written.
-
-FILES:
-  - NOT the node: it lives in its own repo, Projective-Safety (§0.5), where N2 built clamd and
-    POST /scan/file on the committed contract (contract/openapi.yaml). This prompt is the app
-    half, and its Zod copies that contract.
-  - packages/backend/core/safety-node.ts (new: URL, bearer, timeouts, the placeholder rule)
-  - packages/backend/core/env.ts, .env.example, SA's Environment Variable Contract and
-    packages/backend/core/env-manifest.ts (its planned("…", "T&S SN1") rows flip to live in the
-    change that reads them): MALWARE_SCAN_LIVE, SAFETY_NODE_URL, SAFETY_NODE_TOKEN,
-    FILES_CRON_SECRET (also a Vault secret). This narrows PRD-H5.
-  - the three hook points SN2 later folds into one: services/files/live-uploads.ts
-    (completeUpload), services/media/library.ts, services/contact/live-attachments.ts
-  - packages/types/files/metadata.ts (metadata.av, Zod)
-  - apps/web/routes/api/files/cron/av-rescan.ts; 00005060 (files-av-rescan, http);
-    00005001 (av_rescan_days); a deno task for the one-off backfill
-  - apps/web/features/devtools/* + apps/web/utils/dev-seam.ts (pj.dev.malware)
-  - EPI §1.1 row 7, §6.1, §6.4, §6.6, §10; SA §Storage Lifecycle (the :2365 marker) and SA §Tier 3
-    (:1151, "2 GB RAM VPS" → the ruled node); files/Storage.md §Deferred; PRODUCT_SPEC.md
-    :3567-3570 (the malware half of its marker)
-
-STEPS:
-  1. Reproduce: upload the EICAR test string through /files and through the media picker. Both
-     are admitted today.
-  2. Bring the node up from Projective-Safety (`docker compose up`, the gateway on
-     127.0.0.1:8443, the bearer SAFETY_NODE_TOKEN).
-  3. Read N2's POST /scan/file in the node's contract: the {verdict, scores, model, version, ms}
-     envelope, verdict clean · infected with the signature beside it, and version's clamav,
-     db_version and db_time (for step 6). The request carries X-Content-SHA256 (a mismatch is
-     400). An engine failure is the contract's typed 503, never an error verdict (Decision #345
-     (b)). A macro Office file comes back clean with flags ['macros'] (AV-5). Copy the schema as
-     Zod; never re-implement the scan here.
-  4. App: at each hook, after the sniff and before the promote, scan the bytes already in memory.
-     clean → continue; infected → refuse(row, hostile = true) (the object deleted, the row
-     quarantined, a person-readable reason); a typed 503 or no answer with MALWARE_SCAN_LIVE=true →
-     the row back to pending_upload and a 503. Gate off: in production (DENO_ENV=production, or
-     unset) the row stays in quarantine and the uploader sees a 503 (ruled, #621 (A)); in development skip, with one log line.
-  5. AV-2: files.items.metadata.av = { engine, db_version, verdict, signature?, flags?, at }.
-  6. Staleness: a db_time older than 48 h writes an ops.log_entries warn row, scope
-     files.malware_scan (not 24 h, which a healthy node crosses daily; Decision #345).
-  7. AV-3: files-av-rescan (http, daily) rescans originals scanned under an older db_version in the
-     last av_rescan_days; a hit is handled as at admission and logged. A deno task backfills
-     objects admitted before this change.
-  8. pj.dev.malware (auto · clean · infected · unavailable): EPI §3.6, all five switcher parts.
-
-ACCEPTANCE:
-  - With the node up: EICAR → quarantined and its object deleted; a clean PDF → uploaded with
-    metadata.av; a .docm with a macro → uploaded with flags ['macros']; the node stopped → 503
-    and the row is pending_upload; a retry after a restart completes.
-  - With the gate off in development nothing changes, and the dev axis drives each branch without
-    the node; with the gate off in production an upload answers 503 and stays in quarantine.
-  - A request to the gateway without the bearer, or with a wrong one → a typed 401 (Decision
-    #345 (c)); from another host → no route.
-SAME CHANGE: the env contract, .env.example, core/env.ts and env-manifest.ts with their reader;
-EPI status marks; the dev axis; Zod for metadata.av; the PRODUCT_SPEC and SA malware-scan markers
-removed.
-SQL SESSION (the job and the dial): at most two SQL sessions at once, on disjoint migration files;
-announce each `deno task db:reset`; run `deno task test:probes`; finish with your own clean
-`deno task test:probes:fresh`. 00005060 has one writer at a time.
-🧑 (an action, not a decision): a human provisions the VM and the private link. Nothing here
-deploys.
-```
-
 ### SN2 — One admission contract (CAS §6.4)
 
 ```text
@@ -757,7 +682,7 @@ PROMPT SN2: One admission contract for every upload
 
 ROLE: Backend engineer. CAS §6.4, F15; SEC V3, V5, V6, AV-4, AV-5 (the policy half); #339 (m)
 (Decision #340, ruling T5: Office files with macros are admitted privately and never published).
-DEPENDS: SN1.
+DEPENDS: SN1 (landed, #621).
 
 FILES:
   - packages/backend/services/files/upload-acceptance.ts (Wave 0's acceptUpload) → one
@@ -1125,7 +1050,7 @@ H1–H5) and the node prompts (§8.4); every app-side change is a prompt in §3�
 | Google Web Risk (link reputation)                              | **Wired** (`services/files/link-reputation.ts`, W1); it answers once `LINK_SAFETY_API_KEY` holds a real key. Without one, every link reads `unscannable` behind `/exit` (LK1, #624). | Done (LK1); a key per environment   |
 | ClamAV, NudeNet + OCR, Presidio (Tier 3)                       | **Built** in `Projective-Safety`: the gateway (N1), ClamAV (N2), the `/screen/*` routes (N3) and Presidio (N4); §0.0. Open: the video remux (N3), the smoke test, CI and deploy script (N5), resources that fit the VM (N7), TLS and token rotation (N8), the shared corpus (N9) and large files (N10). | `Projective-Safety`, N3's remux, N5, N7–N10 |
 | Sightengine (hosted toxicity, violence and hate-symbol checks) | Not built. Ruling T2 makes it the hosted check for Glass Front media and text only.                                                                                          | This repo, SN4                      |
-| App-side client, gates, queue, review sink                     | Not built. `MALWARE_SCAN_LIVE`, `MODERATION_BACKEND_LIVE`, `SAFETY_NODE_URL`, `SAFETY_NODE_TOKEN`, `MODERATION_CRON_SECRET` are `planned` rows in `core/env-manifest.ts`.    | This repo, SN1–SN6                  |
+| App-side client, gates, queue, review sink                     | Partly built: SN1 (#621) built the client (`core/safety-node.ts`) and made `MALWARE_SCAN_LIVE`, `SAFETY_NODE_URL` and `SAFETY_NODE_TOKEN` live; `MODERATION_BACKEND_LIVE` and `MODERATION_CRON_SECRET` are still `planned`.    | This repo, SN1–SN6                  |
 
 ### 8.1 Repo decision
 
@@ -1186,7 +1111,7 @@ Done: `Projective-Safety` is cloned beside this repo, with N0–N4 committed. Ru
 
 #### H3. Provision the host (after N5 passes locally)
 
-For UAT you may provision sooner, once SN1 passes against a local node, and smoke-test by hand with
+SN1 passes against a local node (#621), so for UAT you may provision now and smoke-test by hand with
 EICAR (§0.4: the timing is yours). The contract is the same either way.
 
 - **Size:** one VM with 4 vCPU, 8 GB RAM and 40 GB disk (ruling T5; Presidio's spaCy model is about
@@ -1519,8 +1444,8 @@ STEPS:
      SAFETY_NODE_TOKEN and clear _NEXT. No request fails at any step. Certificates rotate the same
      way, both accepted for a window.
   4. Expiry: /healthz details (with a valid bearer) carry the certificate's days left, beside
-     db_age_s, so the app's staleness check can warn under 21 days (a line in SN1 if it is still
-     open, else a follow-up the closing duty names).
+     db_age_s, so the app's staleness check can warn under 21 days (SN1 landed without it, #621:
+     N8 adds that line to `services/files/malware-scan.ts`'s age check).
 
 ACCEPTANCE: tests for both tokens, for a short or equal pair refusing startup, and for the old token
 refused once promoted; on the host, plain HTTP fails, TLS with the bearer passes, and under (b) a
@@ -1607,13 +1532,13 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 ### 8.6 Order at a glance
 
 1. **Rulings:** made (§8.2).
-2. **This repo, now:** P2d, R3 and SN1 (§0; LK1 done, #624). SN2 follows SN1: it folds SN1's three hook
+2. **This repo, now:** P2d, R3 and SN2 (§0; LK1 done, #624; SN1 landed, #621). SN2 folds SN1's three hook
    points into one.
 3. **`Projective-Safety`:** §8.4's table. N3's remux, N5 and N7 run now (N0–N2 and N4 are done);
    N8 once OPS6 rules the app host; N9 after SN6 (P1d landed, #628); N10 after ruling A7.
-4. **Host:** H1 → H3, after N5 passes locally (for UAT, once SN1 passes against a local node).
+4. **Host:** H1 → H3, after N5 passes locally (for UAT now: SN1 passes against a local node, #621).
    Production waits for N7 and N8 as well.
-5. **This repo, as each node route lands:** SN1 (N2 is built), SN3 (N3's screen routes are built),
+5. **This repo, as each node route lands:** SN1 (landed, #621), SN3 (N3's screen routes are built),
    SN5 (after N3's remux), SN6 (N4 is built); then turn the gates on per H4.
 
 ---

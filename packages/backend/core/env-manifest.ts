@@ -134,6 +134,7 @@ const CRON_BEARERS = [
 	"INTEGRATIONS_CRON_SECRET",
 	"SEARCH_CRON_SECRET",
 	"OPS_CRON_SECRET",
+	"FILES_CRON_SECRET",
 	"COMMS_DISPATCH_SECRET",
 ] as const;
 
@@ -209,12 +210,25 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	// The scheduler's bearers
 	...CRON_BEARERS.map((name) => app(name, "secret", HOSTED)),
 
+	// The erasure tombstones' off-database copy (IDENTITY ERA4, Decisions #610 (B), #631): read by
+	// tombstoneBucketConfig (services/user/erasure-tombstone-bucket.ts); unset, the erasure sweep sends
+	// nothing and reports the tombstones pending. Optional until the owner rules (#631 flag (f)).
+	app("ERASURE_TOMBSTONE_BUCKET_URL", "url"),
+	app("ERASURE_TOMBSTONE_REGION", "config"),
+	app("ERASURE_TOMBSTONE_ACCESS_KEY_ID", "secret"),
+	app("ERASURE_TOMBSTONE_SECRET_ACCESS_KEY", "secret"),
+
 	// Alerts (MR4, Decision #461)
 	app("OPS_ALERT_WEBHOOK_URL", "url", PRODUCTION),
 	app("OPS_ALERT_EMAIL", "config", PRODUCTION),
 
 	// Files, links and the token vault
 	app("LINK_SAFETY_API_KEY", "secret"),
+	// The upload malware scan on the safety node (T&S SN1, Decision #621): each hosted target declares
+	// the gate (deploy/release-gates.json); off in production refuses every promote with a 503.
+	app("MALWARE_SCAN_LIVE", "gate", HOSTED),
+	app("SAFETY_NODE_URL", "url"),
+	app("SAFETY_NODE_TOKEN", "secret"),
 	app("ENCRYPTION_KEY", "secret", HOSTED),
 	app("S3_ACCESS_KEY_ID", "secret"),
 	app("S3_SECRET_ACCESS_KEY", "secret"),
@@ -277,12 +291,8 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 
 	// Planned: each flips to live in the change that builds it
 	planned("OPS_HEALTH_TOKEN", "app", "secret", "OPS5", PRODUCTION),
-	planned("SAFETY_NODE_URL", "app", "url", "T&S SN1"),
-	planned("SAFETY_NODE_TOKEN", "app", "secret", "T&S SN1"),
-	planned("MALWARE_SCAN_LIVE", "app", "gate", "T&S SN1"),
-	planned("MODERATION_BACKEND_LIVE", "app", "gate", "T&S SN1"),
-	planned("MODERATION_CRON_SECRET", "app", "secret", "T&S SN1"),
-	planned("FILES_CRON_SECRET", "app", "secret", "T&S SN1"),
+	planned("MODERATION_BACKEND_LIVE", "app", "gate", "T&S SN3"),
+	planned("MODERATION_CRON_SECRET", "app", "secret", "T&S SN6"),
 	planned("TWILIO_AUTH_TOKEN", "app", "secret", "COMMS NT5"),
 ];
 // #endregion

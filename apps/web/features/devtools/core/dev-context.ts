@@ -54,6 +54,7 @@ import {
 	AAL_OVERRIDE_COOKIE,
 	TERMS_DUE_OVERRIDE_COOKIE,
 } from "@projective/types/auth";
+import { MALWARE_OVERRIDE_COOKIE } from "@projective/types/files";
 import {
 	CHECKOUT_PAYMENT_SIM_COOKIE,
 	FX_CHECKOUT_OVERRIDE_COOKIE,
@@ -77,6 +78,7 @@ import {
 	type DevBusinessKyb,
 	type DevBusinessPlanGates,
 	type DevCaptcha,
+	type DevMalware,
 	type DevSso,
 	type DevAal,
 	type DevCatalogueAnalytics,
@@ -189,6 +191,7 @@ export type {
 	DevBusinessKyb,
 	DevBusinessPlanGates,
 	DevCaptcha,
+	DevMalware,
 	DevSso,
 	DevAal,
 	DevCatalogueAnalytics,
@@ -737,6 +740,13 @@ export interface DevOverrides {
 	 */
 	captcha: DevCaptcha;
 	/**
+	 * The upload malware scan (T&S SN1): the environment's own scan, or a `clean`, `infected` or
+	 * `unavailable` answer without the safety node, for the `/files` hub, the media picker and `/contact`
+	 * attachments. Server-side, through the `pj.dev.malware` cookie, honoured under
+	 * `DENO_ENV=development` only.
+	 */
+	malware: DevMalware;
+	/**
 	 * The Enterprise SSO entry (Decision #336, ruling S7 (b)): follow `AUTH_SSO_ENABLED`, or force the
 	 * `/login` and sign-in-dialog panel and `POST /api/auth/sso` on or off. Server-side, through the
 	 * `pj.dev.sso` cookie; grants nothing, since GoTrue refuses every domain until SAML is configured.
@@ -888,6 +898,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	operatorMode: "auto",
 	termsAcceptance: "auto",
 	captcha: "auto",
+	malware: "auto",
 	sso: "auto",
 	aal: "auto",
 	operatorDesk: "auto",
@@ -1611,6 +1622,14 @@ export const DEV_CAPTCHAS: ReadonlyArray<DevOption<DevCaptcha>> = [
 	{ value: "interactive", label: "Challenge" },
 ];
 
+/** Upload-scan positions (T&S SN1). `Env` follows `MALWARE_SCAN_LIVE` and the safety node. */
+export const DEV_MALWARE: ReadonlyArray<DevOption<DevMalware>> = [
+	{ value: "auto", label: "Env" },
+	{ value: "clean", label: "Clean" },
+	{ value: "infected", label: "Infected" },
+	{ value: "unavailable", label: "Node down" },
+];
+
 /** Enterprise SSO entry positions (#336, ruling S7 (b)). `Follow env` defers to `AUTH_SSO_ENABLED`. */
 /** Session assurance positions (#612). `Token` follows the session's own `aal` claim. */
 export const DEV_AAL: ReadonlyArray<DevOption<DevAal>> = [
@@ -1894,6 +1913,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devTerms;
 		if (next.captcha !== "auto") root.dataset.devCaptcha = next.captcha;
 		else delete root.dataset.devCaptcha;
+		if (next.malware !== "auto") root.dataset.devMalware = next.malware;
+		else delete root.dataset.devMalware;
 		if (next.sso !== "auto") root.dataset.devSso = next.sso;
 		else delete root.dataset.devSso;
 		if (next.aal !== "auto") root.dataset.devAal = next.aal;
@@ -2004,6 +2025,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devOperator;
 		delete root.dataset.devTerms;
 		delete root.dataset.devCaptcha;
+		delete root.dataset.devMalware;
 		delete root.dataset.devSso;
 		delete root.dataset.devAal;
 		delete root.dataset.devOperatorDesk;
@@ -2033,6 +2055,7 @@ function reflect(next: DevOverrides): void {
 	writeOperatorModeCookie(next);
 	writeTermsCookie(next);
 	writeCaptchaCookie(next);
+	writeMalwareCookie(next);
 	writeSsoCookie(next);
 	writeAalCookie(next);
 	writeOperatorDeskCookie(next);
@@ -2116,6 +2139,13 @@ function writeCaptchaCookie(next: DevOverrides): void {
 	document.cookie = next.enabled && next.captcha !== "auto"
 		? `${CAPTCHA_OVERRIDE_COOKIE}=${next.captcha}; path=/; samesite=lax`
 		: `${CAPTCHA_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/** Mirror the upload-scan axis into `pj.dev.malware` — the three upload routes' scan reads it. */
+function writeMalwareCookie(next: DevOverrides): void {
+	document.cookie = next.enabled && next.malware !== "auto"
+		? `${MALWARE_OVERRIDE_COOKIE}=${next.malware}; path=/; samesite=lax`
+		: `${MALWARE_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 /** Mirror the assurance axis into `pj.dev.aal`: what a stub session's `aal` reads on the server. */

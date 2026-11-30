@@ -383,6 +383,16 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'When false, storage quota is NOT enforced — files.fn_check_storage_quota returns without raising and every upload is allowed (fail-open). Flip to true only after the storage_megabytes ladder has been tuned against real usage; it is a deliberate human decision that starts refusing uploads.')
 ON CONFLICT (key) DO NOTHING;
 
+-- #region [files] The malware rescan window (T&S SN1, SEC AV-3; Decision #621)
+-- How far back the daily files-av-rescan job (00005060) reaches: an original whose last scan is
+-- younger than this and was made under an older signature database is scanned again. Older files
+-- keep their last verdict. A wider window rescans more bytes every day.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('av_rescan_days', '7'::jsonb,
+        'Days back the daily malware rescan reaches: an original scanned within this window under an older ClamAV signature database is scanned again on the safety node (files-av-rescan, services/files/av-rescan.ts; T&S SN1, AV-3). A positive whole number; anything else reads as 7.')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
+
 -- finance: the developer wallet simulator gate (00001210 finance.simulate_wallet_transaction).
 --
 -- ⚠️ SEEDED FALSE, and unlike its three siblings above this one FAILS CLOSED: while it is false the

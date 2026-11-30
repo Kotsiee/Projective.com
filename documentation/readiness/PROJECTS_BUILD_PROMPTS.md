@@ -143,7 +143,7 @@ The operator's ruling is MW-59; it is not this file's row.
 | PJ-49 | 🟡 · Crit · MVP   | COMMS MS3 ✅ (#591); T&S SN3                      | The group photo is screened                                                                   |
 | PJ-52 | ✅ · Normal · UAT | COMMS MS5 (#595)                                  | Flipped: mute and delete persist on the server                                                |
 | PJ-54 | ✅ · High · UAT   | T&S LK1 ✅ (#624)                                 | Flipped: a link nobody could check goes through `/exit`                                       |
-| PJ-56 | 🟡 · High · MVP   | CH4 ✅ (#559); T&S SN1                                  | Files are scanned (M15 and M18 closed by CH4)             |
+| PJ-56 | 🟡 · High · MVP   | CH4 ✅ (#559); T&S SN1 ✅ (#621) → SN2                   | Files are scanned (M15 and M18 closed by CH4)             |
 | PJ-57 | 🟡 · Crit · MVP   | ✅ T&S P1d (#628) → P2a → P2b → P2c; SN6          | Tiers 1–3, the marketplace window and the cooling-off run                                     |
 | PJ-58 | ❌ · High · PROD  | T&S R3 → R2 (R1, R4, R5 landed)                 | A message or a file can be reported and triaged                                               |
 
@@ -160,7 +160,7 @@ The operator's ruling is MW-59; it is not this file's row.
 
 | Row   | Now · Crit · Gate | Work order                     | The row flips when                                                                                         |
 | :---- | :---------------- | :----------------------------- | :--------------------------------------------------------------------------------------------------------- |
-| PJ-63 | 🟡 · High · MVP   | T&S SN1 → SN2 (FL1 ✅, #564) | Uploads are scanned; stale uploads and quarantine objects leave the bucket (every byte metered and deleted files' bytes purged, #564) |
+| PJ-63 | 🟡 · High · MVP   | T&S SN1 ✅ (#621) → SN2 (FL1 ✅, #564) | Uploads are scanned; stale uploads and quarantine objects leave the bucket (every byte metered and deleted files' bytes purged, #564) |
 | PJ-64 | ✅ · Normal · UAT | T&S LK1 ✅ (#624)              | Flipped: offline or with no key, a link reads "unchecked" and goes through `/exit`                         |
 | PJ-65 | 🟡 · Normal · UAT | **FL2** step 5 (with you) | The live Drive round trip is recorded: consent, browse, Add to Library, open (steps 1–4 landed, #568) |
 | PJ-66 | 🟡 · High · UAT   | FL3 ✅ (#563); none for the note | The Access tab's Link settings dialog stops painting blurred under its scrim (#570's note)              |
@@ -190,9 +190,9 @@ after PM-WP1. The paths follow §0.2's order:
 | Tickets & delivery             |   73% | WP8 ✅ (#601), GH1 ✅ (#599) → P6 77% → S3 80% → WP9 ✅ (#604) 87% → WP4b ✅ (#605) 89% → WP5a ✅ (#606) 94% → WP6 100% (TK2 ✅, #557)               |
 | Completion & exit              |   85% | WP4a ✅ (#602) 100% (EX1 ✅, #569)                                                                                  |
 | Disputes                       |   75% | WP4a ✅ (#602) 81% → EX4 88% → LP1 100% (EX2 ✅, #548; EX3 ✅, #558)                                               |
-| Messaging                      |   61% | MS5 ✅ (#595) → P2d 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 ✅ (#624) 74% → CH4 ✅ (#559) + SN1 78% → SN3 85% → T&S P-chain + SN6 91% → R2 100% |
+| Messaging                      |   61% | MS5 ✅ (#595) → P2d 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 ✅ (#624) 74% → CH4 ✅ (#559) + SN1 ✅ (#621) + SN2 78% → SN3 85% → T&S P-chain + SN6 91% → R2 100% |
 | Notifications                  |   75% | CD2 94% → NT5 100% (MS4 ✅, #590; NO2 ✅, #565; NO3 ✅, #567)                                                                    |
-| Files & assets                 |   64% | LK1 ✅ (#624) 68% → PJ-66's dialog note 77% (FL3 ✅, #563) → FL2 + you 82% → SN1 + SN2 91% → blocking (PJ-78, no work order) 100% (FL4 ✅, #570; FL1 ✅, #564)   |
+| Files & assets                 |   64% | LK1 ✅ (#624) 68% → PJ-66's dialog note 77% (FL3 ✅, #563) → FL2 + you 82% → SN1 ✅ (#621) + SN2 91% → blocking (PJ-78, no work order) 100% (FL4 ✅, #570; FL1 ✅, #564)   |
 | Calendar, integrations & rooms |   68% | CFG2 75% → CD2 86% → LP1 100% (NO4 ✅, #571)                                                                    |
 
 **What MVP needs from this cluster:** the eight Critical · MVP rows not yet ✅, which are PJ-17,
@@ -264,8 +264,8 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 **Other tracks' prompts these rows wait on** run in their own files' order:
 
 - COMMS NT5 (MS3 ✅, #591).
-- T&S SN1 → SN2 → SN3. The node repo `Projective-Safety` sits beside this one with N0–N4 built, so
-  SN1 is runnable now.
+- T&S SN1 ✅ (#621) → SN2 → SN3. The node repo `Projective-Safety` sits beside this one with N0–N4
+  built; SN2 follows SN1 in the same session.
 - T&S ✅ P1d (#628) → P2a → P2b → P2c, P2d, SN6, and R4 → R5 → R3 → R2 (R1 landed).
 - OPS CFG2.
 
@@ -339,7 +339,7 @@ below are kept from 2026-11-19, so the missing ones moved to PM §0.5 or were ru
 - **COMMS CD2, the hosted send**, deferred twice by you (#484). Five rows here stay 🟡 until it
   runs: PJ-17, 60, 61, 71 and 72. Its proof list names this file's cases.
 - **The safety node** (PRD-D10) lives outside this repo, in `Projective-Safety`, which sits beside
-  it with N0–N4 built. T&S SN1 and SN3 run against it; SN1 is runnable now.
+  it with N0–N4 built. T&S SN1 (landed, #621) and SN3 run against it.
 - **Calls & sessions** (MK-48 to MK-59) shares LP1 and SCH-WP7. A work-order file for it should cite
   LP1 for the live run rather than write a second.
 - **PM-WP5b** (the Reliability Index; landed, #609: it moved MW-64, not a PJ row), **PRD-E16**

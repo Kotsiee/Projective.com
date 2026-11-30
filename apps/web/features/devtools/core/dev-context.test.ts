@@ -528,6 +528,32 @@ Deno.test("captcha — auto is inert; pass, fail and interactive reach the serve
 });
 // #endregion
 
+// #region malware (the upload scan's verdict, server-side through a cookie, T&S SN1)
+const MALWARE_ATTR = "data-dev-malware";
+
+Deno.test("malware — auto is inert; clean, infected and unavailable reach the server through pj.dev.malware", async () => {
+	assertEquals(ctx.DEV_DEFAULTS.malware, "auto");
+	assertEquals(ctx.DEV_MALWARE.map((o) => o.value), ["auto", "clean", "infected", "unavailable"]);
+	const last = (writes: readonly string[]) =>
+		writes.filter((w) => w.startsWith("pj.dev.malware=")).at(-1);
+	await withCookieJar((root, writes) => {
+		ctx.patchDevContext({ enabled: true, malware: "infected" });
+		assertEquals(root.attributes.get(MALWARE_ATTR), "infected");
+		assertEquals(seam.readDevSeam()?.malware, "infected");
+		assertEquals(last(writes), "pj.dev.malware=infected; path=/; samesite=lax");
+
+		ctx.patchDevContext({ malware: "auto" });
+		assertFalse(root.attributes.has(MALWARE_ATTR));
+		assertEquals(last(writes), "pj.dev.malware=; path=/; max-age=0; samesite=lax");
+
+		ctx.patchDevContext({ malware: "unavailable" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(MALWARE_ATTR));
+		assertEquals(last(writes), "pj.dev.malware=; path=/; max-age=0; samesite=lax");
+	});
+});
+// #endregion
+
 // #region sso (the Enterprise SSO entry, server-side through a cookie, Decision #336 S7 (b))
 const SSO_ATTR = "data-dev-sso";
 

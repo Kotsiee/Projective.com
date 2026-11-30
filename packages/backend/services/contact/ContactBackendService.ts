@@ -446,7 +446,11 @@ export class ContactBackendService {
 			return ok(entry.attachment, { message: "Attachment ready." });
 		}
 		return await completeContactUpload(
-			{ userId: actor.userId, accessToken: actor.accessToken },
+			{
+				userId: actor.userId,
+				accessToken: actor.accessToken,
+				...(actor.malwareOverride ? { malwareOverride: actor.malwareOverride } : {}),
+			},
 			attachmentId,
 		);
 	}

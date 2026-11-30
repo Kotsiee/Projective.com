@@ -34,6 +34,14 @@ import {
 } from "../../core/storage-signed.ts";
 import { isPublicBucket, publicObjectUrl } from "../../core/storage-url.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
+import {
+	MALWARE_FOUND,
+	MALWARE_SCAN_TOO_LARGE,
+	MALWARE_SCAN_UNAVAILABLE,
+	type MalwareScanOutcome,
+	scanForMalware,
+	withMalwareRecord,
+} from "../files/malware-scan.ts";
 import type { EncodedImage, ImageJobResult } from "./image-jobs.ts";
 import { MediaPipeline, MediaRejectedError, MediaUnavailableError } from "./pipeline.ts";
 
@@ -49,13 +57,15 @@ import { MediaPipeline, MediaRejectedError, MediaUnavailableError } from "./pipe
  *  2. The browser PUTs the bytes straight to storage — they never pass through a request worker.
  *  3. {@link completeLibraryUpload} CLAIMS the row (`pending_upload → scanning`, so two completes of
  *     one upload cannot both process it), reads the stored object's magic bytes (the declared MIME
- *     type is a guess from a filename), decodes it in the media pipeline's worker (which is itself
+ *     type is a guess from a filename), scans the bytes for malware on the safety node
+ *     (`files/malware-scan.ts`, T&S SN1), decodes it in the media pipeline's worker (which is itself
  *     the proof that it is the picture it claims to be), writes the three WebP tiers, moves the
  *     original into the owner's private `personal` bucket and only then marks it `uploaded`.
  *
  * A file that fails inspection never leaves quarantine: its bytes are deleted, its row is marked
- * `quarantined` (it claimed to be something it is not — a program, markup) or `error` (it is simply
- * not a picture the platform can read), and the person is told which.
+ * `quarantined` (it claimed to be something it is not — a program, markup — or it matched a malware
+ * signature) or `error` (it is simply not a picture the platform can read), and the person is told
+ * which. A scan that could not run leaves the row `pending_upload` behind a 503, for a retry.
  *
  * ## What runs as whom
  *
@@ -487,23 +497,41 @@ export async function initLibraryUpload(
 
 // #region Upload — complete
 
-/** Set a row's processing status (service role). Best-effort: a failure here is not the caller's. */
-async function markRow(id: string, status: "error" | "quarantined" | "pending_upload"): Promise<void> {
+/**
+ * Set a row's processing status (service role), with the malware scan's envelope when it has one to
+ * keep. Best-effort: a failure here is not the caller's.
+ */
+async function markRow(
+	id: string,
+	status: "error" | "quarantined" | "pending_upload",
+	metadata?: AssetMetadata,
+): Promise<void> {
 	try {
 		await getServiceClient().schema("files").from("items")
-			.update({ status, updated_at: new Date().toISOString() })
+			.update({ status, ...(metadata ? { metadata } : {}), updated_at: new Date().toISOString() })
 			.eq("id", id);
 	} catch { /* the row stays in its previous state; the sweep finds it */ }
 }
 
 /**
  * Refuse a file that failed inspection: its bytes leave quarantine (they are never kept), and its
- * row records why — `quarantined` for a file that claimed to be something it is not.
+ * row records why — `quarantined` for a file that claimed to be something it is not, or that the
+ * malware scan found infected (its record kept on the row as `metadata.av`).
  */
-async function refuse(row: ItemRow, sniffed: Sniffed | null, message: string): Promise<ServiceResult<never>> {
-	const hostile = sniffed?.family === "executable" || sniffed?.family === "markup";
+async function refuse(
+	row: ItemRow,
+	sniffed: Sniffed | null,
+	message: string,
+	scan?: MalwareScanOutcome,
+): Promise<ServiceResult<never>> {
+	const infected = scan?.kind === "infected";
+	const hostile = infected || sniffed?.family === "executable" || sniffed?.family === "markup";
 	await removeObjects("quarantine", [row.storage_path]);
-	await markRow(row.id, hostile ? "quarantined" : "error");
+	await markRow(
+		row.id,
+		hostile ? "quarantined" : "error",
+		infected ? withMalwareRecord(undefined, scan.record) : undefined,
+	);
 	return fail(422, { message, errors: { file: hostile ? "rejected" : "unsupported" } });
 }
 
@@ -592,6 +620,15 @@ export async function completeLibraryUpload(
 			return await refuse(row, sniffed, `This file is larger than ${formatLimit(limit)}.`);
 		}
 
+		// ClamAV on the safety node, on the bytes already in memory, before any decoder reads them.
+		const scan = await scanForMalware(bytes, { override: actor.malwareOverride, requestId: row.id });
+		if (scan.kind === "unavailable") {
+			await markRow(row.id, "pending_upload");
+			return fail(503, { message: MALWARE_SCAN_UNAVAILABLE });
+		}
+		if (scan.kind === "too_large") return await refuse(row, sniffed, MALWARE_SCAN_TOO_LARGE);
+		if (scan.kind === "infected") return await refuse(row, sniffed, MALWARE_FOUND, scan);
+
 		// Decode: the still itself, or the video's poster still (the one frame the server can read).
 		let result: ImageJobResult;
 		let metadata: AssetMetadata;
@@ -611,6 +648,7 @@ export async function completeLibraryUpload(
 			result = await ingest(bytes, sniffed.mime);
 			metadata = imageEnvelope(result);
 		}
+		if (scan.kind === "clean") metadata = withMalwareRecord(metadata, scan.record);
 
 		// Admit: the original moves into the owner's private library, its tiers beside it.
 		const location = libraryLocation(actor.userId, row.id, objectName(row.display_name, sniffed.ext));
