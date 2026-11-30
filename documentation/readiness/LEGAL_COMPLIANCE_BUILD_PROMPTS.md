@@ -6,8 +6,9 @@
 > PRD-A4. The rulings it builds on are the legal library's (#270), the AML posture (#336 I1) and
 > checkout tax (#490).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 1 partly done, 5 done (§0 ledger).
-> Runnable now: LG4 (DB6, LG2 and LG3 have landed); LG7's page check (§3).
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 6 done (§0 ledger).
+> Runnable now: LG4 (DB6, LG2 and LG3 have landed), once the finance SQL lane has a slot; LG5 and
+> then LG8 follow it in its session (#626).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -40,6 +41,7 @@ A landed prompt gets its row here.
 | LG6 | Stripe first (#527): the operator seller tax-report CSV over the ledger, a private residence certificate shown to one client, finance-model §9 corrected | `6e7487ea` | `a3a1ace4` |
 | LG3 | The first paid claim asks for the IP Transfer Deed and the first funding (every client door, card included) for the Escrow Terms, once per version (#534): `org.fn_require_legal_acceptance`, surfaces `claim` and `fund`, `CommitAcceptanceDialog` in four hosts; new PRD-M10 (checkout and an owner's assignment) | `9329d713` | `86843081` |
 | LG1 | The eight legal drafts say what the product does: every newest draft corrected and the Cookie Policy matched to what the code stores (#531); a Copyright & Notice Policy and Marketplace Licence Terms (#540); the Privacy Policy names the AML monitoring signals and their basis, landed with LG7 (#529). Stop (b), the controller's identity, stays yours (§0.4) | `9325e5df`, `23d6adb9`, `9329d713` | `99eb8b9f` |
+| LG7 | AML monitoring signals at the money doors (a round trip at funding and release, rapid churn at withdrawal), read by operators on `/admin/ledger`; the 72-hour Safety Hold built, off (#529); the page check: an operator reads each kind at 1440 and 390 px, a member gets 404 | `9329d713`, `LG7CHECKSHA` | `LG7CHECKSHA^` |
 
 ### 0.1 Row → work order
 
@@ -50,7 +52,7 @@ A landed prompt gets its row here.
 | PRD-M3 | PROD | Normal   | OPS7 (OPERATIONS)                    | ✅ when `account-data-exports` returns a 2xx from the hosted scheduler                                                                                                       |
 | PRD-M4 | PROD | High     | LG3 (landed) → **LG4** → **LG5**     | 🟡 on LG4 (a signed transfer record on each final release) · ✅ on LG5 (audit packs)                                                                                         |
 | PRD-M5 | PROD | High     | CK4 (#544) + LG6 (landed, §0.0)     | 🟡 now: CK4 built with its switch off · ✅ when counsel confirms the obligations and its switch is on in the target environment                                       |
-| PRD-M6 | PROD | Normal   | LG7 (built; its page check is left, §3) + X2 | 🟡 now (LG7 built, #529) · ✅ once LG7's page check runs: an operator reads the signals on `/admin/ledger` and a member gets 404 |
+| PRD-M6 | PROD | Normal   | LG7 (landed, §0.0) + X2 | ✅ (LG7's page check ran 2026-11-30: an operator reads the signals on `/admin/ledger` and a member gets 404); X2's dormant programme stays ⚖️ |
 | PRD-M9 | PROD | Normal   | — (🧑 #529 (d))                      | ✅ when a card and payout-bank fingerprint is captured and a second-account round trip records a signal; needs its own decision row first                                    |
 | PRD-M7 | PROD | High     | **LG8** (CK4 landed, #544)          | 🟡 when built behind `platform_fee_tax_enabled` (off) · ✅ when counsel confirms and the switch is on                                                                        |
 | PRD-A4 | UAT  | Normal   | LG0 (landed, §0.0)                   | ✅ when no placeholder is reachable. It stays ✅ when LG4 and LG5 open the pages again                                                                                       |
@@ -63,7 +65,7 @@ A landed prompt gets its row here.
 | MW-55 | Normal   | ❌ → 🟡 on LG4 (the workspace and its transfers page) · ✅ on LG5                                              |
 | MW-56 | High     | ❌ → 🟡 on LG4 · ✅ once the IP Transfer Deed's text is counsel-reviewed (PRD-M1)                              |
 | MW-57 | High     | 🟡 now (CK4 built, switch off, #544; LG6 landed) · ✅ when the switch is on                                 |
-| MW-58 | Normal   | ❌ → 🟡 on LG7 (built, #529) · ✅ once LG7's page check runs (the reporting programme stays dormant by ruling) |
+| MW-58 | Normal   | ✅ on LG7 (landed, §0.0; its page check ran 2026-11-30); the reporting programme stays dormant by ruling |
 
 ### 0.2 Findings the prompts rely on (checked 2026-11-19, still true at `f2e25929`)
 
@@ -116,7 +118,7 @@ These facts shape the prompts. Each prompt re-verifies the ones it relies on.
 | :--- | :------------------ | :--------------------------------------------------------------------------------------- | :----------------------- | :---------------------------------------------------------------------------------------------- |
 | 1    | — (LG1 landed, §0.0)                 | —                                                                                        | —                        | —                                                                  |
 | 2    | —                   | LG3 (landed, §0.0) → **LG4** → **LG5**                                                   | (LG4/LG5's UI halves)    | LG4 builds once LG2's brief is sent and LG3 and FINANCE DB6 land (#530 (g)); counsel rules text |
-| 3    | —                   | LG7 (built, #529; its page check is left, §3)                                            | — (LG6 landed, §0.0)     | LG7's page check: a dev server and a seeded DB                                                  |
+| 3    | —                   | LG7 (landed, §0.0)                                                                       | — (LG6 landed, §0.0)     | —                                                                                               |
 | 4    | —                   | **LG8**, in Queue M after CK4; in the LG4/LG5 session, after LG5 (#626)                   | —                        | CK4 (landed, #544)                                                                              |
 | Last | **LG9**             | —                                                                                        | —                        | Everything above that can land                                                                  |
 
@@ -169,7 +171,7 @@ line to `00001240`, so it takes the finance SQL lane (FINANCE_BUILD_PROMPTS.md �
    read and a seller's own upload change no legal posture. The US framing is #527 (A), for counsel.
 8. **LG7:** ruled (#529): (a) A, Identity X2 builds only the dormant programme; (b) the dials as
    proposed (finance-model §13.1); (c) the Safety Hold ships switched off; (d) A, nothing new is
-   captured and the second-account gap is PRD-M9. Built; its page check is left (§3).
+   captured and the second-account gap is PRD-M9. Landed, with its page check (§0.0).
 9. **LG8:** ruled A (owner, 2026-11-30, #626): the platform's own fees are tax-inclusive, so "flat
    5%" stays true and no payout, preview or claim changes. LG8 builds in the LG4/LG5 session, after
    LG5. Counsel and an accountant still answer the place of supply, the registrations and the reverse
@@ -454,31 +456,6 @@ PRODUCT_SPEC (the rule on who gets which pack); the decision row.
 ```
 
 Readiness rows (§1.1): **PRD-M4** → ✅; **MW-55** → ✅.
-
-### LG7 — AML signals and the Safety Hold
-
-> **Status 2026-11-23:** partly done. Steps 1–5 landed in `9329d713` (Decision #529; stops ruled:
-> (a) A, so X2 builds only the dormant programme; (b) the dials as proposed, finance-model §13.1;
-> (c) the switch ships off; (d) A, no new capture, the second-account gap is PRD-M9). Probe
-> `aml_signals.sql`, `finance_invariants.sql` and `conservation_identity.sql` are green. Left: the
-> acceptance's page check, which could not run because every dev server ran out of memory under the
-> concurrent sessions.
-
-PRD-M6 and MW-58 stay 🟡 until it runs.
-
-```text
-PROMPT LG7 (the rest): See /admin/ledger's AML signals section render for an operator and 404 for
-a member
-
-ROLE: Any. No code unless the check finds a defect.
-
-ACCEPTANCE: deno task dev on a freshly reset DB; run supabase/probes/aml_signals.sql's fixtures
-with COMMIT, or insert a few rows into finance.aml_signals as postgres; sign in as rosalindqvist
-(the operator) and capture the section at 1440 and 390 px; sign in as a member and see /admin/ledger
-answer 404. Then PRD-M6 and MW-58 → ✅ and this prompt leaves the file.
-```
-
-Readiness rows (§1.1): **PRD-M6** → ✅; **MW-58** → ✅.
 
 ### LG8 — Tax on the platform's own fees
 

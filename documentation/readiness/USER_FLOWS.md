@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **89%** |            61 | 49 |  11 |  1 |              10 |
-| **UAT**          | **82%** |           193 | 129 |  59 |  5 |              16 |
-| **Production**   | **75%** |           254 | 140 |  89 | 25 |              26 |
+| **UAT**          | **82%** |           193 | 127 |  61 |  5 |              16 |
+| **Production**   | **75%** |           254 | 139 |  90 | 25 |              26 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -46,7 +46,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | ID — Identity, account, profile & public site    |    56 | 29 | 23 |  2 |  2 |   74% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 53 | 20 |  3 |  2 |   85% |
-| MW — Money, workspaces, legal & operator         |    64 | 24 | 24 | 14 |  2 |   63% |
+| MW — Money, workspaces, legal & operator         |    64 | 25 | 23 | 14 |  2 |   63% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
@@ -483,7 +483,7 @@ Public pricing is ID-04.
 | MW-55 | Legal workspace: IP chain of title, audit packs             | Client, Freelancer          | `/legal/workspace`, `/audit-packs` | ❌     | Normal | PROD | Hidden until LG4 (PRD-A4 ✅)                                     |
 | MW-56 | A deed of transfer issued on escrow release                 | Client, Freelancer          | `/legal/workspace/transfers`       | ❌     | High   | PROD | No deed table, generator or signing (PRD-M4)                     |
 | MW-57 | Tax documents (invoice tax, 1099 / W-9, VAT reverse charge) | Freelancer, Business member | —                                  | 🟡     | High   | PROD | Payout side built (LG6, `6e7487ea`, #527): a seller's private residence certificate shown to one client, Stripe Express pointed to, and the operator's reporting CSV; 1099 / W-9 not built (no Stripe path for this account). Invoice tax lines and reverse charge built with checkout tax, off pending counsel (CK4, #544; A9, PRD-M5)|
-| MW-58 | AML monitoring                                              | Operator                    | `/admin/ledger` (AML signals)      | 🟡     | Normal | PROD | Built (LG7, #529): round trips and rapid churn are recorded at the money doors and an operator reads them, with their facts, on `/admin/ledger` (a member gets 404); the Safety Hold is built and off (⚖️). Left: the page capture at 1440 and 390 px. The reporting programme stays dormant by ruling (Identity X2; PRD-M6) |
+| MW-58 | AML monitoring                                              | Operator                    | `/admin/ledger` (AML signals)      | ✅     | Normal | PROD | Built (LG7, #529): round trips and rapid churn are recorded at the money doors and an operator reads them, with their facts, on `/admin/ledger` (a member gets 404); the Safety Hold is built and off (⚖️). Seen 2026-11-30 (LG7's rest, LG7CHECKSHA): rosalindqvist reads a seeded signal of each kind at 1440 and 390 px and a member gets 404. The reporting programme stays dormant by ruling (Identity X2; PRD-M6) |
 
 Request to Sell and shared IP are MK-46.
 
@@ -634,3 +634,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | SBP S7 (#619, `50ebbacd`): no row flips; ID-04 narrowed (every "Pricing" link, in the header, the mobile drawer and the footer, and the `/features` pricing section lead to `/pricing`; choosing a plan waits for S4) | 88% | 82% | 74% |
 | 2026-11-30 | SBP S4 partly (#618, `55ef2414`): no row flips; MW-27 narrowed (a plan can be bought and managed through the API in test mode; no page offers it yet) | 88% | 82% | 74% |
 | 2026-11-30 | IDENTITY ERA3 (#623, `1f5c2e86`): ID-34 🟡 → ✅ (switching to client leaves the team seats, behind a team-owner blocker), MW-36 🟡 → ✅ (scheduling an erasure leaves every seat and the stake redistributes by the split rule); ID-46 narrowed (seats left at scheduling; the legal-hold vault remains, ERA4) | 89% | 82% | 74% |
+| 2026-11-30 | LEGAL LG7's page check (#529, `LG7CHECKSHA`): MW-58 🟡 → ✅ (an operator reads each AML signal kind on `/admin/ledger` at 1440 and 390 px; a member gets 404); the tier board recounted over the committed rows | 89% | 82% | 75% |
