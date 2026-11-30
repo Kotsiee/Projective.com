@@ -610,6 +610,8 @@ packages/types/projects/board.ts with the SQL-probe parity test, and the board's
 replacing canDrag. O·WP5b (fn_is_work_status in 00001110 / 00001140) and O·WP6 (claimable, the
 funding rollup, walletCovers on the same board files) run after it merges and reuse it. PM-WP5a has
 landed (#606, 00001110): keep its refusal of a move out of reported_hidden ahead of the matrix.
+Answering a workload report is not a move: it stays with review authority (#606 flag (b), ruled
+2026-11-30), so leave projects.answer_workload_report's can_review_project check as it is.
 
 RULED (Decision #596 (a), PM §0.5 #8: Option A) — who on the client side moves a claimed ticket.
 PRODUCT_SPEC §Who Moves a Claimed Ticket (ruling P5 (b): "the project's owner or an admin with
