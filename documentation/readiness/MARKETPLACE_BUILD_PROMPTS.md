@@ -46,7 +46,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | SC5 | `ListingViewBeacon` writes deduped views; the rollup derives view and order counts; 91 days seeded  | `322c4dc9` (#506)                         | `f2e25929` |
 | SC7 | Request to Sell: `catalogue.sale_requests` and its doors, a grant mints a draft with provenance, the royalty leg in `place_wallet_order`, grants off for counsel | `7cd1cbfd` (#545) | `f2e25929` |
 | SC11 | Rolling weekly templates: `group_schedule_mode`, `session_template_rules.weekly`, `fn_open_template_cohorts` (job `cohort-template-chains`), `save_group_schedule`, the offer's `chains`, `/plan` Fixed · Rolling, `/view` Starts | `999615f0` (#541) | `SC11TEXTAT` |
-| SC10 | Per-hour sessions charged as held: `place_wallet_order` prices a per-hour 1-1, block or seat line by `fn_sittings_price` (each sitting its own length, floored, summed; PS501 with no length); the workspace's seat price; `fn_sitting_lengths` on `fn_sitting_minutes`. The column, `save_listing`, the helpers, the hold, basket, slot grid, display and controls came in the sweep `9329d713` | `SC10SHA` (#642) | `ac18ed61` |
+| SC10 | Per-hour sessions charged as held: `place_wallet_order` prices a per-hour 1-1, block or seat line by `fn_sittings_price` (each sitting its own length, floored, summed; PS501 with no length); the workspace's seat price; `fn_sitting_lengths` on `fn_sitting_minutes`. The column, `save_listing`, the helpers, the hold, basket, slot grid, display and controls came in the sweep `9329d713` | `081ac691` (#642) | `ac18ed61` |
 
 ### 0.1 Row → work order
 
