@@ -7,7 +7,7 @@ import { useDismiss, useOverlayStack } from "@projective/ui/hooks";
 import { Kbd } from "@projective/ui/utils";
 import type { ChatMessage } from "../types/projects-types.ts";
 import { placeMenu } from "../core/message-selection.ts";
-import { StarIcon, TrashIcon } from "./glyphs.tsx";
+import { FlagIcon, StarIcon, TrashIcon } from "./glyphs.tsx";
 import { PinIcon } from "./channel-glyphs.tsx";
 import { CopyIcon, EditIcon, ReplyIcon } from "./chat-glyphs.tsx";
 import { QUICK_EMOJI } from "./MessageActions.tsx";
@@ -49,6 +49,8 @@ export interface MessageContextMenuProps {
 	/** Edit and Delete for everyone (PROJECTS CH1): passed only while the viewer may do them. */
 	onEdit?: () => void;
 	onDelete?: () => void;
+	/** Report message (T&S R2): passed only for someone else's message that still has its content. */
+	onReport?: () => void;
 }
 
 export function MessageContextMenu(props: MessageContextMenuProps): JSX.Element {
@@ -243,6 +245,21 @@ export function MessageContextMenu(props: MessageContextMenuProps): JSX.Element 
 							{cloneElement(TrashIcon)}
 						</span>
 						<span class="msg-cmenu__label">Delete for everyone</span>
+					</button>
+				)}
+
+				{single && props.onReport && (
+					<button
+						type="button"
+						role="menuitem"
+						class="ui-menu-item msg-cmenu__item"
+						tabIndex={-1}
+						onClick={props.onReport}
+					>
+						<span class="ui-menu-item__icon msg-cmenu__icon" aria-hidden="true">
+							{cloneElement(FlagIcon)}
+						</span>
+						<span class="msg-cmenu__label">Report message</span>
 					</button>
 				)}
 			</div>

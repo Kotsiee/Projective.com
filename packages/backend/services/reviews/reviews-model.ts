@@ -105,6 +105,7 @@ export function toReviewViewers(rows: ReviewActions[]): Record<string, ReviewVie
 			canReply: r.can_reply,
 			canEditReply: r.can_edit_reply,
 			editHref: r.edit_href,
+			canReport: !r.can_withdraw,
 		};
 	}
 	return out;

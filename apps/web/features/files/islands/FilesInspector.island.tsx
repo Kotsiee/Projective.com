@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useSignalEffect } from "@preact/signals";
+import { useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/files-hub.css";
 import { Drawer, Tooltip } from "@projective/ui/feedback";
@@ -34,6 +34,8 @@ import {
 	sourceFromFile,
 	sourceLookup,
 } from "@web/features/projects/components/preview/preview-model.ts";
+import { ReportDialog } from "@features/reports/components/ReportDialog.tsx";
+import { canReportFile } from "@features/reports/core/report-form.ts";
 import { useAttachmentSources } from "@web/features/projects/components/preview/use-preview-data.ts";
 
 /**
@@ -53,6 +55,7 @@ import { useAttachmentSources } from "@web/features/projects/components/preview/
 export default function FilesInspector(): JSX.Element {
 	const inflow = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
 	const asset = inspected.value;
+	const reportOpen = useSignal(false);
 	const docked = detailsDocked.value;
 
 	useEffect(() => restoreDetailsPanel(), []);
@@ -107,6 +110,9 @@ export default function FilesInspector(): JSX.Element {
 				onSetVisibility={(target, visibility) => void setVisibility(target, visibility)}
 				onDelete={(target) =>
 					void removeRows({ assetIds: [target.id], folderIds: [], name: target.name })}
+				onReport={canReportFile(asset, viewerId.value)
+					? () => (reportOpen.value = true)
+					: undefined}
 			/>
 		);
 	}
@@ -114,6 +120,9 @@ export default function FilesInspector(): JSX.Element {
 	return (
 		<>
 			<div class="fh-inspector" id="fh-details">{inflow && docked ? body() : null}</div>
+			{asset && (
+				<ReportDialog open={reportOpen} subject={{ subjectType: "file", subjectId: asset.id }} />
+			)}
 			{!inflow && (
 				<Drawer
 					visible={detailsSheetOpen}

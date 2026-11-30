@@ -3,6 +3,7 @@ import { define } from "@web/utils/state.ts";
 import { EntityViewPage } from "@features/view/components/EntityViewPage.tsx";
 import { resolveViewPage } from "@features/view/core/view-ssr.ts";
 import { withReviewViewers } from "@features/view/core/review-viewers.ts";
+import { reportTargetFor } from "@features/view/core/report-target.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { resolveEntityCommerce } from "@features/view/core/booking-ssr.ts";
 import { sessionTokenOf } from "@features/view/core/booking-actor.ts";
@@ -31,7 +32,8 @@ export const handler = define.handlers({
 			semanticRankingFor(ctx.req),
 		);
 		// Who may edit or reply to each review is the viewer's, joined on per request (Decision #487).
-		const view = await withReviewViewers(read, readActor(ctx));
+		const actor = readActor(ctx);
+		const view = await withReviewViewers(read, actor);
 		ctx.state.title = "Not found · Projective";
 		if (view) {
 			applyPageMeta(ctx.state, viewPageMeta(view.item, siteOrigin(ctx.url)));
@@ -41,18 +43,23 @@ export const handler = define.handlers({
 		// must be correct in the first byte rather than after a round trip that changes it under the
 		// reader's cursor.
 		const restricted = isRestrictedRequest(ctx.req, ctx.state.userContext);
-		const commerce = view
-			? await resolveEntityCommerce(view, {
-				context: ctx.state.userContext,
-				handle: null,
-				accessToken: sessionTokenOf(ctx),
-			})
-			: { offer: null };
+		// The Report entry is the viewer's too, read beside the offer (T&S R2).
+		const [commerce, report] = await Promise.all([
+			view
+				? resolveEntityCommerce(view, {
+					context: ctx.state.userContext,
+					handle: null,
+					accessToken: sessionTokenOf(ctx),
+				})
+				: { offer: null },
+			reportTargetFor(view, actor),
+		]);
 		return page({
 			view,
 			unavailable: status >= 500,
 			authed: !!ctx.state.isAuthenticated,
 			offer: commerce.offer,
+			report,
 			restricted,
 			intent: readViewIntent(ctx.url.searchParams),
 			// The page renders its own not-found / unavailable state, and the STATUS says so too — a
@@ -69,6 +76,7 @@ export default define.page<typeof handler>(function PublicEntityViewRoute({ data
 			ctx={{ scope: "explore" }}
 			authed={data.authed}
 			offer={data.offer}
+			report={data.report}
 			restricted={data.restricted}
 			intent={data.intent}
 		/>

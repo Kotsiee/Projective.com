@@ -1297,7 +1297,9 @@ form's field (`publicCopyRefusal`, `packages/backend/core/public-copy.ts`).
 
 `PRODUCT_SPEC.md` §Messaging 1.C. **Public Glass Front** surfaces are screened proactively before
 publication; the **Private Collaborative Workspace** is moderated reactively, from user reports.
-Everything below is **planned** — no classifier, report table or report route exists yet.
+The reactive loop is built: the report route and its entry points (T&S R2, #635), the sink (R1,
+#533), the penalty writer and the Standing link (R4, #625; R5, #629) and the reviewer (R3, #632). The
+classifiers below are **planned**.
 
 | Zone | Buckets | Tables | Automated explicit-content screening |
 | :--- | :------ | :----- | :----------------------------------- |
@@ -1341,7 +1343,7 @@ write doors as the Decision #147 public-copy leakage check, for hate speech and 
 
 **The reactive reporting workflow (private and public zones alike).**
 
-1. **File** — `POST /api/reports` (thin: Zod + auth; R2, not built) →
+1. **File** — `POST /api/reports` (thin: Zod + auth; T&S R2, #635) →
    `ReportsBackendService.fileReport` (`packages/backend/services/moderation/`, built by T&S R1). The
    client sends only the subject (`subject_type`, `subject_id`) and a `reason`; the service reads the
    subject **under the reporter's own JWT** (a subject they cannot read answers 404 and nothing is

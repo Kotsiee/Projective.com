@@ -1,0 +1,54 @@
+/*
+ * report-dialog — the shared report dialog (T&S R2, Decision #635). Token-only, strict BEM. A lede, the
+ * reason list (the RadioGroup's own controls), and the filed state: static text is never boxed (§3
+ * gate 6). The Dialog docks as a bottom sheet under --bp-md.
+ */
+
+/* #region Dialog */
+.rpt-dlg__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.rpt-dlg__lede {
+	margin: 0;
+	max-inline-size: var(--measure-narrow);
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+}
+
+.rpt-dlg__meta {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+.rpt-dlg__filed {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.rpt-dlg__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-2) var(--space-3);
+}
+/* #endregion */
+
+/* #region Entry point (the standalone Report control on server-rendered surfaces) */
+.rpt-entry {
+	display: inline-flex;
+}
+
+/* The quiet line at the end of a page: its own row, aligned to the end, spaced off the content. */
+.rpt-entry--foot {
+	display: flex;
+	justify-content: flex-end;
+	padding-block: var(--space-4);
+}
+/* #endregion */

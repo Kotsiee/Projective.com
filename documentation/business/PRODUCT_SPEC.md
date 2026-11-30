@@ -1536,7 +1536,7 @@ Content is moderated by **where it is seen**, not by what it is. Two zones, two 
 | **Audience** | Anyone, signed in or not; cached at the edge | Only the parties to the engagement or conversation |
 | **Regime** | **Proactive.** Automated pre-screening before anything is published | **Reactive.** No automated content screening; moderation starts from a user report |
 | **Screened for** | Explicit content (nudity, sexual content, graphic violence, hate symbols and speech) and platform leakage (§1.B) | Nothing automatically, except the protected-phase contact filter (§1.A), which is platform integrity and still applies |
-| **Status** | **Planned** — no screening exists yet | Reporting: reports are reviewed at `/admin/reports` (Decision #632); the report button itself is **planned** (T&S R2) |
+| **Status** | **Planned** — no screening exists yet | **Built**: a person reports from the thing itself (Decision #635) and reports are reviewed at `/admin/reports` (Decision #632) |
 
 **Public zone — screen, then publish.** An image only becomes public when the pipeline cuts its
 public rendition (an avatar, a showcase slot, a listing cover or gallery image); that is the moment
@@ -5069,7 +5069,9 @@ Download.
   unsaved feedback included.
 - **Format, not "verified".** The modal states the file's format; it never claims the type was
   verified, because the platform does not record whether an upload's content matched its declared
-  type (flagged, Decision #162(a)). There is no Report action (no report flow exists yet).
+  type (flagged, Decision #162(a)). The modal carries no Report action: a file is reported from the
+  files hub's row menu, its details panel or its inspector page, and an attachment through the
+  message's own Report (Decision #635).
 
 Who can open a file in the modal is exactly who can read it, as on the inspector page.
 

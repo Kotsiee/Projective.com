@@ -1422,7 +1422,8 @@ once per version (LG3, #534). Checkout and an owner's assignment are not asked y
   (PRODUCT_SPEC §Identity, Taxes & Compliance 3); reports kept as an immutable snapshot, the
   reporter never revealed; penalties that feed the Reliability Index and Standing.
 - **Open clause-level questions:** it states rules whose automated enforcement is planned (#270
-  (e)): public-copy refusal, image screening and the report button (T&S R1–R3, PRD-D9); the
+  (e)): public-copy refusal and image screening; the report button is built (T&S R1–R3 and R2, #635,
+  PRD-D9); the
   `/contact` link.
 
 ### E.1.6 IP Transfer Deed (`ip-transfer-deed`)

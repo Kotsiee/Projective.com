@@ -192,6 +192,8 @@ export const ReviewViewerSchema = z.object({
 	canReply: z.boolean(),
 	canEditReply: z.boolean(),
 	editHref: z.string().nullable(),
+	/** Report this review (T&S R2, Decision #635): the viewer did not write it (`!can_withdraw`). */
+	canReport: z.boolean(),
 });
 export type ReviewViewer = z.infer<typeof ReviewViewerSchema>;
 

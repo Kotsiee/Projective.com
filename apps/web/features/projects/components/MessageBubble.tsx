@@ -76,6 +76,11 @@ export interface MessageBubbleProps {
 	onEdit?: (id: string) => void;
 	/** Ask to delete this message for everyone; passed only while its author may delete it. */
 	onDelete?: (id: string) => void;
+	/**
+	 * Report this message (T&S R2, Decision #635). The bubble offers it only on someone else's message
+	 * that still has its content, so the surface may pass it unconditionally.
+	 */
+	onReport?: (id: string) => void;
 	/** This message is open in the inline editor. */
 	editing?: boolean;
 	/** Its edit is being saved. */
@@ -104,6 +109,9 @@ export function MessageBubble(props: MessageBubbleProps): JSX.Element {
 	const emoji = hasText && standalone && !editing ? emojiOnly(m.text) : null;
 	const onEdit = props.onEdit && !deleted ? () => props.onEdit?.(m.id) : undefined;
 	const onDelete = props.onDelete && !deleted ? () => props.onDelete?.(m.id) : undefined;
+	const onReport = props.onReport && !own && !deleted && sender
+		? () => props.onReport?.(m.id)
+		: undefined;
 	const who = own ? "You" : sender?.name ?? "Unknown";
 
 	return (
@@ -212,6 +220,7 @@ export function MessageBubble(props: MessageBubbleProps): JSX.Element {
 								onToggleFavorite={() => props.onToggleFavorite(m.id)}
 								onEdit={onEdit}
 								onDelete={onDelete}
+								onReport={onReport}
 								onOpenChange={(open) => (menuActive.value = open)}
 							/>
 						)}
@@ -258,6 +267,7 @@ export function MessageBubble(props: MessageBubbleProps): JSX.Element {
 					onToggleFavorite={() => props.onToggleFavorite(m.id)}
 					onEdit={onEdit}
 					onDelete={onDelete}
+					onReport={onReport}
 				/>
 			)}
 		</div>

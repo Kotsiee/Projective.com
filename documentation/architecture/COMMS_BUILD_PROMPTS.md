@@ -131,7 +131,7 @@ These cannot run in parallel because they edit the same files:
   and added `watchCacheVersion` beside them (#591); SR3 used `cachedGlobal(key, ttlMs, fetch)` (#585) from
   the same file (`packages/backend/core/kv.ts`). No prompt here edits `core/cache.ts`.
 - **`MessagingBackendService.ts`, `conversations-ssr.ts`, `live-queries.ts`,
-  `ChatFeed.island.tsx`.** No prompt here (MS5 landed, #595); T&S R2 elsewhere (MS3 landed, #591; PROJECTS CH4
+  `ChatFeed.island.tsx`.** No prompt here (MS5 landed, #595); T&S R2 landed (#635; MS3 landed, #591; PROJECTS CH4
   landed, #559; CH3 landed, #560; CH1 landed, #562).
 - **`00001400`, `00002510` and the `search` schema.** The identity track's erasure (SEC G16, CAS
   S17) and the trust track's search grants and policies (SEC G13–G15, T&S P2d step 5) no longer wait on

@@ -115,6 +115,8 @@ import {
 import { PRESUBMIT_LIBRARY_TRIGGER, PreSubmitModal } from "../components/PreSubmitModal.tsx";
 import { TasksPanel } from "../components/TasksPanel.tsx";
 import { ExplorerToolbar } from "../components/ExplorerToolbar.tsx";
+import ReportButton from "@features/reports/islands/ReportButton.island.tsx";
+import { canReport } from "@features/reports/core/report-form.ts";
 
 /**
  * SubmissionExplorer — the Submissions workspace: the single island the `/submissions` routes mount. It
@@ -1090,6 +1092,12 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 								onNavigate={(p) => navigate(p)}
 							/>
 						</div>
+						{
+							/* Report the open submission (T&S R2): anyone in the room but its submitter. */
+						}
+						{activeUnit.value && canReport(viewerId.value, activeUnit.value.submitter.id) && (
+							<ReportButton subjectType="stage_submission" subjectId={activeUnit.value.id} />
+						)}
 						<SubmissionActionBar
 							actions={workflow}
 							onReview={openReview}

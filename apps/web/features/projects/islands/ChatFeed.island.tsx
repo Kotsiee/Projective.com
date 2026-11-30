@@ -72,6 +72,8 @@ import {
 import type { MessageDelta, MessageEditRules } from "@projective/types/projects";
 import { readDevSeam, subscribeDevSeam } from "@web/utils/dev-seam.ts";
 import { DeleteMessageDialog } from "../components/DeleteMessageDialog.tsx";
+import { ReportDialog } from "@features/reports/components/ReportDialog.tsx";
+import type { ReportSubject } from "@features/reports/core/report-form.ts";
 
 /**
  * ChatFeed — the bottom-up, virtualized message stream for a channel's Chat tab
@@ -602,6 +604,17 @@ export default function ChatFeed(
 	const savingEdit = useSignal(false);
 	const deleteId = useSignal<string | null>(null);
 	const deleteVisible = useSignal(false);
+	const reportVisible = useSignal(false);
+	const reportSubject = useSignal<ReportSubject | null>(null);
+	/** Report someone else's message (T&S R2): an inbox thread's rows are DMs, a room's are project messages. */
+	function askReport(id: string): void {
+		done();
+		reportSubject.value = {
+			subjectType: conversation ? "dm_message" : "project_message",
+			subjectId: id,
+		};
+		reportVisible.value = true;
+	}
 
 	function editRules(): MessageEditRules | null {
 		const forced = devEdits.value;
@@ -764,6 +777,7 @@ export default function ChatFeed(
 				row={row}
 				onEdit={offer.edit ? startEdit : undefined}
 				onDelete={offer.delete ? askDelete : undefined}
+				onReport={askReport}
 				editing={editingId.value === row.message.id}
 				saving={savingEdit.value}
 				onSaveEdit={(id, text, delta) => void saveEdit(id, text, delta)}
@@ -896,6 +910,7 @@ export default function ChatFeed(
 			/>
 
 			<DeleteMessageDialog visible={deleteVisible} onAccept={() => void confirmDelete()} />
+			<ReportDialog open={reportVisible} subject={reportSubject.value} />
 		</div>
 	);
 }

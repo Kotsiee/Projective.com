@@ -4,14 +4,17 @@ import { Button, Textarea } from "@projective/ui/fields";
 import { Message } from "@projective/ui/feedback";
 import { REVIEW_REPLY_MAX, type ReviewReply, type ReviewViewer } from "@projective/types/reviews";
 import { sendReviewWrite } from "../core/review-client.ts";
+import { ReportDialog } from "@features/reports/components/ReportDialog.tsx";
 import "../styles/reviews.css";
 
 /**
  * ReviewReplyThread — what sits under one review on `/view` and `/@handle/reviews` (Decision #487;
  * DESIGN_SYSTEM §C.1): the reviewed side's one public reply, and the viewer's own actions on the
  * review as tier-5 text actions — **Edit review** for its author (the dialog lives on the engagement's
- * Overview), **Reply** or **Edit reply** for whoever answers for its target. Reply opens an inline
- * composer rather than a dialog, so the reply is written beside what it answers.
+ * Overview), **Reply** or **Edit reply** for whoever answers for its target, **Report** for any
+ * signed-in viewer who did not write it (T&S R2, Decision #635; the shared report dialog, mounted on
+ * first use). Reply opens an inline composer rather than a dialog, so the reply is written beside what
+ * it answers.
  *
  * Rendered inside the review lists' islands, so its state is theirs. A post reloads the page: the
  * list is server-rendered from the database, which holds the one reply and refuses a second.
@@ -29,11 +32,14 @@ export function ReviewReplyThread(
 	const body = useSignal(reply?.body ?? "");
 	const busy = useSignal(false);
 	const error = useSignal<string | null>(null);
+	const reportOpen = useSignal(false);
+	const reportMounted = useSignal(false);
 
 	const canReply = !!viewer?.canReply && !reply;
 	const canEditReply = !!viewer?.canEditReply && !!reply;
 	const editHref = viewer?.canEdit ? viewer.editHref : null;
-	if (!reply && !canReply && !editHref) return null;
+	const canReport = !!viewer?.canReport;
+	if (!reply && !canReply && !editHref && !canReport) return null;
 
 	const submit = async () => {
 		const text = body.value.trim();
@@ -114,7 +120,7 @@ export function ReviewReplyThread(
 						</div>
 					</div>
 				)
-				: (canReply || canEditReply || editHref) && (
+				: (canReply || canEditReply || editHref || canReport) && (
 					<div class="rv-thread__actions">
 						{canReply && (
 							<Button
@@ -143,8 +149,24 @@ export function ReviewReplyThread(
 								onClick={() => globalThis.location.assign(editHref)}
 							/>
 						)}
+						{canReport && (
+							<Button
+								label="Report"
+								severity="secondary"
+								variant="text"
+								size="sm"
+								aria-label="Report this review"
+								onClick={() => {
+									reportMounted.value = true;
+									reportOpen.value = true;
+								}}
+							/>
+						)}
 					</div>
 				)}
+			{reportMounted.value && (
+				<ReportDialog open={reportOpen} subject={{ subjectType: "review", subjectId: reviewId }} />
+			)}
 		</div>
 	);
 }

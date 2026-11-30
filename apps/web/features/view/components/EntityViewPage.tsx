@@ -28,6 +28,8 @@ import { PreviewNotice, ProjectBody, ProjectHero } from "./project-view-parts.ts
 import { BackLink } from "./BackLink.tsx";
 import { RestrictedLaneNotice } from "./RestrictedLaneNotice.tsx";
 import { SimulationBanner } from "./SimulationNotices.tsx";
+import ReportButton from "@features/reports/islands/ReportButton.island.tsx";
+import type { ReportSubject } from "@features/reports/core/report-form.ts";
 import { simulationFactsFor } from "../core/simulation.ts";
 import {
 	MetaLine,
@@ -100,6 +102,12 @@ export interface EntityViewPageProps {
 	 */
 	offer?: ServiceBookingOffer | null;
 	/**
+	 * The item's Report entry for this viewer, resolved by the ROUTE (`reportTargetFor`, T&S R2): the
+	 * subject alone, `null` for a guest, an article or the viewer's own item. A quiet line at the end
+	 * of the item's own content, at every width; never in a preview or a simulation.
+	 */
+	report?: ReportSubject | null;
+	/**
 	 * The listing could not be READ (the marketplace was unreachable), as opposed to not existing.
 	 * The two are different pages for a reader: one says the link is dead, the other says try again.
 	 */
@@ -141,6 +149,7 @@ export function EntityViewPage(
 		ctx = { scope: "explore" },
 		authed = false,
 		offer = null,
+		report = null,
 		unavailable = false,
 		mode = "public",
 		editHref,
@@ -395,6 +404,13 @@ export function EntityViewPage(
 							archetype={archetype}
 							deliverables={deliverables}
 							offer={offer}
+						/>
+					)}
+					{report && !preview && !simulation && (
+						<ReportButton
+							subjectType={report.subjectType}
+							subjectId={report.subjectId}
+							placement="foot"
 						/>
 					)}
 				</div>

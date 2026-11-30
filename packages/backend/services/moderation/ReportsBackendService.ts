@@ -85,7 +85,26 @@ export interface ReportsDeps {
 	): Promise<DbAnswer<{ id: string; status: string; created_at: string }>>;
 	/** Freeze a reported file's bytes at `evidence/{reportId}/{fileId}`. */
 	copyEvidence(bucket: string, path: string, reportId: string, fileId: string): Promise<boolean>;
+	/**
+	 * Read what a `/view` page's item slug names, under the viewer's own JWT: a service's blueprint, a
+	 * product's published listing, or a project, with its author. `data: null` when RLS hides it or
+	 * the slug names nothing reportable.
+	 */
+	readViewItem(accessToken: string, slug: string): Promise<DbAnswer<ViewItemRow>>;
 	now(): Date;
+}
+
+/** A `/view` item's report subject and its author, as `readViewItem` finds them. */
+export interface ViewItemRow {
+	subjectType: "service" | "listing" | "project";
+	subjectId: string;
+	authorId: string;
+}
+
+/** What a page hands its Report entry point: the subject alone, never a person's id. */
+export interface ReportTarget {
+	subjectType: ReportSubjectType;
+	subjectId: string;
 }
 
 const LIVE: ReportsDeps = {
@@ -103,6 +122,48 @@ const LIVE: ReportsDeps = {
 	copyEvidence(bucket, path, reportId, fileId) {
 		const to = evidenceLocation(reportId, fileId);
 		return copyObject(bucket, path, to.bucket, to.path);
+	},
+	async readViewItem(accessToken, slug) {
+		const db = getUserClient(accessToken);
+		if (slug.startsWith("svc-")) {
+			const { data, error } = await db.schema("marketplace").from("service_blueprints")
+				.select("id, freelancer_profile_id").eq("slug", slug).maybeSingle();
+			const row = data as { id: string; freelancer_profile_id: string } | null;
+			return {
+				data: row
+					? { subjectType: "service", subjectId: row.id, authorId: row.freelancer_profile_id }
+					: null,
+				error,
+			};
+		}
+		if (slug.startsWith("prd-")) {
+			const product = await db.schema("catalogue").from("products").select("id").eq("slug", slug)
+				.maybeSingle();
+			const productId = (product.data as { id: string } | null)?.id;
+			if (product.error || !productId) return { data: null, error: product.error };
+			const { data, error } = await db.schema("catalogue").from("listings")
+				.select("id, owner_user_id").eq("product_id", productId).eq("status", "published").limit(1)
+				.maybeSingle();
+			const row = data as { id: string; owner_user_id: string } | null;
+			return {
+				data: row
+					? { subjectType: "listing", subjectId: row.id, authorId: row.owner_user_id }
+					: null,
+				error,
+			};
+		}
+		if (slug.startsWith("prj-")) {
+			const { data, error } = await db.schema("projects").from("projects")
+				.select("id, owner_user_id").eq("slug", slug).maybeSingle();
+			const row = data as { id: string; owner_user_id: string } | null;
+			return {
+				data: row
+					? { subjectType: "project", subjectId: row.id, authorId: row.owner_user_id }
+					: null,
+				error,
+			};
+		}
+		return { data: null, error: null };
 	},
 	now: () => new Date(),
 };
@@ -208,6 +269,32 @@ export class ReportsBackendService {
 			return ok(filed(door.data), { status: 201 });
 		} catch (error) {
 			return mocksForcedResult(error) ?? doorRefusal({});
+		}
+	}
+
+	/**
+	 * The Report entry point a `/view` page's item offers its viewer (T&S R2, Decision #635): the item's
+	 * stored row, read by its slug under the viewer's own JWT (a service, a product's listing, a
+	 * project), when a signed-in viewer can read it and did not make it; null for a guest, an article,
+	 * a row they cannot read and their own. The author's id is compared here and never returned, so the
+	 * page carries no person's id. A failed read offers no Report rather than failing the page.
+	 */
+	static async viewTarget(
+		slug: string,
+		actor: ReadActor,
+		deps: ReportsDeps = LIVE,
+	): Promise<ServiceResult<ReportTarget | null>> {
+		if (!canReadLive(actor)) return ok(null);
+		try {
+			const read = await deps.readViewItem(actor.accessToken, slug);
+			if (read.error) {
+				console.error("[reports] view item read failed", read.error.code);
+				return ok(null);
+			}
+			if (!read.data || read.data.authorId === actor.userId) return ok(null);
+			return ok({ subjectType: read.data.subjectType, subjectId: read.data.subjectId });
+		} catch (error) {
+			return mocksForcedResult(error) ?? ok(null);
 		}
 	}
 

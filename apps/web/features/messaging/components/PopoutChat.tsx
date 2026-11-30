@@ -32,6 +32,8 @@ import { toggleMessagePin } from "../core/message-pins.ts";
 import { hasMyReaction, toggleMessageReaction, withMyReaction } from "../core/message-reactions.ts";
 import type { MessageChat } from "../core/message-edits.ts";
 import { isReactionEmoji } from "@projective/types/messaging";
+import { ReportDialog } from "@features/reports/components/ReportDialog.tsx";
+import type { ReportSubject } from "@features/reports/core/report-form.ts";
 
 /**
  * PopoutChat — the message stream + composer inside the floating "Pop Out Chat" popover (task §1).
@@ -227,6 +229,17 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 		messages.value = messages.value.map((m) => (m.id === id ? fn(m) : m));
 	}
 	/** An action taken from the highlight-mode menu or the header bar ends highlight mode. */
+	const reportVisible = useSignal(false);
+	const reportSubject = useSignal<ReportSubject | null>(null);
+	/** Report someone else's message (T&S R2): an inbox thread's rows are DMs, a room's are project messages. */
+	function askReport(id: string): void {
+		done();
+		reportSubject.value = {
+			subjectType: state.scope === "conversation" ? "dm_message" : "project_message",
+			subjectId: id,
+		};
+		reportVisible.value = true;
+	}
 	function done(): void {
 		if (sel.active.value) sel.exit();
 	}
@@ -342,6 +355,7 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 					onCopy={copy}
 					onTogglePin={togglePin}
 					onToggleFavorite={toggleFavorite}
+					onReport={askReport}
 					onJump={(id) => void jumpTo(id)}
 					onOpenAttachment={openAttachment}
 					selection={sel.rowFor(row.message)}
@@ -443,6 +457,7 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 				scope={scope}
 				onGoToMessage={(id) => void jumpTo(id)}
 			/>
+			<ReportDialog open={reportVisible} subject={reportSubject.value} />
 		</div>
 	);
 }

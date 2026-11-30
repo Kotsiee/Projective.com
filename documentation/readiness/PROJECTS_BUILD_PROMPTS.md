@@ -145,7 +145,7 @@ The operator's ruling is MW-59; it is not this file's row.
 | PJ-54 | ✅ · High · UAT   | T&S LK1 ✅ (#624)                                 | Flipped: a link nobody could check goes through `/exit`                                       |
 | PJ-56 | 🟡 · High · MVP   | CH4 ✅ (#559); T&S SN1 ✅ (#621) + SN2 ✅ (#637) → you   | Files are scanned (M15 and M18 closed by CH4)             |
 | PJ-57 | 🟡 · Crit · MVP   | ✅ T&S P1d (#628) → P2a → P2b → P2c; SN6          | Tiers 1–3, the marketplace window and the cooling-off run                                     |
-| PJ-58 | ❌ · High · PROD  | T&S R2 (R1, R3, R4, R5 landed)                  | A message or a file can be reported and triaged                                               |
+| PJ-58 | ✅ · High · PROD  | T&S R2 ✅ (#635; R1, R3, R4, R5 landed)          | A message or a file can be reported and triaged                                               |
 
 **Notifications** (75%)
 

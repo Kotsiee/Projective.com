@@ -49,7 +49,22 @@ Deno.test("reviews: the viewer's actions are keyed by review and recased", () =>
 		canReply: false,
 		canEditReply: false,
 		editHref: "/projects/prj-abcdefghjk?review=prj-abcdefghjk",
+		canReport: false,
 	});
+});
+
+Deno.test("reviews: Report is offered on a review the viewer did not write, never on their own (T&S R2)", () => {
+	const row = {
+		id: "11111111-1111-4111-8111-111111111111",
+		can_edit: false,
+		can_reply: true,
+		can_edit_reply: false,
+		edit_href: null,
+	};
+	const theirs = toReviewViewers([{ ...row, can_withdraw: false }]);
+	const mine = toReviewViewers([{ ...row, can_withdraw: true }]);
+	assertEquals(theirs[row.id].canReport, true);
+	assertEquals(mine[row.id].canReport, false);
 });
 
 Deno.test("reviews: a reviewable with no avatar maps to a null avatar, and junk input to nothing", () => {

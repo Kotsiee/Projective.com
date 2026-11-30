@@ -3,7 +3,7 @@ import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { Popover, Tooltip } from "@projective/ui/feedback";
 import type { ChatMessage } from "../types/projects-types.ts";
-import { KebabIcon, StarIcon, TrashIcon } from "./glyphs.tsx";
+import { FlagIcon, KebabIcon, StarIcon, TrashIcon } from "./glyphs.tsx";
 import { PinIcon } from "./channel-glyphs.tsx";
 import { CopyIcon, EditIcon, ReactIcon, ReplyIcon } from "./chat-glyphs.tsx";
 import { makeId } from "../core/composer-model.ts";
@@ -49,6 +49,11 @@ export interface MessageActionsProps {
 	 */
 	onEdit?: () => void;
 	onDelete?: () => void;
+	/**
+	 * Report message (T&S R2, Decision #635): passed only for someone else's message that still has
+	 * its content, so the item never renders on the viewer's own message or a deleted one.
+	 */
+	onReport?: () => void;
 	/** Fired when any owned popover opens/closes so the parent can pin the toolbar visible. */
 	onOpenChange: (open: boolean) => void;
 }
@@ -232,6 +237,20 @@ export function MessageActions(props: MessageActionsProps): JSX.Element {
 						>
 							<span class="ui-menu-item__icon msg-menu__icon" aria-hidden="true">{TrashIcon}</span>
 							<span class="msg-menu__label">Delete for everyone</span>
+						</button>
+					)}
+					{props.onReport && (
+						<button
+							type="button"
+							role="menuitem"
+							class="ui-menu-item msg-menu__item"
+							onClick={() => {
+								menuOpen.value = false;
+								props.onReport?.();
+							}}
+						>
+							<span class="ui-menu-item__icon msg-menu__icon" aria-hidden="true">{FlagIcon}</span>
+							<span class="msg-menu__label">Report message</span>
 						</button>
 					)}
 				</div>

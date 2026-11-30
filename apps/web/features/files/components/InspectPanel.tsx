@@ -78,6 +78,8 @@ export interface InspectPanelProps {
 	onSetVisibility: (asset: AssetItem, visibility: AssetVisibility) => void;
 	/** Soft-delete the asset. Only reachable when `asset.canManage`. */
 	onDelete: (asset: AssetItem) => void;
+	/** Report the file (T&S R2): passed only when the viewer may (`canReportFile`). */
+	onReport?: (asset: AssetItem) => void;
 	/** A mutation is in flight — the controls stay visible and report it rather than vanishing. */
 	busy?: boolean;
 	/**
@@ -207,6 +209,21 @@ export function InspectPanel(props: InspectPanelProps): JSX.Element | null {
 						onClick={() => onOpenRaw(asset)}
 					/>
 				</Tooltip>
+				{props.onReport && (
+					<Tooltip content="Report file">
+						<Button
+							iconOnly
+							rounded
+							size="sm"
+							variant="text"
+							severity="secondary"
+							class="fh-inspect__iconbtn ui-hit"
+							icon={<Icon name="flag" size="sm" />}
+							aria-label="Report file"
+							onClick={() => props.onReport?.(asset)}
+						/>
+					</Tooltip>
+				)}
 				<Tooltip content="Close details">
 					<button
 						type="button"

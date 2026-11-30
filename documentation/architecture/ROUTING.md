@@ -1450,6 +1450,7 @@ password and sign-in-address code the request carries), asks the operator to con
 | `/api/finance/subscriptions/portal` (SBP S4) | `POST` `{ subject }` | `SubscriptionBackendService.portal` → `finance.plan_billing_customer`, then a Stripe customer-portal session on the subject's audience's configuration (cancel or change plan at the period end, change card) → 200 `{ url }` · 401 · 403 · 409 nothing bought yet |
 | `/api/finance/disputes` | `GET` `?status=open\|awaiting_response\|under_review` (optional) | `DisputeBackendService.queue` → `finance.list_disputes_for_review` (operator only, else 403) |
 | `/api/finance/disputes/[disputeId]` | `GET` | `DisputeBackendService.get` → `finance.get_dispute` (a party or an operator; 404 otherwise) |
+| `/api/reports` (T&S R2, #635) | `POST` `{ subjectType, subjectId, reason }` (strict: any other key, a note included, is 422) | `ReportsBackendService.fileReport` → `ops.file_report` (the service role, after the subject is read under the reporter's own JWT): 201 filed · 401 signed out · 404 a subject the reporter cannot read · 409 they already reported it and it is pending · 429 past the daily cap · 503 the sink is unreachable. Opened by the shared report dialog (`features/reports/`); no page links it |
 | `/api/admin/reports` (T&S R3, #632) | `GET` `?status=pending\|actioned\|dismissed&source=&detector=` (all optional; default pending) | `ReviewBackendService.queue` → `ops.list_reports_for_review` (operator only, else 403) |
 | `/api/admin/reports/[reportId]/subject` | `GET` | `ReviewBackendService.subject` → `ops.read_report_subject` (operator only, audited) |
 | `/api/admin/reports/[reportId]/resolve` | `POST` `{ outcome, notes, severity?, days? }` | `ReviewBackendService.resolve` → `ops.resolve_report` (operator only; 409 once resolved; 422 names the refused field) |
@@ -1568,7 +1569,14 @@ PT422 / 22023 → 422, PT501 → 501, PT428 → 428).
 The reads are server-side, never an API: the Overview reads `reviews.get_reviewables`, and `/view/:slug`,
 `/:handle/view/:id` and `/:handle/reviews` join `reviews.get_review_actions` onto their review lists per
 request (the page itself is the shared anonymous read), so Reply, Edit reply and Edit review render only
-for whoever may use them. An operator's `reviews.hide_review` has no route yet (T&S R2's report flow).
+for whoever may use them. Each review also carries **Report** for a signed-in viewer who did not write it (`canReport`, from
+`get_review_actions`' `can_withdraw`; T&S R2, #635). An operator's `reviews.hide_review` has no route
+yet: the report desk resolves a reported review without hiding it (#635 (b)).
+
+`/view/:slug` and `/:handle/view/:id` join the item's Report entry per request the same way
+(`reportTargetFor` → `ReportsBackendService.viewTarget`): the item's row is read by its slug under the
+viewer's own JWT (a `svc-` blueprint, a `prd-` product's listing, a `prj-` project), and only its
+subject comes back, never for the viewer's own item. No URL or query state.
 
 ## A GET writes nothing (PRD-C11)
 

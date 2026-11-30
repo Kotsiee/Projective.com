@@ -12,6 +12,8 @@ import ProfileTabs from "@features/profile/islands/ProfileTabs.island.tsx";
 import ProfileStyleAnchor from "@features/profile/islands/ProfileStyleAnchor.island.tsx";
 import OwnerBar from "@features/profile/islands/OwnerBar.island.tsx";
 import OwnerContextBar from "@features/profile/islands/OwnerContextBar.island.tsx";
+import ReportButton from "@features/reports/islands/ReportButton.island.tsx";
+import { canReport } from "@features/reports/core/report-form.ts";
 import { ProfileContextBar } from "@features/profile/components/ProfileContextBar.tsx";
 import { ProfileServicesSection } from "@features/profile/components/ProfileServicesSection.tsx";
 import { ProfileProductsSection } from "@features/profile/components/ProfileProductsSection.tsx";
@@ -309,6 +311,13 @@ export default define.page(async function ProfileLayout(ctx) {
 						<ctx.Component />
 					</div>
 				</section>
+				{
+					/* Report a person's profile (T&S R2): a signed-in visitor only. A team or business page
+					   has no person behind `userId` to report, so it carries none. */
+				}
+				{profile.userId && canReport(actor.userId, profile.userId) && (
+					<ReportButton subjectType="profile" subjectId={profile.userId} placement="foot" />
+				)}
 			</div>
 		</div>,
 		{ header: stickyHeader },

@@ -28,6 +28,8 @@ import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
 import { FileTable } from "@web/features/projects/components/FileTable.tsx";
 import { SubmissionNodeList } from "@web/features/projects/components/SubmissionNodeList.tsx";
 import { AttachmentPreviewModal } from "@web/features/projects/components/AttachmentPreviewModal.tsx";
+import { ReportDialog } from "@features/reports/components/ReportDialog.tsx";
+import { canReportFile, type ReportSubject } from "@features/reports/core/report-form.ts";
 import { filesZoom, gridColWidth, viewMode, displayZoom } from "@web/features/projects/core/view-state.ts";
 import { useCtrlWheelZoom } from "@web/features/shell/hooks/useCtrlWheelZoom.ts";
 
@@ -741,6 +743,8 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 
 	// #region Menus
 	const toast = useToast();
+	const reportOpen = useSignal(false);
+	const reportSubject = useSignal<ReportSubject | null>(null);
 
 	/** A drive file filed in the library: the drive view does not change, so the toast says it landed. */
 	async function addDriveFile(asset: AssetItem): Promise<void> {
@@ -793,6 +797,17 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 			href: shareHrefOf(asset),
 			file: inspectable(asset) ? { id: asset.id, canLink: canShareAsLink(asset) } : undefined,
 		}, viewerId.peek() !== ""),
+		...(canReportFile(asset, viewerId.peek())
+			? [{
+				key: "report",
+				label: "Report file",
+				icon: "flag" as const,
+				command: () => {
+					reportSubject.value = { subjectType: "file", subjectId: asset.id };
+					reportOpen.value = true;
+				},
+			}]
+			: []),
 		...(asset.canManage
 			? [
 				{
@@ -1300,6 +1315,7 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 				onToggleStar={toggleStar}
 				context={{ kind: "files" }}
 			/>
+			<ReportDialog open={reportOpen} subject={reportSubject.value} />
 			{seeded.value ? <Toast position="bottom-center" /> : null}
 		</div>
 	);

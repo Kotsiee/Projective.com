@@ -4035,6 +4035,31 @@ reports (`previewReportQueue`; a decision still meets the database's refusal). M
 `core/reports-desk.ts`; client: `core/ReportsDeskService.ts`. Styles: `styles/reports-desk.css`
 (`rdesk*`, `rdesk-row*`, `rdesk-dlg*`).
 
+**`ReportDialog` + `ReportButton` (`features/reports/`, T&S R2, Decision #635).** The one way a person
+reports something. `ReportDialog` (`components/`, `Dialog` 32rem centred, a bottom sheet under
+`--bp-md`; props `open: Signal<boolean>`, `subject: { subjectType, subjectId } | null`): a lede naming
+the subject ("What's wrong with this message?") that also says a reviewer looks at every report and
+the reported person is never told who reported them, a danger `Message` for a refusal (the sentence
+for the server's 401 · 404 · 429 · 503), and a vertical `RadioGroup` of the closed person reasons
+(`REPORT_REASON_LABELS` over `PERSON_REPORT_REASONS`, #533), labelled by the lede. No note: the
+client sends only the subject and a reason. Footer: a text **Cancel** and the one filled **Send
+report**, disabled until a reason is chosen. Filed (or already reported, the server's 409) it says so
+as a `role="status"` lede with a meta line (a notice follows the review; nobody is told who
+reported) and **Done**. `ReportButton` (`islands/`, props `subjectType`, `subjectId`, `placement`
+`inline` | `foot`) is a secondary text `sm` **Report** with the `flag` icon, its `aria-label` naming
+the subject; `foot` is its own end-aligned row at the end of a page. It carries no person's id: the
+caller renders it only when `canReport` (signed in, not the author) holds where the author is known.
+Entry points: **Report message** in `MessageActions` and `MessageContextMenu` (the feed's
+`FlagIcon`, on someone else's message that still has its content; `/messages`, project rooms and the
+pop-out chat), a `ReportButton` in the submissions crumb bar beside the workflow actions, **Report
+file** in the files hub's row menu, the details panel's icon row (`InspectPanel`) and the inspector
+page's tools (`access: member` only; `canReportFile` keeps it off a file the viewer owns or manages
+and off a drive file), a `foot` line on a person's profile and at the end of a `/view` item's own
+content (a service, a product's listing, a project; never in a preview or a simulation), and a
+text **Report** in `ReviewReplyThread`'s actions row. Model: `core/report-form.ts` (the nouns, the
+options, `canReport`, `canReportFile`, the refusal sentences); client: `core/ReportClient.ts`.
+Styles: `styles/report-dialog.css` (`rpt-dlg*`, `rpt-entry`, `rpt-entry--foot`).
+
 **`CardRefundDialog` + the Unledgered payments section (`features/admin/`, FBP MR3, Decision #464).**
 The one money act on `/admin/ledger` (`LedgerHealth` island). The section is a `MetaLine` (how many
 payments await reconciliation · how many are refundable to card), a `DataTable` (the problem in words

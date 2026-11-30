@@ -91,7 +91,7 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | MK-42 | ✅ · Normal · UAT  | **MKZ** (🧑 close #219 (d))                       | The note cites SA's sanctioned loosening                                                          |
 | MK-45 | ✅ · High · UAT    | **SC6** step 3 (ruled #500)                       | The ruled team-editing scope is built (note clears)                                               |
 | MK-46 | 🟡 · Normal · PROD | ⚖️ counsel's licence, then the switch (SC7 ✅, #545) | Request to Sell, the client's grant and the royalty leg run                                       |
-| MK-47 | ❌ · High · PROD   | T&S R2 → **SC8** (R1 landed); **SC9** × every #393 phase | 🟡 once SC8 and ASSET phase 2 land (phase 1 landed, #SC9P1); ✅ once every ASSET and ANTI_PIRACY phase lands |
+| MK-47 | ❌ · High · PROD   | **SC8** (T&S R1, R2 landed); **SC9** × every #393 phase | 🟡 once SC8 and ASSET phase 2 land (phase 1 landed, #SC9P1); ✅ once every ASSET and ANTI_PIRACY phase lands |
 
 SC12 added MK-65 (#638), SC11 MK-63 (#541) and SC10 MK-64 (#642). Section scores live
 in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4), SC6 step 3,
@@ -376,24 +376,25 @@ closing #312 (a), (e).
 
 ### SC8 — A rights-holder reports a listing; an operator takes it down; the seller answers
 
-> **Status 2026-11-23:** open; waits for T&S R2. T&S R1 has landed (`00f8e1f9`, #533): `ops.reports`
+> **Status 2026-11-30:** open and runnable: T&S R2 has landed (`R2SHA`, #635: `POST /api/reports`
+> and a listing's Report entry). T&S R1 has landed (`00f8e1f9`, #533): `ops.reports`
 > carries the 'notice' source, its CHECKs and an empty strict `ReportNoticeSchema` for SC8 to fill.
 
-Part of MK-47 (with T&S R2 and SC9; R1 landed).
+Part of MK-47 (with SC9; T&S R1 and R2 landed).
 
 ```text
 PROMPT SC8: A rights-holder can report a listing, an operator can take it down, and the seller can
 answer
 
-ROLE: Full-stack engineer. Queue C, after T&S R2 has landed (the report route); T&S R1 (the
-ops.reports sink) has.
+ROLE: Full-stack engineer. Queue C. T&S R1 (the ops.reports sink) and R2 (the report route,
+#635) have landed.
 
 CONTEXT (verified at b7280787; R1 at 00f8e1f9): there is no inbound copyright path (#393 flag
 (n), ruling B8: "a separate track, finished before the marketplace opens"). T&S R1 built
 ops.reports (database/ops/Tables.md): source 'notice' with reporter_user_id NULL, a notice jsonb
 CHECKed present exactly on a notice row and only with reason intellectual_property (#533's
 vocabulary), and @projective/types/ops ReportNoticeSchema, an empty strict shell for counsel's
-fields. R2 builds /api/reports and a listing entry point. PRD-D9 is ❌.
+fields. R2 built /api/reports and a listing's Report entry (#635). PRD-D9 is ✅.
 
 The intake and the takedown (ruled: Decision #496, 2026-11-18; ⚖️ the notice regime — the fields
 a valid notice needs, the counter-notice, the repeat-infringer rule — stays counsel's): build the

@@ -169,6 +169,14 @@ export const TrashIcon = (
 	</Svg>
 );
 
+/** A flag on a pole — Report (T&S R2): send something to a Projective reviewer. */
+export const FlagIcon = (
+	<Svg>
+		<path d="M5 21V4" />
+		<path d="M5 4h11l-2 4 2 4H5" />
+	</Svg>
+);
+
 /** An archive box — the soft archive (the row survives; it leaves circulation). */
 export const ArchiveIcon = (
 	<Svg>

@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **90%** |           14 | 12 |  1 |  1 |           0 |
 | **UAT**          | **84%** |           73 | 55 | 11 |  7 |           0 |
-| **Production**   | **63%** |          170 | 84 | 37 | 49 |           7 |
+| **Production**   | **63%** |          171 | 85 | 36 | 50 |           7 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -54,7 +54,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | A. Product surfaces & navigation   |   10 |  4 |  1 |  5 |   47% |
 | B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
 | C. Security & access control       |   40 | 21 |  6 | 13 |   65% |
-| D. Trust, safety & moderation      |   17 |  5 |  4 |  8 |   43% |
+| D. Trust, safety & moderation      |   17 |  6 |  3 |  8 |   47% |
 | E. Communications & delivery       |   21 | 13 |  7 |  1 |   76% |
 | F. Money, ledger & reconciliation  |   25 | 17 |  6 |  2 |   80% |
 | G. Scheduled jobs & operations     |   10 |  6 |  2 |  2 |   68% |
@@ -62,7 +62,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | I. Data contract                   |    5 |  2 |  1 |  2 |   61% |
 | J. Routing, URLs & SEO             |    6 |  3 |  2 |  1 |   72% |
 | K. Quality gates & testing         |    6 |  2 |  2 |  2 |   46% |
-| L. Design system & accessibility   |    6 |  1 |  2 |  3 |   33% |
+| L. Design system & accessibility   |    7 |  1 |  2 |  4 |   27% |
 | M. Legal & compliance              |   11 |  2 |  3 |  6 |   34% |
 
 **Critical path per tier** (the open Critical rows, in suggested order):
@@ -71,8 +71,8 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 - **UAT:** PRD-D3 (malware scan: built, T&S SN1; a hosted node with its gate on, §8.3 H3) → PRD-E4 + PRD-E5 + PRD-E6 (dispatcher, notification email, auth
   SMTP: built, a hosted send to prove) → PRD-G6
   (hosted cron secrets: the tool and check are built, #514, and OPS7 runs them).
-- **PROD:** PRD-C17 (MFA + step-up) · PRD-D9 / D10 / D14 / D15 (moderation
-  loop, publication gate, CSAM hashing, the safety node in production) · PRD-F15 (holding
+- **PROD:** PRD-C17 (MFA + step-up) · PRD-D10 / D14 / D15 (publication gate,
+  CSAM hashing, the safety node in production) · PRD-F15 (holding
   period) · PRD-F17 (live Stripe run; #476) · PRD-G8 (deployment) · PRD-K4 (CI) · PRD-M1
   (counsel-reviewed terms; sign-up acceptance itself landed, PRD-M2).
 
@@ -172,7 +172,7 @@ Work orders for every open row, with the run order:
 | PRD-D6  | Tier 2 SQL masking floor (`comms.mask_pii`)                              | ✅     | High     | UAT  | Built; L8's categories added (P1d, #628): every category Tier 1 refuses, `STABLE`, no client grant                    | —        |
 | PRD-D7  | Tier 1 in-process leakage pre-filter                                     | ✅     | High     | PROD | Built (T&S P1d, #628, `1bc5fa57`): `pii-detect.ts` refuses a contact detail at the one send door and a request's intro while `comms.fn_send_is_protected` holds (422, nothing stored, counted in `ops.refusal_counts`); `pii_corpus.sql` holds it and `comms.mask_pii` to one corpus | —        |
 | PRD-D8  | Public copy masked; protected phase widened                              | 🟡     | High     | PROD | Public copy is refused at the database floor (T&S P2a, `f215d561`, #634): a trigger on 11 public tables refuses a contact or payment detail with a field-named 422, and a public link to a payment, messaging, booking or marketplace host; the protected phase reaches past an engagement (T&S P2b, `57b6bd08`, #636: a 30-day marketplace window between people who were not connected, closed by their first funding, and a 30-day cooling-off after an application, invitation or project ends without going ahead); counterparty masking (P2c) remains | P2c      |
-| PRD-D9  | Report → review sink → reviewer → penalties → Standing                   | 🟡     | Critical | PROD | The vocabulary (#533) and the sink are built (T&S R1 `00f8e1f9`: `ops.reports`, its filing doors, `ReportsBackendService`, the `evidence` bucket; probe `reports_sink.sql`), and the penalty writer (T&S R4 `976f0752`, #625: `security.fn_issue_content_penalty` writes one Standing penalty per actioned report on its author, sized by per-reason dials under a ceiling; `security.fn_reverse_penalty` lets an operator reverse one, never delete it; probe `content_penalty.sql`), and the Standing link (T&S R5 `b944f0ab`, #629: every penalty write, reversal and expiry moves Standing through one `trust_score` sum and recomputes the rung; a daily `penalty-expiry` job; the discovery penalty is read server-side only; probe `penalty_standing.sql`); and the reviewer (T&S R3 `6542cf55`, #632: `/admin/reports` resolves a report once, dismissed or actioned with notes; actioning penalises the author and tells them, never who reported; probe `report_desk.sql`); no report route or entry points yet | R2 |
+| PRD-D9  | Report → review sink → reviewer → penalties → Standing                   | ✅     | Critical | PROD | The vocabulary (#533) and the sink are built (T&S R1 `00f8e1f9`: `ops.reports`, its filing doors, `ReportsBackendService`, the `evidence` bucket; probe `reports_sink.sql`), and the penalty writer (T&S R4 `976f0752`, #625: `security.fn_issue_content_penalty` writes one Standing penalty per actioned report on its author, sized by per-reason dials under a ceiling; `security.fn_reverse_penalty` lets an operator reverse one, never delete it; probe `content_penalty.sql`), and the Standing link (T&S R5 `b944f0ab`, #629: every penalty write, reversal and expiry moves Standing through one `trust_score` sum and recomputes the rung; a daily `penalty-expiry` job; the discovery penalty is read server-side only; probe `penalty_standing.sql`); and the reviewer (T&S R3 `6542cf55`, #632: `/admin/reports` resolves a report once, dismissed or actioned with notes; actioning penalises the author and tells them, never who reported; probe `report_desk.sql`); and people report (T&S R2 `R2SHA`, #635: `POST /api/reports` and one report dialog, opened from the message menus, a submission, the files hub, the file inspector, a profile, a listing, a service, a project and a review, only for a signed-in viewer who is not the author; walked live: a reported DM waits in `/admin/reports` with its snapshot) | — |
 | PRD-D10 | Publication gate on public media (NudeNet + OCR)                         | ❌     | Critical | PROD | The node's `/screen/image` and `/screen/video` are built in `Projective-Safety` (N3, `4a86356`); the app calls neither | SN3 (SN2 ✅, #637) |
 | PRD-D11 | Hosted toxicity, violence and hate-symbol check                          | ❌     | High     | PROD | Sightengine (ruling T2) not built                                                                                     | SN4      |
 | PRD-D12 | Video moderation                                                         | ❌     | Normal   | PROD | The node screens video frames (N3, `4a86356`), but its metadata-stripping remux is not built, and the app publishes no video | N3 → SN5 |
@@ -318,6 +318,7 @@ Work orders for every open row, with the run order:
 | PRD-L4 | `backdrop-filter` only where sanctioned, on a `::before`   | ❌     | Normal | PROD | 9 uses off a `::before` (e.g. `marketing/styles/hero-search.css:198`, `overlay/styles/backdrop.css:17, 30`)                                                                              | —     |
 | PRD-L5 | Signal-first state                                         | 🟡     | Normal | PROD | 61 `useEffect` calls keyed on a signal's `.value` in 47 files; `useState` in `Select`, `MultiSelect`, `Image`                                                                            | —     |
 | PRD-L6 | The DESIGN_SYSTEM §C.1 roster is complete                  | 🟡     | Normal | PROD | `LaneFooterActions`, `LaneFilterFacet`, `InputGroupAddon`, `DialogHost` unlisted                                                                                                         | —     |
+| PRD-L7 | Text-button ink ≥ 4.5:1 in every mode/contrast state           | ❌     | High   | PROD | A `secondary` `text` Button inks `--secondary`, 3.17:1 on `--surface` in light (#7c9599 on white; found by axe on the report dialog's Cancel, #635 (f)); it is the tier-5 action pattern (#524), about 62 call sites, and unlike `--primary-ink` it has no ink token | —     |
 
 ## M. Legal & compliance
 
@@ -369,7 +370,7 @@ Work orders for every open row, with the run order:
 | Standing's review component: the schema's "peer" track vs PRODUCT_SPEC's two stances (RV3) | USER_FLOWS MW-64   | Ruled 2026-11-18 (#489): B, the client track alone, 0 until the first review; a review recomputes its subject (narrows #58 (e)); built by RV3 (#583) |
 | Request to Sell: the royalty, who may request and grant, a royalty after erasure (SC7) | USER_FLOWS MK-46   | Ruled 2026-11-18 (#493): agreed per request, 0–50% of the seller's net after commission; released `exclusive_transfer` and `licensed_use` stages, the client approving or declining the rate (re-ruled, #493 (G)); stops on erasure. ⚖️ licence wording (brief: `FOUNDER_QUESTIONNAIRE.md` Part E2.14, #528). Built (SC7, #545) behind `sale_grants_enabled`, off until counsel |
 | #393 A2: does "no signed URL reaches a browser" cover uploads (ASSET phase 1, SC9)        | USER_FLOWS MK-47   | Ruled 2026-11-18 (#499): reads only; signed upload URLs stay, write-only on `quarantine`. Phase 1 built 2026-11-23 (#SC9P1) |
-| Inbound copyright notices: the valid-notice fields, the counter-notice, the repeat-infringer rule, the designated agent (SC8) | USER_FLOWS MK-47, PRD-D9 | ⚖️ Pending counsel; brief: `FOUNDER_QUESTIONNAIRE.md` Part E2.10 (#528). The mechanism was ruled 2026-11-18 (#496): a `notice` source on `ops.reports` that needs no account, and a takedown hold the seller cannot lift; SC8 waits for T&S R2 (R1 landed, #533) |
+| Inbound copyright notices: the valid-notice fields, the counter-notice, the repeat-infringer rule, the designated agent (SC8) | USER_FLOWS MK-47, PRD-D9 | ⚖️ Pending counsel; brief: `FOUNDER_QUESTIONNAIRE.md` Part E2.10 (#528). The mechanism was ruled 2026-11-18 (#496): a `notice` source on `ops.reports` that needs no account, and a takedown hold the seller cannot lift; SC8 is runnable (T&S R1 and R2 landed, #533, #635) |
 | Who may edit a team's listing, and whose presets it binds (#312 (a), (e))            | PRD-C34, USER_FLOWS MK-45 | Ruled 2026-11-18 (#500): A, tightened. Any active `publish_listings` holder edits, publishes and duplicates any team listing, and creating one needs it; deleting is the creator while still a holder, or an admin or owner; presets on the team's own schedule. SC6 runs now: CK1 and SC4 (#535) have landed |
 | Does an opt-in made on Resend's preference page count as consent for that topic (#502 (d)) | PRD-E11, USER_FLOWS ID-08 | Open (#502 (d)): until ruled, the next sync reverts it, because consent is given only through Projective's confirm link (#480 Q2) |
 | Retention per record class, and the erasure statement for backups (#336 I1)             | PRD-C19, PRD-G5    | ⚖️ Pending counsel. The owner's table and PITR statement are Part A I1; the dials are ERA2's (search logs built at 90 days, #515), the vault and replay ERA4's (built, #631); the replay's off-database tombstone copy is built as ruled (#610 (B): the erasure sweep writes it to an external write-only bucket, which a hosted project still has to configure). Brief: `FOUNDER_QUESTIONNAIRE.md` Part E2.2, E2.3 (#528) |
@@ -567,3 +568,4 @@ Work orders for every open row, with the run order:
 | 2026-11-30 | T&S SN2 (#637, `b9296167`): no row flips; PRD-D10's track repointed (SN3 builds the gate on SN2's admission sequence) | 90% | 84% | 63% |
 | 2026-11-30 | T&S P2b (#636, `57b6bd08`): no row flips; PRD-D8 narrowed (a conversation between people who were not connected, or reopened from a marketplace surface, is protected for 30 days or until the pair first funds; an ended application, invitation or project keeps its pair protected for a 30-day cooling-off; counterparty masking remains, P2c) | 90% | 84% | 63% |
 | 2026-11-30 | LEGAL LG4 (#643, `8b7b3381`): PRD-M4 ❌ → 🟡 (a signed transfer record once a ticket escrow's money has finally cleared: the stored files hashed on the server, Ed25519 over RFC 8785, read by its parties, checkable by anyone; audit packs and your signing key per environment are left); new PRD-M11 ❌ (the stage's stale copy of the IP setting) | 90% | 84% | 63% |
+| 2026-11-30 | T&S R2 (#635, `R2SHA`): PRD-D9 🟡 → ✅ (people report a message, a submission, a file, a profile, a listing, a service, a project or a review from where they see it, never their own; one dialog files the subject and a reason, and the report waits for a reviewer at `/admin/reports`; the moderation loop is complete); new PRD-L7 ❌ (a `secondary` text Button's ink is 3.17:1 in light, found by axe on the report dialog) | 90% | 84% | 63% |

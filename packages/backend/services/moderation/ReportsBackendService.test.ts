@@ -1,6 +1,11 @@
 import { assertEquals } from "@std/assert";
 import type { ReadActor } from "../read-actor.ts";
-import { type DbAnswer, ReportsBackendService, type ReportsDeps } from "./ReportsBackendService.ts";
+import {
+	type DbAnswer,
+	ReportsBackendService,
+	type ReportsDeps,
+	type ViewItemRow,
+} from "./ReportsBackendService.ts";
 
 /*
  * Filing a report (T&S R1). The database's half — immutability, the reporter rule, one pending report
@@ -32,8 +37,17 @@ const MESSAGE = {
 	deleted_at: null,
 };
 
-function fakes(row: Record<string, unknown> | null, door?: DbAnswer<never>["error"]) {
-	const calls = { reads: [] as unknown[][], doors: [] as unknown[][], copies: [] as unknown[][] };
+function fakes(
+	row: Record<string, unknown> | null,
+	door?: DbAnswer<never>["error"],
+	viewItem: DbAnswer<ViewItemRow> = { data: null, error: null },
+) {
+	const calls = {
+		reads: [] as unknown[][],
+		doors: [] as unknown[][],
+		copies: [] as unknown[][],
+		viewReads: [] as unknown[][],
+	};
 	const deps: ReportsDeps = {
 		readSubject(...args) {
 			calls.reads.push(args);
@@ -51,6 +65,10 @@ function fakes(row: Record<string, unknown> | null, door?: DbAnswer<never>["erro
 		copyEvidence(...args) {
 			calls.copies.push(args);
 			return Promise.resolve(true);
+		},
+		readViewItem(...args) {
+			calls.viewReads.push(args);
+			return Promise.resolve(viewItem);
 		},
 		now: () => new Date("2026-11-23T10:01:00Z"),
 	};
@@ -165,3 +183,39 @@ Deno.test("an automated finding refuses anything beyond ids, categories and scor
 	assertEquals(res.status, 422);
 	assertEquals(calls.doors.length, 0);
 });
+
+// #region A /view page's Report entry (T&S R2)
+Deno.test("a /view item offers its signed-in viewer the subject alone, read under their JWT", async () => {
+	const { deps, calls } = fakes(null, undefined, {
+		data: { subjectType: "service", subjectId: SUBJECT, authorId: AUTHOR },
+		error: null,
+	});
+	const res = await ReportsBackendService.viewTarget("svc-abcdefghjk", REPORTER, deps);
+	assertEquals(res.data, { subjectType: "service", subjectId: SUBJECT });
+	assertEquals(calls.viewReads, [["reporter-jwt", "svc-abcdefghjk"]]);
+});
+
+Deno.test("a /view item offers no Report on the viewer's own item, to a guest, or when the read fails", async () => {
+	const own = fakes(null, undefined, {
+		data: { subjectType: "listing", subjectId: SUBJECT, authorId: REPORTER.userId },
+		error: null,
+	});
+	assertEquals(
+		(await ReportsBackendService.viewTarget("prd-abcdefghjk", REPORTER, own.deps)).data,
+		null,
+	);
+
+	const guest = fakes(null);
+	const signedOut = { ...REPORTER, userId: "", accessToken: "" };
+	assertEquals(
+		(await ReportsBackendService.viewTarget("prj-abcdefghjk", signedOut, guest.deps)).data,
+		null,
+	);
+	assertEquals(guest.calls.viewReads.length, 0);
+
+	const broken = fakes(null, undefined, { data: null, error: { code: "57014" } });
+	const res = await ReportsBackendService.viewTarget("prj-abcdefghjk", REPORTER, broken.deps);
+	assertEquals(res.ok, true);
+	assertEquals(res.data, null);
+});
+// #endregion

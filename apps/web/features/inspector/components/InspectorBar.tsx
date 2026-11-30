@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { useSignal } from "@preact/signals";
 import { Button } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
@@ -10,6 +11,7 @@ import { metaLine } from "../core/inspector-model.ts";
 import { useInspectorActions } from "./InspectorContext.ts";
 import { ToolButton } from "./controls/ToolButton.tsx";
 import { inspectShareTarget } from "./inspect-share.ts";
+import { ReportDialog } from "@features/reports/components/ReportDialog.tsx";
 
 /** Props for {@link InspectorBar}. */
 export interface InspectorBarProps {
@@ -23,7 +25,9 @@ export interface InspectorBarProps {
 /**
  * The inspector's only chrome: home mark, file name and facts, then share, download, fullscreen, the
  * light/dark switch and the panel. Share opens the one share modal on the address the file's latest
- * reach allows (Decision #402).
+ * reach allows (Decision #402). **Report file** (T&S R2) shows for a signed-in viewer who reads the
+ * file under their own session and does not own it (`access: "member"`): a share-link or public
+ * reader could not be checked against the file, and an owner never reports their own.
  */
 export function InspectorBar({ shell, compact, panelId }: InspectorBarProps): JSX.Element {
 	const { asset } = shell;
@@ -32,6 +36,8 @@ export function InspectorBar({ shell, compact, panelId }: InspectorBarProps): JS
 	const panelOpen = shell.panelOpen.value;
 	const share = (event?: Event) =>
 		requestShare({ ...inspectShareTarget(shell), noun: "file", anchor: shareAnchor(event) });
+	const reportOpen = useSignal(false);
+	const canReport = asset.access === "member";
 
 	return (
 		<header class="ins-bar">
@@ -74,6 +80,9 @@ export function InspectorBar({ shell, compact, panelId }: InspectorBarProps): JS
 							/>
 						</>
 					)}
+				{canReport && (
+					<ToolButton icon="flag" label="Report file" onClick={() => (reportOpen.value = true)} />
+				)}
 				<ToolButton
 					icon={fullscreen ? "collapse" : "expand"}
 					label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
@@ -99,6 +108,9 @@ export function InspectorBar({ shell, compact, panelId }: InspectorBarProps): JS
 					/>
 				</Tooltip>
 			</div>
+			{canReport && (
+				<ReportDialog open={reportOpen} subject={{ subjectType: "file", subjectId: asset.id }} />
+			)}
 		</header>
 	);
 }
