@@ -229,3 +229,132 @@ Deno.test("the publish lock — a starting value and pricing may change, a follo
 	]);
 	assertEquals(typeof intakeLockRefusal(before, followed), "string");
 });
+
+// #region Numeric follow-ups (MARKETPLACE SC13, Decision #639 (2))
+Deno.test("numeric follow-ups — a figure above or below the seller's line opens the branch", () => {
+	const fields = IntakeFieldsSchema.parse([
+		{ id: "pages", kind: "number", label: "Pages", min: 1, max: 200, defaultValue: 8 },
+		{
+			id: "index",
+			kind: "text",
+			label: "Do you need an index?",
+			required: true,
+			condition: { fieldId: "pages", greaterThan: 10 },
+		},
+		{
+			id: "rush",
+			kind: "boolean",
+			label: "Is it a short rush job?",
+			condition: { fieldId: "pages", lessThan: 5 },
+		},
+		{
+			id: "mid",
+			kind: "text",
+			label: "Which chapters?",
+			condition: { fieldId: "pages", greaterThan: 5, lessThan: 20, effect: "hide" },
+		},
+	]);
+	assertEquals([...visibleIntakeIds(fields, { pages: 12 })], ["pages", "index"]);
+	assertEquals(intakeRefusal(fields, { pages: 12, index: null })?.fieldId, "index");
+	assertEquals([...visibleIntakeIds(fields, { pages: 3 })], ["pages", "rush", "mid"]);
+	assertEquals([...visibleIntakeIds(fields, { pages: 10 })], ["pages"]);
+	assertEquals([...visibleIntakeIds(fields, { pages: 25 })], ["pages", "index", "mid"]);
+});
+
+Deno.test("numeric follow-ups — an untouched number reads the seller's starting value, as the guide price does", () => {
+	const fields = IntakeFieldsSchema.parse([
+		{ id: "pages", kind: "number", label: "Pages", defaultValue: 12 },
+		{
+			id: "index",
+			kind: "text",
+			label: "Index?",
+			condition: { fieldId: "pages", greaterThan: 10 },
+		},
+	]);
+	assertEquals([...visibleIntakeIds(fields, {})], ["pages", "index"]);
+	assertEquals([...visibleIntakeIds(fields, { pages: null })], ["pages", "index"]);
+	assertEquals([...visibleIntakeIds(fields, { pages: 4 })], ["pages"]);
+	const noStart = IntakeFieldsSchema.parse([
+		{ id: "pages", kind: "number", label: "Pages" },
+		{
+			id: "index",
+			kind: "text",
+			label: "Index?",
+			condition: { fieldId: "pages", greaterThan: 10 },
+		},
+	]);
+	assertEquals([...visibleIntakeIds(noStart, {})], ["pages"]);
+});
+
+Deno.test("numeric follow-ups — a number follows a range, a choice follows answers, never the other way", () => {
+	const num = { id: "n", kind: "number", label: "N" } as const;
+	const yes = { id: "y", kind: "boolean", label: "Y" } as const;
+	assertEquals(
+		intakeListRefusal(IntakeFieldsSchema.parse([num, {
+			id: "b",
+			kind: "text",
+			label: "B",
+			condition: { fieldId: "n", greaterThan: 3 },
+		}])),
+		null,
+	);
+	assertEquals(
+		typeof intakeListRefusal(IntakeFieldsSchema.parse([num, {
+			id: "b",
+			kind: "text",
+			label: "B",
+			condition: { fieldId: "n", anyOf: ["3"] },
+		}])),
+		"string",
+	);
+	assertEquals(
+		typeof intakeListRefusal(IntakeFieldsSchema.parse([yes, {
+			id: "b",
+			kind: "text",
+			label: "B",
+			condition: { fieldId: "y", greaterThan: 3 },
+		}])),
+		"string",
+	);
+	assertEquals(
+		IntakeFieldSchema.safeParse({
+			id: "b",
+			kind: "text",
+			label: "B",
+			condition: { fieldId: "n", greaterThan: 9, lessThan: 3 },
+		}).success,
+		false,
+	);
+	assertEquals(
+		IntakeFieldSchema.safeParse({
+			id: "b",
+			kind: "text",
+			label: "B",
+			condition: { fieldId: "n", anyOf: [true], greaterThan: 3 },
+		}).success,
+		false,
+	);
+	assertEquals(
+		IntakeFieldSchema.safeParse({ id: "b", kind: "text", label: "B", condition: { fieldId: "n" } })
+			.success,
+		false,
+	);
+});
+
+Deno.test("numeric follow-ups — the publish lock holds the line a follow-up is drawn at", () => {
+	const before = IntakeFieldsSchema.parse([
+		{ id: "pages", kind: "number", label: "Pages" },
+		{
+			id: "index",
+			kind: "text",
+			label: "Index?",
+			condition: { fieldId: "pages", greaterThan: 10 },
+		},
+	]);
+	const moved = IntakeFieldsSchema.parse([
+		before[0],
+		{ ...before[1], condition: { fieldId: "pages", greaterThan: 20 } },
+	]);
+	assertEquals(typeof intakeLockRefusal(before, moved), "string");
+});
+// #endregion

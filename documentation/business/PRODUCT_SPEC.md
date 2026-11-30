@@ -1079,8 +1079,9 @@ the word Free; it renders only when there is something to list. Picking a listin
 message; the seller's own intake questions — text,
 numbers with an optional slider, yes/no, single and multiple choice as dropdowns, radios, pills or
 checkboxes, each required or not as the seller marked it; a question may be a **follow-up**, shown
-(or hidden) only when an earlier yes/no or choice is answered a given way, and a hidden follow-up is
-never required (Decision #522); a number may start at the seller's chosen value, its field and
+(or hidden) only when an earlier yes/no or choice is answered a given way, or an earlier number is
+above or below the seller's figure, read from what the buyer entered or, untouched, the seller's
+starting value (Decision #639 (2)), and a hidden follow-up is never required (Decision #522); a number may start at the seller's chosen value, its field and
 slider moving together, and may move the seller's **guide price** linearly per unit past an included
 amount, a guide the quote dialog states and never a price checkout charges) and whose right column is the listing in
 the entity view's own vocabulary (cover · title · meta line · summary · seller line · the stage run

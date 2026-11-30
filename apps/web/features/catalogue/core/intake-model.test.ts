@@ -19,6 +19,8 @@ import {
 	withOptionAdded,
 	withOptionLabel,
 	withOptionRemoved,
+	withRangeFigure,
+	withRangeMode,
 } from "./intake-model.ts";
 
 function question(id: string, patch: Partial<IntakeField> = {}): IntakeField {
@@ -218,5 +220,37 @@ Deno.test("the summary counts questions, required ones and follow-ups", () => {
 		"1 required",
 		"1 follow-up",
 	]);
+});
+// #endregion
+
+// #region Number follow-ups (MARKETPLACE SC13, Decision #639 (2))
+Deno.test("a number can be followed: the follow-up starts above its starting value", () => {
+	const fields = IntakeFieldsSchema.parse([
+		{ id: "pages", kind: "number", label: "Pages", min: 1, defaultValue: 8 },
+	]);
+	assert(canBeFollowed(fields[0]));
+	const next = addFollowUp(fields, "pages", "text");
+	assert(next);
+	assertEquals(next[1].condition, { fieldId: "pages", greaterThan: 8, effect: "show" });
+	assertEquals(intakeRefusal(next, { pages: 9 })?.fieldId ?? null, null);
+});
+
+Deno.test("a number range changes mode and figures, and never turns around", () => {
+	const parent = { defaultValue: 8, min: 1, step: 2 };
+	const above = { fieldId: "pages", greaterThan: 8, effect: "show" as const };
+	assertEquals(withRangeMode(above, "below", parent), {
+		fieldId: "pages",
+		effect: "show",
+		lessThan: 8,
+	});
+	const between = withRangeMode(above, "between", parent);
+	assertEquals(between, { fieldId: "pages", effect: "show", greaterThan: 8, lessThan: 10 });
+	assertEquals(withRangeMode(between, "above", parent), {
+		fieldId: "pages",
+		effect: "show",
+		greaterThan: 8,
+	});
+	assertEquals(withRangeFigure(between, "lessThan", 20).lessThan, 20);
+	assertEquals(withRangeFigure(between, "greaterThan", 12), between);
 });
 // #endregion

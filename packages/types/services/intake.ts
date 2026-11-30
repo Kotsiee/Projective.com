@@ -85,15 +85,37 @@ export type IntakeOption = z.infer<typeof IntakeOptionSchema>;
  * question was given. `anyOf` lists the answers that trigger it — `true` / `false` for a yes/no,
  * option values for a choice. A multi-choice answer triggers it when it includes any of them. Two
  * follow-ups on one question with different `anyOf` are how a seller switches between branches.
+ *
+ * A number question is followed by a range instead (MARKETPLACE SC13, Decision #639 (2)):
+ * `greaterThan` and / or `lessThan`, both strict, read against the buyer's figure or, when they left
+ * it untouched, the seller's `defaultValue`, the reading the guide price uses. A rule is one or the
+ * other, never both, and a range runs low to high.
  */
 export const IntakeConditionSchema = z.object({
 	/** The earlier question this one follows. */
 	fieldId: z.string().min(1).max(60),
-	anyOf: z.array(z.union([z.string().min(1).max(80), z.boolean()])).min(1).max(24),
+	anyOf: z.array(z.union([z.string().min(1).max(80), z.boolean()])).min(1).max(24).optional(),
+	/** A number source's figure must be above this. */
+	greaterThan: z.number().optional(),
+	/** A number source's figure must be below this. */
+	lessThan: z.number().optional(),
 	/** `show`: shown only on a match (the default). `hide`: hidden on a match. */
 	effect: z.enum(["show", "hide"]).default("show"),
-});
+}).refine(
+	(c) => (c.anyOf !== undefined) !== (c.greaterThan !== undefined || c.lessThan !== undefined),
+	{ message: "A follow-up matches answers or a range of figures, one or the other." },
+).refine(
+	(c) => c.greaterThan === undefined || c.lessThan === undefined || c.greaterThan < c.lessThan,
+	{ message: "A follow-up's range runs from a lower figure to a higher one." },
+);
 export type IntakeCondition = z.infer<typeof IntakeConditionSchema>;
+
+/** Whether a follow-up is drawn on a number's range rather than on answers. */
+export function isRangeCondition(
+	condition: Pick<IntakeCondition, "greaterThan" | "lessThan">,
+): boolean {
+	return condition.greaterThan !== undefined || condition.lessThan !== undefined;
+}
 
 /**
  * How a number question moves the seller's guide price (Decision #522). Only `linear` for now: each
@@ -157,8 +179,12 @@ export type IntakeField = z.infer<typeof IntakeFieldSchema>;
 /** The seller's whole list. */
 export const IntakeFieldsSchema = z.array(IntakeFieldSchema).max(INTAKE_FIELDS_MAX);
 
-/** The kinds a follow-up may follow: a yes/no, or a choice with options to match on. */
+/**
+ * The kinds a follow-up may follow: a yes/no or a choice with options to match on, or a number,
+ * followed on a range (SC13, Decision #639 (2)).
+ */
 export const CONDITION_SOURCE_KINDS: readonly IntakeFieldKind[] = [
+	"number",
 	"boolean",
 	"select",
 	"radio",
@@ -208,7 +234,15 @@ export function intakeConditionRefusal(
 	const source = earlier.find((f) => f.id === c.fieldId);
 	if (!source) return `${name} can only follow a question above it.`;
 	if (!CONDITION_SOURCE_KINDS.includes(source.kind)) {
-		return `${name} can follow a yes/no or a choice question.`;
+		return `${name} can follow a yes/no, a choice or a number question.`;
+	}
+	if (source.kind === "number") {
+		return isRangeCondition(c)
+			? null
+			: `${name} follows a number by a figure: above it, below it, or between two.`;
+	}
+	if (!c.anyOf || isRangeCondition(c)) {
+		return `${name} follows this question's answers, not a figure.`;
 	}
 	const allowed = conditionAnswers(source).map((a) => a.value);
 	if (c.anyOf.some((v) => !allowed.includes(v))) {
@@ -219,11 +253,29 @@ export function intakeConditionRefusal(
 // #endregion
 
 // #region Follow-ups
-/** Whether one answer meets a follow-up's `anyOf`. */
-function conditionMet(condition: IntakeCondition, answer: IntakeAnswer | undefined): boolean {
+/**
+ * Whether one answer meets a follow-up: its `anyOf`, or its range. A range reads the buyer's figure,
+ * else the seller's starting value (Decision #639 (2)), as {@link intakePriceAdjustment} does, so the
+ * guide price and the branch never disagree; with neither, nothing is in range.
+ */
+function conditionMet(
+	condition: IntakeCondition,
+	answer: IntakeAnswer | undefined,
+	source: IntakeField | undefined,
+): boolean {
+	if (isRangeCondition(condition)) {
+		const value = typeof answer === "number" && Number.isFinite(answer)
+			? answer
+			: source?.defaultValue;
+		if (value === undefined) return false;
+		if (condition.greaterThan !== undefined && !(value > condition.greaterThan)) return false;
+		if (condition.lessThan !== undefined && !(value < condition.lessThan)) return false;
+		return true;
+	}
+	const anyOf = condition.anyOf ?? [];
 	if (answer === undefined || answer === null) return false;
-	if (Array.isArray(answer)) return answer.some((v) => condition.anyOf.includes(v));
-	if (typeof answer === "boolean" || typeof answer === "string") return condition.anyOf.includes(answer);
+	if (Array.isArray(answer)) return answer.some((v) => typeof v === "string" && anyOf.includes(v));
+	if (typeof answer === "boolean" || typeof answer === "string") return anyOf.includes(answer);
 	return false;
 }
 
@@ -235,6 +287,7 @@ function conditionMet(condition: IntakeCondition, answer: IntakeAnswer | undefin
  */
 export function visibleIntakeIds(fields: readonly IntakeField[], answers: IntakeAnswers): Set<string> {
 	const shown = new Set<string>();
+	const byId = new Map(fields.map((f) => [f.id, f]));
 	for (const field of fields) {
 		const c = field.condition;
 		if (!c) {
@@ -242,7 +295,7 @@ export function visibleIntakeIds(fields: readonly IntakeField[], answers: Intake
 			continue;
 		}
 		if (!shown.has(c.fieldId)) continue;
-		const met = conditionMet(c, answers[c.fieldId]);
+		const met = conditionMet(c, answers[c.fieldId], byId.get(c.fieldId));
 		if (c.effect === "hide" ? !met : met) shown.add(field.id);
 	}
 	return shown;

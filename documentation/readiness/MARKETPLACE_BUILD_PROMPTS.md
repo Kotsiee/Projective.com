@@ -6,7 +6,7 @@
 > MK-12 and MK-16. The owner's rulings are Decisions #485–#506 (one per prompt), #525 for SC10–SC13
 > and #393 for the asset-delivery phases.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 2 partly done, 19 done (§0 ledger).
+> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 3 partly done, 19 done (§0 ledger).
 > Runnable now: SC6, SC9 (phase 6), SC13.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -474,8 +474,8 @@ it. Read the #525 row (`reference/decisions/decisions-122-126.md`) first.
 
 ### SC13 — File-upload questions and numeric follow-ups
 
-> **Status 2026-11-30:** open; its 🧑 stop is RULED #639 (all as recommended). Every step runs now:
-> the file answer is a new purpose in T&S SN2's admission contract, which landed (`b9296167`, #637).
+> **Status 2026-11-30:** partly done: number follow-ups landed (`SC13SHA`, #639); the file
+> answer's steps 1–5 below stay open, each now runnable (T&S SN2 landed, `b9296167`, #637).
 
 ```text
 PROMPT SC13: A buyer question may take a file, and a follow-up may follow a number
@@ -502,14 +502,12 @@ greaterThan / lessThan follow-up reads the answer, else the seller's defaultValu
 intakePriceAdjustment does.
 
 STEPS:
-  1. Red first: intake.test cases for a file answer and a numeric follow-up.
-  2. Types: a `file` kind (answer [{ fileId }], maxFiles) and greaterThan / lessThan conditions on
-     a number source (CONDITION_SOURCE_KINDS gains number), through visibleIntakeIds,
+  1. Red first: intake.test cases for a file answer.
+  2. Types: a `file` kind (answer [{ fileId }], maxFiles), through visibleIntakeIds,
      intakeRefusal, intakeAnswerLines and the publish lock (a new kind is locked like the rest).
   3. The buyer control (FileUpload over the files upload path) and the server's check that each
      fileId is the buyer's.
-  4. The builder: a seventh palette tile (File upload, the `upload` glyph) and the number trigger
-     in FollowUpRule.
+  4. The builder: a seventh palette tile (File upload, the `upload` glyph).
   5. Where the seller reads it: the brief and the quote card.
 
 ACCEPTANCE: an upload answer survives a basket line and a quote request; the publish lock refuses

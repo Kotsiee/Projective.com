@@ -70,7 +70,12 @@ the `/view/[id]` Contact menu — read real data instead of fixtures.
   is added with Add follow-up on the question it follows and drawn under it as a branch (Decision
   #525; `intakeNodes`, `toBranchOrder`), where Ask or Skip and the answers it follows are edited; `intakeConditionRefusal` refuses a follow-up of
   nothing above it or of an answer the question no longer offers, and `UpdateListingInputSchema` holds
-  the same rule at the route (`intakeListRefusal`). A `number` may take a `defaultValue` (the form opens
+  the same rule at the route (`intakeListRefusal`). A `number` is followed on a range instead
+  (MARKETPLACE SC13, Decision #639 (2)): `greaterThan` and / or `lessThan`, both strict, read against
+  the buyer's figure or, when they left it untouched, its `defaultValue`, the reading the guide price
+  uses; a rule is answers or a range, never both, and a range runs low to high. In the builder it is
+  Above · Below · Between and the figure or the two (`FollowUpRule`, `withRangeMode`,
+  `withRangeFigure`), and a new follow-up starts above the starting value (`firstLine`). A `number` may take a `defaultValue` (the form opens
   on it, the slider rests on it) and `pricing` (`linear` only: `perUnitMinor` per unit past
   `includedUnits`, in the listing's currency); `intakePriceAdjustment` turns the answers into the guide
   the quote dialog states. Pricing is a guide for a quote, never a checkout price.

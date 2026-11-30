@@ -3,6 +3,7 @@ import {
 	conditionAnswers,
 	conditionSources,
 	INTAKE_FIELDS_MAX,
+	type IntakeCondition,
 	intakeConditionRefusal,
 	type IntakeField,
 	type IntakeFieldKind,
@@ -340,22 +341,81 @@ export function addFollowUp(
 	kind: IntakeFieldKind,
 ): IntakeField[] | null {
 	const parent = fields.find((f) => f.id === parentId);
-	if (!parent || !canAddQuestion(fields) || conditionSources([parent]).length === 0) return null;
-	const answers = conditionAnswers(parent);
-	if (answers.length === 0) return null;
+	if (!parent || !canAddQuestion(fields) || !canBeFollowed(parent)) return null;
 	const ordered = toBranchOrder(fields);
 	const block = branchIds(ordered, parentId);
 	const at = ordered.findLastIndex((f) => block.has(f.id)) + 1;
 	const followUp: IntakeField = {
 		...newIntakeField(kind, ordered),
-		condition: { fieldId: parentId, anyOf: [answers[0].value], effect: "show" },
+		condition: parent.kind === "number"
+			? { fieldId: parentId, greaterThan: firstLine(parent), effect: "show" }
+			: { fieldId: parentId, anyOf: [conditionAnswers(parent)[0].value], effect: "show" },
 	};
 	return [...ordered.slice(0, at), followUp, ...ordered.slice(at)];
 }
 
-/** Whether a question can carry follow-ups: a yes/no, or a choice with options to match on. */
+/**
+ * Where a new follow-up on a number is drawn (SC13, Decision #639 (2)): above the seller's starting
+ * value, else its minimum, else zero, until the seller moves it.
+ */
+export function firstLine(number: Pick<IntakeField, "defaultValue" | "min">): number {
+	return number.defaultValue ?? number.min ?? 0;
+}
+
+/** How a number follow-up is drawn: above a figure, below one, or between two. */
+export type RangeMode = "above" | "below" | "between";
+
+/** The mode a range condition is in. */
+export function rangeMode(condition: Pick<IntakeCondition, "greaterThan" | "lessThan">): RangeMode {
+	if (condition.greaterThan !== undefined && condition.lessThan !== undefined) return "between";
+	return condition.lessThan !== undefined ? "below" : "above";
+}
+
+/**
+ * The condition redrawn in `mode`, keeping its figures where it can: a range always runs low to high,
+ * so Between opens one `step` (else 1) above its lower figure.
+ */
+export function withRangeMode(
+	condition: IntakeCondition,
+	mode: RangeMode,
+	parent: Pick<IntakeField, "defaultValue" | "min" | "step">,
+): IntakeCondition {
+	const low = condition.greaterThan ?? condition.lessThan ?? firstLine(parent);
+	const { fieldId, effect } = condition;
+	if (mode === "above") return { fieldId, effect, greaterThan: low };
+	if (mode === "below") return { fieldId, effect, lessThan: condition.lessThan ?? low };
+	const high = condition.lessThan !== undefined && condition.lessThan > low
+		? condition.lessThan
+		: low + (parent.step ?? 1);
+	return { fieldId, effect, greaterThan: low, lessThan: high };
+}
+
+/**
+ * The condition with one of its figures moved, or the condition unchanged when the move would turn
+ * the range around (a lower figure at or above the higher one).
+ */
+export function withRangeFigure(
+	condition: IntakeCondition,
+	side: "greaterThan" | "lessThan",
+	value: number,
+): IntakeCondition {
+	const next = { ...condition, [side]: value };
+	if (
+		next.greaterThan !== undefined && next.lessThan !== undefined &&
+		!(next.greaterThan < next.lessThan)
+	) {
+		return condition;
+	}
+	return next;
+}
+
+/**
+ * Whether a question can carry follow-ups: a yes/no or a choice with options to match on, or a number,
+ * followed on a range (SC13, Decision #639 (2)).
+ */
 export function canBeFollowed(field: IntakeField): boolean {
-	return conditionSources([field]).length > 0 && conditionAnswers(field).length > 0;
+	if (conditionSources([field]).length === 0) return false;
+	return field.kind === "number" || conditionAnswers(field).length > 0;
 }
 
 /**

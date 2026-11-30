@@ -52,8 +52,8 @@ export interface QuestionRowContext {
  * QuestionRow — one buyer question in the builder (Decision #525), its follow-ups drawn beneath it
  * as a branch indented on a 2px hairline guide (never a nested card). The head spreads the drag grip,
  * the question's glyph and number at the start and Required and Remove at the end; then its wording,
- * its answer type, a hint, what its kind needs, and for a follow-up when it is asked. A yes/no or a
- * choice offers "Add follow-up". Locked by publishing, only the wording, options, starting value and
+ * its answer type, a hint, what its kind needs, and for a follow-up when it is asked. A yes/no, a
+ * choice or a number (on a range, SC13) offers "Add follow-up". Locked by publishing, only the wording, options, starting value and
  * pricing stay editable.
  */
 export function QuestionRow(props: { node: IntakeNode; ctx: QuestionRowContext }): JSX.Element {
