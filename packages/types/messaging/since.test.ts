@@ -6,6 +6,7 @@ import {
 	isChangeMark,
 	messageEtag,
 	parseSinceEtag,
+	ReactionChangeSchema,
 	SINCE_MAX_MESSAGES,
 	sinceChatRef,
 	sinceEtag,
@@ -96,14 +97,37 @@ Deno.test("canonicalStamp: Postgres instants become one sortable, microsecond-ex
 	assertEquals(a < b, true);
 });
 
-Deno.test("ChatSinceSchema: an answer carries messages, changes, the newest id and the mark", () => {
+Deno.test("ChatSinceSchema: an answer carries messages, changes, reaction changes, the newest id and the mark", () => {
 	const answer = {
 		messages: [],
 		changes: [{ id: ID, text: "", delta: null, editedAt: null, deleted: true }],
+		reactions: [{ id: ID, reactions: [{ emoji: "👍", count: 2, mine: true }] }],
 		truncated: false,
 		newest: ID,
 		mark: MARK,
 	};
 	assertEquals(ChatSinceSchema.safeParse(answer).success, true);
 	assertEquals(ChatSinceSchema.safeParse({ ...answer, mark: "now" }).success, false);
+	const { reactions: _, ...withoutReactions } = answer;
+	assertEquals(
+		ChatSinceSchema.safeParse(withoutReactions).success,
+		false,
+		"reactions is part of the wire",
+	);
+});
+
+Deno.test("ReactionChangeSchema: a message's buckets as they now stand; empty means nobody is left (PRD-E20)", () => {
+	assertEquals(ReactionChangeSchema.safeParse({ id: ID, reactions: [] }).success, true);
+	assertEquals(
+		ReactionChangeSchema.safeParse({ id: ID, reactions: [{ emoji: "👍", count: 0, mine: false }] })
+			.success,
+		false,
+		"a bucket is never empty",
+	);
+	const seven = Array.from({ length: 7 }, (_, i) => ({ emoji: `e${i}`, count: 1, mine: false }));
+	assertEquals(
+		ReactionChangeSchema.safeParse({ id: ID, reactions: seven }).success,
+		false,
+		"never more buckets than REACTION_EMOJI",
+	);
 });

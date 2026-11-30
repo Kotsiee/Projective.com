@@ -280,6 +280,7 @@ zone degrades to UTC instead of aborting the run for every other user.
 | `on_users_public_created_notification_prefs` | `org.users_public`       | `comms.seed_notification_prefs()`                                         |
 | `on_notification_created_dispatch`           | `comms.notifications`    | `comms.fn_dispatch_notification()`                                        |
 | `trg_*_touch`                                | every engine table       | `comms.fn_touch_updated_at()`                                             |
+| `trg_notification_category_prefs_marketing_resubscribe` (AFTER) | `comms.notification_category_prefs` | `comms.tg_lift_marketing_unsubscribe()` (Marketing email on; #627) |
 | `trg_mask_message_pii`                       | `comms.project_messages` | `comms.tg_mask_message_pii()`                                             |
 | `trg_project_messages_guard_reply`           | `comms.project_messages` | `comms.tg_guard_message_reply()`                                          |
 | `trg_dm_messages_mask_pii`                   | `comms.dm_messages`      | `comms.tg_mask_dm_message_pii()`                                          |
@@ -290,6 +291,7 @@ zone degrades to UTC instead of aborting the run for every other user.
 | `trg_dm_messages_zz_notify` (AFTER)          | `comms.dm_messages`      | `comms.tg_notify_message()`                                               |
 | `trg_project_messages_zz_notify` (AFTER)     | `comms.project_messages` | `comms.tg_notify_message()`                                               |
 | `trg_message_reactions_notify` (AFTER)       | `comms.message_reactions` | `comms.tg_notify_reaction()`                                             |
+| `trg_message_reactions_stamp_change` (AFTER) | `comms.message_reactions` | `comms.tg_stamp_reaction_change()` (INSERT and DELETE; #627)             |
 | `trg_dm_threads_derived`                     | `comms.dm_threads`       | `security.fn_guard_derived_columns('last_message_at', 'last_message_id')` |
 | `trg_dm_threads_ref` (`00001890`)            | `comms.dm_threads`       | `security.fn_ref_guard('cht')`                                            |
 
@@ -429,17 +431,33 @@ keeps no payload beyond the bounce kind; the address is stored only on the suppr
 #### `comms.fn_unsubscribe_marketing(p_user uuid) → text`
 
 The account's one-click marketing unsubscribe (`POST /api/comms/unsubscribe`, after
-`MarketingUnsubscribeService` verifies the signed link). It suppresses the person's primary verified
-address for email, Marketing only (`reason = 'unsubscribe'`), so security and money mail still
-reaches it. Answers `unsubscribed`, `already` (an active row covers it) or `no_address`. Service role
+`MarketingUnsubscribeService` verifies the signed link). It first turns the person's Marketing email
+switch off (`comms.notification_category_prefs`, `marketing.email = false`, for an account that still
+exists, whatever its address; Decision #627), so Settings → Notifications shows what the click did.
+Then it suppresses their primary verified address for email, Marketing only
+(`reason = 'unsubscribe'`), so security and money mail still reaches it. Answers `unsubscribed`,
+`already` (an active row covers it) or `no_address` (the switch is still turned off). Service role
 only.
 
 **Lifting.** A hard bounce is lifted only by the owner confirming the address again: Settings →
 Account's **Confirm again** re-issues a token for a verified but undeliverable address
 (`security.issue_email_verification`), and `org.confirm_user_email` lifts it
 (`lifted_reason = 'reverified'`). An unsubscribe or a complaint is never lifted by re-verifying.
-Changing the primary address leaves the old address's row in place. **Not built:** turning
-Marketing email back on in Settings does not yet lift a one-click unsubscribe (PRD-E16).
+Changing the primary address leaves the old address's row in place. Turning Marketing email back on
+in Settings → Notifications lifts an unsubscribe on the primary verified address
+(`comms.tg_lift_marketing_unsubscribe`, below; `lifted_reason = 'resubscribed'`); a complaint stays.
+
+#### `comms.tg_lift_marketing_unsubscribe()` — trigger
+
+`AFTER INSERT OR UPDATE OF email ON comms.notification_category_prefs`, only when the row is
+`marketing` and leaves `email` true (`trg_notification_category_prefs_marketing_resubscribe`,
+`00001840`; PRD-E16, Decision #627). The person, signed in, has just asked for Marketing again, so an
+active `reason = 'unsubscribe'`, `marketing_only` row on their primary verified address is lifted
+(`lifted_at`, `lifted_reason = 'resubscribed'`; kept, never deleted), under the per-address lock every
+suppression writer takes. A complaint (made at the mailbox provider), a hard bounce (only **Confirm
+again** lifts it) and an unsubscribe on any other address stay. A master toggle writes `NULL` into
+every category, so it never fires this: Marketing is opt-in (Decision #492). `SECURITY DEFINER`,
+`search_path = ''`; no client grant (a trigger function).
 
 Probe: `supabase/probes/email_bounce.sql` (rolled back).
 
@@ -1000,6 +1018,18 @@ deleted message; and a reaction inserted with a past `created_at` (a seed). A to
 existing reaction inserts nothing (`ON CONFLICT DO NOTHING`), so it tells nobody again. **Never
 raises:** one handler logs `RAISE WARNING` with the reaction id and SQLSTATE, and the reaction stands.
 Probe: `supabase/probes/chat_actions.sql`.
+
+### `comms.tg_stamp_reaction_change()` — trigger
+
+`AFTER INSERT OR DELETE ON comms.message_reactions` (`trg_message_reactions_stamp_change`,
+`00001840`; PRD-E20, Decision #627); `SECURITY DEFINER`, `search_path = ''`. Upserts the message's
+row of `comms.message_reaction_changes` with its chat (the thread or room the message is in) and
+`changed_at` = the transaction's `now()`, never moved back (`GREATEST`) and never taken from the
+reaction's `created_at`, which a client may write. The live-update long-poll reads reaction changes by
+this stamp (`live-changes.ts`), a removal included: taking a reaction back deletes its row, so only
+the stamp remembers it. A reaction whose message no longer exists is not stamped. **Never raises:**
+one handler logs `RAISE WARNING` with the message id and SQLSTATE, and the reaction stands. Probe:
+`supabase/probes/chat_actions.sql` §7.
 
 ### `comms.fn_channel_reader_ids(p_channel uuid) → TABLE (user_id uuid)`
 

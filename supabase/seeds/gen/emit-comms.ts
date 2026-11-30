@@ -182,12 +182,28 @@ export function emitComms(world: World): string {
 	out.push(emitEntityChannels(world));
 
 	// #region Notifications (category / urgency / channels from the catalog)
+	// A conversation's link and collapse key come from its `cht-` ref, read at insert: the ref is minted
+	// by `trg_dm_threads_ref` as the thread is inserted above, so it cannot be known here, and a uuid
+	// does not route (#88). A message notice carries what a live one does (comms.tg_notify_message,
+	// COMMS MS4): "New message from {sender}", an empty body, the thread as its entity, `chat:{ref}`.
 	const notificationValues = NOTIFICATIONS.map((n, i) => {
 		const to = persona(world, n.to);
 		const actor = n.actor ? persona(world, n.actor) : null;
 		let contextType: string | null = null;
 		let contextId: string | null = null;
+		let entityTable: string | null = null;
+		let entityId: string | null = null;
 		let actionUrl: string | null = n.actionUrl ?? null;
+		if (n.type === "message.new") {
+			if (n.body !== "" || n.context?.[0] !== "conversation" || n.actionUrl) {
+				throw new Error(
+					`NOTIFICATIONS[${i}]: a message.new carries an empty body and a conversation, never a link of its own (PRD-E19)`,
+				);
+			}
+			if (!actor || n.title !== `New message from ${actor.name}`) {
+				throw new Error(`NOTIFICATIONS[${i}]: a message.new is titled "New message from {sender}"`);
+			}
+		}
 		if (n.context) {
 			const [kind, key] = n.context;
 			contextType = kind;
@@ -199,8 +215,12 @@ export function emitComms(world: World): string {
 					break;
 				}
 				case "conversation":
+					// The link is `/messages/{ref}`, filled in by the INSERT below.
 					contextId = uuidFor("dm_thread", key);
-					actionUrl ??= `/messages/${contextId}`;
+					if (n.type === "message.new") {
+						entityTable = "comms.dm_threads";
+						entityId = contextId;
+					}
 					break;
 				case "team":
 				case "business": {
@@ -213,18 +233,23 @@ export function emitComms(world: World): string {
 		}
 		return `  (${id(uuidFor("notification", `${n.to}:${i}`))}, ${id(to.userId)}, ${q(n.type)}, ${
 			q(n.title)
-		}, ${q(n.body)}, ${id(actor?.userId)}, ${q(contextType)}, ${id(contextId)}, ${q(actionUrl)}, ${
+		}, ${q(n.body)}, ${id(actor?.userId)}, ${q(entityTable)}, ${id(entityId)}, ${q(contextType)}, ${
+			id(contextId)
+		}, ${q(actionUrl)}, ${n.read ? ago(Math.max(0, n.daysAgo - 0.1)) : "NULL"}, ${
 			n.read ? ago(Math.max(0, n.daysAgo - 0.1)) : "NULL"
-		}, ${n.read ? ago(Math.max(0, n.daysAgo - 0.1)) : "NULL"}, ${ago(n.daysAgo)})`;
+		}, ${ago(n.daysAgo)})`;
 	});
 	out.push(
-		"INSERT INTO comms.notifications (id, user_id, type, title, body, category, urgency, channels, actor_user_id, context_type, context_id, action_url, read_at, seen_at, created_at)",
+		"INSERT INTO comms.notifications (id, user_id, type, title, body, category, urgency, channels, actor_user_id, entity_table, entity_id, context_type, context_id, group_key, action_url, read_at, seen_at, created_at)",
 		"SELECT v.id::uuid, v.user_id::uuid, nt.key, v.title, v.body, nt.category, nt.urgency, nt.default_channels,",
-		"       v.actor_user_id::uuid, v.context_type, v.context_id::uuid, v.action_url, v.read_at, v.seen_at, v.created_at",
+		"       v.actor_user_id::uuid, v.entity_table, v.entity_id::uuid, v.context_type, v.context_id::uuid,",
+		"       CASE WHEN v.entity_table = 'comms.dm_threads' THEN 'chat:' || t.ref END,",
+		"       COALESCE(v.action_url, '/messages/' || t.ref), v.read_at, v.seen_at, v.created_at",
 		"FROM (VALUES",
 		notificationValues.join(",\n"),
-		") AS v(id, user_id, type, title, body, actor_user_id, context_type, context_id, action_url, read_at, seen_at, created_at)",
+		") AS v(id, user_id, type, title, body, actor_user_id, entity_table, entity_id, context_type, context_id, action_url, read_at, seen_at, created_at)",
 		"JOIN comms.notification_types nt ON nt.key = v.type",
+		"LEFT JOIN comms.dm_threads t ON v.context_type = 'conversation' AND t.id = v.context_id::uuid",
 		"ON CONFLICT (id) DO NOTHING;\n",
 	);
 	// #endregion

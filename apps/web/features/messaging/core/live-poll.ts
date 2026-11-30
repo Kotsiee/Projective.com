@@ -1,14 +1,21 @@
-import { applyMessageChange, type MessageChange } from "@projective/types/messaging";
+import {
+	applyMessageChange,
+	type MessageChange,
+	type ReactionChange,
+} from "@projective/types/messaging";
+import type { MessageReaction } from "@projective/types/projects";
 import type { ChatMessage } from "../types/messaging-types.ts";
 import type { PollAnswer } from "./api.ts";
+import { withMyReaction } from "./message-reactions.ts";
 import type { VisibilitySource } from "./read-marks.ts";
 
 /**
  * live-poll — how an open page keeps up with its messages without a socket (Decision #339, ruling
  * N2): the chat feed's long-poll of `GET /api/messaging/since` and the inbox lane's 30 s re-read, both
  * driven by one scheduler ({@link startLivePoll}), and the merges that land what a poll brought: new
- * messages ({@link mergeArrivals}) and messages changed in place, edited or deleted for everyone
- * ({@link reviseMessages}). Pure and DOM-free, so it is tested with a fake clock.
+ * messages ({@link mergeArrivals}), messages changed in place, edited or deleted for everyone
+ * ({@link reviseMessages}), and reactions added or taken back ({@link reviseReactions}). Pure and
+ * DOM-free, so it is tested with a fake clock.
  *
  * The scheduler's rules: it polls only while the tab is visible (hiding aborts the request in flight
  * and drops the timer; showing it again polls at once); one request is in flight at a time; after an
@@ -258,5 +265,61 @@ export function reviseMessages(
 		return applyMessageChange(message, change);
 	});
 	return touched ? { messages, deleted } : null;
+}
+
+/** The viewer's reactions still in flight: message id → emoji → whether they asked to be in it. */
+export type PendingReactions = ReadonlyMap<string, ReadonlyMap<string, boolean>>;
+
+/**
+ * The server's buckets in the order the row already draws them: a bucket still there keeps its
+ * place, a new one joins at the end in the server's order, one the server dropped goes. A count
+ * moving never reorders the chips under the reader's eye.
+ */
+function inDrawnOrder(
+	drawn: readonly MessageReaction[],
+	next: readonly MessageReaction[],
+): MessageReaction[] {
+	const byEmoji = new Map(next.map((r) => [r.emoji, r]));
+	const kept = drawn.flatMap((r) => {
+		const now = byEmoji.get(r.emoji);
+		return now ? [now] : [];
+	});
+	const seen = new Set(kept.map((r) => r.emoji));
+	return [...kept, ...next.filter((r) => !seen.has(r.emoji))];
+}
+
+/** Whether two bucket lists draw the same chips. */
+function sameBuckets(a: readonly MessageReaction[], b: readonly MessageReaction[]): boolean {
+	return a.length === b.length &&
+		a.every((r, i) => r.emoji === b[i].emoji && r.count === b[i].count && r.mine === b[i].mine);
+}
+
+/**
+ * Apply a poll's reaction changes (PRD-E20) — someone added or took back a reaction — to the messages
+ * a feed holds: each held message's chips become the server's, in the order already drawn. A reaction
+ * the viewer tapped whose write has not answered yet (`pending`) keeps the viewer's side of it, so a
+ * poll that raced the tap never undoes it on screen; the write's own bump brings the settled counts
+ * next. A tombstone and a message not loaded are left. `null` when no held message's chips changed.
+ */
+export function reviseReactions(
+	current: readonly ChatMessage[],
+	changes: readonly ReactionChange[],
+	pending: PendingReactions = new Map(),
+): ChatMessage[] | null {
+	if (changes.length === 0) return null;
+	const byId = new Map(changes.map((change) => [change.id, change.reactions]));
+	let touched = false;
+	const messages = current.map((message) => {
+		const next = byId.get(message.id);
+		if (!next || message.deleted) return message;
+		let reactions = inDrawnOrder(message.reactions, next);
+		for (const [emoji, mine] of pending.get(message.id) ?? []) {
+			reactions = withMyReaction(reactions, emoji, mine);
+		}
+		if (sameBuckets(message.reactions, reactions)) return message;
+		touched = true;
+		return { ...message, reactions };
+	});
+	return touched ? messages : null;
 }
 // #endregion

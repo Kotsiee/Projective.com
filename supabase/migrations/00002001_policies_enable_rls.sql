@@ -60,6 +60,8 @@ ALTER TABLE comms.message_revisions ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE comms.message_reactions ENABLE ROW LEVEL SECURITY;
 
+ALTER TABLE comms.message_reaction_changes ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE comms.message_pins ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE comms.message_favorites ENABLE ROW LEVEL SECURITY;

@@ -1868,7 +1868,10 @@ Four product rules govern the whole surface:
    warning on their address in Settings with **Confirm again**. Confirming the address again proves it
    receives mail and lifts the block; changing the primary address leaves the old one blocked. A
    spam complaint counts as an unsubscribe, because the address works and the person objects.
-   Every marketing email has a one-click unsubscribe.
+   Every marketing email has a one-click unsubscribe. The click also turns the person's Marketing
+   email off in Settings → Notifications, and turning it back on there lifts the unsubscribe on
+   their primary address; a complaint, made at their mailbox provider, and a hard bounce stay
+   (Decision #627).
 4. **Marketing is opt-in.** Nothing in the Marketing category reaches a person on any channel until
    they turn Marketing on for that channel in Settings → Notifications; turning a channel's master
    switch on never turns Marketing on, and turning it off turns Marketing off too (Decision #492).

@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { ChatMessageSchema } from "../projects/messages.ts";
+import { ChatMessageSchema, MessageReactionSchema } from "../projects/messages.ts";
 import { MessageChangeSchema } from "./message-edits.ts";
+import { REACTION_EMOJI } from "./reactions.ts";
 import { type ChatRef, projectChatRef, threadChatRef } from "./send.ts";
 
 /**
@@ -9,12 +10,14 @@ import { type ChatRef, projectChatRef, threadChatRef } from "./send.ts";
  * The answer is `200` with what came after ({@link ChatSinceSchema}), or `304` once the server has held
  * the request for {@link SINCE_HOLD_MS} and nothing arrived.
  *
- * Two things move a chat a reader already holds: a NEW message, and a message CHANGED in place, edited
- * (`edited_at`) or deleted for everyone (a `deleted_at` tombstone; PROJECTS CH1). The entity tag names
- * both ({@link sinceEtag}): the newest message id the client holds, which is also the forward cursor
- * the pager already uses, then `~` and the change mark, the newest change the server has sent it. A
- * client that has not been answered yet sends the bare id ({@link messageEtag}), and its first answer
- * names the mark. To the client the tag is opaque: it sends back the last one it was given.
+ * Three things move a chat a reader already holds: a NEW message, a message CHANGED in place, edited
+ * (`edited_at`) or deleted for everyone (a `deleted_at` tombstone; PROJECTS CH1), and a message whose
+ * REACTIONS changed, one added or taken back (`comms.message_reaction_changes`; PRD-E20). The entity tag
+ * names them ({@link sinceEtag}): the newest message id the client holds, which is also the forward
+ * cursor the pager already uses, then `~` and the change mark, the newest change of either kind the
+ * server has sent it. A client that has not been answered yet sends the bare id ({@link messageEtag}),
+ * and its first answer names the mark. To the client the tag is opaque: it sends back the last one it
+ * was given.
  *
  * A chat is addressed as every conversation surface addresses it ({@link sinceChatRef}): a
  * conversation by its own id (`ref`, a `cht-` ref live), a project room by its project and room
@@ -144,6 +147,17 @@ export function parseSinceEtag(header: string | null | undefined): SinceTag | nu
 // #endregion
 
 // #region Answer
+/**
+ * One message's reactions as they now stand for the viewer, sent because one was added or taken back
+ * after the client's mark (PRD-E20). The buckets REPLACE what the client holds; an empty list means
+ * nobody is left reacting. A bucket is per emoji, so there are never more than {@link REACTION_EMOJI}.
+ */
+export const ReactionChangeSchema = z.object({
+	id: z.string().min(1).max(80),
+	reactions: z.array(MessageReactionSchema).max(REACTION_EMOJI.length),
+});
+export type ReactionChange = z.infer<typeof ReactionChangeSchema>;
+
 /** The `200` body's data: what moved after the client's tag. */
 export const ChatSinceSchema = z.object({
 	/** Every message after the client's newest that it may read, oldest first, at most fifty. */
@@ -154,6 +168,12 @@ export const ChatSinceSchema = z.object({
 	 * is drawn as it now is when it is.
 	 */
 	changes: z.array(MessageChangeSchema).max(SINCE_MAX_MESSAGES),
+	/**
+	 * Messages whose reactions changed since the client's mark, each with its buckets as they now
+	 * stand, oldest change first. They share the fifty and the mark with `changes`: the two are one
+	 * stream, cut at its fiftieth entry. The client redraws those it holds and ignores the rest.
+	 */
+	reactions: z.array(ReactionChangeSchema).max(SINCE_MAX_MESSAGES),
 	/** More came after these; the next poll, from the answer's tag, continues. */
 	truncated: z.boolean(),
 	/** The newest message id the client now holds; null while the chat is empty. */

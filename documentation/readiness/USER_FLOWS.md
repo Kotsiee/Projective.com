@@ -33,9 +33,9 @@ signed-in person).
 
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
-| **Investor MVP** | **89%** |            61 | 49 |  11 |  1 |              10 |
-| **UAT**          | **83%** |           193 | 131 |  58 |  4 |              16 |
-| **Production**   | **76%** |           254 | 144 |  87 | 23 |              26 |
+| **Investor MVP** | **90%** |            61 | 50 |  10 |  1 |               9 |
+| **UAT**          | **83%** |           193 | 132 |  57 |  4 |              15 |
+| **Production**   | **76%** |           254 | 145 |  86 | 23 |              25 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,12 +45,12 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 29 | 23 |  2 |  2 |   74% |
 | MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 55 | 18 |  3 |  2 |   86% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 56 | 17 |  3 |  2 |   86% |
 | MW — Money, workspaces, legal & operator         |    64 | 28 | 22 | 12 |  2 |   67% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
-- **MVP:** ID-31 ❌ · PJ-17, 26, 47, 49, 57 · MW-01, 15, 33, 38
+- **MVP:** ID-31 ❌ · PJ-17, 26, 49, 57 · MW-01, 15, 33, 38
 - **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-14, 59
 - **PROD:** ID-11, 15, 24, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌
 
@@ -332,7 +332,7 @@ The operator's ruling is MW-59.
 
 | ID    | Flow                                                     | Persona                     | Entry                                       | Status | Crit     | Gate | What's missing                                                                                                     |
 | :---- | :------------------------------------------------------- | :-------------------------- | :------------------------------------------ | :----- | :------- | :--- | :----------------------------------------------------------------------------------------------------------------- |
-| PJ-47 | Stage room and Discussion chat                           | Client, Freelancer          | `/discussion`, `[channelId]/chat`           | 🟡     | Critical | MVP  | Live delivery is built: a new message, an edit and a delete for everyone reach an open chat through its long-poll (COMMS MS3, #591; PRD-E3); a reaction is written as the reader's own row, one of six emoji, and tells the author (MS5, #595), though other readers see it only on their next load (PRD-E20); an archived room refuses a post at the database too, a body is at most 8,000 characters, and a sender's 61st message in a minute is refused, however many processes or direct writes there are (T&S P2d, #630, `8ce2941c`; probe `trust_p2_grants.sql`); rooms carry read marks (PRD-E13, CH3, #560). Edit and delete are built: the author edits within 15 minutes and deletes for everyone, an archived or disputed room's messages cannot change, every revision is kept for evidence (CH1, `2e8df2a4`, #562; probe `message_edit.sql`) |
+| PJ-47 | Stage room and Discussion chat                           | Client, Freelancer          | `/discussion`, `[channelId]/chat`           | ✅     | Critical | MVP  | Live delivery is built: a new message, an edit and a delete for everyone reach an open chat through its long-poll (COMMS MS3, #591; PRD-E3); a reaction is written as the reader's own row, one of six emoji, and tells the author (MS5, #595), and a reaction added or taken back reaches every reader with the chat open through the same long-poll (PRD-E20, #627); an archived room refuses a post at the database too, a body is at most 8,000 characters, and a sender's 61st message in a minute is refused, however many processes or direct writes there are (T&S P2d, #630, `8ce2941c`; probe `trust_p2_grants.sql`); rooms carry read marks (PRD-E13, CH3, #560). Edit and delete are built: the author edits within 15 minutes and deletes for everyone, an archived or disputed room's messages cannot change, every revision is kept for evidence (CH1, `2e8df2a4`, #562; probe `message_edit.sql`) |
 | PJ-48 | Team and business private project rooms                  | Team admin, Business member | stage tree                                  | ✅     | Normal   | UAT  | — CH2 (#561, `1958096c`): a team's own room opens when its seat on a stage goes live and a business's on every stage of a business-client project, in the same transaction (`comms.open_private_rooms`); only that team's, or the client side's, people read them (probe `private_rooms.sql`; live, North Loop's member and Atlas's client) |
 | PJ-49 | DMs and groups (create, members, photo)                  | Any                         | `/messages/:id`, `/api/messaging/*`         | 🟡     | Critical | MVP  | Group photo unscreened. Live delivery is built (COMMS MS3, #591; PRD-E3). Addressed by `cht-` refs through one send door (#508). Read marks are the chat's POST after paint (SAC3, PRD-C11) |
 | PJ-50 | Project DMs shown inside the project                     | Client, Freelancer          | `/projects/:slug/cht-…`                     | ✅     | Normal   | UAT  | CH3 (#560, `619a3885`): the Private Messages group lists every thread stamped with or brought into the project, groups included, with no 500-message cap; its Files and Members tabs read the thread; reading it in place marks it read in `/messages` too; the Members "Message" brings a pair DM in (the other is told) and either may take it out, stamps kept. Probe `room_read_marks.sql`; live as Noor and Juno on the dev server: the room's and the DM's dots set and cleared, `/messages` cleared, the Files and Members tabs, take out and bring back |
@@ -638,3 +638,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | SBP S4 done (#618, `86c9048c`): MW-27 ❌ → ✅ (buy, change or cancel a plan from `/pricing`), MW-29 ❌ → ✅ (Agency and the annual prices bought there), MW-25 🟡 → ✅ (caps and threshold are Business Pro's, now buyable); MW-20, MW-38, MK-07 and MK-24 narrowed (their plan gaps closed; other gaps remain); the "Plans enforced but nothing can be bought" gap row closed | 89% | 83% | 76% |
 | 2026-11-30 | T&S SN1 (#621, `bb65fc3e`): no row flips; PJ-56 and PJ-63 narrowed (every upload is scanned for malware on the safety node before it is admitted; a hosted node is PRD-D3's, the one admission contract and the stale-upload sweep SN2's) | 89% | 83% | 76% |
 | 2026-11-30 | T&S P2d (#630, `8ce2941c`): no row flips; PJ-47 narrowed (an archived room refuses a post at the database; a body is at most 8,000 characters and a sender's 61st message in a minute is refused, across processes and direct writes; reactions still reach other readers only on their next load, PRD-E20) | 89% | 83% | 76% |
+| 2026-11-30 | COMMS gaps (#627): PJ-47 🟡 → ✅ (a reaction added or taken back reaches every reader with the chat open through its long-poll, PRD-E20, the row's last gap; T&S P2d closed the archive gate and the caps, #630) | 90% | 83% | 76% |

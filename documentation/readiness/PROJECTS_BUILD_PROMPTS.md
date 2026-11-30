@@ -139,7 +139,7 @@ The operator's ruling is MW-59; it is not this file's row.
 
 | Row   | Now · Crit · Gate | Work order                                        | The row flips when                                                                            |
 | :---- | :---------------- | :------------------------------------------------ | :-------------------------------------------------------------------------------------------- |
-| PJ-47 | 🟡 · Crit · MVP   | COMMS MS3 ✅ (#591), MS5 ✅ (#595); T&S P2d ✅ (#630); PRD-E20    | A reaction reaches every reader with the chat open (PRD-E20); the archive gate is in (#630)           |
+| PJ-47 | ✅ · Crit · MVP   | COMMS MS3 ✅ (#591), MS5 ✅ (#595); T&S P2d ✅ (#630); PRD-E20 ✅ (#627) | Flipped: a reaction reaches every reader with the chat open (PRD-E20, #627); the archive gate is in (#630) |
 | PJ-49 | 🟡 · Crit · MVP   | COMMS MS3 ✅ (#591); T&S SN3                      | The group photo is screened                                                                   |
 | PJ-52 | ✅ · Normal · UAT | COMMS MS5 (#595)                                  | Flipped: mute and delete persist on the server                                                |
 | PJ-54 | ✅ · High · UAT   | T&S LK1 ✅ (#624)                                 | Flipped: a link nobody could check goes through `/exit`                                       |
@@ -342,8 +342,9 @@ below are kept from 2026-11-19, so the missing ones moved to PM §0.5 or were ru
   it with N0–N4 built. T&S SN1 (landed, #621) and SN3 run against it.
 - **Calls & sessions** (MK-48 to MK-59) shares LP1 and SCH-WP7. A work-order file for it should cite
   LP1 for the live run rather than write a second.
-- **PM-WP5b** (the Reliability Index; landed, #609: it moved MW-64, not a PJ row), **PRD-E16**
-  (Marketing re-subscribe) and **#508 (a)** (the uuid link in `00001170`) move no PJ row.
+- **PM-WP5b** (the Reliability Index; landed, #609: it moved MW-64, not a PJ row) and **#508 (a)**
+  (the uuid link in `00001170`) move no PJ row. **PRD-E16** (Marketing re-subscribe) is closed
+  (#627) and moved none.
 - **The `fixed_date` and `on_hire_confirmed` start triggers** drive nothing (PM §0.6). No PJ row
   names them; D7b (#617) left them as they were, and a later prompt takes them only on your word.
 

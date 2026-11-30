@@ -546,6 +546,28 @@ CREATE TABLE comms.message_reactions (
     )
 );
 
+-- One row per message whose reactions changed (PRD-E20): the stamp the live-update long-poll reads a
+-- chat's reaction changes by (GET /api/messaging/since, services/messaging/live-changes.ts). Taking a
+-- reaction back deletes its row, so the reactions keep no trace of a removal; this table does. Written
+-- only by comms.tg_stamp_reaction_change (00001300) on every INSERT and DELETE of
+-- comms.message_reactions, never by a client. Polymorphic like the reactions: no FK on message_id or
+-- chat_id. No person in it, so account erasure has nothing here to scrub.
+CREATE TABLE comms.message_reaction_changes (
+    message_table text NOT NULL CHECK (
+        message_table IN (
+            'comms.project_messages',
+            'comms.dm_messages'
+        )
+    ),
+    message_id uuid NOT NULL,
+    -- The message's conversation: its thread (dm_messages.thread_id) or its room
+    -- (project_messages.channel_id), the column the long-poll asks by.
+    chat_id uuid NOT NULL,
+    -- The transaction's now() at the last add or removal; it never moves back.
+    changed_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT message_reaction_changes_pkey PRIMARY KEY (message_table, message_id)
+);
+
 CREATE TABLE comms.message_pins (
     id uuid NOT NULL DEFAULT gen_random_uuid (),
     message_table text NOT NULL CHECK (

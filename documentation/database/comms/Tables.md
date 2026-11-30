@@ -311,7 +311,11 @@ here rather than only on `org.user_emails` because a suppression must survive th
 address and must apply even if no account currently owns it.
 
 `marketing_only = true` suppresses **only** the `marketing` category — an unsubscribe can never
-silence a security or money-movement email. Lifting sets `lifted_at`; nothing is deleted.
+silence a security or money-movement email. Lifting sets `lifted_at` and `lifted_reason`; nothing is
+deleted. `lifted_reason` is `reverified` (the owner confirmed a hard-bounced address again,
+`org.confirm_user_email`) or `resubscribed` (the person turned Marketing email back on in Settings →
+Notifications, which lifts an unsubscribe on their primary verified address,
+`comms.tg_lift_marketing_unsubscribe`; Decision #627). A complaint is never lifted.
 
 ---
 
@@ -719,7 +723,31 @@ emoji, so a chip's count is a fold over rows and means "how many people". Writte
 `MessagingBackendService.setReaction` (`/api/messages/[id]/reactions`) under the caller's JWT, through
 the policies in [Policies.md](Policies.md); read with each page of messages (`live-queries.ts`,
 `projects/live-messages.ts`). `trg_message_reactions_notify` tells the message's author
-(`comms.tg_notify_reaction`, [Functions.md](Functions.md)). Probe: `supabase/probes/chat_actions.sql`.
+(`comms.tg_notify_reaction`, [Functions.md](Functions.md)), and `trg_message_reactions_stamp_change`
+stamps the message in `comms.message_reaction_changes` on every add and removal. Probe:
+`supabase/probes/chat_actions.sql`.
+
+### `comms.message_reaction_changes`
+
+One row per message whose reactions changed (PRD-E20, Decision #627): the stamp the live-update
+long-poll (`GET /api/messaging/since`, `services/messaging/live-changes.ts`) reads a chat's reaction
+changes by. Taking a reaction back deletes its row, so the reactions keep no trace of a removal; this
+table does. Polymorphic like the reactions, so no FK on `message_id` or `chat_id`, and no person in
+it, so account erasure has nothing here to scrub.
+
+| Column          | Type        | Notes |
+| :-------------- | :---------- | :---- |
+| `message_table` | text        | `'comms.project_messages'` · `'comms.dm_messages'`. PK with `message_id`. |
+| `message_id`    | uuid        | The message reacted to. |
+| `chat_id`       | uuid        | The message's conversation: its thread (`dm_messages.thread_id`) or room (`project_messages.channel_id`), the column the long-poll asks by. |
+| `changed_at`    | timestamptz | The transaction's `now()` at the last add or removal; it never moves back, and never comes from a reaction's client-writable `created_at`. |
+
+Written only by `comms.tg_stamp_reaction_change` ([Functions.md](Functions.md)); no client writes
+(`REVOKE INSERT, UPDATE, DELETE, TRUNCATE`, `00002520`). Read as the reactions are, by whoever can read
+the message ([Policies.md](Policies.md)). Index `idx_message_reaction_changes_chat (chat_id,
+changed_at, message_id)`. Wire twin: `ReactionChange` in `ChatSince.reactions`
+(`@projective/types/messaging` `since.ts`), the message's buckets as they now stand for the reader.
+Probe: `supabase/probes/chat_actions.sql` §7.
 
 ## 📎 Attachments & Shared Files
 

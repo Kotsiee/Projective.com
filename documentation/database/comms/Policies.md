@@ -208,6 +208,7 @@ Added by Decisions #82/#83; summarised here so this file is not read as the whol
 | `comms.dm_threads`               | `comms.is_dm_participant(id)`        | — (and no `INSERT` / `UPDATE` privilege, `00002520`)      |
 | `comms.dm_messages`          | `created_at >= comms.dm_readable_from(thread_id)` (PRD-C33) | `INSERT` as self into a thread one is a member of.        |
 | `comms.message_reactions`        | `comms.can_read_message(...)`        | `INSERT` as self on a readable message, one of `REACTION_EMOJI` (the table's CHECK; COMMS MS5, #595); `DELETE` own row. Written by `MessagingBackendService.setReaction` under the caller's JWT. |
+| `comms.message_reaction_changes` | `comms.can_read_message(...)` (`view_reaction_changes_on_readable_messages`) | — (no write policy, and no `INSERT` / `UPDATE` / `DELETE` / `TRUNCATE` privilege, `00002520`): `comms.tg_stamp_reaction_change` is the one writer (PRD-E20, #627). |
 | `comms.message_pins`             | `comms.can_read_message(...)`        | `INSERT` as self; `DELETE` by anyone who can read it.     |
 | `comms.message_favorites`        | Own row only.                        | `INSERT` as self on a readable message; `DELETE` own row. |
 | `comms.auto_responses`           | Own row only.                        | Four separate policies so `UPDATE` carries both arms.     |

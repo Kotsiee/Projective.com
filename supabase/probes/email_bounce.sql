@@ -12,7 +12,11 @@
 --   4. Re-verifying the bounced address mints a token although it is verified, and confirming it lifts
 --      the suppression ('reverified'); a deliverable verified address mints none; a marketing-only
 --      suppression is not lifted by re-verifying.
---   5. The one-click marketing unsubscribe suppresses the primary address for Marketing only.
+--   5. The one-click marketing unsubscribe suppresses the primary address for Marketing only, and
+--      turns the person's Marketing email switch off (PRD-E16).
+--   6. Turning Marketing email back on, as the person, lifts that unsubscribe ('resubscribed', the row
+--      kept); a master toggle or another channel does not, and a complaint or a hard bounce stays
+--      (PRD-E16).
 --
 -- Every section runs in a transaction that is ROLLED BACK, so this is safe on the shared local DB.
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/email_bounce.sql
@@ -273,9 +277,77 @@ BEGIN
     s := pg_temp.active(v_addr);
     PERFORM pg_temp.ok(s.marketing_only AND s.reason = 'unsubscribe' AND s.user_id = v_user,
         'the primary verified address is suppressed for Marketing only');
+    PERFORM pg_temp.ok((SELECT cp.email FROM comms.notification_category_prefs cp
+                         WHERE cp.user_id = v_user AND cp.category = 'marketing') IS FALSE,
+        'and their Marketing email switch is off, so Settings shows what the click did (PRD-E16)');
     PERFORM pg_temp.ok(comms.fn_unsubscribe_marketing(v_user) = 'already', 'a second click changes nothing');
     PERFORM pg_temp.ok(comms.fn_unsubscribe_marketing(gen_random_uuid()) = 'no_address',
         'a person with no confirmed address has nothing to unsubscribe');
+END $$;
+ROLLBACK;
+-- #endregion
+
+-- #region 6. Turning Marketing email back on lifts the one-click unsubscribe (PRD-E16)
+BEGIN;
+DO $$
+DECLARE
+    v_user uuid := pg_temp.person(2);
+    v_addr text := pg_temp.address(v_user);
+    s comms.channel_suppressions;
+BEGIN
+    DELETE FROM comms.channel_suppressions WHERE channel = 'email' AND lower(destination) = v_addr;
+    DELETE FROM comms.notification_category_prefs WHERE user_id = v_user;
+    INSERT INTO comms.notification_category_prefs (user_id, category, email) VALUES (v_user, 'marketing', true);
+    PERFORM pg_temp.ok(comms.fn_unsubscribe_marketing(v_user) = 'unsubscribed', 'an opted-in person clicks unsubscribe');
+
+    -- The settings save, as the person through RLS: a master toggle writes NULL, another channel
+    -- names push only. Neither turns Marketing email on, so neither lifts it.
+    PERFORM pg_temp.act(v_user);
+    SET LOCAL ROLE authenticated;
+    UPDATE comms.notification_category_prefs SET email = NULL WHERE user_id = v_user;
+    INSERT INTO comms.notification_category_prefs (user_id, category, push) VALUES (v_user, 'marketing', true)
+        ON CONFLICT (user_id, category) DO UPDATE SET push = EXCLUDED.push;
+    UPDATE comms.notification_category_prefs SET email = false WHERE user_id = v_user AND category = 'marketing';
+    RESET ROLE;
+    s := pg_temp.active(v_addr);
+    PERFORM pg_temp.ok(s.reason = 'unsubscribe', 'a master toggle, another channel or Marketing email off leaves it');
+
+    -- Marketing email on: the settings save's upsert of the one category.
+    SET LOCAL ROLE authenticated;
+    INSERT INTO comms.notification_category_prefs (user_id, category, email) VALUES (v_user, 'marketing', true)
+        ON CONFLICT (user_id, category) DO UPDATE SET email = EXCLUDED.email;
+    RESET ROLE;
+    s := pg_temp.active(v_addr);
+    PERFORM pg_temp.ok(s.id IS NULL, 'turning Marketing email back on lifts the unsubscribe');
+    PERFORM pg_temp.ok(EXISTS (SELECT 1 FROM comms.channel_suppressions
+                               WHERE channel = 'email' AND lower(destination) = v_addr AND reason = 'unsubscribe'
+                                 AND lifted_at IS NOT NULL AND lifted_reason = 'resubscribed'),
+        'the lifted row is kept (lifted_reason resubscribed), never deleted');
+    PERFORM pg_temp.ok(NOT comms.fn_is_suppressed('email', v_addr, 'marketing'), 'Marketing reaches the address again');
+
+    -- A complaint is not the person's own switch to undo.
+    PERFORM comms.fn_record_delivery_event('resend', 'probe_evt_m1', 'email.complained', NULL, v_addr, NULL, now());
+    UPDATE comms.notification_category_prefs SET email = false WHERE user_id = v_user AND category = 'marketing';
+    UPDATE comms.notification_category_prefs SET email = true WHERE user_id = v_user AND category = 'marketing';
+    s := pg_temp.active(v_addr);
+    PERFORM pg_temp.ok(s.reason = 'complaint' AND s.marketing_only, 'a complaint stays');
+
+    -- Nor a hard bounce (it widened the complaint): only Confirm again lifts that.
+    PERFORM comms.fn_record_delivery_event('resend', 'probe_evt_m2', 'email.bounced', NULL, v_addr, 'Permanent', now());
+    UPDATE comms.notification_category_prefs SET email = false WHERE user_id = v_user AND category = 'marketing';
+    UPDATE comms.notification_category_prefs SET email = true WHERE user_id = v_user AND category = 'marketing';
+    s := pg_temp.active(v_addr);
+    PERFORM pg_temp.ok(s.reason = 'hard_bounce' AND NOT s.marketing_only, 'a hard bounce stays');
+
+    -- Only the person's primary verified address: an unsubscribe on another address stays.
+    UPDATE comms.channel_suppressions SET lifted_at = now(), lifted_reason = 'probe'
+     WHERE channel = 'email' AND lower(destination) = v_addr AND lifted_at IS NULL;
+    INSERT INTO comms.channel_suppressions (channel, destination, user_id, reason, marketing_only)
+    VALUES ('email', 'probe-old-address@example.com', v_user, 'unsubscribe', true);
+    UPDATE comms.notification_category_prefs SET email = false WHERE user_id = v_user AND category = 'marketing';
+    UPDATE comms.notification_category_prefs SET email = true WHERE user_id = v_user AND category = 'marketing';
+    PERFORM pg_temp.ok((pg_temp.active('probe-old-address@example.com')).reason = 'unsubscribe',
+        'an unsubscribe on an address that is not the primary one stays');
 END $$;
 ROLLBACK;
 -- #endregion

@@ -1882,7 +1882,9 @@ COMMENT ON FUNCTION comms.fn_record_delivery_event(text, text, text, text, text,
 
 -- (b) The account's one-click marketing unsubscribe (RFC 8058, POST /api/comms/unsubscribe). The
 -- signed link names the person, never an address: their primary verified address is suppressed for
--- Marketing only, so a security or money notice still reaches it (#339 ruling N3 (b)).
+-- Marketing only, so a security or money notice still reaches it (#339 ruling N3 (b)). The person's
+-- Marketing email switch is turned off as well (PRD-E16), so Settings → Notifications shows what the
+-- click did, and turning the switch back on there is what lifts the suppression ((c) below).
 CREATE OR REPLACE FUNCTION comms.fn_unsubscribe_marketing(p_user uuid)
 RETURNS text
 LANGUAGE plpgsql
@@ -1893,6 +1895,14 @@ AS $$
 DECLARE
     v_address text;
 BEGIN
+    -- The person's own choice first, whatever their address: Marketing email off. Not for an account
+    -- that is gone (a signed link outlives it).
+    INSERT INTO comms.notification_category_prefs AS cp (user_id, category, email)
+    SELECT p_user, 'marketing', false
+     WHERE EXISTS (SELECT 1 FROM org.users_public u WHERE u.user_id = p_user)
+    ON CONFLICT (user_id, category) DO UPDATE SET email = false
+     WHERE cp.email IS DISTINCT FROM false;
+
     SELECT lower(ue.email) INTO v_address
       FROM org.user_emails ue
      WHERE ue.user_id = p_user AND ue.is_primary AND ue.verified_at IS NOT NULL;
@@ -1914,7 +1924,43 @@ END;
 $$;
 
 COMMENT ON FUNCTION comms.fn_unsubscribe_marketing(uuid) IS
-    'One-click marketing unsubscribe for an account: suppresses the person''s primary verified address for email, Marketing only. Returns unsubscribed, already (an active suppression covers it) or no_address. Service role only (the route verifies the signed link).';
+    'One-click marketing unsubscribe for an account: turns the person''s Marketing email preference off (comms.notification_category_prefs), then suppresses their primary verified address for email, Marketing only. Returns unsubscribed, already (an active suppression covers it) or no_address (the preference is still turned off). Service role only (the route verifies the signed link).';
+
+-- (c) Turning Marketing email back on lifts a one-click unsubscribe (PRD-E16). AFTER INSERT OR UPDATE OF
+-- email on comms.notification_category_prefs, when the row leaves Marketing email on: the person, signed
+-- in, has just asked for Marketing again, so an unsubscribe on their primary verified address is lifted
+-- (lifted_at, lifted_reason 'resubscribed'; the row is kept, never deleted). Only an unsubscribe: a
+-- complaint was made to the mailbox provider and a hard bounce means the address cannot receive mail
+-- (Confirm again lifts that), so both stay. A master toggle clears every category's value to NULL, so it
+-- never fires this: Marketing is opt-in (Decision #492). Takes the per-address lock every suppression
+-- writer takes.
+CREATE OR REPLACE FUNCTION comms.tg_lift_marketing_unsubscribe()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_address text;
+BEGIN
+    SELECT lower(ue.email) INTO v_address
+      FROM org.user_emails ue
+     WHERE ue.user_id = NEW.user_id AND ue.is_primary AND ue.verified_at IS NOT NULL;
+    IF v_address IS NULL THEN
+        RETURN NULL;
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('comms-suppression:email:' || v_address));
+    UPDATE comms.channel_suppressions s
+       SET lifted_at = pg_catalog.now(), lifted_reason = 'resubscribed'
+     WHERE s.channel = 'email' AND lower(s.destination) = v_address AND s.lifted_at IS NULL
+       AND s.marketing_only AND s.reason = 'unsubscribe';
+    RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION comms.tg_lift_marketing_unsubscribe() IS
+    'AFTER INSERT OR UPDATE OF email trigger on comms.notification_category_prefs, for a marketing row left with email on (PRD-E16): lifts an active one-click unsubscribe (reason unsubscribe, marketing_only) on the person''s primary verified address with lifted_reason resubscribed. A complaint and a hard bounce stay.';
 -- #endregion
 
 -- #region 12. The abandoned-basket nudge (CK5; owner ruling A: it is Marketing)

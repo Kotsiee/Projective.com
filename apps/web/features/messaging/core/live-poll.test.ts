@@ -9,6 +9,7 @@ import {
 	type PollOutcome,
 	pollOutcomeOf,
 	reviseMessages,
+	reviseReactions,
 	startLivePoll,
 } from "./live-poll.ts";
 import type { VisibilitySource } from "./read-marks.ts";
@@ -255,6 +256,74 @@ Deno.test("mergeArrivals: an arrival that predates the newest lands in time orde
 	assert(merged);
 	assertEquals(merged.messages.map((m) => m.id), ["a", "b", "c"]);
 	assertEquals(mergeArrivals([], [message("x", "2026-11-18T10:00:00Z")])?.messages.length, 1);
+});
+
+Deno.test("reviseReactions: the server's chips in the drawn order; a removal clears; a tombstone and an unloaded id are left (PRD-E20)", () => {
+	const a = {
+		...message("a", "2026-11-30T10:00:00Z"),
+		reactions: [{ emoji: "🎉", count: 1, mine: false }, { emoji: "👍", count: 1, mine: true }],
+	};
+	const b = {
+		...message("b", "2026-11-30T10:01:00Z"),
+		reactions: [{ emoji: "👀", count: 1, mine: false }],
+	};
+	const gone = { ...message("gone", "2026-11-30T10:02:00Z"), deleted: true, reactions: [] };
+	const revised = reviseReactions([a, b, gone], [
+		// The server sorts by count: 👍 now leads, and ✅ is new.
+		{
+			id: "a",
+			reactions: [{ emoji: "👍", count: 2, mine: true }, { emoji: "✅", count: 1, mine: false }, {
+				emoji: "🎉",
+				count: 1,
+				mine: false,
+			}],
+		},
+		{ id: "b", reactions: [] },
+		{ id: "gone", reactions: [{ emoji: "👍", count: 1, mine: false }] },
+		{ id: "not-loaded", reactions: [{ emoji: "👍", count: 1, mine: false }] },
+	]);
+	assert(revised);
+	assertEquals(
+		revised[0].reactions.map((r) => `${r.emoji}${r.count}`),
+		["🎉1", "👍2", "✅1"],
+		"kept in drawn order, new at the end",
+	);
+	assertEquals(revised[1].reactions, [], "the last reaction taken back clears the row");
+	assertEquals(revised[2], gone, "a tombstone keeps no chips");
+	assertEquals(revised.length, 3);
+	assertEquals(reviseReactions([a], []), null, "no changes");
+	assertEquals(
+		reviseReactions([a], [{ id: "a", reactions: a.reactions }]),
+		null,
+		"the same chips change nothing",
+	);
+});
+
+Deno.test("reviseReactions: the viewer's tap in flight survives a poll that raced it", () => {
+	const a = {
+		...message("a", "2026-11-30T10:00:00Z"),
+		reactions: [{ emoji: "👍", count: 2, mine: true }],
+	};
+	// The viewer just tapped 👍 (on) and ❤️ (on); the poll was read before either write landed.
+	const raced = [{ id: "a", reactions: [{ emoji: "👍", count: 1, mine: false }] }];
+	const pending = new Map([["a", new Map([["👍", true], ["❤️", true]])]]);
+	const revised = reviseReactions([a], raced, pending);
+	assert(revised);
+	assertEquals(revised[0].reactions, [
+		{ emoji: "👍", count: 2, mine: true },
+		{ emoji: "❤️", count: 1, mine: true },
+	]);
+	// Taken back while in flight: the poll still says mine, the screen does not.
+	const off = reviseReactions([a], [{
+		id: "a",
+		reactions: [{ emoji: "👍", count: 2, mine: true }, { emoji: "👀", count: 1, mine: false }],
+	}], new Map([["a", new Map([["👍", false]])]]));
+	assert(off);
+	assertEquals(off[0].reactions, [{ emoji: "👍", count: 1, mine: false }, {
+		emoji: "👀",
+		count: 1,
+		mine: false,
+	}]);
 });
 
 Deno.test("reviseMessages: an edit redraws the words, a delete leaves a tombstone, an unloaded id is dropped", () => {

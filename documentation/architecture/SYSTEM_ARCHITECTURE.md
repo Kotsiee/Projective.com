@@ -3763,9 +3763,12 @@ which waits on one scope's key through `kv.watch`) carries messaging, with two k
   project room. `GET /api/messaging/since` opens a watch on it BEFORE its first read, so a write
   that commits between the read and the wait still wakes it. A client already up to date (its tag
   names the chat's newest message id, `dm_threads.last_message_id` or the room's newest row, and the
-  newest edit or delete it was sent; `services/messaging/live-changes.ts`) is held up to 25 s and
-  answered the moment the scope moves. Without KV nothing can be watched: the poll answers at once
-  with `Retry-After: 5`.
+  newest edit, delete or reaction change it was sent; `services/messaging/live-changes.ts`) is held
+  up to 25 s and answered the moment the scope moves. A reaction added or taken back is read from
+  `comms.message_reaction_changes`, the one stamp per message its trigger writes, because a removal
+  leaves no reaction row to read (Decision #627); the answer carries that message's buckets as they
+  now stand for the reader. Without KV nothing can be watched: the poll answers at once with
+  `Retry-After: 5`.
 - **Writes outside the doors** (`comms.tg_dm_auto_reply`, SQL, cron) bump nothing. The hold's
   closing re-read, the client's next poll and the 30 s TTL find them.
 - **The cursor stays a message id.** A JavaScript instant loses the microsecond the keyset needs
@@ -4722,7 +4725,8 @@ The application relies on a strict set of environment variables. The canonical s
 > `POST /api/comms/webhooks/resend`, and the route refuses every delivery while it is unset or the
 > placeholder. A hard bounce suppresses the address for every category, and a complaint or a
 > one-click unsubscribe (`/api/comms/unsubscribe`) suppresses it for Marketing only
-> (§The Notification Engine). `MAIL_FROM_INVITES` is the sender of mail to somebody with no account
+> (§The Notification Engine); the unsubscribe also turns the person's Marketing email off, and
+> turning it back on in Settings lifts it (Decision #627). `MAIL_FROM_INVITES` is the sender of mail to somebody with no account
 > (calendar guests, `inviteTransport()`), on a subdomain of its own such as
 > `Projective <invites@invites.<domain>>`, so invitations a host abuses cannot hurt sign-up mail
 > (Decision #391 (n)); unset or the placeholder, that mail is from `MAIL_FROM`. Optional everywhere.

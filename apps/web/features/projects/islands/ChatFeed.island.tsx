@@ -26,6 +26,7 @@ import {
 	mergeArrivals,
 	pollOutcomeOf,
 	reviseMessages,
+	reviseReactions,
 	startLivePoll,
 } from "@features/messaging/core/live-poll.ts";
 import { playChatSound } from "@features/messaging/core/chat-sound.ts";
@@ -63,6 +64,7 @@ import {
 import {
 	applyMessageChange,
 	type MessageChange,
+	type ReactionChange,
 	messageEditOffer,
 	messageEditRefusalText,
 	messageEtag,
@@ -377,6 +379,8 @@ export default function ChatFeed(
 	// #region Live updates (the long-poll)
 	const onArrivedRef = useRef(onArrived);
 	onArrivedRef.current = onArrived;
+	/** The viewer's reaction writes still in flight: message id → emoji → asked to be in it. */
+	const pendingReactions = useRef(new Map<string, Map<string, boolean>>());
 
 	/**
 	 * Land what a poll brought: merged by id (so the sender's own message, already appended on send, is
@@ -425,6 +429,15 @@ export default function ChatFeed(
 		);
 	}
 
+	/**
+	 * Redraw the chips of messages someone reacted to or took a reaction back from (PRD-E20), in the
+	 * order already drawn, keeping the viewer's own tap that has not answered yet. Never announced.
+	 */
+	function reviseChips(changes: ReactionChange[]): void {
+		const revised = reviseReactions(messages.peek(), changes, pendingReactions.current);
+		if (revised) messages.value = revised;
+	}
+
 	/*
 	 * One request in flight while the tab is visible, carrying the tag of the last answer (before the
 	 * first, the newest message held). The server answers the moment a message lands in this chat or
@@ -448,6 +461,7 @@ export default function ChatFeed(
 					etag = answer.etag ?? etag;
 					receive(answer.data.messages);
 					revise(answer.data.changes);
+					reviseChips(answer.data.reactions ?? []);
 				} else if (answer.kind === "unchanged") {
 					etag = answer.etag ?? etag;
 				}
@@ -528,22 +542,36 @@ export default function ChatFeed(
 	}
 	/**
 	 * Add or take back the viewer's reaction (`/api/messages/[id]/reactions`, COMMS MS5), optimistic
-	 * with rollback; every reader sees it on their next read of the chat.
+	 * with rollback; every reader with the chat open sees it at their next poll (PRD-E20). While the
+	 * write is in flight the viewer's side of it is pending, so a poll answered meanwhile keeps it.
 	 */
 	async function react(id: string, emoji: string): Promise<void> {
 		const m = messages.value.find((x) => x.id === id);
 		done();
 		if (!m || !isReactionEmoji(emoji)) return;
 		const next = !hasMyReaction(m.reactions, emoji);
-		const out = await toggleMessageReaction(
-			id,
-			chat,
-			emoji,
-			next,
-			(mine) =>
-				updateMessage(id, (x) => ({ ...x, reactions: withMyReaction(x.reactions, emoji, mine) })),
-		);
-		if (out.message) sel.status.value = out.message;
+		const pending = pendingReactions.current;
+		// A second tap while the first is in flight is dropped (the write discipline's own rule).
+		if (pending.get(id)?.has(emoji)) return;
+		const mine = pending.get(id) ?? new Map<string, boolean>();
+		mine.set(emoji, next);
+		pending.set(id, mine);
+		try {
+			const out = await toggleMessageReaction(
+				id,
+				chat,
+				emoji,
+				next,
+				(on) => {
+					mine.set(emoji, on);
+					updateMessage(id, (x) => ({ ...x, reactions: withMyReaction(x.reactions, emoji, on) }));
+				},
+			);
+			if (out.message) sel.status.value = out.message;
+		} finally {
+			mine.delete(emoji);
+			if (mine.size === 0) pending.delete(id);
+		}
 	}
 	function reply(id: string): void {
 		const m = messages.value.find((x) => x.id === id);

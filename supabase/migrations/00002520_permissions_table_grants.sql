@@ -475,6 +475,9 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE comms.project_channel_reads FRO
 -- comms.dm_thread_projects likewise: comms.bring_dm_into_project and comms.take_dm_out_of_project are
 -- its only writers (Decision #560).
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE comms.dm_thread_projects FROM authenticated;
+
+-- comms.message_reaction_changes likewise: comms.tg_stamp_reaction_change is its one writer (PRD-E20).
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE comms.message_reaction_changes FROM authenticated;
 -- #endregion
 
 -- comms notification view grants → 00003005_permissions_view_grants.sql (views, Category 3).

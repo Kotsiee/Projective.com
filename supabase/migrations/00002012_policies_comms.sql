@@ -354,6 +354,11 @@ WITH
 CREATE POLICY "remove_own_reaction" ON comms.message_reactions FOR
 DELETE TO authenticated USING (user_id = auth.uid ());
 
+-- --- reaction changes (PRD-E20): read as the reactions are, by whoever can read the message; no write
+-- policy, comms.tg_stamp_reaction_change is the one writer ---
+CREATE POLICY "view_reaction_changes_on_readable_messages" ON comms.message_reaction_changes FOR
+SELECT TO authenticated USING (comms.can_read_message (message_table, message_id));
+
 -- --- pins: a SHARED act, not a personal one ---
 --
 -- Note the UNIQUE is (message_table, message_id) with no user_id in it: a message

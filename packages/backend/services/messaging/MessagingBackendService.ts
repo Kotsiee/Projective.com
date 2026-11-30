@@ -26,6 +26,7 @@ import type {
 	MessagingRole,
 	MessagingSettings,
 	RankedContactList,
+	ReactionChange,
 	ReactionEmoji,
 	SendMessageInput,
 	SentMessage,
@@ -730,14 +731,22 @@ export interface SinceAnswer {
 /** The messages after a client's newest, as one look reads them. */
 type SinceMessages = { messages: ChatMessage[]; truncated: boolean };
 
-/** The changes after a client's mark, and the mark to read from next. */
-type SinceChanges = { changes: MessageChange[]; mark: string | null; truncated: boolean };
+/**
+ * The changes after a client's mark — edits and tombstones, and messages whose reactions moved
+ * (PRD-E20) — and the mark to read from next.
+ */
+type SinceChanges = {
+	changes: MessageChange[];
+	reactions: ReactionChange[];
+	mark: string | null;
+	truncated: boolean;
+};
 
 /**
  * One chat, as the long-poll reads it: the version scope its writes bump, its newest message id
  * (`undefined` once the viewer can no longer read it), the messages after an anchor, the messages
- * changed in place after a mark (PROJECTS CH1's edits and tombstones), and the viewer's caches that
- * news in it makes stale. The reads THROW on a query failure.
+ * changed in place after a mark (PROJECTS CH1's edits and tombstones, and reactions added or taken
+ * back), and the viewer's caches that news in it makes stale. The reads THROW on a query failure.
  */
 interface SinceSource {
 	scope: readonly string[];
@@ -770,6 +779,7 @@ function listAfter(list: readonly ChatMessage[], anchor: string | null): SinceMe
 /**
  * The fixture backend's changes to the messages of `feed` after mark `s<n>` (any other mark, or none,
  * reads from the start: re-applying a change is harmless), and the viewer's sequence as the next mark.
+ * Reactions are live only (`setReaction` is a 503 on fixtures), so none ever moves here.
  */
 function stubChangesAfter(
 	actor: ReadActor,
@@ -781,6 +791,7 @@ function stubChangesAfter(
 	const kept = changes.slice(0, SINCE_MAX_MESSAGES);
 	return {
 		changes: kept,
+		reactions: [],
 		mark: seq > 0 ? `s${seq}` : null,
 		truncated: changes.length > SINCE_MAX_MESSAGES,
 	};
@@ -833,7 +844,13 @@ function threadChangesAfter(
 	threadId: string,
 	mark: string | null,
 ): Promise<SinceChanges> {
-	return fetchChangesAfter(commsClient(actor), THREAD_CHANGES, threadId, liveMarkOf(mark));
+	return fetchChangesAfter(
+		commsClient(actor),
+		THREAD_CHANGES,
+		threadId,
+		liveMarkOf(mark),
+		actor.userId,
+	);
 }
 
 /** The `comms.dm_messages` half of {@link sinceSourceOf}. */
@@ -895,7 +912,7 @@ async function threadSinceSource(
 			const t = await thread();
 			return t
 				? await threadChangesAfter(live, t.id, mark)
-				: { changes: [], mark: liveMarkOf(mark), truncated: false };
+				: { changes: [], reactions: [], mark: liveMarkOf(mark), truncated: false };
 		},
 		stale,
 	};
@@ -941,7 +958,8 @@ async function roomSinceSource(
 		scope: chatScope(room),
 		newest: () => fetchChannelNewestId(live, room),
 		after: (anchor) => fetchChannelMessagesAfter(live, room, anchor, SINCE_MAX_MESSAGES),
-		changes: (mark) => fetchChangesAfter(commsClient(live), ROOM_CHANGES, room, liveMarkOf(mark)),
+		changes: (mark) =>
+			fetchChangesAfter(commsClient(live), ROOM_CHANGES, room, liveMarkOf(mark), live.userId),
 		stale: () => bumpTenant(projectsReadCache, live),
 	};
 }
@@ -954,8 +972,8 @@ function sinceSourceOf(actor: ReadActor, ref: ChatRef): Promise<SinceSource | Re
 /**
  * One look at a chat against the client's tag; `null` once the viewer cannot read it. The newest id
  * and the changes are read side by side; the messages after the anchor only when the newest moved.
- * A change to a message the answer also carries is dropped, because the message is already as the
- * change left it.
+ * A change (or a reaction change) to a message the answer also carries is dropped, because the
+ * message is already as the change left it.
  */
 async function lookSince(
 	source: SinceSource,
@@ -969,7 +987,8 @@ async function lookSince(
 		: await source.after(anchor);
 	const carried = new Set(messages.map((m) => m.id));
 	const changes = moved.changes.filter((c) => !carried.has(c.id));
-	const changed = newest !== anchor || moved.changes.length > 0;
+	const reactions = moved.reactions.filter((r) => !carried.has(r.id));
+	const changed = newest !== anchor || moved.changes.length > 0 || moved.reactions.length > 0;
 	// A truncated answer continues from its last message, so the next poll picks up the rest.
 	const next = truncated ? messages[messages.length - 1]?.id ?? newest : newest;
 	return {
@@ -977,6 +996,7 @@ async function lookSince(
 		since: {
 			messages,
 			changes,
+			reactions,
 			truncated: truncated || moved.truncated,
 			newest: next,
 			mark: moved.mark,
@@ -1361,10 +1381,11 @@ export class MessagingBackendService {
 	 *     read and the wait still wakes it.
 	 *  3. **Look**: the newest id is one indexed read (`dm_threads.last_message_id`; for a room, its
 	 *     newest row), and beside it the messages changed in place after the mark — edited, or deleted
-	 *     for everyone (PROJECTS CH1) — two partial-index probes (`live-changes.ts`). If either moved,
-	 *     answer at once: the messages after the anchor (at most fifty, oldest first, through the pager's
-	 *     own cursor resolution) and the changes (at most fifty, as each message now stands),
-	 *     `truncated` past either.
+	 *     for everyone (PROJECTS CH1), or reacted to (a reaction added or taken back, PRD-E20) — three
+	 *     index probes (`live-changes.ts`). If either moved, answer at once: the messages after the
+	 *     anchor (at most fifty, oldest first, through the pager's own cursor resolution) and the
+	 *     changes (at most fifty, as each message now stands; a reaction change as the message's
+	 *     buckets for this viewer), `truncated` past either.
 	 *  4. **Hold** an up-to-date request on the watch for up to `holdMs` (25 s), re-read once on wake
 	 *     or timeout, and answer changed or unchanged. Without KV nothing can be waited on: the answer
 	 *     is immediate and says to poll again in {@link SINCE_RETRY_AFTER_S} seconds.

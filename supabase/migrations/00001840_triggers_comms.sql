@@ -74,6 +74,14 @@ CREATE TRIGGER trg_notification_category_prefs_touch
     BEFORE UPDATE ON comms.notification_category_prefs
     FOR EACH ROW EXECUTE FUNCTION comms.fn_touch_updated_at();
 
+-- Turning Marketing email back on lifts a one-click unsubscribe (PRD-E16, 00001310 §11 (c)). Only a
+-- write that names the email column and leaves Marketing on: a master toggle writes NULL.
+CREATE TRIGGER trg_notification_category_prefs_marketing_resubscribe
+    AFTER INSERT OR UPDATE OF email ON comms.notification_category_prefs
+    FOR EACH ROW
+    WHEN (NEW.category = 'marketing' AND NEW.email IS TRUE)
+    EXECUTE FUNCTION comms.tg_lift_marketing_unsubscribe();
+
 CREATE TRIGGER trg_notification_type_mutes_touch
     BEFORE UPDATE ON comms.notification_type_mutes
     FOR EACH ROW EXECUTE FUNCTION comms.fn_touch_updated_at();
@@ -187,4 +195,14 @@ CREATE TRIGGER trg_message_reactions_notify
     AFTER INSERT ON comms.message_reactions
     FOR EACH ROW
     EXECUTE FUNCTION comms.tg_notify_reaction();
+-- #endregion
+
+-- #region Reaction changes for the live-update long-poll (PRD-E20, 00001300)
+-- Every add and every removal stamps its message (comms.tg_stamp_reaction_change), so an open chat
+-- redraws the counts without a reload. A re-add of an existing reaction inserts nothing, so it stamps
+-- nothing either.
+CREATE TRIGGER trg_message_reactions_stamp_change
+    AFTER INSERT OR DELETE ON comms.message_reactions
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_stamp_reaction_change();
 -- #endregion

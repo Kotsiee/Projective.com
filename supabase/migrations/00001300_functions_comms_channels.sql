@@ -3946,6 +3946,51 @@ $$;
 
 COMMENT ON FUNCTION comms.tg_notify_reaction() IS
 'AFTER INSERT trigger on comms.message_reactions (COMMS MS5): tells the message''s author with message.reaction (in-app, collapsed per message by group key reaction:{message id}), titled with the reactor and the emoji, an empty body and payload, linked to the conversation (comms.fn_chat_notice_route). Not for one''s own message, an author who cannot read or muted the conversation, a deleted or system message, or a backdated reaction. Never raises.';
+
+-- AFTER INSERT OR DELETE on comms.message_reactions (PRD-E20): stamps the message's reactions as changed
+-- in comms.message_reaction_changes, so the live-update long-poll carries the message's reaction counts
+-- to every reader with the chat open — a removal too, which leaves no reaction row to read. The stamp is
+-- the transaction's now(), never the row's created_at (a client may write that, and a future one would
+-- hold every reader's mark past the changes that follow), and it never moves back. A reaction whose
+-- message is gone is not stamped. Never raises: one handler logs a WARNING and the reaction stands.
+CREATE OR REPLACE FUNCTION comms.tg_stamp_reaction_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_row comms.message_reactions;
+    v_chat uuid;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        v_row := OLD;
+    ELSE
+        v_row := NEW;
+    END IF;
+
+    BEGIN
+        IF v_row.message_table = 'comms.dm_messages' THEN
+            SELECT m.thread_id INTO v_chat FROM comms.dm_messages m WHERE m.id = v_row.message_id;
+        ELSE
+            SELECT m.channel_id INTO v_chat FROM comms.project_messages m WHERE m.id = v_row.message_id;
+        END IF;
+        IF v_chat IS NULL THEN
+            RETURN NULL;
+        END IF;
+        INSERT INTO comms.message_reaction_changes AS c (message_table, message_id, chat_id, changed_at)
+        VALUES (v_row.message_table, v_row.message_id, v_chat, pg_catalog.now())
+        ON CONFLICT (message_table, message_id)
+        DO UPDATE SET changed_at = GREATEST(c.changed_at, EXCLUDED.changed_at), chat_id = EXCLUDED.chat_id;
+    EXCEPTION WHEN OTHERS THEN
+        RAISE WARNING 'comms.tg_stamp_reaction_change: message % not stamped (SQLSTATE %)', v_row.message_id, SQLSTATE;
+    END;
+    RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION comms.tg_stamp_reaction_change() IS
+'AFTER INSERT OR DELETE trigger on comms.message_reactions (PRD-E20): upserts the message''s row of comms.message_reaction_changes (its chat, changed_at = the transaction''s now(), never moved back), which the live-update long-poll reads reaction changes by, a removal included. Skips a message that no longer exists. Never raises.';
 -- #endregion
 
 -- #region The send throttle (T&S P2d, SEC G6; #508 (h))

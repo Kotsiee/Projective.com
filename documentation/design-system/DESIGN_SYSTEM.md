@@ -7136,7 +7136,9 @@ and this entry only points at them:
 - **A channel** (Decision #308) is the project channel's room, not a lookalike: on a channel route the
   header band is `WorkspaceChannelHeader` in the shared `.chan-header` chrome — the mark (image →
   emoji → `#`, `channelMarkOf`) and the display name over the topic, Chat · Files as
-  `TabStrip` link tabs, then Favourite · Details · Pop out chat as `.chan-action`s and a
+  `TabStrip` link tabs, then Favourite · Details · Pop out chat as `.chan-action`s (Pop out chat
+  from `--bp-md` up only, in all three chat headers: `ChatPopoutHost` floats no window on a phone,
+  so the control would do nothing, §3.11, Decision #627) and a
   `.chan-menu` kebab of Mute · Edit channel · Copy link · Archive channel (Edit and Archive only for
   the creator or a `manage_settings` holder; Archive never on the default; no Leave, every member is
   in every channel). Details docks `ChannelDetails` in the frame's right panel on Chat from 1280px

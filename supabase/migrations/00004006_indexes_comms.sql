@@ -78,6 +78,11 @@ CREATE INDEX IF NOT EXISTS idx_project_messages_channel_edited
 CREATE INDEX IF NOT EXISTS idx_project_messages_channel_deleted
     ON comms.project_messages (channel_id, deleted_at, id) WHERE deleted_at IS NOT NULL;
 
+-- The messages of one chat whose reactions changed after a mark (PRD-E20): the long-poll's third probe
+-- beside the two above, in the stamp's own order.
+CREATE INDEX IF NOT EXISTS idx_message_reaction_changes_chat
+    ON comms.message_reaction_changes (chat_id, changed_at, message_id);
+
 -- A thread's `cht-` address resolves through the index of UNIQUE dm_threads_ref_key (00000016), and
 -- comms.inbox_tails' k = 1 read through the summary's primary-key lookup, so neither needs one here.
 -- A project's Private Messages group: the threads holding a message stamped with that project

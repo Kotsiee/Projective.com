@@ -440,7 +440,9 @@ publication membership changes no schema shape, but it is a behaviour change to 
 **Ruled:** N2 = (g) ⭐ — the ETag long-poll first, SSE later; the five tables leave the publication.
 **Status:** Fixed (COMMS MS3, #591). An open chat long-polls `GET /api/messaging/since` on its KV
 version, which the send, edit and delete doors bump, so new messages and edits and deletes for
-everyone reach it without a reload; the five tables left the publication (`00002600`). The other
+everyone reach it without a reload, and since #627 reactions added or taken back too (the reaction
+door bumps it; `comms.message_reaction_changes` keeps a removal); the five tables left the
+publication (`00002600`). The other
 half of ruling N2 — caches invalidated through KV version keys bumped by the writing service, TTL as
 the backstop — landed with it for messaging (ADC Q7, RED D-22; the primitive was O·WP10a,
 `7f6b43d5`). RED D-27 (a `(created_at, id)` message cursor) was declined (COMMS §0.4).

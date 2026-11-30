@@ -36,6 +36,7 @@ import { ChatFindButton } from "../components/ChatFindButton.tsx";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
 import { openPopout } from "@web/features/messaging/core/popout-state.ts";
 import { TabStrip, useMediaQuery } from "@projective/ui/navigation";
+import { useIsMobile } from "@projective/ui/hooks";
 import {
 	CONTEXT_PANEL_INFLOW_QUERY,
 	contextPanelDocked,
@@ -192,6 +193,8 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 	// The frame panel exists only on the Chat view (`channelPanelFor`), and docks only from 1280px.
 	const inflow = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
 	const panelDocks = activeTab === "chat" && inflow;
+	// ChatPopoutHost draws no window below `--bp-md`, so Pop out chat is not offered there (§3.11).
+	const phone = useIsMobile();
 	const menuOpen = useSignal<boolean>(false);
 	const copied = useSignal<boolean>(false);
 	/** The take-out confirm (a pair DM seen through the project only, Decision #560). */
@@ -402,16 +405,18 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 
 				{activeTab === "chat" && <ChatFindButton />}
 
-				<Tooltip content="Pop out chat" placement="bottom">
-					<button
-						type="button"
-						class="chan-action chan-action--desktop"
-						aria-label="Pop out chat"
-						onClick={popOut}
-					>
-						<Icon name="external-link" size="md" />
-					</button>
-				</Tooltip>
+				{!phone && (
+					<Tooltip content="Pop out chat" placement="bottom">
+						<button
+							type="button"
+							class="chan-action chan-action--desktop"
+							aria-label="Pop out chat"
+							onClick={popOut}
+						>
+							<Icon name="external-link" size="md" />
+						</button>
+					</Tooltip>
+				)}
 
 				<Tooltip content={detailsLabel} placement="bottom">
 					<button
@@ -451,10 +456,11 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 					<div class="chan-menu" role="menu" aria-label="Channel actions">
 						{
 							/*
-							 * Star and Pop-out live here only below `--bp-md`, where their dedicated buttons drop
-							 * out of the trailing tray. Both copies are always in the DOM and the visible one is
-							 * chosen by `@media` alone — no JS breakpoint, so there is no hydration mismatch and
-							 * neither action is ever present twice (Part D.3).
+							 * Star lives here only below `--bp-md`, where its dedicated button drops out of the
+							 * trailing tray. Both copies are always in the DOM and the visible one is chosen by
+							 * `@media` alone — no JS breakpoint, so there is no hydration mismatch and the action
+							 * is never present twice (Part D.3). Pop out chat has no copy here: below `--bp-md`
+							 * ChatPopoutHost draws no window, so the item would do nothing (§3.11, PRD-E21).
 							 */
 						}
 						<button
@@ -473,20 +479,6 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 							<span class="chan-menu__label">
 								{isStarred.value ? "Unstar channel" : "Star channel"}
 							</span>
-						</button>
-						<button
-							type="button"
-							role="menuitem"
-							class="ui-menu-item chan-menu__item chan-menu__item--mobile"
-							onClick={() => {
-								popOut();
-								menuOpen.value = false;
-							}}
-						>
-							<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-								<Icon name="external-link" />
-							</span>
-							<span class="chan-menu__label">Pop out chat</span>
 						</button>
 						<button
 							type="button"

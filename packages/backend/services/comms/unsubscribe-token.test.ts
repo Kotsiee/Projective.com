@@ -4,7 +4,7 @@ import {
 	unsubscribeUrl,
 	verifyUnsubscribeToken,
 } from "./unsubscribe-token.ts";
-import { MarketingUnsubscribeService } from "./MarketingUnsubscribeService.ts";
+import { MarketingUnsubscribeService, UNSUBSCRIBED } from "./MarketingUnsubscribeService.ts";
 
 const SECRET = "s".repeat(48);
 const USER = "0b8e6c4a-2d1f-4e3b-8a7c-9d0e1f2a3b4c";
@@ -68,4 +68,19 @@ Deno.test("MarketingUnsubscribeService — a link this server did not sign is a 
 	const token = await signUnsubscribeToken(USER, SECRET);
 	const done = await MarketingUnsubscribeService.unsubscribe(token, { live: true, verify, rpc });
 	assertEquals([done.ok, done.data?.outcome, calls], [true, "unsubscribed", [USER]]);
+	assertEquals(done.message, UNSUBSCRIBED);
+});
+
+Deno.test("MarketingUnsubscribeService — every outcome says Marketing email is off, and where to turn it back on (PRD-E16)", async () => {
+	const token = await signUnsubscribeToken(USER, SECRET);
+	const verify = (t: string | null) => verifyUnsubscribeToken(t, SECRET);
+	for (const outcome of ["unsubscribed", "already", "no_address"] as const) {
+		const res = await MarketingUnsubscribeService.unsubscribe(token, {
+			live: true,
+			verify,
+			rpc: () => Promise.resolve(outcome),
+		});
+		assertEquals([res.ok, res.data?.outcome, res.message], [true, outcome, UNSUBSCRIBED]);
+	}
+	assertEquals(UNSUBSCRIBED.includes("Settings → Notifications"), true);
 });

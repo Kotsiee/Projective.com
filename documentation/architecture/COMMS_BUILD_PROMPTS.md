@@ -342,9 +342,9 @@ commit as the work:
 
 ## 2. Messaging
 
-Every messaging prompt has landed (MS1–MS5, §0.0). What they left open has no prompt here: PRD-E19
-(seeded notices, found by MS4, #590), PRD-E20 (a reaction reaches an open chat only on the next load)
-and PRD-E21 (two chat headers still offer Pop out chat on a phone), both found by MS5, #595.
+Every messaging prompt has landed (MS1–MS5, §0.0), and what they left open is closed: PRD-E19
+(seeded notices, found by MS4, #590), PRD-E20 (a reaction reaches an open chat without a reload) and
+PRD-E21 (no chat header offers Pop out chat on a phone), both found by MS5, #595, all three by #627.
 
 ---
 

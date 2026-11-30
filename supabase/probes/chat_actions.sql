@@ -17,6 +17,9 @@
 --   6. A reaction to someone else's message tells its author with message.reaction: in-app, title
 --      only (an empty body and payload), collapsed per message, linked to the conversation. Not told:
 --      one's own message, a muted thread, a backdated reaction. Never raises.
+--   7. Every add and every removal stamps its message in comms.message_reaction_changes, in its own
+--      thread or room, at the transaction's now() and never back; readers of the message read the
+--      stamp, nobody else does, and no client writes one (PRD-E20, the long-poll's reaction keyset).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -438,6 +441,9 @@ BEGIN
     PERFORM pg_temp.ok(pg_temp.state_as(v_reactor, format(
         'INSERT INTO comms.message_reactions (message_table, message_id, user_id, emoji) VALUES (''comms.project_messages'', %L, %L, %L)',
         v_m, v_reactor, '👀')) = '', 'a room reader reacts to another reader''s message');
+    PERFORM pg_temp.ok((SELECT x.chat_id FROM comms.message_reaction_changes x
+                         WHERE x.message_table = 'comms.project_messages' AND x.message_id = v_m) = v_room,
+        'the room reaction stamps its message in its room (PRD-E20)');
     PERFORM pg_temp.ok(EXISTS (
         SELECT 1 FROM pg_temp.notices(v_author, 'message.reaction') n
          WHERE n.entity_id = v_m AND n.action_url = v_path AND n.context_type = 'project'
@@ -463,6 +469,66 @@ BEGIN
         'INSERT INTO comms.message_reactions (message_table, message_id, user_id, emoji) VALUES (''comms.dm_messages'', %L, %L, %L)',
         current_setting('probe.mb'), current_setting('probe.a'), '✅')) = '',
         'a failing notice never fails the reaction');
+END $$;
+-- #endregion
+
+-- #region 7. Reaction changes for the long-poll (PRD-E20)
+DO $$
+DECLARE
+    v_a uuid := current_setting('probe.a')::uuid;
+    v_c uuid := current_setting('probe.c')::uuid;
+    v_mb uuid := current_setting('probe.mb')::uuid;
+    v_dm uuid := current_setting('probe.dm')::uuid;
+    v_seen int;
+    v_at timestamptz;
+BEGIN
+    PERFORM pg_temp.ok((SELECT x.chat_id FROM comms.message_reaction_changes x
+                         WHERE x.message_table = 'comms.dm_messages' AND x.message_id = v_mb) = v_dm,
+        'a reaction stamps its message in its thread');
+    PERFORM pg_temp.ok((SELECT count(*) FROM comms.message_reaction_changes x WHERE x.message_id = v_mb) = 1,
+        'one stamp per message, however many reactions');
+
+    -- A removal leaves no reaction row, so its stamp is what the long-poll sees.
+    UPDATE comms.message_reaction_changes SET changed_at = now() - interval '1 hour' WHERE message_id = v_mb;
+    PERFORM pg_temp.act_as(v_a);
+    DELETE FROM comms.message_reactions r WHERE r.message_id = v_mb AND r.user_id = v_a AND r.emoji = '👍';
+    PERFORM pg_temp.act_as_probe();
+    PERFORM pg_temp.ok((SELECT changed_at FROM comms.message_reaction_changes WHERE message_id = v_mb) = now(),
+        'taking a reaction back stamps its message again, at the transaction''s now()');
+
+    -- The stamp never moves back, and a client-written created_at never moves it.
+    UPDATE comms.message_reaction_changes SET changed_at = now() + interval '1 hour' WHERE message_id = v_mb;
+    SELECT changed_at INTO v_at FROM comms.message_reaction_changes WHERE message_id = v_mb;
+    PERFORM pg_temp.ok(pg_temp.state_as(v_a, format(
+        'INSERT INTO comms.message_reactions (message_table, message_id, user_id, emoji, created_at) VALUES (''comms.dm_messages'', %L, %L, %L, now() + interval ''1 day'')',
+        v_mb, v_a, '👍')) = '', 'a reader reacts again');
+    PERFORM pg_temp.ok((SELECT changed_at FROM comms.message_reaction_changes WHERE message_id = v_mb) = v_at,
+        'the stamp never moves back');
+    UPDATE comms.message_reaction_changes SET changed_at = now() - interval '1 hour' WHERE message_id = v_mb;
+    PERFORM pg_temp.act_as(v_a);
+    DELETE FROM comms.message_reactions r WHERE r.message_id = v_mb AND r.user_id = v_a AND r.emoji = '👍';
+    PERFORM pg_temp.act_as_probe();
+    PERFORM pg_temp.ok(pg_temp.state_as(v_a, format(
+        'INSERT INTO comms.message_reactions (message_table, message_id, user_id, emoji, created_at) VALUES (''comms.dm_messages'', %L, %L, %L, now() + interval ''1 day'')',
+        v_mb, v_a, '👍')) = '', 'a reader reacts with a created_at in the future');
+    PERFORM pg_temp.ok((SELECT changed_at FROM comms.message_reaction_changes WHERE message_id = v_mb) = now(),
+        'the stamp is now(), never the row''s created_at');
+
+    -- Read as the reactions are; written by nobody but the trigger.
+    PERFORM pg_temp.act_as(v_a);
+    SELECT count(*) INTO v_seen FROM comms.message_reaction_changes x WHERE x.message_id = v_mb;
+    PERFORM pg_temp.act_as_probe();
+    PERFORM pg_temp.ok(v_seen = 1, 'a reader of the message reads its stamp');
+    PERFORM pg_temp.act_as(v_c);
+    SELECT count(*) INTO v_seen FROM comms.message_reaction_changes x WHERE x.message_id = v_mb;
+    PERFORM pg_temp.act_as_probe();
+    PERFORM pg_temp.ok(v_seen = 0, 'a person outside the thread reads nothing');
+    PERFORM pg_temp.ok(pg_temp.state_as(v_a, format(
+        'INSERT INTO comms.message_reaction_changes (message_table, message_id, chat_id) VALUES (''comms.dm_messages'', %L, %L)',
+        gen_random_uuid(), v_dm)) = '42501', 'a client cannot write a stamp (42501)');
+    PERFORM pg_temp.ok(pg_temp.state_as(v_a, format(
+        'UPDATE comms.message_reaction_changes SET changed_at = now() + interval ''1 year'' WHERE message_id = %L', v_mb)) = '42501',
+        'nor move one (42501)');
 END $$;
 -- #endregion
 

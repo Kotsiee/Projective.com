@@ -9,6 +9,7 @@ import { Avatar } from "@projective/ui/display";
 import { ConfirmDialog, Drawer, Popover, Toast, Tooltip, useToast } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { TabStrip, useMediaQuery } from "@projective/ui/navigation";
+import { useIsMobile } from "@projective/ui/hooks";
 import { channelLabel, type EntityChannel, type WorkspaceKind } from "@projective/types/workspace";
 import { MessagingIcon } from "@web/features/messaging/components/messaging-glyphs.tsx";
 import { MessagingService } from "@web/features/messaging/core/MessagingService.ts";
@@ -42,7 +43,8 @@ import { ChannelEditDialog } from "../components/ChannelEditDialog.tsx";
  *   - **Views** — Chat · Files as link tabs ({@link TabStrip}); each view is an address.
  *   - **Actions** — Favourite (the viewer's own star, `comms.dm_participants.is_starred` through the
  *     saved system), Details (the docked right panel on Chat from 1280px, else a drawer), Pop out chat
- *     (the shell's floating messenger) and a kebab: Mute, Edit channel, Archive channel and Copy link.
+ *     (the shell's floating messenger, from `--bp-md` up: a phone has no window to float it in) and a
+ *     kebab: Mute, Edit channel, Archive channel and Copy link.
  *
  * There is no Leave: every member of the entity is in every channel (Decision #306), so the kebab offers
  * Archive to whoever may (the channel's creator or a `manage_settings` holder), never on the default.
@@ -88,6 +90,8 @@ export default function WorkspaceChannelHeader(props: WorkspaceChannelHeaderProp
 	const toastMounted = useSignal(false);
 	const toast = useToast();
 	const inflow = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
+	// ChatPopoutHost draws no window below `--bp-md`, so Pop out chat is not offered there (§3.11).
+	const phone = useIsMobile();
 	// The frame's docked panel exists on the Chat view only; every other view opens the drawer.
 	const panelDocks = activeTab === "chat" && inflow;
 	const detailsShown = panelDocks ? contextPanelDocked.value : drawerOpen.value;
@@ -233,11 +237,19 @@ export default function WorkspaceChannelHeader(props: WorkspaceChannelHeaderProp
 					</button>
 				</Tooltip>
 
-				<Tooltip content="Pop out chat" placement="bottom">
-					<button type="button" class="chan-action" aria-label="Pop out chat" onClick={popOut}>
-						<MessagingIcon name="popout" />
-					</button>
-				</Tooltip>
+				{/* `--desktop` hides it before hydration on a phone; `phone` keeps it out at the host's own edge. */}
+				{!phone && (
+					<Tooltip content="Pop out chat" placement="bottom">
+						<button
+							type="button"
+							class="chan-action chan-action--desktop"
+							aria-label="Pop out chat"
+							onClick={popOut}
+						>
+							<MessagingIcon name="popout" />
+						</button>
+					</Tooltip>
+				)}
 
 				<Popover
 					open={menuOpen}

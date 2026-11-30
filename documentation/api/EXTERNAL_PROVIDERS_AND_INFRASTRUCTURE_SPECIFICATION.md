@@ -1730,7 +1730,9 @@ is the cost path at scale, behind the same `MailTransport`. The commented SendGr
      with **Confirm again**. Confirming the address lifts the block
      (`lifted_reason = 'reverified'`).
    - **A complaint or an unsubscribe** suppresses Marketing only: the address works and the person
-     objects, so transactional and security mail still goes out.
+     objects, so transactional and security mail still goes out. The unsubscribe also turns the
+     person's Marketing email off; turning it back on in Settings → Notifications lifts it
+     (`lifted_reason = 'resubscribed'`). A complaint stays (Decision #627).
    - **A temporary bounce** is only recorded.
    - **Unsubscribing:** every Marketing-category email carries a one-click `List-Unsubscribe`
      (RFC 8058) to `POST /api/comms/unsubscribe`. Its signed token names the person, never an
