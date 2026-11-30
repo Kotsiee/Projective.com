@@ -44,7 +44,7 @@ IW-M10 (§0.0).
 | SAC4 | The root middleware origin-checks every page form post by construction (C12, #475)                 | `68396ea9`                                             | `f2e25929` (`readiness/SECURITY_ACCESS_BUILD_PROMPTS.md`) |
 | SAC5 | 68 planned segments reserved in TS and SQL, pinned by an equality test (C22, #444 (c))             | `c062b5ab` (+ `4e5bfc33` C25)                          | `f2e25929` (`readiness/SECURITY_ACCESS_BUILD_PROMPTS.md`) |
 | SAC6 | `deno task auth:parity` and the hosted auth runbook, the tooling for C13–C16 (#465)                | `6cc5611f`                                             | `f2e25929` (`readiness/SECURITY_ACCESS_BUILD_PROMPTS.md`) |
-| HK1  | IW-M6's two dead `security` tables dropped; the seven split-table CASCADEs and `enterprise_members.user_id` are ON DELETE RESTRICT (IW-M10, K11, IW-L7; #614) | `HK1_COMMIT` | `HK1_COMMIT^` |
+| HK1  | IW-M6's two dead `security` tables dropped; the seven split-table CASCADEs and `enterprise_members.user_id` are ON DELETE RESTRICT (IW-M10, K11, IW-L7; #614) | `ea2765cf` | `ea2765cf^` |
 
 ### 0.1 Run order
 
