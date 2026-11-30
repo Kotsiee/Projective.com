@@ -35,7 +35,7 @@
 | S0 | #252's OWNER RULINGS recorded on the row; finance-model.md §16.1 numbers; PRODUCT_SPEC §7 wording | `94d22e84` | `f2e25929` |
 | S1 | One held-state rule in SQL and TS (past_due keeps the plan for the grace, paused falls back); a guest-readable `finance.get_public_plan_catalogue()`; the business plan gates seeded off for UAT (#472) | `6e76132c`  | `06525205` |
 | S2 | `finance.plan_prices` (a monthly row per plan, annual where ruled) and the catalogue's `prices[]`; seat pricing (`plans.included_seats` beside `per_seat_cents`, a paid plan's seats uncapped); the `team_agency` row; every plan re-seeded to #252's dials (Business Pro £39, Enterprise £89 + £6 and 2 000 GiB); `custom_treasury_export`; probe `agency_plan.sql` (#252, BUILT clause) | `03c48918` | `ae70fa5b` |
-| S3 | `PricingBackendService` (`catalogue`: the public catalogue as planes → audiences → plans, GBP figures, cached 5 minutes per isolate; `current`: the acting subject's plan through `PlanBackendService.current(actor, holder)`) and `GET · HEAD /api/finance/plans`; `pricing.ts` (`PricingCatalogueSchema`, `describeEntitlements`, `PricingQuerySchema`, `pricingHref`) and `planHolderFor` | `S3_COMMIT` | `5cdf7539` |
+| S3 | `PricingBackendService` (`catalogue`: the public catalogue as planes → audiences → plans, GBP figures, cached 5 minutes per isolate; `current`: the acting subject's plan through `PlanBackendService.current(actor, holder)`) and `GET · HEAD /api/finance/plans`; `pricing.ts` (`PricingCatalogueSchema`, `describeEntitlements`, `PricingQuerySchema`, `pricingHref`) and `planHolderFor` | `d9d3afac` | `5cdf7539` |
 
 ### 0.1 Run order
 
@@ -187,7 +187,7 @@ Both prompts are done (§0.0); S2's text is at `ae70fa5b`.
 ```text
 PROMPT S4: Buying a plan — Stripe Billing Checkout and the subscription webhook
 
-ROLE: Payments engineer. Evidence: SUBSCRIPTIONS_AUDIT §0 last row, L4, L6, L7, §4.4. Needs S3 (done, `S3_COMMIT`).
+ROLE: Payments engineer. Evidence: SUBSCRIPTIONS_AUDIT §0 last row, L4, L6, L7, §4.4. Needs S3 (done, `d9d3afac`).
 
 How a plan is paid (ruled: Decision #252 (f), [1]): Stripe Billing Checkout, card only, recurring;
 the platform's own revenue, never a wallet debit (the wallet holds client money bound for escrow).
@@ -246,7 +246,7 @@ ACCEPTANCE:
 ```text
 PROMPT S5: Plan prices in the viewer's currency, and one way to say "see plans"
 
-ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT D11, §4.2. Needs S3 (done, `S3_COMMIT`: pricingHref).
+ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT D11, §4.2. Needs S3 (done, `d9d3afac`: pricingHref).
 
 FILES:
   - apps/web/features/settings/components/sections/billing/PlanBlock.tsx: render every price
@@ -271,7 +271,7 @@ ACCEPTANCE:
 ```text
 PROMPT S6: /pricing — two planes, three audiences, one comparison, in the viewer's currency
 
-ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT §4, §5 (D1–D10). Needs S3 (done, `S3_COMMIT`). Read
+ROLE: Frontend engineer. Evidence: SUBSCRIPTIONS_AUDIT §4, §5 (D1–D10). Needs S3 (done, `d9d3afac`). Read
 DESIGN_SYSTEM.md Part D (GuestShell, slot resolvers §D.7.5), §B.4, §B.8, §B.9, §B.11, §C.1.
 Ruled (#252 S1, (l)): the three tabs read Individual · Team / Agency · Business / Enterprise, and
 Enterprise is a priced column; the fee is one sentence ("5% on every plan") and the Standing taper

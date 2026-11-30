@@ -237,7 +237,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F11   | High · PROD             | 🟡  | **SV8** step 3 (steps 1–2 done: who is told, the link)                  | ⚖️ M9 as built (no flag needed) |
 | PRD-F12   | High · PROD             | ✅  | MR3 done (#589; DB21 #542, #543; DB19 #511)                            | —                               |
 | PRD-F13   | Normal · PROD           | ✅  | DB13, DB20, DB13b and the quote-offer bonus done (#578, #579, #582)    | —                               |
-| PRD-F14   | High · UAT              | ❌  | SBP S1 (`6e76132c`), S2 (`03c48918`), S3 (`S3_COMMIT`) done · **S4**    | ruled (#252 (f); #472)          |
+| PRD-F14   | High · UAT              | ❌  | SBP S1 (`6e76132c`), S2 (`03c48918`), S3 (`d9d3afac`) done · **S4**    | ruled (#252 (f); #472)          |
 | PRD-F15   | Critical · PROD         | ❌  | No prompt: counsel (MR7 done wrote the brief, #473)                     | ⚖️ counsel + Stripe             |
 | PRD-F16   | High · PROD             | ✅  | MR8a + MR8b done (#607)                                                 | —                               |
 | PRD-F17   | Critical · PROD         | 🟡  | No prompt: a human's live run of MR6's preflight (MR6 done, #476)       | human Dashboard acts            |
