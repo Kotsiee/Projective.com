@@ -377,6 +377,24 @@ export const EntityStandingSchema = z.object({
 	tenureDays: z.number().int().min(0),
 	/** Active `security.penalties` severity, subtracted at recompute. */
 	penaltySeverity: z.number(),
+	/**
+	 * Delivered tickets the efficiency terms read (PM-WP5b). Below the minimum history
+	 * ({@link STANDING_MIN_DELIVERY_HISTORY}) each efficiency term reads the platform median instead.
+	 */
+	deliverySamples: z.number().int().min(0),
+	/** Delivered tickets that had a deadline: the on-time rate's denominator. */
+	onTimeSamples: z.number().int().min(0),
+	/** The claim estimate against the first sent submission; `null` until a delivery carried one. */
+	estimateAccuracy: z.number().min(0).max(1).nullable(),
+	/** Delivery pace across concurrent projects against one; `null` until both kinds exist. */
+	loadResilience: z.number().min(0).max(1).nullable(),
+	/**
+	 * The efficiency composite search ranks on (COMMS SR4, Decision #587): on time, estimate accuracy
+	 * and load resilience at their Standing weights, each at the subject's figure or the baseline.
+	 */
+	reliabilityEfficiency: z.number().min(0).max(1),
+	/** When the subject's delivery record was last read (`org.fn_refresh_delivery_inputs`). */
+	deliveryRefreshedAt: z.string().nullable(),
 	/** Per-component contribution, for the "why am I this rung" surface. */
 	components: z.record(z.string(), z.number()),
 	/** The earned trust signals, at most one per dimension (`org.fn_refresh_active_adornments`). */
@@ -497,3 +515,124 @@ export function levelForScore(
 }
 // #endregion
 
+// #region Reliability Index terms (PM-WP5b, Decisions #597 (C), #609)
+/** The terms `org.fn_recompute_standing` scores, keyed as `org.entity_standing.components` is. */
+export const StandingTermKey = z.enum([
+	"completion",
+	"on_time",
+	"reviews",
+	"dispute_free",
+	"workload",
+	"tenure",
+	"estimate_accuracy",
+	"load_resilience",
+]);
+export type StandingTermKey = z.infer<typeof StandingTermKey>;
+
+/** One Standing term: its label and its weight dial (`security.platform_params`) with the seeded value. */
+export interface StandingTerm {
+	key: StandingTermKey;
+	label: string;
+	dial: `standing_weight_${StandingTermKey}`;
+	defaultWeight: number;
+}
+
+/**
+ * Every Standing term in scoring order, with its dial and the weight `00005001` seeds: today's literals,
+ * and the two efficiency terms at 0 until the owner raises them (#597 (C)). A term's points are its
+ * weight's share of the weights' total, times 100 ({@link standingTermPoints}, #597 flag (c)).
+ */
+export const STANDING_TERMS: readonly StandingTerm[] = [
+	{
+		key: "completion",
+		label: "Stage completion",
+		dial: "standing_weight_completion",
+		defaultWeight: 25,
+	},
+	{ key: "on_time", label: "On-time delivery", dial: "standing_weight_on_time", defaultWeight: 25 },
+	{ key: "reviews", label: "Review scores", dial: "standing_weight_reviews", defaultWeight: 20 },
+	{
+		key: "dispute_free",
+		label: "Dispute-free rate",
+		dial: "standing_weight_dispute_free",
+		defaultWeight: 15,
+	},
+	{
+		key: "workload",
+		label: "Workload reliability",
+		dial: "standing_weight_workload",
+		defaultWeight: 10,
+	},
+	{ key: "tenure", label: "Tenure", dial: "standing_weight_tenure", defaultWeight: 5 },
+	{
+		key: "estimate_accuracy",
+		label: "Estimate accuracy",
+		dial: "standing_weight_estimate_accuracy",
+		defaultWeight: 0,
+	},
+	{
+		key: "load_resilience",
+		label: "Load resilience",
+		dial: "standing_weight_load_resilience",
+		defaultWeight: 0,
+	},
+];
+
+/** The efficiency terms: each reads the baseline below the minimum history, and together they make the composite. */
+export const EFFICIENCY_TERMS = ["on_time", "estimate_accuracy", "load_resilience"] as const;
+export type EfficiencyTerm = (typeof EFFICIENCY_TERMS)[number];
+
+/** Delivered tickets before the efficiency terms read a provider's own figures (`standing_min_delivery_history`). */
+export const STANDING_MIN_DELIVERY_HISTORY = 5;
+/** The efficiency terms' baseline while no provider has the minimum history (`standing_efficiency_baseline`). */
+export const STANDING_EFFICIENCY_BASELINE = 0.5;
+
+/** The parts of a Standing row an efficiency term's measured-or-baseline state depends on. */
+export type EfficiencyRecord = Pick<
+	EntityStanding,
+	"deliverySamples" | "onTimeSamples" | "estimateAccuracy" | "loadResilience"
+>;
+
+/**
+ * Whether an efficiency term reads the subject's own figure: from the minimum history on, and only when
+ * the deliveries carry it (a deadline, an estimate, or both single and concurrent work). Otherwise it
+ * reads the platform baseline. Mirrors `org.fn_recompute_standing`.
+ */
+export function efficiencyTermMeasured(
+	record: EfficiencyRecord,
+	term: EfficiencyTerm,
+	minHistory: number = STANDING_MIN_DELIVERY_HISTORY,
+): boolean {
+	if (record.deliverySamples < minHistory) return false;
+	if (term === "on_time") return record.onTimeSamples > 0;
+	if (term === "estimate_accuracy") return record.estimateAccuracy !== null;
+	return record.loadResilience !== null;
+}
+
+/**
+ * A term's points: its weight's share of every weight's total, times 100, times its 0..1 figure (#597 flag
+ * (c)). While the weights sum to 100 that is the weight itself; 0 when no weight is set. Rounded as the
+ * database rounds them, to the cent.
+ */
+export function standingTermPoints(weight: number, totalWeight: number, figure: number): number {
+	if (totalWeight <= 0 || weight <= 0) return 0;
+	return Math.round(weight * (100 / totalWeight) * figure * 100) / 100;
+}
+
+/**
+ * The efficiency composite (`reliability_efficiency`): the efficiency terms' figures weighted by their
+ * Standing weights, or the on-time figure when every efficiency weight is 0.
+ */
+export function efficiencyComposite(
+	weights: Readonly<Record<EfficiencyTerm, number>>,
+	figures: Readonly<Record<EfficiencyTerm, number>>,
+): number {
+	const total = EFFICIENCY_TERMS.reduce((sum, t) => sum + Math.max(0, weights[t]), 0);
+	if (total <= 0) return figures.on_time;
+	const weighted = EFFICIENCY_TERMS.reduce(
+		(sum, t) => sum + Math.max(0, weights[t]) * figures[t],
+		0,
+	);
+	return Math.round((weighted / total) * 10000) / 10000;
+}
+// #endregion

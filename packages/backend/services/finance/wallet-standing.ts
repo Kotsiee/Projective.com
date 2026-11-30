@@ -6,6 +6,14 @@ import type {
 	WalletStanding,
 } from "@projective/types/finance";
 import { PLATFORM_FEE_BP, SellerCommissionSchema } from "@projective/types/finance";
+import {
+	EFFICIENCY_TERMS,
+	type EfficiencyRecord,
+	type EfficiencyTerm,
+	efficiencyTermMeasured,
+	STANDING_MIN_DELIVERY_HISTORY,
+	STANDING_TERMS,
+} from "@projective/types/org";
 import { getUserClient } from "../../core/supabase.ts";
 import type { TxnRow } from "./wallet-ledger.ts";
 import type { WalletContext } from "./wallet-scope.ts";
@@ -23,15 +31,57 @@ import type { WalletContext } from "./wallet-scope.ts";
  */
 
 // #region Components
-/** The weighted inputs, in the order and weights `fn_recompute_standing` scores them. */
-const COMPONENTS: readonly { key: StandingComponent["key"]; label: string; weight: number }[] = [
-	{ key: "completion", label: "Stage completion", weight: 25 },
-	{ key: "on_time", label: "On-time delivery", weight: 25 },
-	{ key: "reviews", label: "Review scores", weight: 20 },
-	{ key: "dispute_free", label: "Dispute-free rate", weight: 15 },
-	{ key: "workload", label: "Workload reliability", weight: 10 },
-	{ key: "tenure", label: "Tenure", weight: 5 },
-];
+/** The dials the breakdown reads: every term's weight, and the minimum history (PM-WP5b, #597 (C)). */
+const STANDING_DIALS = [...STANDING_TERMS.map((t) => t.dial), "standing_min_delivery_history"];
+
+/** The Standing row's columns the breakdown reads, as PostgREST returns them (`numeric` as strings). */
+export interface StandingBreakdownRow {
+	components: Record<string, number | string> | null;
+	delivery_samples: number | null;
+	on_time_samples: number | null;
+	estimate_accuracy: number | string | null;
+	load_resilience: number | string | null;
+}
+
+/**
+ * Every term of the Reliability Index as the wallet explains it, in the order `org.fn_recompute_standing`
+ * scores them. The weights are the dials (a missing dial reads its seeded value); each term's stored
+ * points are scaled back to a 0–100 score against its share of the weights' total (#597 flag (c)). An
+ * efficiency term below the minimum history, or with no evidence in the deliveries, is `baseline`: it
+ * scored the platform median, and the surface says "Not enough history yet". A subject with no row
+ * scores 0 on every term, and its efficiency terms are at the baseline.
+ */
+export function standingComponentsOf(
+	row: StandingBreakdownRow | null,
+	dials: ReadonlyMap<string, number>,
+): StandingComponent[] {
+	const weightOf = (dial: string, fallback: number) => Math.max(0, dials.get(dial) ?? fallback);
+	const total = STANDING_TERMS.reduce((sum, t) => sum + weightOf(t.dial, t.defaultWeight), 0);
+	const minHistory = dials.get("standing_min_delivery_history") ?? STANDING_MIN_DELIVERY_HISTORY;
+	const fraction = (value: number | string | null) => value === null ? null : Number(value);
+	const record: EfficiencyRecord = {
+		deliverySamples: Number(row?.delivery_samples ?? 0),
+		onTimeSamples: Number(row?.on_time_samples ?? 0),
+		estimateAccuracy: fraction(row?.estimate_accuracy ?? null),
+		loadResilience: fraction(row?.load_resilience ?? null),
+	};
+	return STANDING_TERMS.map((t) => {
+		const weight = weightOf(t.dial, t.defaultWeight);
+		const points = Number(row?.components?.[t.key] ?? 0);
+		const share = total > 0 ? (weight * 100) / total : 0;
+		const scored = share > 0
+			? Math.min(100, Math.max(0, Math.round((points / share) * 1000) / 10))
+			: 0;
+		const efficiency = (EFFICIENCY_TERMS as readonly string[]).includes(t.key);
+		return {
+			key: t.key,
+			label: t.label,
+			weight,
+			scored,
+			baseline: efficiency && !efficiencyTermMeasured(record, t.key as EfficiencyTerm, minHistory),
+		};
+	});
+}
 // #endregion
 
 /**
@@ -51,11 +101,13 @@ export async function standingFor(
 	// `finance.fn_effective_platform_fee_bp` (a negotiated rate, else the platform param) for a caller
 	// who can see the subject's finances. A person is a `user` owner; a team vault is a `team`.
 	const ownerType = subject.type === "team" ? "team" : "user";
-	const [levelsRes, tiersRes, standingRes, feeRes, salesRes] = await Promise.all([
+	const [levelsRes, tiersRes, standingRes, feeRes, salesRes, dialsRes] = await Promise.all([
 		db.schema("org").from("standing_levels").select("level, label, min_score, min_completed_stages").order("level"),
 		db.schema("finance").from("standing_commission_tiers").select("level, marketplace_commission_bp"),
 		db.schema("org").from("entity_standing")
-			.select("level, score, stages_completed, components")
+			.select(
+				"level, score, stages_completed, components, delivery_samples, on_time_samples, estimate_accuracy, load_resilience",
+			)
 			.eq("subject_type", subject.type)
 			.eq("subject_id", subject.id)
 			.maybeSingle(),
@@ -68,7 +120,12 @@ export async function standingFor(
 			p_subject_type: subject.type,
 			p_subject_id: subject.id,
 		}),
+		// The Standing weights and the minimum history are dials any signed-in caller may read.
+		db.schema("security").from("platform_params").select("key, value").in("key", STANDING_DIALS),
 	]);
+	if (dialsRes.error) {
+		throw new Error(`security.platform_params read failed: ${dialsRes.error.message}`);
+	}
 	if (levelsRes.error) throw new Error(`org.standing_levels read failed: ${levelsRes.error.message}`);
 	if (tiersRes.error) throw new Error(`finance.standing_commission_tiers read failed: ${tiersRes.error.message}`);
 	if (standingRes.error) throw new Error(`org.entity_standing read failed: ${standingRes.error.message}`);
@@ -96,7 +153,7 @@ export async function standingFor(
 	if (ladder.length === 0) return null;
 
 	const row = standingRes.data as
-		| { level: number; score: number | string; stages_completed: number; components: Record<string, number> | null }
+		| (StandingBreakdownRow & { level: number; score: number | string; stages_completed: number })
 		| null;
 	const score = row ? Math.round(Number(row.score) * 10) / 10 : 0;
 	const stages = row ? Number(row.stages_completed) : 0;
@@ -116,16 +173,13 @@ export async function standingFor(
 		: "none";
 
 	// `components` holds each input's POINT contribution (e.g. 23.5 of its 25); the surface shows how
-	// the subject scored on that input, 0–100.
-	const components: StandingComponent[] = COMPONENTS.map((c) => {
-		const points = Number(row?.components?.[c.key] ?? 0);
-		return {
-			key: c.key,
-			label: c.label,
-			weight: c.weight,
-			scored: Math.min(100, Math.max(0, Math.round((points / c.weight) * 1000) / 10)),
-		};
-	});
+	// the subject scored on that input, 0–100, and which efficiency terms still read the baseline.
+	const dials = new Map<string, number>();
+	for (const d of (dialsRes.data ?? []) as { key: string; value: unknown }[]) {
+		const n = Number(d.value);
+		if (Number.isFinite(n)) dials.set(d.key, n);
+	}
+	const components = standingComponentsOf(row, dials);
 
 	// The taper made concrete from what the sales recorded: the commission the trailing year's product
 	// sales were charged, and what the same lines would cost at the next rung, both summed by the

@@ -1077,11 +1077,12 @@ open. The reporting assignee is also refused by the suspension guard (#290).
 `authenticated`, because the INVOKER trigger calls it as that role. It writes nothing. Regression
 probe: `supabase/probes/ticket_move_authority.sql`.
 
-### `projects.claim_ticket(p_ticket_id uuid, p_assignee_id uuid, p_legal jsonb DEFAULT NULL) → uuid`
+### `projects.claim_ticket(p_ticket_id uuid, p_assignee_id uuid, p_legal jsonb DEFAULT NULL, p_estimated_delivery_at timestamptz DEFAULT NULL) → uuid`
 
 `00001120` (reworked in `0310`). Self-claim only. Guards, in order: `auth.uid() IS NULL` → `42501`
 ("Sign in to claim a ticket."); `p_assignee_id` ≠ `auth.uid()` → `42501` (pinning someone else is
-`assign_ticket_manual`); unknown ticket → `no_data_found` (`P0002`); not
+`assign_ticket_manual`); an estimate not after now → `22023` "Your expected delivery date has to be
+after you claim the ticket." (PM-WP5b, Decision #597 (B)); unknown ticket → `no_data_found` (`P0002`); not
 `has_project_access(ticket's project)` → `42501`; a live dispute on the ticket (`finance.fn_ticket_has_live_dispute`, PROJECTS EX2, Decision #549) → `PD409`; the ticket's stage not in `open_pull` assignment
 mode (a ticket with no stage counts as `open_pull`) → `check_violation`, except on a `manual` stage
 for the freelancer the ticket is pinned to (`tickets.pinned_assignee_id`), whose claim is the
@@ -1097,7 +1098,9 @@ the IP Transfer Deed once per version (`org.fn_require_legal_acceptance('ip-tran
 Decision #534): until the caller has accepted the version in effect it refuses `PN409`
 `legal_acceptance_required` with DETAIL `{document, version}` and the claim unwinds whole; `p_legal`
 (`{"ip-transfer-deed": "1.0"}`, the version the dialog showed) records the acceptance inside the claim.
-Every other refusal is said first, and a refused hold asks nothing. `SECURITY DEFINER`,
+Every other refusal is said first, and a refused hold asks nothing. When the claim happened,
+`p_estimated_delivery_at` is written to `tickets.estimated_delivery_at`: the claimant's estimate,
+shown to the client and read by the Reliability Index's estimate accuracy (PM-WP5b). `SECURITY DEFINER`,
 `search_path = public, projects, finance, org, security, auth`; `EXECUTE`: `authenticated`,
 `service_role`.
 
@@ -1166,6 +1169,7 @@ what the freelancer agreed to deliver is not the client's.
 | Once `OLD.current_assignee_id` is set, `title`, `description`, `text_description`, `unit_price_cents`, `required_stages` and `workload_intensity` do not change | Every signed-in caller, **the assignee included** | Client side `P0001` "…its content is locked to the client."; the assignee `42501` "You claimed this ticket on its client's terms…" |
 | Once claimed, `current_stage_id` moves only with `projects.can_review_project` | The assignee, and another freelancer on the project, on every path — `move_ticket` included | `42501` "Only the client moves a claimed ticket to another stage." |
 | A claimed ticket's `status` / `current_stage_id` move by `projects.fn_assert_ticket_move` (under [Tickets](#tickets), Decision #293). A change of assignee is not a move. | A statement run as `anon` / `authenticated`. `move_ticket` applies the same rule itself. | `42501`, the predicate's sentences |
+| A statement never names or moves an `estimated_delivery_at` (PM-WP5b, Decision #597 (B)): only `claim_ticket` writes it, at the claim; it is cleared only with its holder | A statement run as `anon` / `authenticated` | `42501` "A ticket's expected delivery date is its freelancer's, given when they claim it; it can't be written here." |
 | A statement never names or moves a `pinned_assignee_id` (Decision #547); it may clear one, and a ticket that leaves its stage, by any path, is unpinned before the other rules run | A statement run as `anon` / `authenticated` (the clearing: every path) | `42501` "A ticket is assigned to a freelancer through the board, not written to somebody directly." |
 | A statement never names or swaps a `current_assignee_id` — an `INSERT` with one, or an `UPDATE` that sets or changes it; clearing it (the owner's removal) stays a direct statement. Work is handed out only through `fn_assign_ticket_core`'s doors, which ask for the seat, the caps, the age and payout gates and the routing mode; a swap would also leave the held escrow bound to the previous payee (Decision #338 (i)) | A statement run as `anon` / `authenticated` | `42501` "A ticket is claimed or assigned through the board, not written to somebody directly." |
 | An `INSERT` that names a `current_assignee_id` needs `projects.can_review_project` (the definer doors' backstop; a direct statement already met the row above) | Every signed-in caller | `42501` "A ticket is written by its client; a freelancer claims it." |
@@ -1228,8 +1232,9 @@ it binds every path, definers included. A trigger: `EXECUTE` moot. Probe:
 ### `projects.fn_ticket_claim_before() → trigger`
 
 `trg_ticket_claim_before` — `BEFORE UPDATE OF current_assignee_id, status`. Stamps `claimed_at` on a
-claim (assignee set from `NULL`, or status into `claimed`); on an assignee being cleared, resets
-`status = 'backlog'` and `claimed_at = NULL`. `SECURITY INVOKER`.
+claim (assignee set from `NULL`, or status into `claimed`); a change of holder clears
+`estimated_delivery_at` (`claim_ticket` writes the new claimant's after the claim, PM-WP5b); on an
+assignee being cleared, resets `status = 'backlog'` and `claimed_at = NULL`. `SECURITY INVOKER`.
 
 ### `projects.fn_ticket_escrow_sync() → trigger`
 

@@ -1162,14 +1162,19 @@ Standing is the discretised rung of the Reliability Index ($R_i$) — see `PRODU
 Pro **doubles the listing column at every rung** — it multiplies what was earned rather than
 replacing it, so a high-rung free user feels rewarded and Pro reads as an accelerant, not a gate.
 
-**Score inputs** (all client-valued; weights are tunable dials, exposed in
-`org.entity_standing.components`): stage completion 25 · on-time delivery 25 · client reviews 20
-(`client_rating_avg / 5 × 20`: the Bayesian mean of the subject's revealed client reviews, §16.7's
-prior of 5 reviews at the provider-track mean, 0 until the first; the peer track is reserved and not
-scored, Decision #489) · dispute-free rate 15 (0 until the first escrow) · $W_i$ reliability 10 ·
-tenure 5, minus active `security.penalties` severity. A review change recomputes only the subject it
-rates (`org.fn_refresh_standing_reviews`); a perfect record scores 100, over Elite's 92. **Never raw earnings and never raw proposal counts** — ranking by
-spend or by volume is the pay-to-win trap this ladder exists to avoid.
+**Score inputs** (all client-valued; every weight is a `security.platform_params` dial, below, and
+each term's points are exposed in `org.entity_standing.components`): stage completion 25 · on-time
+delivery 25 · client reviews 20 (`client_rating_avg / 5`: the Bayesian mean of the subject's revealed
+client reviews, §16.7's prior of 5 reviews at the provider-track mean, 0 until the first; the peer
+track is reserved and not scored, Decision #489) · dispute-free rate 15 (0 until the first escrow) ·
+$W_i$ reliability 10 · tenure 5 · estimate accuracy 0 · load resilience 0, minus active
+`security.penalties` severity. A term's points are its weight's share of all the weights, times 100,
+times its 0–1 figure: while the weights sum to 100 that is the weight itself, and raising one dial
+scales the others down rather than lifting the 100-point ceiling the rung floors assume (owner, #597
+flag (c), Decision #609). A review change recomputes only the subject it rates
+(`org.fn_refresh_standing_reviews`); a perfect record past the minimum history scores 100, over
+Elite's 92. **Never raw earnings and never raw proposal counts** — ranking by spend or by volume is
+the pay-to-win trap this ladder exists to avoid.
 
 **Courtesy-call no-shows** (Decision #343, ruling C6 D7; the weight is Decision #419). A
 presence-verified no-show on a free call is one `security.penalties` row against the absent person.
@@ -1201,12 +1206,38 @@ A penalty reaches the subject's Standing when it holds one, and the discovery ra
 profile's cached severity. A business client holds no Standing, so its trust penalty is recorded and
 read by nothing yet (Decision #597 flag (a)).
 
-**Delivery efficiency** (Decision #338, ruling P4) — **Not built yet**. The Reliability Index gains
-the freelancer's measured efficiency: estimated against actual time, deadlines met against those the
-client asked for, and the slowdown when they hold several projects at once. The dials are ruled
-(Decision #597): the estimate is an optional date at claim; every weight above becomes a dial at
-its listed value, with estimate accuracy and load resilience at 0 until the owner raises them;
-below 5 delivered tickets each efficiency term reads the platform median (0.5 when there is none).
+**Delivery efficiency** (Decision #338, ruling P4; ruled #597 (B), (C); built #609). Three terms
+measure how efficiently a provider delivers, each from their settled tickets:
+
+- **On-time delivery** (deadline adherence; the on-time input above, not a twin): a delivered
+  ticket's first sent submission on or before its deadline (its own due date, else its stage's),
+  over the delivered tickets that had one. A ticket with no deadline counts neither way.
+- **Estimate accuracy**: the freelancer's optional date at claim against the first sent submission,
+  1 − min(1, |delivered − estimated| ÷ (estimated − claimed)), averaged. A claim with no estimate
+  counts neither way.
+- **Load resilience**: the median hours per unit of $W_i$ from claim to delivery while they held
+  nothing on another project, divided by the same while they did, capped at 1.
+
+Below the minimum history each term reads the platform median of the providers who have it (the
+baseline), so a newcomer scores mid-field, never zero. The same three, at their weights, are the
+`reliability_efficiency` composite search ranks on (§16.7; on-time alone while the other two weigh
+0). A settled ticket or a completed stage marks its providers, and a sweep every 15 minutes refreshes
+their inputs and recomputes them (`org-refresh-standing`): no money door runs Standing math
+(Decision #489). The dials:
+
+| Dial                                  | Value | Meaning                                                              |
+| :------------------------------------ | :---- | :------------------------------------------------------------------- |
+| `standing_weight_completion`          | 25    | Stage completion                                                     |
+| `standing_weight_on_time`             | 25    | On-time delivery (deadline adherence)                                |
+| `standing_weight_reviews`             | 20    | Client reviews                                                       |
+| `standing_weight_dispute_free`        | 15    | Dispute-free rate                                                    |
+| `standing_weight_workload`            | 10    | $W_i$ reliability                                                    |
+| `standing_weight_tenure`              | 5     | Tenure, full at a year                                               |
+| `standing_weight_estimate_accuracy`   | 0     | Estimate accuracy, until the owner raises it                         |
+| `standing_weight_load_resilience`     | 0     | Load resilience, until the owner raises it                           |
+| `standing_min_delivery_history`       | 5     | Delivered tickets before the efficiency terms read a provider's own  |
+| `standing_efficiency_baseline`        | 0.5   | The baseline while no provider has the minimum history               |
+
 $W_i$ itself stays a ticket's load, takes no CREATE-category weight, and is never this score.
 
 The `min_stages` column is a volume floor: a flawless single engagement must not vault a subject to

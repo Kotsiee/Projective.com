@@ -212,6 +212,12 @@ export const TicketRowSchema = z.object({
 	/** Manual order, honoured only in the backlog lane. */
 	sortOrder: z.number().int().nullable(),
 	claimedAt: timestamp.nullable(),
+	/**
+	 * The claimant's own estimate of when they will deliver (Decision #597 (B), PM-WP5b): an optional
+	 * date given at claim, after it, shown to the client and fixed until PM-WP6's agreement door. A new
+	 * claim or the claimant's removal clears it.
+	 */
+	estimatedDeliveryAt: timestamp.nullable(),
 	hiddenUntil: timestamp.nullable(),
 	/** The open workload report suspending this ticket. */
 	workloadReportId: uuid.nullable(),
@@ -243,6 +249,11 @@ export const StageAssignmentRowSchema = z.object({
 	status: StageAssignmentStatus,
 	/** When the seat ended (`completed` · `released` · `cancelled`); stamped by the trigger (#487). */
 	endedAt: timestamp.nullable(),
+	/**
+	 * When the Standing sweep recorded this seat's completed stage against its CREATE category
+	 * (`org.fn_record_settled_mastery`, PM-WP5b): once per seat; `null` until then and on an untyped stage.
+	 */
+	masteryRecordedAt: timestamp.nullable(),
 	createdAt: timestamp,
 });
 export type StageAssignmentRow = z.infer<typeof StageAssignmentRowSchema>;

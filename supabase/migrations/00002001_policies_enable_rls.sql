@@ -603,6 +603,9 @@ ALTER TABLE org.entity_standing ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE org.standing_events ENABLE ROW LEVEL SECURITY;
 
+-- The Standing sweep's marks (Decision #609): no policy, so only the definers and the service role reach it.
+ALTER TABLE org.standing_refresh_queue ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE org.create_mastery ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE org.achievements ENABLE ROW LEVEL SECURITY;

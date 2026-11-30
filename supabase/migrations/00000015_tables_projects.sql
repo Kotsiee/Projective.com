@@ -536,6 +536,13 @@ sort_order integer,
 
 -- Lifecycle markers
 claimed_at timestamp with time zone,
+-- The claimant's own estimate of when they will deliver (Decision #597 (B), PM-WP5b): an optional date
+-- given at claim (projects.claim_ticket), after the claim, and shown to the client. It is fixed at claim
+-- until PM-WP6's due-date agreement door (projects.fn_ticket_immutability_guard refuses a client
+-- statement that names one); a new claim or the claimant's removal clears it
+-- (projects.fn_ticket_claim_before). The Reliability Index's estimate accuracy compares it with the
+-- first sent submission (org.fn_refresh_delivery_inputs); a ticket claimed without one counts neither way.
+estimated_delivery_at timestamp with time zone,
     hidden_until timestamp with time zone,
 -- The open workload report suspending this ticket. Its FOREIGN KEY is in the trailing
 -- `00000034_tables_fk_projects_workload.sql`: the report table references this one, so the pair is
@@ -649,6 +656,11 @@ CREATE TABLE projects.stage_assignments (
     -- projects.trg_stage_assignment_ended_at (00001850) on the move, never written by a client. A
     -- review of a provider who left mid-engagement opens here (Decision #487).
     ended_at timestamptz,
+    -- When this seat's delivery was recorded against its stage's CREATE category (org.create_mastery,
+    -- Decisions #416, #417; PM-WP5b): stamped by org.fn_record_settled_mastery the first time the
+    -- Standing sweep finds the stage completed, so a seat counts once. NULL until then, and always on a
+    -- stage with no category, which records nothing.
+    mastery_recorded_at timestamptz,
     created_at timestamp
     with
         time zone NOT NULL DEFAULT now(),

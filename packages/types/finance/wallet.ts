@@ -642,14 +642,32 @@ export type StandingRung = z.infer<typeof StandingRungSchema>;
 export const StandingGate = z.enum(["score", "stages", "both", "none"]);
 export type StandingGate = z.infer<typeof StandingGate>;
 
-/** One weighted input of the Reliability Index, for the "why am I this rung" disclosure. */
+/**
+ * One weighted input of the Reliability Index, for the "why am I this rung" disclosure. The keys are
+ * `org.entity_standing.components`' (`StandingTermKey`, @projective/types/org); the weights are the
+ * `standing_weight_*` dials (PM-WP5b, Decision #597 (C)).
+ */
 export const StandingComponentSchema = z.object({
-	key: z.enum(["completion", "on_time", "reviews", "dispute_free", "workload", "tenure"]),
+	key: z.enum([
+		"completion",
+		"on_time",
+		"reviews",
+		"dispute_free",
+		"workload",
+		"tenure",
+		"estimate_accuracy",
+		"load_resilience",
+	]),
 	label: z.string().max(60),
-	/** The component's weight in the index (25 · 25 · 20 · 15 · 10 · 5). */
-	weight: z.number().int().min(0).max(100),
-	/** The subject's score on this component, 0–100. */
+	/** The component's weight dial (seeded 25 · 25 · 20 · 15 · 10 · 5, and 0 for the two newest). */
+	weight: z.number().min(0).max(100),
+	/** The subject's score on this component, 0–100: its figure, or the baseline's when {@link baseline}. */
 	scored: z.number().min(0).max(100),
+	/**
+	 * An efficiency term read at the platform baseline, because the subject has not yet delivered the
+	 * minimum history (or none of its deliveries carries the evidence): "Not enough history yet".
+	 */
+	baseline: z.boolean(),
 });
 export type StandingComponent = z.infer<typeof StandingComponentSchema>;
 

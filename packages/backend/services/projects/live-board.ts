@@ -311,6 +311,7 @@ const TICKET_COLUMNS = [
 	"unit_price_cents",
 	"sort_order",
 	"claimed_at",
+	"estimated_delivery_at",
 	"hidden_until",
 	"updated_at",
 ].join(", ");
@@ -378,6 +379,8 @@ interface TicketRow {
 	unit_price_cents: number | string | null;
 	sort_order: number | null;
 	claimed_at: string | null;
+	/** The claimant's estimate (PM-WP5b); absent from rows read before it existed. */
+	estimated_delivery_at?: string | null;
 	hidden_until: string | null;
 	updated_at: string;
 }
@@ -1407,6 +1410,7 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 		// skipped on a ticket somebody is demonstrably working.
 		claimed: ticket.claimed_at !== null || assignee !== null,
 		claimedAt: ticket.claimed_at,
+		estimatedDeliveryAt: ticket.estimated_delivery_at ?? null,
 		escrowHeld: escrowHeldOf(ticket.payment_status),
 		deletable: ctx.deletable?.has(ticket.id) ?? false,
 		workloadReport: boardWorkloadReportOf(ctx.workloadReports?.get(ticket.id), ticket, {

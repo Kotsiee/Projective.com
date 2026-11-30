@@ -519,3 +519,37 @@ Deno.test("notificationDelivery — auto is inert; live and off reach the server
 	});
 });
 // #endregion
+
+// #region reliabilityHistory (PM-WP5b, Decision #609)
+const RELIABILITY_HISTORY_ATTR = "data-dev-reliability-history";
+
+Deno.test("reliabilityHistory — reflect writes the position while it simulates, and deletes it on auto and off", async () => {
+	await withDocument((root) => {
+		assertEquals(ctx.DEV_DEFAULTS.reliabilityHistory, "auto");
+		assertEquals(ctx.DEV_RELIABILITY_HISTORIES.map((o) => o.value), [
+			"auto",
+			"baseline",
+			"measured",
+		]);
+		ctx.patchDevContext({ enabled: true, reliabilityHistory: "baseline" });
+		assertEquals(root.attributes.get(RELIABILITY_HISTORY_ATTR), "baseline");
+		assertEquals(seam.readDevSeam()?.reliabilityHistory, "baseline");
+
+		ctx.patchDevContext({ reliabilityHistory: "auto" });
+		assertFalse(root.attributes.has(RELIABILITY_HISTORY_ATTR));
+		assertEquals(seam.readDevSeam()?.reliabilityHistory, "auto");
+
+		ctx.patchDevContext({ reliabilityHistory: "measured" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(RELIABILITY_HISTORY_ATTR));
+	});
+});
+
+Deno.test("reliabilityHistory — an unknown attribute value reads as auto", async () => {
+	await withDocument((root) => {
+		root.dataset.devPersona = "client";
+		root.dataset.devReliabilityHistory = "elite";
+		assertEquals(seam.readDevSeam()?.reliabilityHistory, "auto");
+	});
+});
+// #endregion

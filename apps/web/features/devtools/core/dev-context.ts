@@ -100,6 +100,7 @@ import {
 	type DevMicPermission,
 	type DevEmailDeliverability,
 	type DevPushPermission,
+	type DevReliabilityHistory,
 	type DevNotificationDelivery,
 	type DevNotifications,
 	type DevOperatorDesk,
@@ -198,6 +199,7 @@ export type {
 	DevMicPermission,
 	DevEmailDeliverability,
 	DevPushPermission,
+	DevReliabilityHistory,
 	DevNotificationDelivery,
 	DevNotifications,
 	DevOperatorDesk,
@@ -437,6 +439,11 @@ export interface DevOverrides {
 	verificationStamp: DevVerificationStamp;
 	/** The earned trust signals the profile hero lists (Decision #155): stored, none, first-tier or top-tier. */
 	trustAdornments: DevTrustAdornments;
+	/**
+	 * The delivery history behind a team's Standing factors (PM-WP5b, Decision #609): the server's read,
+	 * every efficiency term below the minimum history ("Not enough history yet"), or measured.
+	 */
+	reliabilityHistory: DevReliabilityHistory;
 	/**
 	 * The per-ticket funding state the funding status line renders (Decision #165): `auto` shows the
 	 * server's `deriveFundingState`; any state renders that state with the card's real amount. Its own
@@ -784,6 +791,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	workload: "auto",
 	verificationStamp: "auto",
 	trustAdornments: "auto",
+	reliabilityHistory: "auto",
 	fundingState: "auto",
 	prepaidStages: "auto",
 	revisionAllotment: "auto",
@@ -1119,6 +1127,13 @@ export const DEV_TRUST_ADORNMENTS: ReadonlyArray<DevOption<DevTrustAdornments>> 
 	{ value: "none", label: "None" },
 	{ value: "earned", label: "Earned" },
 	{ value: "top", label: "Top tier" },
+];
+
+/** Delivery-history options (PM-WP5b): the team profile's Standing factors, at the baseline or measured. */
+export const DEV_RELIABILITY_HISTORIES: ReadonlyArray<DevOption<DevReliabilityHistory>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "baseline", label: "Baseline" },
+	{ value: "measured", label: "Measured" },
 ];
 
 /** Ticket funding-state options in lifecycle order (PRODUCT_MANAGEMENT §3.6). */
@@ -1675,6 +1690,9 @@ function reflect(next: DevOverrides): void {
 		} else delete root.dataset.devVerificationStamp;
 		if (next.trustAdornments !== "auto") root.dataset.devTrustAdornments = next.trustAdornments;
 		else delete root.dataset.devTrustAdornments;
+		if (next.reliabilityHistory !== "auto") {
+			root.dataset.devReliabilityHistory = next.reliabilityHistory;
+		} else delete root.dataset.devReliabilityHistory;
 		if (next.fundingState !== "auto") root.dataset.devFundingState = next.fundingState;
 		else delete root.dataset.devFundingState;
 		if (next.prepaidStages !== "auto") root.dataset.devPrepaidStages = next.prepaidStages;
@@ -1834,6 +1852,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devWorkload;
 		delete root.dataset.devVerificationStamp;
 		delete root.dataset.devTrustAdornments;
+		delete root.dataset.devReliabilityHistory;
 		delete root.dataset.devFundingState;
 		delete root.dataset.devRevisionAllotment;
 		delete root.dataset.devAutoApprove;

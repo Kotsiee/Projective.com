@@ -790,7 +790,7 @@ Join table mapping users to enterprises with a role — the multi-tenant link.
 | :---------------- | :---------------------- | :-------------------------------------------------------------- |
 | `id`              | uuid                    | PK.                                                             |
 | `enterprise_id` | uuid                    | FK → `org.enterprises.id` (ON DELETE CASCADE).                |
-| `user_id`         | uuid                    | FK → `auth.users.id` (ON DELETE CASCADE).                       |
+| `user_id`         | uuid                    | FK → `auth.users.id` (**ON DELETE RESTRICT**, was CASCADE; IW-M10, Decision #410 (c) ruled in #614): deleting a GoTrue identity that holds a seat is refused, never a silent erasure of the seat. A seat ends as `left`. |
 | `role`            | `org.enterprise_role` | `owner` / `admin` / `member`.                                   |
 | `status`          | text                    | Default `active`; `CHECK IN ('active','left')` (`ck_enterprise_member_status`, IW-M10), the seat vocabulary of the team and business rosters. Every reader matches `active`. Zod `EnterpriseMemberStatus`. |
 | `departments`     | text[]                  | `NOT NULL DEFAULT '{}'`. The departments the member sits in: names from the parent's `enterprises.departments` (no FK on an array element; the application keeps them in step). A member in N departments is listed under each. |
@@ -847,13 +847,19 @@ Client Trust Score.
 | :-------------------------------------- | :----------- | :------------------------------------------------------------------ |
 | `level`                                 | smallint     | FK → `org.standing_levels.level`. Default `1`.                      |
 | `score`                                 | numeric(5,2) | 0–100 composite.                                                    |
-| `stages_completed`                      | integer      | Volume, for the floor above.                                        |
-| `completion_rate` / `on_time_rate`      | numeric(5,4) | 0–1 rates.                                                          |
+| `stages_completed`                      | integer      | Volume, for the floor above: stages the subject held a seat on that completed. |
+| `completion_rate` / `on_time_rate`      | numeric(5,4) | 0–1 rates. `on_time_rate` is deadline adherence (PM-WP5b): delivered (first sent submission) on or before the deadline ÷ `on_time_samples`. |
 | `client_rating_avg` / `peer_rating_avg` | numeric(3,2) | `client_rating_avg`: the Bayesian mean of the subject's revealed client reviews, written by `org.fn_refresh_standing_reviews` on every review change (Decision #489); 0 until the first. `peer_rating_avg`: reserved, never written or read. |
 | `dispute_rate`                          | numeric(5,4) | 0–1.                                                                |
 | `workload_reliability`                  | numeric(5,4) | Delivering at capacity without dropping tickets — the $W_i$ signal. |
 | `tenure_days`                           | integer      | —                                                                   |
-| `penalty_severity`                      | numeric(6,2) | Active `security.penalties` aggregate, subtracted at recompute. Written by the seed's first sweep and, for the person it marks, by `scheduling.fn_charge_call_no_show` (Decision #343, ruling C6 D7); no other penalty refreshes it until trust-track R5. |
+| `penalty_severity`                      | numeric(6,2) | Active `security.penalties` aggregate, subtracted at recompute. Written by `org.fn_refresh_delivery_inputs` (the Standing sweep), by `scheduling.fn_charge_call_no_show` for the person it marks (Decision #343, ruling C6 D7) and by `projects.fn_charge_workload_penalty` (#597). |
+| `delivery_samples`                      | integer      | _(PM-WP5b, Decision #609)_ Delivered tickets the efficiency terms read. Below `standing_min_delivery_history` (5) every efficiency term reads the platform baseline. Default `0`. |
+| `on_time_samples`                       | integer      | _(PM-WP5b)_ Delivered tickets that had a deadline: the on-time rate's denominator (a ticket with none counts neither way). Default `0`. |
+| `estimate_accuracy`                     | numeric(5,4) | _(PM-WP5b)_ 0–1: the claim estimate against the first sent submission, averaged. NULL until a delivery carried an estimate. |
+| `load_resilience`                       | numeric(5,4) | _(PM-WP5b)_ 0–1: median hours per $W_i$ delivering alone ÷ the same alongside another project, capped at 1. NULL until both kinds exist. |
+| `reliability_efficiency`                | numeric(5,4) | _(PM-WP5b; read by COMMS SR4's ranking, Decision #587)_ The efficiency composite: on time, estimate accuracy and load resilience, each at its own figure or the baseline, weighted by their Standing dials (on time alone while the other two weigh 0). Written by `org.fn_recompute_standing`. Default `0.5`. |
+| `delivery_refreshed_at`                 | timestamptz  | _(PM-WP5b)_ When `org.fn_refresh_delivery_inputs` last read the delivery record; NULL until then. |
 | `components`                            | jsonb        | Per-component contribution, for the "why am I this rung" surface.   |
 | `active_adornments`                     | text[]       | The earned trust signals — at most one slug per dimension (below). Default `'{}'`. |
 | `verification_stamp`                    | text         | `none` · `id_verified` · `vault_verified` · `corporate_verified`. Default `none`. |
@@ -893,6 +899,16 @@ SELECT on this table (`"Read standing"`) and nothing else.
 Communication reads `search.talent_signals.response_time_hours` and requires a live `fast_response`
 streak of at least five as evidence; turnaround spans run from the ticket's first `claimed` /
 `in_progress` history row to its accepted submission, over at least five delivered tickets.
+
+### `org.standing_refresh_queue`
+
+_(PM-WP5b, Decision #609.)_ The subjects whose delivery record changed since their Standing was last
+refreshed: `id` (identity), `subject_type`, `subject_id`, `marked_at`. A settled ticket
+(`trg_ticket_mark_standing`) or a completed stage (`trg_stage_mark_standing`) only appends rows
+here, so no money door runs Standing math (Decision #489). The `org-refresh-standing` job drains it
+every 15 minutes through `org.fn_refresh_marked_standing`, deleting exactly the rows it read.
+Append-only and never unique, so a mark never waits on a sweep. RLS on with no policy: definers and
+the service role only. Index `idx_standing_refresh_queue_subject`.
 
 ### `org.standing_events`
 

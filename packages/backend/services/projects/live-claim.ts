@@ -4,6 +4,7 @@ import type {
 	DeclineTicketPin,
 	SetStageAssignmentMode,
 } from "@projective/types/projects";
+import { CLAIM_ESTIMATE_REFUSAL } from "@projective/types/projects";
 import { AGE_RESTRICTED, isAgeRestricted } from "../../core/age-gate.ts";
 import { legalAcceptanceRefusal } from "../../core/legal-gate.ts";
 import { isPayoutNotReady, payoutNotReadyRefusal } from "../../core/payout-gate.ts";
@@ -48,6 +49,12 @@ export const CLAIM_REFUSAL = {
 		message: "This ticket isn't open to claim yet.",
 		errors: { ticket: "not_open" },
 	},
+	/** An estimate not after the claim (22023, Decision #597 (B)). */
+	estimateTooEarly: {
+		status: 422,
+		message: CLAIM_ESTIMATE_REFUSAL,
+		errors: { estimatedDeliveryAt: "before_claim" },
+	},
 } as const satisfies Record<string, WriteRefusal>;
 
 /**
@@ -83,6 +90,7 @@ export function claimRefusal(error: ClaimDbError): WriteRefusal {
 	if (message.includes("routed by the project owner")) return CLAIM_REFUSAL.notOpenPull;
 	if (message.includes("already been claimed")) return CLAIM_REFUSAL.alreadyClaimed;
 	if (message.includes("description is required")) return CLAIM_REFUSAL.undescribed;
+	if (message.includes("expected delivery date")) return CLAIM_REFUSAL.estimateTooEarly;
 	if (error.code === "42501") return { status: 403, message, errors: { ticket: "not_permitted" } };
 	return refusalFrom(message, "ticket");
 }
@@ -102,6 +110,7 @@ export async function claimTicketRow(
 		p_ticket_id: input.ticketId,
 		p_assignee_id: actor.userId,
 		p_legal: input.legalAcceptance ?? null,
+		p_estimated_delivery_at: input.estimatedDeliveryAt ?? null,
 	});
 	if (error) {
 		if (error.code === "P0002") return null;

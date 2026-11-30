@@ -306,6 +306,33 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'Grace window before a score drop is allowed to demote a subject a rung (prevents rung flapping).')
 ON CONFLICT (key) DO NOTHING;
 
+-- The Reliability Index's weights, minimum history and baseline (PM-WP5b, Decision #597 (C), #609). Every
+-- weight is a dial org.fn_recompute_standing reads; a term's points are its weight's share of the
+-- weights' total, times 100 (#597 flag (c)), so raising one scales the others rather than lifting the
+-- 100-point ceiling. The two efficiency terms start at 0, so no score moves until they are raised.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('standing_weight_completion', '25'::jsonb,
+        'Standing weight of stage completion (org.fn_recompute_standing; points = weight / total of the standing_weight_* dials x 100).'),
+    ('standing_weight_on_time', '25'::jsonb,
+        'Standing weight of on-time delivery (deadline adherence), an efficiency term: below the minimum history it reads the platform median.'),
+    ('standing_weight_reviews', '20'::jsonb,
+        'Standing weight of the client review average (Decision #489).'),
+    ('standing_weight_dispute_free', '15'::jsonb,
+        'Standing weight of the dispute-free rate; 0 points until the subject''s first escrow.'),
+    ('standing_weight_workload', '10'::jsonb,
+        'Standing weight of W_i reliability (held tickets not suspended by a workload report).'),
+    ('standing_weight_tenure', '5'::jsonb,
+        'Standing weight of tenure, full at a year.'),
+    ('standing_weight_estimate_accuracy', '0'::jsonb,
+        'Standing weight of estimate accuracy (the claim estimate against the first sent submission), an efficiency term. 0 until the owner raises it (Decision #597 (C)).'),
+    ('standing_weight_load_resilience', '0'::jsonb,
+        'Standing weight of load resilience (delivery pace per unit of W_i across concurrent projects against one), an efficiency term. 0 until the owner raises it (Decision #597 (C)).'),
+    ('standing_min_delivery_history', '5'::jsonb,
+        'Delivered tickets a provider needs before the efficiency terms read their own figures; below it each reads the platform median (Decision #597 (C)).'),
+    ('standing_efficiency_baseline', '0.5'::jsonb,
+        'The efficiency terms'' baseline while no provider has the minimum history (Decision #597 (C)).')
+ON CONFLICT (key) DO NOTHING;
+
 -- from 20260724113000
 INSERT INTO security.platform_params (key, value, description) VALUES
     ('proposal_allowance_enforced', 'false'::jsonb,

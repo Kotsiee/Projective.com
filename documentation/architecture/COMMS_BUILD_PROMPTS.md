@@ -105,7 +105,7 @@ track.
 | 1    | ✅ MS4 (#590)                                 | ✅ MS3 (#591)                                | —                      | —                                                                                             | E3 ✅ (#591) · E9 🟡    |
 | 2    | **NT5** (`00005010`)                         | ✅ MS5 (#595)                                 | —                      | now (MS3 and MS4 have landed)                                                            | E8 🟡 · E9 ✅ (#595)    |
 | 3    | ✅ SR3 (#585)                                 | —                                            | **CD2** (no migration) | CD2: NT5 merged and §0.3's hosted prerequisites | E4–E8, E10, E11, E14 ✅ |
-| 4    | **SR4** (#587)                               | —                                            | —                      | PM-WP5b merged                                                                                | —                       |
+| 4    | **SR4** (#587)                               | —                                            | —                      | now (PM-WP5b merged, #609)                                                                    | —                       |
 | Last | —                                            | —                                            | **Z1** (docs)          | every prompt above merged                                                                     | —                       |
 
 MS3 (#591), MS4 (#590) and MS5 (#595) have landed, so NT5 may run now; every mute, wherever it is
@@ -151,8 +151,9 @@ These cannot run in parallel because they edit the same files:
 
 - O·RED WP13 (D-08, the chrome endpoint, which folds in `/api/notifications/summary`'s 30 s poll):
   its wait on MS3's long-poll is met (#591). This file does not build it.
-- SR4 ⏳ PM-WP5b (`PM_BUILD_PROMPTS.md`, the Reliability Index's efficiency measure; Decision #338,
-  ruling P4).
+- SR4: its wait on PM-WP5b is met (#609). Read `org.entity_standing.reliability_efficiency`: the
+  0–1 composite at the Standing weights and the baseline, on-time alone while estimate accuracy and
+  load resilience weigh 0 (#587 (a)).
 - CD2 ⏳ NT5, and a hosted staging project (the staging slice of PRD-G8, ❌ today).
 
 ### 0.3 Open decisions and human stops
@@ -538,10 +539,11 @@ ACCEPTANCE:
 
 ### SR4 — Load and reliability weigh heavily in ranking
 
-> **Status 2026-11-27:** open; 🧑 4 ruled (Decision #587: A, `workload` 1.50 and
-> `reliability_efficiency` 1.75, read from PM-WP5b's own efficiency composite and baseline). ⏳
-> PM-WP5b (`PM_BUILD_PROMPTS.md`), which has not landed, so no efficiency measure exists to read; SR3
-> has landed (#585). Nothing is built yet.
+> **Status 2026-11-30:** open and runnable; 🧑 4 ruled (Decision #587: A, `workload` 1.50 and
+> `reliability_efficiency` 1.75, read from PM-WP5b's own efficiency composite and baseline). PM-WP5b
+> has landed (#609): the composite is `org.entity_standing.reliability_efficiency` (0–1, the
+> baseline below the minimum history; on-time alone while the two new terms weigh 0). SR3 has landed
+> (#585). Nothing of SR4 is built yet.
 
 ```text
 PROMPT SR4: Load and reliability weigh heavily in ranking

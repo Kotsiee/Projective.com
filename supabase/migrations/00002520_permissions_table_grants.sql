@@ -750,6 +750,9 @@ GRANT SELECT ON TABLE org.standing_events TO authenticated;
 
 GRANT ALL ON TABLE org.standing_events TO service_role;
 
+-- The Standing sweep's marks (Decision #609): written by trigger definers, drained by the sweep.
+GRANT ALL ON TABLE org.standing_refresh_queue TO service_role;
+
 GRANT SELECT ON TABLE org.create_mastery TO authenticated;
 
 GRANT ALL ON TABLE org.create_mastery TO service_role;

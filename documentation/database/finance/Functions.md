@@ -888,7 +888,10 @@ the sole authority over how much work a freelancer may hold.
 | `proposal_buffer_window_hours`      | `10`    | The "3 per 10 hours" drip window.                                                                                               |
 | `proposal_buffer_hold_multiple`     | `4`     | Buffer hold cap as a multiple of the drip — how many may be banked.                                                           |
 | `subscription_grace_days`           | `7`     | Days after `current_period_end` a `past_due` subscription keeps its plan (`fn_active_plan`; a missing row is 0).                |
-| `standing_recompute_interval_hours` | `24`    | Standing sweep cadence (migration `20260724111000`).                                                                            |
+| `standing_recompute_interval_hours` | `24`    | Standing sweep cadence (migration `20260724111000`). Not read: the Standing sweep runs every 15 minutes over marked subjects (Decision #609). |
+| `standing_weight_*`                 | `25`/`25`/`20`/`15`/`10`/`5`/`0`/`0` | The Reliability Index's weights (completion · on time · reviews · dispute-free · workload · tenure · estimate accuracy · load resilience), read by `org.fn_recompute_standing`; points are each weight's share of their total (PM-WP5b, #597 (C), #609; finance-model §16.3). |
+| `standing_min_delivery_history`     | `5`     | Delivered tickets before the efficiency terms read a provider's own figures.                                                    |
+| `standing_efficiency_baseline`      | `0.5`   | The efficiency terms' baseline while no provider has the minimum history.                                                       |
 | `standing_demotion_grace_days`      | `30`    | Reserved anti-flapping guard on demotions.                                                                                      |
 | `finance_simulation_enabled`        | `false` | **Fails closed.** Gates `finance.simulate_wallet_transaction` — see below.                                                      |
 | `business_plan_gates_enforced`      | `false` | **Seeded OFF for UAT** (Decision #472; SBP S4 turns it on). Gates `fn_assert_business_entitlement`'s refusals — see below.      |

@@ -9,9 +9,9 @@
 > owner's rulings on Decision #338 (#337 for the ghosting auto-approve). The USER_FLOWS PJ rows they
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 1 partly done, 16 done (§0 ledger).
-> Runnable now: PM-D7b (PM-D7a, PM-P6 and PM-GH1 have landed), PM-WP5b and PM-WP6 (PM-WP5a has
-> landed, #606).
+> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 1 partly done, 17 done (§0 ledger).
+> Runnable now: PM-D7b (PM-D7a, PM-P6 and PM-GH1 have landed) and PM-WP6 (PM-WP5a has landed,
+> #606).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -42,6 +42,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-WP4a | Fair Exit pays at least the work's floor (stage clock), per stage, ticket or cancel; 48 h to contest   | `4d00df2d` (#602)         | `ed5ed72c` |
 | PM-WP4b | Removal and deletion follow the work: refund before work, the Fair Exit floor after; history archives, never deletes | `6ea1c942` (#605)         | `e3e3bd37` |
 | PM-WP5a | The workload report reaches the product: the doors granted, any reviewer answers, both sides penalised, a settlement closes it, no move lifts it; W_i difficulty-only | `b00e49b2` (#606)         | `bfc60d06` |
+| PM-WP5b | The Reliability Index measures delivery: deadline adherence live, estimate accuracy (a date at claim), load resilience, every weight a dial over their total, a baseline below 5 deliveries, `reliability_efficiency` for search; a 15-minute Standing sweep | this commit (#609)        | `73dd4c18` |
 | PM-WP7  | `apply_write_batch` one-transaction writes; `move_ticket(…, p_expected_updated_at)`; S3 is PM-S3's     | `3fcf2d54`                | `667bfc41` |
 | PM-WP8  | Type-absent views 303 from one table; the board's view is its URL; Copy link is `?tkv=tkt-…`           | `52bbb3b3` (#601)          | `df998764` |
 | PM-WP9  | A draft is its submitter's and their team's (RLS, realtime, explorer); numbered at insert; `stg-`·handle·number | `17279158` (#604)        | `9f7c3e8b` |
@@ -65,7 +66,7 @@ the rows its session updates (§1's readiness duty).
 | :------------------------------------------------- | :------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — Guards**                                     | D7a ✅ (#593)                    | The DL §2 cycle guard, which both answers to D7 needed, and the Chain Reaction's capacity and seat check. Landed; S3 and D7b no longer wait on it.                                                                                                                                                                                                                                                                 |
 | **2 — Money exits (the money lane)**               | GH1 ✅ (#599) → WP4a ✅ (#602) → WP4b ✅ (#605) | They took turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that held `00001200` or `00001240`. All three have landed (#599, #602, #605; DB6 ran first, #532): WP4b settles a removal or a deletion through WP4a's ticket-level door. |
-| **3 — Workload & reliability**                     | WP5a ✅ (#606) → WP5b             | WP5a has landed (#606): a settlement closes its report, and no move lifts a suspension. WP5b measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and WP4a's stage clock.                                                                                                                                                                                                                                                           |
+| **3 — Workload & reliability**                     | WP5a ✅ (#606) → WP5b ✅ (#609)   | Both landed: a settlement closes its report and no move lifts a suspension (#606); the Reliability Index measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and the stage deadline, refreshed by a 15-minute Standing sweep (#609).                                                                                                                                                                                                                 |
 | **4 — Price, stage state & the dependency engine** | P6 ✅ (#598); S3 ✅ (#603) → D7b | P6 landed (#598): every stage holds escrow at its own price. S3 landed (#603): a stage's display status derives from its work. D7b follows D7a (the guard), P6 (each stage's own price) and GH1 (`00001150`), all landed (#593, #598, #599).                                                                                                                                                                                 |
 | **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9 ✅ (#604); WP6 (partly) | WP8 and WP9 have landed (#601, #604): a view a type does not answer is a 303, and a submission's address is its stage, handle and number. WP6's wait on WP5a is met (#606, `00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
 | **Last**                                           | Z1                               | The docs sweep and the audit's Status column.                                                                                                                                                                                                                                                                                                                                              |
@@ -75,7 +76,7 @@ the rows its session updates (§1's readiness duty).
 | Prompt                                      | Waits for                                | Why                                                                                                                                                                                                                                                                                                                                |
 | :------------------------------------------ | :--------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O·WP5b, O·WP6                               | WP6                                      | WP6 owns the move matrix end to end (RED L-03): the SQL rule, its TS mirror in `board.ts` with the parity test, and the board's `canMove` flag. O·WP5b (`fn_is_work_status`, `00001110` / `00001140`) and O·WP6 (claimable, the funding rollup, walletCovers) share its files and reuse its rule.                                  |
-| M·search (the load and reliability weights) | WP5b                                     | finance-model §16.7's "Load and reliability" row needs the efficiency terms; ranking reads them as one 0–1 composite at this track's Standing weights and baseline (#587)                                                                                                                                                          |
+| M·search (the load and reliability weights) | WP5b ✅ (#609)                            | finance-model §16.7's "Load and reliability" row reads `org.entity_standing.reliability_efficiency`, the one 0–1 composite at this track's Standing weights and baseline (#587); the wait is met                                                                                                                                  |
 | T·P2 hardening triggers                     | WP4b ✅ (#605)                            | they touch ticket text (B.3); WP4b has landed, so the wait is met                                                                                                                                                                                                                                                                  |
 | I·IW-M13                                    | every SQL prompt here                    | it touches the project readers (B.3)                                                                                                                                                                                                                                                                                               |
 | F·N4 (the deadline bonus, ruling M7)        | WP6                                      | the bonus keys on a ticket's due date, which after WP6 changes only by agreement. A Fair Exit already refunds a held bonus fee-free when its escrow settles (DB13's `finance.tg_escrow_bonus_exit`, #602 (f)).                                                                                                                     |
@@ -88,26 +89,26 @@ The §B.0 hot files:
 - `00005060` (jobs): D7b. It owns it only while it runs,
   and never beside an F, M, C, T, OPS or PROJECTS prompt that adds a job.
 - `00002510` (grants): WP6 and D7b. One writer at a time across every track.
-- `features/devtools` + `apps/web/utils/dev-seam.ts`: WP5b, WP6 and D7b,
+- `features/devtools` + `apps/web/utils/dev-seam.ts`: WP6 and D7b,
   beside FBP SV4 and UI3, SBP S4 and S6, and IDG F6.
 - `00001155` (sessions), `00001020` (workspaces), `00001060` (erasure), `00001300` (comms),
   `stripe-webhook.ts` + `00001230`, and `live-wallet.ts` / `wallet-scope.ts`: no prompt here touches
   them. A session that finds it must stops and says so.
 
-Shared beyond §B.0: `00005001` platform params (WP5b); `00005010` notification catalogue
+Shared beyond §B.0: `00005010` notification catalogue
 (WP6, D7b; M's notify engine);
 `packages/backend/services/finance/funding-state.ts` (the finance track). PROJECTS §0.2's
 hot-file table lists that file's writers of the same files.
 
 Inside this track:
 
-- `00000015`: WP5b, D7b, WP6.
+- `00000015`: D7b, WP6.
 - `00001150`: D7b.
 - `00001130`: D7b.
 - `00001120`: D7b, WP6.
 - `00001110`: WP6.
 - `00001140`: D7b.
-- `00001100`: D7b. `00001850`: WP5b.
+- `00001100`: D7b.
 - The board files (`packages/types/projects/board.ts`, `live-board.ts`, `ProjectBoard.island.tsx`,
   `board-state.ts`): D7b and WP6; O·WP6 follows WP6. `00001110` and
   `00001140` are also O·WP5b's, which follows WP6 too.
@@ -298,101 +299,8 @@ open.
 
 ## 4. Phase 3 — Workload & reliability
 
-### PM-WP5b — The Reliability Index measures delivery efficiency
-
-> **Status 2026-11-28:** both 🧑 inputs were ruled (#597 (B), (C)), and step 4 and step 5 are now
-> buildable. Nothing is built. Its waits are met: PM-WP5a (#606) and PM-GH1 (#599) have landed.
-
-```text
-PROMPT PM-WP5b: The Reliability Index measures how efficiently someone delivers
-
-ROLE: Postgres + backend engineer (org standing).
-
-CONTEXT: Decision #338, ruling P4: two numbers. W_i stays the per-ticket load. The owner's
-data-based measure (estimated against actual time, the client's requested deadline against
-delivery, the slow-down across concurrent projects) extends the Reliability Index, at a baseline
-until enough data exists, and both weigh heavily in search. DL D9 and W9 were rejected in its
-favour. PRODUCT_SPEC.md:2766-2773; finance-model.md §16.3 (:758-762). Verified 2026-10-30: nothing
-in the product writes org.entity_standing's inputs or calls org.fn_recompute_standing (only
-supabase/seeds/11_standing.sql does), and its weights are literals (00001030:69-77) although §16.3
-calls them dials. So the efficiency terms need their data AND a recompute. "Deadline adherence" is
-the on-time input that already exists (on_time_rate, 25 points): make it real rather than adding a
-twin (rollup, not restatement). It follows PM-WP5a (landed, #606; PM-GH1 has landed, #599; it reads `stage_submissions.sent_at`, DB13's column and GH1's clock).
-Cross-track: M·search's "Load and reliability" weights (finance-model §16.7) wait for it. They
-are ruled (COMMS SR4, Decision #587): workload 1.50, reliability_efficiency 1.75. Ranking reads
-the efficiency terms as one 0..1 composite per subject, at the weights (b) sets and with this
-prompt's baseline, so expose it (or the weighted terms) on org.entity_standing where SR4 can read
-it.
-
-RULED — the two inputs (Decision #597 (B), (C), 2026-11-28; was PM §0.5 #6). Build every step.
-  (a) The estimate is an optional date at claim, tickets.estimated_delivery_at. claim_ticket
-      (00001120) takes it as an optional argument, and it must fall after the claim. The client
-      sees it. After the claim it changes only through PM-WP6's agreement door, so until PM-WP6
-      lands it is fixed at claim. A ticket claimed with no estimate counts neither way.
-  (b) Every Standing weight is a security.platform_params dial, defaulting to today's literals
-      (25/25/20/15/10/5). The two new terms start at weight 0, so no score moves. The minimum
-      history is 5 delivered tickets. Below it, a term (deadline adherence included) reads the
-      platform median of the subjects that have that much history, 0.5 when there are none. These
-      weights also set search's efficiency composite, so at 0 ranking reads on-time delivery alone
-      (#587 (a)). Before step 5, ask the owner how a raised weight keeps the 100-point total
-      (#597 flag (c)): another weight falls, or the sum is divided by the weights' total.
-
-FILES:
-  - supabase/migrations/00000011_tables_org.sql (entity_standing: load_resilience,
-    estimate_accuracy, delivery_samples, in place)
-  - supabase/migrations/00001030_functions_org_standing.sql (fn_recompute_standing :44;
-    fn_refresh_delivery_inputs new)
-  - supabase/migrations/00001850_triggers_projects_tickets.sql (the recompute trigger)
-  - supabase/migrations/00005001_seed_platform_params.sql (the dials, per (b))
-  - supabase/migrations/00000015_tables_projects.sql (estimated_delivery_at, per (a))
-  - supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql (claim_ticket's optional
-    estimate, per (a)) and the claim dialog
-  - packages/types (the entity_standing row schema; projects rows.ts per the rulings)
-  - packages/backend/services/finance/wallet-standing.ts (:19-25, the weights it restates) and the
-    profile readers of the components (00001040:466)
-  - the profile's Standing breakdown component
-  - apps/web/features/devtools/*, apps/web/utils/dev-seam.ts (reliabilityHistory axis)
-  - supabase/probes/reliability_inputs.sql (new)
-
-STEPS:
-  1. Deadline adherence → on_time_rate. A delivered ticket (its first sent submission,
-     COALESCE(stage_submissions.sent_at, created_at), DB13's and PM-GH1's clock) on or before its deadline (the agreed ticket
-     due_date, else the stage deadline from PM-WP4a's clock) is on time. A ticket with no deadline
-     counts neither way.
-  2. Load resilience, per freelancer: the median delivery time (claimed_at → first sent
-     submission) per unit of W_i while they held tickets on two or more projects, against the same
-     while they held one; resilience = min(1, single ÷ concurrent). It comes from tickets and
-     stage_submissions; nothing new is captured.
-  3. Recompute on settlement: when a ticket completes, or is settled by Fair Exit or removal, an
-     AFTER trigger calls org.fn_refresh_delivery_inputs(subject) and then org.fn_recompute_standing
-     for the payee (and for the team, when the seat is a team's). Event-driven; no job.
-  4. (Per (a).) Estimate accuracy = 1 − min(1, |actual − estimated| ÷ estimated duration), and
-     the claim dialog's optional estimate field.
-  5. (Per (b).) The weights become dials that fn_recompute_standing reads; the baseline applies
-     below the minimum history.
-  6. The CREATE mastery track (ruled: Decisions #416 and #417): project_stages.create_category is
-     stored as a nullable label that weighs nothing (00000015:329), set in the stage form. Call
-     org.fn_record_mastery for it at stage settlement.
-  7. The profile's Standing breakdown names each term, with "Not enough history yet" as Meta text
-     at the baseline. Dev Context Switcher: reliabilityHistory (auto · baseline · measured).
-     DevOverrides + DEV_DEFAULTS, DevOption list, DevContextPanel control, reflect() set AND delete.
-
-SAME CHANGE: the entity_standing columns → the org row schema and
-documentation/database/org/{Tables,Functions}.md. finance-model.md §16.3 (:758-762) loses its
-**Not built yet**, names deadline adherence as the on-time input, and lists the dials.
-PRODUCT_SPEC.md:2766-2773 loses its marker; :2794-2795 stays for M·search.
-
-DB LANE: one local DB. At most 2 SQL sessions run at once, on disjoint migration files; announce
-each `deno task db:reset`. Run probes with `deno task test:probes` while you iterate, and finish
-with your own clean `deno task test:probes:fresh`.
-
-ACCEPTANCE: reliability_inputs.sql (ROLLBACK): six deliveries, four of them on time → on_time_rate
-0.6667 and a standing_events row; three deliveries → the baseline; resilience from a fixture of
-single and concurrent deliveries; with the new weights at 0, every seeded score is unchanged; a
-settled stage with a create_category records its mastery.
-
-READINESS: moves no USER_FLOWS row (PROJECTS_BUILD_PROMPTS.md §0.4).
-```
+PM-WP5a (Decision #606) and PM-WP5b (Decision #609) have landed (§0.0 ledger); nothing in this phase is
+open.
 
 ---
 

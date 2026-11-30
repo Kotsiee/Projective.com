@@ -220,6 +220,7 @@ import type {
 } from "@projective/types/projects";
 import {
 	type AssignTicket,
+	claimEstimateRefusal,
 	type ClaimTicket,
 	composeWorkspace,
 	type DeclineTicketPin,
@@ -3667,6 +3668,10 @@ export class ProjectBackendService {
 	): Promise<ServiceResult<{ card: BoardCard }>> {
 		const denied = requireIdentity<{ card: BoardCard }>(actor, "claim a ticket");
 		if (denied) return denied;
+		// An estimate must fall after the claim (#597 (B)): refused alike live and in the stub.
+		if (claimEstimateRefusal(input.estimatedDeliveryAt, Date.now())) {
+			return refused(CLAIM_REFUSAL.estimateTooEarly);
+		}
 
 		const live = await liveWrite<{ card: BoardCard }>(
 			"claimTicket",
@@ -3708,7 +3713,10 @@ export class ProjectBackendService {
 		// What `claim_ticket` refuses beyond the cases worded above: not Ready, unstaged or personal.
 		if (!isSelfClaimable(current, stage)) return refused(CLAIM_REFUSAL.notOpen);
 
-		const card = claimedStubCard(current, { name: "You", avatar: null, handle: null }, Date.now());
+		const card = {
+			...claimedStubCard(current, { name: "You", avatar: null, handle: null }, Date.now()),
+			estimatedDeliveryAt: input.estimatedDeliveryAt ?? null,
+		};
 		putTicketCard(owner, input.projectId, card);
 		invalidateProjects(actor);
 		return ok({ card }, { message: "Ticket claimed — it's yours." });

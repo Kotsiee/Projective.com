@@ -315,6 +315,18 @@ BEGIN
                 MESSAGE = 'A ticket is claimed or assigned through the board, not written to '
                     || 'somebody directly.';
         END IF;
+        -- The claimant's delivery estimate (Decision #597 (B)): only projects.claim_ticket writes it, at
+        -- the claim, and it is fixed until PM-WP6's due-date agreement door. A statement never names or
+        -- moves one; it is cleared only with its holder (projects.fn_ticket_claim_before).
+        IF NEW.estimated_delivery_at IS DISTINCT FROM (CASE WHEN TG_OP = 'INSERT' THEN NULL
+                                                           ELSE OLD.estimated_delivery_at END)
+            AND NOT (TG_OP = 'UPDATE' AND NEW.estimated_delivery_at IS NULL
+                     AND NEW.current_assignee_id IS DISTINCT FROM OLD.current_assignee_id) THEN
+            RAISE EXCEPTION USING
+                ERRCODE = '42501',
+                MESSAGE = 'A ticket''s expected delivery date is its freelancer''s, given when they '
+                    || 'claim it; it can''t be written here.';
+        END IF;
         -- The same for a pin: only projects.assign_ticket_manual names one, after the routing mode,
         -- the live seat and the caps. A statement may clear one, never name or move it.
         IF NEW.pinned_assignee_id IS NOT NULL
@@ -442,6 +454,12 @@ BEGIN
     IF (OLD.current_assignee_id IS NULL AND NEW.current_assignee_id IS NOT NULL)
         OR (OLD.status <> 'claimed'::public.ticket_status AND NEW.status = 'claimed'::public.ticket_status) THEN
         NEW.claimed_at := now();
+    END IF;
+
+    -- An estimate is its claimant's (Decision #597 (B)): a new holder starts without one, and
+    -- projects.claim_ticket writes theirs after the claim.
+    IF NEW.current_assignee_id IS DISTINCT FROM OLD.current_assignee_id THEN
+        NEW.estimated_delivery_at := NULL;
     END IF;
 
     -- Freelancer removed mid-work: send the ticket back to the backlog.

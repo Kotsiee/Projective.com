@@ -73,7 +73,7 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | :---- | :----------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
 | MK-32 | 🟡 · High · UAT    | **RV1** (partly: the product arm) | A delivered purchase is reviewed and the signed-in walk is recorded (§0.4); the row cites T&S R2 for the Report entry point |
 | MK-33 | ❌ · Normal · PROD | **RV2** (#486)                    | Providers review clients, double-blind as ruled; the Client Trust Score and its warning run                                 |
-| MW-64 | 🟡 · Normal · PROD | RV3 ✅ (#583); PM-WP5b            | ✅ once Standing's delivery inputs refresh live, not only in the seed (PM-WP5b)                                               |
+| MW-64 | ✅ · Normal · PROD | RV3 ✅ (#583); PM-WP5b ✅ (#609)   | Flipped: Standing's delivery inputs refresh live through the Standing sweep, not only in the seed (PM-WP5b, #609)              |
 
 **Seller catalogue**
 

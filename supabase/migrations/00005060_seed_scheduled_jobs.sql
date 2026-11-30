@@ -483,3 +483,15 @@ INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name
         'Workload-report expiry: each open report past its window closes; the suspended work resumes and the client is penalised at client_no_adjust_penalty, unless the ticket was settled meanwhile, when the report closes acknowledged and nobody is penalised.')
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
+
+-- #region [org] The Standing sweep (PM-WP5b, Decision #609)
+-- A settled ticket or a completed stage only marks its providers in org.standing_refresh_queue (no money
+-- door runs Standing math, Decision #489); this refreshes them: their delivery inputs, any settled CREATE
+-- mastery and the recompute, at most 200 subjects a run. Every 15 minutes; only the hourly
+-- finance-expire-spend-approvals (:12) and the 04:27 finance-sweep-idempotency-keys share a minute.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
+    ('org-refresh-standing', 'sql', '12,27,42,57 * * * *',
+        'SELECT org.fn_refresh_marked_standing(200);', NULL, NULL,
+        'Standing sweep: for each provider a settled ticket or a completed stage marked, refreshes the delivery inputs (on time, estimate accuracy, load resilience and the rest), records settled CREATE mastery and recomputes the score, the rung and the reliability_efficiency composite.')
+ON CONFLICT (name) DO NOTHING;
+-- #endregion

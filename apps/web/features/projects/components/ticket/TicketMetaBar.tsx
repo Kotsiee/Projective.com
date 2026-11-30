@@ -7,6 +7,7 @@ import { Icon, type IconName } from "@projective/ui/icons";
 import type { BoardCard, ProjectParty } from "../../types/projects-types.ts";
 import { LOCKED_INTENSITY_HINT, TICKET_INTENSITY_LABEL } from "../../types/projects-types.ts";
 import { PRIORITY_OPTIONS, priorityLabel, priorityTone } from "../../core/board-model.ts";
+import { estimateDayLabel } from "../../core/claim-estimate.ts";
 import {
 	fromDateInput,
 	INTENSITY_OPTIONS,
@@ -379,6 +380,19 @@ export function TicketMetaBar(props: TicketMetaBarProps): JSX.Element {
 								/>
 							)}
 						/>
+					</MetaItem>
+				)
+				: null}
+
+			{/* The claimant's delivery estimate (PM-WP5b, #597 (B)): read beside the due date, never edited. */}
+			{card.assignee && estimateDayLabel(card.estimatedDeliveryAt)
+				? (
+					<MetaItem icon="clock" label="Expected">
+						<Tooltip content="The freelancer's own estimate, given when they claimed this ticket.">
+							<span class="tkv-meta__v" tabIndex={0}>
+								{estimateDayLabel(card.estimatedDeliveryAt)}
+							</span>
+						</Tooltip>
 					</MetaItem>
 				)
 				: null}

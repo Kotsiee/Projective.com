@@ -253,6 +253,48 @@ Deno.test("mapProfileView — a freelancer's rung never carries the rates behind
 	}));
 	assertEquals(freelancer.stats.standing, { level: 2, label: "Established" });
 });
+
+Deno.test("standingFactorsOf — the efficiency terms' baseline flag and weighted figures (PM-WP5b)", () => {
+	const base = {
+		stages_completed: 8,
+		completion_rate: "1.0000",
+		on_time_rate: "0.7500",
+		dispute_rate: "0.0000",
+	};
+	// Before PM-WP5b the read carried none of them: the factors read as before.
+	assertEquals(standingFactorsOf(base), {
+		stagesCompleted: 8,
+		completionRate: 1,
+		onTimeRate: 0.75,
+		disputeRate: 0,
+	});
+	// Below the minimum history, with estimate accuracy weighted and load resilience not.
+	assertEquals(standingFactorsOf({ ...base, on_time_measured: false, estimate_accuracy: null }), {
+		stagesCompleted: 8,
+		completionRate: 1,
+		onTimeRate: 0.75,
+		disputeRate: 0,
+		onTimeMeasured: false,
+		estimateAccuracy: null,
+	});
+	// A weighted figure arrives as numeric text; an unreadable one is dropped, never shown as 0.
+	assertEquals(
+		standingFactorsOf({
+			...base,
+			on_time_measured: true,
+			estimate_accuracy: "0.8125",
+			load_resilience: "x",
+		}),
+		{
+			stagesCompleted: 8,
+			completionRate: 1,
+			onTimeRate: 0.75,
+			disputeRate: 0,
+			onTimeMeasured: true,
+			estimateAccuracy: 0.8125,
+		},
+	);
+});
 // #endregion
 
 // #region Roster

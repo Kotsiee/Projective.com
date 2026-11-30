@@ -47,6 +47,7 @@ import {
 	DEV_MIC_PERMISSIONS,
 	DEV_EMAIL_DELIVERABILITIES,
 	DEV_PUSH_PERMISSIONS,
+	DEV_RELIABILITY_HISTORIES,
 	DEV_NOTIFICATION_DELIVERIES,
 	DEV_NOTIFICATIONS,
 	DEV_OPERATOR_DESKS,
@@ -717,6 +718,16 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.trustAdornments}
 						disabled={!o.enabled}
 						onChange={(trustAdornments) => patchDevContext({ trustAdornments })}
+					/>
+				</Field>
+
+				<Field label="Delivery history" hint="team Standing factors">
+					<Segment
+						name="Delivery history"
+						options={DEV_RELIABILITY_HISTORIES}
+						value={o.reliabilityHistory}
+						disabled={!o.enabled}
+						onChange={(reliabilityHistory) => patchDevContext({ reliabilityHistory })}
 					/>
 				</Field>
 

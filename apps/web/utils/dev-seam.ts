@@ -158,6 +158,14 @@ export type DevVerificationStamp =
 export type DevTrustAdornments = "auto" | "none" | "earned" | "top";
 
 /**
+ * The simulated delivery history behind a team's Standing factors on its profile (PM-WP5b, Decision
+ * #609): `auto` shows the server's read; `baseline` draws every efficiency term below the minimum history
+ * ("Not enough history yet"); `measured` draws each term the read carries a figure for as the team's own.
+ * Display only. Its own axis because the minimum history takes five delivered tickets.
+ */
+export type DevReliabilityHistory = "auto" | "baseline" | "measured";
+
+/**
  * The simulated per-ticket funding state on the funding status line (Decision #165,
  * `PRODUCT_MANAGEMENT.md` §3.6): `auto` shows the server's `deriveFundingState`; any other value renders
  * that state with the card's real amount. Its own axis because a hold, a refused hold and a pending card
@@ -809,6 +817,8 @@ export interface DevSeamState {
 	verificationStamp?: DevVerificationStamp;
 	/** The simulated trust signals. Optional like `walletAurora`; absent reads as `auto`. */
 	trustAdornments?: DevTrustAdornments;
+	/** The simulated delivery history. Optional like `walletAurora`; absent reads as `auto`. */
+	reliabilityHistory?: DevReliabilityHistory;
 	/** The simulated ticket funding state. Optional like `walletAurora`; absent reads as `auto`. */
 	fundingState?: DevFundingState;
 	/** The simulated prepaid later stages. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1044,6 +1054,7 @@ const VERIFICATION_STAMPS: readonly DevVerificationStamp[] = [
 	"corporate_verified",
 ];
 const TRUST_ADORNMENTS: readonly DevTrustAdornments[] = ["auto", "none", "earned", "top"];
+const RELIABILITY_HISTORIES: readonly DevReliabilityHistory[] = ["auto", "baseline", "measured"];
 const FUNDING_STATES: readonly DevFundingState[] = [
 	"auto",
 	"draft",
@@ -1275,6 +1286,7 @@ export function readDevSeam(): DevSeamState | null {
 		workload: coerce(ds.devWorkload, WORKLOADS, "auto"),
 		verificationStamp: coerce(ds.devVerificationStamp, VERIFICATION_STAMPS, "auto"),
 		trustAdornments: coerce(ds.devTrustAdornments, TRUST_ADORNMENTS, "auto"),
+		reliabilityHistory: coerce(ds.devReliabilityHistory, RELIABILITY_HISTORIES, "auto"),
 		fundingState: coerce(ds.devFundingState, FUNDING_STATES, "auto"),
 		prepaidStages: coerce(ds.devPrepaidStages, PREPAID_STAGES, "auto"),
 		revisionAllotment: coerce(ds.devRevisionAllotment, REVISION_ALLOTMENTS, "auto"),

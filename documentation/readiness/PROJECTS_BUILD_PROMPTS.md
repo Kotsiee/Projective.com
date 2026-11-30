@@ -343,8 +343,8 @@ below are kept from 2026-11-19, so the missing ones moved to PM §0.5 or were ru
   it with N0–N4 built. T&S SN1 and SN3 run against it; SN1 is runnable now.
 - **Calls & sessions** (MK-48 to MK-59) shares LP1 and SCH-WP7. A work-order file for it should cite
   LP1 for the live run rather than write a second.
-- **PM-WP5b** (the Reliability Index), **PRD-E16** (Marketing re-subscribe) and **#508 (a)** (the
-  uuid link in `00001170`) move no PJ row.
+- **PM-WP5b** (the Reliability Index; landed, #609: it moved MW-64, not a PJ row), **PRD-E16**
+  (Marketing re-subscribe) and **#508 (a)** (the uuid link in `00001170`) move no PJ row.
 - **The `fixed_date` and `on_hire_confirmed` start triggers** drive nothing (PM §0.6). No PJ row
   names them; D7b may take them if you want.
 

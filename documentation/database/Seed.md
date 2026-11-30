@@ -100,22 +100,25 @@ every persona lands on the authenticated shell directly.
 | `08_scheduling.sql`    | Ten schedules (nine published, Chloe's a draft) in their owners' own timezones: 50 weekly `working_hours` bands (one layer, Decision #408), three blackouts (one private label, two public), eight call-settings rows with twelve platforms, eight events (five busy blocks, two syncs, and Chloe's booked review at the same instant as her order line), and four discovery calls — one proposed, two confirmed and one completed, all courtesy calls (paid requests stay refused until SCH-WP6, Decision #343). And one cohort taking bookings on the group-session listing "Design systems workshop" (`svc-ruxa6p25af`, Maris), shaped as `projects.open_cohort` leaves one (Decision #498, closing #453 (e)): its group engagement and "Sessions" stage, the cohort at the listing's cohort size (16) with a minimum of 4, its one two-hour sitting on the Tuesday three weeks out at 18:00 Europe/London, enrolment closing a day before, and the sitting's calendar mirror on Maris's schedule |
 | `09_search.sql`        | Hand-written projection of everything above into the `search.*` indexes — products and articles into `search.catalogue_index` (Decision #179). No vectors: see the backfill above |
 | `10_profiles.sql`      | The public profile's presentation layer (`gen/profiles.ts`): 30 showcase slots across seven freelancers and three teams (slot 1 always a still), 12 "Selected work" pieces with covers, 4 certifications (two platform-verified), and 4 privacy rows — Maris and Juno allow their photo to be opened full size, Ren hides the local clock, Theo hides the location line |
-| `11_standing.sql`      | Hand-written: every seller's Standing inputs **derived from the seeded record**, then the rung computed by the platform's own `org.fn_recompute_standing` (see [§ Standing](#standing)) |
+| `11_standing.sql`      | Hand-written: every seller's Standing inputs **derived from the seeded record** by the platform's own `org.fn_refresh_delivery_inputs`, the settled CREATE mastery, then the rung computed by `org.fn_recompute_standing` (see [§ Standing](#standing)) |
 | `12_community_feedback.sql` | The feedback board (`gen/world.ts` `FEEDBACK_IDEAS`, Decision #272): sixteen ideas by the personas — four Shipped, three In progress, five Planned, three under review (each visible only to its author), one Archived — each with its submission and every move in `community.feedback_status_events`, the author's own vote plus its voters (`vote_count` kept by the trigger), and team responses on nine. Stable `fbk-…` slugs from the idea's key. The fixture road serves the same sixteen (`feedback-fixtures.contract.test.ts`). |
 | `13_analytics.sql`     | Hand-written (MARKETPLACE SC5): 91 days (91 days ago → yesterday, UTC) of anonymous guest traffic on every published service and product listing — impressions (two keyword queries per listing, so most days clear the k ≥ 5 line), clicks and page views, every figure from `hashtext(listing ‖ day)` — then `analytics.fn_backfill_listing_rollups` over the same days, which writes the sellers' Analytics rollups and derives `catalogue.listings.view_count` / `order_count` (the corpus's placeholder counters are zeroed first). No persona gets a browsing trail; ~78k `search.interest_events` rows, ~10k rollup rows |
 
 ## Standing
 
-`org.entity_standing` is a cache that a recompute sweep maintains, and nothing in this file is typed
-in: every input is a count over rows the earlier files wrote, and the score, the components and the
-rung come from `org.fn_recompute_standing` — the same function a live sweep runs. The inputs, for
-each freelancer (by user id) and team (by team id):
+`org.entity_standing` is a cache that the Standing sweep maintains (Decision #609), and nothing in this
+file is typed in: it runs that sweep's own functions over every seller. `org.fn_refresh_delivery_inputs`
+derives the inputs from the rows the earlier files wrote, `org.fn_record_settled_mastery` records each
+completed, categorised stage, and `org.fn_refresh_standing_reviews` writes the review average and
+runs `org.fn_recompute_standing`. The seeded writes' marks are then cleared. The inputs, for each
+freelancer (by user id) and team (by team id):
 
 | Input                  | Derived from                                                                                           |
 | :--------------------- | :----------------------------------------------------------------------------------------------------- |
-| `stages_completed`     | Completed `projects.stage_assignments` — the ladder's volume floor counts these                         |
+| `stages_completed`     | Stages the subject held a seat on that completed (a `completed` seat, or a live one on a completed stage) — the ladder's volume floor |
 | `completion_rate`      | Delivered tickets ÷ (delivered + held tickets a workload report was filed on)                          |
-| `on_time_rate`         | Delivered tickets whose ACCEPTED submission arrived by the due date ÷ delivered (the client's later approval is not the freelancer's delay; no due date cannot be late) |
+| `on_time_rate`         | Delivered tickets whose FIRST SENT submission (`COALESCE(sent_at, created_at)`) arrived by the deadline (the ticket's due date, else its stage's) ÷ `on_time_samples`, the delivered tickets that had one (no deadline counts neither way; the client's later approval is not the freelancer's delay) |
+| `delivery_samples` / `estimate_accuracy` / `load_resilience` | Delivered tickets; the claim estimate against delivery; pace alone against pace alongside another project (PM-WP5b). Every seeded seller has fewer than five deliveries, so each efficiency term reads the 0.5 baseline |
 | `client_rating_avg`    | Written last, by the platform's own writer `org.fn_refresh_standing_reviews` (Decision #489): the Bayesian mean of the seeded revealed client reviews, 0 until the first |
 | `peer_rating_avg`      | Reserved and never written; Standing reads the client track alone (#489)                               |
 | `dispute_rate`         | Disputed ÷ all escrows the subject was the payee of                                                    |

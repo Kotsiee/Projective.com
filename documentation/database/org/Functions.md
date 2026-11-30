@@ -457,22 +457,33 @@ read helpers are granted to `authenticated`.
   row (`promoted` / `demoted` / `recomputed`) and emits `standing.recomputed` (+
   `standing.level_changed` on a transition). Creates the `entity_standing` row on first call.
 
-  The weight vector is a **tunable dial**, deliberately surfaced in `components` so the profile can
-  explain the rung and the magnitudes can be re-fitted against `analytics.events`:
+  Every weight is a `security.platform_params` dial (`standing_weight_*`, PM-WP5b, Decision #597 (C)),
+  surfaced as points in `components` so the profile can explain the rung and the magnitudes can be
+  re-fitted against `analytics.events`. A term's points are its weight's share of the weights' total,
+  times 100, times its 0–1 figure (owner, #597 flag (c), Decision #609): while the seeded weights sum
+  to 100 that is the weight itself, and raising a dial scales the others down rather than lifting the
+  ceiling.
 
-  | Component      | Weight | Source                                          |
-  | :------------- | -----: | :---------------------------------------------- |
-  | `completion`   |     25 | `completion_rate`                               |
-  | `on_time`      |     25 | `on_time_rate`                                  |
-  | `reviews`      |     20 | `client_rating_avg / 5` (the client track alone, Decision #489) |
-  | `dispute_free` |     15 | `1 - dispute_rate`; 0 until the subject's first escrow (#489 (b)) |
-  | `workload`     |     10 | `workload_reliability` ($W_i$)                  |
-  | `tenure`       |      5 | `min(tenure_days / 365, 1)`                     |
-  | `penalty`      |      — | minus active `security.penalties` severity      |
+  | Component           | Seeded weight | Source                                                                  |
+  | :------------------ | ------------: | :---------------------------------------------------------------------- |
+  | `completion`        |            25 | `completion_rate`                                                       |
+  | `on_time`           |            25 | `on_time_rate` from the minimum history, else the baseline (efficiency)  |
+  | `reviews`           |            20 | `client_rating_avg / 5` (the client track alone, Decision #489)         |
+  | `dispute_free`      |            15 | `1 - dispute_rate`; 0 until the subject's first escrow (#489 (b))       |
+  | `workload`          |            10 | `workload_reliability` ($W_i$)                                          |
+  | `tenure`            |             5 | `min(tenure_days / 365, 1)`                                             |
+  | `estimate_accuracy` |             0 | `estimate_accuracy` from the minimum history, else the baseline         |
+  | `load_resilience`   |             0 | `load_resilience` from the minimum history, else the baseline           |
+  | `penalty`           |             — | minus active `security.penalties` severity                              |
 
-  `peer_rating_avg` is reserved and never read or written (#489): a perfect record scores 100 and
-  reaches Elite (92). `SECURITY DEFINER` pinned to `search_path = ''`, every name qualified; no client
-  role executes it.
+  An efficiency term reads the subject's own figure once `delivery_samples` reaches
+  `standing_min_delivery_history` (5) and the deliveries carry it (a deadline, an estimate, both
+  single and concurrent work); otherwise `org.fn_efficiency_baseline`. The same three terms at their
+  weights write `reliability_efficiency` (on time alone while the others weigh 0), the composite COMMS
+  SR4 ranks on. `peer_rating_avg` is reserved and never read or written (#489): a perfect record past
+  the minimum history scores 100 and reaches Elite (92). `SECURITY DEFINER` pinned to
+  `search_path = ''`, every name qualified; no client role executes it. Probes:
+  `standing_reviews.sql`, `reliability_inputs.sql`.
 
 - **`org.fn_refresh_standing_reviews(subject_type, subject_id) → smallint`** (Decision #489) — writes
   `client_rating_avg`, the Bayesian mean of the subject's visible, revealed reviews as a `freelancer`
@@ -496,11 +507,51 @@ read helpers are granted to `authenticated`.
   (intensity-weighted, so specialisation reflects effort delivered rather than stage count) and
   `mastery_level`. Emits `mastery.progressed`.
 
-> **Sweep, not trigger.** These are invoked by the backend / an Edge Function cron at
-> `security.platform_params.standing_recompute_interval_hours` (default 24), not by triggers on the
-> project tables — recomputing a composite inside a stage-approval transaction would couple money
-> movement to reputation math. `standing_demotion_grace_days` (default 30) is reserved for the
-> anti-flapping guard on demotions.
+> **Marked, then swept (Decision #609, over #58 (e)'s daily sweep).** No trigger on the project tables
+> runs Standing math: recomputing a composite inside a stage-approval transaction would couple money
+> movement to reputation math (#489). A settled ticket or a completed stage only appends its providers
+> to `org.standing_refresh_queue`, and the `org-refresh-standing` job refreshes them every 15
+> minutes. A review recomputes its subject at once (#489). `standing_recompute_interval_hours` (24)
+> is not read; `standing_demotion_grace_days` (default 30) is reserved for the anti-flapping guard on
+> demotions.
+
+### The delivery record and the Standing sweep (`00001030` §10 — PM-WP5b, Decision #609)
+
+All `SECURITY DEFINER`, `SET search_path = ''`, revoked from `PUBLIC` · `anon` · `authenticated`;
+the refresh and the sweep are also granted to `service_role`. Probe:
+`supabase/probes/reliability_inputs.sql`.
+
+- **`org.fn_standing_dial(key, default) → numeric`** — a `security.platform_params` dial as a number,
+  or the default.
+- **`org.fn_efficiency_baseline(term) → numeric`** — an efficiency term's baseline (`on_time`,
+  `estimate_accuracy`, `load_resilience`): the platform median over the subjects whose
+  `delivery_samples` reach the minimum history and whose record carries the term, else
+  `standing_efficiency_baseline` (0.5).
+- **`org.fn_refresh_delivery_inputs(subject_type, subject_id) → integer`** — re-derives a provider's
+  delivery inputs from their settled record and writes them (the backfill #58 (h) left open; the
+  definitions the seed's first sweep uses). A person: the tickets they hold; a team: the tickets on the
+  stages it holds a seat on; a personal project's tickets count for nothing, and a `user` subject
+  has no delivery record. Delivered = a completed ticket's first sent submission
+  (`COALESCE(sent_at, created_at)`, drafts excluded), else its completion; the deadline is its own
+  due date, else `projects.fn_stage_deadline`. Writes `stages_completed`, `completion_rate`,
+  `on_time_rate`, `dispute_rate`, `workload_reliability`, `tenure_days`, `penalty_severity`,
+  `delivery_samples`, `on_time_samples`, `estimate_accuracy`, `load_resilience` and
+  `delivery_refreshed_at`; returns the delivered tickets counted. It never recomputes the score.
+- **`org.fn_record_settled_mastery(subject_type, subject_id) → integer`** — PM-WP5b step 6 (Decisions
+  #416, #417): `org.fn_record_mastery` once for each of the subject's seats on a completed stage with
+  a `create_category`, then stamps `stage_assignments.mastery_recorded_at`. The intensity is the $W_i$
+  the subject delivered there (a person who delivered nothing records nothing); on time when the stage
+  completed by its deadline or has none.
+- **`org.fn_mark_ticket_standing()`** (trigger, `trg_ticket_mark_standing`) — a ticket whose status,
+  holder or archive changed appends its holder before and after, and every team seated on its stage,
+  to the queue. A personal project marks nothing.
+- **`org.fn_mark_stage_standing()`** (trigger, `trg_stage_mark_standing`) — a stage's first
+  `completed_at` appends its seat holders.
+- **`org.fn_refresh_marked_standing(limit) → integer`** — the sweep: for up to `limit` (200) marked
+  subjects, oldest first, refresh the delivery inputs, record settled mastery and recompute, then
+  delete exactly the marks it read. A transaction-scoped advisory lock holds one subject per sweep; a
+  subject whose refresh fails keeps its marks and is logged as a WARNING. `NULL` sweeps them all.
+  Run by `org-refresh-standing` (`12,27,42,57 * * * *`, `00005060`).
 
 ### Trust signals (`00001030` §9 — Decision #155)
 

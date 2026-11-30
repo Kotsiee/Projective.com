@@ -459,6 +459,11 @@ BEGIN
         -- over a stage or two is a claim one engagement could make, which the volume floor exists to
         -- stop (PRODUCT_SPEC §Standing). A person's rates stay off their page — publishing them is
         -- not ruled — and a subject with no row yet stands on level 1 with no factor to cite.
+        -- The efficiency terms (PM-WP5b, Decision #609) say whether they read the team's own figure:
+        -- `on_time_measured` is false below the minimum history, when the rung reads the platform
+        -- baseline; estimate accuracy and load resilience appear only while their weight dial is above
+        -- 0 (a term that weighs nothing does not stand behind the rung), as a figure or, below the
+        -- minimum history, `null`.
         'standing', CASE WHEN v_seller THEN COALESCE((
             SELECT jsonb_build_object('level', sl.level, 'label', sl.label)
                 || CASE WHEN v_type = 'team' AND es.stages_completed >= (
@@ -467,8 +472,20 @@ BEGIN
                     'stages_completed', es.stages_completed,
                     'completion_rate', es.completion_rate,
                     'on_time_rate', es.on_time_rate,
-                    'dispute_rate', es.dispute_rate
-                )) ELSE '{}'::jsonb END
+                    'dispute_rate', es.dispute_rate,
+                    'on_time_measured', es.delivery_samples
+                            >= org.fn_standing_dial('standing_min_delivery_history', 5)
+                        AND es.on_time_samples > 0
+                ) || CASE WHEN org.fn_standing_dial('standing_weight_estimate_accuracy', 0) > 0
+                        THEN jsonb_build_object('estimate_accuracy', CASE
+                            WHEN es.delivery_samples >= org.fn_standing_dial('standing_min_delivery_history', 5)
+                            THEN es.estimate_accuracy END)
+                        ELSE '{}'::jsonb END
+                  || CASE WHEN org.fn_standing_dial('standing_weight_load_resilience', 0) > 0
+                        THEN jsonb_build_object('load_resilience', CASE
+                            WHEN es.delivery_samples >= org.fn_standing_dial('standing_min_delivery_history', 5)
+                            THEN es.load_resilience END)
+                        ELSE '{}'::jsonb END) ELSE '{}'::jsonb END
             FROM org.entity_standing es
             JOIN org.standing_levels sl ON sl.level = es.level
             WHERE es.subject_id = v_id

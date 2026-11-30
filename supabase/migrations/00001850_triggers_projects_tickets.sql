@@ -124,6 +124,25 @@ CREATE OR REPLACE TRIGGER trg_stage_intensity_terms
     FOR EACH ROW
     EXECUTE FUNCTION projects.fn_stage_intensity_terms();
 
+-- A settled ticket marks its providers for the Standing sweep (Decision #609): no money door runs Standing
+-- math (#489), and the org-refresh-standing job refreshes them within 15 minutes. A plain AFTER UPDATE
+-- with a WHEN, since a removal's status move is a BEFORE trigger's write. Function in 00001030.
+CREATE OR REPLACE TRIGGER trg_ticket_mark_standing
+    AFTER UPDATE ON projects.tickets
+    FOR EACH ROW
+    WHEN (NEW.status IS DISTINCT FROM OLD.status
+        OR NEW.current_assignee_id IS DISTINCT FROM OLD.current_assignee_id
+        OR NEW.archived_at IS DISTINCT FROM OLD.archived_at)
+    EXECUTE FUNCTION org.fn_mark_ticket_standing();
+
+-- A completed stage marks its seat holders, whose stage count and CREATE mastery move with it (Decision
+-- #609). Function in 00001030.
+CREATE OR REPLACE TRIGGER trg_stage_mark_standing
+    AFTER UPDATE ON projects.project_stages
+    FOR EACH ROW
+    WHEN (OLD.completed_at IS NULL AND NEW.completed_at IS NOT NULL)
+    EXECUTE FUNCTION org.fn_mark_stage_standing();
+
 CREATE OR REPLACE TRIGGER trg_open_workload_report
     AFTER INSERT ON projects.ticket_workload_reports
     FOR EACH ROW

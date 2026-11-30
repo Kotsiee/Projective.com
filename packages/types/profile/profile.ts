@@ -163,6 +163,19 @@ export const ProfileStandingFactorsSchema = z.object({
 	onTimeRate: z.number().min(0).max(1),
 	/** The dispute rate (`dispute_rate`); the rung counts `1 - dispute_rate` as "dispute-free". */
 	disputeRate: z.number().min(0).max(1),
+	/**
+	 * Whether the on-time rate is the team's own (PM-WP5b, Decision #609): `false` below the minimum
+	 * history, when the rung reads the platform baseline instead and the line says "Not enough history
+	 * yet". Absent reads as the team's own.
+	 */
+	onTimeMeasured: z.boolean().optional(),
+	/**
+	 * Estimate accuracy, present only while its weight dial is above 0: the team's figure, or `null`
+	 * below the minimum history. Absent: it weighs nothing, so it is not cited.
+	 */
+	estimateAccuracy: z.number().min(0).max(1).nullable().optional(),
+	/** Load resilience, on {@link estimateAccuracy}'s terms. */
+	loadResilience: z.number().min(0).max(1).nullable().optional(),
 });
 export type ProfileStandingFactors = z.infer<typeof ProfileStandingFactorsSchema>;
 

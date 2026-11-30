@@ -6,6 +6,7 @@ import {
 	type EstimatedSpend,
 	isFastResponder,
 	type ProfileMetaFact,
+	type ReliabilityHistoryView,
 	responseLabel,
 	reviewsHref,
 	standingFactorFacts,
@@ -34,6 +35,8 @@ export interface ProfileMetricsProps {
 	profile: ProfileView;
 	/** The estimated spend floor across the seller's listings; `null` when nothing carries a price. */
 	spend: EstimatedSpend | null;
+	/** The Dev Context Switcher's delivery-history position for a team's factors (PM-WP5b); `auto` by default. */
+	history?: ReliabilityHistoryView;
 }
 
 interface Metric {
@@ -55,7 +58,11 @@ function clientReviewsSub(count: number): string {
 	return `${count} ${count === 1 ? "review" : "reviews"} from freelancers`;
 }
 
-function metricsFor(profile: ProfileView, spend: EstimatedSpend | null): Metric[] {
+function metricsFor(
+	profile: ProfileView,
+	spend: EstimatedSpend | null,
+	history: ReliabilityHistoryView = "auto",
+): Metric[] {
 	const items: Metric[] = [];
 	const track = profile.rating.asHelper ?? profile.rating.asClient;
 	if (profile.kind === "business") {
@@ -98,7 +105,7 @@ function metricsFor(profile: ProfileView, spend: EstimatedSpend | null): Metric[
 			value: standing.label,
 			label: "Standing",
 			sub: volumeLabel ?? undefined,
-			facts: standingFactorFacts(standing.factors, profile.kind),
+			facts: standingFactorFacts(standing.factors, profile.kind, history),
 		});
 	} else if (volumeLabel) {
 		items.push({ key: "volume", value: volumeLabel, label: null });
@@ -149,8 +156,10 @@ function MetricBody({ metric }: { metric: Metric }): JSX.Element {
 	);
 }
 
-export function ProfileMetrics({ profile, spend }: ProfileMetricsProps): JSX.Element | null {
-	const items = metricsFor(profile, spend);
+export function ProfileMetrics(
+	{ profile, spend, history }: ProfileMetricsProps,
+): JSX.Element | null {
+	const items = metricsFor(profile, spend, history);
 	if (items.length === 0) return null;
 	return (
 		<ul class="pf-metrics" role="list">

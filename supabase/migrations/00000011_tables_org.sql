@@ -1114,6 +1114,25 @@ CREATE TABLE org.entity_standing (
     tenure_days integer NOT NULL DEFAULT 0 CHECK (tenure_days >= 0),
     -- Active penalty severity subtracted at recompute (security.penalties aggregate).
     penalty_severity numeric(6, 2) NOT NULL DEFAULT 0,
+    -- The efficiency terms of the Reliability Index (Decision #338, ruling P4; #597 (B), (C)), written by
+    -- org.fn_refresh_delivery_inputs from the subject's settled tickets. `delivery_samples` counts the
+    -- delivered tickets: below the minimum history (`standing_min_delivery_history`, 5) every efficiency
+    -- term, deadline adherence included, reads the platform median instead of the subject's own figure.
+    -- `on_time_samples` is the delivered tickets that had a deadline, the on-time rate's denominator (a
+    -- ticket with no deadline counts neither way). The two new measures are NULL until a delivery
+    -- carries their evidence: an estimate given at claim, or work delivered both alone and alongside
+    -- another project.
+    delivery_samples integer NOT NULL DEFAULT 0 CHECK (delivery_samples >= 0),
+    on_time_samples integer NOT NULL DEFAULT 0 CHECK (on_time_samples >= 0),
+    estimate_accuracy numeric(5, 4) CHECK (estimate_accuracy BETWEEN 0 AND 1),
+    load_resilience numeric(5, 4) CHECK (load_resilience BETWEEN 0 AND 1),
+    -- The efficiency composite search ranks on (`reliability_efficiency`, COMMS SR4, Decision #587): the
+    -- three efficiency terms (on-time, estimate accuracy, load resilience), each at its own figure or at
+    -- the baseline, weighted by their Standing dials. Written by org.fn_recompute_standing; 0.5, the
+    -- empty platform's baseline, until the subject's first recompute.
+    reliability_efficiency numeric(5, 4) NOT NULL DEFAULT 0.5 CHECK (reliability_efficiency BETWEEN 0 AND 1),
+    -- When org.fn_refresh_delivery_inputs last read the subject's delivery record; NULL until it has.
+    delivery_refreshed_at timestamptz,
     -- Per-component contribution, for the "why am I this rung" profile surface.
     components jsonb NOT NULL DEFAULT '{}'::jsonb,
     -- The earned trust signals (org.fn_refresh_active_adornments): at most one slug per dimension, the
@@ -1154,6 +1173,18 @@ CREATE TABLE org.standing_events (
     components jsonb NOT NULL DEFAULT '{}'::jsonb,
     note text,
     created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- The subjects whose delivery record changed since their Standing was last refreshed (Decision #609).
+-- A ticket's settlement only marks its payee and its team here, so no money door runs Standing math
+-- (Decision #489, narrowing #58 (e)); the org-refresh-standing job drains it every 15 minutes through
+-- org.fn_refresh_marked_standing. Append-only and never unique, so a mark never waits on a sweep: the
+-- sweep deletes exactly the rows it read. Definer-only.
+CREATE TABLE org.standing_refresh_queue (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    subject_type org.standing_subject NOT NULL,
+    subject_id uuid NOT NULL,
+    marked_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE org.create_mastery (

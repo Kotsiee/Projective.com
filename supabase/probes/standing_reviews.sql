@@ -255,9 +255,14 @@ BEGIN
     RETURNING id INTO v_stage;
     INSERT INTO finance.escrows (project_stage_id, payer_user_id, payee_type, payee_id, amount_cents, currency, status)
     VALUES (v_stage, c, 'freelancer', e, 10000, 'USD', 'released');
+    -- A perfect on-time record counts only from the minimum history (Decision #609): below it the
+    -- on-time term reads the platform baseline.
     INSERT INTO org.entity_standing (subject_type, subject_id, stages_completed, completion_rate, on_time_rate,
-                                     client_rating_avg, dispute_rate, workload_reliability, tenure_days)
-    VALUES ('freelancer', e, (SELECT max(l.min_completed_stages) FROM org.standing_levels l), 1, 1, 5, 0, 1, 400);
+                                     client_rating_avg, dispute_rate, workload_reliability, tenure_days,
+                                     delivery_samples, on_time_samples)
+    VALUES ('freelancer', e, (SELECT max(l.min_completed_stages) FROM org.standing_levels l), 1, 1, 5, 0, 1, 400,
+            org.fn_standing_dial('standing_min_delivery_history', 5)::integer,
+            org.fn_standing_dial('standing_min_delivery_history', 5)::integer);
     -- Recompute first: a score read in the same expression would see the row from before the update.
     v_level := org.fn_recompute_standing('freelancer', e);
     PERFORM pg_temp.check(v_level = 5

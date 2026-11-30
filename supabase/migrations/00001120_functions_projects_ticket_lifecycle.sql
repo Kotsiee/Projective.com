@@ -1056,7 +1056,16 @@ $$;
 -- the IP Transfer Deed at the version in effect, once per version (LG3), after every other gate has
 -- passed, so a refusal for any other reason is said first: `p_legal` carries the version the dialog
 -- showed, and an unaccepted deed unwinds the claim whole. A hold the client cannot fund asks nothing.
-CREATE OR REPLACE FUNCTION projects.claim_ticket(p_ticket_id uuid, p_assignee_id uuid, p_legal jsonb DEFAULT NULL)
+--
+-- `p_estimated_delivery_at` is the claimant's optional estimate of when they will deliver (Decision
+-- #597 (B), PM-WP5b): after the claim, shown to the client, and read by the Reliability Index's estimate
+-- accuracy. It is written only when the claim happened; a claim without one counts neither way.
+CREATE OR REPLACE FUNCTION projects.claim_ticket(
+    p_ticket_id uuid,
+    p_assignee_id uuid,
+    p_legal jsonb DEFAULT NULL,
+    p_estimated_delivery_at timestamptz DEFAULT NULL
+)
 RETURNS uuid AS $$
 DECLARE
     v_actor   uuid := auth.uid();
@@ -1072,6 +1081,11 @@ BEGIN
     IF p_assignee_id IS DISTINCT FROM v_actor THEN
         RAISE EXCEPTION 'You can only claim a ticket for yourself; the project owner assigns it to anyone else.'
             USING ERRCODE = '42501';
+    END IF;
+
+    IF p_estimated_delivery_at IS NOT NULL AND p_estimated_delivery_at <= now() THEN
+        RAISE EXCEPTION 'Your expected delivery date has to be after you claim the ticket.'
+            USING ERRCODE = '22023';
     END IF;
 
     SELECT project_id, current_stage_id INTO v_project, v_stage FROM projects.tickets WHERE id = p_ticket_id;
@@ -1121,6 +1135,11 @@ BEGIN
     v_escrow := projects.fn_assign_ticket_core(p_ticket_id, p_assignee_id, true);
     IF v_escrow IS NOT NULL AND NOT projects.fn_is_personal_project(v_project) THEN
         PERFORM org.fn_require_legal_acceptance('ip-transfer-deed', p_legal);
+    END IF;
+    IF p_estimated_delivery_at IS NOT NULL THEN
+        UPDATE projects.tickets t
+           SET estimated_delivery_at = p_estimated_delivery_at
+         WHERE t.id = p_ticket_id AND t.current_assignee_id = v_actor;
     END IF;
     RETURN v_escrow;
 END;

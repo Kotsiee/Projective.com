@@ -163,6 +163,11 @@ export interface RawProfile {
 			completion_rate: number | string;
 			on_time_rate: number | string;
 			dispute_rate: number | string;
+			/** PM-WP5b: whether the on-time rate is the team's own, past the minimum history. */
+			on_time_measured?: boolean;
+			/** PM-WP5b: present only while weighted; `null` below the minimum history. */
+			estimate_accuracy?: number | string | null;
+			load_resilience?: number | string | null;
 		} | null;
 	} | null;
 	architect: boolean;
@@ -303,11 +308,22 @@ export function standingFactorsOf(
 	const dispute = rate(raw.dispute_rate);
 	if (!Number.isInteger(stages) || stages < 0) return undefined;
 	if (completion === null || onTime === null || dispute === null) return undefined;
+	// An efficiency term the read leaves out weighs nothing; one it carries as `null` is below the
+	// minimum history (PM-WP5b). A figure that does not read as a fraction is dropped, never shown as 0.
+	const efficiency = (value: number | string | null | undefined): number | null | undefined =>
+		value === undefined ? undefined : value === null ? null : rate(value) ?? undefined;
 	return {
 		stagesCompleted: stages,
 		completionRate: completion,
 		onTimeRate: onTime,
 		disputeRate: dispute,
+		...(typeof raw.on_time_measured === "boolean" ? { onTimeMeasured: raw.on_time_measured } : {}),
+		...(efficiency(raw.estimate_accuracy) !== undefined
+			? { estimateAccuracy: efficiency(raw.estimate_accuracy) }
+			: {}),
+		...(efficiency(raw.load_resilience) !== undefined
+			? { loadResilience: efficiency(raw.load_resilience) }
+			: {}),
 	};
 }
 

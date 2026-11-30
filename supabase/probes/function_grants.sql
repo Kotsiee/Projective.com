@@ -184,7 +184,7 @@ INSERT INTO probe_actor_reviewed VALUES
     ('org.transfer_workspace_ownership(text,uuid,uuid,boolean)', 'authorised: only the owner, to an active member', NULL),
     ('org.update_workspace_member(text,uuid,jsonb)',         'authorised: manage_roles and a higher rank', NULL),
     ('projects.assign_ticket_manual(uuid,uuid)',             'authorised: review authority, to a live seat holder', NULL),
-    ('projects.claim_ticket(uuid,uuid,jsonb)',               'caller: the assignee must be auth.uid()', NULL),
+    ('projects.claim_ticket(uuid,uuid,jsonb,timestamptz)',   'caller: the assignee must be auth.uid()', NULL),
     ('projects.get_engagement_context(uuid)',                'caller: only rows between auth.uid() and the counterpart', NULL),
     ('projects.invite_to_project(uuid,uuid,uuid,text,text,bigint,jsonb)', 'authorised: can_manage_project_members', NULL),
     ('projects.record_host_attendance(uuid,uuid)',           'authorised: only the session host', NULL),
@@ -192,7 +192,8 @@ INSERT INTO probe_actor_reviewed VALUES
     ('scheduling.fn_owner_manages(scheduling.owner_type,uuid)', 'predicate: does auth.uid() manage the owner', NULL),
     ('scheduling.fn_owner_visible(scheduling.owner_type,uuid)', 'predicate: does auth.uid() own or share the schedule', NULL),
     ('scheduling.invite_to_event(uuid,uuid[],text[])',       'authorised: fn_can_manage_schedule on the event', NULL),
-    ('scheduling.withdraw_invitation(uuid,uuid)',            'authorised: fn_can_manage_schedule on the event', NULL);
+    ('scheduling.withdraw_invitation(uuid,uuid)',            'authorised: fn_can_manage_schedule on the event', NULL),
+    ('security.record_mfa_reset(uuid,text)',                 'authorised: platform operators only (security.is_admin()), for a person with an open two-step reset request, by the method their account needs (#612)', NULL);
 
 -- The argument names that mean "a person or an owner". Matched on the argument name, uuid or uuid[].
 CREATE TEMP TABLE probe_actor_arg (pattern text) ON COMMIT DROP;
@@ -221,8 +222,8 @@ BEGIN
             ('authenticated', 'public.handle_new_user()', false),
             ('anon',          'public.handle_email_confirmed()', false),
             ('authenticated', 'public.handle_email_confirmed()', false),
-            ('anon',          'projects.claim_ticket(uuid,uuid,jsonb)', false),
-            ('authenticated', 'projects.claim_ticket(uuid,uuid,jsonb)', true),
+            ('anon',          'projects.claim_ticket(uuid,uuid,jsonb,timestamptz)', false),
+            ('authenticated', 'projects.claim_ticket(uuid,uuid,jsonb,timestamptz)', true),
             ('anon',          'projects.fn_assign_ticket_core(uuid,uuid,boolean)', false),
             ('authenticated', 'projects.fn_assign_ticket_core(uuid,uuid,boolean)', false),
             ('anon',          'projects.assign_ticket_manual(uuid,uuid)', false),
@@ -235,7 +236,7 @@ BEGIN
             ('authenticated', 'projects.fund_stage(uuid,uuid,bigint)', false),
             ('anon',          'projects.fund_stage(uuid,uuid,bigint,jsonb)', false),
             ('authenticated', 'projects.fund_stage(uuid,uuid,bigint,jsonb)', true),
-            ('service_role',  'projects.claim_ticket(uuid,uuid,jsonb)', true),
+            ('service_role',  'projects.claim_ticket(uuid,uuid,jsonb,timestamptz)', true),
             -- The doors whose grants once sat beside their functions in 00001100 / 00001130.
             ('authenticated', 'projects.create_project(jsonb)', true),
             ('authenticated', 'projects.respond_to_project_invitation(uuid,boolean)', true),

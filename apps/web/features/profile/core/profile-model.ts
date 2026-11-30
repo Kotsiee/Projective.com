@@ -550,21 +550,82 @@ function percent(rate: number): string {
  * flawless engagement never reads "100% on time · No disputes"; a read without any (or one that
  * somehow counts no stage) gets none here either — a rate over nothing is not a fact. A dispute rate
  * that rounds to nothing still reads 1%, so a record with disputes never claims "No disputes".
+ *
+ * The efficiency terms (PM-WP5b, Decision #609) say when the rung reads the platform baseline rather
+ * than the team's own figure, below five delivered tickets: "On time: not enough history yet". Estimate
+ * accuracy and load resilience join the line only while their weight dial is above 0. `history` is the
+ * Dev Context Switcher's `reliabilityHistory` position.
  */
 export function standingFactorFacts(
 	factors: ProfileStandingFactors | undefined,
 	kind: ProfileKind,
+	history: ReliabilityHistoryView = "auto",
 ): ProfileMetaFact[] {
 	if (kind !== "team" || !factors || factors.stagesCompleted < 1) return [];
 	const disputed = Math.max(1, Math.round(factors.disputeRate * 100));
 	const disputes: ProfileMetaFact = factors.disputeRate === 0
 		? "No disputes"
 		: { text: `${disputed}% disputed`, tabular: true };
-	return [
-		{ text: `${percent(factors.onTimeRate)} on time`, tabular: true },
+	const facts: (ProfileMetaFact | null)[] = [
+		efficiencyFact(
+			"On time",
+			"on time",
+			factors.onTimeRate,
+			factors.onTimeMeasured !== false,
+			history,
+		),
 		{ text: `${percent(factors.completionRate)} completion`, tabular: true },
 		disputes,
 	];
+	if (factors.estimateAccuracy !== undefined) {
+		const accuracy = factors.estimateAccuracy;
+		const fact = efficiencyFact(
+			"Estimate accuracy",
+			"estimate accuracy",
+			accuracy,
+			accuracy !== null,
+			history,
+		);
+		if (fact) facts.push(fact);
+	}
+	if (factors.loadResilience !== undefined) {
+		const resilience = factors.loadResilience;
+		const fact = efficiencyFact(
+			"Load resilience",
+			"load resilience",
+			resilience,
+			resilience !== null,
+			history,
+		);
+		if (fact) facts.push(fact);
+	}
+	return facts.filter((f): f is ProfileMetaFact => f !== null);
+}
+
+/**
+ * The Dev Context Switcher's delivery-history position for the factors line (PM-WP5b): the server's
+ * read, every efficiency term at the baseline, or every term the read carries a figure for as measured.
+ */
+export type ReliabilityHistoryView = "auto" | "baseline" | "measured";
+
+/**
+ * One efficiency term of the Reliability Index as a fact (PM-WP5b, Decision #609): its figure ("96% on
+ * time") when `measured`, or, below the minimum history where the rung reads the platform baseline,
+ * "On time: not enough history yet". A `measured` simulation of a term with no figure to show is left
+ * out rather than invented.
+ */
+function efficiencyFact(
+	name: string,
+	suffix: string,
+	figure: number | null | undefined,
+	measured: boolean,
+	history: ReliabilityHistoryView,
+): ProfileMetaFact | null {
+	if (history === "baseline" || (history === "auto" && (!measured || figure == null))) {
+		return `${name}: not enough history yet`;
+	}
+	if (figure == null) return null;
+	return { text: `${percent(figure)} ${suffix}`, tabular: true };
 }
 // #endregion
 

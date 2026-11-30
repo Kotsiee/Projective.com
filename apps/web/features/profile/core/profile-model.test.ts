@@ -369,6 +369,60 @@ Deno.test("standingFactorFacts: a team's on time · completion · disputes, neve
 	assertEquals(standingFactorFacts(undefined, "team"), []);
 });
 
+Deno.test("standingFactorFacts: an efficiency term below the minimum history says so (PM-WP5b)", () => {
+	const record = { stagesCompleted: 6, completionRate: 1, onTimeRate: 0.957, disputeRate: 0 };
+	// The rung reads the platform baseline, so the team's own rate is not cited.
+	assertEquals(
+		standingFactorFacts({ ...record, onTimeMeasured: false }, "team")[0],
+		"On time: not enough history yet",
+	);
+	assertEquals(standingFactorFacts({ ...record, onTimeMeasured: true }, "team")[0], {
+		text: "96% on time",
+		tabular: true,
+	});
+	// The two newest terms are cited only when the read carries them (their weight is above 0).
+	assertEquals(
+		standingFactorFacts({ ...record, estimateAccuracy: 0.812, loadResilience: null }, "team").slice(
+			3,
+		),
+		[
+			{ text: "81% estimate accuracy", tabular: true },
+			"Load resilience: not enough history yet",
+		],
+	);
+	assertEquals(standingFactorFacts(record, "team").length, 3);
+});
+
+Deno.test("standingFactorFacts: the Dev Context Switcher's delivery history (PM-WP5b)", () => {
+	const record = {
+		stagesCompleted: 6,
+		completionRate: 1,
+		onTimeRate: 0.957,
+		disputeRate: 0,
+		estimateAccuracy: 0.8,
+	};
+	assertEquals(standingFactorFacts(record, "team", "baseline"), [
+		"On time: not enough history yet",
+		{ text: "100% completion", tabular: true },
+		"No disputes",
+		"Estimate accuracy: not enough history yet",
+	]);
+	// Measured shows the figures the read carries, and invents none.
+	assertEquals(
+		standingFactorFacts(
+			{ ...record, onTimeMeasured: false, loadResilience: null },
+			"team",
+			"measured",
+		),
+		[
+			{ text: "96% on time", tabular: true },
+			{ text: "100% completion", tabular: true },
+			"No disputes",
+			{ text: "80% estimate accuracy", tabular: true },
+		],
+	);
+});
+
 Deno.test("reviewSummaryFor: a team draws one aggregate with a count badge and no stance filter", () => {
 	const track = { value: 4.8, count: 3 };
 	assertEquals(reviewSummaryFor("team", { asHelper: track }), {

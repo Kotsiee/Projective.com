@@ -34,6 +34,7 @@ import type { FollowDirection } from "@projective/types/profile";
 import { ENTITY_META } from "../components/profile-glyphs.tsx";
 import { adornmentItems, shownAdornments } from "../core/trust-signals.ts";
 import { useTrustSignalOverride } from "../hooks/useTrustSignalOverride.ts";
+import { useReliabilityHistoryOverride } from "../hooks/useReliabilityHistoryOverride.ts";
 import ConsultationModal from "../components/hire/ConsultationModal.tsx";
 import { ProjectCreateModal } from "@features/projects/components/ProjectCreateModal.tsx";
 import ProjectAssignModal from "../components/hire/ProjectAssignModal.tsx";
@@ -277,6 +278,7 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 
 	const seller = !preview && isSellerKind(profile.kind);
 	const trustOverride = useTrustSignalOverride();
+	const reliabilityHistory = useReliabilityHistoryOverride();
 	const stamp = trustOverride.stamp === "auto" ? profile.verificationStamp : trustOverride.stamp;
 	const adornments = isSellerKind(profile.kind)
 		? adornmentItems(shownAdornments(profile.adornments, trustOverride.adornments))
@@ -416,7 +418,7 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 						/>
 					</div>
 
-					<ProfileMetrics profile={profile} spend={spend} />
+					<ProfileMetrics profile={profile} spend={spend} history={reliabilityHistory} />
 
 					{!showcase && canShowcase && !showcaseEditing.value && (
 						<div id="showcase" class="pf-ownerblock pf-hero__showcasestub">

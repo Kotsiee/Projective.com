@@ -3737,8 +3737,14 @@ This score is derived from hard data captured by the `ResourceAllocation` engine
 - **Load resilience:** how far a freelancer's delivery slows when several projects run at once.
 
 The last three are the platform's measure of how efficiently someone works, built from delivery data
-rather than from any category or self-declared figure. Until there is enough of a person's own data,
-they sit at a baseline. **Not built yet** (Decision #338, ruling P4).
+rather than from any category or self-declared figure. A freelancer may give an optional delivery
+date when they claim a ticket: the client sees it, and it is fixed once given. Deadline adherence is
+the on-time delivery the index already scores, now read from when the work was first sent against
+the ticket's deadline. Until someone has delivered enough work of their own, each of the three reads
+the platform baseline (the typical figure of those who have), so a newcomer starts mid-field rather
+than at zero. The index refreshes within minutes of a ticket settling, never inside the settlement
+itself (Decisions #338 ruling P4, #597, #609; the weights, the minimum history and the baseline are in
+`finance-model.md` §16.3).
 
 > **The "Architect" Tier:** Freelancers who consistently manage multi-person Stages with high
 > Velocity and Accuracy earn the "Architect" designation. This unlocks the ability to lead

@@ -797,6 +797,12 @@ export const BoardCardSchema = z.object({
 	 * a milestone at its due date, because nobody has started and a span would be inventing one.
 	 */
 	claimedAt: z.string().max(40).nullable().default(null),
+	/**
+	 * The claimant's own estimate of when they will deliver (`projects.tickets.estimated_delivery_at`;
+	 * Decision #597 (B), PM-WP5b): given at claim, shown to the client and fixed until PM-WP6's
+	 * agreement door. Absent or `null` when the claim carried none.
+	 */
+	estimatedDeliveryAt: z.string().max(40).nullable().optional(),
 	/** Whether escrow is currently held for this ticket (moving it into Done releases it). */
 	escrowHeld: z.boolean(),
 	/**
@@ -1640,8 +1646,31 @@ export const ClaimTicketSchema = z.object({
 	projectId: z.string().min(1).max(120),
 	ticketId: z.string().min(1).max(120),
 	legalAcceptance: LegalCommitStampSchema.optional(),
+	/**
+	 * The claimant's optional estimate of when they will deliver (Decision #597 (B), PM-WP5b): an ISO
+	 * instant after the claim ({@link claimEstimateRefusal}); the client sees it, and the Reliability
+	 * Index's estimate accuracy reads it against the first sent submission.
+	 */
+	estimatedDeliveryAt: z.string().datetime({ offset: true }).optional(),
 });
 export type ClaimTicket = z.infer<typeof ClaimTicketSchema>;
+
+/** The refusal `projects.claim_ticket` gives an estimate that is not after the claim (22023). */
+export const CLAIM_ESTIMATE_REFUSAL =
+	"Your expected delivery date has to be after you claim the ticket.";
+
+/**
+ * Why an estimate cannot be given at a claim made `now`, in `projects.claim_ticket`'s words, or `null`
+ * when it can: it must fall after the claim. Mirrors the door so the dialog and the stub refuse alike.
+ */
+export function claimEstimateRefusal(
+	estimatedDeliveryAt: string | undefined,
+	now: number,
+): string | null {
+	if (estimatedDeliveryAt === undefined) return null;
+	const at = Date.parse(estimatedDeliveryAt);
+	return Number.isFinite(at) && at > now ? null : CLAIM_ESTIMATE_REFUSAL;
+}
 
 /**
  * Delete one ticket (`projects.delete_ticket`) — PRODUCT_SPEC §Deletion Protocol. The door decides what

@@ -137,7 +137,7 @@ REVOKE ALL ON FUNCTION projects.fn_assert_team_can_apply (uuid) FROM PUBLIC, ano
 -- reviewer's routing switch, its pin and the pinned freelancer's decline (00001140, Decision #547). The
 -- claim core they share, projects.fn_assign_ticket_core, takes any assignee and checks nothing, and
 -- fn_assert_ticket_assignable is one of its steps, so neither is granted.
-GRANT EXECUTE ON FUNCTION projects.claim_ticket (uuid, uuid, jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION projects.claim_ticket (uuid, uuid, jsonb, timestamptz) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.set_stage_assignment_mode (uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.assign_ticket_manual (uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.decline_ticket_pin (uuid) TO authenticated;
@@ -781,6 +781,20 @@ EXECUTE ON FUNCTION org.fn_record_mastery (
     numeric,
     boolean
 ) TO service_role;
+
+-- The delivery record, the efficiency terms and the Standing sweep (PM-WP5b, Decision #609): platform
+-- only. The two mark functions are trigger bodies; the sweep runs from pg_cron as postgres.
+REVOKE ALL ON FUNCTION org.fn_standing_dial (text, numeric) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION org.fn_efficiency_baseline (text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION org.fn_refresh_delivery_inputs (org.standing_subject, uuid)
+FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION org.fn_record_settled_mastery (org.standing_subject, uuid)
+FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION org.fn_mark_ticket_standing () FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION org.fn_mark_stage_standing () FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION org.fn_refresh_marked_standing (integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION org.fn_refresh_delivery_inputs (org.standing_subject, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION org.fn_refresh_marked_standing (integer) TO service_role;
 
 -- Trust signals (Decision #155): derived by the platform only. The setup-progress read is the caller's
 -- own (the function refuses another person's id), so it is open to a signed-in caller alone.
@@ -2612,6 +2626,14 @@ GRANT EXECUTE ON FUNCTION security.clear_session_context () TO authenticated;
 -- keep it; it answers only about auth.uid(), which is false for a guest.
 REVOKE ALL ON FUNCTION security.is_admin () FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION security.is_admin () TO anon, authenticated, service_role;
+
+-- The two-step reset doors (00001001, Decision #612 (A)). The list and the reset are OPERATOR doors:
+-- each refuses anyone but security.is_admin() itself. security.record_mfa_reset_request is named here
+-- only to say it stays the service role's (the deny-by-default region above): the app records a
+-- request after checking the password and the code it mailed, which a session calling the database
+-- directly could prove neither of. The two fn_ helpers are internal.
+GRANT EXECUTE ON FUNCTION security.list_mfa_reset_requests () TO authenticated;
+GRANT EXECUTE ON FUNCTION security.record_mfa_reset (uuid, text) TO authenticated;
 -- #endregion
 
 -- #region Scheduling privacy doors (2026-09-28)
