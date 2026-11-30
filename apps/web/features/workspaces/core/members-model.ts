@@ -939,17 +939,17 @@ export interface DrawerContext {
 /**
  * Whether the viewer may flip one capability from where it stands: anything on may be taken away; an
  * off capability may be switched on only by a viewer who holds it (offering is granting), or — when
- * the role grants it — by clearing the revocation. A business's owner-reserved rights move only at
- * the owner's hand (Decision #230 (d)), and its billing right goes only to an admin seat
- * (`org.update_workspace_member`: "the billing right goes only to an admin").
+ * the role grants it — by clearing the revocation. Owner-reserved rights (a business's three, a team's
+ * billing right) move only at the owner's hand (Decision #230 (d), #618 (5)), and the billing right
+ * goes only to an admin seat (`org.update_workspace_member`: "the billing right goes only to an admin").
  */
 export function capabilityToggleable(facet: PermissionFacet, ctx: DrawerContext): boolean {
 	if (!ctx.editable) return false;
 	if (reservedCapabilities(ctx.kind).includes(facet.capability) && !ctx.viewerIsOwner) return false;
 	if (facet.effective) return true;
 	if (
-		ctx.kind === "business" && facet.capability === "manage_billing" &&
-		ctx.draftRank !== undefined && ctx.draftRank !== "admin"
+		facet.capability === "manage_billing" && ctx.draftRank !== undefined &&
+		ctx.draftRank !== "admin"
 	) return false;
 	return facet.fromRole || ctx.viewerCaps.includes(facet.capability);
 }
@@ -1518,16 +1518,19 @@ export function memberSaveRefusal(
 }
 
 /**
- * The overrides a draft can hold at its rank: on a business the billing right lives only on an admin
- * seat, so a draft that moves a member off one drops it — the server would strip it, and refuse a
- * patch that kept it ("the billing right goes only to an admin").
+ * The overrides a draft can hold at its rank: on either kind the billing right lives only on an admin
+ * seat (#618 (5) for a team), so a draft that moves a member off one drops it — the server would
+ * strip it, and refuse a patch that kept it ("the billing right goes only to an admin").
  */
 export function overridesAtRank(
 	kind: WorkspaceKind,
 	draft: OverrideDraft,
 	rank: WorkspaceRole,
 ): OverrideDraft {
-	if (kind !== "business" || rank === "admin" || !draft.granted.includes("manage_billing")) {
+	if (
+		rank === "admin" || !draft.granted.includes("manage_billing") ||
+		!reservedCapabilities(kind).includes("manage_billing")
+	) {
 		return draft;
 	}
 	return { granted: draft.granted.filter((c) => c !== "manage_billing"), revoked: draft.revoked };
@@ -1547,11 +1550,17 @@ export function reservedAdded(
 	return reservedCapabilities(kind).filter((c) => after.has(c) && !before.has(c));
 }
 
-/** What holding each owner-reserved right lets an admin do, as a clause. */
-const RESERVED_ACT: Readonly<Partial<Record<WorkspaceCapability, string>>> = {
-	withdraw_funds: "move money out of the wallet to a bank account",
-	manage_billing: "pay the plan and the invoices and run the business's verification",
-	archive_entity: "archive the whole business",
+/** What holding each owner-reserved right lets an admin do, as a clause, per kind. */
+const RESERVED_ACT: Readonly<
+	Record<WorkspaceKind, Readonly<Partial<Record<WorkspaceCapability, string>>>>
+> = {
+	business: {
+		withdraw_funds: "move money out of the wallet to a bank account",
+		manage_billing: "pay the plan and the invoices and run the business's verification",
+		archive_entity: "archive the whole business",
+	},
+	// A team's billing right reaches its plan only; its wallet and payouts stay yours (#618 (5)).
+	team: { manage_billing: "buy and manage the team's plan" },
 };
 
 /** "a", "a and b", "a, b and c". */
@@ -1570,12 +1579,15 @@ export function reservedGrantWarning(
 	name: string,
 	added: readonly WorkspaceCapability[],
 	coOwner: boolean,
+	kind: WorkspaceKind = "business",
 ): string | null {
 	if (added.length === 0) return null;
 	if (coOwner) {
 		return `${name} becomes a co-owner: they can withdraw from the wallet, pay the plan and the invoices, and archive the business — everything you can but hand ownership over. Only you can take it away, and they can't pass it on.`;
 	}
-	const acts = clauseList(added.map((c) => RESERVED_ACT[c] ?? CAPABILITY_LABEL[c].toLowerCase()));
+	const acts = clauseList(
+		added.map((c) => RESERVED_ACT[kind][c] ?? CAPABILITY_LABEL[c].toLowerCase()),
+	);
 	return `${name} can then ${acts}. Only you can take it away, and they can't pass it on.`;
 }
 

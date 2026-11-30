@@ -83,6 +83,7 @@ import {
 	seedNote,
 	startPointOf,
 	startPoints,
+	TEAM_RESERVED_LOCK,
 	toggleRoleCap,
 	VIEW_LOCK,
 } from "./roles-model.ts";
@@ -334,9 +335,11 @@ Deno.test("canvas: exactly the capabilities the kind renders, in its domains —
 		assertEquals(canvas.total, capabilitiesForKind(kind).length, kind);
 	}
 	const team = rowsOf(canvasFor("r-designer")).map((r) => r.capability);
-	for (const cap of ["purchase", "hire", "contribute_funds", "approve_spend", "manage_billing"]) {
+	for (const cap of ["purchase", "hire", "contribute_funds", "approve_spend"]) {
 		assert(!team.includes(cap as WorkspaceCapability), `a team renders ${cap}`);
 	}
+	// A team renders its plan's billing right (#618 (5)); it is reserved, so no role carries it.
+	assert(team.includes("manage_billing"), "a team renders manage_billing");
 });
 
 Deno.test("canvas: every row says what it does; a consequential one says its consequence and is flagged", () => {
@@ -433,8 +436,13 @@ Deno.test("canvas: on a role the viewer may edit, a row they may not grant says 
 		"on is removable",
 	);
 	assertStrictEquals(rows.find((r) => r.capability === "bind_seat")?.lock, null, "theirs to grant");
-	// A team owner holds every right and a team reserves none: nothing is fixed.
-	assert(rowsOf(canvasFor("r-designer")).every((r) => r.lock === null));
+	// A team owner holds every right; the team's one reserved right, billing (#618 (5)), is fixed.
+	assertEquals(
+		rowsOf(canvasFor("r-designer")).filter((r) => r.lock !== null).map((
+			r,
+		) => [r.capability, r.lock]),
+		[["manage_billing", TEAM_RESERVED_LOCK]],
+	);
 	// A business owner: the reserved rights are fixed on every custom role.
 	const bizRoles = [
 		role("b-owner", "owner", "owner", presetCapabilities("owner", "business")),

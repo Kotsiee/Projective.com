@@ -115,13 +115,12 @@ const BUSINESS_ONLY: readonly WorkspaceCapability[] = [
 	"hire",
 	"contribute_funds",
 	"approve_spend",
-	"manage_billing",
 ];
 
 /**
  * The capability rows a given kind renders. A team never shows "approve spend" (it earns, it does
  * not run a purchase-approval ladder); a business never shows "bind seat" (it buys delivery, it does
- * not deliver). Everything else is shared.
+ * not deliver). Everything else is shared — a team's "manage billing" is its plan's (Decision #618 (5)).
  */
 export function capabilitiesForKind(kind: WorkspaceKind): WorkspaceCapability[] {
 	const excluded = kind === "team" ? BUSINESS_ONLY : TEAM_ONLY;
@@ -172,8 +171,7 @@ export const CONSEQUENTIAL: readonly WorkspaceCapability[] = [
  * A business's **owner-reserved** rights (Decision #230 (d), (d.1)): the three acts the owner holds and
  * the admin preset does not. Only the owner grants or revokes them, the holder may give a granted one
  * up, and an ownership transfer clears every grant of them. `manage_billing` is never a role's — it
- * goes to a named admin seat by an explicit owner grant. A team reserves nothing (its billing right
- * stays the owner's, projected on the vault).
+ * goes to a named admin seat by an explicit owner grant. A team reserves only {@link TEAM_RESERVED}.
  */
 export const OWNER_RESERVED: readonly WorkspaceCapability[] = [
 	"withdraw_funds",
@@ -181,9 +179,20 @@ export const OWNER_RESERVED: readonly WorkspaceCapability[] = [
 	"archive_entity",
 ];
 
-/** The reserved rights for a kind — {@link OWNER_RESERVED} on a business, none on a team. */
+/**
+ * A team's one owner-reserved right (Decision #618 (5)): the billing right, moved exactly as a
+ * business's are, so a named admin may buy and manage the team's plan. It reaches the plan only — the
+ * team's vault and payout account stay the owner's — and the team's withdrawal and archiving keep
+ * their own rules.
+ */
+export const TEAM_RESERVED: readonly WorkspaceCapability[] = ["manage_billing"];
+
+/**
+ * The reserved rights for a kind — {@link OWNER_RESERVED} on a business, {@link TEAM_RESERVED} on a
+ * team. The twin of `org.fn_reserved_capabilities`, pinned by `workspace.contract.test.ts`.
+ */
 export function reservedCapabilities(kind: WorkspaceKind): WorkspaceCapability[] {
-	return kind === "business" ? [...OWNER_RESERVED] : [];
+	return kind === "business" ? [...OWNER_RESERVED] : [...TEAM_RESERVED];
 }
 
 /**

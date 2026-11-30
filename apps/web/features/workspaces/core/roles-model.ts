@@ -140,6 +140,9 @@ export const GRANT_LOCK = "You can't grant a permission you don't hold yourself.
 export const RESERVED_LOCK =
 	"Billing, withdrawals and archiving go to a named admin by the owner — never to a role.";
 
+/** Why a team role never carries the team's billing right, its one reserved right (#618 (5)). */
+export const TEAM_RESERVED_LOCK = "Billing goes to a named admin by the owner — never to a role.";
+
 /**
  * Why an editable row waits while a role write (the footer rig's Save, or an archive) is in flight —
  * the screen takes no toggle meanwhile, so the row says so rather than ignoring the press.
@@ -176,7 +179,9 @@ export function cellLock(
 ): string | null {
 	if (busy) return BUSY_LOCK;
 	if (on) return null;
-	if (reservedCapabilities(viewer.kind).includes(capability)) return RESERVED_LOCK;
+	if (reservedCapabilities(viewer.kind).includes(capability)) {
+		return viewer.kind === "team" ? TEAM_RESERVED_LOCK : RESERVED_LOCK;
+	}
 	if (!viewer.caps.includes(capability)) return GRANT_LOCK;
 	return null;
 }
@@ -1356,7 +1361,7 @@ export function rolesScreenCopy(kind: WorkspaceKind, policy: PolicyContext): str
 		RANK_LOCK,
 		VIEW_LOCK,
 		GRANT_LOCK,
-		RESERVED_LOCK,
+		kind === "team" ? TEAM_RESERVED_LOCK : RESERVED_LOCK,
 		BUSY_LOCK,
 		CUSTOM_EMPTY,
 		EDIT_BLOCKED_HINT,

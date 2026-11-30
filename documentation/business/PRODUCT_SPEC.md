@@ -2415,8 +2415,8 @@ Anyone, signed in or not, can compare every plan at **`/pricing`** before they c
 - **Honest about gaps.** A plan with no price yet reads "Price coming soon" and offers nothing to
   press; an annual contract (Agency, Enterprise) offers a conversation, not a checkout.
 - **How a plan is bought.** Through Stripe Billing Checkout, by card, as a recurring subscription: a
-  plan is platform revenue and never comes out of a wallet. On a team the owner or a co-owner buys;
-  on a business, a member holding the billing right. A downgrade takes effect at the end of the
+  plan is platform revenue and never comes out of a wallet. On a team or a business the owner buys,
+  or an admin they granted the billing right (Decision #618 (5)). A downgrade takes effect at the end of the
   period already paid for (Decision #252, ruling S5). A plan is changed or cancelled in Stripe's
   customer portal, which offers only the plans of the same kind of account; a cancellation keeps
   the plan until the period ends. A plan's VAT is collected only while the platform collects tax

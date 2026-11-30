@@ -1340,10 +1340,18 @@ Deno.test("business drawer: a reserved grant owes the typed CONFIRM; taking one 
 	});
 	assertEquals(reservedAdded("business", saved, billing), ["manage_billing"]);
 	assertEquals(reservedAdded("business", billing, saved), [], "a revocation needs no word");
-	assertEquals(reservedAdded("team", saved, billing), [], "a team reserves nothing");
+	assertEquals(
+		reservedAdded("team", saved, billing),
+		["manage_billing"],
+		"a team reserves the billing right (#618 (5))",
+	);
 	assertEquals(
 		reservedGrantWarning("Hannah Cole", ["manage_billing"], false),
 		"Hannah Cole can then pay the plan and the invoices and run the business's verification. Only you can take it away, and they can't pass it on.",
+	);
+	assertEquals(
+		reservedGrantWarning("Lena Müller", ["manage_billing"], false, "team"),
+		"Lena Müller can then buy and manage the team's plan. Only you can take it away, and they can't pass it on.",
 	);
 	assertStrictEquals(reservedGrantWarning("Hannah Cole", [], false), null);
 	const all = draftFacets(admin, "business", B_ROLES, "r-admin", {
@@ -1385,7 +1393,23 @@ Deno.test("business drawer: the billing right goes only to an admin seat — off
 	const held = { granted: ["manage_billing", "hire"] as WorkspaceCapability[], revoked: [] };
 	assertEquals(overridesAtRank("business", held, "member"), { granted: ["hire"], revoked: [] });
 	assertStrictEquals(overridesAtRank("business", held, "admin"), held);
-	assertStrictEquals(overridesAtRank("team", held, "member"), held);
+	// A team's billing right lives on an admin seat too (#618 (5)).
+	assertEquals(overridesAtRank("team", held, "member"), { granted: ["hire"], revoked: [] });
+	assertStrictEquals(overridesAtRank("team", held, "admin"), held);
+});
+
+Deno.test("team drawer: the billing right switches only at the owner's hand, and only on an admin seat", () => {
+	const m = member("bo", "admin");
+	const kind: WorkspaceKind = "team";
+	const [billing] = draftFacets(m, kind, ROLES, m.roleId, m.overrides).filter((f) =>
+		f.capability === "manage_billing"
+	);
+	assert(billing, "a team renders the billing right (#618 (5))");
+	const caps = presetCapabilities("owner", kind);
+	const ctx = { kind, editable: true, viewerCaps: caps };
+	assert(!capabilityToggleable(billing, { ...ctx, viewerIsOwner: false }), "an admin's hand");
+	assert(capabilityToggleable(billing, { ...ctx, viewerIsOwner: true, draftRank: "admin" }));
+	assert(!capabilityToggleable(billing, { ...ctx, viewerIsOwner: true, draftRank: "member" }));
 });
 
 Deno.test("business: the Title example is never lead; a team's stays", () => {

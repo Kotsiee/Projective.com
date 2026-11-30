@@ -195,7 +195,9 @@ Both prompts are done (§0.0); S2's text is at `ae70fa5b`.
 > held at purchase billed as a seat Price (`plan_prices.seat_price_ref`), `scripts/stripe-plan-prices.ts`,
 > probe `plan_checkout.sql`, and the four test cards. The seat sync followed (`581d193a`, #618 (4)):
 > `finance.claim_subscription_seat_syncs` / `record_subscription_seats`, `seat-sync.ts` and the 5-minute
-> job `finance-subscription-seats`. The business plan gates stay off (#472) until a page sells the plan.
+> job `finance-subscription-seats`. Then a team's billing right (`S4C_COMMIT`, #618 (5)): `manage_billing`
+> is owner-reserved on a team and grantable to an admin seat, for the team's plan only (probe
+> `team_billing_right.sql`). The business plan gates stay off (#472) until a page sells the plan.
 > Open: the steps below.
 
 ```text
@@ -205,13 +207,6 @@ ROLE: Payments engineer. Read Decision #618 (rulings (1)–(5)) and 55ef2414's m
 checkout, portal and webhook door exist; build on them.
 
 SPEC:
-  - Team billing right (ruled: #618 (5)): manage_billing becomes an owner-reserved right on a team that
-    the owner can grant to an admin, as on a business (only manage_billing is reserved on a team):
-    org.fn_kind_capabilities, fn_reserved_capabilities, fn_assert_reserved_change,
-    update_workspace_member (relinquish and the reserved branch), fn_vault_capabilities_for and
-    transfer_workspace_ownership (00001020); the TS twin in packages/types/workspace/common.ts
-    (BUSINESS_ONLY, reservedCapabilities) with a contract test pinning fn_reserved_capabilities; probe
-    business_vault_alignment check 4w. finance.fn_plan_billing_subject then reads it for a team.
   - A page sells the plan (#472): /pricing's plan commit (SBP S6's page) posts
     /api/finance/subscriptions/checkout and sends the browser to the answered URL; "Your plan" opens
     the portal. In the same change switch business_plan_gates_enforced back to 'true' in 00005001

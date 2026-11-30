@@ -78,9 +78,12 @@ Deno.test("gates: the policy editor sees the queue and the editor", () => {
 	assertEquals(spendAccess(ADMIN), { envelope: true, queue: true, decide: true, editor: true });
 });
 
-Deno.test("gates: a team keeps Verification on settings and renders no billing right", () => {
+Deno.test("gates: a team keeps Verification on settings; its billing right opens no Billing module", () => {
+	// The owner holds the team's billing right (#618 (5)) — it buys the plan, and a team has no
+	// Billing module to open.
 	const owner = presetCapabilities("owner", "team");
-	assertEquals(owner.includes("manage_billing"), false);
+	assertEquals(owner.includes("manage_billing"), true);
+	assertEquals(presetCapabilities("admin", "team").includes("manage_billing"), false);
 	assertEquals(opens("team", owner), ["finance", "verification"]);
 	assertEquals(opens("team", presetCapabilities("member", "team")), []);
 });

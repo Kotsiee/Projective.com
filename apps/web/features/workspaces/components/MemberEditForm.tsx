@@ -121,6 +121,7 @@ export function MemberEditForm(props: MemberEditFormProps): JSX.Element {
 		member.name,
 		added,
 		becomesCoOwner(ws.kind, rank.value, facets.value),
+		ws.kind,
 	);
 	const confirmOwed = added.length > 0;
 	const confirmed = !confirmOwed || confirmAnswered(confirmText.value);

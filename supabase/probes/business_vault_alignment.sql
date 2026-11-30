@@ -319,10 +319,10 @@ BEGIN
         v_out = 'ok / ok' AND NOT ('manage_billing' = ANY (pg_temp.caps('marisdelacroix')))
         AND NOT ('manage_billing' = ANY (pg_temp.vault('marisdelacroix'))), v_out);
 
-    -- A team renders no billing right to grant.
-    PERFORM pg_temp.expect('4w a team''s kind has no manage_billing and reserves nothing',
-        NOT ('manage_billing' = ANY (org.fn_kind_capabilities('team')))
-        AND cardinality(org.fn_reserved_capabilities('team')) = 0);
+    -- A team renders the billing right and reserves only it (#618 (5); team_billing_right.sql walks it).
+    PERFORM pg_temp.expect('4w a team''s kind renders manage_billing and reserves only it',
+        'manage_billing' = ANY (org.fn_kind_capabilities('team'))
+        AND org.fn_reserved_capabilities('team') = ARRAY['manage_billing']::org.workspace_capability[]);
 END $$;
 
 -- An ownership transfer clears every reserved grant; the single owner seat stands.

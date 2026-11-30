@@ -89,8 +89,8 @@ one price, so `org.employee_scale` no longer keys an enterprise's price. The ser
 on every plan: no plan buys a lower fee, and an Agency or Enterprise contract may agree a rate only
 through `finance.negotiated_rates` (§16.4). A plan is bought through Stripe Billing Checkout by
 card, as recurring platform revenue — never a wallet debit. A personal plan is bought by its user;
-an entity plan by the entity's owner or a co-owner, or on a business by a member holding
-`manage_billing`. A downgrade takes effect at the end of the paid period. A plan is kept while its
+a team or business plan by its owner or an admin the owner granted `manage_billing` (Decisions #230
+(d), #618 (5)); an enterprise plan by its owner. A downgrade takes effect at the end of the paid period. A plan is kept while its
 subscription is `trialing` or `active`, and while `past_due` for `subscription_grace_days` (**7**);
 `paused` falls back to the free plan; the grace counts from the end of the paid period
 (`finance.fn_active_plan`, SBP S1). **Seeded** (SBP S2): `finance.plan_prices` holds a monthly
@@ -101,8 +101,9 @@ Business Pro; the Agency plan row; and each seat-priced plan's `included_seats` 
 Billing — by card, recurring; changed or cancelled in the customer portal, a downgrade or a
 cancellation waiting for the period end — and the seats held at purchase, billed with it. A plan's
 VAT is collected only while `tax_collection_enabled` is on (Decision #618 (1)). The billed seat count
-follows the seats held: a job sets it every 5 minutes, prorated (`581d193a`, #618 (4)). **Not built
-yet**: a page that sells the plan, and a team co-owner's billing right (#618 (5)).
+follows the seats held: a job sets it every 5 minutes, prorated (`581d193a`, #618 (4)). A team's
+owner may grant its billing right to a named admin (`S4C_COMMIT`, #618 (5)). **Not built yet**: a
+page that sells the plan.
 
 An Enterprise is **free to draft** — creating and configuring one costs nothing; going active and
 adding seats requires the subscription, the same draft-first pattern used everywhere else.

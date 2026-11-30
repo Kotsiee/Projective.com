@@ -20,6 +20,7 @@ import {
 	isBusinessManagerSeat,
 	kindCopy,
 	presetCapabilities,
+	reservedCapabilities,
 	roleRank,
 	WorkspaceCapability,
 	WorkspaceKind,
@@ -165,6 +166,22 @@ Deno.test("org.fn_kind_capabilities filters exactly as capabilitiesForKind does,
 			capabilitiesForKind(kind),
 			`kind ${kind}`,
 		);
+	}
+});
+
+Deno.test("org.fn_reserved_capabilities reserves exactly reservedCapabilities, for both kinds", () => {
+	const body = functionBody(entities, "org.fn_reserved_capabilities");
+	for (const kind of WorkspaceKind.options) {
+		const match = new RegExp(`WHEN '${kind}' THEN ARRAY\\[([^\\]]*)\\]`).exec(body);
+		assert(match, `org.fn_reserved_capabilities has no ARRAY for '${kind}'`);
+		assertEquals(literals(match[1]), reservedCapabilities(kind), `kind ${kind}`);
+		// A reserved right is one the kind renders, so the owner preset holds it.
+		for (const cap of reservedCapabilities(kind)) {
+			assert(
+				capabilitiesForKind(kind).includes(cap),
+				`${kind} reserves ${cap} but does not render it`,
+			);
+		}
 	}
 });
 

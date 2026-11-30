@@ -1037,7 +1037,7 @@ would be a capability oracle.
 
 | Function                                               | Answers                                                                                                                                                                                                         |
 | :----------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fn_kind_capabilities(kind)`                           | `IMMUTABLE`. The capabilities a kind renders, in enum order. A team never has `purchase` · `hire` · `contribute_funds` · `approve_spend` · `manage_billing`; a business never has `bind_seat` · `publish_listings`.            |
+| `fn_kind_capabilities(kind)`                           | `IMMUTABLE`. The capabilities a kind renders, in enum order. A team never has `purchase` · `hire` · `contribute_funds` · `approve_spend` (its `manage_billing` is its plan's, #618 (5)); a business never has `bind_seat` · `publish_listings`. |
 | `fn_preset_capabilities(preset, kind)`                 | `IMMUTABLE`. A preset's bundle, kind-filtered. `owner` = everything the kind renders; `admin` = everything but `withdraw_funds` · `manage_billing` · `archive_entity` (a business's owner-reserved rights, §7b); `lead` = invite · bind seat · projects · listings · purchase · contribute · spend · analytics; `member` = contribute · analytics. |
 | `fn_preset_rank(preset)`                               | `IMMUTABLE`. owner 4 · admin 3 · lead 2 · member 1 · else 0. A custom role ranks as its `base_preset`.                                                                                                    |
 | `fn_role_capabilities(kind, preset, caps)`             | `IMMUTABLE`. A role row's resolved set — the preset bundle, or the custom list kind-filtered, so a stale capability on a custom row cannot leak into a kind that does not render it.                       |
@@ -1063,7 +1063,7 @@ spend and a removed member kept `withdraw`. It is now a **projection** of the wo
 | `withdraw_funds`    | `withdraw`                          |
 | `approve_spend`     | `approve_spend` (new enum value)    |
 | the entity's owner  | `manage_members` + `manage_billing` |
-| `manage_billing` (business only — the owner's grant to a named admin, §7b) | `manage_billing` |
+| `manage_billing` (business only — the owner's grant to a named admin, §7b; a team admin's grant reaches the team's plan, never its vault or payouts, #618 (5)) | `manage_billing` |
 
 - **`fn_vault_capabilities_for(kind, entity, user)`** — the table above; `'{}'` for anyone who is not
   an active member (their row is KEPT, inert, never deleted).
@@ -1095,7 +1095,7 @@ spend and a removed member kept `withdraw`. It is now a **projection** of the wo
   role lacks it, a revocation only when the role has it). The spend-policy editor and the member
   drawer both write through it, so "can spend" is one fact with one representation.
 
-### §7b — Owner-reserved rights (business) — Decision #230 (d), (d.1)
+### §7b — Owner-reserved rights — Decision #230 (d), (d.1); a team's billing right, #618 (5)
 
 A business's `withdraw_funds`, `manage_billing` and `archive_entity` are the **owner's**: the owner
 preset holds them, the admin preset does not (`PRESET_GRANTS` unchanged). The owner — and only the
@@ -1103,25 +1103,32 @@ owner — hands them on, one named member at a time: the **billing right** to an
 three to an admin seat to make a **co-owner** (the owner's exact set on an admin seat; never a second
 owner seat — `fn_member_role_sync`'s `23514` stands). Transferring ownership stays the owner's act.
 
-- **`fn_reserved_capabilities(kind)`** — `IMMUTABLE`. The three on a business; `'{}'` on a team
-  (a team's billing right stays the owner's, projected on the vault).
+A **team** reserves only `manage_billing` (Decision #618 (5)): its owner preset holds it, its admin
+preset does not, and it moves exactly as a business's billing right does, for the team's plan
+(`finance.fn_plan_billing_subject` reads it). It reaches the plan only: the team's vault and payout
+account stay the owner's (`fn_vault_capabilities_for` projects a team's `manage_billing` to the owner
+alone), and the team's withdrawal and archiving keep their own rules.
+
+- **`fn_reserved_capabilities(kind)`** — `IMMUTABLE`. The three on a business; `manage_billing` on a
+  team (#618 (5)). Twin: `reservedCapabilities` (`@projective/types/workspace`, contract-tested).
 - **`fn_assert_reserved_change(kind, entity, before, after, confirm)`** — when a member's EFFECTIVE
   hold on the reserved set differs between `before` and `after`: the caller must be the owner
   (`42501 reserved:`), and a newly held right must be answered with the typed `CONFIRM` the
   console's warning asks for (`22023 confirm:`; `RESERVED_GRANT_CONFIRMATION` in
   `@projective/types/workspace`). Taking a right away needs no confirmation.
 
-The rules every door answers (probe `supabase/probes/business_vault_alignment.sql` §4):
+The rules every door answers (probes `supabase/probes/business_vault_alignment.sql` §4 and, for a
+team, `supabase/probes/team_billing_right.sql`):
 
 | Act | Rule |
 | :-- | :-- |
 | Grant (`update_workspace_member` `granted`) | Owner only, with `confirm`; `manage_billing` only to an admin seat (`22023`). |
 | Pass on | Nobody: a co-owner or billing admin holds the rights but cannot grant them (Decision #230 (d.1)). |
 | Revoke | The owner; or the holder gives a grant up (`relinquish`). An admin rewriting another member's overrides must leave their reserved grants as they are. |
-| Role | Never: `upsert_workspace_role` refuses a business role carrying any of the three (`22023`). |
+| Role | Never: `upsert_workspace_role` refuses a business role carrying any of the three, or a team role carrying the billing right (`22023`). |
 | Move off an admin seat | The billing grant goes with the move (refused if the same patch grants it). |
 | Leave / removal | Overrides cleared, as for every grant. |
-| Ownership transfer | Every reserved grant on the business is cleared; the new owner grants afresh. |
+| Ownership transfer | Every reserved grant on the entity is cleared; the new owner grants afresh. |
 
 ### §8 — Membership integrity
 
@@ -1407,11 +1414,11 @@ pending request that asked for it is not a blocker (the approval picks a live ro
 - **`update_workspace_member(kind, member, patch) → {id}` or `{id, status: 'left'}`** —
   `authenticated`. Patch keys: `role_id`, `granted` / `revoked` (text[]), `title`, `reports_to`
   (member id or null), `can_spend`, `spend_limit_minor`, `per_transaction_minor`, `period`,
-  `remove`, and on a business `confirm` (the typed word a reserved grant needs) and `relinquish`
-  (text[]).
-  - **`relinquish`** (business, the caller's OWN seat — the one change to one's own permissions):
-    drops the listed owner-reserved grants (§7b). Anything else listed → `22023`; someone else's
-    seat or the owner's → `42501`. Re-projects the vault; audits `business.reserved_relinquished`.
+  `remove`, `confirm` (the typed word a reserved grant needs) and `relinquish` (text[]).
+  - **`relinquish`** (the caller's OWN seat — the one change to one's own permissions): drops the
+    listed owner-reserved grants (§7b; on a team, the billing right, #618 (5)). Anything else listed →
+    `22023`; someone else's seat or the owner's → `42501`. Re-projects the vault; audits
+    `{kind}.reserved_relinquished`.
   - **`remove`**: the owner can never leave or be removed here (`55000`, "transfer ownership
     first"); anyone may remove THEMSELVES (leave); removing someone else needs `remove_members`
     **and** `manage_roles` **and** to outrank them. The row goes `left` with `left_at`, overrides

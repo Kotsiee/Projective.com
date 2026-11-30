@@ -485,7 +485,8 @@ $$;
 -- the kind subsets and the four preset bundles to `capabilitiesForKind` / `PRESET_GRANTS`.
 
 -- The capabilities a kind renders. A team never approves spend (it earns, it does not run a purchase
--- ladder); a business never binds a seat (it buys delivery).
+-- ladder); a business never binds a seat (it buys delivery). A team's `manage_billing` is its plan's:
+-- the owner's, and an admin's by the owner's grant (Decision #618 (5)).
 CREATE OR REPLACE FUNCTION org.fn_kind_capabilities(p_kind text)
 RETURNS org.workspace_capability[]
 LANGUAGE sql
@@ -496,7 +497,7 @@ AS $$
         SELECT e.c
         FROM unnest(enum_range(NULL::org.workspace_capability)) WITH ORDINALITY AS e(c, n)
         WHERE CASE p_kind
-            WHEN 'team' THEN e.c NOT IN ('purchase', 'hire', 'contribute_funds', 'approve_spend', 'manage_billing')
+            WHEN 'team' THEN e.c NOT IN ('purchase', 'hire', 'contribute_funds', 'approve_spend')
             WHEN 'business' THEN e.c NOT IN ('bind_seat', 'publish_listings')
             ELSE false
         END
@@ -685,7 +686,9 @@ $$;
 --   withdraw_funds        → withdraw           manage_finances  → distribute
 --   approve_spend         → approve_spend      the owner        → manage_members + manage_billing
 --   manage_billing        → manage_billing     (business only: the owner's explicit grant to a named
---                                               admin, Decision #230 (d); a team's stays the owner's)
+--                                               admin, Decision #230 (d); a team's stays the owner's:
+--                                               a team admin's granted billing right reaches the
+--                                               team's plan, never its vault or payouts, #618 (5))
 --
 -- Anybody who is not an active member projects to the empty set (their row is kept, inert).
 CREATE OR REPLACE FUNCTION org.fn_vault_capabilities_for(p_kind text, p_entity uuid, p_user uuid)
@@ -869,7 +872,7 @@ END;
 $$;
 -- #endregion
 
--- #region 7b. Owner-reserved rights (business) — Decision #230 (d), (d.1)
+-- #region 7b. Owner-reserved rights — Decision #230 (d), (d.1); a team's billing right, #618 (5)
 -- A business's withdraw_funds, manage_billing and archive_entity are the OWNER's: the owner preset
 -- holds them and the admin preset does not. The owner — and only the owner — hands them on, one named
 -- member at a time: the billing right to an admin seat, and all three to an admin seat to make a
@@ -878,15 +881,17 @@ $$;
 -- member's per-person override is the only way to hold one, and org.update_workspace_member is the
 -- only door that moves it: the owner grants (answered with the typed CONFIRM the console's warning
 -- asks for) or revokes, the holder may give a grant up (`relinquish`), leaving clears it, and an
--- ownership transfer clears every grant of them. A team reserves nothing.
+-- ownership transfer clears every grant of them. A team reserves only `manage_billing` (Decision #618
+-- (5)): the same moves, for the team's plan; its withdrawal and archiving keep the team's own rules.
 CREATE OR REPLACE FUNCTION org.fn_reserved_capabilities(p_kind text)
 RETURNS org.workspace_capability[]
 LANGUAGE sql
 IMMUTABLE
 SET search_path = ''
 AS $$
-    SELECT CASE WHEN p_kind = 'business'
-        THEN ARRAY['withdraw_funds', 'manage_billing', 'archive_entity']::org.workspace_capability[]
+    SELECT CASE p_kind
+        WHEN 'business' THEN ARRAY['withdraw_funds', 'manage_billing', 'archive_entity']::org.workspace_capability[]
+        WHEN 'team' THEN ARRAY['manage_billing']::org.workspace_capability[]
         ELSE '{}'::org.workspace_capability[]
     END;
 $$;
@@ -916,7 +921,10 @@ BEGIN
     IF v_before = v_after THEN
         RETURN;
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM org.business_profiles b WHERE b.id = p_entity AND b.owner_user_id = auth.uid()) THEN
+    IF NOT EXISTS (SELECT 1 FROM org.business_profiles b
+                    WHERE p_kind = 'business' AND b.id = p_entity AND b.owner_user_id = auth.uid())
+       AND NOT EXISTS (SELECT 1 FROM org.teams t
+                        WHERE p_kind = 'team' AND t.id = p_entity AND t.owner_user_id = auth.uid()) THEN
         RAISE EXCEPTION USING ERRCODE = '42501',
             MESSAGE = 'reserved: only the owner grants or takes away billing, withdrawal or archiving';
     END IF;
@@ -2937,9 +2945,10 @@ BEGIN
     END IF;
     -- #endregion
 
-    -- #region giving up an owner-reserved grant (business, §7b) — the one change to one's own seat
+    -- #region giving up an owner-reserved grant (§7b; a team's billing right, #618 (5)) — the one change
+    -- to one's own seat
     IF p_patch ? 'relinquish' THEN
-        IF p_kind <> 'business' OR NOT v_self THEN
+        IF NOT v_self THEN
             RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'relinquish: only the holder gives up their own grant';
         END IF;
         IF v_target_user = v_owner THEN
@@ -2947,15 +2956,21 @@ BEGIN
         END IF;
         SELECT COALESCE(array_agg(DISTINCT x::org.workspace_capability), '{}') INTO v_caps
           FROM jsonb_array_elements_text(p_patch->'relinquish') x;
-        IF EXISTS (SELECT 1 FROM unnest(v_caps) c WHERE NOT (c = ANY (org.fn_reserved_capabilities('business')))) THEN
+        IF EXISTS (SELECT 1 FROM unnest(v_caps) c WHERE NOT (c = ANY (org.fn_reserved_capabilities(p_kind)))) THEN
             RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'relinquish: only billing, withdrawal or archiving is given up this way';
         END IF;
-        UPDATE org.business_members
-           SET granted_capabilities = ARRAY(SELECT c FROM unnest(granted_capabilities) c WHERE NOT (c = ANY (v_caps)))
-         WHERE id = p_member;
-        PERFORM org.fn_sync_vault_permissions('business', v_entity, v_target_user);
+        IF p_kind = 'team' THEN
+            UPDATE org.team_members
+               SET granted_capabilities = ARRAY(SELECT c FROM unnest(granted_capabilities) c WHERE NOT (c = ANY (v_caps)))
+             WHERE id = p_member;
+        ELSE
+            UPDATE org.business_members
+               SET granted_capabilities = ARRAY(SELECT c FROM unnest(granted_capabilities) c WHERE NOT (c = ANY (v_caps)))
+             WHERE id = p_member;
+        END IF;
+        PERFORM org.fn_sync_vault_permissions(p_kind, v_entity, v_target_user);
         INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
-        VALUES (v_uid, 'business.reserved_relinquished', 'org.business_members', p_member,
+        VALUES (v_uid, p_kind || '.reserved_relinquished', 'org.' || p_kind || '_members', p_member,
                 jsonb_build_object('entity', v_entity, 'capabilities', to_jsonb(v_caps)));
         RETURN jsonb_build_object('id', p_member);
     END IF;
@@ -3116,23 +3131,33 @@ BEGIN
         PERFORM finance.fn_assert_business_entitlement(v_entity, 'business_managers'::finance.entitlement_key, 0);
     END IF;
 
-    -- Owner-reserved rights (§7b): the billing right lives only on an admin seat, so a member moved
-    -- off one loses it with the move — unless this very patch grants it, which is refused. Then the
-    -- whole patch's effect on the reserved set answers the owner-only, typed-confirm check.
-    IF p_kind = 'business' THEN
+    -- Owner-reserved rights (§7b; a team's billing right, #618 (5)): the billing right lives only on an
+    -- admin seat, so a member moved off one loses it with the move — unless this very patch grants it,
+    -- which is refused. Then the whole patch's effect on the reserved set answers the owner-only,
+    -- typed-confirm check.
+    IF p_kind = 'team' THEN
+        SELECT m.role, m.granted_capabilities INTO v_seat_role, v_seat_granted
+          FROM org.team_members m WHERE m.id = p_member;
+    ELSE
         SELECT m.role, m.granted_capabilities INTO v_seat_role, v_seat_granted
           FROM org.business_members m WHERE m.id = p_member;
-        IF v_seat_role <> 'admin' AND 'manage_billing' = ANY (v_seat_granted) THEN
-            IF p_patch ? 'granted' AND p_patch->'granted' ? 'manage_billing' THEN
-                RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'granted: the billing right goes only to an admin';
-            END IF;
+    END IF;
+    IF v_seat_role <> 'admin' AND 'manage_billing' = ANY (v_seat_granted) THEN
+        IF p_patch ? 'granted' AND p_patch->'granted' ? 'manage_billing' THEN
+            RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'granted: the billing right goes only to an admin';
+        END IF;
+        IF p_kind = 'team' THEN
+            UPDATE org.team_members
+               SET granted_capabilities = array_remove(granted_capabilities, 'manage_billing')
+             WHERE id = p_member;
+        ELSE
             UPDATE org.business_members
                SET granted_capabilities = array_remove(granted_capabilities, 'manage_billing')
              WHERE id = p_member;
         END IF;
-        PERFORM org.fn_assert_reserved_change('business', v_entity, v_before_caps,
-            org.fn_member_capabilities('business', v_entity, v_target_user), p_patch->>'confirm');
     END IF;
+    PERFORM org.fn_assert_reserved_change(p_kind, v_entity, v_before_caps,
+        org.fn_member_capabilities(p_kind, v_entity, v_target_user), p_patch->>'confirm');
 
     PERFORM org.fn_sync_vault_permissions(p_kind, v_entity, v_target_user);
     IF p_kind = 'business' THEN
@@ -3217,6 +3242,14 @@ BEGIN
         IF p_leave THEN
             PERFORM org.fn_rebalance_departed_stake(p_entity, v_uid);
         END IF;
+        -- A team's billing grants were the outgoing owner's to give (§7b, Decision #618 (5)): they end
+        -- with the transfer, and the new owner grants afresh whoever they choose.
+        UPDATE org.team_members
+           SET granted_capabilities = ARRAY(
+                   SELECT c FROM unnest(granted_capabilities) c
+                    WHERE NOT (c = ANY (org.fn_reserved_capabilities('team'))))
+         WHERE team_id = p_entity AND status = 'active'
+           AND granted_capabilities && org.fn_reserved_capabilities('team');
     ELSE
         UPDATE org.business_profiles SET owner_user_id = v_successor_user, updated_at = now() WHERE id = p_entity;
         IF p_leave THEN
@@ -3309,7 +3342,8 @@ BEGIN
     IF EXISTS (SELECT 1 FROM unnest(v_caps) c WHERE NOT (c = ANY (v_actor))) THEN
         RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'capabilities: you cannot grant a permission you do not hold';
     END IF;
-    -- A business's owner-reserved rights are granted to a named member, never carried by a role (§7b).
+    -- The owner-reserved rights (a business's three, a team's billing right) are granted to a named
+    -- member, never carried by a role (§7b, #618 (5)).
     IF v_caps && org.fn_reserved_capabilities(p_kind) THEN
         RAISE EXCEPTION USING ERRCODE = '22023',
             MESSAGE = 'capabilities: billing, withdrawal and archiving are the owner''s to grant to a named admin, never a role''s';
