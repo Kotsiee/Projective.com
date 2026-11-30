@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "supabaseClient";
 import type { UserContext } from "@projective/types/auth";
 import type { ActingEnterprise, SwitchContextInput } from "@projective/types/workspace";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
@@ -72,6 +73,15 @@ export interface ContextRequest {
 export interface SwitchContextResult {
 	context?: UserContext;
 }
+
+/** What a caller may pin (tests). */
+export interface ContextServiceOptions {
+	/**
+	 * The client a switch runs as, given the caller's token, instead of `getUserClient` (tests stub the
+	 * database here). It must still be the caller's own: the RPCs resolve the actor from `auth.uid()`.
+	 */
+	client?: (accessToken: string) => SupabaseClient;
+}
 // #endregion
 
 // #region The service
@@ -87,6 +97,7 @@ export class ContextBackendService {
 	static async switchContext(
 		input: SwitchContextInput,
 		request: ContextRequest,
+		options: ContextServiceOptions = {},
 	): Promise<ServiceResult<SwitchContextResult>> {
 		const targetId = input.contextId?.trim() || null;
 
@@ -99,7 +110,7 @@ export class ContextBackendService {
 		if (!request.accessToken) return fail(401, { message: "Sign in to switch workspace." });
 
 		try {
-			const db = getUserClient(request.accessToken).schema("security");
+			const db = (options.client ?? getUserClient)(request.accessToken).schema("security");
 			const { error } = input.contextType === "team"
 				? await db.rpc("switch_team_context", { p_team_id: targetId })
 				: input.contextType === "business"
