@@ -474,7 +474,7 @@ it. Read the #525 row (`reference/decisions/decisions-122-126.md`) first.
 
 ### SC13 — File-upload questions and numeric follow-ups
 
-> **Status 2026-11-30:** partly done: number follow-ups landed (`SC13SHA`, #639); the file
+> **Status 2026-11-30:** partly done: number follow-ups landed (`da87301c`, #639); the file
 > answer's steps 1–5 below stay open, each now runnable (T&S SN2 landed, `b9296167`, #637).
 
 ```text
