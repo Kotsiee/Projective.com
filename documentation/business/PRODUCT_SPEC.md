@@ -4036,9 +4036,10 @@ unconfirmed email.
 
 Clients, businesses and enterprises carry the **Client Trust Score** and verification badges, not a
 Standing rung. Buyers want efficiency and trust, not quests; over-gamifying that side makes serious
-clients leave. A business profile shows its **Client Trust Score** with how many freelancer reviews
-stand behind it, once there are 3; below that it shows how many there are and that the score
-appears from 3. It shows no Standing block (Decisions #244, #486).
+clients leave. A business profile, and a person's whom no provider-side review rates, shows its
+**Client Trust Score** with how many freelancer reviews stand behind it, once there are 3; below that
+it shows how many there are and that the score appears from 3. A business shows no Standing block
+(Decisions #244, #486, #644).
 
 (Rung thresholds, the score weighting, the listing/proposal/commission ladder and the interaction
 with subscriptions are all in `finance-model.md` §16.3.)

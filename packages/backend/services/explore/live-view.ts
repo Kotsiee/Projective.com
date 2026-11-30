@@ -499,7 +499,7 @@ async function reviewsFor(
 			id: r.id,
 			author: authorOf(catalog.profileById.get(r.reviewer_user_id)),
 			rating,
-			track: "helper" as const,
+			track: subject.type === "product" ? "product" as const : "helper" as const,
 			title: r.title ?? "",
 			body: r.comment,
 			createdAt: r.created_at,
@@ -519,7 +519,8 @@ async function reviewsFor(
 			average,
 			count: rows.length,
 			distribution,
-			asHelper: { value: average, count: rows.length },
+			// A product is no helper: its reviews carry no person's track.
+			...(subject.type === "product" ? {} : { asHelper: { value: average, count: rows.length } }),
 		},
 		list,
 	};

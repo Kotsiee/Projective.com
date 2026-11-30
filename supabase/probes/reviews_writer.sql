@@ -572,8 +572,10 @@ BEGIN
         '5Pm the review rests on the order line alone, is public at once, and its window runs 30 days from the first delivery');
     PERFORM pg_temp.check(EXISTS (SELECT 1 FROM comms.notifications n WHERE n.user_id = o
                                     AND n.type = 'review.received' AND n.entity_id = v_id
-                                    AND n.action_url LIKE '/view/prd-%#evp-reviews'),
-        '5Pn the seller is told, at the product''s /view page, #evp-reviews');
+                                    AND n.action_url LIKE '/view/prd-%#evp-reviews'
+                                    AND n.body = format('Probe C rated %s 4 out of 5.',
+                                        (SELECT pr.title FROM catalogue.products pr WHERE pr.id = p::uuid))),
+        '5Pn the seller is told, at the product''s /view page, #evp-reviews, that the product was rated');
     v := pg_temp.door(c, pg_temp.submit('order_line', current_setting('probe.line_delivered'), 'product', p, 2));
     PERFORM pg_temp.check(v = 'PT409', format('5Po a second review of the purchase is PT409 (got %L)', v));
 

@@ -84,7 +84,8 @@ person (`user`).
 `fn_session_targets(membership, user)` ·
 `fn_is_own_target(type, id, user)` · `fn_can_answer(type, id, user)` (the person, or a team or
 business member holding `edit_profile` or `publish_listings`) · `fn_answerers(type, id)` ·
-`fn_notify_received(review)` (to `/view/<slug>#evp-reviews` for a listing, else `/@handle/reviews`)
+`fn_notify_received(review)` (to `/view/<slug>#evp-reviews` for a listing or a product, else
+`/@handle/reviews`; a product's notice names the product, "<author> rated <title> N out of 5")
 · `fn_check_review_input` · `fn_check_reply` · `fn_authored` · `fn_answerable` · `fn_target_card` ·
 `fn_recount_rating`.
 

@@ -50,7 +50,8 @@ interface Metric {
 }
 
 /**
- * A business's trust readout (BP1, Decision #244; defined by #486 (B)): its Client Trust Score with
+ * A client party's trust readout (BP1, Decision #244; defined by #486 (B), one score per party by (D)):
+ * a business's, or a person's whom no provider-side review rates yet, is its Client Trust Score with
  * how many freelancer reviews stand behind it. Below 3 reviews the score is not shown, so the strip
  * says how many there are and when the score appears, rather than a figure that is not one yet.
  */
@@ -65,7 +66,10 @@ function metricsFor(
 ): Metric[] {
 	const items: Metric[] = [];
 	const track = profile.rating.asHelper ?? profile.rating.asClient;
-	if (profile.kind === "business") {
+	// A person with delivery reviews leads with them; one rated only as a client reads as a client party.
+	const asClientParty = profile.kind === "business" ||
+		(profile.kind !== "team" && (profile.rating.asHelper?.count ?? 0) === 0);
+	if (asClientParty) {
 		if (profile.clientTrust) {
 			items.push({
 				key: "rating",

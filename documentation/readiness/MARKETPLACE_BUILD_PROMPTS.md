@@ -76,8 +76,8 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 
 | Row   | Now · Crit · Gate  | Work order                        | The row flips when                                                                                                          |
 | :---- | :----------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
-| MK-32 | ✅ · High · UAT    | RV1 ✅ (#487, #640); T&S R2 (#635) | Flipped: walked signed in (#640); Report on a review is T&S R2's; the product-review presentation is MK-66 |
-| MK-33 | 🟡 · Normal · PROD | RV2 ✅ (#644)                       | A person client's profile shows their Client Trust Score, as a business's does (#644 (d)); walked otherwise |
+| MK-32 | ✅ · High · UAT    | RV1 ✅ (#487, #640); T&S R2 (#635) | Flipped: walked signed in (#640); Report on a review is built (T&S R2, #635); the product-review presentation is MK-66, fixed |
+| MK-33 | ✅ · Normal · PROD | RV2 ✅ (#644)                       | Flipped: walked signed in, and a person client's profile shows the score (#644 (d)) |
 | MW-64 | ✅ · Normal · PROD | RV3 ✅ (#583); PM-WP5b ✅ (#609)   | Flipped: Standing's delivery inputs refresh live through the Standing sweep, not only in the seed (PM-WP5b, #609)              |
 
 **Seller catalogue**

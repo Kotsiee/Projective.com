@@ -114,8 +114,11 @@ export const EntityReviewSchema = z.object({
 	id: z.string(),
 	author: ExploreOwnerSchema,
 	rating: z.number(),
-	/** Which reputation track this review scores. */
-	track: z.enum(["helper", "client"]),
+	/**
+	 * Which reputation track this review scores: a provider's delivery (`helper`), a client's conduct
+	 * (`client`), or a product its buyer used (`product`, Decision #487 ruling 5), which rates no person.
+	 */
+	track: z.enum(["helper", "client", "product"]),
 	title: z.string(),
 	body: z.string(),
 	/** ISO date — drives the "recent" sort. */
@@ -124,7 +127,7 @@ export const EntityReviewSchema = z.object({
 	dateLabel: z.string(),
 	/** The reciprocal-review badge: both parties rated each other on the engagement. */
 	reciprocal: z.boolean(),
-	/** "Verified purchase / completed engagement" trust marker. */
+	/** The review rests on something its author completed: a purchase for a product, else an engagement. */
 	verifiedEngagement: z.boolean(),
 	/**
 	 * The title of the engagement the review was left on — present ONLY when that project's visibility

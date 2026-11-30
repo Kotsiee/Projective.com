@@ -401,8 +401,8 @@ export const ProfileViewSchema = z.object({
 	/** DUAL-track reputation: `asHelper` (freelancer) AND `asClient` — both may be present. */
 	rating: DualRatingSchema,
 	/**
-	 * A business's Client Trust Score (Decision #486 (B)), shown only from 3 freelancer reviews; null
-	 * below that and for a person or a team.
+	 * A client party's Client Trust Score — a business's or a person's (Decision #486 (B), (D)) — shown
+	 * only from 3 freelancer reviews; null below that and for a team.
 	 */
 	clientTrust: ClientTrustShownSchema.nullable().optional(),
 	/** Whether the identity itself is platform-verified. */

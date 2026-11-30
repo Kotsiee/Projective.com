@@ -227,7 +227,8 @@ function ReviewCard({ review }: { review: EntityReview }): JSX.Element {
 				{review.verifiedEngagement
 					? (
 						<span class="vw-review__badge" data-kind="verified">
-							<Icon name="check" /> Verified engagement
+							<Icon name="check" />{" "}
+							{review.track === "product" ? "Verified purchase" : "Verified engagement"}
 						</span>
 					)
 					: null}
@@ -238,9 +239,11 @@ function ReviewCard({ review }: { review: EntityReview }): JSX.Element {
 						</span>
 					)
 					: null}
-				<span class="vw-review__badge" data-kind="track">
-					{review.track === "helper" ? "Rated as helper" : "Rated as client"}
-				</span>
+				{review.track === "product" ? null : (
+					<span class="vw-review__badge" data-kind="track">
+						{review.track === "helper" ? "Rated as helper" : "Rated as client"}
+					</span>
+				)}
 			</div>
 		</li>
 	);

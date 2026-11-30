@@ -360,6 +360,10 @@ BEGIN
                           AND NOT EXISTS (SELECT 1 FROM reviews.client_trust_scores s WHERE s.subject_id = z),
         '3f a guest reads X''s shown score and not Z''s hidden one');
     PERFORM pg_temp.act(NULL);
+    PERFORM pg_temp.check(
+        (org.get_profile_view((SELECT u.username FROM org.users_public u WHERE u.user_id = x)) -> 'client_trust' ->> 'score')::numeric = 2.53
+        AND org.get_profile_view((SELECT u.username FROM org.users_public u WHERE u.user_id = z)) -> 'client_trust' = 'null'::jsonb,
+        '3f2 a reader with no session reads X''s Client Trust Score on X''s profile, and Z''s profile carries none below 3 reviews (#486 (D))');
 
     -- Y opens a dispute on a stage it funded and loses it; then opens one that is refunded.
     INSERT INTO projects.projects (id, owner_user_id, title, status, visibility, currency, budget_type)

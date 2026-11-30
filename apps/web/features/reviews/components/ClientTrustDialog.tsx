@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { Dialog, Message } from "@projective/ui/feedback";
+import { useIsMobile } from "@projective/ui/hooks";
 import { Button } from "@projective/ui/fields";
 import { MetaLine } from "@projective/ui/display";
 import { CLIENT_TRUST_WARN_BELOW } from "@projective/types/reviews";
@@ -18,13 +19,14 @@ import "../styles/reviews.css";
  * warned client's project (Decision #486 (C); DESIGN_SYSTEM §C.1). It states the client's Client Trust
  * Score and how many freelancer reviews stand behind it, links those reviews, and lets the freelancer go
  * on only by acknowledging it, which the platform records with the project. One filled control; a
- * bottom sheet below `--bp-md`, as every Dialog is. Rendered once by the island that asked
+ * bottom sheet below `--bp-md` (`position="bottom"` there). Rendered once by the island that asked
  * (`ensureClientTrustConsent`), which opens its own dialog only after this one closes.
  */
 export function ClientTrustDialog(): JSX.Element {
 	const ask = clientTrustAsk.value;
 	const warning = ask?.warning;
 	const score = warning?.score != null ? warning.score.toFixed(2) : "";
+	const mobile = useIsMobile();
 	const count = warning?.reviewCount ?? 0;
 
 	return (
@@ -32,6 +34,7 @@ export function ClientTrustDialog(): JSX.Element {
 			visible={clientTrustOpen}
 			header="Before you go on"
 			width="32rem"
+			position={mobile ? "bottom" : "center"}
 			class="ct-dialog"
 			onVisibleChange={(open) => {
 				if (!open) cancelClientTrust();

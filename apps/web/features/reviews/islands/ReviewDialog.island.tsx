@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useComputed, useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import { Dialog, Message } from "@projective/ui/feedback";
+import { useIsMobile } from "@projective/ui/hooks";
 import {
 	Button,
 	InputText,
@@ -61,6 +62,7 @@ export default function ReviewDialog(
 	{ slug, items, initialOpen }: ReviewDialogProps,
 ): JSX.Element | null {
 	const visible = useSignal(initialOpen && items.length > 0);
+	const mobile = useIsMobile();
 	const picked = useSignal<string | string[]>(String(firstActionable(items)));
 	const index = useComputed(() => Number(typeof picked.value === "string" ? picked.value : 0) || 0);
 	const seed = items[index.value]?.review;
@@ -225,6 +227,7 @@ export default function ReviewDialog(
 				? "Write a review"
 				: "Your review"}
 			width="36rem"
+			position={mobile ? "bottom" : "center"}
 			class="rv-dialog"
 			initialFocusRef={focusRef}
 			onVisibleChange={(open) => {
@@ -290,6 +293,8 @@ export default function ReviewDialog(
 									fluid
 									placeholder={product
 										? "The one line the next buyer should read"
+										: asClient
+										? "The one line the next freelancer should read"
 										: "The one line the next client should read"}
 								/>
 							</div>
@@ -306,6 +311,8 @@ export default function ReviewDialog(
 									aria-describedby="rv-dialog-count"
 									placeholder={product
 										? "What you used it for, how it held up, and what the next buyer should know."
+										: asClient
+										? "How the brief, the reviews and the payments went, and what the next freelancer should know."
 										: "What was delivered, how it went, and what the next client should know."}
 								/>
 								<span
@@ -325,7 +332,8 @@ export default function ReviewDialog(
 							</div>
 							{state === "open" && (
 								<p class="rv-dialog__note">
-									You can edit it until {dateOf(item.closes_at)}, or until {name} replies.
+									You can edit it until {dateOf(item.closes_at)}, or until{" "}
+									{product ? "its seller" : name} replies.
 								</p>
 							)}
 						</>

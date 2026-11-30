@@ -510,7 +510,8 @@ $$;
 -- #region Notices
 /**
  * `review.received` to everyone who may answer for the target, with an address that fits it: the
- * listing it was bought from (`/view/<slug>#evp-reviews`) or the profile (`/@handle/reviews`).
+ * listing it was bought from (`/view/<slug>#evp-reviews`) or the profile (`/@handle/reviews`). A
+ * product's review names the product, since it rates no person.
  */
 CREATE OR REPLACE FUNCTION reviews.fn_notify_received(p_review uuid)
 RETURNS void
@@ -522,6 +523,7 @@ DECLARE
     r reviews.entity_reviews;
     v_url text;
     v_author text;
+    v_rated text;
     v_to uuid;
 BEGIN
     SELECT * INTO r FROM reviews.entity_reviews er WHERE er.id = p_review;
@@ -532,7 +534,7 @@ BEGIN
         SELECT '/view/' || b.slug || '#evp-reviews' INTO v_url
           FROM marketplace.service_blueprints b WHERE b.id = r.service_blueprint_id;
     ELSIF r.target_entity_type = 'product' THEN
-        SELECT '/view/' || pr.slug || '#evp-reviews' INTO v_url
+        SELECT '/view/' || pr.slug || '#evp-reviews', pr.title INTO v_url, v_rated
           FROM catalogue.products pr WHERE pr.id = r.target_entity_id;
     ELSIF r.target_entity_type IN ('user', 'freelancer') THEN
         SELECT '/@' || u.username || '/reviews' INTO v_url
@@ -551,7 +553,8 @@ BEGIN
     LOOP
         PERFORM comms.fn_notify(
             v_to, 'review.received', 'You received a review',
-            pg_catalog.format('%s rated you %s out of 5.', v_author, pg_catalog.trim_scale(r.rating)),
+            pg_catalog.format('%s rated %s %s out of 5.', v_author, COALESCE(v_rated, 'you'),
+                pg_catalog.trim_scale(r.rating)),
             'reviews.entity_reviews', r.id,
             pg_catalog.jsonb_build_object('rating', r.rating),
             r.reviewer_user_id, NULL, NULL, NULL, v_url);

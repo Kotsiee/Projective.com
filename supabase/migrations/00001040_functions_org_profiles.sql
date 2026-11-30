@@ -231,6 +231,8 @@ BEGIN
                     'value', COALESCE(u.rating_average, 0), 'count', COALESCE(u.rating_count, 0)
                 )
             ),
+            -- Decision #486 (B), (D): a person is a client party too; NULL below 3 provider reviews.
+            'client_trust', reviews.fn_client_trust_shown('user', u.user_id),
             'verified', COALESCE(f.kyc_status = 'verified'::finance.kyc_status, false),
             'verification_stamp', COALESCE((
                 SELECT es.verification_stamp FROM org.entity_standing es

@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **91%** |            61 | 50 |  11 |  0 |               9 |
-| **UAT**          | **84%** |           194 | 133 |  58 |  3 |              15 |
-| **Production**   | **77%** |           257 | 148 |  91 | 18 |              24 |
+| **UAT**          | **84%** |           194 | 134 |  57 |  3 |              15 |
+| **Production**   | **78%** |           257 | 150 |  89 | 18 |              24 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -44,7 +44,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 30 | 23 |  1 |  2 |   76% |
-| MK — Discovery, marketplace, checkout & sessions |    66 | 33 | 27 |  5 |  1 |   74% |
+| MK — Discovery, marketplace, checkout & sessions |    66 | 35 | 25 |  5 |  1 |   75% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 57 | 17 |  2 |  2 |   88% |
 | MW — Money, workspaces, legal & operator         |    64 | 28 | 24 | 10 |  2 |   68% |
 
@@ -203,10 +203,10 @@ PRODUCTION_READINESS.md.
 
 | ID    | Flow                                                  | Persona       | Entry                            | Status | Crit   | Gate | What's missing                                                                                                      |
 | :---- | :---------------------------------------------------- | :------------ | :------------------------------- | :----- | :----- | :--- | :------------------------------------------------------------------------------------------------------------------ |
-| MK-32 | Leave a review; seller reply                          | Buyer, Seller | `/projects/:slug?review=`, `/view` ReviewsPanel, `/:handle/reviews` | ✅     | High   | UAT  | — (walked signed in, #640: a buyer downloads a purchase, reviews it from Purchases, the product's average moves, the seller is told and replies on `/view`, and both render; the engagement arm likewise, #644). Report on a review is T&S R2's (#635); the author is not told of a reply; a product review's presentation is MK-66 |
-| MK-33 | Reciprocal client review, Client Trust Score, warning | Freelancer    | —                                | 🟡     | Normal | PROD | Built and walked signed in (owner's sweep `9329d713`; RV2, fe4400a8, #644): a provider reviews the client back on the same anchor and the review stays blind until the client's arrives, which reveals and tells both; Client Trust Score v1 per client party (a Bayesian mean less lost disputes and ghosting auto-approvals), recomputed on reveal; a warned client's openings rank last in Explore and Apply waits on `ClientTrustDialog` (Cancel applies nothing, Acknowledge logs the consent). Left: a person client's profile shows the raw client rating, never the Client Trust Score (a business's shows it; #644 (d)) |
+| MK-32 | Leave a review; seller reply                          | Buyer, Seller | `/projects/:slug?review=`, `/view` ReviewsPanel, `/:handle/reviews` | ✅     | High   | UAT  | — (walked signed in, #640: a buyer downloads a purchase, reviews it from Purchases, the product's average moves, the seller is told and replies on `/view`, and both render; the engagement arm likewise, #644). Report on a review is built (T&S R2, #635); the author is not told of a reply; a product review's presentation is MK-66 |
+| MK-33 | Reciprocal client review, Client Trust Score, warning | Freelancer    | —                                | ✅     | Normal | PROD | — (built in the owner's sweep `9329d713`, recorded by RV2, fe4400a8, #644; walked signed in: a provider reviews the client back and the review stays blind until the client's arrives, which reveals and tells both; Client Trust Score v1 per client party, shown from 3 reviews on a business's profile and, since FIXCOMMIT, a person's; a warned client's openings rank last in Explore and Apply waits on `ClientTrustDialog`) |
 | MK-34 | Read reviews and ratings                              | Any           | `/view` ReviewsPanel, `/:handle` | ✅     | Normal | UAT  | Every review rests on a completed anchor and the reply renders under it; a withdrawn or hidden review leaves every reader and average (#487) |
-| MK-66 | A product review reads as a product's                 | Buyer, Seller | `/view/prd-…` ReviewsPanel, `ReviewDialog` | 🟡     | Normal | UAT  | Found on RV1's walk (#640 (f), (g)): a product review on `/view` is labelled "Rated as helper" and "Verified engagement"; the seller's `review.received` says "rated you"; the dialog says "until <product> replies"; at 390 px the dialog is a floating card, not a bottom sheet |
+| MK-66 | A product review reads as a product's                 | Buyer, Seller | `/view/prd-…` ReviewsPanel, `ReviewDialog` | ✅     | Normal | UAT  | — (fixed, FIXCOMMIT, #640 (f), (g): a product review reads "Verified purchase" with no person's track, the seller is told the product was rated, the dialog names its seller as who replies, and both review dialogs dock as bottom sheets below `--bp-md`) |
 
 ### Seller catalogue
 
@@ -655,3 +655,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | RV1 and RV2 walked signed in (#640, #644): MK-32 🟡 → ✅ (buy → download → review → the seller is told → replies, both on `/view`); MK-33 stays 🟡, narrowed (walked; a person client's profile does not show the Client Trust Score); new MK-66 🟡 (a product review's labels and notice read as a person's, and the dialog is no bottom sheet at 390 px) | 91% | 84% | 77% |
 | 2026-11-30 | MARKETPLACE SC13's number half (#639, `da87301c`): no row flips; MK-36's note (a buyer question can follow a number above or below a figure, read from the seller's starting value when untouched; Above · Below · Between in the builder; the file answer is still open) | 91% | 84% | 77% |
 | 2026-11-30 | T&S R2 (#635, `2e67a877`): PJ-58 ❌ → ✅ (a message, a submission or a file is reported from where it is seen, never one's own, and waits for a reviewer at `/admin/reports` with its frozen snapshot, walked live); MK-47 narrowed (a signed-in person reports a listing from its page; SC8 is runnable). | 91% | 84% | 77% |
+| 2026-11-30 | RV1 and RV2 walk fixes (#640, #644, `FIXCOMMIT`): MK-33 🟡 → ✅ (a person client's profile shows the Client Trust Score); MK-66 🟡 → ✅ (a product review reads as a product's, the seller's notice names it, both review dialogs are bottom sheets on a phone) | 91% | 84% | 78% |

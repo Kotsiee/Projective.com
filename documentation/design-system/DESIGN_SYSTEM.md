@@ -3942,7 +3942,9 @@ one row per provider the viewer may review — avatar, name, and the state as in
 (`MetaFacts`: Not reviewed yet · Open until … / Reviewed · Editable until … / Reviewed · Replied /
 Review withdrawn / Review window closed …) — each row a link to `?review=<slug>`; nothing renders
 while nothing is reviewable. `ReviewDialog` (`islands/`, props `slug`, `items: Reviewable[]`,
-`initialOpen`; `Dialog`, 36rem, a bottom sheet below `--bp-md`; `visible` a Signal, opened on first
+`initialOpen`; `Dialog`, 36rem, a bottom sheet below `--bp-md` (`position="bottom"` there, as
+`ClientTrustDialog` too); a product review addresses the next buyer and names "its seller" as who
+replies, a client review the next freelancer; `visible` a Signal, opened on first
 paint when the URL asks, `?review=` dropped with `replaceState` on close) branches on each item's
 `reviewStateOf`: **open** and **reviewed** write — a `SelectButton` picker when several providers are
 reviewable, `StarRatingInput` (half stars, not clearable), a headline `InputText` (120), the review
