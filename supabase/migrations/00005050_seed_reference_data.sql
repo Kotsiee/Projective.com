@@ -20,6 +20,11 @@ INSERT INTO search.search_weights (key, label, description, scope, weight) VALUE
   -- Talent metrics (freelancers / teams / businesses) ------------------------
   ('penalty',          'Trust penalties',     'Discovery-rank penalty dampening (negative)',      'talent',    2.50),
   ('workload',         'Current workload',    'Prefer available talent (lower workload)',         'talent',    1.50),
+  -- Decision #587: the Reliability Index's efficiency composite (org.entity_standing.reliability_efficiency,
+  -- 0-1, Standing's baseline below its minimum history), as strong as review_sentiment. With workload it
+  -- makes load and delivery efficiency outweigh reviews. A full penalty (2.50) still outweighs its widest
+  -- gap at Elite (1.75 x 1.20 = 2.10).
+  ('reliability_efficiency', 'Delivery efficiency', 'Reliability Index efficiency: on time, estimate accuracy, load resilience (0-1)', 'talent', 1.75),
   ('idle_time',        'Idle time',           'Boost talent idle with low/no workload',           'talent',    0.75),
   ('response_time',    'Response time',       'Faster median first-response ranks higher',        'talent',    1.00),
   ('member_count',     'Team size',           'Team/business capacity signal',                    'talent',    0.50),

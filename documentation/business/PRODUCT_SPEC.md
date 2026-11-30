@@ -3776,7 +3776,10 @@ To prevent "Marketplace Entrenchment," the search algorithm is **Workload-Aware*
   (Decision #585; the weight and thresholds are in `finance-model.md` §16.7).
 - **Load and efficiency weigh heavily.** A freelancer's current Workload Intensity load and the
   Reliability Index's efficiency measures (§1) are both large factors in ranking (Decision #338,
-  ruling P4). **Not built yet** for the efficiency measures.
+  ruling P4): together they outweigh reviews. A newcomer without enough delivery history sits at the
+  platform's baseline, mid-field, never last; a team is judged by its active members; a trust
+  penalty still outweighs the widest efficiency gap (Decisions #587, #615; the weights are in
+  `finance-model.md` §16.7).
 - **Words first, when you search (Best match).** A typed search is ordered by how well each result
   matches the words typed, blended with its quality score; browsing with no words keeps the quality
   order ("Recommended"), and a reader can still pick Recommended, Top rated, Price or Newest. A word

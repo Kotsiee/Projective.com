@@ -10,7 +10,7 @@ import type { ExploreItem, RankingWeightRow } from "@projective/types/explore";
  * and in a test.
  *
  * ```
- * total = standing × (sentiment + volume + availability + boost) + penalty
+ * total = standing × (sentiment + volume + availability + efficiency + boost) + penalty + clientTrust
  * ```
  *
  * - **Sentiment, with a cold-start prior.** An item's rating is shrunk toward the corpus mean by
@@ -21,6 +21,12 @@ import type { ExploreItem, RankingWeightRow } from "@projective/types/explore";
  *   Discovery Loop exists to prevent.
  * - **Availability (workload-aware).** The share of the owner's Global Intensity Cap still free. At the
  *   cap it is zero, which is how a busy high-reputation seller's ranking is temporarily lowered.
+ * - **Delivery efficiency.** The Reliability Index's efficiency composite (0–1,
+ *   `org.entity_standing.reliability_efficiency`): on-time delivery, estimate accuracy and load
+ *   resilience at their Standing weights. Standing computes it, baseline included, so a seller without
+ *   enough history arrives at the platform median and ranks mid-field, never last; this module only
+ *   weighs it (Decision #587). Load and efficiency together outweigh reviews (§Reputation &
+ *   Discovery 2, "Load and efficiency weigh heavily").
  * - **Discovery Boost.** The "fighting chance": new or first-rung talent that is fully available, with
  *   a clean (even if short) record — {@link earnsDiscoveryBoost}.
  * - **Standing.** The rung's discovery multiplier (`org.standing_levels.discovery_weight_bp`) scales
@@ -46,6 +52,7 @@ export const RANKING_WEIGHT_KEYS = [
 	"review_sentiment",
 	"review_count",
 	"workload",
+	"reliability_efficiency",
 	"discovery_boost",
 	"penalty",
 	"interest_history",
@@ -89,6 +96,7 @@ export function resolveWeights(rows: readonly RankingWeightRow[]): ResolvedWeigh
 			review_sentiment: weightOf("review_sentiment"),
 			review_count: weightOf("review_count"),
 			workload: weightOf("workload"),
+			reliability_efficiency: weightOf("reliability_efficiency"),
 			discovery_boost: weightOf("discovery_boost"),
 			penalty: weightOf("penalty"),
 			interest_history: weightOf("interest_history"),
@@ -160,6 +168,12 @@ export interface RankSignals {
 	 * Present only where availability is a promise the item makes — a seller's profile and services.
 	 */
 	utilisation?: number;
+	/**
+	 * The owner's delivery-efficiency composite, 0–1 (`org.entity_standing.reliability_efficiency`; a
+	 * team's is its active members' mean), already at Standing's baseline below its minimum history.
+	 * Present where {@link utilisation} is: a seller's profile and services.
+	 */
+	efficiency?: number;
 	/** The owner's earned Standing rung, 1 (New) to 5 (Elite); absent for a buyer. */
 	standingLevel?: number;
 	/** The rung's discovery multiplier in basis points; absent is 1.0×. */
@@ -187,8 +201,10 @@ export interface ScoreBreakdown {
 	sentiment: number;
 	volume: number;
 	availability: number;
+	/** `reliability_efficiency` × the owner's efficiency composite; zero where none is carried. */
+	efficiency: number;
 	boost: number;
-	/** The Standing multiplier applied to the four terms above (1 = no effect). */
+	/** The Standing multiplier applied to the five terms above (1 = no effect). */
 	standing: number;
 	/** The weighted trust penalty — zero or negative, never scaled by Standing. */
 	penalty: number;
@@ -248,6 +264,9 @@ export function scoreItem(signals: RankSignals, context: RankContext): ScoreBrea
 	const availability = signals.utilisation === undefined
 		? 0
 		: w.workload * (1 - clamp(signals.utilisation, 0, 100) / 100);
+	const efficiency = signals.efficiency === undefined
+		? 0
+		: w.reliability_efficiency * clamp(signals.efficiency, 0, 1);
 	const boost = earnsDiscoveryBoost(signals) ? w.discovery_boost : 0;
 	const standing = clamp(signals.standingWeightBp ?? BASIS_POINTS, 0, 10 * BASIS_POINTS) /
 		BASIS_POINTS;
@@ -258,11 +277,13 @@ export function scoreItem(signals: RankSignals, context: RankContext): ScoreBrea
 		sentiment,
 		volume,
 		availability,
+		efficiency,
 		boost,
 		standing,
 		penalty,
 		clientTrust,
-		total: standing * (sentiment + volume + availability + boost) + penalty + clientTrust,
+		total: standing * (sentiment + volume + availability + efficiency + boost) + penalty +
+			clientTrust,
 	};
 }
 

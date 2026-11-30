@@ -181,6 +181,12 @@ export interface ProfileRow {
 	/** A team's or a business's owner — who its Message reaches; `null` for a person. */
 	contact_handle?: string | null;
 	contact_name?: string | null;
+	/**
+	 * A seller's delivery-efficiency composite, 0–1 (`org.entity_standing.reliability_efficiency`, at
+	 * Standing's baseline below its minimum history); a team's is its active members' mean. `null` for
+	 * a buyer. `numeric`, so PostgREST may send it as text.
+	 */
+	reliability_efficiency?: number | string | null;
 }
 
 /**
@@ -804,7 +810,7 @@ async function readCatalog(): Promise<Catalog> {
 				"entity_id",
 				() =>
 					db.schema("org").from("profiles_index").select(
-						"entity_id, entity_type, handle, name, headline, languages, location, city, rating_as_client, reviews_as_client, rating_as_freelancer, reviews_as_freelancer, active_project_count, total_project_count, member_count, listed, avatar_bucket, avatar_path, banner_bucket, banner_path, verified, skills, workload, joined_at, verification_tier, language_codes, delivered_count, showcase_bucket, showcase_path, standing_level, standing_label, discovery_weight_bp, workload_cap, verification_stamp, contact_handle, contact_name",
+						"entity_id, entity_type, handle, name, headline, languages, location, city, rating_as_client, reviews_as_client, rating_as_freelancer, reviews_as_freelancer, active_project_count, total_project_count, member_count, listed, avatar_bucket, avatar_path, banner_bucket, banner_path, verified, skills, workload, joined_at, verification_tier, language_codes, delivered_count, showcase_bucket, showcase_path, standing_level, standing_label, discovery_weight_bp, workload_cap, verification_stamp, contact_handle, contact_name, reliability_efficiency",
 					),
 			),
 			readTable<{ id: string }>(
@@ -1293,6 +1299,18 @@ function utilisationOf(p: ProfileRow): number | undefined {
 	return cap > 0 ? workloadPercent(p.workload, cap) : undefined;
 }
 
+/**
+ * A seller's delivery-efficiency composite, 0–1, as Standing stored it (Decision #587). `undefined`
+ * for a buyer, or a row read without the column, so the term stays off rather than reading as zero.
+ */
+function efficiencyOf(p: ProfileRow): number | undefined {
+	if (p.entity_type !== "freelancer" && p.entity_type !== "team") return undefined;
+	const raw = p.reliability_efficiency;
+	if (raw === null || raw === undefined || raw === "") return undefined;
+	const value = Number(raw);
+	return Number.isFinite(value) ? value : undefined;
+}
+
 /** The discovery-signal kind a directory row is viewed and saved as. */
 const PROFILE_ENTITY: Record<ProfileRow["entity_type"], DiscoveryEntityKind> = {
 	user: "user",
@@ -1778,8 +1796,8 @@ const STANDING_TYPES = new Set<ExploreItem["type"]>([
 
 /**
  * Score every item (`./ranking.ts`) from its own reviews and its owner's directory row: the seller's
- * workload against their cap, Standing rung and multiplier, tenure, and active discovery-rank
- * penalty. A project speaks with its CLIENT's reviews and carries the worse of its poster's and its
+ * workload against their cap, delivery efficiency, Standing rung and multiplier, tenure, and active
+ * discovery-rank penalty. A project speaks with its CLIENT's reviews and carries the worse of its poster's and its
  * client business's penalty, and a warned client's opening loses `client_trust` (Decision #486 (C)) —
  * "their project posts are de-ranked" (§Reputation & Discovery 3).
  */
@@ -1826,6 +1844,7 @@ function scoreCatalog(
 					? item.rating?.asClient
 					: item.rating?.asHelper,
 				utilisation: AVAILABILITY_TYPES.has(item.type) && owner ? utilisationOf(owner) : undefined,
+				efficiency: AVAILABILITY_TYPES.has(item.type) && owner ? efficiencyOf(owner) : undefined,
 				standingLevel: seller ? owner?.standing_level ?? undefined : undefined,
 				standingWeightBp: seller ? owner?.discovery_weight_bp ?? undefined : undefined,
 				penalty: Math.max(penaltyOf(owner), item.type === "projects" ? penaltyOf(client) : 0),

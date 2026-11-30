@@ -106,8 +106,10 @@ is_active, updated_at, updated_by)`.
 
 The discovery catalogue reads it through `search.ranking_weights()` (key · weight · is_active only,
 [Functions.md](Functions.md)) and its quality score (`packages/backend/services/explore/ranking.ts`,
-Decision #178) uses `review_sentiment`, `review_count`, `workload`, `discovery_boost` (seeded 1.25 for
-the newcomer Discovery Boost — earned, never sold), `penalty` and `interest_history`; a typed
+Decision #178) uses `review_sentiment`, `review_count`, `workload`, `reliability_efficiency` (scope
+`talent`, seeded 1.75: a seller's delivery-efficiency composite from `org.profiles_index`, a team at
+its active members' mean; Decisions #587, #615), `discovery_boost` (seeded 1.25 for the newcomer
+Discovery Boost — earned, never sold), `penalty` and `interest_history`; a typed
 search's Best match order adds `text_relevance` (seeded 6.00) × how well the item matches the words
 (Decision #459), and a project opening whose client is warned (Client Trust Score below 3.00 from 3
 reviews, `reviews.client_trust_scores`) loses `client_trust` (scope `opportunity`, seeded 2.50, the

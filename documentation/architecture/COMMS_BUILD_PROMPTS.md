@@ -7,7 +7,7 @@
 > `S*`, `D*`) and the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md)
 > §E (§0.1), under the owner's rulings on **Decision #339** (N1–N4 and the P3 rows).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 0 partly done, 13 done (§0 ledger).
+> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 0 partly done, 14 done (§0 ledger).
 > Runnable now: NT5.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -51,6 +51,7 @@ text is in `documentation/readiness/COMMS_DELIVERY_BUILD_PROMPTS.md`.
 | SR1 | HNSW `ef_search` 200 + iterative scan, `search_path = ''`, unit-length guard; dead definers gone | `481aa59a`, `6f09b3ce` (+ T·E8 `dd4206d3`)                | `f2e25929` |
 | SR2 | Bounded discovery query, per-caller embedding budget, hourly backfill job, Voyage key shape      | `1174c896` (+ T·W1 `bc805dff`)                            | `f2e25929` |
 | SR3 | A signed-in viewer's context re-ranks Home and a no-words browse at `context_affinity` 0.25 (`search.fn_nearest_for_viewer`); KV-shared neighbours; pages are slices of one order (#585) | `b60d9125` | `53980e90` |
+| SR4 | Load and delivery efficiency rank: `reliability_efficiency` 1.75 beside `workload` 1.50, a Standing-scaled term for freelancers, teams and their services, read through `org.profiles_index` (a team at its active members' mean) (#587, #615) | this commit (#615) | `247fd743` |
 | CD1 | Newsletter double opt-in, one-click unsubscribe, Turnstile, Resend contacts sync (#480, #502)    | `2f0feffd`, `cc591846`                                    | `f2e25929` |
 
 Left open by these, with no prompt here: #502 flag (d) (whether an opt-in made on Resend's
@@ -86,7 +87,7 @@ and E21, #595); PRD-E13 and E17 closed with PROJECTS CH3 (#560).
 | **2 — Live**                | ✅ MS3 landed (#591) | Landed: the long-poll addresses a chat by MS2's `cht-` refs, and every door bumps its version (ruling N2).                                                                          |
 | **3 — Notifications**       | NT5 → CD2            | CAS §2.5's order ends with SMS (ruling N3). CD2 then proves every outbound channel on a hosted project.                                                                             |
 | **3b — Chat on the engine** | ✅ MS4 → ✅ MS5       | Landed: MS4 emits `message.*` into the fixed engine, with `cht-` links (#590); MS5 made every chat control persist, mute first (ruling N3 (d); #595).                                |
-| **4 — Search**              | ✅ SR3 (#585); SR4   | SR3 landed (#585). SR4 waits for the projects track's efficiency measure; its coefficients are now ruled (Decisions #338 P4, #587). |
+| **4 — Search**              | ✅ SR3 → ✅ SR4       | Landed: SR3 re-ranks by the viewer's own context (#585); SR4 ranks on load and delivery efficiency (#587, #615).                                                                     |
 | **Last**                    | Z1                   | Docs sweep, the end-to-end encryption roadmap marker and the CAS status column.                                                                                                     |
 
 **The SQL lane.** Every open prompt except CD2 and Z1 edits `supabase/migrations`, so each counts
@@ -96,7 +97,6 @@ track.
 | Prompt | Migration files it edits (in place)                              |
 | :----- | :--------------------------------------------------------------- |
 | NT5    | `00005010`                                                       |
-| SR4    | `00005050`                                                       |
 
 **Waves.**
 
@@ -105,7 +105,7 @@ track.
 | 1    | ✅ MS4 (#590)                                 | ✅ MS3 (#591)                                | —                      | —                                                                                             | E3 ✅ (#591) · E9 🟡    |
 | 2    | **NT5** (`00005010`)                         | ✅ MS5 (#595)                                 | —                      | now (MS3 and MS4 have landed)                                                            | E8 🟡 · E9 ✅ (#595)    |
 | 3    | ✅ SR3 (#585)                                 | —                                            | **CD2** (no migration) | CD2: NT5 merged and §0.3's hosted prerequisites | E4–E8, E10, E11, E14 ✅ |
-| 4    | **SR4** (#587)                               | —                                            | —                      | now (PM-WP5b merged, #609)                                                                    | —                       |
+| 4    | ✅ SR4 (#615)                                 | —                                            | —                      | —                                                                                             | —                       |
 | Last | —                                            | —                                            | **Z1** (docs)          | every prompt above merged                                                                     | —                       |
 
 MS3 (#591), MS4 (#590) and MS5 (#595) have landed, so NT5 may run now; every mute, wherever it is
@@ -113,7 +113,7 @@ made, now writes `is_muted`, so MS4's quiet muted threads hold for all of them.
 
 These cannot run in parallel because they edit the same files:
 
-- None: NT5 and SR4 edit disjoint migration files (SR3 landed, #585; MS5, #595).
+- None: NT5 is the only open prompt that edits a migration (SR3 landed, #585; MS5, #595; SR4, #615).
 
 **Cross-track file conflicts** (the §B.0 hot files first):
 
@@ -135,7 +135,7 @@ These cannot run in parallel because they edit the same files:
   landed, #559; CH3 landed, #560; CH1 landed, #562).
 - **`00001400`, `00002510` and the `search` schema.** The identity track's erasure (SEC G16, CAS
   S17) and the trust track's search grants and policies (SEC G13–G15, T&S P2d step 5) no longer wait on
-  SR3 (#585); SR4 edits only `00005050`.
+  SR3 (#585) or SR4 (#615), which edited none of them.
 - **`00000016` (`comms.dm_threads`).** The trust track's P2b adds `marketplace_window_until`; MS5
   landed (#595), so nothing here holds the file.
 - **`services/explore/live-view.ts`.** The "Similar" rail's cache (RED D-17) is the optimisation
@@ -151,16 +151,12 @@ These cannot run in parallel because they edit the same files:
 
 - O·RED WP13 (D-08, the chrome endpoint, which folds in `/api/notifications/summary`'s 30 s poll):
   its wait on MS3's long-poll is met (#591). This file does not build it.
-- SR4: its wait on PM-WP5b is met (#609). Read `org.entity_standing.reliability_efficiency`: the
-  0–1 composite at the Standing weights and the baseline, on-time alone while estimate accuracy and
-  load resilience weigh 0 (#587 (a)).
 - CD2 ⏳ NT5, and a hosted staging project (the staging slice of PRD-G8, ❌ today).
 
 ### 0.3 Open decisions and human stops
 
 | #    | Question                                                                                                                          | Stops                         | Recommendation                                                          |
 | :--- | :-------------------------------------------------------------------------------------------------------------------------------- | :---------------------------- | :---------------------------------------------------------------------- |
-| 🧑 4 | The $W_i$ and Reliability Index coefficients (Decision #338, ruling P4)                                                           | SR4                           | Ruled A (#587): workload 1.50, efficiency 1.75, PM-WP5b's own measure   |
 | 🧑 5 | Owner gate, not a build stop: Voyage's written no-training terms before `EMBEDDINGS_ENABLED` (Decision #339 (d); #340, ruling T5) | Nothing in code               | Never switch it on in a committed file                                  |
 
 **Hosted (CD2's 🧑 PREREQUISITES).** A hosted staging Supabase project and a deployed app at a
@@ -537,76 +533,9 @@ ACCEPTANCE:
 
 ## 4. Discovery search
 
-### SR4 — Load and reliability weigh heavily in ranking
-
-> **Status 2026-11-30:** open and runnable; 🧑 4 ruled (Decision #587: A, `workload` 1.50 and
-> `reliability_efficiency` 1.75, read from PM-WP5b's own efficiency composite and baseline). PM-WP5b
-> has landed (#609): the composite is `org.entity_standing.reliability_efficiency` (0–1, the
-> baseline below the minimum history; on-time alone while the two new terms weigh 0). SR3 has landed
-> (#585). Nothing of SR4 is built yet.
-
-```text
-PROMPT SR4: Load and reliability weigh heavily in ranking
-
-ROLE: Search engineer. Depends on the projects track's PM-WP5b (the Reliability Index's
-delivery-efficiency measure). SR1 has landed.
-
-CONTEXT:
-  - Ruling: a freelancer's current Workload Intensity load and the Reliability Index's data-based
-    efficiency measure both weigh heavily in search (Decision #338, ruling P4; the owner: "both
-    should play a large factor in the search engine"). $W_i$ stays the per-ticket load built from
-    difficulty, with no CREATE weights. The efficiency measure (estimated against actual time, the
-    requested deadline against delivery, the slowdown across concurrent projects) extends $R_i$,
-    and sits at a baseline until enough data exists.
-  - Today workload enters through Availability with coefficient 1.50 (finance-model.md §16.7), and
-    §16.3's score already counts "$W_i$ reliability 10". PRODUCT_SPEC.md §Reputation & Discovery
-    ("Load and efficiency weigh heavily") and finance-model.md §16.3 ("Delivery efficiency") and
-    §16.7 ("Load and reliability") mark the efficiency half **Not built yet**.
-  - This prompt does not depend on whether project_stages.create_category is stored as a label
-    (#338 P4; #416, #417): ranking never reads it.
-
-RULED (Decision #587; 🧑 4 → A, 2026-11-27):
-  - The coefficients: workload stays 1.50; a new reliability_efficiency row (scope talent) is
-    1.75, equal to review_sentiment, the largest positive coefficient the quality score reads. A
-    full-strength penalty (2.50) still outweighs the widest efficiency gap at Elite (1.75 × 1.20 =
-    2.10).
-  - The measure: one 0..1 number per subject, the Reliability Index's efficiency terms
-    (on_time_rate, estimate accuracy, load resilience) combined with the weights PM-WP5b gives
-    them in Standing. Below PM-WP5b's minimum history it reads PM-WP5b's own baseline (the
-    platform median, 0.5 when there is none), so a newcomer scores mid-field, never zero. Ranking
-    keeps no twin definition.
-  - Read it from wherever PM-WP5b has merged it (org.entity_standing columns or components); do
-    not invent a shape. While PM-WP5b leaves the two new terms at weight 0, the term reads on-time
-    delivery alone (#587 flag (a)).
-
-FILES:
-  - supabase/migrations/00005050_seed_reference_data.sql (the search.search_weights row)
-  - packages/backend/services/explore/{ranking.ts, live-catalog.ts (the read of the measure)} +
-    ranking.test.ts
-  - documentation: finance-model.md §16.7 (remove "Not built yet" from "Load and reliability"
-    and add reliability_efficiency to the seeded coefficients) and §16.3 if PM-WP5b left a
-    marker; PRODUCT_SPEC.md §Reputation & Discovery 2 (remove the marker)
-
-STEPS:
-  1. ranking.ts reads reliability_efficiency from search.search_weights (RANKING_WEIGHT_KEYS) and
-     adds the measure to the quality score as a normalised 0..1 term inside the Standing-scaled
-     positive sum, at PM-WP5b's baseline for a subject without enough history. The penalty rule
-     is unchanged: it is never scaled by Standing.
-  2. The catalogue read carries the measure for each freelancer and team (for a team, the mean of
-     its active members, the way team workload already works: search.fn_team_live_workload).
-  3. Seed reliability_efficiency at 1.75 (workload stays 1.50). An admin can still tune both live
-     (search.fn_set_weight).
-
-SAME CHANGE: finance-model §16.7 and the PRODUCT_SPEC marker; the seed edited in place.
-
-SQL SESSION: run probes with `deno task test:probes`; at most 2 SQL sessions at once on the one
-local DB, on disjoint migration files, each announcing its resets; finish with your own clean
-`deno task test:probes:fresh`.
-
-ACCEPTANCE: in ranking.test.ts, two freelancers equal in every input but efficiency rank in
-efficiency order; a freelancer with no history ranks between them; a penalty still dominates; and
-changing the coefficient in the weights fixture moves the order without a code change.
-```
+Every search prompt has landed (SR1–SR4, §0.0). What SR4 left open has no prompt here: a Standing
+row that was never recomputed holds the column default 0.5 rather than the platform median (#615
+flag (a)), which is Standing's to close.
 
 ---
 
