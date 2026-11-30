@@ -90,7 +90,7 @@ PJ-74 are ⏸ (§0.4).
 | :---- | :---------------- | :--------------------------- | :-------------------------------------------------------------------------------------------------------------- |
 | PJ-07 | ✅ · High · MVP   | PM-WP5a step 1 ✅ (#606)      | `categoryWeight` is gone; $W_i$ reads intensity alone (note clears)                                             |
 | PJ-09 | ✅ · High · UAT   | PM-WP4b ✅ (#605; ST2, #553)          | ✅: a touched stage archives and settles             |
-| PJ-10 | ✅ · High · UAT   | PM-D7b ✅ (#617; PM-D7a ✅ #593) | ✅: a waiting stage opens when its predecessor completes, funds under the Chain Reaction, and opens by hand |
+| PJ-10 | ✅ · High · UAT   | PM-D7b ✅ (#617, `ad1fa620`; PM-D7a ✅ #593) | ✅: a waiting stage opens when its predecessor completes, funds under the Chain Reaction, and opens by hand |
 
 **Hiring & members** (83%)
 

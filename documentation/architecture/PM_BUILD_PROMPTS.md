@@ -52,7 +52,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-S3   | A stage's status derives from its work (§3.4 rollup, SQL twin, one truth table); stored one door-only  | `55334241` (#603)         | `5027f684` |
 | PM-GH1  | The 14-day ghosting auto-approve: one Accept body, an hourly sweep, 7/13-day reminders, on `sent_at`   | `d40c108e` (#599)     | `35670a39` |
 | PM-P6   | Every stage holds escrow at its own price; a ticket carries no price of its own (Option B)             | `f8c334fe` (#598)     | `b3be553d` |
-| PM-D7b  | A waiting stage opens on its predecessor's completion plus its delay, funds under the Chain Reaction, and opens by hand; closed to work until then | (#617)     | `1bda944e` |
+| PM-D7b  | A waiting stage opens on its predecessor's completion plus its delay, funds under the Chain Reaction, and opens by hand; closed to work until then | `ad1fa620` (#617)     | `1bda944e` |
 
 ### 0.1 Readiness rows
 
