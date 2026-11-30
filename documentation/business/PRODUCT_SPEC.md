@@ -1436,8 +1436,13 @@ messaging channels.
   from its first message, until a first escrow funds or 30 days pass. Ordinary profile-to-profile
   messages between connected people are not protected. When an engagement, application or invitation
   ends without the work going ahead, the conversation between its parties stays protected for a
-  cooling-off period (Decision #340, ruling T1). **Not built yet** for the marketplace-conversation
-  window and the cooling-off period.
+  cooling-off period of 30 days (Decision #340, ruling T1; Decision #622). A conversation between
+  people who were not connected when it opened, such as a cold message from a profile reached
+  through Explore, is protected like a marketplace one. People are connected when they share an
+  active team, business or enterprise, have completed a project together, or have followed each
+  other for at least 30 days; a conversation reopened from a marketplace surface between people
+  who are not connected starts its window again (Decision #622). **Not built yet** for the
+  marketplace-conversation window, the cold-message rule and the cooling-off period.
 - **Restricted Data:** Sharing of bank details, external social media handles, personal emails, or
   phone numbers is strictly prohibited.
 - **Consequences:** Attempting to circumvent the platform’s payment system results in severe
@@ -1501,9 +1506,12 @@ Enforcement is at **creation and update time**, in the database: because clients
 these tables directly, each surface's table refuses an offending field itself, and the services turn
 that refusal into a `422` naming the field (Decision #340, ruling T2 (a); the profile, which only
 `org.save_profile` writes, is checked there) — never silently masked, because public copy is
-authored and the owner must see and fix it. **Not yet enforced** (Decision #147). The structured
-link surfaces (`org.profile_links`, a business's `website`) and article bodies are not settled by
-this rule — Decision #147 flag (a).
+authored and the owner must see and fix it. Article copy (`catalogue.articles` title, summary
+and body) follows the same rule. Structured links (a profile's `org.profile_links`, an
+enterprise's `website`) are held to a host rule instead: an `https` address only, refused when it
+points at a payment, messaging or booking service or another freelance marketplace (PayPal,
+WhatsApp, Telegram, Calendly, Fiverr and the like), while a portfolio or corporate site is allowed
+(Decision #622, which rules #147 flag (a)). **Not yet enforced** (Decision #147).
 
 ##### C. Content safety & moderation — the Two-Zone model (Decision #148)
 

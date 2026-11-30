@@ -206,9 +206,10 @@ profile-to-profile DMs between connected users unprotected. It needs a ruling be
 user-visible behaviour (#340 (b)).
 
 **Ruled:** T1 = (b) ⭐ — adopt this section, plus a cooling-off window after an engagement ends.
-**Status:** Open → T·P2b (PM-WP4b ✅, #605; COMMS MS1 and MS2 have landed). Still unruled (TRUST §0.4): the cooling-off
-length (recommended 30 days, its own dial) and a cold DM opened from a profile reached through
-Explore (recommended: protected).
+**Status:** Open → T·P2b (PM-WP4b ✅, #605; COMMS MS1 and MS2 have landed). Ruled 2026-11-30 (#622): the cooling-off
+is 30 days, its own dial; a cold DM is protected unless the pair was connected when it opened (a
+mutual follow counts once both follows are 30 days older than the thread), and a marketplace
+opener that reuses the pair's thread re-arms its window.
 
 ---
 

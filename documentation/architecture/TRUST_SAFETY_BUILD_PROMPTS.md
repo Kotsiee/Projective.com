@@ -138,13 +138,13 @@ rebases before it merges.
 ### 0.4 Open decisions and human actions the prompts stop at
 
 H1 is the ⚖️ item. SN1's stop, SN3's stop and SN4's first stop were ruled on 2026-11-30 (#621);
-every other stop holds its options.
+P2a's stop and P2b's two the same day (#622); every other stop holds its options.
 
 | Prompt    | Question                                                                                                                                                                                      | Recommendation                                                                                                                                                                                   | Kind                                      |
 | :-------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------- |
-| P2a       | Decision #147 flag (a): structured links (`org.profile_links`, a business's `website`) and article bodies                                                                                     | Structured links refuse only payment and messaging hosts; article bodies follow the free-text rule                                                                                               | Open since #147                           |
-| P2b       | The cooling-off length (T1 names the window, not its length)                                                                                                                                  | 30 days, its own dial                                                                                                                                                                            | Unruled value                             |
-| P2b       | A cold DM opened from a profile reached through Explore (T1 covers marketplace surfaces and connected people only)                                                                            | Protect a thread between people who were not connected when it opened                                                                                                                            | Gap in T1                                 |
+| P2a       | Decision #147 flag (a): structured links (`org.profile_links`, a business's `website`) and article bodies                                                                                     | Structured links refuse only payment and messaging hosts; article bodies follow the free-text rule                                                                                               | **Ruled #622 (A)**: A, tightened (https only; payment, messaging, booking and other-marketplace hosts refused)                           |
+| P2b       | The cooling-off length (T1 names the window, not its length)                                                                                                                                  | 30 days, its own dial                                                                                                                                                                            | **Ruled #622 (B)**: 30 days, its own dial                             |
+| P2b       | A cold DM opened from a profile reached through Explore (T1 covers marketplace surfaces and connected people only)                                                                            | Protect a thread between people who were not connected when it opened                                                                                                                            | **Ruled #622 (C)**: protected, tightened (a mutual follow counts once 30 days older than the thread; a marketplace opener re-arms a reused thread)                                 |
 | SN1       | In production, with `MALWARE_SCAN_LIVE` off or the node unreachable, what happens to an upload                                                                                                | Architect default: it stays in quarantine and the uploader sees a 503 (OPERATIONS LD4's rule); development skips the scan                                                                        | Ruled #621 (A): the default               |
 | SN3       | T3 (a) for a library file that is not an image or video                                                                                                                                       | Only images (and videos after SN5) may be made Public                                                                                                                                            | Ruled #621 (B): Option A                  |
 | SN4       | PRODUCT_SPEC §Messaging 1.C screens public text before publication and exempts nothing, but a hosted classifier cannot run in a trigger while clients hold direct write grants on public copy | Revoke the client write grants on public-copy columns (an approval like Q0.2 (a))                                                                                                                | Ruled #621 (C), #344 (b): Option A′, the doors closed to clients too |
@@ -499,13 +499,16 @@ file).
 ALSO PUBLIC COPY: reviews.entity_reviews.title, comment and reply_comment, written by MARKETPLACE
 RV1's doors (00001670, #487). Refuse them at the floor like the surfaces below.
 
-🧑 DECISION — STOP before touching these three surfaces; the ruled ones below proceed. Decision
-#147 flag (a) is still open (PRODUCT_SPEC §Messaging 1.B, last paragraph):
-  Option A (recommended): org.profile_links and a business's website are structured links: refuse
-  only a host on the payment / messaging list (paypal.me, wa.me, t.me …), allow a portfolio site.
-  Article bodies follow the free-text rule below.
-  Option B: refuse every external link in those fields.
-  Option C: leave them unchecked and record the gap.
+RULED (Decision #622 (A), 2026-11-30; #147 flag (a)): the three structured surfaces proceed too.
+  - org.profile_links.url and org.enterprises.website: an https URL only (mailto:, tel:, sms:
+    refused), and refused when its host is on the categoriser's one shared list: payment hosts,
+    messaging hosts (wa.me, t.me, signal.me, m.me, Discord), booking pages (Calendly, cal.com)
+    and other freelance marketplaces (Fiverr, Upwork). Any other host passes. profile_links has
+    no writer yet, so its trigger is the floor for the link editor that comes later.
+  - catalogue.articles title, summary, every string leaf of body, and body_text follow step 2's
+    free-text rule (articles are client-writable today, 00002520:960).
+  - Refuse through P1d's categoriser, never comms.mask_pii's regex: its phone pattern matches
+    "2019 - 2024", "12.05.2024" and "1 000 000" (#622 flag (a)).
 
 FILES:
   - supabase/migrations/00001001_functions_security_context.sql
@@ -542,6 +545,8 @@ ACCEPTANCE:
   - public_copy_refusal.sql: each surface refuses each corpus category with 22023 naming the
     column, by direct write as the owner and through the door; clean copy saves; an email in a
     jsonb leaf is refused naming its column; save_profile refuses an IBAN in bio.
+  - #622 (A): a wa.me or mailto: profile link and an enterprise website on paypal.me are refused;
+    an https portfolio link saves; "2019 - 2024" in a listing description saves.
   - The listing editor shows the refusal on the description field (screenshot at 390 px).
 SAME CHANGE: a documentation/database/* entry for every trigger; PRODUCT_SPEC §1.B's "**Not yet
 enforced**" marker removed; SA :1173-1178 rewritten (a trigger is the floor, the doors translate).
@@ -560,21 +565,18 @@ PRODUCT_SPEC §Messaging 1 "The Protected Phase").
 DEPENDS: P1d (comms.fn_send_is_protected). WAITS: ✅ PM-WP4b (#605; project cancellation). M·MS1 and
 M·MS2 (the openers behind the one door) have landed.
 
-🧑 DECISION — STOP and put both to me before step 2:
-  (1) The cooling-off length is not ruled.
-      Option A (recommended): 30 days, its own platform_params dial beside the 30-day marketplace
-      window, so one sentence explains both.
-      Option B: 90 days: longer cover where a declined applicant is most tempted to go around.
-  (2) Ruling T1 covers threads opened on a marketplace surface and profile DMs between connected
-      people. It is silent on a cold DM to a profile reached through Explore.
-      Option A (recommended): a thread whose people were not connected when it opened (no mutual
-      follow older than the thread, no shared active team / business / enterprise, no shared
-      completed project) is protected like a marketplace thread. Otherwise the window is skipped
-      by clicking through to the profile, or by calling the client RPC
-      comms.get_or_create_dm_thread directly.
-      Option B: protect only threads opened from the four named surfaces. That needs a
-      service-role-only opener for those surfaces, because an origin a client passes is a hint
-      it can forge.
+RULED (Decision #622 (B), (C), 2026-11-30):
+  (1) The cooling-off is 30 days: protected_cooling_off_days = 30, its own dial beside
+      protected_marketplace_window_days = 30.
+  (2) A cold DM is protected. A dm or service_inquiry thread whose pair was not connected when
+      it opened gets the marketplace window. Connected: a shared active team / business /
+      enterprise membership, a shared completed project, or a mutual follow whose BOTH follows
+      are at least protected_marketplace_window_days older than the thread (a follow made just
+      before the thread does not count).
+      One thread per pair: an opener that REUSES the pair's thread for a marketplace reason (a
+      Contact on a live listing, send_request_message, MS2's door) re-arms the window when the
+      pair is not connected then (GREATEST(existing, now() + dial)); a plain profile Message
+      does not. Backfill threads that predate P2b from created_at + dial (#622 flag (b)).
 
 FILES:
   - supabase/migrations/00000016_tables_comms.sql (comms.dm_threads.marketplace_window_until)
@@ -593,12 +595,12 @@ STEPS:
   1. Reproduce: a service inquiry carrying a phone number is stored unmasked, and so is a declined
      applicant's DM to the project owner (L4 (b)).
   2. The marketplace window: each opener definer stamps marketplace_window_until = now() + the
-     dial when it creates a service_inquiry thread or, per decision (2), a thread whose people
-     were not connected at that moment. The database decides from facts it holds, never from a
+     dial when it creates a service_inquiry thread or, per ruling (2), a thread whose people
+     were not connected at that moment, and re-arms a reused one as (2) says. The database decides from facts it holds, never from a
      client-supplied origin. Clients cannot write the column (dm_threads has no client write
      policy; add the derived-column guard anyway).
   3. The window closes early at the parties' first escrow funding: the predicate looks for a
-     funded escrow on a project both are party to, funded after the thread was created. Do not
+     funded escrow on a project both are party to, funded after the window was last armed (its thread's creation, or a re-arm). Do not
      edit the funding doors (00001240 / 00001150 belong to other tracks). From funding on, the
      engagement's own phase holds until the Unlock, so the Unlock still lifts everything.
   4. The cooling-off ("ends without the work going ahead"): fn_engaged_projects, or a sibling the
@@ -615,7 +617,9 @@ ACCEPTANCE:
   - protected_scope.sql (backdating created_at and decision times inside the transaction): an
     inquiry is masked on day 0 and not on day 31; it is masked until the pair's first funding,
     then by the engagement until the Unlock, then not at all; a DM between long-standing mutual
-    followers is not masked; the cold DM follows decision (2); a declined applicant is masked
+    followers is not masked; the cold DM follows ruling (2) (a follow made a minute before the
+    thread does not skip the window; a Contact that reuses an old DM re-arms it); a declined
+    applicant is masked
     inside the cooling-off and not after it; a cancelled project's DM lifts after the cooling-off.
   - Tier 1 refuses on exactly the threads Tier 2 masks (one probe row each way).
 SAME CHANGE: Zod + documentation/database/comms/* with 00000016; PRODUCT_SPEC §1's "**Not built
@@ -633,7 +637,7 @@ PROMPT P2c: Every counterparty-visible text in the protected phase is masked
 
 ROLE: Postgres engineer. SEC L7 (Decision #340, ruling T2; Decision #147). Reactions are out of
 scope: COMMS MS5 pinned comms.message_reactions to one emoji set (#595). org.profile_links is a public
-surface and waits on P2a's decision.
+surface: P2a refuses its links (#622 (A)).
 DEPENDS: P2b. WAITS: ✅ PM-WP4b (#605; ticket and submission text), ⏳ SCH-WP10 (event text; built on
 an unmerged branch, §0.1).
 

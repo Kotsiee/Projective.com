@@ -51,7 +51,8 @@ A product has no status of its own: it is public exactly when a PUBLISHED listin
 Projective Unlock (`PRODUCT_SPEC.md` §Messaging 1.B): no email, phone, messaging or off-platform
 payment link, `$cashtag`, or bank/card detail. Checked at create/update time by the catalogue write
 service and refused field-named, never masked; no CHECK or trigger enforces it. **Not yet
-enforced.** Article bodies (`catalogue.articles.body`) are not yet covered — Decision #147 flag (a).
+enforced.** Article copy (`catalogue.articles` title, summary and body) falls under the same rule
+(Decision #622 (A), which rules #147 flag (a)); not yet enforced (T&S P2a).
 
 ## `catalogue.articles`
 

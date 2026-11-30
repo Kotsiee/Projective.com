@@ -47,8 +47,8 @@ is on (`projects.projects.handover_unlocked_at` is never consulted). The check r
 time in the write door (`org.save_profile` / the profile fat service), reusing the Tier 1 detector,
 and **refuses** the save naming the field rather than masking it. There is no CHECK constraint or
 trigger on these columns. **Not yet enforced** — today both columns accept any text.
-`org.profile_links` (below) is a separate structured surface whose status under this rule is open
-(Decision #147 flag (a)).
+`org.profile_links` (below) is a separate structured surface, held to a host rule instead (Decision
+#622 (A)).
 
 ### `org.freelancer_profiles`
 
@@ -624,8 +624,10 @@ says now. Zod mirrors: `CertificationEntrySchema` (`tabs.ts`, the read) and `Cer
 
 ### `org.profile_links`
 
-Social and portfolio links for both profile types. Whether these rows are exempt from the public-copy
-contact prohibition on `org.users_public` is open — Decision #147 flag (a).
+Social and portfolio links for both profile types. A link must be an `https` URL (`mailto:`, `tel:`,
+`sms:` refused) and is refused when its host is a payment, messaging or booking service or another
+freelance marketplace; any other host, a portfolio site, is allowed (Decision #622 (A), which rules
+#147 flag (a)). **Not yet enforced** (T&S P2a). No door writes these rows yet.
 
 ```sql
 CREATE TABLE org.profile_links (
