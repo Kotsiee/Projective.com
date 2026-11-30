@@ -2762,10 +2762,10 @@ verbatim because every component depends only on the token contract (Part A) —
 > emphasised plan on a solid `--surface-1` region. `PlanMatrix` (`components/`, with the
 > `PlanMatrixTable` island) is the comparison: the `DataTable` from `--bp-md` with no sort, filter or
 > resize controls, and one `<details>` per plan below it. `PlanCommit` (`islands/`, SBP S4) is a
-> column's one live commit: **Choose …** (`primary`, filled on the emphasised plan, outlined
-> elsewhere) opens Stripe Billing Checkout, **Change plan** and **Manage plan** (`neutral` outlined)
+> column's one live commit: **Choose …** (the tier-1 accent pill on the emphasised plan, Decision
+> #619 (a); tier-4 `neutral` outlined elsewhere) opens Stripe Billing Checkout, **Change plan** and **Manage plan** (`neutral` outlined)
 > the customer portal; it shows `loading` while it runs and a refusal's sentence beneath it
-> (`--danger`, `role="alert"`). A guest's **Choose …** is a plain `Button` link to sign in. Back from
+> (`--danger`, `role="alert"`). A guest's **Choose …** is a `Button` link to sign in, in the same two tiers. Back from
 > Stripe, one `InlineNotice` under the lede says what happened. Feature components, not
 > `@projective/ui` roster entries, until a second surface needs them.
 
