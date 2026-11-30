@@ -17,7 +17,7 @@
 > `94d22e84`): #252's OWNER RULINGS live in
 > `reference/decisions/decisions-122-126.md` (index §8 below). SBP S1, S2, S3, S5, S6 and S7 have landed (`6e76132c`,
 > `03c48918`, `d9d3afac`, `44fdc428`, `24d3da68`, `50ebbacd`), and S4 (`55ef2414`, `581d193a`,
-> `088ccab5`, `S4D_COMMIT`); S8 has not. The
+> `088ccab5`, `86c9048c`); S8 has not. The
 > audit's own "S1" (the agency seed) and "S2" (`/pricing`) read as SBP S2 and S6. Pre-annotation
 > text: `git show 08296359:documentation/architecture/SUBSCRIPTIONS_AUDIT.md`.
 >
@@ -295,7 +295,7 @@ Recommendation: Stripe Billing Checkout, card-only, with `customer.subscription.
 **Ruled:** S5 = #252 (f) → ⭐ Stripe Billing Checkout, card, recurring, never a wallet debit; the
 buyers are a team owner (and, by the owner's follow-up, a co-owner) or a business member holding
 `manage_billing` (#238); downgrades take effect at period end. **Status:** Fixed (SBP S4,
-`55ef2414`, `581d193a`, `088ccab5`, `S4D_COMMIT`): the Checkout, the portal and the webhook door,
+`55ef2414`, `581d193a`, `088ccab5`, `86c9048c`): the Checkout, the portal and the webhook door,
 the seat sync, a team's billing right, and `/pricing` selling the plan (Decision #618).
 
 ---
@@ -349,7 +349,7 @@ stays in the finding rows above.
 | §4.1, D1–D10, R5 (`/pricing` route, switcher band, columns, matrix)                         | P1       | SBP S6                | Fixed (S6, `24d3da68`)                                                                                    |
 | §0 row 3 (megamenu / footer "Pricing" → `/pricing`); §4.2 upgrade links via `pricingHref`   | P1       | SBP S7; S5            | Fixed: P8 (`9d5bc074`), every "Pricing" link → `/pricing` (S7, `50ebbacd`); upgrade links (S5, `44fdc428`)              |
 | Pricing Dev Context Switcher axis (`pricingViewer`: guest · free · pro · team_pro · agency) | P1       | SBP S6                | Fixed (S6, `24d3da68`)                                                                                    |
-| §4.4, L4, L6, L7 (Stripe Billing checkout + webhook → `subscriptions`)                      | P2       | SBP S4                | Fixed (S4, `55ef2414` · `581d193a` · `088ccab5` · `S4D_COMMIT`)                            |
+| §4.4, L4, L6, L7 (Stripe Billing checkout + webhook → `subscriptions`)                      | P2       | SBP S4                | Fixed (S4, `55ef2414` · `581d193a` · `088ccab5` · `86c9048c`)                            |
 | L3, L5, §1.3, M2, M3, R6 (annual prices; agency plan seed + `custom_treasury_export`)       | P2       | SBP S2                | Fixed (SBP S2, `03c48918`)                                                              |
 | G4 (invite-time payout readiness feedback)                                                  | P2       | FBP SV7               | Closed: FBP SV7 (ruled M4)                                                                   |
 | §2.4, §2.5 (nested treasury, importers)                                                     | P3       | SBP X1, X2            | Ruled (M10 (c), S8) · Open → X1, X2 (spec before build)                                      |
@@ -372,7 +372,7 @@ Part C is the ruling table. This index adds status only.
 | (c)           | Agency proposal pool                                                            | S3                    | Fixed (SBP S2, `03c48918`)                                   |
 | (d)           | Hierarchical treasury                                                           | M10 (c)               | Open → SBP X1                                                 |
 | (e)           | Slots                                                                           | S1                    | Fixed (SBP S6, `24d3da68`)                                                 |
-| (f)           | How a plan is paid                                                              | S5                    | Built (SBP S4, `55ef2414` … `S4D_COMMIT`)                    |
+| (f)           | How a plan is paid                                                              | S5                    | Built (SBP S4, `55ef2414` … `86c9048c`)                    |
 | (g)           | Agency importers                                                                | S8                    | Open → SBP X2                                                 |
 | (h)           | Enforcement family                                                              | S4                    | Fixed (SBP S2, `03c48918`)                                   |
 | (i)           | Invite readiness                                                                | M4 (= #196 (b))       | Closed: FBP SV7                                               |

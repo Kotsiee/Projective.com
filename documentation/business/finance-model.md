@@ -103,7 +103,7 @@ cancellation waiting for the period end — and the seats held at purchase, bill
 VAT is collected only while `tax_collection_enabled` is on (Decision #618 (1)). The billed seat count
 follows the seats held: a job sets it every 5 minutes, prorated (`581d193a`, #618 (4)). A team's
 owner may grant its billing right to a named admin (`088ccab5`, #618 (5)). `/pricing` sells every
-priced plan: **Choose** opens the Checkout, **Change plan** and **Manage plan** the portal (`S4D_COMMIT`).
+priced plan: **Choose** opens the Checkout, **Change plan** and **Manage plan** the portal (`86c9048c`).
 
 An Enterprise is **free to draft** — creating and configuring one costs nothing; going active and
 adding seats requires the subscription, the same draft-first pattern used everywhere else.
@@ -1095,7 +1095,7 @@ lacks the template's `split_template_<type>` flag (§5).
 approval threshold) refuse a Business without Business Pro while the switch over them —
 `security.platform_params.business_plan_gates_enforced` — is on; off, nothing is refused. Each
 environment sets its own, and a missing row reads as on. **The switch is seeded on** since
-`/pricing` sells Business Pro (Decision #472; SBP S4, `S4D_COMMIT`); an environment that sells no plan
+`/pricing` sells Business Pro (Decision #472; SBP S4, `86c9048c`); an environment that sells no plan
 sets it off. It is not one of the fail-open family in §16.2, and the split templates above stay
 enforced. The manager cap (`business_managers`)
 counts admins plus every member whose role or own grant may manage projects, and the pending
