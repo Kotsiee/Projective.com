@@ -75,8 +75,8 @@
 | MR5  | The platform's Stripe balance reconciled with the ledger daily, line by line and in total, read-only and never correcting: `finance.stripe_reconciliation_*`, `StripeReconciliationService`, `/admin/ledger` Stripe (#600) | `fabb52fe`             | `fabb52fe^`    |
 | MR6  | A read-only `deno task stripe:preflight` and the SA §Stripe 1.4 go-live runbook (#476)                    | `cb01469d`, `e9e36f8d` | `f2e25929` |
 | MR7  | One counsel brief (`FOUNDER_QUESTIONNAIRE.md` Part D, #473) and the Escrow age reader                     | `14f36cb0`             | `f2e25929` |
-| MR8a | The shadow journal (`finance.journal_*`): the chart, append-only, refused at commit unless balanced; the primitives and the escrow doors post (#607) | `MR8_COMMIT`           | `MR8_PARENT` |
-| MR8b | Every other money door posts; `v_trial_balance` / `v_journal_ties` tie it to DB16 and MR5 nightly (`finance-journal-check`); `/admin/ledger` Journal (#607) | `MR8_COMMIT`           | `MR8_PARENT` |
+| MR8a | The shadow journal (`finance.journal_*`): the chart, append-only, refused at commit unless balanced; the primitives and the escrow doors post (#607) | `b39997dc`             | `b39997dc^` |
+| MR8b | Every other money door posts; `v_trial_balance` / `v_journal_ties` tie it to DB16 and MR5 nightly (`finance-journal-check`); `/admin/ledger` Journal (#607) | `b39997dc`             | `b39997dc^` |
 
 ### 0.1 Run order
 
