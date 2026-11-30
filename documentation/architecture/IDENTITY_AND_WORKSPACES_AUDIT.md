@@ -73,8 +73,11 @@
   landed, Wave 0's fail-closed `fn_is_minor` refused every enterprise sign-up (`PM403` on the
   profile-less owner's seat).
 - **Later correction:** Decision #382 (2026-11-04) made username sign-in work (§2.1).
+- **LOW1 items 1–3, 8, 9:** IW-L3 (`75b39a6d`), IW-L4 (`e8b563b8`), IW-L5 (`6b4cf32b`) and the
+  `readActor` duplicate (`77b44320`) fixed; IW-L6's enterprise arm recorded as intended
+  (`database/org/Functions.md`).
 - **Open:** HK1; the erasure chain ERA1 → ERA4; SSO1; ARC1; MFA1 → MFA3; MIN1; MIN2; RLS1 (last);
-  LOW1; the roadmap prompts X1 and X2; the Z1 docs sweep (§12).
+  LOW1 items 4–7; the roadmap prompts X1 and X2; the Z1 docs sweep (§12).
 
 ## 0. Premise corrections
 
@@ -262,7 +265,9 @@ Gaps:
   unset.
 - **IW-L5:** `GET /api/settings/[section]` serves the billing, verification and scheduling payloads
   to a minor, because the `adultOnly` gate is UI-only
-  (`features/settings/core/settings-registry.ts:137-161`; `settings-ssr.ts:51-60`).
+  (`features/settings/core/settings-registry.ts:137-161`; `settings-ssr.ts:51-60`). Fixed
+  (LOW1 item 3, `6b4cf32b`): the route answers a restricted account `403` for those sections
+  (`refuseRestrictedSection`; `settings-section-route.test.ts`).
 
 Domain instances of the age gate stay in their own audits (§14): SCA S-32 (the entity-schedule
 routes; fixed 2026-10-30), PMA X12 (an unclaimed ticket's assignee write skips the adult gate) and
@@ -359,7 +364,9 @@ Status: all five Fixed (Wave 0 A-B5, `e30b4111`);
 | `WorkspaceBackendService` (`svc/workspace/`)   | roster · detail · create · update · invite* · `updateMember` :234 · `transferOwnership` :242 · `upsertRole` :254 · `archiveRole` :262 · spend / payout                                    | User JWT only (`live-support.ts:250-270`)                                                                                                                                                                   | ✅ BUILT; IW-H4, IW-M4, IW-M5 |
 
 - **Thin routes:** ✅ no file under `api/{auth,user,workspace,context,settings}` calls `.from`,
-  `.rpc` or `createClient`. Low: `api/user/preferences.ts` re-implements `readActor` inline.
+  `.rpc` or `createClient`. Low (fixed, LOW1 item 9, `77b44320`):
+  `api/user/preferences.ts` re-implemented `readActor` inline; it and `api/user/me.ts` now share
+  `readUserSession`.
 - **`ServiceResult<T>`:** used throughout.
 - **TypeScript "gates" decide nothing.** `core/business-authority.ts`, `team-persona-gate.ts`,
   `spend-gate.ts`, `payout-gate.ts` and `age-gate.ts` are SQLSTATE → HTTP mappers.
@@ -508,7 +515,9 @@ Status: IW-H7 Fixed (`81a108f0`: per-table grants in `00002520`, per-view in `00
   PUBLIC. SA:2580 lists it as the one known exception, but nothing justifies it.
 - **IW-L6 (Low):** `fn_profile_visible('enterprise', id)` is true for any active enterprise, so it
   works as an existence check for enterprise ids. The `public` entry in the `is_*` helpers'
-  `search_path` is harmless (fully qualified bodies) but inconsistent.
+  `search_path` is harmless (fully qualified bodies) but inconsistent. Status: the enterprise arm
+  is recorded as intended (LOW1 item 8, `database/org/Functions.md`): no private enterprise page
+  exists. The `search_path` half is a SQL change and needs a ruling.
 
 ### 6.4 Age model in the database
 
@@ -603,10 +612,10 @@ and should carry a probe in `supabase/probes/`. Their fixes:
 | :---- | :---------------------------------------------------------------------------------------------------------------------------- | :------------- | :--------------------------------------------------------------------------------------------------------------- |
 | IW-L1 | No enterprise `status` check at the switch or the hook                                                                        | §3             | Fixed (`81a108f0`)                                                                                               |
 | IW-L2 | A `freelancer` profile-slot context is never re-verified at mint                                                              | §3             | Fixed (`81a108f0`)                                                                                               |
-| IW-L3 | Stale comments in `ContextBackendService.ts` and `useContextSwitch.ts`                                                        | §3             | Open → LOW1 (1)                                                                                                  |
-| IW-L4 | No unit test for `ContextBackendService` or the switch route                                                                  | §3, §8         | Open → LOW1 (2)                                                                                                  |
-| IW-L5 | `/api/settings/[section]` gates adult-only sections in the UI only                                                            | §4.2           | Open → LOW1 (3)                                                                                                  |
-| IW-L6 | `fn_profile_visible('enterprise', id)` is an existence check; `public` in the `is_*` helpers' `search_path`                   | §6.3           | Open → LOW1 (8); a SQL change needs a ruling                                                                     |
+| IW-L3 | Stale comments in `ContextBackendService.ts` and `useContextSwitch.ts`                                                        | §3             | Fixed (LOW1 (1), `75b39a6d`)                                                                                                  |
+| IW-L4 | No unit test for `ContextBackendService` or the switch route                                                                  | §3, §8         | Fixed (LOW1 (2), `e8b563b8`)                                                                                                  |
+| IW-L5 | `/api/settings/[section]` gates adult-only sections in the UI only                                                            | §4.2           | Fixed (LOW1 (3), `6b4cf32b`)                                                                                                  |
+| IW-L6 | `fn_profile_visible('enterprise', id)` is an existence check; `public` in the `is_*` helpers' `search_path`                   | §6.3           | Enterprise arm recorded as intended (LOW1 (8)); the `search_path` half Open, a SQL change needs a ruling                                                                     |
 | IW-L7 | Latent cascades would silently erase split history                                                                            | §6.5           | Ruled → Q0.2 (c); Open → HK1                                                                                     |
 | IW-D2 | Press feedback by `translateY`                                                                                                | §4.6           | Fixed (`e30b4111`)                                                                                               |
 | IW-D3 | Hard-coded durations, shadows, rings and a control size                                                                       | §4.6           | Fixed (`e30b4111`)                                                                                               |
@@ -620,7 +629,7 @@ and should carry a probe in `supabase/probes/`. Their fixes:
 | —     | `teams.visibility` has no CHECK                                                                                               | §6.1           | Fixed (`81a108f0`)                                                                                               |
 | —     | `enable_freelancer_profile` has a loose `search_path`                                                                         | §4.3           | Fixed (`81a108f0`)                                                                                               |
 | —     | The OAuth exchange uses the service role                                                                                      | §5.1           | Fixed (Decision #382, `ab72caf2`)                                                                                |
-| —     | `api/user/preferences.ts` re-implements `readActor` inline                                                                    | §5.1           | Open → LOW1 (9)                                                                                                  |
+| —     | `api/user/preferences.ts` re-implements `readActor` inline                                                                    | §5.1           | Fixed (LOW1 (9), `77b44320`)                                                                                                  |
 | —     | `live-detail.ts:357` recomputes `effectivePermissions` for display; the contract test does not pin the union/revoke semantics | §5.2           | Open (no prompt)                                                                                                 |
 | —     | Retention windows are hard-coded                                                                                              | §6.5           | Ruled → I1 (b); Open → ERA2                                                                                      |
 | —     | No vault-rights reconciler exists                                                                                             | §5.3           | Open (no prompt)                                                                                                 |
@@ -633,7 +642,7 @@ and should carry a probe in `supabase/probes/`. Their fixes:
 
 | Covered                                                                                                                                                                                                                                                                                                                                                                                                        | Not covered                                                                                                                                                                                                                                                   |
 | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `core/access-token.test.ts` (13), `session-reissue.test.ts`, `session-verify.test.ts`, `bearer.test.ts`, `pending-verification.test.ts`; refusal mappers (`account-lifecycle-refusals`, `freelancer-unlock`, `refresh-outcome`, `verification-status`); `AuthBackendService.test.ts` (5 pure helpers); `workspace.contract.test.ts` (38 SQL↔TS pins); workspace `live.test.ts` (48 mapping tests over doubles) | `ContextBackendService` and the switch route; rank rules in role edits and assignment (IW-H4, IW-M4); `fn_erase_account` and the sweep; archive → vault; team ownership transfer's vault effect; the `users_public` column exposure (IW-C1); auth rate limits |
+| `core/access-token.test.ts` (13), `ContextBackendService.test.ts` (12) and `context-switch-route.test.ts` (7; IW-L4, `e8b563b8`), `session-reissue.test.ts`, `session-verify.test.ts`, `bearer.test.ts`, `pending-verification.test.ts`; refusal mappers (`account-lifecycle-refusals`, `freelancer-unlock`, `refresh-outcome`, `verification-status`); `AuthBackendService.test.ts` (5 pure helpers); `workspace.contract.test.ts` (38 SQL↔TS pins); workspace `live.test.ts` (48 mapping tests over doubles) | rank rules in role edits and assignment (IW-H4, IW-M4); `fn_erase_account` and the sweep; archive → vault; team ownership transfer's vault effect; the `users_public` column exposure (IW-C1); auth rate limits |
 
 There are **89 rollback-safe SQL probes** in `supabase/probes/` (e.g. `vault_sync_backstop.sql`,
 `ownership_transfer_gate.sql`, `function_grants.sql`). They are run by hand; `deno task test`
@@ -643,8 +652,8 @@ have caught IW-C1 and IW-M6.
 Status: Partly fixed (the probe runner `deno task test:probes` / `test:probes:fresh`; Wave 0 A-B6 =
 PM-WP13, `f9c4fc31`). Since the audit, the rank rule (`workspace_rank_rule.sql`), the `users_public`
 columns (`users_public_private_columns.sql`), exposed-table RLS (`rls_exposed_tables.sql`) and the
-enterprise owner (`enterprise_owner_profile.sql`) have probes; the `ContextBackendService` tests →
-LOW1 (2).
+enterprise owner (`enterprise_owner_profile.sql`) have probes; the `ContextBackendService`
+and switch-route tests landed (LOW1 (2), `e8b563b8`).
 
 ## 9. Limits of this audit
 
@@ -916,7 +925,7 @@ Fix text stays in the §7 rows; the prompts are IBP's. Priority is the audit's s
 | F8 (ii), K9                                                                                                                                       | —              | MIN1                    | Open → MIN1                            |
 | F8 (the proxy), K9                                                                                                                                | —              | MIN2                    | Open → MIN2 (⚖️, 🧑)                   |
 | IW-M13                                                                                                                                            | Medium         | RLS1                    | Open → RLS1 (last)                     |
-| IW-L3, IW-L4, IW-L5, IW-L6 and five untagged Lows                                                                                                 | Low            | LOW1                    | Open → LOW1                            |
+| IW-L3, IW-L4, IW-L5, IW-L6 and five untagged Lows                                                                                                 | Low            | LOW1                    | Partly fixed (items 1–3, 8, 9); items 4–7 Open → LOW1 |
 | IW-H1 rebuild, F5, F6 roadmap, §6.6                                                                                                               | —              | X1                      | Open → X1 (🧑)                         |
 | F1 (the AML programme)                                                                                                                            | —              | X2                      | Signals and hold built (LG7, #529); programme → X2 (⚖️) |
 | Status columns, docs sweep                                                                                                                        | —              | Z1                      | Open → Z1                              |

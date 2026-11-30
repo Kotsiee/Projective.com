@@ -8,7 +8,7 @@
 > owns the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §C
 > (Security & access control); §0.6 maps each row to its prompt.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 16 open, 1 partly done, 8 done (§0 ledger).
+> **Verified against code 2026-11-23 at `f2e25929`.** 15 open, 2 partly done, 8 done (§0 ledger).
 > Runnable now: HK1, SSO1, MFA1, MIN1, LOW1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -56,7 +56,7 @@ it.
 | **6 — MFA and the guard** | MFA1 → MFA2 → MFA3        | app · SQL+app · SQL    | MFA1 may start any time (🧑 recovery). MFA2 follows ARC1 and ERA4 (`00001020`, `00001060`). MFA3 runs inside the F·DB phase.                                        |
 | **7 — Minors**            | MIN1; MIN2                | app (+1 SQL step); SQL | MIN1 any time. MIN2 after MFA2 (`00001020`), ⚖️ off; its 🧑 is ruled A (#611): business seats only.                                                                 |
 | **8 — Last**              | RLS1                      | SQL                    | It breaks every invoker reader of other people's names, so every other track's readers move first.                                                                  |
-| **Any time**              | LOW1                      | app                    | The remaining Low findings.                                                                                                                                         |
+| **Any time**              | LOW1                      | app                    | The remaining Low findings: items 4–7 (`features/auth`), after SSO1.                                                                                                |
 | **Any time (you)**        | The hosted auth runbook   | —                      | Not a prompt. SAC6 built `deno task auth:parity` and the runbook; you apply it once per hosted environment (PRD-G8). No agent changes a hosted setting. C13–C16.    |
 | **Roadmap**               | X1, X2                    | docs · SQL             | X1 stops at its 🧑. X2's 🧑 is ruled A (#529): LG7 built the signals and the hold; X2 builds the dormant flags and queue. |
 | **Last**                  | Z1                        | docs                   | Docs sweep and the audit status columns.                                                                                                                            |
@@ -204,7 +204,7 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 | PRD-C17 | PROD | Critical | MFA1 → MFA2 → MFA3 (§7)                   | MFA3 lands (⏳ the finance F·DB phase); MFA1 → 🟡                                 |
 | PRD-C18 | UAT  | Normal   | SSO1 (§5)                                 | `SsoPanel` renders only behind `AUTH_SSO_ENABLED`                                 |
 | PRD-C19 | PROD | Critical | ERA1 → ERA2 → ERA3 → ERA4 (§4)            | ERA4 lands; ERA1 → 🟡                                                             |
-| PRD-C20 | PROD | High     | MIN1 + MIN2 (§8) + LOW1 item 3            | All three land (MIN2's flag built and **off**); MIN1 with LOW1 item 3 → 🟡        |
+| PRD-C20 | PROD | High     | MIN1 + MIN2 (§8); LOW1 item 3 done (`6b4cf32b`) | All three land (MIN2's flag built and **off**); MIN1 with LOW1 item 3 → 🟡        |
 | PRD-C21 | PROD | Normal   | RLS1 (§9), last of all                    | RLS1 lands                                                                        |
 | PRD-C23 | PROD | Normal   | HK1 (§3; 🧑 conditional)                  | HK1 lands                                                                         |
 | PRD-C24 | PROD | Normal   | LOW1 items 4, 5, 7 (§10)                  | LOW1 lands                                                                        |
@@ -1441,24 +1441,24 @@ ACCEPTANCE:
 
 ### LOW1 — The Low identity findings
 
+**Status (2026-11-30):** items 1–3, 8 and 9 landed: IW-L3's comments (`75b39a6d`); IW-L4's tests for
+`ContextBackendService.switchContext` and `POST /api/context/switch` (`e8b563b8`); IW-L5, the
+adult-only Settings sections refused to a restricted account server-side (`6b4cf32b`); the shared
+`readUserSession` in `/api/user/preferences` and `/api/user/me` (`77b44320`); and IW-L6's enterprise
+arm recorded as intended in `database/org/Functions.md` (no private enterprise page exists; the
+`is_*` helpers' `search_path` half is a SQL change that needs a ruling). Items 4–7 are left: all
+four edit `features/auth/`, so they wait for SSO1 to land (§0.2).
+
 ```text
-PROMPT LOW1: The remaining Low identity findings
+PROMPT LOW1 (items 4–7 of 9): the remaining Low auth findings
 
-ROLE: Full-stack engineer. App lane, any time; file-disjoint from the SQL chain, but never at the
-same time as SSO1 (features/auth).
+ROLE: Full-stack engineer. App lane; never at the same time as SSO1 (features/auth).
 
-CONTEXT: IDENTITY_AND_WORKSPACES_AUDIT §7, the Low list. No ruling is needed. Check each item
-against the code before you touch it: Wave 0 closed IW-L1, IW-L2, the teams.visibility CHECK and
-enable_freelancer_profile's search_path.
+CONTEXT: IDENTITY_AND_WORKSPACES_AUDIT §7, the Low list. No ruling is needed. Items 1–3, 8 and 9
+landed (75b39a6d, e8b563b8, 6b4cf32b, 77b44320). Check each item against the code before you
+touch it: SSO1 (#613) edited features/auth after this text was written.
 
 ITEMS (one small commit each):
-  1. IW-L3, stale comments. ContextBackendService.ts:32-39 and :65: the route re-issues the
-     session itself. useContextSwitch.ts:27: RLS reads no claims.
-  2. IW-L4: unit tests for ContextBackendService.switchContext and the switch route (refusal
-     mapping, claimsStale).
-  3. IW-L5: GET /api/settings/[section] serves the billing, verification and scheduling payloads to
-     a minor. Gate the adult-only sections server-side (settings-ssr.ts, the registry's adultOnly)
-     with refuseIfRestricted.
   4. PII in the URL. joinCompletionTarget (auth-routing.ts:141-155) puts the email and names in
      /join's query string (#448 already took the email out of the recovery link; only /join is
      left). /join is reached already authenticated, so read the prefill from the
@@ -1470,10 +1470,6 @@ ITEMS (one small commit each):
      → /join and /reset → /forgot-password, or drop them from the list.
   7. safeRedirect (features/auth/core/redirect.ts:64) accepts /api/* as a return target: refuse
      it.
-  8. IW-L6: fn_profile_visible('enterprise', id) answers true for any active enterprise, which makes
-     it an existence oracle. If no private enterprise page exists, record that as intended in
-     database/org/Functions.md. A SQL change needs a ruling.
-  9. api/user/preferences.ts re-implements readActor inline: use the shared helper.
 
 SAME CHANGE: ROUTING.md for items 4 to 6, and a test beside each change.
 
