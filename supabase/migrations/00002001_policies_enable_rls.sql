@@ -328,6 +328,9 @@ ALTER TABLE files.share_links ENABLE ROW LEVEL SECURITY;
 -- blanket schema grant harmless.
 ALTER TABLE files.download_events ENABLE ROW LEVEL SECURITY;
 
+-- The publication gate's verdicts (T&S SN3): read-own, written only by the service role's door.
+ALTER TABLE files.publication_screenings ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE files.storage_usage ENABLE ROW LEVEL SECURITY;
 
 -- Who else may open a file (Decision #402): read by its owner and the named person, written only by

@@ -39,7 +39,7 @@ combination unrepresentable.
 | `files.owner_kind`       | `user` · `team` · `business` · `enterprise`                        |
 | `files.download_via`     | `hub` · `share` · `picker` · `preview` · `api` · `purchase` (Decision #488) |
 | `files.file_category`    | the 28 `FileCategory` literals (pre-existing)                        |
-| `files.asset_purpose`    | `library` · `avatar` · `showcase` · `contact` (Decision #276)        |
+| `files.asset_purpose`    | `library` · `avatar` · `showcase` · `contact` (Decision #276) · `public_copy` (T&S SN3) |
 | `files.variant_tier`     | `sm` · `md` · `lg`                                                   |
 | `files.grantee_kind`     | `user` · `team` · `business` · `project` (Decision #402)             |
 | `files.grant_role`       | `viewer` · `editor` (Decision #402)                                  |
@@ -160,7 +160,7 @@ database entry and the actual Supabase Storage object. It is **the** primary ass
 | `external_file_id` / `external_parent_id` / `external_web_url` / `external_etag`    | text                                   | Mounted-connector provenance. `external_etag` is the provider's change token, so a delta sync can tell "unchanged" from "not re-read".                                                                                                                             |
 | `link_url` / `link_domain` / `link_title` / `link_description` / `link_favicon_url` / `link_image_url` | text                                   | Link assets (`source = 'link'`). `link_image_url` is the page's `og:image`, re-hosted in `public_assets` on the favicon's terms (Decision #396).                                                                                                                                                                                                                                   |
 | `link_scan_status` / `link_scanned_at`                                              | `files.link_scan_status` / timestamptz | NULL until the safety pipeline has run **at all** — distinct from `pending` (queued) and `unscannable` (reached for, refused inspection). Set at INSERT by `attachLink` (caller's JWT); a client UPDATE is refused (Decision #313), the INSERT still is not — see [Functions.md](Functions.md). |
-| `purpose`                                                                           | `files.asset_purpose`                  | `NOT NULL DEFAULT 'library'`. `library` is an upload a person can pick again from the media picker; `avatar` / `showcase` are **renditions** — a cropped, re-encoded copy the media pipeline cut from a library asset for one public surface. A rendition is never listed in the picker. `contact` (Decision #276) is a file attached to a `/contact` request, promoted by the contact pipeline into the private `contact` bucket; it is never listed either, and `files.fn_can_read` lets operators read it. |
+| `purpose`                                                                           | `files.asset_purpose`                  | `NOT NULL DEFAULT 'library'`. `library` is an upload a person can pick again from the media picker; `avatar` / `showcase` are **renditions** — a cropped, re-encoded copy the media pipeline cut from a library asset for one public surface. A rendition is never listed in the picker. `contact` (Decision #276) is a file attached to a `/contact` request, promoted by the contact pipeline into the private `contact` bucket; it is never listed either, and `files.fn_can_read` lets operators read it. `public_copy` (T&S SN3, Decision #340 ruling T3 (a)) is the screened WebP copy a library picture made Public is served as: kept private beside its original (`derived_from_id`), never listed, reached only through the media proxy (`files.fn_reads_public_copy`). |
 | `derived_from_id`                                                                   | uuid                                   | FK → `files.items.id`, `ON DELETE SET NULL`: the library asset a rendition was cut from. SET NULL because a rendition must outlive its source — deleting the original must not blank the profile photo everyone is looking at.                                    |
 | `share_slug`                                                                        | text                                   | UNIQUE. No writer today: share-link slugs live in `files.share_links.slug`, `fn_mint_share_slug` has no caller, and a client UPDATE is refused by the pipeline guard (Decision #313).                                                                               |
 | `download_count`                                                                    | integer                                | `NOT NULL DEFAULT 0`. Moved by `files.fn_record_download` (service role), the only writer in code; a client UPDATE is refused by the pipeline guard (Decision #313).                                                                                               |
@@ -381,6 +381,28 @@ as `comms.notifications`).
 
 **Indexes:** `idx_files_download_events_item` — `(item_id, downloaded_at DESC)`;
 `idx_files_download_events_actor` — `(actor_user_id, downloaded_at DESC)`.
+
+## 🧪 `files.publication_screenings`
+
+Every verdict of the publication gate (T&S SN3; EPI §6.3; Decision #148): one row per answer the
+safety node gave, clean or flagged, so a disputed refusal can be audited. Written only by
+`files.record_publication_screening` as the service role ([Functions.md](Functions.md)); the
+publisher reads their own ([Policies.md](Policies.md)). Nothing updates or deletes a row. Zod:
+`PublicationScreeningSchema` (`@projective/types/files`, `screening.ts`).
+
+| Column           | Type        | Notes                                                                                                   |
+| :--------------- | :---------- | :------------------------------------------------------------------------------------------------------ |
+| `id`             | uuid        | PK.                                                                                                     |
+| `item_id`        | uuid        | FK → `files.items.id`, `ON DELETE SET NULL`: the library file screened; the verdict outlives a purge.   |
+| `purpose`        | text        | `CHECK`: `avatar` · `showcase` · `catalogue` · `group_photo` · `public_copy` (`PUBLICATION_PURPOSES`).    |
+| `verdict`        | text        | `CHECK`: `clean` · `flagged`.                                                                            |
+| `scores`         | jsonb       | The node's `scores` (`frames`, NudeNet `categories`, OCR `text_entities`: labels, types, scores, frame indexes) plus `tier1`, the PII category names the app found in the OCR text. Never text, never pixels. |
+| `model_versions` | jsonb       | The node's `version` (`nudenet`, `tesseract`, `ffmpeg`); `{simulated: "pj.dev.moderation"}` in development. |
+| `decided_at`     | timestamptz | `DEFAULT now()`.                                                                                        |
+| `actor_user_id`  | uuid        | FK → `auth.users.id`: who asked to publish (the correction notice went to them). Kept on erasure (`KEEP`). |
+
+**Indexes:** `idx_files_publication_screenings_item` — `(item_id, decided_at DESC)`;
+`idx_files_publication_screenings_actor` — `(actor_user_id, decided_at DESC)`.
 
 ## 📊 `files.storage_usage`
 

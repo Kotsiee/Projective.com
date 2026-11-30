@@ -283,6 +283,7 @@ export async function applyListingMedia(
 			owner,
 			position: choice.position,
 			displayName: `Listing showcase slot ${choice.position}`,
+			screening: "catalogue",
 		});
 		if (!cut.ok || !cut.data) {
 			await retireAll();

@@ -1,6 +1,6 @@
 import type { UserContext } from "@projective/types/auth";
 import type { FxCheckoutOverride, PlanGatesOverride } from "@projective/types/finance";
-import type { MalwareOverride } from "@projective/types/files";
+import type { MalwareOverride, ModerationOverride } from "@projective/types/files";
 import type { CacheTenant } from "../core/cache.ts";
 
 /**
@@ -79,6 +79,12 @@ export interface ReadActor {
 	 * (`services/files/malware-scan.ts`), so a forged one changes nothing in production.
 	 */
 	malwareOverride?: MalwareOverride;
+	/**
+	 * The Dev Context Switcher's publication-gate override (`pj.dev.moderation`, T&S SN3), set only by
+	 * a development build's route resolver. The gate honours it only under `DENO_ENV=development`
+	 * (`services/media/publication-gate.ts`), so a forged one changes nothing in production.
+	 */
+	moderationOverride?: ModerationOverride;
 }
 
 /** The anonymous caller. Frozen and shared so "no session" is one identity, not a fresh object. */

@@ -1,4 +1,4 @@
-import type { ImageJob, ImageJobResult } from "./image-jobs.ts";
+import type { ImageJob, ImageJobOutput } from "./image-jobs.ts";
 
 /**
  * MediaPipeline — runs image jobs in a small pool of Deno Workers, off the request thread.
@@ -103,7 +103,7 @@ export function workerUrl(): URL | null {
 // #region Pool
 
 interface Pending {
-	resolve: (result: ImageJobResult) => void;
+	resolve: (result: unknown) => void;
 	reject: (error: Error) => void;
 	timer: ReturnType<typeof setTimeout>;
 }
@@ -116,7 +116,7 @@ interface Slot {
 
 interface Queued {
 	job: ImageJob;
-	resolve: (result: ImageJobResult) => void;
+	resolve: (result: unknown) => void;
 	reject: (error: Error) => void;
 	/** Fails the job if it is still waiting at {@link QUEUE_DEADLINE_MS}. */
 	deadline: ReturnType<typeof setTimeout>;
@@ -137,7 +137,7 @@ function spawn(url: URL): Slot {
 	const slot: Slot = { worker, busy: false, current: null };
 	worker.onmessage = (event: MessageEvent) => {
 		const reply = event.data as
-			| { id: number; ok: true; result: ImageJobResult }
+			| { id: number; ok: true; result: unknown }
 			| { id: number; ok: false; rejection: boolean; message: string };
 		const entry = pending.get(reply.id);
 		if (!entry) return;
@@ -217,8 +217,8 @@ export const MediaPipeline = {
 	 * when the INPUT is refused (not a readable picture, too large) and {@link MediaUnavailableError}
 	 * when the pipeline could not run it.
 	 */
-	run(job: ImageJob): Promise<ImageJobResult> {
-		return new Promise((resolve, reject) => {
+	run<J extends ImageJob>(job: J): Promise<ImageJobOutput<J>> {
+		return new Promise<unknown>((resolve, reject) => {
 			// A job no free worker can take now waits only while the queue has room (SEC V5).
 			const idle = slots.some((s) => !s.busy) || slots.length < POOL_SIZE;
 			if (!idle && queue.length >= MAX_QUEUED) {
@@ -238,7 +238,7 @@ export const MediaPipeline = {
 			};
 			queue.push(entry);
 			pump();
-		});
+		}) as Promise<ImageJobOutput<J>>;
 	},
 
 	/** Terminate every worker — for tests and a clean shutdown. Pending jobs are failed. */

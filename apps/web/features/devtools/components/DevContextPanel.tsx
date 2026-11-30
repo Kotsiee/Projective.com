@@ -60,6 +60,7 @@ import {
 	DEV_TERMS_ACCEPTANCES,
 	DEV_CAPTCHAS,
 	DEV_MALWARE,
+	DEV_MODERATION,
 	DEV_SSO,
 	DEV_AAL,
 	DEV_PAYOUT_READINESS,
@@ -1456,6 +1457,16 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.malware}
 						disabled={!o.enabled}
 						onChange={(malware) => patchDevContext({ malware })}
+					/>
+				</Field>
+
+				<Field label="Publication screen" hint="nudity + OCR verdict · next publish">
+					<Segment
+						name="Publication screen"
+						options={DEV_MODERATION}
+						value={o.moderation}
+						disabled={!o.enabled}
+						onChange={(moderation) => patchDevContext({ moderation })}
 					/>
 				</Field>
 

@@ -516,9 +516,8 @@ CONTEXT (diffed by script on 2026-11-18 at b7280787, spot-checked at f2e25929):
     SAC6's SUPABASE_PROJECT_REF and SUPABASE_ACCESS_TOKEN, OPS1's CRON_VAULT_DB_URL and
     CRON_VAULT_DB_CA) are tooling entries in the manifest, and listed nowhere else.
   - PRD-H5: the planned providers' keys. The manifest marks planned only COMMS NT5's
-    TWILIO_AUTH_TOKEN, T&S SN3's MODERATION_BACKEND_LIVE, SN6's MODERATION_CRON_SECRET and the
-    stale OPS_HEALTH_TOKEN. NT2, NT3, NT4, OPS5, MR4, SAC6, OPS1, SSO1 and T&S SN1 (#621) have made
-    theirs live.
+    TWILIO_AUTH_TOKEN, T&S SN6's MODERATION_CRON_SECRET and the stale OPS_HEALTH_TOKEN. NT2, NT3,
+    NT4, OPS5, MR4, SAC6, OPS1, SSO1, T&S SN1 (#621) and SN3 (#645) have made theirs live.
     Re-harvest before you trust that list: grep every documentation/architecture/*_BUILD_PROMPTS.md
     and documentation/readiness/*_BUILD_PROMPTS.md for new env keys in FILES and SAME CHANGE
     lines, and record which work order each comes from. Each of those prompts flips its own keys

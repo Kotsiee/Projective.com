@@ -1306,40 +1306,53 @@ classifiers below are **planned**.
 | Public | `avatars` · `showcase` · `catalogue` · `public_assets` | `org.users_public` (`headline`, `bio`, avatar/banner), `catalogue.*`, `marketplace.service_blueprints`, published `projects.projects` copy | **Required** before publication |
 | Private | `project` · `messages` · `personal` · `workspace` | `comms.project_messages`, `comms.dm_messages`, `projects.stage_submissions`, `files.items` in private buckets | **None** (the Decision #147 contact filter still runs) |
 
-**The publication gate (`@server/services/media`).** Quarantine admits every upload into a private
-library (`personal` / `workspace`, §Storage Lifecycle); a public object only ever comes from a later
-**publish** step — today `MediaBackendService`'s rendition cut into `avatars` / `showcase`, and the
-catalogue media writes once they move behind the pipeline. The gate runs there, on the decoded
-pixels, **before** the WebP tiers are cut:
+**The publication gate (`@server/services/media`, built by T&S SN3, Decision #645).** Quarantine
+admits every upload into a private library (`personal` / `workspace`, §Storage Lifecycle); a public
+object only ever comes from a later **publish** step: the rendition cut `writeRendition`
+(`media/showcase-rendition.ts`) into `avatars` / `showcase`, which every avatar, showcase slot,
+listing picture (`cutShowcaseRendition`) and group photo (ruling T3 (b)) goes through, and the copy a
+library picture made Public is served as (`files/public-copy.ts`, ruling T3 (a)). Each calls
+`publication-gate.ts` `screenForPublication` once, on the decoded pixels, **before** the WebP tiers
+are cut; re-hosted favicons are the one `public_assets` write it skips (EPI §6.3):
 
-1. Decode the library original (the existing Worker step) and send the decoded still — for a video,
-   its poster plus sampled frames — to the classifier.
+1. Decode the library original (the Worker's `stills` job, fit within 1280 px) and send it to the
+   safety node's `POST /screen/image`; an animated GIF also goes to `POST /screen/video`, which
+   samples one frame every 2 s, at most 30, the first and last always (ruling T2). The
+   `moderation_image_thresholds` platform param rides each request (Decision #345 (e)), and the
+   node's `ocr_text` runs through Tier 1 (`piiCategories`) in memory, never kept.
 2. **Clean** → cut tiers, write the public object, attach (`org.set_profile_avatar`,
    `org.save_showcase`, the catalogue write) as today.
 3. **Flagged** → no public object is written and nothing is attached; the publish answers `422`
-   with the category, and the owner receives a correction notice (a `comms.fn_notify` event; the type
-   key lands in the catalog with the feature). The library original keeps `status = 'uploaded'` —
+   with the category, and the owner receives the mandatory `publication.refused` correction notice,
+   with one automated finding per detector that fired (`nudenet`, `ocr`; ids and scores only,
+   `ReportsBackendService.fileAutomatedFinding`). The library original keeps `status = 'uploaded'` —
    it is the owner's private file and stays usable privately. `quarantined` remains reserved for
    hostile bytes found by the sniff.
 4. **Classifier unavailable** → fail closed: the publish answers `503` and is retryable; nothing is
-   published unscreened.
+   published unscreened. Production with `MODERATION_BACKEND_LIVE` off, or without a usable node,
+   refuses every publication the same way; development publishes unscreened after one log line, and
+   `pj.dev.moderation` simulates each verdict there.
+5. Every verdict is kept in `files.publication_screenings` (`files.record_publication_screening`,
+   service role, which also sends the notice). Only pictures may be made Public, and a Public library
+   picture is served as its screened, metadata-stripped copy (`files.fn_reads_public_copy`).
 
 Public text (`headline`, `bio`, listing and service copy, project briefs) is screened at the same
 write doors as the Decision #147 public-copy leakage check, for hate speech and slurs.
 
 **The classifier stack — self-hosted first.**
 
-- **Primary:** a self-hosted CPU container exposing two analyzers behind one internal endpoint —
-  **NudeNet** (image nudity/exposure detection) and **Microsoft Presidio**, the Decision #147 Tier 3
-  service, whose Image Redactor (OCR) catches contact and payment details written into an image.
+- **Primary:** the self-hosted safety node (`Projective-Safety`, Decision #345): **NudeNet** 320n
+  (image nudity/exposure detection) and **Tesseract** OCR whose text Microsoft Presidio, the Decision
+  #147 Tier 3 service, scores for contact and payment details written into an image.
   CPU inference only, no GPU, reachable only from the media service on a private network, no payload
   retained after scoring.
 - **Fallback (optional, off by default):** a hosted moderation API (OpenAI's moderation endpoint or
   Sightengine) for categories NudeNet does not cover (graphic violence, hate symbols) or when the
   container is down. Enabling it makes the provider a sub-processor of **public-bound** images only;
   private content is never sent to it.
-- Thresholds per category are tunable configuration, not code; every verdict (category scores,
-  model version, decision) is recorded on the publish attempt so a disputed refusal can be audited.
+- Thresholds per category are tunable configuration, not code (`moderation_image_thresholds`); every
+  verdict (category scores, model versions, decision) is kept in `files.publication_screenings` so a
+  disputed refusal can be audited.
 
 **The reactive reporting workflow (private and public zones alike).**
 
@@ -5061,6 +5074,11 @@ FILES_CRON_SECRET=XXXX-XXXX
 # gate off in development → skipped with one log line (Decision #621 (A)). Each hosted target declares
 # the gate (deploy/release-gates.json).
 MALWARE_SCAN_LIVE=false
+# MODERATION_BACKEND_LIVE switches on the publication gate on the same node (T&S SN3; §Content
+# moderation): every picture bound for a public surface is screened by NudeNet and OCR first. Fails
+# closed: gate on and no answer → 503; gate off in production → 503, nothing published unscreened;
+# gate off in development → published unscreened with one log line. Each hosted target declares it.
+MODERATION_BACKEND_LIVE=false
 SAFETY_NODE_URL=XXXX-XXXX
 SAFETY_NODE_TOKEN=XXXX-XXXX
 # Scheduled jobs (§Scheduled jobs, Decision #203) — these are SUPABASE VAULT secrets, not app env keys.

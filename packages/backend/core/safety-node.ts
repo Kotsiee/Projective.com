@@ -71,11 +71,14 @@ export function safetyNodeConfig(
 
 /**
  * How long the app waits for each route: a few seconds past the gateway's own `x-gateway` timeout
- * (60 s for `/scan/file`), so the node's typed `503` arrives before the app gives up on it.
+ * (60 s for `/scan/file`, 15 s for `/screen/image`, 110 s for `/screen/video`), so the node's typed
+ * `503` arrives before the app gives up on it.
  */
 export const SAFETY_NODE_TIMEOUT_MS = {
 	health: 5_000,
 	scanFile: 65_000,
+	screenImage: 20_000,
+	screenVideo: 115_000,
 } as const;
 
 /** One request to the node. */
@@ -84,7 +87,8 @@ export interface SafetyNodeRequest {
 	/** A contract route, e.g. `/scan/file`. */
 	path: string;
 	headers?: Record<string, string>;
-	body?: Uint8Array;
+	/** Raw bytes (`/scan/file`) or a multipart form (`/screen/*`, which sets its own content type). */
+	body?: Uint8Array | FormData;
 	timeoutMs: number;
 	/** Sent as `X-Request-Id` (the node logs it with the verdict); `[A-Za-z0-9-]{1,64}`. */
 	requestId?: string;

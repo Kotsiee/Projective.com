@@ -67,8 +67,8 @@ or Upwork-style platform that pipes every message through a hosted trust-and-saf
 | 2  | Stripe Identity (Level 2 KYC)                           | Identity               | MVP                  | **Shipped** (test)                                           | same + `security.platform_params.identity_sessions_per_day`       | `PaymentBackendService.createIdentitySession`                                                |
 | 3  | Stripe Connect onboarding as KYB (Level 3)              | Identity               | MVP                  | **Shipped** (test)                                           | same                                                              | `PaymentBackendService.startKybOnboarding`                                                   |
 | 4  | Voyage AI `voyage-4` (`api.voyageai.com` only, T5)      | AI / embeddings        | MVP (off by default) | **Wired · gated off**                                        | `EMBEDDINGS_ENABLED` (+ `pj.dev.embeddings` in development)       | `services/search/{EmbeddingBackendService,voyage-client,embedding-sync}.ts`                  |
-| 5  | Microsoft Presidio Analyzer + Anonymizer                | Content safety         | MVP (Tier 3)         | **Planned (SSOT)**                                           | **Proposed** `MODERATION_BACKEND_LIVE`                            | **Proposed** `services/moderation/`                                                          |
-| 6  | NudeNet + Presidio Image Redactor                       | Content safety         | MVP (public media)   | **Planned (SSOT)**                                           | same                                                              | `services/media/MediaBackendService.ts` (publish step)                                       |
+| 5  | Microsoft Presidio Analyzer + Anonymizer                | Content safety         | MVP (Tier 3)         | **Planned (SSOT)**                                           | `MODERATION_BACKEND_LIVE` (in contract, SN3)                       | **Proposed** `services/moderation/`                                                          |
+| 6  | NudeNet + Presidio Image Redactor                       | Content safety         | MVP (public media)   | **Built · gated off** (T&S SN3, #645): every public picture   | `MODERATION_BACKEND_LIVE` (+ `pj.dev.moderation` in development)  | `services/media/publication-gate.ts` (+ `files/public-copy.ts`)                                       |
 | 7  | ClamAV                                                  | Upload hygiene         | MVP                  | **Built · gated off** (T&S SN1, #621): every promote scanned   | `MALWARE_SCAN_LIVE` (+ `pj.dev.malware` in development)           | `services/files/malware-scan.ts` (+ `av-rescan.ts`), `core/safety-node.ts`                   |
 | 8  | VirusTotal                                              | Upload hygiene         | Growth, optional     | **Stub**: an unused key in a defective Edge Function         | none                                                              | none (see §6.4)                                                                              |
 | 9  | Google Web Risk (§6.5; replaced Safe Browsing v4, T5)   | Link safety            | MVP                  | **Wired · gated off**; unchecked is `unscannable` (#624)     | `FILES_BACKEND_LIVE`                                              | `services/files/link-reputation.ts`                                                          |
@@ -105,8 +105,8 @@ In order of risk:
    (`SYSTEM_ARCHITECTURE.md` §Storage Lifecycle). The only check today is a magic-byte sniff. See
    §6.4.
 3. **The publication gate.** Decision #148 makes automated screening **required** before anything
-   reaches a public bucket. Today avatars, showcase and catalogue media publish unscreened. See
-   §6.3.
+   reaches a public bucket. Built (T&S SN3, #645) and gated by `MODERATION_BACKEND_LIVE`: until a
+   hosted target's node answers `/screen/*`, every publication there answers 503. See §6.3.
 4. **CAPTCHA on GoTrue.** The anon key is public by design, so `/auth/v1/signup` is reachable
    without going through the app at all. Built locally (Decision #447); each deployed environment
    still needs its own widget, its keys and the dashboard secret. See §9.1.
@@ -873,9 +873,11 @@ zone stays exempt (Decision #148).
 
 **Hook points:**
 
-- `MediaBackendService`'s rendition cut into `avatars` / `showcase` (`services/media/`);
-- the catalogue media writes (`/api/catalogue/media*`) once they move behind the pipeline (Decision
-  #148 flag (b));
+- the rendition cut into `avatars` / `showcase` (`services/media/showcase-rendition.ts` `writeRendition`:
+  avatars, showcase slots, group photos) and the copy a library picture made Public is served as
+  (`services/files/public-copy.ts`, ruling T3 (a));
+- the catalogue media writes (`/api/catalogue/media*`), which go through `cutShowcaseRendition` since
+  T·E8 (Decision #148 flag (b));
 - every `public_assets` write except re-hosted favicons, which are already image-sniffed and capped
   at 64 KiB.
 
@@ -913,7 +915,7 @@ Both answer the same envelope:
 ```
 
 **Policy.** Thresholds live in `security.platform_params` `moderation_image_thresholds`
-(**Proposed**). The app sends them with each request, and the node decides with them; the node's env
+(`00005001`, T&S SN3). The app sends them with each request, and the node decides with them; the node's env
 holds the table below as the fallback when the field is absent (Decision #345 (e)). A starting
 point:
 
@@ -931,11 +933,14 @@ point:
   `comms.fn_notify` type added to the catalog seed), and leave the library original `uploaded`;
 - **unavailable:** answer 503, retryable. Nothing publishes unscreened.
 
-**Verdict record (Proposed).** `files.publication_screenings`: `id`, `item_id`, `purpose`,
-`verdict`, `scores jsonb` (Zod-typed; the response's `scores`), `model_versions jsonb` (its
-`version`), `decided_at`, `actor_user_id`. Every verdict is kept so that a disputed refusal can be
-audited (Decision #148). It lands with its migration, Zod schema and
-`documentation/database/files/*` entry.
+**Verdict record (built, T&S SN3).** `files.publication_screenings`: `id`, `item_id`, `purpose`,
+`verdict`, `scores jsonb` (Zod-typed; the response's `scores` plus `tier1`, the PII category names
+the app's Tier 1 found in `ocr_text`), `model_versions jsonb` (its `version`), `decided_at`,
+`actor_user_id`. Every verdict is kept so that a disputed refusal can be audited (Decision #148),
+written by `files.record_publication_screening`, which also sends the `publication.refused` notice.
+The app's purposes map onto the contract's four: a group photo is screened as `avatar`, a Public
+library copy as `public_asset`. `PJ_PAYMENT_HANDLE` in the table above joins once the app sends its
+recognisers (T&S SN6): the node refuses a threshold no recogniser in the request supplies.
 
 **Hosted fallback.** OpenAI moderation or Sightengine stays **off by default**, per the SSOT. If it
 is ever enabled, it receives public-bound images only and becomes a listed sub-processor (§3.4).
@@ -1081,7 +1086,7 @@ off in this environment"), never `safe`. No network is touched.
 
 | Environment            | Presidio Tier 3                                              | Publication gate                            | Malware scan                            |
 | :--------------------- | :----------------------------------------------------------- | :------------------------------------------ | :-------------------------------------- |
-| `dev:mock` / gates off | No queue drained                                             | `pj.dev.moderation` decides; `auto` = clean | `pj.dev.malware` decides; `auto` = skip |
+| `dev:mock` / gates off | No queue drained                                             | `pj.dev.moderation` decides; `auto` = unscreened, one log line | `pj.dev.malware` decides; `auto` = skip |
 | `dev` + local node     | `docker compose up`; `SAFETY_NODE_URL=http://127.0.0.1:8443` | Real verdicts                               | Real clamd, EICAR test                  |
 | Staging                | Real node, shadow mode (reviews created, nobody notified)    | Enforced                                    | Enforced                                |
 | Production             | Enforced                                                     | Enforced, fail closed                       | Enforced, fail closed                   |
@@ -2073,7 +2078,7 @@ removed.
 | `*_CRON_SECRET` (finance, account, scheduling, contact, integrations, search)                                  | In contract                       | cron routes                                                   | secret                 |
 | `COMMS_DISPATCH_SECRET`                                                                                        | In contract (NT2, #344 (a))       | `NotificationDispatchService` (both dispatch routes) + Vault  | secret                 |
 | `INTEGRATIONS_BACKEND_LIVE` · `FILES_BACKEND_LIVE` · `FINANCE_BACKEND_LIVE` · …                                | In contract                       | `core/supabase.ts`                                            | gate                   |
-| `MODERATION_BACKEND_LIVE`                                                                                      | **Proposed** (SN3)                | the publication gate                                          | gate                   |
+| `MODERATION_BACKEND_LIVE`                                                                                      | **In contract** (SN3)              | the publication gate                                          | gate                   |
 | `MALWARE_SCAN_LIVE`                                                                                            | **In contract** (SN1, #621)       | `services/files/malware-scan.ts`                              | gate                   |
 | `SAFETY_NODE_URL` · `SAFETY_NODE_TOKEN`                                                                        | **In contract** (SN1)             | `core/safety-node.ts` (the upload scan; SN3, SN6 later)       | url · secret           |
 | `FILES_CRON_SECRET`                                                                                            | **In contract** (SN1)             | `POST /api/files/cron/av-rescan` + Vault                      | secret                 |
@@ -2091,8 +2096,8 @@ removed.
 ```env
 # PROPOSED additions. Not in .env.example until their code lands (same-change rule, Decision #335).
 
-# Safety node (§6). MALWARE_SCAN_LIVE, SAFETY_NODE_URL and SAFETY_NODE_TOKEN are in the contract (SN1).
-MODERATION_BACKEND_LIVE=false
+# Safety node (§6). MALWARE_SCAN_LIVE, SAFETY_NODE_URL and SAFETY_NODE_TOKEN (SN1) and
+# MODERATION_BACKEND_LIVE (SN3) are in the contract.
 MODERATION_CRON_SECRET=XXXX-XXXX        # ≥ 32 chars; also a Vault secret
 
 # Transactional email (§8.5)
@@ -2116,7 +2121,7 @@ Switcher control together.
 |                     | 3. Turnstile keys per environment (§9.1; the code is built, #447)            | Keys                                 | A bot sign-up via `/auth/v1/signup` without a token is refused; the dummy "fail" key refuses in the UI |
 |                     | 4. Stripe live configuration (§4.3) + the Vault cron secrets (§9.3)          | Stripe account review                | SSOT §1.3 manual checklist in the sandbox; one live end-to-end, refunded                               |
 |                     | 5. Web Risk in `link-reputation.ts` (§6.5): built (ruling T5)                | A GCP project, a restricted key      | `link-scan.test.ts` against a stubbed Web Risk; the Safe Browsing test host still `blocked` offline    |
-|                     | 6. Safety node: ClamAV + the publication gate (§6.1, §6.3, §6.4)             | Flag (g) sizing, a VM                | EICAR → `quarantined`; a flagged fixture image → 422; node down → 503                                  |
+|                     | 6. Safety node: ClamAV + the publication gate (§6.1, §6.3, §6.4)             | Flag (g) sizing, a VM                | EICAR → `quarantined`; a flagged fixture image → 422; node down → 503 (built: SN1, SN3; a hosted node pending)                                  |
 | **MVP-1: trust**    | 7. Presidio Tier 3: queue, worker, review sink (§6.2)                        | Flag (g) schema ruling               | A seeded obfuscated message produces one automated review row; latency on send unchanged               |
 |                     | 8. Web Push on the built dispatcher (§8.1, §8.2; the bearer and the sweep are built, NT2) | VAPID keys                             | An unauthenticated POST to `/api/comms/dispatch` → 404; a 410 revokes the device                            |
 |                     | 9. Voyage on (§5)                                                            | DPA + written no-training terms (T5) | `x-discovery-ranking: semantic`; breaker test; backfill idempotent                                     |

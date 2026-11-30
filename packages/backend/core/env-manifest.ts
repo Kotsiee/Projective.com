@@ -234,6 +234,9 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	// The upload malware scan on the safety node (T&S SN1, Decision #621): each hosted target declares
 	// the gate (deploy/release-gates.json); off in production refuses every promote with a 503.
 	app("MALWARE_SCAN_LIVE", "gate", HOSTED),
+	// The publication gate on the same node (T&S SN3, EPI §6.3): off in production refuses every
+	// publication to a public surface with a 503.
+	app("MODERATION_BACKEND_LIVE", "gate", HOSTED),
 	app("SAFETY_NODE_URL", "url"),
 	app("SAFETY_NODE_TOKEN", "secret"),
 	app("ENCRYPTION_KEY", "secret", HOSTED),
@@ -298,7 +301,6 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 
 	// Planned: each flips to live in the change that builds it
 	planned("OPS_HEALTH_TOKEN", "app", "secret", "OPS5", PRODUCTION),
-	planned("MODERATION_BACKEND_LIVE", "app", "gate", "T&S SN3"),
 	planned("MODERATION_CRON_SECRET", "app", "secret", "T&S SN6"),
 	planned("TWILIO_AUTH_TOKEN", "app", "secret", "COMMS NT5"),
 ];

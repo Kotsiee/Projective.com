@@ -3,8 +3,12 @@ import { variantObjectPath } from "@projective/types/files";
 import type { ReadActor } from "../read-actor.ts";
 import { publicObjectUrl } from "../../core/storage-url.ts";
 import { readLibrarySource } from "../media/library.ts";
-import { MediaRejectedError, MediaUnavailableError } from "../media/pipeline.ts";
-import { type Rendition, retireRendition, writeRendition } from "../media/showcase-rendition.ts";
+import {
+	type Rendition,
+	renditionRefusal,
+	retireRendition,
+	writeRendition,
+} from "../media/showcase-rendition.ts";
 import { refusalFrom, type WriteOutcome, type WriteRefusal } from "../projects/live-writes.ts";
 import { commsClient } from "./live-queries.ts";
 import { resolveLiveThread } from "./live-threads.ts";
@@ -63,24 +67,13 @@ export async function renderGroupPhoto(
 			{ type: "user", id: actor.userId },
 			actor,
 			source,
-			{ target: "avatar", crop: input.crop },
+			{ target: "avatar", crop: input.crop, screening: "group_photo" },
 			"Group photo",
 		);
 		return { data: { rendition, url: renditionUrl(rendition) } };
 	} catch (error) {
-		if (error instanceof MediaRejectedError) {
-			return {
-				refusal: { status: 422, message: error.message, errors: { sourceAssetId: "unsupported" } },
-			};
-		}
-		return {
-			refusal: {
-				status: 503,
-				message: error instanceof MediaUnavailableError
-					? error.message
-					: "The photo couldn't be processed right now. Try again.",
-			},
-		};
+		// A group's photo is world-readable by URL, so it is screened like any publication (ruling T3 (b)).
+		return { refusal: renditionRefusal(error) };
 	}
 }
 

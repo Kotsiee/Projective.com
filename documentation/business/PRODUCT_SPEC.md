@@ -1215,7 +1215,8 @@ library with smaller copies for every screen size. What a profile shows publicly
 copy the platform cut and re-encoded, so no location data from a camera or anything smuggled inside a
 file ever reaches a visitor. A library file a person makes public follows the same rule: visitors
 get a screened copy with its metadata stripped and the original stays private (Decision #340,
-ruling T3 (a)) — **Not built yet**: today a public library file is served as uploaded. A new
+ruling T3 (a)); only a picture can be made public, and any other file is shared by link or with
+named people (Decision #621 (B)). A new
 profile photo reaches every place that shows the person — the navigation bar, profile cards,
 project rosters and feeds, message senders — on their next load, and the tab it was changed in
 updates at once.
@@ -1536,7 +1537,7 @@ Content is moderated by **where it is seen**, not by what it is. Two zones, two 
 | **Audience** | Anyone, signed in or not; cached at the edge | Only the parties to the engagement or conversation |
 | **Regime** | **Proactive.** Automated pre-screening before anything is published | **Reactive.** No automated content screening; moderation starts from a user report |
 | **Screened for** | Explicit content (nudity, sexual content, graphic violence, hate symbols and speech) and platform leakage (§1.B) | Nothing automatically, except the protected-phase contact filter (§1.A), which is platform integrity and still applies |
-| **Status** | **Planned** — no screening exists yet | **Built**: a person reports from the thing itself (Decision #635) and reports are reviewed at `/admin/reports` (Decision #632) |
+| **Status** | **Pictures screened** for nudity and contact details before they publish (T&S SN3, Decision #645); violence, hate symbols and public text are **planned** (T&S SN4) | **Built**: a person reports from the thing itself (Decision #635) and reports are reviewed at `/admin/reports` (Decision #632) |
 
 **Public zone — screen, then publish.** An image only becomes public when the pipeline cuts its
 public rendition (an avatar, a showcase slot, a listing cover or gallery image); that is the moment
@@ -1549,7 +1550,7 @@ exception. Nudity is screened by a self-hosted model; violence, hate symbols and
 by a hosted service (Sightengine) that is sent public-zone material only, never a private file. An
 animated image or a video is screened one frame every 2 seconds, at most 30 frames, always including
 the first and the last, and every thumbnail cut from one of its frames is screened too (Decision
-#340, ruling T2; the density is a platform setting).
+#340, ruling T2; the density is the safety node's own setting).
 
 **Known illegal imagery is matched in both zones.** Every upload, private ones included, is
 hash-matched against known illegal imagery; it is platform integrity, not content moderation, so the
@@ -1699,7 +1700,7 @@ context without "ping fatigue."
   name) or later from its header menu — **any member** may set, change or remove it, like the name.
   It is picked from the member's own media library (or uploaded) and cropped square; the server cuts
   the published picture from the original. Because anyone holding its link can open it, the picture
-  is screened like any public image (§1.C; Decision #340, ruling T3 (b)) — **Not built yet**. A DM
+  is screened like any public image (§1.C; Decision #340, ruling T3 (b)). A DM
   has no photo of its own — its picture is the other person's. A group with no photo shows a
   stand-in picture (temporarily `test_images/banner_5.jpg`).
 - **Who is offered (the ranked picker):** before the viewer types, the picker suggests people

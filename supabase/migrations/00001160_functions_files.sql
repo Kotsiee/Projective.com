@@ -310,7 +310,8 @@ $$;
 -- precedent, Decision #56 §(g)).
 --
 -- What grants a read:
---   * `public` visibility — world readable by design.
+--   * `public` visibility — world readable by design. For a library file the bytes behind that arm are
+--     its screened Public copy, never the original (T&S SN3, ruling T3 (a); files.fn_reads_public_copy).
 --   * Personal ownership — owner_type = 'user' and the caller is owner_user_id.
 --   * Entity membership — an active member of the owning team / business / enterprise, while the
 --     row's `member_access` is on; with it off, the entity's owners and admins (Decision #402).
@@ -337,9 +338,6 @@ SET search_path = ''
 AS $$
 DECLARE
     v_item files.items%ROWTYPE;
-    v_uid uuid := auth.uid ();
-    v_project_id uuid;
-    v_member boolean;
 BEGIN
     SELECT * INTO v_item FROM files.items i WHERE i.id = p_item_id;
 
@@ -351,46 +349,66 @@ BEGIN
         RETURN true;
     END IF;
 
+    RETURN files.fn_can_read_privately (v_item);
+END;
+$$;
+
+-- Every arm of files.fn_can_read but the public one, on a row already read (T&S SN3). Split out so
+-- files.fn_reads_public_copy can ask whether a caller reaches a Public file through some arm of their
+-- own (the owner, a member, a project participant, a message's reader, a grantee, a dispute party, an
+-- operator) or through the public arm alone. Internal: called only from those two definers.
+CREATE OR REPLACE FUNCTION files.fn_can_read_privately (p_item files.items)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid ();
+    v_project_id uuid;
+    v_member boolean;
+BEGIN
     -- Everything below requires an identity.
     IF v_uid IS NULL THEN
         RETURN false;
     END IF;
 
-    IF v_item.owner_user_id = v_uid THEN
+    IF p_item.owner_user_id = v_uid THEN
         RETURN true;
     END IF;
 
     -- An entity's library answers here and nowhere below: its file sent in a message travels no further
     -- than the entity allows (Decision #401), and only a grant opens it to someone outside.
-    IF v_item.owner_type <> 'user'::files.owner_kind THEN
-        v_member := CASE v_item.owner_type
-            WHEN 'team'::files.owner_kind THEN org.is_active_team_member (v_item.owner_entity_id)
-            WHEN 'business'::files.owner_kind THEN org.is_active_business_member (v_item.owner_entity_id)
-            ELSE org.is_enterprise_member (v_item.owner_entity_id)
+    IF p_item.owner_type <> 'user'::files.owner_kind THEN
+        v_member := CASE p_item.owner_type
+            WHEN 'team'::files.owner_kind THEN org.is_active_team_member (p_item.owner_entity_id)
+            WHEN 'business'::files.owner_kind THEN org.is_active_business_member (p_item.owner_entity_id)
+            ELSE org.is_enterprise_member (p_item.owner_entity_id)
         END;
         -- Nested, not AND/OR: PL/pgSQL does not promise to evaluate either left to right, and these
         -- run per row of a library listing.
         IF v_member THEN
-            IF v_item.member_access THEN
+            IF p_item.member_access THEN
                 RETURN true;
             END IF;
-            IF files.fn_entity_admin (v_item.owner_type, v_item.owner_entity_id) THEN
+            IF files.fn_entity_admin (p_item.owner_type, p_item.owner_entity_id) THEN
                 RETURN true;
             END IF;
         END IF;
-        IF v_item.visibility = 'private'::files.file_visibility THEN
+        IF p_item.visibility = 'private'::files.file_visibility THEN
             RETURN false;
         END IF;
-        RETURN files.fn_item_grant_role (p_item_id) IS NOT NULL;
+        RETURN files.fn_item_grant_role (p_item.id) IS NOT NULL;
     END IF;
 
     -- Mounted engagement attachment: the `project` bucket anchors on {project_id}, the same anchor
     -- 00002017_policies_storage.sql gates storage.objects on. Reusing that one gate is why a hub
     -- read and a storage read can never disagree about who is on a project. Stored bytes only: a link
     -- or a mount has no object in the bucket, so its path anchors nothing (SEC G9).
-    IF v_item.bucket_id = 'project' AND v_item.source = 'supabase'::files.file_source THEN
+    IF p_item.bucket_id = 'project' AND p_item.source = 'supabase'::files.file_source THEN
         BEGIN
-            v_project_id := (string_to_array (v_item.storage_path, '/')) [1]::uuid;
+            v_project_id := (string_to_array (p_item.storage_path, '/')) [1]::uuid;
         EXCEPTION WHEN OTHERS THEN
             RETURN false;   -- an unparseable anchor is not an authorization
         END;
@@ -399,10 +417,10 @@ BEGIN
         IF projects.has_project_access (v_project_id) THEN
             RETURN true;
         END IF;
-        IF v_item.visibility = 'private'::files.file_visibility THEN
+        IF p_item.visibility = 'private'::files.file_visibility THEN
             RETURN false;
         END IF;
-        RETURN files.fn_item_grant_role (p_item_id) IS NOT NULL;
+        RETURN files.fn_item_grant_role (p_item.id) IS NOT NULL;
     END IF;
 
     -- A file attached to a message is readable by whoever may read that message. A chat attachment
@@ -418,10 +436,10 @@ BEGIN
     IF EXISTS (
         SELECT 1
         FROM comms.message_attachments ma
-        WHERE ma.attachment_id = p_item_id
+        WHERE ma.attachment_id = p_item.id
           AND (
               ma.mode = 'copy'::comms.attachment_mode
-              OR v_item.visibility <> 'private'::files.file_visibility
+              OR p_item.visibility <> 'private'::files.file_visibility
           )
           AND comms.can_read_message (ma.message_table, ma.message_id)
     ) THEN
@@ -430,8 +448,8 @@ BEGIN
 
     -- A person, team, business or project the owner granted it to (Decision #402), counted on the same
     -- terms as a link share: only while the file is not `private`.
-    IF v_item.visibility <> 'private'::files.file_visibility THEN
-        IF files.fn_item_grant_role (p_item_id) IS NOT NULL THEN
+    IF p_item.visibility <> 'private'::files.file_visibility THEN
+        IF files.fn_item_grant_role (p_item.id) IS NOT NULL THEN
             RETURN true;
         END IF;
     END IF;
@@ -442,7 +460,7 @@ BEGIN
     IF EXISTS (
         SELECT 1
         FROM finance.dispute_evidence ev
-        WHERE ev.file_id = p_item_id
+        WHERE ev.file_id = p_item.id
           AND (finance.fn_dispute_party (ev.dispute_id, v_uid) IS NOT NULL OR security.is_admin ())
     ) THEN
         RETURN true;
@@ -452,8 +470,8 @@ BEGIN
     -- request it came with — and only once it CAME with one: a file its sender removed, or left on a
     -- form they never sent, is not theirs to read. Its uploader already passed the ownership arm
     -- above, and nobody else may.
-    IF v_item.purpose = 'contact'::files.asset_purpose AND security.is_admin ()
-       AND EXISTS (SELECT 1 FROM ops.contact_request_attachments a WHERE a.file_id = v_item.id) THEN
+    IF p_item.purpose = 'contact'::files.asset_purpose AND security.is_admin ()
+       AND EXISTS (SELECT 1 FROM ops.contact_request_attachments a WHERE a.file_id = p_item.id) THEN
         RETURN true;
     END IF;
 
@@ -1947,5 +1965,104 @@ AS $$
       AND files.fn_can_read (i.id)
     ORDER BY r.created_at DESC, i.id
     LIMIT LEAST (GREATEST (COALESCE (p_limit, 100), 1), 200);
+$$;
+-- #endregion
+
+-- #region 18. files.fn_reads_public_copy — does this caller get the Public copy, not the original? (T3 (a))
+-- A library picture made Public is served to the world as a screened, re-encoded, metadata-stripped copy
+-- (purpose `public_copy`, T&S SN3, Decision #340 ruling T3 (a)); its original stays private. The public
+-- arm of files.fn_can_read admits the ROW to anyone; this answers whether that arm is the only one
+-- that admits the caller, in which case the media proxy (live-objects.ts) serves the copy and never the
+-- original's bytes. An object in a public bucket (a rendition, a seeded public asset) is the published
+-- copy already and answers false. STABLE + SECURITY DEFINER: it reads the row and the arms' tables.
+CREATE OR REPLACE FUNCTION files.fn_reads_public_copy (p_item_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_item files.items%ROWTYPE;
+BEGIN
+    SELECT * INTO v_item FROM files.items i WHERE i.id = p_item_id;
+    IF NOT FOUND OR v_item.deleted_at IS NOT NULL
+       OR v_item.visibility <> 'public'::files.file_visibility
+       OR v_item.purpose <> 'library'::files.asset_purpose THEN
+        RETURN false;
+    END IF;
+    IF EXISTS (SELECT 1 FROM storage.buckets b WHERE b.id = v_item.bucket_id AND b.public) THEN
+        RETURN false;
+    END IF;
+    RETURN NOT files.fn_can_read_privately (v_item);
+END;
+$$;
+-- #endregion
+
+-- #region 19. files.record_publication_screening — keep one verdict, notify a refusal (T&S SN3)
+-- The publication gate's only writer (services/media/publication-gate.ts, as the service role): one row
+-- per answer the safety node gave, and, on the one flagged verdict that refuses a publication, the
+-- mandatory correction notice (`publication.refused`) to the person who asked, in the same transaction,
+-- so a refusal is never silent. Takes ids, labels, entity types, scores and versions only. Refusals:
+-- 22023 (a field missing), 23514 (an unknown purpose or verdict, the table's CHECKs), 23503 (no such
+-- file).
+CREATE OR REPLACE FUNCTION files.record_publication_screening (
+    p_item_id uuid,
+    p_purpose text,
+    p_verdict text,
+    p_scores jsonb,
+    p_model_versions jsonb,
+    p_actor_user_id uuid,
+    p_notify text[] DEFAULT '{}'
+)
+RETURNS uuid
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_id uuid;
+    v_what text;
+    v_where text;
+BEGIN
+    IF p_item_id IS NULL OR p_purpose IS NULL OR p_verdict IS NULL OR p_scores IS NULL
+       OR p_model_versions IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '22023',
+            MESSAGE = 'screenings: the file, purpose, verdict, scores and versions are required';
+    END IF;
+
+    INSERT INTO files.publication_screenings (item_id, purpose, verdict, scores, model_versions, actor_user_id)
+    VALUES (p_item_id, p_purpose, p_verdict, p_scores, p_model_versions, p_actor_user_id)
+    RETURNING id INTO v_id;
+
+    IF p_verdict = 'flagged' AND p_actor_user_id IS NOT NULL
+       AND pg_catalog.cardinality (COALESCE (p_notify, '{}'::text[])) > 0 THEN
+        v_what := CASE
+            WHEN 'nudity' = ANY (p_notify) AND 'contact_details' = ANY (p_notify) THEN 'nudity and contact details'
+            WHEN 'nudity' = ANY (p_notify) THEN 'nudity'
+            ELSE 'contact details (an email, phone number, link or payment detail)'
+        END;
+        v_where := CASE p_purpose
+            WHEN 'avatar' THEN 'used as your profile photo'
+            WHEN 'showcase' THEN 'added to your showcase'
+            WHEN 'catalogue' THEN 'added to your listing'
+            WHEN 'group_photo' THEN 'used as the group''s photo'
+            ELSE 'made public'
+        END;
+        PERFORM comms.fn_notify (
+            p_actor_user_id,
+            'publication.refused',
+            'A picture wasn''t published',
+            pg_catalog.format (
+                'Projective checks every picture before it is shown publicly. This one appears to contain %s, so it wasn''t %s. The original is still in your library, private.',
+                v_what, v_where),
+            'files.items',
+            p_item_id,
+            pg_catalog.jsonb_build_object ('purpose', p_purpose, 'categories', pg_catalog.to_jsonb (p_notify)),
+            NULL);
+    END IF;
+    RETURN v_id;
+END;
 $$;
 -- #endregion

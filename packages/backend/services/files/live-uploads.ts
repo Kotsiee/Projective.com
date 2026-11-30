@@ -88,6 +88,16 @@ export async function initUpload(actor: Actor, input: UploadInit): Promise<Resul
 	if (input.sizeBytes <= 0) {
 		return { ok: false, status: 422, message: "This file is empty.", errors: { file: "empty" } };
 	}
+	// A Public file is served as its screened copy, cut when it is made Public (T&S SN3, ruling T3 (a)):
+	// nothing is Public before its bytes exist.
+	if (input.visibility === "public") {
+		return {
+			ok: false,
+			status: 422,
+			message: "Upload the file first, then make it public.",
+			errors: { visibility: "public_after_upload" },
+		};
+	}
 	// A person may have only so many uploads waiting to finish (T&S SN2, SEC V6).
 	const room = await declarationRoom(actor.accessToken, actor.userId);
 	if (!room.ok) {

@@ -413,7 +413,10 @@ CREATE TYPE files.download_via AS ENUM ('hub', 'share', 'picker', 'preview', 'ap
 -- `contact` (Decision #276) is neither: a file attached to a /contact request, promoted by the upload
 -- pipeline into the private `contact` bucket for operators and, like a rendition, never listed in its
 -- uploader's library.
-CREATE TYPE files.asset_purpose AS ENUM ('library', 'avatar', 'showcase', 'contact');
+-- `public_copy` (T&S SN3, Decision #340 ruling T3 (a)) is the screened, re-encoded, metadata-stripped
+-- copy a library picture made Public is served as. It sits beside its original in the same private
+-- bucket, is reached only through the media proxy (files.fn_reads_public_copy), and is never listed.
+CREATE TYPE files.asset_purpose AS ENUM ('library', 'avatar', 'showcase', 'contact', 'public_copy');
 
 -- `variant_tier` — the derived WebP sizes the pipeline writes beside an image (or beside a video, as
 -- its poster stills). Three tiers rather than a width list so a reader asks for a ROLE — a card

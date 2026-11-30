@@ -49,6 +49,34 @@ Deno.test({
 
 Deno.test({
 	name:
+		"MediaPipeline: a stills job decodes once and fits the whole original within each edge, never upscaling (T&S SN3)",
+	sanitizeOps: false,
+	sanitizeResources: false,
+	async fn() {
+		const data = new Uint8ClampedArray(1600 * 800 * 4).map((_, i) => [200, 40, 90, 255][i % 4]);
+		const png = new Uint8Array(
+			await encodePngRaw({ data, width: 1600, height: 800 } as unknown as ImageData),
+		);
+		const out = await MediaPipeline.run({
+			kind: "stills",
+			bytes: png,
+			mime: "image/png",
+			edges: [1280, 2560],
+			quality: 90,
+		});
+		assertEquals(out.source.width, 1600);
+		assertEquals(out.stills.map((s) => [s.width, s.height]), [[1280, 640], [1600, 800]]);
+		// Re-encoded as WebP ("RIFF"…"WEBP"), so nothing of the original's container survives.
+		for (const s of out.stills) {
+			assertEquals(new TextDecoder().decode(s.bytes.subarray(8, 12)), "WEBP");
+		}
+		assertEquals(png[1], 0x50, "the caller keeps its own bytes");
+		MediaPipeline.shutdown();
+	},
+});
+
+Deno.test({
+	name:
 		"MediaPipeline: past MAX_QUEUED waiting jobs, one more is refused at once as unavailable (SEC V5)",
 	sanitizeOps: false,
 	sanitizeResources: false,

@@ -1,0 +1,464 @@
+import { piiCategories } from "@projective/types/comms";
+import {
+	type MediaVerdict,
+	MediaVerdictSchema,
+	MODERATION_IMAGE_THRESHOLDS_PARAM,
+	type ModerationImageThresholds,
+	ModerationImageThresholdsSchema,
+	type ModerationOverride,
+	NODE_PURPOSE,
+	PUBLICATION_SCREEN_UNAVAILABLE,
+	type PublicationPurpose,
+	type PublicationRefusalCategory,
+	publicationRefusalMessage,
+	type PublicationScores,
+	SafetyNodeErrorSchema,
+	SCREEN_STILL_MAX_EDGE,
+	SCREEN_STILL_QUALITY,
+} from "@projective/types/files";
+import type { AutomatedFindingInput } from "@projective/types/ops";
+import { serverEnv } from "../../core/env.ts";
+import {
+	callSafetyNode,
+	SAFETY_NODE_TIMEOUT_MS,
+	type SafetyNodeConfig,
+	safetyNodeConfig,
+	type SafetyNodeFetch,
+} from "../../core/safety-node.ts";
+import { getServiceClient } from "../../core/supabase.ts";
+import { ReportsBackendService } from "../moderation/ReportsBackendService.ts";
+import type { EncodedImage, StillsJob, StillsResult } from "./image-jobs.ts";
+import { MediaPipeline, MediaRejectedError, MediaUnavailableError } from "./pipeline.ts";
+
+/**
+ * publication-gate — NudeNet and OCR on the safety node before anything reaches the Glass Front
+ * (T&S SN3; EPI §6.3; SEC Z1, Z3–Z5, P-1, P-3, P-4; Decisions #148, #340 rulings T2, T3 (a), T3 (b),
+ * #345 (e)).
+ *
+ * Every write of a picture to a public surface calls {@link screenForPublication} once, on the bytes
+ * of the library original it is cut from, before a byte is written: the rendition cut
+ * (`showcase-rendition.ts`: avatars, showcase, catalogue media, group photos) and the copy a library
+ * picture made Public is served as (`files/public-copy.ts`). Re-hosted favicons are the one exception
+ * (EPI §6.3): they are image-sniffed, capped at 64 KiB and never a person's own upload.
+ *
+ * ## What it does
+ *
+ * 1. The pipeline decodes the original once and fits it within 1280 px (the still the node screens),
+ *    plus any larger still the caller publishes from the same decode.
+ * 2. `POST /screen/image` screens that still: NudeNet's exposed labels and OCR's contact entities
+ *    against `moderation_image_thresholds`, sent with each request (Decision #345 (e)). An animated GIF
+ *    also goes to `POST /screen/video`, which samples one frame every 2 s, at most 30, the first and
+ *    last always (ruling T2). The node's `ocr_text` runs through Tier 1 (`piiCategories`) in memory.
+ * 3. **clean** → the caller cuts and writes. **flagged** → nothing public is written: a
+ *    {@link MediaFlaggedError} (a 422 naming what was found), a correction notice, and one automated
+ *    finding per detector that fired (`nudenet`, `ocr`; ids and scores only). The library original
+ *    stays uploaded and private. **unavailable** → a {@link MediaUnavailableError} (a 503); nothing
+ *    publishes unscreened.
+ * 4. Every verdict the node answers is kept in `files.publication_screenings`, through
+ *    `files.record_publication_screening`, which also sends the notice.
+ *
+ * The gate fails closed (EPI §3.2): production with `MODERATION_BACKEND_LIVE` off, or without a usable
+ * node, refuses every publication with a 503. Development publishes unscreened after one log line, and
+ * `pj.dev.moderation` simulates each verdict there.
+ *
+ * Nothing here keeps a byte of the picture or a word of its text: the bytes go to the node and nowhere
+ * else, `ocr_text` is read once and dropped, and every row and log line carries ids, labels, entity
+ * types and scores only.
+ */
+
+// #region Outcomes
+
+/** A refusal by the gate: the picture shows something a public surface may not (a 422). */
+export class MediaFlaggedError extends MediaRejectedError {
+	constructor(readonly categories: readonly PublicationRefusalCategory[]) {
+		super(publicationRefusalMessage(categories));
+		this.name = "MediaFlaggedError";
+	}
+}
+
+/** The sentence an animation the node cannot sample gets (its `415`): it is refused, never let through. */
+export const ANIMATION_UNCHECKABLE =
+	"This animation can't be checked, so it can't be published. Choose a still picture instead.";
+
+/** The model versions a development simulation records. */
+export const SIMULATED_VERSIONS = { simulated: "pj.dev.moderation" } as const;
+// #endregion
+
+// #region The request
+
+/** One picture on its way to a public surface. */
+export interface PublicationRequest {
+	/** The library original's bytes, as stored. */
+	bytes: Uint8Array;
+	/** Its sniffed MIME (a processable still). */
+	mime: string;
+	purpose: PublicationPurpose;
+	/** The library file being published: the screening row and any finding cite it. */
+	itemId: string;
+	/** Who asked to publish it: the notice goes to them, and a finding names them. */
+	actorUserId: string;
+	/** `pj.dev.moderation`, already read by a development build's route resolver. */
+	override?: ModerationOverride | null;
+	/** Longer edges to fit the same decoded original within, for the caller to publish (T3 (a)). */
+	publishEdges?: readonly number[];
+}
+
+/** What a screened picture hands back: the stills asked for in {@link PublicationRequest.publishEdges}. */
+export interface ScreenedPicture {
+	stills: EncodedImage[];
+	source: StillsResult["source"];
+	/** `false` when development let it through unscreened (the gate off). */
+	screened: boolean;
+}
+
+/** One verdict as the database keeps it. */
+export interface ScreeningRecord {
+	itemId: string;
+	purpose: PublicationPurpose;
+	verdict: "clean" | "flagged";
+	scores: PublicationScores;
+	modelVersions: Record<string, string>;
+	actorUserId: string;
+	/** Set on the one flagged verdict that sends the correction notice. */
+	notify: readonly PublicationRefusalCategory[];
+}
+
+/** Everything the gate reads besides the picture; a test supplies each. */
+export interface PublicationGateDeps {
+	/** `DENO_ENV === "development"`: the only environment that may skip or simulate. */
+	development?: boolean;
+	/** `MODERATION_BACKEND_LIVE`. */
+	gate?: boolean;
+	/** The node's settings, `null` when they are not usable. */
+	config?: SafetyNodeConfig | null;
+	fetch?: SafetyNodeFetch;
+	/** The pipeline's `stills` job. */
+	stills?: (job: StillsJob) => Promise<StillsResult>;
+	/** `moderation_image_thresholds`, or `null` to let the node's env defaults decide. */
+	thresholds?: () => Promise<ModerationImageThresholds | null>;
+	/** Keep one verdict (and send its notice). */
+	record?: (row: ScreeningRecord) => Promise<boolean>;
+	/** File one automated finding. */
+	file?: (finding: AutomatedFindingInput) => Promise<boolean>;
+}
+// #endregion
+
+// #region Live edges
+
+async function readThresholds(): Promise<ModerationImageThresholds | null> {
+	try {
+		const { data, error } = await getServiceClient().schema("security").from("platform_params")
+			.select("value").eq("key", MODERATION_IMAGE_THRESHOLDS_PARAM).maybeSingle();
+		if (error || !data) return null;
+		const parsed = ModerationImageThresholdsSchema.safeParse((data as { value: unknown }).value);
+		if (!parsed.success) {
+			console.error(
+				`[media:publication-gate] ${MODERATION_IMAGE_THRESHOLDS_PARAM} is not a threshold map`,
+			);
+			return null;
+		}
+		return parsed.data;
+	} catch {
+		return null;
+	}
+}
+
+async function recordScreening(row: ScreeningRecord): Promise<boolean> {
+	try {
+		const { error } = await getServiceClient().schema("files").rpc("record_publication_screening", {
+			p_item_id: row.itemId,
+			p_purpose: row.purpose,
+			p_verdict: row.verdict,
+			p_scores: row.scores,
+			p_model_versions: row.modelVersions,
+			p_actor_user_id: row.actorUserId,
+			p_notify: row.notify,
+		});
+		if (error) {
+			console.error(
+				`[media:publication-gate] the verdict on ${row.itemId} was not kept: ${error.code}`,
+			);
+		}
+		return !error;
+	} catch {
+		return false;
+	}
+}
+
+async function fileFinding(finding: AutomatedFindingInput): Promise<boolean> {
+	const filed = await ReportsBackendService.fileAutomatedFinding(finding);
+	if (!filed.ok) {
+		console.error(
+			`[media:publication-gate] the ${finding.detector} finding on ${finding.subjectId} was not filed`,
+		);
+	}
+	return filed.ok;
+}
+
+const LIVE: Required<Pick<PublicationGateDeps, "stills" | "thresholds" | "record" | "file">> = {
+	stills: (job) => MediaPipeline.run(job),
+	thresholds: readThresholds,
+	record: recordScreening,
+	file: fileFinding,
+};
+// #endregion
+
+// #region The node
+
+/** What one route answered: a verdict, or why there is none. */
+type NodeAnswer =
+	| { kind: "verdict"; verdict: MediaVerdict }
+	| { kind: "unavailable" }
+	| { kind: "refused"; message: string };
+
+async function screenOnNode(
+	config: SafetyNodeConfig,
+	route: "image" | "video",
+	file: Blob,
+	request: PublicationRequest,
+	thresholds: ModerationImageThresholds | null,
+	fetcher: SafetyNodeFetch | undefined,
+): Promise<NodeAnswer> {
+	const form = new FormData();
+	form.append("purpose", NODE_PURPOSE[request.purpose]);
+	form.append(route, file, route === "image" ? "still.webp" : "animation.gif");
+	if (thresholds) form.append("moderation_image_thresholds", JSON.stringify(thresholds));
+	const response = await callSafetyNode(config, {
+		method: "POST",
+		path: `/screen/${route}`,
+		body: form,
+		timeoutMs: route === "image"
+			? SAFETY_NODE_TIMEOUT_MS.screenImage
+			: SAFETY_NODE_TIMEOUT_MS.screenVideo,
+		requestId: request.itemId,
+	}, fetcher);
+	if (!response) return { kind: "unavailable" };
+
+	const body = await response.json().catch(() => null);
+	if (response.status !== 200) {
+		const typed = SafetyNodeErrorSchema.safeParse(body);
+		console.error(
+			`[media:publication-gate] /screen/${route} answered ${response.status}` +
+				(typed.success ? ` ${typed.data.error}` : " (untyped)") + ` for ${request.itemId}`,
+		);
+		// An animation the node cannot sample (no known duration) or will not take is refused outright:
+		// letting it through unsampled is what ruling T2 forbids.
+		if (route === "video" && (response.status === 415 || response.status === 413)) {
+			return { kind: "refused", message: ANIMATION_UNCHECKABLE };
+		}
+		return { kind: "unavailable" };
+	}
+	const parsed = MediaVerdictSchema.safeParse(body);
+	if (!parsed.success) {
+		console.error(
+			`[media:publication-gate] /screen/${route}'s 200 does not match the contract for ${request.itemId}`,
+		);
+		return { kind: "unavailable" };
+	}
+	return { kind: "verdict", verdict: parsed.data };
+}
+
+/** What one verdict found, and its row's scores (Tier 1's categories beside the node's). */
+function judge(
+	verdict: MediaVerdict,
+): { found: PublicationRefusalCategory[]; scores: PublicationScores; tier1: string[] } {
+	// Tier 1 over the OCR text, in memory: the node's Presidio misses what the corpus catches (a
+	// call-led phone number, a payment handle). The text is never kept; only category names are.
+	const tier1 = [...new Set(verdict.ocr_text.flatMap((text) => text ? piiCategories(text) : []))];
+	const found: PublicationRefusalCategory[] = [];
+	if (verdict.scores.categories.length > 0) found.push("nudity");
+	if (verdict.scores.text_entities.length > 0 || tier1.length > 0) found.push("contact_details");
+	return { found, scores: { ...verdict.scores, ...(tier1.length > 0 ? { tier1 } : {}) }, tier1 };
+}
+
+/** The highest score per label (or entity) across frames: what a finding's evidence carries. */
+function topScores(rows: ReadonlyArray<{ key: string; score: number }>): Record<string, number> {
+	const out: Record<string, number> = {};
+	for (const r of rows) out[r.key] = Math.max(out[r.key] ?? 0, r.score);
+	return out;
+}
+// #endregion
+
+// #region The gate
+
+/**
+ * Screen one picture for a public surface. Resolves with the stills the caller publishes when it may;
+ * throws {@link MediaFlaggedError} (422) when it may not, {@link MediaRejectedError} (422) when the
+ * picture cannot be read or an animation cannot be sampled, and {@link MediaUnavailableError} (503)
+ * when the screen could not run.
+ */
+export async function screenForPublication(
+	request: PublicationRequest,
+	deps: PublicationGateDeps = {},
+): Promise<ScreenedPicture> {
+	const env = deps.development === undefined || deps.gate === undefined ? serverEnv() : null;
+	const development = deps.development ?? env?.appEnv === "development";
+	const gate = deps.gate ?? env?.moderationBackendLive ?? false;
+	const live = { ...LIVE, ...deps };
+	const id = request.itemId;
+
+	const decoded = await live.stills({
+		kind: "stills",
+		bytes: request.bytes,
+		mime: request.mime,
+		edges: [SCREEN_STILL_MAX_EDGE, ...(request.publishEdges ?? [])],
+		quality: SCREEN_STILL_QUALITY,
+	});
+	const [still, ...stills] = decoded.stills;
+	const out: ScreenedPicture = { stills, source: decoded.source, screened: true };
+
+	const override = development ? request.override ?? null : null;
+	if (override === "unavailable") throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+	if (override === "clean" || override === "flagged") {
+		console.info(`[media:publication-gate] pj.dev.moderation=${override} answered for ${id}`);
+		const found: PublicationRefusalCategory[] = override === "flagged" ? ["nudity"] : [];
+		const scores: PublicationScores = {
+			frames: 1,
+			categories: override === "flagged"
+				? [{ label: "FEMALE_BREAST_EXPOSED", score: 0.99, frame: 0 }]
+				: [],
+			text_entities: [],
+		};
+		await live.record({
+			itemId: id,
+			purpose: request.purpose,
+			verdict: override,
+			scores,
+			modelVersions: { ...SIMULATED_VERSIONS },
+			actorUserId: request.actorUserId,
+			notify: found,
+		});
+		if (override === "clean") return out;
+		await live.file({
+			detector: "nudenet",
+			subjectType: "file",
+			subjectId: id,
+			reportedUserId: request.actorUserId,
+			reason: "sexual_content",
+			evidence: {
+				ids: [id],
+				categories: ["FEMALE_BREAST_EXPOSED"],
+				scores: { FEMALE_BREAST_EXPOSED: 0.99 },
+				model: "simulated",
+			},
+		});
+		throw new MediaFlaggedError(found);
+	}
+
+	const config = deps.config !== undefined ? deps.config : safetyNodeConfig();
+	if (!gate || !config) {
+		const why = gate
+			? "SAFETY_NODE_URL / SAFETY_NODE_TOKEN are not usable"
+			: "MODERATION_BACKEND_LIVE is off";
+		if (development) {
+			console.info(`[media:publication-gate] published ${id} unscreened: ${why}`);
+			return { ...out, screened: false };
+		}
+		console.error(
+			`[media:publication-gate] refused ${id}: ${why} in production, so nothing is published unscreened`,
+		);
+		throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+	}
+
+	const thresholds = await live.thresholds();
+	const answers: Array<{ route: "image" | "video"; verdict: MediaVerdict }> = [];
+	const image = await screenOnNode(
+		config,
+		"image",
+		new Blob([still.bytes as BlobPart], { type: "image/webp" }),
+		request,
+		thresholds,
+		deps.fetch,
+	);
+	if (image.kind === "unavailable") throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+	if (image.kind === "refused") throw new MediaRejectedError(image.message);
+	answers.push({ route: "image", verdict: image.verdict });
+	// An animated GIF is screened frame by frame too (ruling T2); the still above is its first frame,
+	// the thumbnail every rendition of it is cut from.
+	if (decoded.source.animated && request.mime === "image/gif") {
+		const video = await screenOnNode(
+			config,
+			"video",
+			new Blob([request.bytes as BlobPart], { type: "image/gif" }),
+			request,
+			thresholds,
+			deps.fetch,
+		);
+		if (video.kind === "unavailable") {
+			throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+		}
+		if (video.kind === "refused") throw new MediaRejectedError(video.message);
+		answers.push({ route: "video", verdict: video.verdict });
+	}
+
+	const judged = answers.map((a) => ({ ...a, ...judge(a.verdict) }));
+	const found = [...new Set(judged.flatMap((j) => j.found))];
+	let notified = false;
+	for (const j of judged) {
+		const flagged = j.found.length > 0;
+		const notify = flagged && !notified ? found : [];
+		if (notify.length > 0) notified = true;
+		const kept = await live.record({
+			itemId: id,
+			purpose: request.purpose,
+			verdict: flagged ? "flagged" : "clean",
+			scores: j.scores,
+			modelVersions: { ...j.verdict.version },
+			actorUserId: request.actorUserId,
+			notify,
+		});
+		// Every verdict is kept (EPI §6.3): a clean one the database would not take is not published.
+		if (!kept && found.length === 0) {
+			throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+		}
+	}
+	if (found.length === 0) return out;
+
+	const labels = judged.flatMap((j) =>
+		j.verdict.scores.categories.map((c) => ({ key: c.label, score: c.score }))
+	);
+	const entities = judged.flatMap((j) => [
+		...j.verdict.scores.text_entities.map((e) => ({ key: e.entity_type, score: e.score })),
+		...j.tier1.map((category) => ({ key: `tier1:${category}`, score: 1 })),
+	]);
+	const version = judged[0].verdict.version.nudenet.slice(0, 64);
+	if (labels.length > 0) {
+		const scores = topScores(labels);
+		await live.file({
+			detector: "nudenet",
+			subjectType: "file",
+			subjectId: id,
+			reportedUserId: request.actorUserId,
+			reason: "sexual_content",
+			evidence: {
+				ids: [id],
+				categories: Object.keys(scores),
+				scores,
+				model: "nudenet+ocr",
+				version,
+			},
+		});
+	}
+	if (entities.length > 0) {
+		const scores = topScores(entities);
+		await live.file({
+			detector: "ocr",
+			subjectType: "file",
+			subjectId: id,
+			reportedUserId: request.actorUserId,
+			reason: "contact_leakage",
+			evidence: {
+				ids: [id],
+				categories: Object.keys(scores),
+				scores,
+				model: "nudenet+ocr",
+				version,
+			},
+		});
+	}
+	console.warn(
+		`[media:publication-gate] refused ${id} for ${request.purpose}: ${found.join(", ")}`,
+	);
+	throw new MediaFlaggedError(found);
+}
+// #endregion

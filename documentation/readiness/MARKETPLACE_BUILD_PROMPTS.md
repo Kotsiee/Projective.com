@@ -87,7 +87,7 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | MK-36 | ✅ · High · MVP    | **SC13** (#525); T&S P2a refuses PII in copy      | The note names file answers and numeric follow-ups                                                |
 | MK-37 | 🟡 · High · UAT    | CK1 ✅ + the live run (§0.4)                      | ✅ once the publish → copy → download run is walked live                                          |
 | MK-40 | 🟡 · High · UAT    | SCH-WP7 step 5 ✅ (#575); SC3 ✅ (#498)            | ✅ once the seller's walk is recorded (§0.4)                                                      |
-| MK-41 | 🟡 · Crit · PROD   | T&S SN2 ✅ (#637) → SN3 (SC4 ✅, #535)            | ✅ once SN3 screens before publish                                                                |
+| MK-41 | 🟡 · Crit · PROD   | T&S SN3 ✅ (#645) → a hosted node (PRD-D10)      | ✅ once a hosted environment's node screens before publish (PRD-D10; SN3 ✅, #645)                 |
 | MK-42 | ✅ · Normal · UAT  | **MKZ** (🧑 close #219 (d))                       | The note cites SA's sanctioned loosening                                                          |
 | MK-45 | ✅ · High · UAT    | **SC6** step 3 (ruled #500)                       | The ruled team-editing scope is built (note clears)                                               |
 | MK-46 | 🟡 · Normal · PROD | ⚖️ counsel's licence, then the switch (SC7 ✅, #545) | Request to Sell, the client's grant and the royalty leg run                                       |
@@ -183,7 +183,8 @@ check, #447). Record each run in its row's evidence; MKZ step 1 checks them.
   your call; then it needs a `PRODUCT_SPEC.md` entry first.
 - **MK-27** (pay in your own currency) stays ⏸ until counsel answers #435 (a)
   (`FOUNDER_QUESTIONNAIRE.md` Part D).
-- **MK-41's screening** is T&S SN3 (SN2 ✅, #637); the safety node lives outside this repo (PRD-D10).
+- **MK-41's screening** is built (T&S SN3, #645); it holds in a hosted environment once that
+  environment's safety node answers (PRD-D10; the node lives outside this repo).
 - **MK-56** (a business buys a One-Off) is ruled individuals-only for now (#457).
 - **PRD-M5's seller tax forms** (1099 / W-9) were a payout-side question: LEGAL LG6 landed
   (Decision #527, Stripe first). CK4 covers checkout and invoice tax only.

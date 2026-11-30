@@ -79,6 +79,17 @@ CREATE INDEX IF NOT EXISTS idx_files_download_events_actor
 
 -- #endregion
 
+-- #region files.publication_screenings — the audit's read paths (T&S SN3)
+-- "Every verdict on this file" for a disputed refusal, and the publisher's own (the read-own policy).
+
+CREATE INDEX IF NOT EXISTS idx_files_publication_screenings_item
+    ON files.publication_screenings (item_id, decided_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_files_publication_screenings_actor
+    ON files.publication_screenings (actor_user_id, decided_at DESC);
+
+-- #endregion
+
 -- #region files.share_links — slug resolution
 -- `slug` is already UNIQUE (and therefore indexed). This one serves the owner's "my shared links"
 -- list and the revocation sweep.

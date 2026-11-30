@@ -504,6 +504,7 @@ owner or subject). Columns not listed are not people.
 | `community.help_feedback` | `user_id` |  |  | community posts (blanked) and newsletter (deleted, or blanked for the provider sync) |
 | `community.newsletter_subscriptions` | `user_id` |  |  | community posts (blanked) and newsletter (deleted, or blanked for the provider sync) |
 | `files.download_events` |  |  | `actor_user_id` | other people's record that names the person |
+| `files.publication_screenings` |  |  | `actor_user_id` | the publication gate's audit of a refusal (T&S SN3) |
 | `files.folders` | `owner_user_id` |  | `owner_entity_id†` | the person's library (soft-deleted, names cleared, bytes swept); a workspace's own record |
 | `files.item_grants` |  |  | `granted_by`, `revoked_by` | other people's record that names the person |
 | `files.items` | `owner_user_id` |  | `owner_entity_id†` | the person's library (soft-deleted, names cleared, bytes swept); a workspace's own record |

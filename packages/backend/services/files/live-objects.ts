@@ -2,6 +2,7 @@ import type { FileObjectTier } from "@projective/types/files";
 import { getAnonClient, getServiceClient, getUserClient } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { shareTarget } from "./live-library.ts";
+import { needsPublicCopy, publicCopyOf } from "./public-copy.ts";
 
 /**
  * live-objects — may this caller have these bytes, and where are they?
@@ -19,6 +20,10 @@ import { shareTarget } from "./live-library.ts";
  *
  * {@link objectFor} only decides; the proxy streams its answer, so no storage address or signed URL
  * reaches the browser (`ASSET_DELIVERY_ARCHITECTURE.md` §5.3).
+ *
+ * A library picture made Public reaches whoever is admitted only by the public arm as its screened,
+ * re-encoded copy, never the original (T&S SN3, ruling T3 (a); `files.fn_reads_public_copy`). Its tiers
+ * were re-encoded at ingest and are served as they are; with no copy cut, nothing is served.
  */
 
 /** A readable stored object, and how it should be served. */
@@ -43,10 +48,27 @@ interface ObjectRow {
 	source: string | null;
 	status: string | null;
 	deleted_at: string | null;
+	visibility: string | null;
+	purpose: string | null;
 }
 
 const COLUMNS =
-	"id, slug, bucket_id, storage_path, mime_type, display_name, folder_id, source, status, deleted_at";
+	"id, slug, bucket_id, storage_path, mime_type, display_name, folder_id, source, status, deleted_at, visibility, purpose";
+
+/** Whether the caller reaches this Public file only through the public arm (an anonymous caller always does). */
+async function readsPublicCopy(actor: ReadActor, id: string): Promise<boolean> {
+	if (!canReadLive(actor)) return true;
+	const { data, error } = await getUserClient(actor.accessToken).schema("files")
+		.rpc("fn_reads_public_copy", { p_item_id: id });
+	// Fail safe: when the answer is unknown, the copy (screened, stripped) is the one to serve.
+	return error ? true : data === true;
+}
+
+/** The name a download of the copy is saved as: the original's, as WebP. */
+function copyName(name: string | null): string {
+	const base = (name ?? "picture").replace(/\.[a-z0-9]{1,8}$/i, "");
+	return `${base}.webp`;
+}
 
 /** Resolve what the caller may read for `id`, or `null` when they may not (or it has no bytes). */
 export async function objectFor(
@@ -77,6 +99,39 @@ export async function objectFor(
 	}
 
 	if (!row || row.deleted_at !== null || row.source !== "supabase" || row.status !== "uploaded") return null;
+
+	if (
+		!viaService && row.visibility === "public" && row.purpose === "library" &&
+		needsPublicCopy(row) &&
+		await readsPublicCopy(actor, row.id)
+	) {
+		const copy = await publicCopyOf(row.id);
+		if (!copy) return null;
+		if (opts.tier) {
+			const variant = await getServiceClient().schema("files").from("item_variants")
+				.select("bucket_id, storage_path, mime_type").eq("item_id", row.id).eq("tier", opts.tier)
+				.maybeSingle();
+			const v = variant.data as
+				| { bucket_id: string; storage_path: string; mime_type: string }
+				| null;
+			if (v) {
+				return {
+					bucket: v.bucket_id,
+					path: v.storage_path,
+					mime: v.mime_type,
+					name: copyName(row.display_name),
+					slug: row.slug,
+				};
+			}
+		}
+		return {
+			bucket: copy.bucket,
+			path: copy.path,
+			mime: copy.mime,
+			name: copyName(row.display_name),
+			slug: row.slug,
+		};
+	}
 
 	if (opts.tier) {
 		// Variants follow their asset's read rule; a share recipient's grant was just checked above.

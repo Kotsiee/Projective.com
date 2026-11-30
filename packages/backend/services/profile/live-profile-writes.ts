@@ -12,11 +12,11 @@ import { fail, type FieldErrors, ok, type ServiceResult } from "../ServiceResult
 import { getUserClient } from "../../core/supabase.ts";
 import { publicCopyRefusal } from "../../core/public-copy.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
-import { MediaRejectedError, MediaUnavailableError } from "../media/pipeline.ts";
 import { readLibrarySource } from "../media/library.ts";
 import {
 	cutShowcaseRendition,
 	type Rendition,
+	renditionRefusal,
 	retireRendition,
 	writeRendition,
 } from "../media/showcase-rendition.ts";
@@ -261,12 +261,8 @@ export async function applyProfileMedia(
 		try {
 			rendition = await writeRendition(owner, actor, source, input);
 		} catch (error) {
-			if (error instanceof MediaRejectedError) {
-				return fail(422, { message: error.message, errors: { sourceAssetId: "unsupported" } });
-			}
-			return fail(503, {
-				message: error instanceof MediaUnavailableError ? error.message : UNAVAILABLE,
-			});
+			const refusal = renditionRefusal(error);
+			return fail(refusal.status, { message: refusal.message, errors: refusal.errors });
 		}
 	} else {
 		const cut = await cutShowcaseRendition(input.sourceAssetId, input.crop, actor, {

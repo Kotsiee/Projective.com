@@ -6,8 +6,8 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 11 open, 2 partly done, 19
-> done (§0 ledger). Runnable now: SN3 (it follows SN2 in the same session, #621), H1; in
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 10 open, 2 partly done, 20
+> done (§0 ledger). Runnable now: H1 (SN3 landed, #645; SN4 waits for Sightengine's signed terms); in
 > `Projective-Safety`, N3's remux, N5 and N7.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -61,12 +61,13 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | P2a | Public copy refused at the database floor: `security.tg_refuse_public_pii` and `tg_refuse_public_link` (00001001) on 11 public tables (00001895), every column and `jsonb` string, markup read as shown; the write services answer a field-named 422 (`publicCopyRefusal`); a social profile link passes (#634); probe `public_copy_refusal.sql` | `f215d561`                      | `7c8f1880` |
 | SN2 | One admission contract: three per-purpose policies over one sniff → scan → decode → envelope sequence (`services/files/admission.ts`, H1's `knownImageMatch` seam off); PDF, ZIP, OOXML, OLE2 sniffed; a macro file never Public, refused at the database; a bounded decode queue; the hourly `files-upload-sweep` and 20 unfinished uploads per person (#637) | `b9296167` | `b326a556` |
 | P2b | The protected phase reaches past an engagement: a window on `comms.dm_threads` armed as unconnected people join (`comms.tg_arm_dm_window`), re-armed by a Contact, a hiring request or a quote, closed by the pair's first funding; connected = a shared team, business or enterprise, a completed project, or mutual follows both 30 days old; a 30-day cooling-off after an application, invitation or project ends without going ahead; one predicate `comms.fn_dm_is_protected` for the mask and the send door; probe `protected_scope.sql` | `57b6bd08`                      | `b4c39ac3` |
+| SN3 | The publication gate: NudeNet and OCR on every picture bound for a public surface before a byte is written (`services/media/publication-gate.ts`; the rendition cut and the Public copy), an animated GIF frame by frame, the OCR text through Tier 1, every verdict in `files.publication_screenings`; only pictures may be made Public, served as a screened, metadata-stripped copy (`public_copy`, `files.fn_reads_public_copy`); `MODERATION_BACKEND_LIVE`, `pj.dev.moderation` (#645) | `SN3SHA` | `SN3BASE` |
 
 | Phase                        | Prompts                                                         | Why this order                                                                                                                                                                                                                                                                                                                      |
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — The leakage pipeline** | ✅ P1d → ✅ P2a → ✅ P2b → P2c; ✅ P2d                          | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
 | **2 — The moderation loop**  | ✅ R4 → ✅ R5 → ✅ R3 → ✅ R2                                     | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
-| **3 — The safety node**      | (SN1 ✅, #621; SN2 ✅, #637) SN3 → SN4 → SN5; SN6 after ✅ P2b (#636; R3 landed, #632); H1 (SN2 ✅) | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate.                                                                      |
+| **3 — The safety node**      | (SN1 ✅, #621; SN2 ✅, #637; SN3 ✅, #645) SN4 → SN5; SN6 after ✅ P2b (#636; R3 landed, #632); H1 (SN2 ✅) | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate.                                                                      |
 | **Last**                     | Z1                                                              | Docs sweep, the SEC status column and the decision rows.                                                                                                                                                                                                                                                                            |
 
 **Across this repo, the node repo and the people who act.** SQL steps take the gaps in §0.3's serial
@@ -75,12 +76,12 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
 | 1 (now) | ✅ P1d · ✅ P2d · ✅ SN1 · ✅ SN2             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
-| 2       | ✅ R2 · SN3 · H1 · ✅ P2a → ✅ P2b → P2c                                     | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); ✅ SN2, #637 (SN3, H1); PM-WP4b (P2a–P2c); SCH-WP10 (P2c) |
+| 2       | ✅ R2 · ✅ SN3 · H1 · ✅ P2a → ✅ P2b → P2c                                     | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); ✅ SN2, #637 (SN3, H1); ✅ SN3, #645 (SN4, SN5); PM-WP4b (P2a–P2c); SCH-WP10 (P2c) |
 | 3       | SN4 · SN5 · SN6                                                           | Sightengine's data-processing terms signed; N9               | ✅ P2a, #634 (SN4; #344 (b) ruled, #621); SN4 and N3's remux (SN5); R3 and ✅ P2b (SN6); P1d and SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
 **SQL lane (Part B §B.0).** P2c,
-SN3, SN4 (dials) and SN6 run SQL (LK1 ran none, #624). At most **two SQL sessions at
+SN4 (dials) and SN6 run SQL (SN3 landed, #645; LK1 ran none, #624). At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
 `deno task test:probes:fresh`. SN5 and H1 are app or node work only (so was R2, #635).
@@ -111,21 +112,21 @@ workload-verdict appeal on R1's sink, R4's reversal and R3's desk (all landed: #
 | `00001060` (erasure)                                    | none (P1d's arm landed with I·ERA4, #628, #631) | I (MFA2; ERA1–ERA4 landed, #616, #620, #623, #631), SEC G16 (landed) |
 | `00001300` (comms)                                      | P2c, SN6                               | COMMS MS5 ✅ (#595); every CAS messaging step                     |
 | `00002510` (grants)                                     | SN6 (R3 landed, #632)             | many                                                              |
-| `features/devtools` + `dev-seam.ts`                     | SN3 (R3 landed, #632)                  | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
+| `features/devtools` + `dev-seam.ts`                     | — (SN3, #645; R3, #632)                  | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
 | `00002520` (table grants)                               | — (R5 landed, #629)                    | many                                                              |
 | `00000012` (security tables)                            | none (R4 landed, #625)                 | — (identity HK1's drops landed, #614)                             |
 | `00000013` (ops tables), `00001665` (R1's)              | SN6 (R3 landed, #632)                  | —                                                                 |
 | `00000016` (comms tables)                               | — (P2b landed, #636)                   | —                                                                 |
 | `00001840` (comms triggers)                             | P2c, SN6                          | COMMS                                                             |
-| `00005001` (platform params)                            | SN3, SN4, SN6                          | F (FX margin and dials)                                           |
-| `00005010` (notification catalog)                       | SN3 (R3 landed, #632)                  | COMMS NT1–NT5                                                     |
+| `00005001` (platform params)                            | SN4, SN6 (SN3, #645)                          | F (FX margin and dials)                                           |
+| `00005010` (notification catalog)                       | — (SN3, #645; R3, #632)                  | COMMS NT1–NT5                                                     |
 | `MessagingBackendService.ts`, `projects/live-writes.ts` | ✅ R2 (#635; it changed neither)       | COMMS MS5 ✅ (#595); O D-06 / SC-9             |
-| `services/files/*`, `services/links/*`                  | SN3, H1 (LK1 landed, #624)             | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
+| `services/files/*`, `services/links/*`                  | H1 (SN3, #645; LK1, #624)              | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
 
 ### 0.3 These cannot run in parallel inside T
 
 - P2c / SN6 (`00001300`)
-- SN3 / SN5 / H1 (the upload and publish pipeline: `services/files/*`, `services/media/*`)
+- SN5 / H1 (the upload and publish pipeline, SN3 landed, #645: `services/files/*`, `services/media/*`)
 - P2c / SN6 (`00001840`)
 
 `00005001` is shared by eight T prompts, but each adds its own rows: two may overlap, and the second
@@ -138,7 +139,7 @@ P2a's stop and P2b's two the same day (#622); every other stop holds its options
 
 | Prompt    | Question                                                                                                                                                                                      | Recommendation                                                                                                                                                                                   | Kind                                      |
 | :-------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------- |
-| SN3       | T3 (a) for a library file that is not an image or video                                                                                                                                       | Only images (and videos after SN5) may be made Public                                                                                                                                            | Ruled #621 (B): Option A                  |
+| SN3       | T3 (a) for a library file that is not an image or video                                                                                                                                       | Only images (and videos after SN5) may be made Public                                                                                                                                            | Ruled #621 (B): Option A; built (#645)    |
 | SN4       | PRODUCT_SPEC §Messaging 1.C screens public text before publication and exempts nothing, but a hosted classifier cannot run in a trigger while clients hold direct write grants on public copy | Revoke the client write grants on public-copy columns (an approval like Q0.2 (a))                                                                                                                | Ruled #621 (C), #344 (b): Option A′, the doors closed to clients too |
 | SN4       | Sightengine's data-processing terms                                                                                                                                                           | A human signs them before `HOSTED_MODERATION_LIVE` is set                                                                                                                                        | Action                                    |
 | W1 (done) | Voyage's written no-training terms                                                                                                                                                            | A human obtains them before `EMBEDDINGS_ENABLED` is set (ruling T5)                                                                                                                              | Action                                    |
@@ -161,7 +162,7 @@ creates `infra/safety-node/`.
   and `POST /presidio/anonymizer/anonymize`; N3's open remux adds `POST /remux/video`. EPI §6's
   `/v1/…` examples yield to it, and the app's Zod is copied from it.
 - **Order across the two repos.** N1 and N2 are built, and SN1 has landed (#621). N3's screen routes are built
-  (SN3); its remux is not (SN5). N4 is built (SN6). N5, N7 and N8 make the node fit for production
+  and called (SN3, #645); its remux is not (SN5). N4 is built (SN6). N5, N7 and N8 make the node fit for production
   (PRD-D15); N9 keeps its Tier 3 corpus in step with the app once SN6 lands; N10 scans files above
   64 MiB once ruling A7 sets the ceiling.
 - **Not in `Projective-Safety`:** the anti-piracy protection worker and the leak monitor. Each
@@ -189,7 +190,7 @@ header's READINESS line).
 | PRD-D7  | PROD · High     | P1d                    | PJ-57 (with P2a–P2c and SN6)             | ✅ on P1d                                                                                                                       |
 | PRD-D8  | PROD · High     | ✅ P2a → ✅ P2b → P2c  | PJ-57                                    | 🟡 on P2a (public copy); ✅ on P2c                                                                                              |
 | PRD-D9  | PROD · Critical | ✅ R1 → R4 → R5 → R3 → R2 | PJ-58 → ✅                               | Flipped ✅ by R2 (#635): people report from where they see a thing, and a reviewer acts on it                                |
-| PRD-D10 | PROD · Critical | SN2 ✅ (#637) → SN3     | PJ-49 (SN3 screens the group photo)      | ✅ on SN3                                                                                                                       |
+| PRD-D10 | PROD · Critical | SN3 ✅ (#645) → H3      | PJ-49 (screened since SN3; a hosted node) | 🟡 on SN3 (#645); ✅ once a hosted node answers with the gate on                                                                                                                       |
 | PRD-D11 | PROD · High     | SN4                    | —                                        | ✅ on SN4                                                                                                                       |
 | PRD-D12 | PROD · Normal   | N3 (the remux) → SN5   | —                                        | ✅ on SN5; N3's remux narrows it                                                                                                |
 | PRD-D13 | PROD · Normal   | SN6; N9 after it       | PJ-57 → ✅ once P1d–P2c have landed      | ✅ on SN6; N9 narrows it                                                                                                        |
@@ -387,81 +388,6 @@ complete.
 
 ## 6. Phase 3 — The safety node
 
-### SN3 — The publication gate: NudeNet and OCR (T3 (a), (b))
-
-```text
-PROMPT SN3: Nothing reaches the Glass Front unscreened — the NudeNet and OCR gate
-
-ROLE: Backend + infrastructure engineer. EPI §6.3; SEC §3.1-3.2, Z1, Z3, Z4, Z5, P-1, P-3, P-4;
-#340 (e), (f); Decision #148 (Decision #340, rulings T3 (a), T3 (b) and T2's frame density).
-DEPENDS: SN2 (landed, #637; R1, the automated-finding door, has landed). MARKETPLACE SC4 has landed (#535):
-only the door publishes a listing, so this gate holds for every publish.
-
-RULED (#621 (B)): Option A. Ruling T3 (a) serves a library file made public as "a screened,
-metadata-stripped copy, the original private"; only images, and videos once SN5 lands, may be
-made Public. Any other kind stays Private or Link-only, and /api/files/visibility refuses Public
-for it with a 422.
-
-FILES:
-  - NOT the node: N3 built POST /screen/image and POST /screen/video in Projective-Safety
-    (4a86356, 38e52ec: NudeNet 320n + Tesseract, the OCR text scored by Presidio's built-in
-    entities and any ad_hoc_recognizers sent; frames sampled on the node per ruling T2; ocr_text
-    returned for Tier 1/2). This prompt calls those routes.
-  - packages/backend/services/media/* (the one publish step; showcase-rendition.ts),
-    services/messaging/live-group-photo.ts (T3 (b): today writeRendition → comms.set_group_photo,
-    :12-20 and :118, with no screening), services/catalogue/live-catalogue-writes.ts
-    (P-1: catalogue media through cutShowcaseRendition), services/files/live-objects.ts and the
-    visibility route (T3 (a)), every public_assets writer except re-hosted favicons
-  - supabase/migrations/00000010_tables_files.sql (files.publication_screenings) + its RLS file;
-    00001160_functions_files.sql (files.fn_can_read's public arm serves the copy, not the
-    original); 00005001 (moderation_image_thresholds; no sampling dial: the node samples from its
-    own env, FRAME_EVERY_S and MAX_FRAMES, and the contract takes no sampling field);
-    00005010 (the correction-notice type)
-  - packages/types/files/* (the screening row; scores jsonb)
-  - env: MODERATION_BACKEND_LIVE (its env-manifest.ts row flips from planned to live);
-    devtools + dev-seam (pj.dev.moderation)
-  - documentation/database/files/*, EPI §6.3 (frames ≤ 30, not 16), §6.6, §1.1 row 6;
-    SA §Content moderation; PRODUCT_SPEC.md :773-774, :1209-1210 and §1.C's status row
-
-STEPS:
-  1. Reproduce: an avatar cut from an explicit fixture publishes; a library image made Public is
-     served as its original, EXIF included; a group photo publishes unscreened.
-  2. The gate runs once, in the publish step, on the decoded still (longest edge ≤ 1280 px) before
-     any tier is cut. Hook points: the avatar and showcase rendition cut; catalogue media (only
-     through the pipeline since E8); public_assets writes except re-hosted favicons; the group
-     photo (T3 (b)); a library row made Public (T3 (a)).
-  3. Policy per EPI §6.3: NudeNet's exposed labels and OCR contact entities against
-     moderation_image_thresholds, sent with each /screen/* request (Decision #345 (e), ruled).
-     clean → cut, write, attach. flagged → no public object; a 422
-     with the category; the correction notice; the original stays uploaded and private; an
-     automated finding through ReportsBackendService.fileAutomatedFinding (detector nudenet or ocr; ids and scores only). unavailable →
-     503.
-  4. Frames (ruling T2): an animated image goes to /screen/video (/screen/image answers 415 for
-     one), which the node screens one frame every 2 s, at most 30, always including the first and
-     the last; every thumbnail cut from a frame is screened as its own image through /screen/image.
-     Video stays refused until SN5.
-  5. T3 (a), per the decision: a Public library row is served as a fresh, re-encoded,
-     metadata-stripped copy the pipeline cut (a rendition), never the original; fn_can_read's
-     public arm and live-objects.ts (:70-75) serve the copy.
-  6. files.publication_screenings keeps every verdict (item_id, purpose, verdict, scores,
-     model_versions, decided_at, actor_user_id).
-  7. pj.dev.moderation (auto · clean · flagged · unavailable): all five switcher parts.
-
-ACCEPTANCE:
-  - With the node up: a flagged fixture → 422, no object in the public bucket, one screening row,
-    one automated report, one notice; a clean image publishes with its tiers; the node down → 503
-    and nothing written; a long animated GIF is screened on at most 30 frames, the first and last
-    included (the verdict's frames count).
-  - A Public library image's served bytes carry no EXIF and differ from the original's.
-  - grep: every write to avatars, showcase, catalogue and public_assets passes the gate (favicons
-    excepted).
-SAME CHANGE: Zod + documentation/database/files/* with the table; the dev axis; the env contract;
-the PRODUCT_SPEC T3 (a) and T3 (b) markers removed; EPI's frame contract.
-SQL SESSION: at most two SQL sessions at once, on disjoint migration files; announce each
-`deno task db:reset`; run `deno task test:probes`; finish with your own clean
-`deno task test:probes:fresh`.
-```
-
 ### SN4 — Sightengine for violence, hate symbols and toxic public text (T2 (b), (c))
 
 ```text
@@ -470,7 +396,8 @@ PROMPT SN4: Sightengine screens violence, hate symbols and toxic public text —
 ROLE: Integration engineer. SEC P-5 (the text half), Z6, §3.2 "open beyond EPI"; EPI §3.4
 (Decision #340, ruling T2 (b), (c) and T2.3: Sightengine, a registered sub-processor sent Glass
 Front material only).
-DEPENDS: SN3 (the gate and the frame set), ✅ P2a (the public-copy doors, #634); R1 has landed.
+DEPENDS: ✅ SN3 (#645: the gate is `services/media/publication-gate.ts`, the frame set its
+`/screen/video` call), ✅ P2a (the public-copy doors, #634); R1 has landed.
 
 DECISION 1 RULED (#621 (C); #344 (b), Option A′): the write services are the only writers of
 public copy. Clients hold direct write grants on catalogue.listings / catalogue.products /
@@ -523,7 +450,7 @@ PROMPT SN5: Videos publish again — remuxed, screened and metadata-stripped
 
 ROLE: Media engineer. SEC Z2, P-2 (the remux branch); CAS F13; #339 (l) (Decision #340, ruling
 T2: one frame every 2 s, at most 30, the first and last always, and every derived thumbnail).
-DEPENDS: SN3, SN4, and N3's open remux bullet (§8.4) in Projective-Safety.
+DEPENDS: ✅ SN3 (#645), SN4, and N3's open remux bullet (§8.4) in Projective-Safety.
 
 FILES:
   - NOT the node: N3's remux adds POST /remux/video (ffmpeg -map_metadata -1 -map_chapters -1
@@ -574,7 +501,7 @@ FILES:
     secret) → packages/backend/services/moderation/ModerationBackendService.ts (drainQueue)
   - packages/types/comms/pii-recognizers.ts (the ad_hoc_recognizers, versioned next to
     pii-detect.ts); packages/types/ops/* (the queue row)
-  - env: MODERATION_BACKEND_LIVE (SN3), MODERATION_CRON_SECRET (its env-manifest.ts row flips
+  - env: MODERATION_BACKEND_LIVE (in the contract since SN3, #645), MODERATION_CRON_SECRET (its env-manifest.ts row flips
     from planned to live)
   - supabase/probes/tier3_queue.sql (new); documentation/database/{ops,comms}/*; SA §Tier 3;
     EPI §6.2 and §1.1 row 5; PRODUCT_SPEC §1.A (the Tier 3 row and its "Planned with Tier 3"
@@ -1190,13 +1117,13 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 ### 8.6 Order at a glance
 
 1. **Rulings:** made (§8.2).
-2. **This repo, now:** SN3 (§0; R2 done, #635; P2b done, #636; P2a done, #634; P2d done, #630; LK1 done, #624; SN1 landed, #621; SN2 landed, #637). SN2 folded SN1's three
-   hook points into one admission sequence.
+2. **This repo, now:** H1 (§0; SN3 landed, #645; R2 done, #635; P2b done, #636; P2a done, #634; P2d done, #630; LK1 done, #624; SN1 landed, #621; SN2 landed, #637). SN2 folded SN1's
+   three hook points into one admission sequence, and SN3 gates every publication.
 3. **`Projective-Safety`:** §8.4's table. N3's remux, N5 and N7 run now (N0–N2 and N4 are done);
    N8 once OPS6 rules the app host; N9 after SN6 (P1d landed, #628); N10 after ruling A7.
 4. **Host:** H1 → H3, after N5 passes locally (for UAT now: SN1 passes against a local node, #621).
    Production waits for N7 and N8 as well.
-5. **This repo, as each node route lands:** SN1 (landed, #621), SN3 (N3's screen routes are built),
+5. **This repo, as each node route lands:** SN1 (landed, #621), SN3 (landed, #645),
    SN5 (after N3's remux), SN6 (N4 is built); then turn the gates on per H4.
 
 ---

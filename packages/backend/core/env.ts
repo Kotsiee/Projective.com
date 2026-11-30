@@ -407,6 +407,16 @@ export interface ServerEnv {
 	 */
 	malwareScanLive: boolean;
 	/**
+	 * Whether every picture bound for a public surface is screened on the safety node first (T&S SN3,
+	 * EPI §6.3): NudeNet and OCR before an avatar, showcase, catalogue, group photo or Public library
+	 * copy is written, from `MODERATION_BACKEND_LIVE`. Defaults **off**. On, with a usable
+	 * {@link safetyNodeUrl} and {@link safetyNodeToken}, the gate runs and fails closed: a node that does
+	 * not answer refuses the publication with a 503. Off, or without a usable node, production refuses
+	 * every publication the same way (nothing reaches the Glass Front unscreened) and development
+	 * publishes unscreened with one log line. Read through `services/media/publication-gate.ts`.
+	 */
+	moderationBackendLive: boolean;
+	/**
 	 * The safety node's origin (`Projective-Safety`, Decision #345), from `SAFETY_NODE_URL`: the private
 	 * link's `https://…:8443` when hosted, `http://127.0.0.1:8443` locally. Not an `http(s)` URL, or the
 	 * `XXXX-XXXX` placeholder, counts as absent.
@@ -610,6 +620,7 @@ export function serverEnv(): ServerEnv {
 		opsHealthToken: firstEnv("OPS_HEALTH_TOKEN"),
 		linkSafetyApiKey: firstEnv("LINK_SAFETY_API_KEY"),
 		malwareScanLive: (firstEnv("MALWARE_SCAN_LIVE") ?? "false").toLowerCase() === "true",
+		moderationBackendLive: (firstEnv("MODERATION_BACKEND_LIVE") ?? "false").toLowerCase() === "true",
 		safetyNodeUrl: firstEnv("SAFETY_NODE_URL"),
 		safetyNodeToken: firstEnv("SAFETY_NODE_TOKEN"),
 		filesCronSecret: firstEnv("FILES_CRON_SECRET"),

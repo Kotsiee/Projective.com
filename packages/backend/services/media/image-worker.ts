@@ -1,4 +1,4 @@
-import { type ImageJob, runImageJob } from "./image-jobs.ts";
+import { type ImageJob, runImageJob, transferablesOf } from "./image-jobs.ts";
 import { ImageRejection } from "./image-codec.ts";
 
 /**
@@ -25,13 +25,7 @@ scope.onmessage = async (event) => {
 	const { id, job } = event.data;
 	try {
 		const result = await runImageJob(job);
-		const transfer: Transferable[] = [
-			...(result.full ? [result.full.bytes.buffer as ArrayBuffer] : []),
-			result.tiers.sm.bytes.buffer as ArrayBuffer,
-			result.tiers.md.bytes.buffer as ArrayBuffer,
-			result.tiers.lg.bytes.buffer as ArrayBuffer,
-		];
-		scope.postMessage({ id, ok: true, result }, { transfer });
+		scope.postMessage({ id, ok: true, result }, { transfer: transferablesOf(result) });
 	} catch (err) {
 		scope.postMessage({
 			id,

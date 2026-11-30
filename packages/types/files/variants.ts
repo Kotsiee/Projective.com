@@ -22,9 +22,10 @@ import type { CropShape } from "./crop.ts";
  * What an asset is FOR. `library` is an upload a person can pick again; `avatar` and `showcase` are
  * renditions the pipeline cut for one public surface; `contact` is a file attached to a `/contact`
  * request (Decision #276), kept as uploaded in the `contact` bucket for operators and never listed in
- * its uploader's library. Mirrors `files.asset_purpose`.
+ * its uploader's library; `public_copy` is the screened, re-encoded copy a library picture made Public
+ * is served as, its original kept private (T&S SN3, ruling T3 (a)). Mirrors `files.asset_purpose`.
  */
-export const AssetPurpose = z.enum(["library", "avatar", "showcase", "contact"]);
+export const AssetPurpose = z.enum(["library", "avatar", "showcase", "contact", "public_copy"]);
 export type AssetPurpose = z.infer<typeof AssetPurpose>;
 
 /** The purposes that are renditions — the pipeline's cropped copies for one public surface. */
@@ -53,12 +54,15 @@ export const VARIANT_TIERS: readonly VariantTier[] = VariantTier.options;
  * - `showcase` — a card thumbnail (`sm`), the hero frame at 1x–2x (`md`/`lg`).
  * - `contact` — never processed (an attachment is kept exactly as uploaded); the library's plan is
  *   listed so the table stays total over {@link AssetPurpose}.
+ * - `public_copy` — one object, no tiers of its own: a reader asking for a tier gets the library
+ *   original's tiers, already re-encoded at ingest (T&S SN3). The library's plan keeps the table total.
  */
 export const TIER_LONG_EDGE: Readonly<Record<AssetPurpose, Readonly<Record<VariantTier, number>>>> = {
 	library: { sm: 320, md: 1280, lg: 2560 },
 	avatar: { sm: 96, md: 256, lg: 1024 },
 	showcase: { sm: 480, md: 1280, lg: 2400 },
 	contact: { sm: 320, md: 1280, lg: 2560 },
+	public_copy: { sm: 320, md: 1280, lg: 2560 },
 };
 
 /**

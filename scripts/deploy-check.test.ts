@@ -35,8 +35,16 @@ const FIXTURES: Record<Target, Record<string, string>> = {
 	),
 };
 
-/** The declaration the fixtures are written against: every gate on, embeddings, SSO and the malware scan off. */
-const GATES_OFF = new Set(["EMBEDDINGS_ENABLED", "AUTH_SSO_ENABLED", "MALWARE_SCAN_LIVE"]);
+/**
+ * The declaration the fixtures are written against: every gate on; embeddings, SSO, the malware scan
+ * and the publication gate off.
+ */
+const GATES_OFF = new Set([
+	"EMBEDDINGS_ENABLED",
+	"AUTH_SSO_ENABLED",
+	"MALWARE_SCAN_LIVE",
+	"MODERATION_BACKEND_LIVE",
+]);
 const GATES: GateDeclaration = Object.fromEntries(
 	liveAppGates().map((name) => [name, !GATES_OFF.has(name)]),
 );

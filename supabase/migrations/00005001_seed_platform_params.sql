@@ -550,6 +550,12 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         "other": {"severity": 5, "days": 90}
     }'::jsonb,
         'The Standing penalty an actioned report writes on its author, per report reason: {reason: {severity, days}}. Severity is points off the 0-100 Reliability Index; days is how long it stays active, null for never. A reviewer who leaves either empty gets these (security.fn_issue_content_penalty; T&S R4, Decision #625).'),
+    ('moderation_image_thresholds', '{
+        "FEMALE_GENITALIA_EXPOSED": 0.45, "MALE_GENITALIA_EXPOSED": 0.45, "ANUS_EXPOSED": 0.45,
+        "FEMALE_BREAST_EXPOSED": 0.60, "BUTTOCKS_EXPOSED": 0.60,
+        "EMAIL_ADDRESS": 0.60, "PHONE_NUMBER": 0.60, "URL": 0.60, "CREDIT_CARD": 0.60, "IBAN_CODE": 0.60
+    }'::jsonb,
+        'The publication gate''s thresholds, sent with every /screen/image and /screen/video request (T&S SN3, EPI §6.3, Decision #345 (e)): a NudeNet exposed label or an OCR contact entity scored at or over its number flags a picture bound for a public surface. Upper-snake names to numbers from 0 to 1; a name the node does not know fails every screen closed (its 400, the app''s 503). Missing or malformed: the node''s own env defaults, the same table. PJ_PAYMENT_HANDLE joins when the app sends its recognisers (T&S SN6).'),
     ('moderation_penalty_max', '{"severity": 50, "days": 730}'::jsonb,
         'The most a reviewer may set on one content penalty: severity points and days before it lapses (security.fn_issue_content_penalty refuses more with 22023). Missing: 50 and 730. Only a reason''s default may never lapse (T&S R4, Decision #625).')
 ON CONFLICT (key) DO NOTHING;

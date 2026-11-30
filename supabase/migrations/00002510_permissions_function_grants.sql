@@ -1488,6 +1488,20 @@ REVOKE ALL ON FUNCTION finance.fn_assert_no_open_dispute (uuid) FROM PUBLIC, ano
 -- false by default. No policy serves `anon` with it.
 GRANT EXECUTE ON FUNCTION files.fn_can_read (uuid) TO authenticated;
 --
+-- The publication gate (T&S SN3). fn_can_read's private arms are internal: only files.fn_can_read and
+-- files.fn_reads_public_copy call them, as the owner. The media proxy asks fn_reads_public_copy under the
+-- caller's own session (live-objects.ts): one boolean about one file for auth.uid(); an anonymous caller
+-- always gets the copy, so `anon` never needs it. The verdict writer is the service role's alone.
+REVOKE ALL ON FUNCTION files.fn_can_read_privately (files.items) FROM public, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION files.fn_reads_public_copy (uuid) TO authenticated, service_role;
+
+REVOKE ALL ON FUNCTION files.record_publication_screening (uuid, text, text, jsonb, jsonb, uuid, text[])
+FROM public, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION files.record_publication_screening (uuid, text, text, jsonb, jsonb, uuid, text[])
+TO service_role;
+--
 -- The rest are internal. fn_recompute_usage rewrites a metered rollup and the two trigger functions
 -- have no meaningful direct call, so none of them is a client entry point (the same discipline
 -- applied to the Standing mutators and the allowance meters above).

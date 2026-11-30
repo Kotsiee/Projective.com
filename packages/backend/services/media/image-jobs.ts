@@ -26,8 +26,12 @@ import { type Bitmap, decodeImage, encodeWebp, placeholderOf, renderCrop, resize
  *    actually decoded, cut it at native resolution (capped per purpose), and write that full object
  *    plus its tiers. Re-encoding is also the sanitiser: what reaches a public bucket is a fresh WebP
  *    the pipeline drew, carrying no EXIF (location, device) and nothing a polyglot could smuggle.
+ *  - **stills** — the whole decoded original, fit within each edge asked for and re-encoded: the
+ *    still the publication gate screens (≤ 1280 px, EPI §6.3) and the copy a Public library picture is
+ *    served as (T&S SN3, ruling T3 (a)). One decode, however many sizes.
  *
- * Both return the placeholder facts (BlurHash + colour summary) computed from the smallest tier.
+ * Ingest and render return the placeholder facts (BlurHash + colour summary) computed from the
+ * smallest tier.
  * Run inside the Worker by `image-worker.ts`; importable directly by tests.
  */
 
@@ -41,7 +45,17 @@ export type ImageJob =
 		mime: string;
 		purpose: RenditionPurpose;
 		crop: CropState;
-	};
+	}
+	| StillsJob;
+
+/** Fit the whole decoded original within each of `edges` (never an upscale) and encode each as WebP. */
+export interface StillsJob {
+	kind: "stills";
+	bytes: Uint8Array;
+	mime: string;
+	edges: readonly number[];
+	quality: number;
+}
 
 /** One encoded WebP object. */
 export interface EncodedImage {
@@ -62,11 +76,37 @@ export interface ImageJobResult {
 	crop: CropState | null;
 }
 
+/** A `stills` job's answer: one still per requested edge, in the order asked. */
+export interface StillsResult {
+	/** The decoded, upright source. `animated` sends a GIF to the node's frame sampler too. */
+	source: { width: number; height: number; animated: boolean; hasAlpha: boolean };
+	stills: EncodedImage[];
+}
+
+/** What a job resolves with: a `stills` job its stills, the others their tiers. */
+export type ImageJobOutput<J extends ImageJob> = J extends StillsJob ? StillsResult
+	: ImageJobResult;
+
+/** The buffers a worker reply transfers rather than copies. */
+export function transferablesOf(result: ImageJobResult | StillsResult): ArrayBuffer[] {
+	if ("stills" in result) return result.stills.map((s) => s.bytes.buffer as ArrayBuffer);
+	return [
+		...(result.full ? [result.full.bytes.buffer as ArrayBuffer] : []),
+		result.tiers.sm.bytes.buffer as ArrayBuffer,
+		result.tiers.md.bytes.buffer as ArrayBuffer,
+		result.tiers.lg.bytes.buffer as ArrayBuffer,
+	];
+}
+
 // #endregion
 
 // #region Jobs
 
-export async function runImageJob(job: ImageJob): Promise<ImageJobResult> {
+export async function runImageJob<J extends ImageJob>(job: J): Promise<ImageJobOutput<J>> {
+	return await runJob(job) as ImageJobOutput<J>;
+}
+
+async function runJob(job: ImageJob): Promise<ImageJobResult | StillsResult> {
 	const decoded = await decodeImage(job.bytes, job.mime);
 	const src = decoded.bitmap;
 	const source = {
@@ -75,6 +115,22 @@ export async function runImageJob(job: ImageJob): Promise<ImageJobResult> {
 		animated: decoded.animated,
 		hasAlpha: decoded.hasAlpha,
 	};
+
+	if (job.kind === "stills") {
+		const stills: EncodedImage[] = [];
+		for (const edge of job.edges) {
+			const fit = fitWithin(src.width, src.height, edge);
+			const still = fit.width === src.width && fit.height === src.height
+				? src
+				: resize(src, fit.width, fit.height);
+			stills.push({
+				bytes: await encodeWebp(still, job.quality),
+				width: still.width,
+				height: still.height,
+			});
+		}
+		return { source, stills };
+	}
 
 	if (job.kind === "ingest") {
 		const tiers = await encodeTiers(src, "library");

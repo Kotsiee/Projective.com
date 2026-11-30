@@ -54,7 +54,7 @@ import {
 	AAL_OVERRIDE_COOKIE,
 	TERMS_DUE_OVERRIDE_COOKIE,
 } from "@projective/types/auth";
-import { MALWARE_OVERRIDE_COOKIE } from "@projective/types/files";
+import { MALWARE_OVERRIDE_COOKIE, MODERATION_OVERRIDE_COOKIE } from "@projective/types/files";
 import {
 	CHECKOUT_PAYMENT_SIM_COOKIE,
 	FX_CHECKOUT_OVERRIDE_COOKIE,
@@ -80,6 +80,7 @@ import {
 	type DevBusinessPlanGates,
 	type DevCaptcha,
 	type DevMalware,
+	type DevModeration,
 	type DevSso,
 	type DevAal,
 	type DevCatalogueAnalytics,
@@ -195,6 +196,7 @@ export type {
 	DevBusinessPlanGates,
 	DevCaptcha,
 	DevMalware,
+	DevModeration,
 	DevSso,
 	DevAal,
 	DevCatalogueAnalytics,
@@ -757,6 +759,13 @@ export interface DevOverrides {
 	 */
 	malware: DevMalware;
 	/**
+	 * The publication gate (T&S SN3): the environment's own NudeNet and OCR screen, or a `clean`,
+	 * `flagged` or `unavailable` answer without the safety node, for every picture bound for a public
+	 * surface (avatars, showcases, listing media, group photos, a library picture made Public).
+	 * Server-side, through the `pj.dev.moderation` cookie, honoured under `DENO_ENV=development` only.
+	 */
+	moderation: DevModeration;
+	/**
 	 * The Enterprise SSO entry (Decision #336, ruling S7 (b)): follow `AUTH_SSO_ENABLED`, or force the
 	 * `/login` and sign-in-dialog panel and `POST /api/auth/sso` on or off. Server-side, through the
 	 * `pj.dev.sso` cookie; grants nothing, since GoTrue refuses every domain until SAML is configured.
@@ -916,6 +925,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	termsAcceptance: "auto",
 	captcha: "auto",
 	malware: "auto",
+	moderation: "auto",
 	sso: "auto",
 	aal: "auto",
 	operatorDesk: "auto",
@@ -1656,6 +1666,14 @@ export const DEV_MALWARE: ReadonlyArray<DevOption<DevMalware>> = [
 	{ value: "unavailable", label: "Node down" },
 ];
 
+/** Publication-gate positions (T&S SN3). `Env` follows `MODERATION_BACKEND_LIVE` and the safety node. */
+export const DEV_MODERATION: ReadonlyArray<DevOption<DevModeration>> = [
+	{ value: "auto", label: "Env" },
+	{ value: "clean", label: "Clean" },
+	{ value: "flagged", label: "Flagged" },
+	{ value: "unavailable", label: "Node down" },
+];
+
 /** Enterprise SSO entry positions (#336, ruling S7 (b)). `Follow env` defers to `AUTH_SSO_ENABLED`. */
 /** Session assurance positions (#612). `Token` follows the session's own `aal` claim. */
 export const DEV_AAL: ReadonlyArray<DevOption<DevAal>> = [
@@ -1950,6 +1968,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devCaptcha;
 		if (next.malware !== "auto") root.dataset.devMalware = next.malware;
 		else delete root.dataset.devMalware;
+		if (next.moderation !== "auto") root.dataset.devModeration = next.moderation;
+		else delete root.dataset.devModeration;
 		if (next.sso !== "auto") root.dataset.devSso = next.sso;
 		else delete root.dataset.devSso;
 		if (next.aal !== "auto") root.dataset.devAal = next.aal;
@@ -2064,6 +2084,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devTerms;
 		delete root.dataset.devCaptcha;
 		delete root.dataset.devMalware;
+		delete root.dataset.devModeration;
 		delete root.dataset.devSso;
 		delete root.dataset.devAal;
 		delete root.dataset.devOperatorDesk;
@@ -2095,6 +2116,7 @@ function reflect(next: DevOverrides): void {
 	writeTermsCookie(next);
 	writeCaptchaCookie(next);
 	writeMalwareCookie(next);
+	writeModerationCookie(next);
 	writeSsoCookie(next);
 	writeAalCookie(next);
 	writeOperatorDeskCookie(next);
@@ -2186,6 +2208,13 @@ function writeMalwareCookie(next: DevOverrides): void {
 	document.cookie = next.enabled && next.malware !== "auto"
 		? `${MALWARE_OVERRIDE_COOKIE}=${next.malware}; path=/; samesite=lax`
 		: `${MALWARE_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/** Mirror the publication-gate axis into `pj.dev.moderation` — every publish step's gate reads it. */
+function writeModerationCookie(next: DevOverrides): void {
+	document.cookie = next.enabled && next.moderation !== "auto"
+		? `${MODERATION_OVERRIDE_COOKIE}=${next.moderation}; path=/; samesite=lax`
+		: `${MODERATION_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 /** Mirror the assurance axis into `pj.dev.aal`: what a stub session's `aal` reads on the server. */

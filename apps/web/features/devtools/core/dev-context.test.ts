@@ -554,6 +554,32 @@ Deno.test("malware — auto is inert; clean, infected and unavailable reach the 
 });
 // #endregion
 
+// #region moderation (the publication gate's verdict, server-side through a cookie, T&S SN3)
+const MODERATION_ATTR = "data-dev-moderation";
+
+Deno.test("moderation — auto is inert; clean, flagged and unavailable reach the server through pj.dev.moderation", async () => {
+	assertEquals(ctx.DEV_DEFAULTS.moderation, "auto");
+	assertEquals(ctx.DEV_MODERATION.map((o) => o.value), ["auto", "clean", "flagged", "unavailable"]);
+	const last = (writes: readonly string[]) =>
+		writes.filter((w) => w.startsWith("pj.dev.moderation=")).at(-1);
+	await withCookieJar((root, writes) => {
+		ctx.patchDevContext({ enabled: true, moderation: "flagged" });
+		assertEquals(root.attributes.get(MODERATION_ATTR), "flagged");
+		assertEquals(seam.readDevSeam()?.moderation, "flagged");
+		assertEquals(last(writes), "pj.dev.moderation=flagged; path=/; samesite=lax");
+
+		ctx.patchDevContext({ moderation: "auto" });
+		assertFalse(root.attributes.has(MODERATION_ATTR));
+		assertEquals(last(writes), "pj.dev.moderation=; path=/; max-age=0; samesite=lax");
+
+		ctx.patchDevContext({ moderation: "unavailable" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(MODERATION_ATTR));
+		assertEquals(last(writes), "pj.dev.moderation=; path=/; max-age=0; samesite=lax");
+	});
+});
+// #endregion
+
 // #region reportsDesk (the reviewer desk's preview, server-side through a cookie, T&S R3)
 const REPORTS_DESK_ATTR = "data-dev-reports-desk";
 

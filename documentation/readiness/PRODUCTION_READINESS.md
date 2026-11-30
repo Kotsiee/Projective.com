@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **90%** |           14 | 12 |  1 |  1 |           0 |
 | **UAT**          | **84%** |           73 | 55 | 11 |  7 |           0 |
-| **Production**   | **63%** |          171 | 85 | 36 | 50 |           7 |
+| **Production**   | **64%** |          171 | 85 | 37 | 49 |           6 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -53,8 +53,8 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | :--------------------------------- | ---: | -: | -: | -: | ----: |
 | A. Product surfaces & navigation   |   10 |  4 |  1 |  5 |   47% |
 | B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
-| C. Security & access control       |   40 | 21 |  6 | 13 |   65% |
-| D. Trust, safety & moderation      |   17 |  6 |  3 |  8 |   47% |
+| C. Security & access control       |   40 | 22 |  5 | 13 |   67% |
+| D. Trust, safety & moderation      |   17 |  6 |  4 |  7 |   51% |
 | E. Communications & delivery       |   21 | 13 |  7 |  1 |   76% |
 | F. Money, ledger & reconciliation  |   25 | 17 |  6 |  2 |   80% |
 | G. Scheduled jobs & operations     |   10 |  6 |  2 |  2 |   68% |
@@ -71,8 +71,8 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 - **UAT:** PRD-D3 (malware scan: built, T&S SN1; a hosted node with its gate on, §8.3 H3) → PRD-E4 + PRD-E5 + PRD-E6 (dispatcher, notification email, auth
   SMTP: built, a hosted send to prove) → PRD-G6
   (hosted cron secrets: the tool and check are built, #514, and OPS7 runs them).
-- **PROD:** PRD-C17 (MFA + step-up) · PRD-D10 / D14 / D15 (publication gate,
-  CSAM hashing, the safety node in production) · PRD-F15 (holding
+- **PROD:** PRD-C17 (MFA + step-up) · PRD-D10 / D14 / D15 (publication gate: built, T&S
+  SN3, a hosted node to prove; CSAM hashing; the safety node in production) · PRD-F15 (holding
   period) · PRD-F17 (live Stripe run; #476) · PRD-G8 (deployment) · PRD-K4 (CI) · PRD-M1
   (counsel-reviewed terms; sign-up acceptance itself landed, PRD-M2).
 
@@ -173,7 +173,7 @@ Work orders for every open row, with the run order:
 | PRD-D7  | Tier 1 in-process leakage pre-filter                                     | ✅     | High     | PROD | Built (T&S P1d, #628, `1bc5fa57`): `pii-detect.ts` refuses a contact detail at the one send door and a request's intro while `comms.fn_send_is_protected` holds (422, nothing stored, counted in `ops.refusal_counts`); `pii_corpus.sql` holds it and `comms.mask_pii` to one corpus | —        |
 | PRD-D8  | Public copy masked; protected phase widened                              | 🟡     | High     | PROD | Public copy is refused at the database floor (T&S P2a, `f215d561`, #634): a trigger on 11 public tables refuses a contact or payment detail with a field-named 422, and a public link to a payment, messaging, booking or marketplace host; the protected phase reaches past an engagement (T&S P2b, `57b6bd08`, #636: a 30-day marketplace window between people who were not connected, closed by their first funding, and a 30-day cooling-off after an application, invitation or project ends without going ahead); counterparty masking (P2c) remains | P2c      |
 | PRD-D9  | Report → review sink → reviewer → penalties → Standing                   | ✅     | Critical | PROD | The vocabulary (#533) and the sink are built (T&S R1 `00f8e1f9`: `ops.reports`, its filing doors, `ReportsBackendService`, the `evidence` bucket; probe `reports_sink.sql`), and the penalty writer (T&S R4 `976f0752`, #625: `security.fn_issue_content_penalty` writes one Standing penalty per actioned report on its author, sized by per-reason dials under a ceiling; `security.fn_reverse_penalty` lets an operator reverse one, never delete it; probe `content_penalty.sql`), and the Standing link (T&S R5 `b944f0ab`, #629: every penalty write, reversal and expiry moves Standing through one `trust_score` sum and recomputes the rung; a daily `penalty-expiry` job; the discovery penalty is read server-side only; probe `penalty_standing.sql`); and the reviewer (T&S R3 `6542cf55`, #632: `/admin/reports` resolves a report once, dismissed or actioned with notes; actioning penalises the author and tells them, never who reported; probe `report_desk.sql`); and people report (T&S R2 `2e67a877`, #635: `POST /api/reports` and one report dialog, opened from the message menus, a submission, the files hub, the file inspector, a profile, a listing, a service, a project and a review, only for a signed-in viewer who is not the author; walked live: a reported DM waits in `/admin/reports` with its snapshot) | — |
-| PRD-D10 | Publication gate on public media (NudeNet + OCR)                         | ❌     | Critical | PROD | The node's `/screen/image` and `/screen/video` are built in `Projective-Safety` (N3, `4a86356`); the app calls neither | SN3 (SN2 ✅, #637) |
+| PRD-D10 | Publication gate on public media (NudeNet + OCR)                         | 🟡     | Critical | PROD | Built (T&S SN3, #645, `SN3SHA`): every picture bound for a public surface (avatars, showcases, listing media, group photos, a Public library copy) is screened by NudeNet and OCR on the safety node before a byte is written (`services/media/publication-gate.ts`): an animated GIF frame by frame (at most 30), the OCR text through Tier 1; flagged → 422, the correction notice and an automated finding; every verdict kept (`files.publication_screenings`). Only pictures may be made Public, served as a screened, metadata-stripped copy. Passes against a local node: a clean avatar, a listing picture and a group photo publish; a 120 s GIF is screened on 30 frames; a phone number in a picture is refused; a JPEG made Public reaches strangers as WebP without EXIF. Fails closed: production refuses every publication while `MODERATION_BACKEND_LIVE` is off. ✅ when the target environment's node answers `/screen/*` with the gate on (TRUST §8.3 H3) | you (TRUST §8.3 H3) |
 | PRD-D11 | Hosted toxicity, violence and hate-symbol check                          | ❌     | High     | PROD | Sightengine (ruling T2) not built                                                                                     | SN4      |
 | PRD-D12 | Video moderation                                                         | ❌     | Normal   | PROD | The node screens video frames (N3, `4a86356`), but its metadata-stripping remux is not built, and the app publishes no video | N3 → SN5 |
 | PRD-D13 | PII detection (Presidio)                                                 | ❌     | Normal   | PROD | The node's Presidio routes are built (N4, `30c8bda`); the app has no queue, worker or client                          | SN6, N9  |
@@ -570,3 +570,4 @@ Work orders for every open row, with the run order:
 | 2026-11-30 | LEGAL LG4 (#643, `8b7b3381`): PRD-M4 ❌ → 🟡 (a signed transfer record once a ticket escrow's money has finally cleared: the stored files hashed on the server, Ed25519 over RFC 8785, read by its parties, checkable by anyone; audit packs and your signing key per environment are left); new PRD-M11 ❌ (the stage's stale copy of the IP setting) | 90% | 84% | 63% |
 | 2026-11-30 | T&S R2 (#635, `2e67a877`): PRD-D9 🟡 → ✅ (people report a message, a submission, a file, a profile, a listing, a service, a project or a review from where they see it, never their own; one dialog files the subject and a reason, and the report waits for a reviewer at `/admin/reports`; the moderation loop is complete); new PRD-L7 ❌ (a `secondary` text Button's ink is 3.17:1 in light, found by axe on the report dialog) | 90% | 84% | 63% |
 | 2026-11-30 | LEGAL LG5 (#646, `89192d8f`): PRD-M4 stays 🟡 (a project's audit pack built: the client's or a payee's, each part decided by side, its manifest of every file's SHA-256 signed with the transfer records' key; your signing key and the legal bearer per hosted environment and counsel's E2.16 and E2.17 are left); PRD-A4 stays ✅ (the last workspace placeholder opened) | 90% | 84% | 63% |
+| 2026-11-30 | T&S SN3 (#645, `SN3SHA`): PRD-D10 ❌ → 🟡 (every picture bound for a public surface is screened by NudeNet and OCR on the safety node before it is written, and a library picture made Public is served as a screened copy; passes against a local node; ✅ once a hosted node answers with the gate on) | 90% | 84% | 64% |

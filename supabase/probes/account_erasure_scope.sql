@@ -77,6 +77,7 @@ INSERT INTO era_fk (tbl, col, class) VALUES
     ('community.help_feedback', 'user_id', 'ERASE'),
     ('community.newsletter_subscriptions', 'user_id', 'ERASE'),
     ('files.download_events', 'actor_user_id', 'KEEP'),
+    ('files.publication_screenings', 'actor_user_id', 'KEEP'),
     ('files.folders', 'owner_user_id', 'ERASE'),
     ('files.item_grants', 'granted_by', 'KEEP'),
     ('files.item_grants', 'revoked_by', 'KEEP'),

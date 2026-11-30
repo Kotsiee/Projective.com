@@ -652,6 +652,15 @@ export type DevCaptcha = "auto" | "pass" | "fail" | "interactive";
 export type DevMalware = "auto" | "clean" | "infected" | "unavailable";
 
 /**
+ * The publication gate (T&S SN3, EPI §3.6): `auto` lets the environment decide (NudeNet and OCR on the
+ * safety node when `MODERATION_BACKEND_LIVE` is on, else a development pass-through); `clean` and
+ * `flagged` answer as the node would (a flagged picture is refused with a 422, a notice and a finding),
+ * and `unavailable` as a node that is down (a 503). Reaches the server through the `pj.dev.moderation`
+ * cookie, which only a development build reads.
+ */
+export type DevModeration = "auto" | "clean" | "flagged" | "unavailable";
+
+/**
  * The Enterprise SSO entry (Decision #336, ruling S7 (b)): `auto` follows `AUTH_SSO_ENABLED`; `on`
  * shows the panel on `/login` and in the sign-in dialog and opens `POST /api/auth/sso`; `off` hides
  * and closes them. Reaches the server through the `pj.dev.sso` cookie, which only a development
@@ -990,6 +999,8 @@ export interface DevSeamState {
 	captcha?: DevCaptcha;
 	/** The simulated upload malware scan. Optional like `walletAurora`; absent reads as `auto`. */
 	malware?: DevMalware;
+	/** The simulated publication gate. Optional like `walletAurora`; absent reads as `auto`. */
+	moderation?: DevModeration;
 	/** The simulated SSO switch. Optional like `walletAurora`; absent reads as `auto`. */
 	sso?: DevSso;
 	/** The simulated session assurance. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1322,6 +1333,7 @@ const OPERATOR_MODES: readonly DevOperatorMode[] = ["auto", "on", "off"];
 const TERMS_ACCEPTANCES: readonly DevTermsAcceptance[] = ["auto", "due", "current"];
 const CAPTCHAS: readonly DevCaptcha[] = ["auto", "pass", "fail", "interactive"];
 const MALWARE_MODES: readonly DevMalware[] = ["auto", "clean", "infected", "unavailable"];
+const MODERATION_MODES: readonly DevModeration[] = ["auto", "clean", "flagged", "unavailable"];
 const SSO_MODES: readonly DevSso[] = ["auto", "on", "off"];
 const AAL_MODES: readonly DevAal[] = ["auto", "aal1", "aal2"];
 const OPERATOR_DESKS: readonly DevOperatorDesk[] = ["auto", "queue", "empty"];
@@ -1446,6 +1458,7 @@ export function readDevSeam(): DevSeamState | null {
 		termsAcceptance: coerce(ds.devTerms, TERMS_ACCEPTANCES, "auto"),
 		captcha: coerce(ds.devCaptcha, CAPTCHAS, "auto"),
 		malware: coerce(ds.devMalware, MALWARE_MODES, "auto"),
+		moderation: coerce(ds.devModeration, MODERATION_MODES, "auto"),
 		sso: coerce(ds.devSso, SSO_MODES, "auto"),
 		aal: coerce(ds.devAal, AAL_MODES, "auto"),
 		operatorDesk: coerce(ds.devOperatorDesk, OPERATOR_DESKS, "auto"),

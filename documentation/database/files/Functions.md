@@ -35,6 +35,9 @@ counters (`fn_recompute_usage`, `fn_record_download`).
 | `release_purge(uuid[]) → integer`                    | `VOLATILE` | ✅      | `service_role`                  | Hands back a claimed file whose objects Storage refused.    |
 | `fn_item_bytes_held(uuid) → boolean`                 | `STABLE`   | ✅      | internal (`REVOKE`d)            | Whether anything that must keep a file's bytes names it: the purge's and the erasure's hold list (Decision #616). |
 | `fn_can_read(uuid) → boolean`                        | `STABLE`   | ✅      | `authenticated` (it **is** the policy) | **The** read predicate for `files.items`.                   |
+| `fn_can_read_privately(files.items) → boolean`       | `STABLE`   | ✅      | definers only (`REVOKE`d)       | Every arm of `fn_can_read` but the public one (T&S SN3).    |
+| `fn_reads_public_copy(uuid) → boolean`               | `STABLE`   | ✅      | `authenticated` · svc           | Does the caller get a Public file's screened copy, not its original? (T3 (a)) |
+| `record_publication_screening(…) → uuid`             | `VOLATILE` | ✅      | `service_role`                  | The publication gate's verdict writer + its correction notice (T&S SN3). |
 | `fn_check_storage_quota()`                           | trigger    | ✅      | trigger only (`REVOKE`d)        | The **fail-open** quota gate.                               |
 | `fn_resolve_share(text) → TABLE`                     | `STABLE`   | ✅      | `anon` · `authenticated` · svc  | The only **visitor** door from a slug into `share_links`; a file link opens only while the file is `link` or `public`. |
 | `fn_revoke_links_on_tier_drop()`                     | trigger    | ✅      | trigger only (`REVOKE`d)        | A file going to `private` / `restricted` revokes its share links (Decision #570). |
@@ -217,7 +220,7 @@ the other (the `scheduling` refusal-function precedent).
 
 | Condition                                                                           |
 | :---------------------------------------------------------------------------------- |
-| `visibility = 'public'`                                                             |
+| `visibility = 'public'` — for a library file in a private bucket the bytes behind this arm are its screened Public copy, never the original (T&S SN3, `fn_reads_public_copy` below) |
 | `owner_user_id = auth.uid()`                                                        |
 | `owner_type = 'team'` and `org.is_active_team_member(owner_entity_id)`, while `member_access` is on — with it off, only `files.fn_entity_admin` (an owner or admin) (Decision #402) |
 | `owner_type = 'business'` and `org.is_active_business_member(owner_entity_id)`, on the same terms |
@@ -263,6 +266,32 @@ revoked / expired / exhausted predicate, and only then serves the bytes.
 
 A soft-deleted row (`deleted_at IS NOT NULL`) is never readable. An unparseable project path anchor
 returns `false` — a malformed anchor is not an authorization.
+
+**Two functions since T&S SN3.** `fn_can_read` reads the row, answers the deleted and public arms,
+and hands every other arm to `files.fn_can_read_privately(files.items)` on the row it already read.
+The answer is unchanged; the split lets `fn_reads_public_copy` ask the private arms alone.
+
+## 🪞 `files.fn_reads_public_copy(p_item_id uuid) → boolean`
+
+`STABLE` · `SECURITY DEFINER` · `authenticated` and `service_role` (T&S SN3; Decision #340 ruling
+T3 (a), #621 (B)). True when the item is a live `library` file, `visibility = 'public'`, stored in a
+private bucket (`storage.buckets.public` false), and `fn_can_read_privately` does not admit the
+caller: the public arm is the only one that lets them in. The media proxy (`live-objects.ts`) then
+serves the file's `public_copy` (and the original's tiers, re-encoded at ingest), never the original;
+with no copy cut, nothing. An anonymous caller always gets the copy, so `anon` never calls it. A
+rendition or a seeded object in a public bucket is published already and answers false. Probe:
+`supabase/probes/publication_screenings.sql`.
+
+## 🧪 `files.record_publication_screening(p_item_id, p_purpose, p_verdict, p_scores, p_model_versions, p_actor_user_id, p_notify) → uuid`
+
+`VOLATILE` · `SECURITY DEFINER` · `service_role` only. The publication gate's only writer
+(`services/media/publication-gate.ts`, T&S SN3, EPI §6.3): inserts one `files.publication_screenings`
+row per answer the node gave, and, when `p_verdict = 'flagged'` with categories in `p_notify`
+(`nudity`, `contact_details`), sends the mandatory `publication.refused` correction notice to the
+person who asked, in the same transaction, naming what was found and where the picture was going
+(`comms.fn_notify`, entity `files.items` / the file). The gate passes categories on the one flagged
+verdict that refuses a publication, so an animation screened twice sends one notice. Refusals:
+`22023` (a field missing), `23514` (an unknown purpose or verdict), `23503` (no such file).
 
 ---
 

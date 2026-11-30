@@ -270,6 +270,13 @@ server observation, not a claim a browser gets to make (the same discipline as
 `comms.notifications`). The schema-wide `INSERT` grant in `00002500` is
 harmless precisely because RLS is on and no `INSERT` policy exists.
 
+## `files.publication_screenings`
+
+`SELECT` for the person who asked to publish ("Publishers can read their own screenings",
+`actor_user_id = auth.uid()`; T&S SN3). **No write policy**: a verdict is the safety node's
+observation, kept by `files.record_publication_screening` as the service role, the download audit's
+discipline. RLS on (`00002001`).
+
 ## `files.item_grants`
 
 `SELECT` ("Owners and named people can read file grants") for the file's owner and for the person a

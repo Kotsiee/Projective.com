@@ -17,9 +17,15 @@ import type {
 	SetVisibility,
 	ShareLink,
 } from "@projective/types/files";
-import { linkStorageAddress, stopsShareLinks } from "@projective/types/files";
+import { linkStorageAddress, ONLY_PICTURES_PUBLIC, stopsShareLinks } from "@projective/types/files";
 import { copyObject, removeObjects } from "../../core/storage-signed.ts";
 import { linksAtStake, tierDropRefusal } from "./live-access.ts";
+import {
+	mayBePublic,
+	type PublicCopySource,
+	publishPublicCopies,
+	retirePublicCopies,
+} from "./public-copy.ts";
 import { getServiceClient, getUserClient } from "../../core/supabase.ts";
 import { clamp } from "../../core/text.ts";
 import type { ReadActor } from "../read-actor.ts";
@@ -696,6 +702,31 @@ export async function setVisibility(actor: Actor, input: SetVisibility): Promise
 			throw new Error(`files.items macro read failed: ${macro.error.message}`);
 		}
 		if ((macro.data ?? []).length > 0) return macrosStayPrivate();
+
+		// Only pictures may be made Public (Decision #621 (B), Option A; videos once SN5 remuxes them), and a
+		// Public picture is served as a screened, metadata-stripped copy (ruling T3 (a)): the copy is cut
+		// and screened first, and a refusal changes nothing. A web link has no bytes to publish.
+		const read = await db.from("items")
+			.select(
+				"id, bucket_id, storage_path, mime_type, display_name, original_name, owner_user_id, owner_type, owner_entity_id, source",
+			)
+			.in("id", input.assetIds).in("source", MANAGED_SOURCES).eq("owner_user_id", actor.userId)
+			.is("deleted_at", null);
+		if (read.error && read.error.code !== "22P02") {
+			throw new Error(`files.items read failed: ${read.error.message}`);
+		}
+		const stored = ((read.data ?? []) as Array<PublicCopySource & { source: string }>)
+			.filter((row) => row.source === "supabase");
+		if (stored.some((row) => !mayBePublic(row.mime_type))) {
+			return {
+				ok: false,
+				status: 422,
+				message: ONLY_PICTURES_PUBLIC,
+				errors: { visibility: ONLY_PICTURES_PUBLIC },
+			};
+		}
+		const refused = await publishPublicCopies(actor, stored);
+		if (refused) return { ok: false, ...refused };
 	}
 	let touchedItems: string[] = [];
 	if (input.assetIds.length > 0) {
@@ -721,6 +752,8 @@ export async function setVisibility(actor: Actor, input: SetVisibility): Promise
 	if (touchedItems.length === 0 && touchedFolders === 0) {
 		return { ok: false, status: 403, message: "Nothing could be changed." };
 	}
+	// A file that is no longer Public has no copy to serve (T&S SN3).
+	if (input.visibility !== "public") await retirePublicCopies(touchedItems);
 	const items = (await Promise.all(touchedItems.map((id) => readAsset(actor, id)))).filter((it): it is AssetItem => !!it);
 	return { ok: true, data: items, message: "Sharing updated." };
 }

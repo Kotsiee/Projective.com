@@ -1,0 +1,233 @@
+import { z } from "zod";
+
+/**
+ * files.screening — the publication gate's wire contract, its verdict record and its dev axis
+ * (T&S SN3; EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md §6.3; Decisions #148, #340 rulings
+ * T2, T3 (a) and T3 (b), #345 (e), #621 (B)).
+ *
+ * Every picture bound for a public surface is screened on the safety node (`Projective-Safety`,
+ * Decision #345) before a byte of it is written: NudeNet 320n for exposed nudity and Tesseract OCR for
+ * contact details, `POST /screen/image` for a still and `POST /screen/video` for an animation. The
+ * node's routes and bodies are its `contract/openapi.yaml` (`MediaVerdict`); the schemas below copy it
+ * and nothing more, so a contract change shows up as a parse failure, which the app treats as "the
+ * node did not answer" (fail closed), never as a verdict.
+ */
+
+// #region Purposes
+/** What the node is told a screen is for: the contract's closed `purpose` list. */
+export const SCREEN_NODE_PURPOSES = ["avatar", "showcase", "catalogue", "public_asset"] as const;
+export const ScreenNodePurpose = z.enum(SCREEN_NODE_PURPOSES);
+export type ScreenNodePurpose = z.infer<typeof ScreenNodePurpose>;
+
+/**
+ * The public surface a picture is being published to, as `files.publication_screenings.purpose`
+ * records it. `group_photo` is a private group's photo in the public `avatars` bucket (ruling T3 (b));
+ * `public_copy` is the copy a library picture made Public is served as (ruling T3 (a)).
+ */
+export const PUBLICATION_PURPOSES = [
+	"avatar",
+	"showcase",
+	"catalogue",
+	"group_photo",
+	"public_copy",
+] as const;
+export const PublicationPurpose = z.enum(PUBLICATION_PURPOSES);
+export type PublicationPurpose = z.infer<typeof PublicationPurpose>;
+
+/**
+ * The node purpose each publication is screened under. The contract names four; a group photo is a
+ * picture of who someone is, as an avatar is, and a Public library copy is a public asset.
+ */
+export const NODE_PURPOSE: Readonly<Record<PublicationPurpose, ScreenNodePurpose>> = {
+	avatar: "avatar",
+	showcase: "showcase",
+	catalogue: "catalogue",
+	group_photo: "avatar",
+	public_copy: "public_asset",
+};
+// #endregion
+
+// #region The node's contract
+/** One NudeNet label at or over its threshold, on one frame (contract `MediaVerdict.scores`). */
+export const ScreenLabelSchema = z.object({
+	label: z.string().min(1).max(64),
+	score: z.number().min(0).max(1),
+	frame: z.number().int().min(0),
+});
+export type ScreenLabel = z.infer<typeof ScreenLabelSchema>;
+
+/** One OCR contact entity at or over its threshold, on one frame: its type and score, never text. */
+export const ScreenEntitySchema = z.object({
+	entity_type: z.string().min(1).max(64),
+	score: z.number().min(0).max(1),
+	frame: z.number().int().min(0),
+});
+export type ScreenEntity = z.infer<typeof ScreenEntitySchema>;
+
+/** The node's `scores`: how many frames it screened, and what it found on them. */
+export const ScreenScoresSchema = z.object({
+	/** 1 for a still; at most 30 for an animation, its first and last always (ruling T2). */
+	frames: z.number().int().min(1),
+	categories: z.array(ScreenLabelSchema),
+	text_entities: z.array(ScreenEntitySchema),
+});
+export type ScreenScores = z.infer<typeof ScreenScoresSchema>;
+
+/** Every component that produced a verdict, kept so a disputed refusal can be audited. */
+export const ScreenModelVersionsSchema = z.object({
+	nudenet: z.string().min(1),
+	tesseract: z.string().min(1),
+	ffmpeg: z.string().min(1),
+});
+export type ScreenModelVersions = z.infer<typeof ScreenModelVersionsSchema>;
+
+/**
+ * `POST /screen/image` and `POST /screen/video`'s 200 body (contract `MediaVerdict`). `ocr_text` is
+ * the text Tesseract read on each frame, returned for the app's Tier 1 check: it is read once, in
+ * memory, and never logged, stored or returned (the T&S header's "no payload is kept").
+ */
+export const MediaVerdictSchema = z.object({
+	verdict: z.enum(["clean", "flagged"]),
+	scores: ScreenScoresSchema,
+	ocr_text: z.array(z.string()),
+	model: z.literal("nudenet+ocr"),
+	version: ScreenModelVersionsSchema,
+	ms: z.number().int().min(0),
+});
+export type MediaVerdict = z.infer<typeof MediaVerdictSchema>;
+// #endregion
+
+// #region Policy (EPI §6.3; Decision #345 (e))
+/** The platform param holding the thresholds the app sends with every screen (`00005001`). */
+export const MODERATION_IMAGE_THRESHOLDS_PARAM = "moderation_image_thresholds";
+
+/** NudeNet's exposed labels: each one at or over its threshold is a `flagged` verdict. */
+export const NUDENET_EXPOSED_LABELS = [
+	"FEMALE_GENITALIA_EXPOSED",
+	"MALE_GENITALIA_EXPOSED",
+	"ANUS_EXPOSED",
+	"FEMALE_BREAST_EXPOSED",
+	"BUTTOCKS_EXPOSED",
+] as const;
+
+/** Presidio's contact entities the node scores OCR text for (the public-copy contact ban, #147 §1.B). */
+export const OCR_CONTACT_ENTITIES = [
+	"EMAIL_ADDRESS",
+	"PHONE_NUMBER",
+	"URL",
+	"CREDIT_CARD",
+	"IBAN_CODE",
+] as const;
+
+/**
+ * EPI §6.3's starting thresholds, the seeded `moderation_image_thresholds` and the node's own env
+ * defaults. A label left out is ignored, so covered and face labels never flag. `PJ_PAYMENT_HANDLE`
+ * joins once the app sends its recognisers with each request (T&S SN6; Decision #345 (d)): the node
+ * refuses a threshold for an entity no recogniser in the same request supplies.
+ */
+export const DEFAULT_MODERATION_IMAGE_THRESHOLDS: Readonly<Record<string, number>> = {
+	FEMALE_GENITALIA_EXPOSED: 0.45,
+	MALE_GENITALIA_EXPOSED: 0.45,
+	ANUS_EXPOSED: 0.45,
+	FEMALE_BREAST_EXPOSED: 0.60,
+	BUTTOCKS_EXPOSED: 0.60,
+	EMAIL_ADDRESS: 0.60,
+	PHONE_NUMBER: 0.60,
+	URL: 0.60,
+	CREDIT_CARD: 0.60,
+	IBAN_CODE: 0.60,
+};
+
+/**
+ * The param's shape: label or entity names (upper snake case) to numbers from 0 to 1, at least one.
+ * The node refuses an unknown name with a 400, so a typo in the param fails every screen closed.
+ */
+export const ModerationImageThresholdsSchema = z.record(
+	z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/),
+	z.number().min(0).max(1),
+).refine((map) => Object.keys(map).length > 0, "At least one threshold.");
+export type ModerationImageThresholds = z.infer<typeof ModerationImageThresholdsSchema>;
+
+/** The longest edge of the still the node screens: the decoded original, fit within it (EPI §6.3). */
+export const SCREEN_STILL_MAX_EDGE = 1280;
+/** The WebP quality the screened still is encoded at: high enough for OCR to read small type. */
+export const SCREEN_STILL_QUALITY = 90;
+/** The longest edge of the copy a Public library picture is served as (ruling T3 (a)). */
+export const PUBLIC_COPY_MAX_EDGE = 2560;
+// #endregion
+
+// #region What a person is told
+/** Why a picture was kept off a public surface. */
+export type PublicationRefusalCategory = "nudity" | "contact_details";
+
+/**
+ * The 422 a refused publication answers, naming what was found and that nothing was lost: the
+ * library original stays uploaded and private (EPI §6.3, "flagged").
+ */
+export function publicationRefusalMessage(
+	categories: readonly PublicationRefusalCategory[],
+): string {
+	const nudity = categories.includes("nudity");
+	const contact = categories.includes("contact_details");
+	const what = nudity && contact
+		? "nudity and contact details"
+		: nudity
+		? "nudity"
+		: "contact details (an email, phone number, link or payment detail)";
+	return `This picture can't be shown publicly: it appears to contain ${what}. It's still in your library, private.`;
+}
+
+/** The 503 a publication answers when the screen could not run; nothing was published. */
+export const PUBLICATION_SCREEN_UNAVAILABLE =
+	"We couldn't check this picture just now, so it hasn't been published. Try again in a moment.";
+
+/** The 422 a library file that is not a picture gets when it is made Public (#621 (B), Option A). */
+export const ONLY_PICTURES_PUBLIC =
+	"Only pictures can be made public. Share other files by link or with specific people.";
+// #endregion
+
+// #region The verdict record (`files.publication_screenings`)
+/**
+ * The row's `scores`: the node's own `scores`, plus the Tier 1 categories the app found in the OCR
+ * text (`tier1`, PII category names only). No text is ever kept.
+ */
+export const PublicationScoresSchema = ScreenScoresSchema.extend({
+	tier1: z.array(z.string().min(1).max(64)).max(16).optional(),
+});
+export type PublicationScores = z.infer<typeof PublicationScoresSchema>;
+
+/** One kept verdict: every screen the node answers is recorded, clean or flagged. */
+export const PublicationScreeningSchema = z.object({
+	id: z.string().uuid(),
+	/** The library file that was screened; `null` only after an administrative purge. */
+	itemId: z.string().uuid().nullable(),
+	purpose: PublicationPurpose,
+	verdict: z.enum(["clean", "flagged"]),
+	scores: PublicationScoresSchema,
+	/** The node's `version` (`{simulated: "pj.dev.moderation"}` for a development simulation). */
+	modelVersions: z.record(z.string().min(1).max(32), z.string().max(128)),
+	decidedAt: z.string(),
+	/** Who asked to publish it; `null` after erasure. */
+	actorUserId: z.string().uuid().nullable(),
+});
+export type PublicationScreening = z.infer<typeof PublicationScreeningSchema>;
+// #endregion
+
+// #region The Dev Context Switcher's moderation axis
+/**
+ * `pj.dev.moderation` (EPI §3.6): the publication gate's verdict without the node. `clean` and
+ * `flagged` answer as the node would (a `flagged` simulation is nudity); `unavailable` answers as a
+ * node that is down. Absent (`auto`) = the environment decides. Honoured under `DENO_ENV=development`
+ * only.
+ */
+export type ModerationOverride = "clean" | "flagged" | "unavailable";
+
+/** The cookie that carries {@link ModerationOverride}. */
+export const MODERATION_OVERRIDE_COOKIE = "pj.dev.moderation";
+
+/** Read the override from a cookie value; anything unrecognised means "no override". */
+export function parseModerationOverride(raw: string | null | undefined): ModerationOverride | null {
+	const value = raw?.trim();
+	return value === "clean" || value === "flagged" || value === "unavailable" ? value : null;
+}
+// #endregion

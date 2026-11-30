@@ -883,6 +883,14 @@ SELECT TO authenticated USING (
         )
     );
 
+-- --- files.publication_screenings — the publication gate's verdicts (T&S SN3) ---
+
+-- Read-own for the person who asked to publish, like the download audit, and NO client write policy:
+-- a verdict is the safety node's observation, kept by files.record_publication_screening as the
+-- service role (00001160). Operators read the queue's evidence, not this table.
+CREATE POLICY "Publishers can read their own screenings" ON files.publication_screenings FOR
+SELECT TO authenticated USING (actor_user_id = auth.uid ());
+
 -- --- files.storage_usage — the metered rollup ---
 
 -- Read-own so the hub can render "12.4 GB of 25 GB used" without a round trip through a service.

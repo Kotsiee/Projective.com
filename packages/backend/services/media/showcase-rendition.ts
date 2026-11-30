@@ -3,6 +3,7 @@ import {
 	type AssetMetadata,
 	type CropState,
 	INITIAL_CROP,
+	type PublicationPurpose,
 	renditionLocation,
 	type RenditionPurpose,
 	SNIFF_BYTES,
@@ -15,18 +16,20 @@ import {
 import type { ProfileOwnerType } from "@projective/types/profile";
 import { getServiceClient } from "../../core/supabase.ts";
 import { downloadObject, removeObjects, uploadObject } from "../../core/storage-signed.ts";
-import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
+import { fail, type FieldErrors, ok, type ServiceResult } from "../ServiceResult.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { type LibrarySource, readLibrarySource } from "./library.ts";
 import { MediaPipeline, MediaRejectedError, MediaUnavailableError } from "./pipeline.ts";
+import { MediaFlaggedError, screenForPublication } from "./publication-gate.ts";
 
 /**
  * showcase-rendition — the public RENDITION every showcase and avatar is drawn from.
  *
  * A library asset is private; what a profile, a listing or a group conversation shows is a public
  * copy cut from it: a still re-drawn by the pipeline (crop clamped to the decoded pixels, WebP tiers,
- * no EXIF). Videos are refused until a remux step exists (SEC Z2 / P-2). The
- * cut is made with the service role and recorded as a `files.items` row owned by the surface's owner,
+ * no EXIF). Videos are refused until a remux step exists (SEC Z2 / P-2). Before anything is cut, the
+ * publication gate screens the original (`publication-gate.ts`, T&S SN3): a flagged picture writes no
+ * public object at all. The cut is made with the service role and recorded as a `files.items` row owned by the surface's owner,
  * so the surface's own door (`org.save_showcase`, `catalogue.apply_listing_media`, …) can decide,
  * under the caller's session, whether it may be used. If that door refuses, the caller retires the
  * rendition, so a refused write never leaves a public object behind.
@@ -52,6 +55,8 @@ export interface RenditionRequest {
 	crop?: CropState;
 	/** The showcase slot, for the row's display name. */
 	position?: number;
+	/** The surface the gate records it for (default: `target`): a listing's `catalogue`, a `group_photo`. */
+	screening?: PublicationPurpose;
 }
 
 /** A cut showcase item: its rendition and what it is. */
@@ -67,6 +72,26 @@ export interface ShowcaseCut {
 const UNAVAILABLE = "Your changes couldn't be saved right now. Try again in a moment.";
 /** The refusal a video source gets until published videos are remuxed without their metadata. */
 export const VIDEO_REFUSED = "Videos can't be published yet. Choose a picture instead.";
+
+/**
+ * The refusal a rendition cut answers, for the callers that map errors themselves: a flagged picture
+ * names `flagged`, any other refusal of the input `unsupported` (422); everything else is a 503.
+ */
+export function renditionRefusal(
+	error: unknown,
+	field = "sourceAssetId",
+): { status: 422 | 503; message: string; errors?: FieldErrors } {
+	if (error instanceof MediaFlaggedError) {
+		return { status: 422, message: error.message, errors: { [field]: "flagged" } };
+	}
+	if (error instanceof MediaRejectedError) {
+		return { status: 422, message: error.message, errors: { [field]: "unsupported" } };
+	}
+	return {
+		status: 503,
+		message: error instanceof MediaUnavailableError ? error.message : UNAVAILABLE,
+	};
+}
 
 /** Retire a rendition the surface would not take: soft-delete its row, remove its objects. */
 export async function retireRendition(rendition: Rendition): Promise<void> {
@@ -118,6 +143,16 @@ export async function writeRendition(
 		if (reason || !sniffed) {
 			throw new MediaRejectedError(reason ?? "That file can't be used here.");
 		}
+		// Nothing reaches a public bucket unscreened (T&S SN3): the original, decoded and fit within
+		// 1280 px, before any tier is cut. A refusal throws, and nothing below runs.
+		await screenForPublication({
+			bytes,
+			mime: sniffed.mime,
+			purpose: request.screening ?? purpose,
+			itemId: source.id,
+			actorUserId: actor.userId ?? owner.id,
+			override: actor.moderationOverride ?? null,
+		});
 		const result = await MediaPipeline.run({
 			kind: "render",
 			bytes,
@@ -219,6 +254,8 @@ export interface ShowcasePlacement {
 	/** The sentence a video offered for slot 1 is refused with. */
 	stillOnly?: string;
 	displayName?: string;
+	/** The surface the gate records it for (default `showcase`; a listing's `catalogue`). */
+	screening?: PublicationPurpose;
 }
 
 /**
@@ -253,17 +290,13 @@ export async function cutShowcaseRendition(
 			placement.owner,
 			actor,
 			source,
-			{ target: "showcase", crop, position: placement.position },
+			{ target: "showcase", crop, position: placement.position, screening: placement.screening },
 			placement.displayName,
 		);
 		return ok({ rendition, kind: source.kind, sourceId: source.id });
 	} catch (error) {
-		if (error instanceof MediaRejectedError) {
-			return fail(422, { message: error.message, errors: { sourceAssetId: "unsupported" } });
-		}
-		return fail(503, {
-			message: error instanceof MediaUnavailableError ? error.message : UNAVAILABLE,
-		});
+		const refusal = renditionRefusal(error);
+		return fail(refusal.status, { message: refusal.message, errors: refusal.errors });
 	}
 }
 // #endregion

@@ -140,7 +140,7 @@ The operator's ruling is MW-59; it is not this file's row.
 | Row   | Now · Crit · Gate | Work order                                        | The row flips when                                                                            |
 | :---- | :---------------- | :------------------------------------------------ | :-------------------------------------------------------------------------------------------- |
 | PJ-47 | ✅ · Crit · MVP   | COMMS MS3 ✅ (#591), MS5 ✅ (#595); T&S P2d ✅ (#630); PRD-E20 ✅ (#627) | Flipped: a reaction reaches every reader with the chat open (PRD-E20, #627); the archive gate is in (#630) |
-| PJ-49 | 🟡 · Crit · MVP   | COMMS MS3 ✅ (#591); T&S SN3                      | The group photo is screened                                                                   |
+| PJ-49 | 🟡 · Crit · MVP   | COMMS MS3 ✅ (#591); T&S SN3 ✅ (#645)             | The group photo is screened (SN3 ✅) where the environment's node answers (PRD-D10)          |
 | PJ-52 | ✅ · Normal · UAT | COMMS MS5 (#595)                                  | Flipped: mute and delete persist on the server                                                |
 | PJ-54 | ✅ · High · UAT   | T&S LK1 ✅ (#624)                                 | Flipped: a link nobody could check goes through `/exit`                                       |
 | PJ-56 | 🟡 · High · MVP   | CH4 ✅ (#559); T&S SN1 ✅ (#621) + SN2 ✅ (#637) → you   | Files are scanned (M15 and M18 closed by CH4)             |
@@ -190,14 +190,14 @@ after PM-WP1. The paths follow §0.2's order:
 | Tickets & delivery             |   73% | WP8 ✅ (#601), GH1 ✅ (#599) → P6 77% → S3 80% → WP9 ✅ (#604) 87% → WP4b ✅ (#605) 89% → WP5a ✅ (#606) 94% → WP6 100% (TK2 ✅, #557)               |
 | Completion & exit              |   85% | WP4a ✅ (#602) 100% (EX1 ✅, #569)                                                                                  |
 | Disputes                       |   75% | WP4a ✅ (#602) 81% → EX4 88% → LP1 100% (EX2 ✅, #548; EX3 ✅, #558)                                               |
-| Messaging                      |   61% | MS5 ✅ (#595) → P2d ✅ (#630) 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 ✅ (#624) 74% → CH4 ✅ (#559) + SN1 ✅ (#621) + SN2 78% → SN3 85% → T&S P-chain + SN6 91% → R2 100% |
+| Messaging                      |   61% | MS5 ✅ (#595) → P2d ✅ (#630) 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 ✅ (#624) 74% → CH4 ✅ (#559) + SN1 ✅ (#621) + SN2 ✅ (#637) + SN3 ✅ (#645) 78% → a hosted node (PRD-D10) 85% → T&S P-chain + SN6 91% → R2 100% |
 | Notifications                  |   75% | CD2 94% → NT5 100% (MS4 ✅, #590; NO2 ✅, #565; NO3 ✅, #567)                                                                    |
 | Files & assets                 |   64% | LK1 ✅ (#624) 68% → PJ-66's dialog note 77% (FL3 ✅, #563) → FL2 + you 82% → SN1 ✅ (#621) + SN2 91% → blocking (PJ-78, no work order) 100% (FL4 ✅, #570; FL1 ✅, #564)   |
 | Calendar, integrations & rooms |   68% | CFG2 75% → CD2 86% → LP1 100% (NO4 ✅, #571)                                                                    |
 
 **What MVP needs from this cluster:** the eight Critical · MVP rows not yet ✅, which are PJ-17,
 26, 27, 29, 30, 47, 49 and 57 (PJ-23 ✅, TK2). Their work orders, in order: D7a + P6, S3, WP9, WP6, CD2
-+ counsel (NO1 ✅, #566), and the chat chain (SN3, the T&S P-chain; P2d ✅, #630; CH1 ✅, #562; MS3 ✅,
++ counsel (NO1 ✅, #566), and the chat chain (SN3 ✅, #645, then a hosted node, PRD-D10; the T&S P-chain; P2d ✅, #630; CH1 ✅, #562; MS3 ✅,
 #591; MS5 ✅, #595).
 
 **What UAT adds:** PJ-60 (CD2; NO2 ✅, #565) (PJ-21 ✅, WP4b, #605; PJ-31 ✅, GH1, #599; PJ-39 ✅, WP4a, #602; PJ-43 ✅, EX2 + EX3).
@@ -264,8 +264,8 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 **Other tracks' prompts these rows wait on** run in their own files' order:
 
 - COMMS NT5 (MS3 ✅, #591).
-- T&S SN1 ✅ (#621) → SN2 ✅ (#637) → SN3. The node repo `Projective-Safety` sits beside this one
-  with N0–N4 built; SN3 follows in the same session.
+- T&S SN1 ✅ (#621) → SN2 ✅ (#637) → SN3 ✅ (#645). The node repo `Projective-Safety` sits beside
+  this one with N0–N4 built; a hosted environment still needs its own node (PRD-D3, PRD-D10).
 - T&S ✅ P1d (#628) → P2a → P2b → P2c, ✅ P2d (#630), SN6, and R2 (R1, R3, R4, R5 landed).
 - OPS CFG2.
 
@@ -281,7 +281,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 | `00000017` + `00001260` (disputes)                       | — (PM-WP4a ✅, #602)                                          | FBP DB21                                                          |
 | `00000016`, `00002012`, `00001300`, `00001840` (comms)   | —                                                            | COMMS MS5 ✅ (#595); T&S P2a–c (P1d ✅, #628; P2d ✅, #630)                 |
 | `00001310` (notification engine)                         | — (NO2 ✅, #565)                                            | T&S                                                               |
-| `00001160` (files)                                       | — (FL4 ✅, #570; FL1 ✅, #564; FL3 ✅, #563)               | T&S SN3 (SN2 ✅, #637; LK1 ✅, #624, touched services only)        |
+| `00001160` (files)                                       | — (FL4 ✅, #570; FL1 ✅, #564; FL3 ✅, #563)               | — (SN3 ✅, #645; SN2 ✅, #637; LK1 ✅, #624, touched services only) |
 | `00005010` (notification catalogue)                      | PM WP6, D7b (FL4 ✅, #570)                             | — (COMMS MS4 ✅, #590)                                             |
 | `00005060` (jobs)                                        | PM D7b (FL1 ✅, #564)                                        | T&S SN6 (SN2 ✅, #637)                                            |
 | `00002500` / `00002510` / `00002520` (grants)            | every SQL prompt here                                        | every SQL prompt everywhere: one at a time, by name               |
@@ -339,7 +339,7 @@ below are kept from 2026-11-19, so the missing ones moved to PM §0.5 or were ru
 - **COMMS CD2, the hosted send**, deferred twice by you (#484). Five rows here stay 🟡 until it
   runs: PJ-17, 60, 61, 71 and 72. Its proof list names this file's cases.
 - **The safety node** (PRD-D10) lives outside this repo, in `Projective-Safety`, which sits beside
-  it with N0–N4 built. T&S SN1 (landed, #621) and SN3 run against it.
+  it with N0–N4 built. T&S SN1 (#621) and SN3 (#645) run against it.
 - **Calls & sessions** (MK-48 to MK-59) shares LP1 and SCH-WP7. A work-order file for it should cite
   LP1 for the live run rather than write a second.
 - **PM-WP5b** (the Reliability Index; landed, #609: it moved MW-64, not a PJ row) and **#508 (a)**

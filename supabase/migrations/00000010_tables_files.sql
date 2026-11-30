@@ -339,6 +339,30 @@ CREATE TABLE files.download_events (
 );
 -- #endregion
 
+-- #region files.publication_screenings — every verdict of the publication gate (T&S SN3)
+-- One row per answer the safety node gave the publication gate (EPI §6.3; Decision #148): which library
+-- file was screened, for which public surface, the verdict, the node's scores (labels, entity types,
+-- scores and frame indexes, plus the app's Tier 1 category names; never text, never pixels) and the
+-- versions that produced them, so a disputed refusal can be audited. Written only by
+-- files.record_publication_screening (00001160) as the service role; the publisher reads their own
+-- (00002011). Nothing updates or deletes a row.
+CREATE TABLE files.publication_screenings (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    -- The library file screened. SET NULL only on an administrative purge: the verdict outlives it.
+    item_id uuid REFERENCES files.items (id) ON DELETE SET NULL,
+    -- @projective/types/files PUBLICATION_PURPOSES.
+    purpose text NOT NULL CHECK (
+        purpose IN ('avatar', 'showcase', 'catalogue', 'group_photo', 'public_copy')
+    ),
+    verdict text NOT NULL CHECK (verdict IN ('clean', 'flagged')),
+    scores jsonb NOT NULL CHECK (jsonb_typeof (scores) = 'object'),
+    model_versions jsonb NOT NULL CHECK (jsonb_typeof (model_versions) = 'object'),
+    decided_at timestamp with time zone NOT NULL DEFAULT now(),
+    -- Who asked to publish it (the notice went to them). NULL only for a verdict with no actor.
+    actor_user_id uuid REFERENCES auth.users (id)
+);
+-- #endregion
+
 -- #region files.storage_usage — the metered rollup
 -- A materialised per-owner total, maintained by files.fn_recompute_usage (00001160) off triggers
 -- on files.items and files.item_variants. It exists because the quota gate runs on the INSERT

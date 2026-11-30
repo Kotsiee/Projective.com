@@ -54,7 +54,8 @@ payment details in the image). The **private** buckets — `project`, `messages`
 explicit-content screening, so adult or explicit material a creative brief requires (character and
 anatomy models, life drawing, mature scripts, unfiltered voice takes) is stored and served normally.
 Moderation there is reactive, from a user report. `quarantine` screens for hostile bytes only, never
-for content. **The classifier is not built yet** — see §Security Enforcement.
+for content. The classifier is built (T&S SN3, Decision #645): NudeNet and OCR on the safety node,
+before any public object is written — see §Security Enforcement.
 
 ### `avatars` (Public)
 
@@ -165,13 +166,19 @@ personal/
 └── users/[user_id]/
     ├── library/[asset_id]/               -- the media library: an admitted upload's ORIGINAL…
     │   ├── [name].{jpg|png|webp|mp4|…}
-    │   └── {sm|md|lg}.webp               -- …and its WebP tiers (a video's are its poster)
+    │   ├── {sm|md|lg}.webp               -- …its WebP tiers (a video's are its poster)…
+    │   └── public-[copy_id].webp         -- …and, while it is Public, its screened copy (T&S SN3)
     ├── drafts/{messages|projects|templates}/[draft_id]/file.xyz
     └── templates/[template_id]/bundle.zip
 ```
 
 The library original stays **private**: what a profile shows publicly is a rendition cut from it
-into `avatars` or `showcase`, never the original itself.
+into `avatars` or `showcase`, never the original itself. A library picture its owner makes Public
+is served to the world the same way (Decision #340 ruling T3 (a), #621 (B)): only a picture may be
+made Public, the copy is screened, fit within 2560 px and re-encoded as WebP (no EXIF), and stored
+beside the original as a `files.items` row of purpose `public_copy`. The media proxy serves it to
+whoever only the public arm admits (`files.fn_reads_public_copy`); making the file private again
+retires the copy. The `workspace` library follows the same rule under `[entity_id]/`.
 
 ### `workspace` (Private)
 
@@ -631,10 +638,13 @@ WHERE sf.submission_id = :submission_id
   operation performed by a `SECURITY DEFINER` function or the service role, so a user can never
   bypass a project-access, DM-membership, or verification check by writing straight to a restricted
   bucket.
-- **Clean verdict before public promotion (planned, Decision #148).** A write into `avatars`,
-  `showcase`, `catalogue` or `public_assets` requires a clean moderation verdict on the decoded
-  content, obtained by the media pipeline **after** quarantine admission and **before** the WebP
-  tiers are cut. A flagged image is not written and not attached; its private library original keeps
+- **Clean verdict before public promotion (built, T&S SN3, Decision #148).** A write into
+  `avatars`, `showcase` or `catalogue` (every one through `writeRendition`), and a library picture's
+  Public copy, requires a clean verdict from `services/media/publication-gate.ts` on the decoded
+  original (fit within 1280 px; an animated GIF also frame by frame), obtained **after** quarantine
+  admission and **before** the WebP tiers are cut; every verdict is kept in
+  `files.publication_screenings`. Re-hosted favicons in `public_assets` are the one exception
+  (image-sniffed, 64 KiB; EPI §6.3). A flagged image is not written and not attached; its private library original keeps
   `status = 'uploaded'`. The classifier being unavailable fails closed (nothing is published
   unscreened). `files.items.status = 'quarantined'` stays reserved for hostile bytes found by the
   sniff. Design: `SYSTEM_ARCHITECTURE.md` §Backend Services → Content moderation.
