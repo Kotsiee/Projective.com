@@ -14,7 +14,9 @@
 --      price ignores the length.
 --   2. By wallet: a 90-minute 1-1 at £60/hour holds 9000 and sits 90 minutes; a block of 90 · 25 · 60
 --      minutes at 7001/h holds 10501 · 2917 · 7001 (20419) on sittings of those lengths; two seats of a
---      90 + 60-minute cohort at 3000/h hold 15000. A unit priced per session is refused (PC409).
+--      90 + 60-minute cohort at 3000/h hold 15000. A unit priced per session is refused (PC409), and a
+--      per-hour listing that states no length is refused (PS501). The session workspace prices that seat
+--      as checkout does (projects.get_session_workspace: 7500).
 --   3. By card: the same three lines settled by finance.settle_card_payment replay to the same holds.
 --   4. Regression: the same listings priced per session hold exactly what they did before SC10:
 --      6000, 7001 × 3 on 60-minute sittings, and 3000 × 2 seats.
@@ -242,6 +244,14 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'PC409' THEN
         RAISE NOTICE 'ok  2 a unit priced per session is refused (PC409)';
     END;
+    UPDATE marketplace.service_blueprints SET session_minutes = NULL WHERE id = pg_temp.id('one');
+    BEGIN
+        PERFORM pg_temp.pay_wallet(ARRAY[v_stale], jsonb_build_object(v_stale, 9000), 'probe-sc10-no-length');
+        RAISE EXCEPTION 'PROBE FAIL: 2 a per-hour sitting with no stated length was booked';
+    EXCEPTION WHEN SQLSTATE 'PS501' THEN
+        RAISE NOTICE 'ok  2 a per-hour listing that states no length is refused (PS501)';
+    END;
+    UPDATE marketplace.service_blueprints SET session_minutes = 90 WHERE id = pg_temp.id('one');
     PERFORM pg_temp.pay_wallet(ARRAY[v_one, v_block, v_seat],
         jsonb_build_object(v_one, 9000, v_block, 20419, v_seat, 15000), 'probe-sc10-wallet');
 
@@ -256,6 +266,12 @@ BEGIN
         '2 the block''s receipt line runs as long as its first sitting');
     PERFORM pg_temp.ok(pg_temp.held(v_seat) = ARRAY[15000::bigint],
         format('2 two seats of a 90 + 60-minute cohort at 3000/h hold 15000 (%s)', pg_temp.held(v_seat)));
+    PERFORM pg_temp.act(pg_temp.id('buyer'));
+    PERFORM pg_temp.ok((projects.get_session_workspace((SELECT c.project_id FROM projects.cohorts c
+                                                         WHERE c.id = pg_temp.id('cohort1')))
+                        ->> 'seat_price_minor')::bigint = 7500,
+        '2 the session workspace prices one seat as checkout does (7500)');
+    PERFORM pg_temp.act(NULL);
 END $$;
 -- #endregion
 

@@ -35,7 +35,7 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **91%** |            61 | 50 |  11 |  0 |               9 |
 | **UAT**          | **84%** |           193 | 132 |  58 |  3 |              15 |
-| **Production**   | **76%** |           254 | 145 |  87 | 22 |              25 |
+| **Production**   | **77%** |           255 | 146 |  87 | 22 |              24 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -43,8 +43,8 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
-| ID — Identity, account, profile & public site    |    56 | 29 | 24 |  1 |  2 |   75% |
-| MK — Discovery, marketplace, checkout & sessions |    63 | 32 | 24 |  6 |  1 |   74% |
+| ID — Identity, account, profile & public site    |    56 | 30 | 23 |  1 |  2 |   76% |
+| MK — Discovery, marketplace, checkout & sessions |    64 | 32 | 25 |  6 |  1 |   73% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 56 | 17 |  3 |  2 |   86% |
 | MW — Money, workspaces, legal & operator         |    64 | 28 | 22 | 12 |  2 |   67% |
 
@@ -52,7 +52,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 
 - **MVP:** ID-31 · PJ-17, 26, 49, 57 · MW-01, 15, 33, 38
 - **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-14, 59
-- **PROD:** ID-11, 15, 24, 28, 29, 46 · MK-20, 41 · MW-19, 61 ❌
+- **PROD:** ID-11, 15, 24, 28, 29 · MK-20, 41 · MW-19, 61 ❌
 
 ## What breaks the most flows
 
@@ -228,6 +228,7 @@ PRODUCTION_READINESS.md.
 | MK-59 | Let people join a cohort that has started                | Seller, Buyer      | Offer section toggle                               | ❌     | Normal   | PROD | The toggle (`allow_continuous_enrollment`) renders and does nothing, and every cohort's enrolment closes by its first sitting, as ruled (#498 (b)); `enrollment_window_days` has no reader or writer. Re-read by SC11 (#541): a rolling listing gives a late buyer next week's run instead, and the toggle still does nothing |
 | MK-60 | Publish a product only with the files it sells          | Seller             | `/catalogue/:slug` publish                         | ✅     | High     | UAT  | — (SC4, #535: the gate refuses a product with no library file, `PG422 a file to deliver`, and the checklist says **Attach a file to deliver**; probe `catalogue_publish_locks` §9. Products already on sale without one are marked Needs attention, #535 (d)) |
 | MK-63 | Run a group session on rolling weekly times              | Seller, Buyer      | `/catalogue/:slug/plan` Rolling weekly → `PUT /api/catalogue/cohorts`; `/view` Starts | 🟡     | Normal   | PROD | SC11 (`999615f0`, #541): a seller gives each session a weekday and time, every week's session 1 opens a run as an ordinary cohort four weeks ahead (job `cohort-template-chains`, and at once on save), session k at the next slot after k-1 ends in the seller's zone, a run that closes empty is cancelled quietly, and a buyer lands on the earliest run with a seat and may pick a later start; probe `cohort_templates.sql` 10/10 (clock change, idempotent, disjoint, full-run spill, quiet close, refund as a manual cohort, calendar clash) and the cohort, waitlist and session probes green in a rolled-back harness. Missing: the seller's and buyer's walk with screenshots of `/plan` and the Starts picker, and a clean `test:probes:fresh` (the shared DB was rebuilt without SC11 during the session) |
+| MK-64 | Sell a session by the hour, each sitting its own length | Seller, Buyer | `/catalogue/:slug` Pricing Per hour · `/catalogue/:slug/plan` lengths → `/view` → `/checkout` | 🟡     | Normal   | PROD | SC10 (`SC10SHA`, #642): a seller prices a Session or Group Session per hour and may give its sittings lengths of their own (a varying length forces per hour); checkout charges each sitting ⌊rate × minutes ÷ 60⌋, a block the sum of its sittings and a seat the listing's sittings × seats, exactly what escrow then holds, by wallet and by card (`session_hourly.sql`); a per-hour listing with no length is refused (PS501). ✅ once the seller's and buyer's walk is recorded with screenshots (#642 (b)); whether a per-session seat is priced per sitting or per cohort is open (#642 (a)) |
 
 ### Calls & sessions
 
@@ -641,3 +642,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | T&S P2d (#630, `8ce2941c`): no row flips; PJ-47 narrowed (an archived room refuses a post at the database; a body is at most 8,000 characters and a sender's 61st message in a minute is refused, across processes and direct writes; reactions still reach other readers only on their next load, PRD-E20) | 89% | 83% | 76% |
 | 2026-11-30 | IDENTITY ERA4 (#631, `ERA4SHA`): ID-46 🟡 → ✅ (a person with money records leaves only a legal hold of their identity set in Vault, destroyed when its periods pass, and a restore replays every erasure it undid from a PII-free tombstone kept off the database too) | 89% | 83% | 76% |
 | 2026-11-30 | HOME (#633): ID-31 ❌ → 🟡 (the command center renders at `/home`, with the Analytics and Activity tabs; ✅ once a signed-in walk passes) | 91% | 84% | 76% |
+| 2026-11-30 | MARKETPLACE SC10 (#642, `SC10SHA`): MK-64 added 🟡 (a session sold by the hour, each sitting at its own length, is charged as escrow holds it, by wallet and by card; ✅ once the walk is recorded); the board also takes in ERA4's ID-46 ✅ (#631), which a later recompute missed | 91% | 84% | 77% |

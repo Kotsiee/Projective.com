@@ -3240,7 +3240,14 @@ BEGIN
      ORDER BY se.start_time
      LIMIT 1;
 
-    SELECT COALESCE(sb.session_price_cents, sb.price_cents), sb.currency INTO v_price, v_currency
+    -- One seat's price, as finance.place_wallet_order charges it: per hour (SC10, #642), every
+    -- sitting of the listing at its own length, each floored, summed; none while it states no length.
+    SELECT CASE WHEN sb.pricing_unit = 'per_hour' AND sb.session_minutes IS NULL THEN NULL
+                WHEN sb.pricing_unit = 'per_hour'
+                THEN projects.fn_sittings_price(COALESCE(sb.session_price_cents, sb.price_cents), 'per_hour',
+                         sb.session_minutes, sb.session_plan, GREATEST(COALESCE(sb.session_count, 1), 1))
+                ELSE COALESCE(sb.session_price_cents, sb.price_cents) END,
+           sb.currency INTO v_price, v_currency
       FROM marketplace.service_blueprints sb WHERE sb.id = v_project.source_blueprint_id;
 
     RETURN pg_catalog.jsonb_build_object(
@@ -4465,18 +4472,16 @@ BEGIN
 END;
 $$;
 
--- Each of a listing's first `p_n` sittings' length in minutes: its plan entry's `durationMinutes` (SC10),
--- else the listing's `session_minutes`, else an hour.
+-- Each of a listing's first `p_n` sittings' length in minutes: projects.fn_sitting_minutes on each
+-- (its plan entry's `durationMinutes`, SC10), defaulting to the listing's `session_minutes`, else an hour.
 CREATE OR REPLACE FUNCTION projects.fn_sitting_lengths(p_bp marketplace.service_blueprints, p_n integer)
 RETURNS integer[]
 LANGUAGE sql
 IMMUTABLE
 SET search_path = ''
 AS $$
-    SELECT COALESCE(pg_catalog.array_agg(COALESCE(
-               CASE WHEN pg_catalog.jsonb_typeof((p_bp).session_plan -> (g.n - 1) -> 'durationMinutes') = 'number'
-                    THEN ((p_bp).session_plan -> (g.n - 1) ->> 'durationMinutes')::integer END,
-               (p_bp).session_minutes, 60) ORDER BY g.n), '{}'::integer[])
+    SELECT COALESCE(pg_catalog.array_agg(projects.fn_sitting_minutes((p_bp).session_plan, g.n - 1,
+               COALESCE((p_bp).session_minutes, 60)) ORDER BY g.n), '{}'::integer[])
       FROM pg_catalog.generate_series(1, GREATEST(p_n, 0)) AS g (n);
 $$;
 

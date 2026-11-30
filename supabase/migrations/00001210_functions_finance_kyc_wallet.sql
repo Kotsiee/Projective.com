@@ -2406,14 +2406,18 @@ BEGIN
             );
             CONTINUE;
         END IF;
-        -- A cohort seat (Decision #171): priced from its listing NOW (session price × the held seats),
-        -- and only against the buyer's own reservation on that listing's cohort. Its share leaves the
-        -- wallet as the seat's escrow hold (projects.fn_confirm_seat below), never as a seller credit.
+        -- A cohort seat (Decision #171): priced from its listing NOW (session price × the held seats;
+        -- per hour, SC10 #642, one seat is every sitting of the listing at its own length, each
+        -- floored and summed, projects.fn_sittings_price, as the basket prices it), and only against the
+        -- buyer's own reservation on that listing's cohort. Its share leaves the wallet as the seat's
+        -- escrow hold (projects.fn_confirm_seat below), never as a seller credit.
         IF v_line.item_type = 'course_group_session' THEN
             SELECT h.id AS hold_id, h.seats AS hold_seats, h.user_id, h.status, c.project_stage_id,
                    sb.id AS blueprint_id, sb.currency AS listing_currency,
                    sb.freelancer_profile_id, sb.owner_team_id,
-                   COALESCE(sb.session_price_cents, sb.price_cents) AS session_price
+                   COALESCE(sb.session_price_cents, sb.price_cents) AS session_price,
+                   sb.pricing_unit, sb.session_plan, sb.session_minutes,
+                   GREATEST(COALESCE(sb.session_count, 1), 1) AS session_count
               INTO v_seat
               FROM projects.cohort_seat_holds h
               JOIN projects.cohorts c ON c.id = h.cohort_id
@@ -2437,7 +2441,14 @@ BEGIN
                 RAISE EXCEPTION 'This order is priced in %, not %', pg_catalog.upper(v_seat.listing_currency), v_currency
                     USING ERRCODE = 'PC409';
             END IF;
-            v_seat_unit := v_seat.session_price * v_seat.hold_seats;
+            IF v_seat.pricing_unit = 'per_hour' AND v_seat.session_minutes IS NULL THEN
+                RAISE EXCEPTION '% is priced by the hour but states no session length', v_line.title
+                    USING ERRCODE = 'PS501';
+            END IF;
+            v_seat_unit := CASE WHEN v_seat.pricing_unit = 'per_hour'
+                                THEN projects.fn_sittings_price(v_seat.session_price, 'per_hour',
+                                         v_seat.session_minutes, v_seat.session_plan, v_seat.session_count)
+                                ELSE v_seat.session_price END * v_seat.hold_seats;
             IF p_units IS NULL OR (p_units ->> v_line.id::text) IS NULL
                OR (p_units ->> v_line.id::text)::bigint <> v_seat_unit THEN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
@@ -2520,13 +2531,15 @@ BEGIN
             CONTINUE;
         END IF;
         -- A 1-1 session or a set-session block (Decision #211): priced from its listing NOW — the session
-        -- price, times the listing's session_count for a block — for the time the buyer picked, which
-        -- must still lie ahead. Its share leaves the wallet as one escrow hold PER SITTING
+        -- price, times the listing's session_count for a block; per hour (SC10, #642), each
+        -- sitting at its own length, floored, then summed (projects.fn_sittings_price: exactly what
+        -- fn_book_session_slot holds, sitting by sitting) — for the time the buyer picked, which must
+        -- still lie ahead. Its share leaves the wallet as one escrow hold PER SITTING
         -- (projects.fn_book_session_slot below), never as a seller credit.
         IF v_line.item_type IN ('service_session', 'set_session') THEN
             SELECT sb.id, sb.currency AS listing_currency, sb.is_published,
                    sb.delivery_model::text AS model, sb.freelancer_profile_id, sb.owner_team_id,
-                   sb.session_minutes,
+                   sb.session_minutes, sb.pricing_unit, sb.session_plan,
                    COALESCE(sb.session_price_cents, sb.price_cents) AS session_price,
                    GREATEST(COALESCE(sb.session_count, 1), 1) AS session_count
               INTO v_sess
@@ -2553,7 +2566,14 @@ BEGIN
                     USING ERRCODE = 'PC409';
             END IF;
             v_sess_count := CASE WHEN v_line.item_type = 'set_session' THEN v_sess.session_count ELSE 1 END;
-            v_sess_unit := v_sess.session_price * v_sess_count;
+            IF v_sess.pricing_unit = 'per_hour' AND v_sess.session_minutes IS NULL THEN
+                RAISE EXCEPTION '% is priced by the hour but states no session length', v_line.title
+                    USING ERRCODE = 'PS501';
+            END IF;
+            v_sess_unit := CASE WHEN v_sess.pricing_unit = 'per_hour'
+                                THEN projects.fn_sittings_price(v_sess.session_price, 'per_hour',
+                                         v_sess.session_minutes, v_sess.session_plan, v_sess_count)
+                                ELSE v_sess.session_price * v_sess_count END;
             IF p_units IS NULL OR (p_units ->> v_line.id::text) IS NULL
                OR (p_units ->> v_line.id::text)::bigint <> v_sess_unit THEN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.title
@@ -2573,7 +2593,8 @@ BEGIN
                 'session_count', v_sess_count,
                 'scheduled_at', v_line.scheduled_at,
                 'timezone', v_line.timezone,
-                'duration_minutes', COALESCE(v_sess.session_minutes, 60),
+                'duration_minutes', projects.fn_sitting_minutes(v_sess.session_plan, 0,
+                                        COALESCE(v_sess.session_minutes, 60)),
                 'later_starts', CASE
                     WHEN v_line.item_type = 'set_session'
                          AND pg_catalog.jsonb_typeof(v_line.metadata -> 'laterStarts') = 'array'

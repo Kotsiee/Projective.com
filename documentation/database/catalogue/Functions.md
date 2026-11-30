@@ -87,7 +87,7 @@ Recognised `save_listing` keys (Decision #217):
   `pricing_unit`; the session and cohort offers' `pricingUnit`. Judged on the listing as the save
   leaves it, sittings with lengths of their own on a listing not priced per hour are `22023` DETAIL
   `pricing_unit`, the rule `ck_service_blueprints_session_lengths` also holds on the table; SC10,
-  Decision #__SC10_DEC__).
+  Decision #642).
 - **Product** (refused on a service): `format` · `licence` · `attribution_required` · `file_manifest`.
 - **Children:** `skills` (`org.skills` labels; an unknown label is dropped, not invented) · `tags`
   (at most 10) · `collections` (names).

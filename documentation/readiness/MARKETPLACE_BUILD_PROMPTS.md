@@ -6,8 +6,8 @@
 > MK-12 and MK-16. The owner's rulings are Decisions #485–#506 (one per prompt), #525 for SC10–SC13
 > and #393 for the asset-delivery phases.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 6 open, 4 partly done, 14 done (§0 ledger).
-> Runnable now: RV1, RV2, SC6, SC9 (phase 6), SC10, SC12, SC13.
+> **Verified against code 2026-11-23 at `f2e25929`.** 5 open, 4 partly done, 15 done (§0 ledger).
+> Runnable now: RV1, RV2, SC6, SC9 (phase 6), SC12, SC13.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -46,6 +46,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | SC5 | `ListingViewBeacon` writes deduped views; the rollup derives view and order counts; 91 days seeded  | `322c4dc9` (#506)                         | `f2e25929` |
 | SC7 | Request to Sell: `catalogue.sale_requests` and its doors, a grant mints a draft with provenance, the royalty leg in `place_wallet_order`, grants off for counsel | `7cd1cbfd` (#545) | `f2e25929` |
 | SC11 | Rolling weekly templates: `group_schedule_mode`, `session_template_rules.weekly`, `fn_open_template_cohorts` (job `cohort-template-chains`), `save_group_schedule`, the offer's `chains`, `/plan` Fixed · Rolling, `/view` Starts | `999615f0` (#541) | `SC11TEXTAT` |
+| SC10 | Per-hour sessions charged as held: `place_wallet_order` prices a per-hour 1-1, block or seat line by `fn_sittings_price` (each sitting its own length, floored, summed; PS501 with no length); the workspace's seat price; `fn_sitting_lengths` on `fn_sitting_minutes`. The column, `save_listing`, the helpers, the hold, basket, slot grid, display and controls came in the sweep `9329d713` | `SC10SHA` (#642) | `ac18ed61` |
 
 ### 0.1 Row → work order
 
@@ -88,7 +89,7 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | MK-46 | 🟡 · Normal · PROD | ⚖️ counsel's licence, then the switch (SC7 ✅, #545) | Request to Sell, the client's grant and the royalty leg run                                       |
 | MK-47 | ❌ · High · PROD   | T&S R2 → **SC8** (R1 landed); **SC9** × every #393 phase | 🟡 once SC8 and ASSET phase 2 land (phase 1 landed, #SC9P1); ✅ once every ASSET and ANTI_PIRACY phase lands |
 
-SC10 and SC12 each add a new MK row in the change that lands them (#525); SC11 added MK-63 (#541). Section scores live
+SC12 adds a new MK row in the change that lands it (#525); SC11 added MK-63 (#541) and SC10 MK-64 (#642). Section scores live
 in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4), RV1's product
 arm, SC6 step 3, CK6's device runs and SBP S4.
 
@@ -104,7 +105,7 @@ SQL prompt, compare its files with what is running (`git status`, and §0 of FIN
 finance SQL lane (FINANCE §0); FINANCE's order wins on a conflict.
 
 1. CK2 — landed (#536).
-2. **SC10**'s money half — no wait (CK2 has landed, #536).
+2. SC10 — landed (#642).
 3. FBP MR3 — landed (#589).
 4. **CK4** — built, not switched on (#544); ⚖️ counsel before the switch. LEGAL LG8 is next: it calls
    `calculateTax` (`checkout-tax.ts`) for a fee line.
@@ -126,14 +127,14 @@ is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 
 | File                                             | Writers here          | Writers elsewhere (never at the same time)                        |
 | :----------------------------------------------- | :-------------------- | :---------------------------------------------------------------- |
-| `00001210` (`place_wallet_order`, promo, orders) | SC10                  | FBP DB10, DB11, DB13, DB13b (done); SCH-WP6                       |
+| `00001210` (`place_wallet_order`, promo, orders) | —                     | FBP DB10, DB11, DB13, DB13b (done); SCH-WP6                       |
 | `00000017` (finance tables)                      | —                     | — (FBP MR8a done, #607)                                           |
-| `00001170` (catalogue doors, `save_listing`)     | SC6, SC10, SC12       | —                                                                 |
-| `00001155` (sessions, cohorts)                   | SC10                  | every SCH package                                                 |
+| `00001170` (catalogue doors, `save_listing`)     | SC6, SC12             | —                                                                 |
+| `00001155` (sessions, cohorts)                   | SC12 (a new function) | every SCH package                                                 |
 | `00005060` (jobs)                                | RV2                   | —                                                                 |
 | `00002500` / `00002510` / `00002520` (grants)    | every SQL prompt here | one writer at a time across all tracks                            |
 | `supabase/seeds/gen/*` (+ `db:seed:generate`)    | RV1, RV2              | —                                                                 |
-| `features/checkout/**`, `live-orders.ts`         | SC10                  | FBP UI5, UI6                                                      |
+| `features/checkout/**`, `live-orders.ts`         | —                     | FBP UI5, UI6                                                      |
 | `USER_FLOWS.md`, `PRODUCTION_READINESS.md`       | every prompt          | every readiness track: edit your rows and the computed lines only |
 
 ### 0.3 Human stops on this path
@@ -146,7 +147,6 @@ their prompts with their decision numbers.
 | :- | :---------------------------------------------------------------------------------------------- | :------------ | :------------------------------------------------------- |
 | 3  | #496 (b): does a strike count against the person or the owning workspace                        | SC8           | Asked before step 4                                      |
 | 4  | #393 A1, A3–A5, A7, A9–A11 and B1–B10 (A2, A6 and A8 are ruled)                                 | SC9           | Per phase, as the spec recommends                        |
-| 5  | Per-hour rounding; whether a per-session listing may vary its lengths; a seat priced per hour   | SC10          | None yet: the prompt asks                                |
 | 7  | Plan files: frozen or live, whether a manual reveal notifies, readable after a refund           | SC12          | None yet: the prompt asks                                |
 | 8  | File answers: where they live, their limits and scan; a number's starting value in a follow-up  | SC13          | None yet: the prompt asks                                |
 | 9  | Close #219 (d) as sanctioned                                                                    | MKZ           | Yes: SA already names it the second sanctioned loosening |
@@ -609,63 +609,6 @@ questions their own pages (`/catalogue/:slug/plan`, `/catalogue/:slug/questions`
 deferred four of its brief's items, each to a work order below (rulings R1–R3). None closes an
 existing row: each adds its PRODUCT_SPEC text and its own USER_FLOWS row in the change that lands
 it. Read the #525 row (`reference/decisions/decisions-122-126.md`) first.
-
-### SC10 — A session sold by the hour, with sittings of their own length
-
-> **Status 2026-11-23:** open; written by #525 (`f2e25929`). Its 🧑 stop comes before any code.
-
-```text
-PROMPT SC10: A Session or Group Session priced per hour, with sittings of their own length
-
-ROLE: Postgres + money-path engineer. Queue M (place_wallet_order), then the app lane.
-
-CONTEXT (verified at 862a4b14 with #525 applied):
-  - A session sells per sitting today, and checkout prices it in ONE place,
-    finance.place_wallet_order (00001210:2032 a seat line, session_price × held seats; :2089 a 1-1
-    or block line, session_price × session_count). Card checkout replays it (00001230:1025). The
-    basket's units come from packages/backend/services/finance/live-basket.ts:562-569, and every
-    line is re-checked against them (PC409 "The price of … changed"). Escrow is held per sitting
-    (projects.fn_book_session_slot, 00001155:683, its length at :747) and per seat
-    (projects.reserve_seat, :275).
-  - One length per listing: service_blueprints.session_minutes. A plan entry
-    (BlueprintSessionPlanEntrySchema, packages/types/explore/stored.ts:87) holds a title and a
-    description only. The slot grid (BookingBackendService.slots) books every sitting at that one
-    length.
-  - #525 ruling R1 deferred this because a stored per_hour that checkout ignores would misprice
-    buyers. Build the money path first and the controls last.
-
-🧑 DECISION (before any code): (1) rounding: a sitting's price is rate × minutes / 60 in minor
-units; round half up per sitting, or per booking? (2) may a per-session listing vary its sittings'
-lengths, or does a varying length force per hour (the #525 brief's rule)? (3) is a Group Session's
-seat priced per hour × the sitting's length too?
-
-STEPS:
-  1. Red first: supabase/probes/session_hourly.sql books a 90-minute sitting of a £60/hour listing
-     through place_wallet_order and expects 9000 held. It fails today.
-  2. Schema, additively and Zod first: marketplace.service_blueprints.pricing_unit
-     ('per_session' default | 'per_hour') and an optional per-entry duration_minutes in
-     session_plan (15-600, multiples of 5), mirrored through catalogue.save_listing.
-     SessionOfferSchema / CohortListingOfferSchema gain pricingUnit and hasVariableSessionLengths
-     (a refine forcing per_hour while lengths vary); the plan entry gains durationMinutes.
-  3. One pure price per sitting in @projective/types (sittingPriceMinor(rate, unit, minutes)),
-     mirrored exactly in SQL (finance.fn_sitting_price) and used by place_wallet_order, the basket
-     units, fn_book_session_slot's per-sitting hold, reserve_seat and the receipt lines.
-  4. The slot grid books each sitting at its own length; a block's later sittings keep theirs.
-  5. Display: resolveListingPricing captions "per hour"; /view's lane, ledger and booking dialog
-     state the rate and each sitting's price; the card agrees.
-  6. Only now the controls: Pricing's Per session · Per hour SelectButton (locked to Per hour with
-     an InlineNotice while lengths vary), and /plan's Variable session lengths toggle with a
-     minutes NumberInput per sitting.
-
-ACCEPTANCE: the probe is green for 1-1, block and seat lines, by wallet and by card; a regression
-probe shows a per-session listing's totals byte-identical to before; `deno task test` is green.
-
-SAME CHANGE: PRODUCT_SPEC (sessions, checkout); finance-model.md if the rounding rule is a number;
-documentation/database/{marketplace,finance,projects}; DESIGN_SYSTEM §C.1 for a new control;
-USER_FLOWS (a new MK row); the decision row closing #525 flag (a) for this item.
-```
-
-§1.2 rows: a new **MK** row (a seller prices a session by the hour) ❌ → ✅.
 
 ### SC12 — Files on a session plan, revealed by policy
 

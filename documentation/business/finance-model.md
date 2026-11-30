@@ -209,14 +209,15 @@ to pay more ends the ticket under its own Fair Exit first.
 
 ### Session-Based (Educate/Advise)
 
-- **A sitting priced per hour** (SC10, Decision #__SC10_DEC__): a listing sold by the hour charges
+- **A sitting priced per hour** (SC10, Decision #642): a listing sold by the hour charges
   ⌊rate × minutes ÷ 60⌋ minor units for each sitting, **floored per sitting**, never once per
   booking. A block is the sum of its sittings and holds each one's own price in escrow, so cancelling
   or refunding one sitting moves exactly what it held. A per-hour Group Session seat is the sum over
   the listing's sittings, one escrow per seat. The rule is one function in each layer
   (`projects.fn_sitting_price`, `sittingPriceMinor`). The buyer never pays above the stated rate,
   and the seller gives up less than one minor unit a sitting. A rate too low to price a sitting
-  above zero is refused at booking (PS501).
+  above zero is refused at booking (PS501), and so, at checkout, is a per-hour listing that states no
+  session length.
 - **Client cancels inside the notice** (`session_cancel_notice_hours`, **24 h**): the sitting's
   money is **forfeit to the freelancer in full** (100%) — as built (`cancel_cohort_membership`,
   Decision #171) and ruled (Decision #343, ruling C2 (a)). The freelancer may refund a forfeit

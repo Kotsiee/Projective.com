@@ -1379,11 +1379,11 @@ declares — and written to the order line's `intake_answers`. Probe
 `supabase/probes/session_intake_order_line.sql`.
 
 **A session listing priced per hour prices each sitting at its own length (SC10, Decision
-#__SC10_DEC__).** A `service_session` line is its first sitting, `projects.fn_sitting_price(rate,
+#642).** A `service_session` line is its first sitting, `projects.fn_sitting_price(rate,
 pricing_unit, minutes)`, a `set_session` line the sum of its `session_count` sittings
 (`projects.fn_sittings_price`), each at its plan entry's `durationMinutes`, else `session_minutes`. A
 per-hour `course_group_session` seat is the same sum over the listing's sittings, times the held
-seats. A per-session listing still costs `session_price × session_count` (a block) and
+seats, and `projects.get_session_workspace` states that seat price. A per-session listing still costs `session_price × session_count` (a block) and
 `session_price × seats` (a seat), the same figures as before. A per-hour listing with no
 `session_minutes` is `PS501`. The order line's `duration_minutes` is its first sitting's own length.
 Card checkout replays this, so the card path prices the same. Probe

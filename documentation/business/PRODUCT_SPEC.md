@@ -231,7 +231,7 @@ released after its last.
    scheduled") and lists each chosen time, never the first sitting alone (Decision #453). A
    listing sold by the hour prices each sitting at its own length, and checkout, the booking dialog
    and the card show the hourly rate with each sitting's price ([§Why Sessions are
-   Fixed](#why-sessions-are-fixed), Decision #__SC10_DEC__).
+   Fixed](#why-sessions-are-fixed), Decision #642).
 2. **Coordination:** Parties finalize time/location via the Calendar Proposal interface. A
    **set-session block** needs ONE chosen time — session 1 — and the Client may also choose times
    for any of the later sessions when booking; every chosen sitting is confirmed. The sessions left
@@ -2755,7 +2755,7 @@ Since Session-Based projects are defined as **Services** (the freelancer’s pro
 set by the provider. This ensures that advisors and tutors can maintain a consistent "Market Rate"
 without the administrative friction of haggling over hourly time slots.
 
-**Per session or per hour (SC10, Decision #__SC10_DEC__).** The provider prices a Session or Group
+**Per session or per hour (SC10, Decision #642).** The provider prices a Session or Group
 Session one of two ways. **Per session**, every sitting costs the listed price. **Per hour**, the
 price is an hourly rate and each sitting costs it for its own length, rounded down to the minor unit
 per sitting ([finance-model.md §4](finance-model.md#session-based-educateadvise)). Per hour is still
