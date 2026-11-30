@@ -76,8 +76,8 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 
 | Row   | Now · Crit · Gate  | Work order                        | The row flips when                                                                                                          |
 | :---- | :----------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
-| MK-32 | 🟡 · High · UAT    | RV1 ✅ (#487, #640); T&S R2 (#635) | The signed-in walk is recorded (§0.4): an engagement and a product are reviewed and the seller replies; the row cites T&S R2 for the Report entry point |
-| MK-33 | 🟡 · Normal · PROD | RV2 ✅ (#644)                       | The signed-in walk is recorded (§0.4): a provider reviews the client back, a warned client's opening ranks lower, and Apply waits for the acknowledgement |
+| MK-32 | ✅ · High · UAT    | RV1 ✅ (#487, #640); T&S R2 (#635) | Flipped: walked signed in (#640); Report on a review is T&S R2's; the product-review presentation is MK-66 |
+| MK-33 | 🟡 · Normal · PROD | RV2 ✅ (#644)                       | A person client's profile shows their Client Trust Score, as a business's does (#644 (d)); walked otherwise |
 | MW-64 | ✅ · Normal · PROD | RV3 ✅ (#583); PM-WP5b ✅ (#609)   | Flipped: Standing's delivery inputs refresh live through the Standing sweep, not only in the seed (PM-WP5b, #609)              |
 
 **Seller catalogue**
@@ -171,10 +171,6 @@ check, #447). Record each run in its row's evidence; MKZ step 1 checks them.
   MK-16.
 - **SC3** (#498): the seller opens a cohort, and a buyer reserves a seat and checks out → MK-12,
   MK-40.
-- **RV1** (#487, #640): complete an engagement, and buy → download a product; review each → the seller
-  is notified → replies, signed in; both render on `/view` → MK-32.
-- **RV2** (#644): a provider reviews the client back and the pair reveals; Atlas Labs' warned
-  project ranks lower in Explore, and Apply waits for the acknowledgement; screenshots → MK-33.
 - **SC11** (#541): a seller switches a group session to Rolling weekly on `/plan` and sets each
   session's time, then a buyer picks a start on `/view` and checks out; screenshots of both at 1440,
   900 and 390 px in the four modes → MK-63.

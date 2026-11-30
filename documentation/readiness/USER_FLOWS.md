@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **91%** |            61 | 50 |  11 |  0 |               9 |
-| **UAT**          | **84%** |           193 | 132 |  58 |  3 |              15 |
-| **Production**   | **77%** |           256 | 146 |  91 | 19 |              24 |
+| **UAT**          | **84%** |           194 | 133 |  58 |  3 |              15 |
+| **Production**   | **77%** |           257 | 147 |  91 | 19 |              24 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -44,7 +44,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 30 | 23 |  1 |  2 |   76% |
-| MK — Discovery, marketplace, checkout & sessions |    65 | 32 | 27 |  5 |  1 |   74% |
+| MK — Discovery, marketplace, checkout & sessions |    66 | 33 | 27 |  5 |  1 |   74% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 56 | 17 |  3 |  2 |   86% |
 | MW — Money, workspaces, legal & operator         |    64 | 28 | 24 | 10 |  2 |   68% |
 
@@ -203,9 +203,10 @@ PRODUCTION_READINESS.md.
 
 | ID    | Flow                                                  | Persona       | Entry                            | Status | Crit   | Gate | What's missing                                                                                                      |
 | :---- | :---------------------------------------------------- | :------------ | :------------------------------- | :----- | :----- | :--- | :------------------------------------------------------------------------------------------------------------------ |
-| MK-32 | Leave a review; seller reply                          | Buyer, Seller | `/projects/:slug?review=`, `/view` ReviewsPanel, `/:handle/reviews` | 🟡     | High   | UAT  | Built: an engagement's client, a released seat's client and a completed sitting's attendee review the provider (b8958f1d, #487), and since RV1's product arm (fe4400a8, #640) the buyer of a delivered, active purchase reviews the product on its order line, from the purchase in `/files?source=purchases` and its line on `/checkout/orders` (`&review=ent-…`); the reviewed side is told (`review.received`) and replies once, under the review on `/view` and `/:handle/reviews`; the seed's 16 product reviews rest on seeded, delivered purchases (probe-proven, `reviews_writer.sql` §5P). Left: the signed-in walk in the app (§0.4; the browser pane was hidden for this run and a headless browser does not hydrate `/login`); Report on a review is T&S R2's (#635); the author is not told of a reply; no reminder asks a buyer to review a purchase (#640 (a)) |
-| MK-33 | Reciprocal client review, Client Trust Score, warning | Freelancer    | —                                | 🟡     | Normal | PROD | Built (owner's sweep `9329d713`, recorded and completed by RV2, fe4400a8, #644): each provider who worked on an engagement reviews the client party back on the same anchor, double-blind until both have written or the window closes; Client Trust Score v1 per client party (a Bayesian mean less lost disputes and, since #599, ghosting auto-approvals), shown from 3 reviews as MetaLine text; below 3.00 a warned client's openings lose `client_trust` in Explore and a freelancer acknowledges the score before applying or accepting a hire (`ClientTrustDialog`, PT428 at the doors); probe-proven (`reviews_reciprocal.sql`). Left: the signed-in walk (§0.4): the demotion in a seeded search and Apply held until acknowledged, with screenshots |
+| MK-32 | Leave a review; seller reply                          | Buyer, Seller | `/projects/:slug?review=`, `/view` ReviewsPanel, `/:handle/reviews` | ✅     | High   | UAT  | — (walked signed in, #640: a buyer downloads a purchase, reviews it from Purchases, the product's average moves, the seller is told and replies on `/view`, and both render; the engagement arm likewise, #644). Report on a review is T&S R2's (#635); the author is not told of a reply; a product review's presentation is MK-66 |
+| MK-33 | Reciprocal client review, Client Trust Score, warning | Freelancer    | —                                | 🟡     | Normal | PROD | Built and walked signed in (owner's sweep `9329d713`; RV2, fe4400a8, #644): a provider reviews the client back on the same anchor and the review stays blind until the client's arrives, which reveals and tells both; Client Trust Score v1 per client party (a Bayesian mean less lost disputes and ghosting auto-approvals), recomputed on reveal; a warned client's openings rank last in Explore and Apply waits on `ClientTrustDialog` (Cancel applies nothing, Acknowledge logs the consent). Left: a person client's profile shows the raw client rating, never the Client Trust Score (a business's shows it; #644 (d)) |
 | MK-34 | Read reviews and ratings                              | Any           | `/view` ReviewsPanel, `/:handle` | ✅     | Normal | UAT  | Every review rests on a completed anchor and the reply renders under it; a withdrawn or hidden review leaves every reader and average (#487) |
+| MK-66 | A product review reads as a product's                 | Buyer, Seller | `/view/prd-…` ReviewsPanel, `ReviewDialog` | 🟡     | Normal | UAT  | Found on RV1's walk (#640 (f), (g)): a product review on `/view` is labelled "Rated as helper" and "Verified engagement"; the seller's `review.received` says "rated you"; the dialog says "until <product> replies"; at 390 px the dialog is a floating card, not a bottom sheet |
 
 ### Seller catalogue
 
@@ -651,3 +652,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-11-30 | LEGAL LG4 (#643, `8b7b3381`): MW-55 ❌ → 🟡 (the IP workspace and its transfer records; audit packs left, LG5), MW-56 ❌ → 🟡 (a signed transfer record on each final release; the deed's text pending counsel, PRD-M1) | 91% | 84% | 77% |
 | 2026-11-30 | MARKETPLACE SC12 (#638, `9d2b0b00`): MK-65 added 🟡 (a session plan's files reach the buyer by their reveal policy, frozen at publish, judged at request time, revealed by the host with one notice, closed by a refund; walked live; a live listing re-freezes only through Pause and Resume, and a phone has no entry to the session sidebar) | 91% | 84% | 77% |
 | 2026-11-30 | #642 (a) ruled (a per-session Group Session seat is priced once per cohort; the spec, the table doc and the editor's seat and Charge hints say so): no row flips; MK-64's note narrowed | 91% | 84% | 77% |
+| 2026-11-30 | RV1 and RV2 walked signed in (#640, #644): MK-32 🟡 → ✅ (buy → download → review → the seller is told → replies, both on `/view`); MK-33 stays 🟡, narrowed (walked; a person client's profile does not show the Client Trust Score); new MK-66 🟡 (a product review's labels and notice read as a person's, and the dialog is no bottom sheet at 390 px) | 91% | 84% | 77% |
