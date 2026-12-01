@@ -346,7 +346,7 @@ runs are §0.4's.
 > registry with a revocable token, and a licence gateway signs verdicts a kit fails open on. A7 is
 > ruled (#657: a sale original may be up to 2 GiB). Phase 2's step 1 landed in `859e8829`
 > (#658): a product's files pass the format whitelist, the archive rules and the malware scan at
-> attach and at publish. Step 2 landed in `S2_COMMIT`
+> attach and at publish. Step 2 landed in `d53b0c92`
 > (#659): a file to sell uploads resumably up to 2 GiB and is checked in the background; a 1 GiB
 > upload resumed in a live walk. Phase 2 is done. The others wait as the table says.
 
