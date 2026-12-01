@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **92%** |            61 | 52 |   9 |  0 |               7 |
-| **UAT**          | **85%** |           194 | 137 |  55 |  2 |              13 |
-| **Production**   | **79%** |           257 | 157 |  83 | 17 |              21 |
+| **UAT**          | **85%** |           194 | 138 |  54 |  2 |              13 |
+| **Production**   | **79%** |           257 | 159 |  81 | 17 |              21 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -43,10 +43,10 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
-| ID — Identity, account, profile & public site    |    56 | 34 | 19 |  1 |  2 |   80% |
+| ID — Identity, account, profile & public site    |    56 | 35 | 18 |  1 |  2 |   81% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 35 | 25 |  5 |  1 |   75% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 59 | 16 |  1 |  2 |   89% |
-| MW — Money, workspaces, legal & operator         |    64 | 29 | 23 | 10 |  2 |   68% |
+| MW — Money, workspaces, legal & operator         |    64 | 30 | 22 | 10 |  2 |   69% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
@@ -80,7 +80,7 @@ PRODUCTION_READINESS.md.
 | ID-01 | Front page (guest Explore Home; signed in → `/explore`) | Guest   | `/`                                                      | ✅     | High     | MVP  | — (#349)                                                                                                               |
 | ID-02 | Features index, demo stage, FAQ                         | Guest   | `/features`                                              | 🟡     | High     | PROD | Landing launch gate open: #303 (a) compression, (b) head placement (`flows/LANDING.md` §0)                             |
 | ID-03 | About with live platform metrics                        | Guest   | `/about`, `/api/public/metrics`                          | 🟡     | Normal   | PROD | Metrics would count seed and test-mode money (#303 (c)); founders band undrawn until real founders are supplied (#277) |
-| ID-04 | Public pricing                                          | Guest   | `/pricing`                                               | 🟡     | High     | PROD | Choosing a plan waits for plan checkout (SBP S4, MW-27)                                                                                       |
+| ID-04 | Public pricing                                          | Guest   | `/pricing`                                               | ✅     | High     | PROD | — (SBP S4, `86c9048c`; walked 2026-12-01: a guest's **Choose** signs in and comes back to the plan; signed in as @noor, **Choose Pro** opens Stripe Billing Checkout, a £12.99 a month subscription on the plan's own Price). After a `db:reset`, run `scripts/stripe-plan-prices.ts` or **Choose** answers "not on sale yet" |
 | ID-05 | Help centre, search, "Was this helpful?"                | Any     | `/help/[...path]`, `/api/help/{search,feedback}`         | ✅     | High     | UAT  | —                                                                                                                      |
 | ID-06 | Contact intake (sales, support, dispute, security)      | Any     | `/contact`, `/api/contact`, `/api/contact/attachments/*` | 🟡     | High     | UAT  | No acknowledgement mail; triage has no UI (MW-60); attachments unscanned (PRD-D3)                                      |
 | ID-07 | Feedback board: suggest, vote, follow                   | Any     | `/feedback`, `/api/feedback/ideas/*`                     | 🟡     | Normal   | UAT  | The status door is operator-API only, so every idea stays "Under review", visible to its author alone                  |
@@ -435,7 +435,7 @@ Refunds are MK-31.
 
 | ID    | Flow                                     | Persona    | Entry                         | Status | Crit   | Gate | What's missing                                                                           |
 | :---- | :--------------------------------------- | :--------- | :---------------------------- | :----- | :----- | :--- | :--------------------------------------------------------------------------------------- |
-| MW-26 | See my plan (Settings → Billing)         | Any        | `/settings/billing`           | 🟡     | Normal | UAT  | Read-only until a plan can be bought (SBP S4, MW-27); prices in the viewer's currency (SBP S5, `44fdc428`)                                       |
+| MW-26 | See my plan (Settings → Billing)         | Any        | `/settings/billing`           | ✅     | Normal | UAT  | — (the current plan and each plan's price in the viewer's currency, SBP S5, `44fdc428`; buying, changing and cancelling stay on `/pricing` (MW-27), which the block links to; walked 2026-12-01 as @noor) |
 | MW-27 | Buy, upgrade, downgrade or cancel a plan | Any        | —                             | ✅     | High   | UAT  | `/pricing` (SBP S4, `86c9048c`): **Choose** buys a plan through Stripe Billing Checkout; **Change plan** (an upgrade, or a downgrade at period end) and **Manage plan** (cancel, card) open the customer portal; the webhook records each (`55ef2414`). Offered only to whoever may bill the account (a team's owner, or an admin granted billing, `088ccab5`) |
 | MW-28 | Allowances and entitlements enforced     | Any        | `get_proposal_allowance`      | 🟡     | High   | PROD | Proposal, footprint and storage enforcement switched off; only business gates enforced   |
 | MW-29 | Agency tier and annual prices            | Team admin | —                             | ✅     | Normal | PROD | Agency (`team_agency`, monthly; annual by contract) and the annual prices are on `/pricing` (SBP S6) and bought there (SBP S4, `86c9048c`) |
@@ -664,3 +664,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-01 | HOME (#633) walked: ID-31 🟡 → ✅ (the command center at `/home`, `/home/analytics` and `/home/activity`, walked signed in against the live database as a client and a freelancer at 1440, 900 and 390 px and in dark, no console error or failed request) | 91% | 84% | 78% |
 | 2026-12-01 | PM-WP6 (#596, `4be0dc3e`): PJ-26 🟡 → ✅ (one move rule on every path, its truth table shared by SQL and TypeScript, and the board drags only by the server's `canMove`), PJ-32 ❌ → ✅ (a claimed ticket's date moves only by a proposal the other side accepts; walked as freelancer and client) | 92% | 85% | 79% |
 | 2026-12-01 | T&S SN6 (#653, `8984ff97`): no row flips; PJ-57 narrowed (Tier 3 built and gated off: Presidio on the safety node scores protected-phase messages and each sender's fragmentation window after they are stored, and files findings for a reviewer; counterparty masking, P2c, remains) | 92% | 85% | 79% |
+| 2026-12-01 | SBP S4 walked (#618, `86c9048c`): ID-04 🟡 → ✅ (a guest's **Choose** signs in and comes back to the plan; signed in, **Choose** opens Stripe Billing Checkout on the plan's own Price), MW-26 🟡 → ✅ (Settings → Billing shows the plan in the viewer's currency and sends every change to `/pricing`) | 92% | 85% | 79% |
