@@ -343,7 +343,7 @@ runs are §0.4's.
 
 > **Status 2026-12-01:** partly done, once per phase. Phase 0 was CK1 (#488); phase 1 landed
 > (#SC9P1): no signed read URL reaches a browser, and `/api/files/object` is a `308` to the proxy.
-> Phase 6 landed in `SC9P6_COMMIT` (#656): a source-code purchase installs from a private npm
+> Phase 6 landed in `71d4dfd6` (#656): a source-code purchase installs from a private npm
 > registry with a revocable token, and a licence gateway signs verdicts a kit fails open on. The
 > others wait as the table says.
 
