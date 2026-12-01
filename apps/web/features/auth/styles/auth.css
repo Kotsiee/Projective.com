@@ -43,6 +43,14 @@ body:has(.auth) {
 	font-family: var(--font-sans);
 }
 
+/*
+ * The wizard's strip stops growing at 16rem: on a tall portrait tablet 32dvh is ~330px of copy the
+ * strip does not need, and the form column is where an enterprise's longest steps must fit.
+ */
+.auth--wide {
+	grid-template-rows: min(32dvh, 16rem) minmax(0, 1fr);
+}
+
 @media (min-width: 55rem) {
 	.auth,
 	.auth--wide {
@@ -65,12 +73,12 @@ body:has(.auth) {
 	height: 100%;
 }
 
-/* The brand lives in the aside; the top bar carries only the theme toggle, pinned to the end. */
+/* The brand lives in the aside; the top bar carries its utilities and the theme toggle, at the end. */
 .auth__topbar {
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
-	gap: var(--space-4);
+	gap: var(--space-3);
 	padding: var(--space-4) var(--space-5);
 	flex: none;
 }
@@ -82,8 +90,9 @@ body:has(.auth) {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: var(--overlay-action-size);
-	block-size: var(--overlay-action-size);
+	/* The field height, so it matches the icon-only Google button that can sit beside it on /join. */
+	inline-size: var(--fld-h-md);
+	block-size: var(--fld-h-md);
 	padding: 0;
 	border-radius: 50%;
 	border: var(--hairline);
@@ -315,11 +324,66 @@ body:has(.auth) {
 /* #endregion */
 
 /* #region Step orchestration */
+/*
+ * The wizard owns the whole form column under the top bar, as three tracks that never move:
+ *  - top (`auto`): the progress strip and the "Optional" meta label, one fixed-height row;
+ *  - body (`minmax(0, 1fr)`): the active step, centred by `margin-block: auto` — a safe centring
+ *    that falls back to top-aligned, so a step that outgrows a short screen scrolls inside the body
+ *    instead of being clipped at its head;
+ *  - foot (`auto`): the action row and the sign-in line, pinned to the bottom of the column.
+ * Because the top bar, the top track and the foot keep their heights on every step, Back, Continue
+ * and "Sign in" hold the same coordinates from step to step; nothing a step renders can push them.
+ */
+.auth--wide .auth__stage {
+	justify-content: flex-start;
+	padding-block: var(--space-2) var(--space-6);
+}
+
+.auth--wide .auth__panel {
+	flex: 1;
+	max-height: none;
+}
+
 .auth-wizard {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+.auth-wizard__top {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	block-size: var(--space-5);
+}
+
+/*
+ * The scroll container of last resort. Its inner padding gives the active choice card's ring and the
+ * hover shadows room to paint (a scroll container clips both axes); the matching negative inline
+ * margin keeps the field column's alignment and width exactly as the tracks above and below.
+ */
+.auth-wizard__body {
 	display: flex;
 	flex-direction: column;
-	min-height: 0;
-	flex: 1;
+	min-block-size: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	padding: var(--space-3);
+	margin-inline: calc(-1 * var(--space-3));
+}
+
+.auth-wizard__content {
+	display: flex;
+	flex-direction: column;
+	margin-block: auto;
+}
+
+.auth-wizard__foot {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	padding-block-start: var(--space-4);
 }
 
 /*
@@ -335,17 +399,6 @@ body:has(.auth) {
  */
 .auth-step {
 	min-height: 0;
-	overflow-y: auto;
-	overflow-x: hidden;
-	/*
-	 * Focus / hover breathing room. This is a scroll container (overflow-y:auto forces overflow-x to
-	 * clip too), so focus rings, the active choice card's ring, and hover shadows would be
-	 * cropped at its edges. Generous inner padding gives them room to paint; the matching negative
-	 * inline margin keeps the field column's alignment and width exactly as before. The absorbing
-	 * space stays within `.auth__stage`'s own padding, so nothing spills past the viewport guard.
-	 */
-	padding: var(--space-2) var(--space-3);
-	margin-inline: calc(-1 * var(--space-3));
 	/*
 	 * Deliberate, felt slide-and-fade (two `--dur-medium` beats, ease-out). The keyframe is NOT
 	 * `forwards`, so the element settles back to its base (transform: none) once it finishes —
@@ -358,6 +411,11 @@ body:has(.auth) {
 
 .auth-step[data-dir="-1"] {
 	animation-name: stepInBack;
+}
+
+.auth-wizard__content > .auth-captcha,
+.auth-wizard__content > .auth-banner {
+	margin-block: var(--space-4) 0;
 }
 
 /* `minmax(0, 1fr)`: a track of `1fr` cannot shrink below its input's intrinsic width (a password
@@ -431,28 +489,23 @@ body:has(.auth) {
 	justify-content: space-between;
 }
 
-.auth-actions__spacer {
-	flex: 1;
+/*
+ * The two slots of the wizard's action row. Continue is the trail's LAST child, so its edge is the
+ * row's edge whether Skip for now renders before it or not.
+ */
+.auth-actions__lead,
+.auth-actions__trail {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
 }
 
-.auth-skip {
-	background: none;
-	border: 0;
-	color: var(--text-secondary);
-	font: inherit;
-	font-weight: var(--fw-semibold);
-	cursor: pointer;
-	padding: var(--space-2);
-	border-radius: var(--radius-sm);
+.auth-actions__trail {
+	margin-inline-start: auto;
 }
 
-.auth-skip:hover {
-	color: var(--on-surface);
-}
-
-.auth-skip:focus-visible {
-	outline: none;
-	box-shadow: var(--focus-ring-shadow);
+.auth-wizard__foot .auth-actions {
+	margin-top: 0;
 }
 
 .auth-alt {
@@ -461,6 +514,10 @@ body:has(.auth) {
 	color: var(--text-secondary);
 	font-size: var(--text-md);
 	flex: none;
+}
+
+.auth-wizard__foot .auth-alt {
+	margin-top: 0;
 }
 /* #endregion */
 
@@ -574,13 +631,19 @@ body:has(.auth) {
  * the package's `--fld-label-fs`; and it also targeted `.ui-field__label`, a class that has never
  * existed (the package's is `.ui-field-label`), so half of it was dead the day it was written.
  */
+/*
+ * A Select is a field shell (`.ui-select.ui-field`) around a bare trigger button, so the SHELL takes
+ * the fill, as every other field here does; painting the trigger instead drew a second, shorter tone
+ * inside the shell's own outlined fill and border.
+ */
 .auth .ui-input,
 .auth .ui-password__control,
-.auth .ui-select__trigger,
+.auth .ui-select.ui-field,
 .auth .ui-multiselect__trigger,
 .auth .ui-datepicker__trigger,
 .auth .ui-chips,
-.auth .ui-autocomplete__control {
+.auth .ui-autocomplete__control,
+.auth .ui-tagbox__control {
 	background: var(--surface-2);
 	border-color: transparent;
 	border-radius: var(--radius-lg);
@@ -592,10 +655,11 @@ body:has(.auth) {
 
 .auth .ui-input:hover,
 .auth .ui-password__control:hover,
-.auth .ui-select__trigger:hover,
+.auth .ui-select.ui-field:hover,
 .auth .ui-multiselect__trigger:hover,
 .auth .ui-datepicker__trigger:hover,
-.auth .ui-chips:hover {
+.auth .ui-chips:hover,
+.auth .ui-tagbox__control:hover {
 	background: color-mix(in srgb, var(--surface-3) 80%, var(--surface-2));
 }
 
@@ -612,12 +676,13 @@ body:has(.auth) {
  */
 .auth .ui-input:focus-within,
 .auth .ui-password__control:focus-within,
-.auth .ui-select__trigger:focus-visible,
-.auth .ui-field--open .ui-select__trigger,
+.auth .ui-select.ui-field:focus-within,
+.auth .ui-select.ui-field--open,
 .auth .ui-multiselect__trigger:focus-visible,
 .auth .ui-datepicker__trigger:focus-within,
 .auth .ui-chips:focus-within,
-.auth .ui-autocomplete__control:focus-within {
+.auth .ui-autocomplete__control:focus-within,
+.auth .ui-tagbox__control:focus-within {
 	background: var(--surface);
 	border-color: transparent;
 	box-shadow: none;
@@ -632,10 +697,29 @@ body:has(.auth) {
  */
 .auth .ui-form-control--invalid .ui-input,
 .auth .ui-form-control--invalid .ui-password__control,
-.auth .ui-form-control--invalid .ui-select__trigger,
+.auth .ui-form-control--invalid .ui-select.ui-field,
 .auth .ui-form-control--invalid .ui-datepicker__trigger {
 	border-color: var(--fld-invalid-bd);
 	background: var(--fld-invalid-bg);
+}
+
+/*
+ * A chosen tag is a solid brand chip (`--primary` / `--on-primary`, the filled pair pinned at 4.5:1
+ * in every mode and contrast state), not the package's primary tint, which mixed into this surface's
+ * filled field as a muddy, low-contrast teal.
+ */
+.auth .ui-tagbox__token {
+	background: var(--primary);
+	color: var(--on-primary);
+}
+
+.auth .ui-tagbox__token-remove {
+	color: var(--on-primary);
+}
+
+.auth .ui-tagbox__token-remove:hover:not(:disabled) {
+	color: var(--on-primary);
+	background: color-mix(in srgb, var(--on-primary) var(--tint-strong), var(--primary));
 }
 
 .auth .ui-form-control {
@@ -1133,12 +1217,11 @@ body:has(.auth) {
 }
 /* #endregion */
 
-/* #region Join — form crumbs + inline OAuth */
+/* #region Join — form crumbs + Google */
 .auth-crumbs {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	margin-bottom: var(--space-4);
 	flex: none;
 }
 
@@ -1161,235 +1244,84 @@ body:has(.auth) {
 	inline-size: 2.4rem;
 }
 
-.auth-crumbs__optional {
-	margin-left: auto;
-	font-size: var(--text-xs);
-	font-weight: var(--fw-semibold);
-	letter-spacing: 0.04em;
-	color: var(--text-secondary);
+/*
+ * "Optional" is meta text (`MetaLine`), never a pill: it cannot be acted on (§B.11). Scoped to the
+ * track because the package's `.ui-meta-line { margin: 0 }` loads after this sheet.
+ */
+.auth-wizard__top .auth-crumbs__optional {
+	margin-inline-start: auto;
 }
 
-/* On desktop the deep-primary sidebar already carries the progress, so the crumbs stay minimal. */
-
-.auth-oauth-inline {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	margin-top: var(--space-4);
-	padding: var(--space-3) var(--space-4);
-	border-radius: var(--radius-lg);
-	background: color-mix(in srgb, var(--primary) var(--tint-soft), var(--surface-1));
-	color: var(--text-secondary);
-	font-size: var(--text-sm);
-	line-height: 1.35;
-	text-decoration: none;
-	transition: background-color var(--dur-fast) var(--ease-standard);
-}
-
-.auth-oauth-inline:hover {
-	background: color-mix(in srgb, var(--primary) var(--tint), var(--surface-1));
-	color: var(--on-surface);
-}
-
-.auth-oauth-inline:focus-visible {
-	outline: none;
-	box-shadow: var(--focus-ring-shadow);
-}
-
-.auth-oauth-inline__glyph {
-	inline-size: var(--icon-sm);
-	block-size: var(--icon-sm);
-	flex: none;
+/* The Google "G" inside the full-width step-1.1 button and the icon-only top-bar circle. */
+.auth-google__mark {
+	display: block;
+	inline-size: var(--icon-md);
+	block-size: var(--icon-md);
 }
 /* #endregion */
 
-/* #region Join — interactive tag / skill selector */
-.tagselect {
+/*
+ * #region Join — tag pickers (purpose · skills · departments)
+ * The chosen tags live in the `TagCombobox` (its own tokens, count and portalled list); under it,
+ * one short row of suggestions — controls, so they may be contained — that never wraps past two
+ * rows on the form column, and keeps to four on a phone.
+ */
+.join-tags {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
+	gap: var(--space-2);
 }
 
-.tagselect__cluster {
+.join-tags__suggest {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space-2);
 }
 
-.tagselect__pill {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-2) var(--space-4);
-	border: 0;
-	border-radius: var(--radius-xl);
-	background: var(--surface-2);
-	color: var(--on-surface);
-	font: inherit;
-	font-size: var(--text-md);
-	font-weight: var(--fw-semibold);
-	cursor: pointer;
-	transition:
-		background-color var(--dur-fast) var(--ease-standard),
-		box-shadow var(--dur-fast) var(--ease-standard),
-		transform var(--dur-fast) var(--spring-standard);
-}
-
-.tagselect__pill:hover {
-	background: var(--surface-3);
-}
-
-.tagselect__pill:active {
-	transform: scale(var(--btn-press-scale));
-}
-
-.tagselect__pill:focus-visible {
-	outline: none;
-	box-shadow: var(--focus-ring-shadow);
-}
-
-.tagselect__pill:disabled {
-	opacity: 0.45;
-	cursor: not-allowed;
-	transform: none;
-}
-
-.tagselect__pill-dot {
-	inline-size: 0.5rem;
-	block-size: 0.5rem;
-	border-radius: 50%;
-	background: color-mix(in srgb, var(--on-surface) var(--tint-strong), var(--surface-2));
-	transition: background-color var(--dur-fast) var(--ease-standard);
-}
-
-.tagselect__pill.is-on {
-	background: color-mix(in srgb, var(--primary) 16%, var(--surface));
-	color: var(--primary-ink);
-	box-shadow: inset 0 0 0 calc(var(--fld-bw) * 1.5) color-mix(in srgb, var(--primary) 45%,
-		var(--surface));
-}
-
-.tagselect__pill.is-on .tagselect__pill-dot {
-	background: var(--primary);
-}
-
-.tagselect__custom {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-2);
-}
-
-.tagselect__chip {
+.join-tags__pill {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
-	border-radius: var(--radius-xl);
-	background: var(--primary);
-	color: var(--on-primary);
-	font-size: var(--text-sm);
-	font-weight: var(--fw-semibold);
-}
-
-.tagselect__chip-x {
-	display: grid;
-	place-items: center;
-	inline-size: 1.15rem;
-	block-size: 1.15rem;
+	min-block-size: var(--fld-h-sm);
+	padding-inline: var(--space-2) var(--space-3);
 	border: 0;
-	border-radius: 50%;
-	background: color-mix(in srgb, var(--on-primary) var(--tint-strong), var(--primary));
-	color: var(--on-primary);
-	font-size: var(--text-md);
-	line-height: 1;
-	cursor: pointer;
-}
-
-.tagselect__chip-x:hover {
-	background: color-mix(in srgb, var(--on-primary) 34%, var(--primary));
-}
-
-.tagselect__combo {
-	position: relative;
-}
-
-.tagselect__input-wrap {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding-inline-end: var(--space-3);
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-full);
 	background: var(--surface-2);
-	transition:
-		background-color var(--dur-fast) var(--ease-standard),
-		box-shadow var(--dur-fast) var(--ease-standard);
-}
-
-.tagselect__input-wrap:focus-within {
-	background: var(--surface);
-	box-shadow: var(--elevation-low);
-}
-
-.tagselect__input-wrap.is-disabled {
-	opacity: 0.6;
-}
-
-.tagselect__input {
-	flex: 1;
-	min-inline-size: 0;
-	padding: var(--space-3) var(--space-4);
-	border: 0;
-	background: transparent;
 	color: var(--on-surface);
 	font: inherit;
-	font-size: var(--text-md);
+	font-size: var(--text-sm);
+	cursor: pointer;
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--spring-standard);
 }
 
-.tagselect__input:focus {
+.join-tags__pill .ui-icon {
+	color: var(--primary-ink);
+}
+
+.join-tags__pill:hover {
+	background: var(--surface-3);
+}
+
+.join-tags__pill:active {
+	transform: scale(var(--btn-press-scale));
+}
+
+.join-tags__pill:focus-visible {
 	outline: none;
 	box-shadow: var(--focus-ring-shadow);
 }
 
-.tagselect__count {
-	font-size: var(--text-xs);
-	font-weight: var(--fw-semibold);
-	font-variant-numeric: tabular-nums;
-	color: var(--text-secondary);
-	flex: none;
+@media (max-width: 32.4375rem) {
+	.join-tags__pill:nth-child(n + 5) {
+		display: none;
+	}
 }
 
-.tagselect__menu {
-	position: absolute;
-	z-index: var(--z-raised);
-	inset-inline: 0;
-	top: calc(100% + var(--space-1));
+.join-tags__note {
 	margin: 0;
-	padding: var(--menu-inset);
-	list-style: none;
-	max-height: 14rem;
-	overflow-y: auto;
-}
-
-.tagselect__opt.is-active {
-	background: var(--menu-item-tint);
-	color: var(--primary-ink);
-}
-
-.tagselect__opt-add {
-	display: grid;
-	place-items: center;
-	inline-size: 1.1rem;
-	block-size: 1.1rem;
-	border-radius: 50%;
-	background: color-mix(in srgb, var(--primary) var(--tint-strong), var(--surface));
-	color: var(--primary-ink);
-	font-weight: var(--fw-semibold);
-	line-height: 1;
-}
-
-.tagselect__note {
-	margin: 0;
-	font-size: var(--text-xs);
+	font-size: var(--text-sm);
 	color: var(--text-secondary);
 }
 /* #endregion */
@@ -1490,7 +1422,7 @@ body:has(.auth) {
 	.auth-choice:active,
 	.auth-choice:hover .auth-choice__art,
 	.auth-choice.is-active .auth-choice__art,
-	.tagselect__pill:active {
+	.join-tags__pill:active {
 		transform: none;
 	}
 }
@@ -1498,7 +1430,7 @@ body:has(.auth) {
 :root[data-motion="reduced"] .auth-choice:active,
 :root[data-motion="reduced"] .auth-choice:hover .auth-choice__art,
 :root[data-motion="reduced"] .auth-choice.is-active .auth-choice__art,
-:root[data-motion="reduced"] .tagselect__pill:active {
+:root[data-motion="reduced"] .join-tags__pill:active {
 	transform: none;
 }
 /* #endregion */

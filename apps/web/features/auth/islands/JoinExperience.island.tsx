@@ -4,7 +4,9 @@ import { isJoinAgeLocked } from "../core/age-lock.ts";
 import { AuthShell } from "../components/AuthShell.tsx";
 import { SummaryPanel } from "../components/SummaryPanel.tsx";
 import { StepForm } from "../components/StepForm.tsx";
+import { GoogleContinue } from "../components/GoogleContinue.tsx";
 import { createJoinStore } from "../core/wizardStore.ts";
+import { restoreJoinResume } from "../core/oauth-resume.ts";
 import type { JoinFormProps } from "../types/mod.ts";
 
 /**
@@ -13,7 +15,8 @@ import type { JoinFormProps } from "../types/mod.ts";
  * signals, typing on the right updates the passport on the left in real time. All server-parsed props
  * (return path, account type, initial intent, OAuth pre-fill, the age lock) seed the store once on
  * mount. The server's lock cookie locks the first paint; the tab's own session flag (set the moment
- * this tab refuses a date of birth) is the client twin.
+ * this tab refuses a date of birth) is the client twin. A Google return (`/join?oauth=google`) opens
+ * on the step the reader left for Google, with the choices they had made (`core/oauth-resume.ts`).
  */
 export default function JoinExperience(props: JoinFormProps) {
 	const store = useMemo(() => {
@@ -31,10 +34,15 @@ export default function JoinExperience(props: JoinFormProps) {
 
 	useEffect(() => {
 		if (isJoinAgeLocked()) store.ageLocked.value = true;
+		if (store.isOAuth) restoreJoinResume(store);
 	}, []);
 
 	return (
-		<AuthShell wide aside={<SummaryPanel store={store} />}>
+		<AuthShell
+			wide
+			aside={<SummaryPanel store={store} />}
+			utility={<GoogleContinue store={store} />}
+		>
 			{
 				/* The page's one `<h1>`, inside the shell's `<main>`. The wizard draws its title as the
 				   aside's per-step headline (an `h2`), so the heading is visually hidden: it names the page

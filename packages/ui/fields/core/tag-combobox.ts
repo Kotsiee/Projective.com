@@ -22,6 +22,11 @@ export interface TagComboState {
 	maxLength: number;
 	/** The last thing worth announcing ("Added design", "You can add up to 10 tags"). */
 	notice: string;
+	/**
+	 * How a tag reads in an announcement, when the stored tag is a key rather than words (a slug such as
+	 * `ui-design` announced as "UI Design"). Absent, a tag reads as itself.
+	 */
+	labelOf?: (tag: string) => string;
 }
 
 /** Everything that can happen to it. */
@@ -70,6 +75,11 @@ export function initialTagCombo(
 	};
 }
 
+/** How a tag reads aloud: through {@link TagComboState.labelOf} when the state carries one. */
+function spoken(state: Pick<TagComboState, "labelOf">, tag: string): string {
+	return state.labelOf ? state.labelOf(tag) : tag;
+}
+
 /** The inline count ("7 of 10"). */
 export function tagCount(state: Pick<TagComboState, "tags" | "max">): string {
 	return `${state.tags.length} of ${state.max}`;
@@ -82,7 +92,13 @@ function commit(state: TagComboState, raw: string): TagComboState {
 		return { ...state, notice: `You can add up to ${state.max} tags.` };
 	}
 	if (hasTag(state.tags, tag)) {
-		return { ...state, query: "", open: false, active: -1, notice: `${tag} is already added.` };
+		return {
+			...state,
+			query: "",
+			open: false,
+			active: -1,
+			notice: `${spoken(state, tag)} is already added.`,
+		};
 	}
 	return {
 		...state,
@@ -91,7 +107,7 @@ function commit(state: TagComboState, raw: string): TagComboState {
 		options: [],
 		open: false,
 		active: -1,
-		notice: `Added ${tag}.`,
+		notice: `Added ${spoken(state, tag)}.`,
 	};
 }
 // #endregion
@@ -142,7 +158,7 @@ export function reduceTagCombo(state: TagComboState, action: TagComboAction): Ta
 				state: {
 					...state,
 					tags: state.tags.filter((_, i) => i !== action.index),
-					notice: `Removed ${removed}.`,
+					notice: `Removed ${spoken(state, removed)}.`,
 				},
 				handled: true,
 			};
@@ -176,7 +192,11 @@ function reduceKey(state: TagComboState, key: string): TagComboResult {
 			if (state.query !== "" || state.tags.length === 0) return { state, handled: false };
 			const removed = state.tags[state.tags.length - 1];
 			return {
-				state: { ...state, tags: state.tags.slice(0, -1), notice: `Removed ${removed}.` },
+				state: {
+					...state,
+					tags: state.tags.slice(0, -1),
+					notice: `Removed ${spoken(state, removed)}.`,
+				},
 				handled: true,
 			};
 		}

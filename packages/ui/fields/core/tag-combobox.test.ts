@@ -99,3 +99,24 @@ Deno.test("tags are trimmed, single-spaced, comma-free and capped", () => {
 	assertEquals(normaliseTag("  a ,  b  ", 40), "a b");
 	assertEquals(normaliseTag("x".repeat(50), 40).length, 40);
 });
+
+Deno.test("a state that stores keys announces them by their label", () => {
+	const labels: Record<string, string> = { "ui-design": "UI Design", "brand": "Brand & Identity" };
+	const labelOf = (tag: string) => labels[tag] ?? tag;
+	let s: TagComboState = { ...initialTagCombo(["brand"], 5), labelOf };
+	s = run(
+		s,
+		typed("ui"),
+		{ type: "options", options: ["ui-design"] },
+		key("ArrowDown"),
+		key("Enter"),
+	);
+	assertEquals(s.tags, ["brand", "ui-design"]);
+	assertEquals(s.notice, "Added UI Design.");
+	s = run(s, { type: "remove", index: 0 });
+	assertEquals(s.notice, "Removed Brand & Identity.");
+	s = run(s, typed("ui-design"), key("Enter"));
+	assertEquals(s.notice, "UI Design is already added.");
+	s = run(s, typed("Logo"), key("Enter"));
+	assertEquals(s.notice, "Added Logo.");
+});

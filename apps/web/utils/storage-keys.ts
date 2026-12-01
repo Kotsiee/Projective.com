@@ -30,6 +30,12 @@ export const SessionKeys = {
 	/** `"1"` once an under-13 date of birth was submitted in this tab — the join form stays closed. */
 	JOIN_AGE_LOCK: "pj.session.joinAgeLock",
 	/**
+	 * The `/join` choices made before a mid-flow "Continue with Google" — intent, purpose and skill tags
+	 * and the step, as JSON with its save time; no name, email, date of birth or password. The Google
+	 * return to `/join?oauth=google` reads it once to put the reader back where they were.
+	 */
+	JOIN_RESUME: "pj.session.joinResume",
+	/**
 	 * Unsaved Settings form drafts, `{ [section]: draft }` JSON — what lets "Expand to full page" carry a
 	 * half-edited form from the contextual modal to `/settings/[section]` without losing a keystroke.
 	 * Cleared per section on save or discard.

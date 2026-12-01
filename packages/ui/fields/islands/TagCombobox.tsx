@@ -37,6 +37,18 @@ export interface TagComboboxProps extends BaseFieldProps {
 	placeholder?: string;
 	/** Debounce before `suggest` runs, ms (default 200). */
 	delay?: number;
+	/**
+	 * How a stored tag reads, when the list stores keys rather than words (a slug such as `ui-design`
+	 * shown and announced as "UI Design"). Applies to tokens, suggestions, remove labels and
+	 * announcements. Absent, a tag reads as itself.
+	 */
+	labelFor?: (tag: string) => string;
+	/**
+	 * The free-text row. When set, a suggestion that equals the typed query (trimmed, ignoring case)
+	 * renders through it — `(q) => \`Add “${q}”\`` — so a `suggest` that offers the query itself as
+	 * one row shows it as an addition rather than as a match.
+	 */
+	createLabel?: (query: string) => string;
 	class?: string;
 }
 
@@ -59,6 +71,8 @@ export function TagCombobox(props: TagComboboxProps): JSX.Element {
 		maxLength = 40,
 		placeholder,
 		delay = 200,
+		labelFor,
+		createLabel,
 		id,
 		name,
 		disabled,
@@ -90,7 +104,10 @@ export function TagCombobox(props: TagComboboxProps): JSX.Element {
 
 	const dispatch = (action: TagComboAction): boolean => {
 		const before = { ...state.peek(), tags: ctrl.get() };
-		const { state: next, handled } = reduceTagCombo({ ...before, max, maxLength }, action);
+		const { state: next, handled } = reduceTagCombo(
+			{ ...before, max, maxLength, labelOf: labelFor },
+			action,
+		);
 		state.value = next;
 		if (next.tags !== before.tags) ctrl.set(next.tags);
 		if (next.query !== before.query) schedule(next.query);
@@ -134,6 +151,12 @@ export function TagCombobox(props: TagComboboxProps): JSX.Element {
 	});
 
 	const activeId = open && s.active >= 0 ? `${listId}-opt-${s.active}` : undefined;
+	const read = (tag: string) => labelFor ? labelFor(tag) : tag;
+	const typed = s.query.trim().toLocaleLowerCase();
+	const optionText = (option: string) =>
+		createLabel && typed !== "" && option.trim().toLocaleLowerCase() === typed
+			? createLabel(option.trim())
+			: read(option);
 
 	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
 		if (disabled || readOnly) return;
@@ -154,11 +177,11 @@ export function TagCombobox(props: TagComboboxProps): JSX.Element {
 				<ul class="ui-tagbox__tags" aria-label="Tags">
 					{s.tags.map((tag, i) => (
 						<li key={tag} class="ui-tagbox__token">
-							<span class="ui-tagbox__token-label">{tag}</span>
+							<span class="ui-tagbox__token-label">{read(tag)}</span>
 							<button
 								type="button"
 								class="ui-tagbox__token-remove"
-								aria-label={`Remove ${tag}`}
+								aria-label={`Remove ${read(tag)}`}
 								disabled={disabled || readOnly}
 								onClick={(e) => {
 									e.stopPropagation();
@@ -230,7 +253,7 @@ export function TagCombobox(props: TagComboboxProps): JSX.Element {
 									dispatch({ type: "pick", index: i });
 								}}
 							>
-								{option}
+								{optionText(option)}
 							</div>
 						))}
 					</div>

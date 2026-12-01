@@ -10,15 +10,18 @@ import {
 	Password,
 	Select,
 } from "@projective/ui/fields";
-import { OAuthButtons } from "./OAuthButtons.tsx";
+import { Icon } from "@projective/ui/icons";
+import { MetaLine } from "@projective/ui/display";
+import { GoogleMark } from "@features/shell/components/brand-marks.tsx";
 import { ChoiceArt, type ChoiceArtKind } from "./JoinArt.tsx";
-import { TagSelect } from "./TagSelect.tsx";
+import { TagPicker } from "./TagPicker.tsx";
+import { googleSignupHref } from "./GoogleContinue.tsx";
 import { LegalConsent } from "./LegalConsent.tsx";
 import { CaptchaField } from "./CaptchaField.tsx";
 import { useCaptcha } from "../hooks/useCaptcha.ts";
 import { formatContentDate } from "@projective/types/content/text";
 import type { ReacceptDocument } from "@features/legal/core/reaccept.ts";
-import { GoogleGlyph, InfoIcon, WarnIcon } from "./icons.tsx";
+import { InfoIcon, WarnIcon } from "./icons.tsx";
 import type { JoinStore } from "../core/wizardStore.ts";
 import {
 	browserPreferenceHints,
@@ -38,7 +41,14 @@ import {
 import { lockJoinAge } from "../core/age-lock.ts";
 import { sanitizeHandle, suggestHandle } from "../core/validate.ts";
 import { COUNTRIES, EMPLOYEE_TIERS, INDUSTRIES } from "../core/options.ts";
-import { PURPOSES, SKILLS } from "../core/onboarding-data.ts";
+import {
+	DEPARTMENTS,
+	purposeContext,
+	PURPOSES,
+	skillBoost,
+	SKILLS,
+} from "../core/onboarding-data.ts";
+import { saveJoinResume } from "../core/oauth-resume.ts";
 import { AuthService } from "../core/AuthService.ts";
 import { safeRedirect, withRedirect } from "../core/redirect.ts";
 import { armResendCooldown } from "../core/resend-cooldown.ts";
@@ -48,15 +58,23 @@ import { armResendCooldown } from "../core/resend-cooldown.ts";
  * `@projective/ui` field components), the step's navigation, and submission. It reads/writes the
  * shared wizard store, so every keystroke is reflected live in the summary on the left. Steps
  * slide/fade on change (keyed remount + `data-dir`), and choice-only steps **auto-advance** the
- * instant a card is picked. Individual and Enterprise render different field sets into the same
+ * instant a card is pressed — the picked card too, so a reader who stepped Back goes on by pressing
+ * their choice again. Individual and Enterprise render different field sets into the same
  * step slots (enterprises follow a client-only path — no "intent" branch, no skills step). A
  * profile-less owner on `/join?complete=owner` gets the owner half of step 1.6 as the only step, and a
  * person on `/join?complete=terms` gets the changed documents and the consent box (Decision #446).
  * Every path's final step carries the consent box, and its submit stays disabled until it is ticked.
  *
+ * Layout: three tracks that never move. The progress strip (and the "Optional" meta label) on top;
+ * the active step centred in the middle, which is the only part that may scroll and only when a step
+ * outgrows a short viewport; and the footer — Back on the leading edge, Skip for now then Continue on
+ * the trailing edge (Continue is the last child, so it holds its place whether Skip shows or not), and
+ * "Already have an account? Sign in" under them on every step — pinned to the bottom.
+ *
  * Keyboard: the steps are not a `<form>`, so Enter is given one rule here (`core/enter-chain.ts`) —
  * on a field it moves to the step's next field, on the last field it does what Continue does, and
- * on a choice card it picks the card (which auto-advances) or, once picked, advances. A control
+ * on a choice card it picks the card (which auto-advances) or, once picked, advances; Space on a card
+ * presses it, and the arrow keys only move the choice, never the step. A control
  * that claims Enter for itself (a select trigger, an open combobox, a tag draft, an incomplete
  * date) keeps it, because the chain only acts on an event nothing else default-prevented. Focus
  * follows: the first field of a newly-entered step, or the first invalid field when a step refuses.
@@ -181,8 +199,11 @@ function PickRow(props: {
 
 /**
  * A large, illustration-led choice card. The SVG is the focal point (no boxed icon); the whole card
- * is the hit target and picking it fires `onSelect` (which, for choice-only steps, auto-advances).
- * `neutral` renders the initial un-chosen state where nothing is highlighted.
+ * is the hit target. A press — pointer, Space, or Enter through the chain — selects it and advances,
+ * whether or not it was already the selection: a radio fires no `change` for the checked option, so
+ * the advance rides `click`, and `change` only keeps the selection in step when the arrow keys move
+ * it (the step root tells `onPress` to hold still for those). `neutral` renders the initial
+ * un-chosen state where nothing is highlighted.
  */
 function ChoiceCard(props: {
 	name: string;
@@ -192,7 +213,10 @@ function ChoiceCard(props: {
 	art: ChoiceArtKind;
 	title: string;
 	desc: string;
+	/** Make this card the selection (idempotent). */
 	onSelect: () => void;
+	/** The card was pressed: select it and move on. */
+	onPress: () => void;
 }): JSX.Element {
 	return (
 		<label
@@ -205,6 +229,10 @@ function ChoiceCard(props: {
 				value={props.value}
 				checked={props.active}
 				onChange={props.onSelect}
+				onClick={() => {
+					props.onSelect();
+					props.onPress();
+				}}
 			/>
 			<span class="auth-choice__art" aria-hidden="true">
 				<ChoiceArt kind={props.art} />
@@ -318,7 +346,7 @@ function StepFields(
 	{ store, dobDate, onChoose }: {
 		store: JoinStore;
 		dobDate: Signal<DateValue>;
-		/** Called after a choice-only pick so the wizard can auto-advance. */
+		/** Called when a choice card is pressed, so the wizard can auto-advance. */
 		onChoose: () => void;
 	},
 ): JSX.Element {
@@ -340,10 +368,12 @@ function StepFields(
 						title="Individual"
 						desc="Freelancer or client — one personal account."
 						onSelect={() => {
+							// Coming back from Enterprise, whose pick pinned "client": step 1.2 opens neutral.
+							if (store.accountType.peek() === "enterprise") store.intent.value = "";
 							store.accountType.value = "individual";
 							store.accountChosen.value = true;
-							onChoose();
 						}}
+						onPress={onChoose}
 					/>
 					<ChoiceCard
 						name="accountType"
@@ -358,14 +388,24 @@ function StepFields(
 							store.accountChosen.value = true;
 							// Enterprises are buyers only — pin the client persona, no intent branch.
 							store.intent.value = "client";
-							onChoose();
 						}}
+						onPress={onChoose}
 					/>
 				</div>
 				<div class="auth-divider">
 					<span>or</span>
 				</div>
-				<OAuthButtons redirectTo={store.redirectTo} label="Sign up" mode="signup" />
+				<Button
+					href={googleSignupHref(store.redirectTo)}
+					severity="neutral"
+					variant="outlined"
+					fluid
+					icon={<GoogleMark class="auth-google__mark" />}
+					label="Sign up with Google"
+					data-provider="google"
+					class="auth-google auth-google--full"
+					onClick={() => saveJoinResume(store)}
+				/>
 			</>
 		);
 	}
@@ -385,8 +425,8 @@ function StepFields(
 						desc="Post work and bring on brilliant talent."
 						onSelect={() => {
 							store.intent.value = "client";
-							onChoose();
 						}}
+						onPress={onChoose}
 					/>
 					<ChoiceCard
 						name="intent"
@@ -398,8 +438,8 @@ function StepFields(
 						desc="Offer your services and get hired."
 						onSelect={() => {
 							store.intent.value = "freelancer";
-							onChoose();
 						}}
+						onPress={onChoose}
 					/>
 				</div>
 				{e.intent ? <p class="auth-fielderror">{e.intent}</p> : null}
@@ -410,7 +450,8 @@ function StepFields(
 	if (id === "purpose") {
 		return enterprise
 			? (
-				<>
+				// The tight stack: an empty hint row takes no room, so the scale step fits the fixed frame.
+				<div class="auth-form__stack">
 					<Row>
 						<PickRow
 							label="Estimated number of employees"
@@ -453,7 +494,7 @@ function StepFields(
 							placeholder="acme.com"
 						/>
 					</Row>
-				</>
+				</div>
 			)
 			: (
 				<Row>
@@ -461,13 +502,15 @@ function StepFields(
 						label="What are you here to do?"
 						hint={`Optional — pick up to ${MAX_TAGS}, or add your own.`}
 					>
-						{() => (
-							<TagSelect
+						{({ id: fid, describedBy }) => (
+							<TagPicker
+								id={fid}
+								describedBy={describedBy}
 								value={store.purpose}
-								options={PURPOSES}
+								pool={PURPOSES}
+								{...purposeContext(store.intent.value)}
 								max={MAX_TAGS}
 								placeholder="Add a goal…"
-								inputLabel="Add a goal"
 							/>
 						)}
 					</FormControl>
@@ -478,7 +521,8 @@ function StepFields(
 	if (id === "specialize") {
 		return enterprise
 			? (
-				<>
+				// The tight stack: four rows and the departments picker fit the frame unscrolled at 1280×800.
+				<div class="auth-form__stack">
 					<Row>
 						<TextRow
 							label="Registered address"
@@ -506,18 +550,19 @@ function StepFields(
 							label="Initial departments"
 							hint="Optional — tap a preset or type your own team names."
 						>
-							{() => (
-								<TagSelect
+							{({ id: fid, describedBy }) => (
+								<TagPicker
+									id={fid}
+									describedBy={describedBy}
 									value={store.departments}
-									options={DEPARTMENT_SUGGESTIONS}
+									pool={DEPARTMENTS}
 									max={MAX_DEPARTMENTS}
 									placeholder="Add a department…"
-									inputLabel="Add a department"
 								/>
 							)}
 						</FormControl>
 					</Row>
-				</>
+				</div>
 			)
 			: (
 				<Row>
@@ -525,13 +570,15 @@ function StepFields(
 						label="Skills & interests"
 						hint={`Optional — pick up to ${MAX_TAGS} so the right clients find you.`}
 					>
-						{() => (
-							<TagSelect
+						{({ id: fid, describedBy }) => (
+							<TagPicker
+								id={fid}
+								describedBy={describedBy}
 								value={store.skills}
-								options={SKILLS}
+								pool={SKILLS}
+								boost={skillBoost(store.purpose.value)}
 								max={MAX_TAGS}
 								placeholder="Add a skill…"
-								inputLabel="Add a skill"
 							/>
 						)}
 					</FormControl>
@@ -742,19 +789,6 @@ function ReacceptSummary({ docs }: { docs: readonly ReacceptDocument[] }): JSX.E
 	);
 }
 
-const DEPARTMENT_SUGGESTIONS = [
-	{ value: "Engineering", label: "Engineering" },
-	{ value: "Design", label: "Design" },
-	{ value: "Product", label: "Product" },
-	{ value: "Marketing", label: "Marketing" },
-	{ value: "Sales", label: "Sales" },
-	{ value: "Finance", label: "Finance" },
-	{ value: "People / HR", label: "People / HR" },
-	{ value: "Operations", label: "Operations" },
-	{ value: "Legal", label: "Legal" },
-	{ value: "Support", label: "Support" },
-];
-
 export function StepForm(
 	{ store, captchaSiteKey = null }: { store: JoinStore; captchaSiteKey?: string | null },
 ): JSX.Element {
@@ -768,6 +802,11 @@ export function StepForm(
 	const stepRef = useRef<HTMLDivElement>(null);
 	/** The step id the focus effect last saw; `null` until the first render has settled. */
 	const seenStep = useRef<string | null>(null);
+	/**
+	 * True from an arrow key on a choice card until its default action has run: the arrows move a
+	 * radio group's selection (and some engines dispatch `click` for it), which must not advance.
+	 */
+	const arrowing = useRef(false);
 
 	// The browser SUGGESTS a person's country (time zone, then language region); it only pre-fills the
 	// field, which the person confirms or changes (Decision #337, ruling M5 (b)). `navigator` is a
@@ -905,10 +944,11 @@ export function StepForm(
 
 	/**
 	 * Auto-advance for choice-only steps: after a short, deliberate pause (so the picked card's active
-	 * state is *seen*), validate and slide to the next step. Idempotent per pick via the guard signal.
+	 * state is *seen*), validate and slide to the next step. Idempotent per press via the guard signal;
+	 * an arrow-key move of the selection is not a press.
 	 */
 	function autoAdvance() {
-		if (advancing.value) return;
+		if (arrowing.current || advancing.value || store.submitting.value) return;
 		advancing.value = true;
 		setTimeout(() => {
 			advancing.value = false;
@@ -926,19 +966,29 @@ export function StepForm(
 	 * mounts is covered by one handler. It acts only on an Enter nothing else claimed — a select
 	 * trigger is a button and never reaches the `<input>` test; a tag draft and an incomplete date
 	 * arrive `defaultPrevented`; an open combobox is choosing, not moving on.
+	 *
+	 * On a choice card, Enter and Space are both a press: an unpicked card is picked (its `click`
+	 * advances), the picked one advances — a browser fires no `click` for Space on a radio that is
+	 * already checked, so the handler cannot leave Space to it. The arrows only move the choice.
 	 */
 	function onStepKeyDown(e: JSX.TargetedKeyboardEvent<HTMLDivElement>) {
-		if (e.key !== "Enter" || e.defaultPrevented || e.isComposing) return;
-		if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
 		const target = e.target;
-		if (!(target instanceof HTMLInputElement)) return;
-
-		if (target.type === "radio") {
+		const card = target instanceof HTMLInputElement && target.type === "radio" ? target : null;
+		if (card && e.key.startsWith("Arrow")) {
+			arrowing.current = true;
+			setTimeout(() => (arrowing.current = false), 0);
+			return;
+		}
+		const press = e.key === "Enter" || (card !== null && e.key === " ");
+		if (!press || e.defaultPrevented || e.isComposing) return;
+		if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+		if (card) {
 			e.preventDefault();
-			if (!target.checked) target.click();
+			if (!card.checked) card.click();
 			else if (mayAdvance()) goNext();
 			return;
 		}
+		if (!(target instanceof HTMLInputElement)) return;
 		if (target.getAttribute("aria-expanded") === "true") return;
 
 		const root = stepRef.current;
@@ -970,90 +1020,105 @@ export function StepForm(
 		: step.id === "intent"
 		? store.intent.value !== ""
 		: true;
-	// Individuals can reach for Google at any step; enterprise sign-up is corporate-credential based.
-	const showInlineOAuth = !store.isEnterprise.value && !store.isOAuth && !store.termsCompletion &&
-		step.id !== "account";
-	const oauthHref = withRedirect("/api/auth/oauth/google?mode=signup", store.redirectTo);
+	// The way back to sign-in, on every step of a sign-up; the two completion states are signed in.
+	const showSignIn = !store.ownerCompletion && !store.termsCompletion;
 
 	return (
 		<div class="auth-wizard">
-			<div class="auth-crumbs" aria-hidden="true">
-				{store.steps.value.map((s, i) => (
-					<span
-						key={s.id}
-						class={`auth-crumbs__tick${i === store.stepIndex.value ? " is-active" : ""}${
-							i < store.stepIndex.value ? " is-done" : ""
-						}`}
-					/>
-				))}
-				{step.optional ? <span class="auth-crumbs__optional">Optional</span> : null}
+			{/* Top track: the progress strip, and "Optional" as meta text on an optional step. */}
+			<div class="auth-wizard__top">
+				<div class="auth-crumbs" aria-hidden="true">
+					{store.steps.value.map((s, i) => (
+						<span
+							key={s.id}
+							class={`auth-crumbs__tick${i === store.stepIndex.value ? " is-active" : ""}${
+								i < store.stepIndex.value ? " is-done" : ""
+							}`}
+						/>
+					))}
+				</div>
+				{step.optional
+					? <MetaLine as="span" size="xs" class="auth-crumbs__optional" items={["Optional"]} />
+					: null}
 			</div>
 
-			<div
-				class="auth-step"
-				data-dir={store.direction.value}
-				key={step.id}
-				ref={stepRef}
-				onKeyDown={onStepKeyDown}
-			>
-				<StepFields store={store} dobDate={dobDate} onChoose={autoAdvance} />
-				{last
-					? (
-						<LegalConsent
-							value={store.acceptTerms}
-							error={store.acceptTerms.value ? null : errors.acceptTerms}
+			{/* Middle track: the step, centred; the only part that may scroll, and only on a short screen. */}
+			<div class="auth-wizard__body">
+				<div class="auth-wizard__content">
+					<div
+						class="auth-step"
+						data-dir={store.direction.value}
+						key={step.id}
+						ref={stepRef}
+						onKeyDown={onStepKeyDown}
+					>
+						<StepFields store={store} dobDate={dobDate} onChoose={autoAdvance} />
+						{last
+							? (
+								<LegalConsent
+									value={store.acceptTerms}
+									error={store.acceptTerms.value ? null : errors.acceptTerms}
+								/>
+							)
+							: null}
+					</div>
+
+					{last && botCheck
+						? <CaptchaField controller={captcha} siteKey={captchaSiteKey} action="join" />
+						: null}
+
+					{store.formError.value
+						? (
+							<div class="auth-banner auth-banner--error" role="alert">
+								<span class="auth-banner__icon">{WarnIcon()}</span>
+								<span>{store.formError.value}</span>
+							</div>
+						)
+						: null}
+				</div>
+			</div>
+
+			{/* Bottom track: the actions and the way to sign in, pinned — they never move between steps. */}
+			<div class="auth-wizard__foot">
+				<div class="auth-actions auth-actions--between">
+					<div class="auth-actions__lead">
+						{store.stepIndex.value > 0
+							? (
+								<Button
+									variant="text"
+									severity="secondary"
+									label="Back"
+									icon={<Icon name="chevron-left" />}
+									onClick={goPrev}
+								/>
+							)
+							: null}
+					</div>
+					<div class="auth-actions__trail">
+						{step.optional
+							? <Button variant="text" severity="secondary" label="Skip for now" onClick={skip} />
+							: null}
+						<Button
+							variant="filled"
+							severity="primary"
+							label={continueLabel}
+							loading={submitting}
+							disabled={advancing.value || (choiceStep && !choiceReady) ||
+								(last && !store.acceptTerms.value)}
+							onClick={goNext}
 						/>
+					</div>
+				</div>
+
+				{showSignIn
+					? (
+						<p class="auth-alt">
+							Already have an account?{" "}
+							<a class="auth-link" href={withRedirect("/login", store.redirectTo)}>Sign in</a>
+						</p>
 					)
 					: null}
 			</div>
-
-			{last && botCheck
-				? <CaptchaField controller={captcha} siteKey={captchaSiteKey} action="join" />
-				: null}
-
-			{store.formError.value
-				? (
-					<div class="auth-banner auth-banner--error" role="alert">
-						<span class="auth-banner__icon">{WarnIcon()}</span>
-						<span>{store.formError.value}</span>
-					</div>
-				)
-				: null}
-
-			{showInlineOAuth
-				? (
-					<a class="auth-oauth-inline" href={oauthHref} data-provider="google">
-						<GoogleGlyph class="auth-oauth-inline__glyph" />
-						<span>Prefer Google? Continue with it — we'll keep your place.</span>
-					</a>
-				)
-				: null}
-
-			<div class="auth-actions auth-actions--between">
-				{store.stepIndex.value > 0
-					? <Button variant="text" label="Back" onClick={goPrev} />
-					: <span />}
-				<span class="auth-actions__spacer" />
-				{step.optional
-					? <button type="button" class="auth-skip" onClick={skip}>Skip for now</button>
-					: null}
-				<Button
-					label={continueLabel}
-					loading={submitting}
-					disabled={advancing.value || (choiceStep && !choiceReady) ||
-						(last && !store.acceptTerms.value)}
-					onClick={goNext}
-				/>
-			</div>
-
-			{store.stepIndex.value === 0 && !store.ownerCompletion && !store.termsCompletion
-				? (
-					<p class="auth-alt">
-						Already have an account?{" "}
-						<a class="auth-link" href={withRedirect("/login", store.redirectTo)}>Sign in</a>
-					</p>
-				)
-				: null}
 		</div>
 	);
 }

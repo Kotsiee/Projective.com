@@ -4554,8 +4554,11 @@ address asks for the current password instead (§Settings, Email addresses).
 `/join` is a fixed, viewport-height (no-scroll) two-column experience: a deep-primary **illustrative
 sidebar** — a single large SVG scene that adapts to the active step, expressive imaginative step
 titles (never a literal "Step 1.2"), and a progress track — beside a stepped form. Choice-only steps
-**auto-advance** the instant a card is picked (no "Next" click), and the first step opens
-**neutral** (neither account type pre-selected).
+**auto-advance** the instant a card is pressed (no "Next" click) — the already-picked card too, so a
+reader who stepped Back goes on by pressing their choice again — and the first step opens
+**neutral** (neither account type pre-selected). Back, Continue and "Already have an account? Sign
+in" hold the same place on every step; only the step's own content may scroll, and only on a screen
+too short for it (Decision #663).
 
 **Account paths diverge on the first choice.** An **Individual** is asked **1.2** Client or
 Freelancer _(required)_. An **Enterprise is a buyer/client by definition** — it registers to hire,
@@ -4577,7 +4580,8 @@ is refused as at sign-up. Their account holds the enterprise, so it is never del
 without a profile, so it cannot act, and a person is flagged to follow up. **Password setup is
 skipped entirely for OAuth/SSO signups.** Individuals may reach for **Google OAuth at any step** —
 authenticating mid-flow pre-fills their identity and returns them to the flow rather than bypassing
-it.
+it: to the same step, with the hire/work choice and the tags they had chosen (nothing about the
+person is kept across the round trip; Google supplies the name and email).
 
 **Terms acceptance (Decision #446).** The final step of every path carries an unticked box: "I
 agree to the Terms of Service and the Acceptable Use Policy, and I have read the Privacy Policy".
@@ -4600,8 +4604,10 @@ accepted only an older version, or none, must accept it on `/join?complete=terms
 app again. Any other new version applies through the Terms' continued-use clause. Acceptance records
 are kept for the life of the account plus 6 years (`finance-model.md` §17).
 
-The optional Purpose/Skills tags are chosen from an interactive **pill cluster** with a combobox for
-adding custom tags, capped at **5** per cluster.
+The optional Purpose/Skills tags are chosen in a combobox that holds the chosen tags (a suggestion,
+a typed match from the list, or the reader's own words), over one short row of suggestions ranked by
+the earlier answers — the hire/work choice ranks the purposes, the chosen purposes seed the skills —
+and by what pairs with the tags already chosen; capped at **5** per cluster.
 
 ### Return-path redirection (`redirectTo`)
 

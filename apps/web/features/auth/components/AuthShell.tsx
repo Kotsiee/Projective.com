@@ -5,10 +5,10 @@ import ThemeToggle from "@web/features/theme/islands/ThemeToggle.island.tsx";
 /**
  * AuthShell — the fixed, **non-scrolling** two-column auth frame. The whole surface is pinned to the
  * viewport (`100dvh`, `overflow: hidden`); the left `aside` is the rich interactive summary panel
- * (which owns the single Projective brand mark) and the right `main` carries a minimal top bar (theme
- * toggle only) over the active form. Softness over outlines (DESIGN_SYSTEM.md §B.4): regions read
- * through surface tint, depth, and spacing — the interactive controls inside provide their own
- * affordance.
+ * (which owns the single Projective brand mark) and the right `main` carries a minimal top bar (the
+ * theme toggle, and any page `utility` beside it) over the active form. Softness over outlines
+ * (DESIGN_SYSTEM.md §B.4): regions read through surface tint, depth, and spacing — the interactive
+ * controls inside provide their own affordance.
  *
  * The right column IS the page's one `<main>` landmark: the `(auth)` routes render no other shell
  * (`(public)/_layout.tsx` passes them through bare), so nothing else can supply it, and the `aside`
@@ -23,16 +23,21 @@ export interface AuthShellProps {
 	wide?: boolean;
 	/** Optional footer row pinned under the form. */
 	footer?: ComponentChildren;
+	/** Icon-only utilities for the top bar, placed before the theme toggle (`/join`'s Google button). */
+	utility?: ComponentChildren;
 }
 
-export function AuthShell({ children, aside, wide, footer }: AuthShellProps): JSX.Element {
+export function AuthShell(
+	{ children, aside, wide, footer, utility }: AuthShellProps,
+): JSX.Element {
 	return (
 		<div class={`auth${wide ? " auth--wide" : ""}`}>
 			<aside class="auth__aside" aria-label="Overview">{aside}</aside>
 
 			<main class="auth__main">
-				{/* The brand mark lives once, in the aside; the top bar carries only the theme toggle. */}
+				{/* The brand mark lives once, in the aside; the top bar holds utilities and the theme toggle. */}
 				<header class="auth__topbar">
+					{utility}
 					<ThemeToggle />
 				</header>
 
