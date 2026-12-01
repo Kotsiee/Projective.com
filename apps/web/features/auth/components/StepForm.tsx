@@ -12,6 +12,7 @@ import {
 } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { MetaLine } from "@projective/ui/display";
+import { Tooltip } from "@projective/ui/feedback";
 import { GoogleMark } from "@features/shell/components/brand-marks.tsx";
 import { ChoiceArt, type ChoiceArtKind } from "./JoinArt.tsx";
 import { TagPicker } from "./TagPicker.tsx";
@@ -50,7 +51,7 @@ import {
 } from "../core/onboarding-data.ts";
 import { saveJoinResume } from "../core/oauth-resume.ts";
 import { AuthService } from "../core/AuthService.ts";
-import { safeRedirect, withRedirect } from "../core/redirect.ts";
+import { safeRedirect, signupDestination, withRedirect } from "../core/redirect.ts";
 import { armResendCooldown } from "../core/resend-cooldown.ts";
 
 /**
@@ -65,11 +66,12 @@ import { armResendCooldown } from "../core/resend-cooldown.ts";
  * person on `/join?complete=terms` gets the changed documents and the consent box (Decision #446).
  * Every path's final step carries the consent box, and its submit stays disabled until it is ticked.
  *
- * Layout: three tracks that never move. The progress strip (and the "Optional" meta label) on top;
- * the active step centred in the middle, which is the only part that may scroll and only when a step
- * outgrows a short viewport; and the footer — Back on the leading edge, Skip for now then Continue on
- * the trailing edge (Continue is the last child, so it holds its place whether Skip shows or not), and
- * "Already have an account? Sign in" under them on every step — pinned to the bottom.
+ * Layout: two tracks. The body centres the step with the progress strip directly above it (the one
+ * progress bar on the page) and, on an optional step, "Skip for now" left-aligned directly below it;
+ * it is the only part that may scroll, and only when a step outgrows a short viewport. The footer is
+ * pinned and never moves: a circular Back (icon-only, with a tooltip) on the leading edge, Continue on
+ * the trailing edge, and "Already have an account? Sign in" under them on every step (Decision #664).
+ * An optional step says "Optional" at the end of its field's label row, as meta text.
  *
  * Keyboard: the steps are not a `<form>`, so Enter is given one rule here (`core/enter-chain.ts`) —
  * on a field it moves to the step's next field, on the last field it does what Continue does, and
@@ -500,7 +502,9 @@ function StepFields(
 				<Row>
 					<FormControl
 						label="What are you here to do?"
+						labelAside={<MetaLine as="span" size="xs" items={["Optional"]} />}
 						hint={`Optional — pick up to ${MAX_TAGS}, or add your own.`}
+						collapseHint
 					>
 						{({ id: fid, describedBy }) => (
 							<TagPicker
@@ -557,6 +561,7 @@ function StepFields(
 									value={store.departments}
 									pool={DEPARTMENTS}
 									max={MAX_DEPARTMENTS}
+									compact
 									placeholder="Add a department…"
 								/>
 							)}
@@ -568,7 +573,9 @@ function StepFields(
 				<Row>
 					<FormControl
 						label="Skills & interests"
+						labelAside={<MetaLine as="span" size="xs" items={["Optional"]} />}
 						hint={`Optional — pick up to ${MAX_TAGS} so the right clients find you.`}
+						collapseHint
 					>
 						{({ id: fid, describedBy }) => (
 							<TagPicker
@@ -926,7 +933,11 @@ export function StepForm(
 				"We couldn't complete sign-up. Please review your details and retry.";
 			return;
 		}
-		const dest = safeRedirect(result.redirectTo, store.redirectTo);
+		// A new account that began on the front page or the explore landing goes to `/home` (#664 (F));
+		// the two completion states return to the page they interrupted.
+		const completion = store.ownerCompletion || store.termsCompletion;
+		const back = safeRedirect(result.redirectTo, store.redirectTo);
+		const dest = completion ? back : signupDestination(back);
 		if (store.isOAuth || !result.requiresVerification) {
 			globalThis.location.href = dest;
 			return;
@@ -1025,26 +1036,28 @@ export function StepForm(
 
 	return (
 		<div class="auth-wizard">
-			{/* Top track: the progress strip, and "Optional" as meta text on an optional step. */}
-			<div class="auth-wizard__top">
-				<div class="auth-crumbs" aria-hidden="true">
-					{store.steps.value.map((s, i) => (
-						<span
-							key={s.id}
-							class={`auth-crumbs__tick${i === store.stepIndex.value ? " is-active" : ""}${
-								i < store.stepIndex.value ? " is-done" : ""
-							}`}
-						/>
-					))}
-				</div>
-				{step.optional
-					? <MetaLine as="span" size="xs" class="auth-crumbs__optional" items={["Optional"]} />
-					: null}
-			</div>
-
-			{/* Middle track: the step, centred; the only part that may scroll, and only on a short screen. */}
+			{/* Body: the progress strip, the step centred under it, and Skip below an optional step. */}
 			<div class="auth-wizard__body">
 				<div class="auth-wizard__content">
+					<div
+						class="auth-crumbs"
+						role="progressbar"
+						aria-label="Sign-up progress"
+						aria-valuemin={1}
+						aria-valuemax={store.steps.value.length}
+						aria-valuenow={store.stepIndex.value + 1}
+						aria-valuetext={`Step ${store.stepIndex.value + 1} of ${store.steps.value.length}`}
+					>
+						{store.steps.value.map((s, i) => (
+							<span
+								key={s.id}
+								class={`auth-crumbs__tick${i === store.stepIndex.value ? " is-active" : ""}${
+									i < store.stepIndex.value ? " is-done" : ""
+								}`}
+							/>
+						))}
+					</div>
+
 					<div
 						class="auth-step"
 						data-dir={store.direction.value}
@@ -1063,6 +1076,18 @@ export function StepForm(
 							: null}
 					</div>
 
+					{step.optional
+						? (
+							<Button
+								variant="text"
+								severity="secondary"
+								label="Skip for now"
+								class="auth-skip"
+								onClick={skip}
+							/>
+						)
+						: null}
+
 					{last && botCheck
 						? <CaptchaField controller={captcha} siteKey={captchaSiteKey} action="join" />
 						: null}
@@ -1078,26 +1103,28 @@ export function StepForm(
 				</div>
 			</div>
 
-			{/* Bottom track: the actions and the way to sign in, pinned — they never move between steps. */}
+			{/* Foot: Back and Continue, then the way to sign in — pinned, never moving between steps. */}
 			<div class="auth-wizard__foot">
 				<div class="auth-actions auth-actions--between">
 					<div class="auth-actions__lead">
 						{store.stepIndex.value > 0
 							? (
-								<Button
-									variant="text"
-									severity="secondary"
-									label="Back"
-									icon={<Icon name="chevron-left" />}
-									onClick={goPrev}
-								/>
+								<Tooltip content="Back" placement="top">
+									<Button
+										variant="text"
+										severity="secondary"
+										rounded
+										iconOnly
+										icon={<Icon name="chevron-left" />}
+										aria-label="Back"
+										class="auth-back"
+										onClick={goPrev}
+									/>
+								</Tooltip>
 							)
 							: null}
 					</div>
 					<div class="auth-actions__trail">
-						{step.optional
-							? <Button variant="text" severity="secondary" label="Skip for now" onClick={skip} />
-							: null}
 						<Button
 							variant="filled"
 							severity="primary"

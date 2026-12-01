@@ -129,6 +129,21 @@ export function readRedirect(params: URLSearchParams, fallback?: string): string
 	return safeRedirect(null, fallback);
 }
 
+/**
+ * The pages a guest signs up FROM that are no place to land once they have an account: the front page
+ * and the public explore landing. A sign-up that began on either (whatever its query) lands on the
+ * command center, `/home`, instead (Decision #664 (F)). A deeper page — a profile, a listing, an
+ * `/explore/…` detail — is kept: the reader was on their way somewhere.
+ */
+const SIGNUP_LANDING_PAGES: readonly string[] = ["/", "/explore"];
+
+/** Where a finished sign-up goes: the sanitised return path, with `/` and `/explore` sent to `/home`. */
+export function signupDestination(redirectTo: string | null | undefined): string {
+	const safe = safeRedirect(redirectTo);
+	const pathname = safe.split(/[?#]/)[0].toLowerCase().replace(/\/+$/, "") || "/";
+	return SIGNUP_LANDING_PAGES.includes(pathname) ? DEFAULT_REDIRECT : safe;
+}
+
 /** Append a sanitised `redirectTo` to a base path — used to thread the return path between steps. */
 export function withRedirect(path: string, redirectTo: string): string {
 	const safe = safeRedirect(redirectTo);

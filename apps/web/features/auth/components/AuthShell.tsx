@@ -5,8 +5,8 @@ import ThemeToggle from "@web/features/theme/islands/ThemeToggle.island.tsx";
 /**
  * AuthShell — the fixed, **non-scrolling** two-column auth frame. The whole surface is pinned to the
  * viewport (`100dvh`, `overflow: hidden`); the left `aside` is the rich interactive summary panel
- * (which owns the single Projective brand mark) and the right `main` carries a minimal top bar (the
- * theme toggle, and any page `utility` beside it) over the active form. Softness over outlines
+ * (which owns the single Projective brand mark) and the right `main` carries a minimal top bar (any
+ * page `utility` centred, the theme toggle at the end) over the active form. Softness over outlines
  * (DESIGN_SYSTEM.md §B.4): regions read through surface tint, depth, and spacing — the interactive
  * controls inside provide their own affordance.
  *
@@ -23,7 +23,7 @@ export interface AuthShellProps {
 	wide?: boolean;
 	/** Optional footer row pinned under the form. */
 	footer?: ComponentChildren;
-	/** Icon-only utilities for the top bar, placed before the theme toggle (`/join`'s Google button). */
+	/** Icon-only utilities centred in the top bar (`/join`'s Google button); the theme toggle ends it. */
 	utility?: ComponentChildren;
 }
 
@@ -35,10 +35,12 @@ export function AuthShell(
 			<aside class="auth__aside" aria-label="Overview">{aside}</aside>
 
 			<main class="auth__main">
-				{/* The brand mark lives once, in the aside; the top bar holds utilities and the theme toggle. */}
+				{/* The brand mark lives once, in the aside; the top bar centres utilities, ends with the toggle. */}
 				<header class="auth__topbar">
-					{utility}
-					<ThemeToggle />
+					<div class="auth__topbar-center">{utility}</div>
+					<div class="auth__topbar-end">
+						<ThemeToggle />
+					</div>
 				</header>
 
 				<div class="auth__stage">

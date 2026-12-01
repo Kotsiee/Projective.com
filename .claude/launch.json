@@ -2,6 +2,28 @@
 	"version": "0.0.1",
 	"configurations": [
 		{
+			"name": "web-onetap",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14877'; $env:GOOGLE_ONE_TAP_CLIENT_ID = ((Get-Content '.env.local' | Where-Object { $_ -match '^GOOGLE_CLIENT_ID=' } | Select-Object -First 1) -replace '^GOOGLE_CLIENT_ID=', '').Trim().Trim([char]34).Trim([char]39); deno task dev --port 14877 --strictPort"
+			],
+			"port": 14877,
+			"autoPort": false
+		},
+		{
+			"name": "web-join-mock",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14823'; deno task dev:mock --port 14823 --strictPort"
+			],
+			"port": 14823,
+			"autoPort": false
+		},
+		{
 			"name": "web-sc8",
 			"runtimeExecutable": "powershell",
 			"runtimeArgs": [

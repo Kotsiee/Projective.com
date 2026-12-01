@@ -49,6 +49,14 @@ export interface TagComboboxProps extends BaseFieldProps {
 	 * one row shows it as an addition rather than as a match.
 	 */
 	createLabel?: (query: string) => string;
+	/**
+	 * Whether the chosen tags render as removable tokens inside the field (default `true`). `false`
+	 * leaves the field for typing only, for a caller that shows the chosen tags elsewhere with their
+	 * own remove controls; the count, Backspace-removes-last and the announcements still apply.
+	 */
+	tokens?: boolean;
+	/** Fired with the typed query whenever it changes — typing, a commit clearing it, Escape. */
+	onQueryChange?: (query: string) => void;
 	class?: string;
 }
 
@@ -73,6 +81,8 @@ export function TagCombobox(props: TagComboboxProps): JSX.Element {
 		delay = 200,
 		labelFor,
 		createLabel,
+		tokens = true,
+		onQueryChange,
 		id,
 		name,
 		disabled,
@@ -110,7 +120,10 @@ export function TagCombobox(props: TagComboboxProps): JSX.Element {
 		);
 		state.value = next;
 		if (next.tags !== before.tags) ctrl.set(next.tags);
-		if (next.query !== before.query) schedule(next.query);
+		if (next.query !== before.query) {
+			schedule(next.query);
+			onQueryChange?.(next.query);
+		}
 		return handled;
 	};
 
@@ -174,26 +187,28 @@ export function TagCombobox(props: TagComboboxProps): JSX.Element {
 				)}
 				onClick={() => inputRef.current?.focus()}
 			>
-				<ul class="ui-tagbox__tags" aria-label="Tags">
-					{s.tags.map((tag, i) => (
-						<li key={tag} class="ui-tagbox__token">
-							<span class="ui-tagbox__token-label">{read(tag)}</span>
-							<button
-								type="button"
-								class="ui-tagbox__token-remove"
-								aria-label={`Remove ${read(tag)}`}
-								disabled={disabled || readOnly}
-								onClick={(e) => {
-									e.stopPropagation();
-									dispatch({ type: "remove", index: i });
-									inputRef.current?.focus();
-								}}
-							>
-								<Icon name="close" />
-							</button>
-						</li>
-					))}
-				</ul>
+				{tokens && (
+					<ul class="ui-tagbox__tags" aria-label="Tags">
+						{s.tags.map((tag, i) => (
+							<li key={tag} class="ui-tagbox__token">
+								<span class="ui-tagbox__token-label">{read(tag)}</span>
+								<button
+									type="button"
+									class="ui-tagbox__token-remove"
+									aria-label={`Remove ${read(tag)}`}
+									disabled={disabled || readOnly}
+									onClick={(e) => {
+										e.stopPropagation();
+										dispatch({ type: "remove", index: i });
+										inputRef.current?.focus();
+									}}
+								>
+									<Icon name="close" />
+								</button>
+							</li>
+						))}
+					</ul>
+				)}
 				<input
 					ref={inputRef}
 					id={inputId}
@@ -202,7 +217,7 @@ export function TagCombobox(props: TagComboboxProps): JSX.Element {
 					role="combobox"
 					class="ui-field__input ui-tagbox__input"
 					value={s.query}
-					placeholder={s.tags.length === 0 ? placeholder : undefined}
+					placeholder={!tokens || s.tags.length === 0 ? placeholder : undefined}
 					disabled={disabled}
 					readOnly={readOnly}
 					required={required && s.tags.length === 0}

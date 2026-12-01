@@ -7,6 +7,7 @@ import {
 	legacyAuthAliasTarget,
 	readRedirect,
 	safeRedirect,
+	signupDestination,
 	withRedirect,
 } from "./redirect.ts";
 
@@ -163,3 +164,21 @@ Deno.test("each retired alias has its route file, answering with a 308", async (
 	}
 });
 // #endregion
+
+Deno.test("a sign-up begun on the front page or the explore landing lands on /home", () => {
+	for (
+		const from of ["/", "/explore", "/explore/", "/explore?q=logo&sort=new", "/Explore", "/#top"]
+	) {
+		assertEquals(signupDestination(from), DEFAULT_REDIRECT, from);
+	}
+	assertEquals(DEFAULT_REDIRECT, "/home");
+});
+
+Deno.test("a sign-up begun anywhere deeper keeps its return path, still sanitised", () => {
+	assertEquals(signupDestination("/explore/services/svc-1a2b"), "/explore/services/svc-1a2b");
+	assertEquals(signupDestination("/@ada?tab=work"), "/@ada?tab=work");
+	assertEquals(signupDestination("/projects/prj-9x"), "/projects/prj-9x");
+	assertEquals(signupDestination("https://evil.example/"), DEFAULT_REDIRECT);
+	assertEquals(signupDestination("/login"), DEFAULT_REDIRECT);
+	assertEquals(signupDestination(null), DEFAULT_REDIRECT);
+});

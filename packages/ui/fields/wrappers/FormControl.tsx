@@ -27,6 +27,11 @@ export interface FormControlRenderArgs {
 export interface FormControlProps {
 	/** Visible label text. Rendered as a real `<label for>` bound to the control. */
 	label?: string;
+	/**
+	 * Meta text at the far end of the label row, outside the `<label>` — an "Optional" marker as a
+	 * `MetaLine`, never a pill (§B.11). Only rendered with a `label`.
+	 */
+	labelAside?: ComponentChildren;
 	/** Helper/description text (id wired into `aria-describedby`); shown per {@link hintMode}. */
 	hint?: string;
 	/**
@@ -76,6 +81,7 @@ export interface FormControlProps {
 export function FormControl(props: FormControlProps): JSX.Element {
 	const {
 		label,
+		labelAside,
 		hint,
 		hintMode = "popover",
 		note,
@@ -115,6 +121,9 @@ export function FormControl(props: FormControlProps): JSX.Element {
 					</label>
 					{rows.behindHint && (
 						<HintPopover label={`About ${label.toLowerCase()}`}>{hint}</HintPopover>
+					)}
+					{labelAside !== undefined && labelAside !== null && (
+						<span class="ui-form-control__aside">{labelAside}</span>
 					)}
 				</div>
 			)}

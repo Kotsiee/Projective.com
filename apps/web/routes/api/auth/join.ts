@@ -1,6 +1,6 @@
 import { define } from "@web/utils/state.ts";
 import { fieldErrors, JoinSchema } from "@features/auth/core/schema.ts";
-import { safeRedirect } from "@features/auth/core/redirect.ts";
+import { safeRedirect, signupDestination } from "@features/auth/core/redirect.ts";
 import { toAuthResponse, toReissuedAuthResponse } from "@features/auth/core/respond.ts";
 import { authSubject, refuseIfThrottled } from "@features/auth/core/throttle.ts";
 import { refuseIfCaptchaFails } from "@features/auth/core/captcha.ts";
@@ -154,6 +154,10 @@ export const handler = define.handlers({
 			if (botRefusal) return botRefusal;
 		}
 
+		// A new account lands where it was going, except that a sign-up begun on the front page or the
+		// explore landing goes to `/home` (Decision #664 (F)); the completions above keep theirs.
+		const joined = signupDestination(redirectTo);
+
 		if (data.type === "individual") {
 			// An OAuth sign-up is signed in already: its profile is a completion. A password sign-up has
 			// no session until it confirms its email, and that confirmation mints one from the new profile.
@@ -181,7 +185,7 @@ export const handler = define.handlers({
 					displayCurrency: data.displayCurrency,
 					country: data.country,
 					acceptTerms: data.acceptTerms,
-					redirectTo,
+					redirectTo: joined,
 				}),
 			);
 		}
@@ -220,7 +224,7 @@ export const handler = define.handlers({
 					purpose: data.purpose,
 				},
 				acceptTerms: data.acceptTerms,
-				redirectTo,
+				redirectTo: joined,
 			}),
 		);
 	},

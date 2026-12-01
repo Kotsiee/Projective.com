@@ -73,14 +73,32 @@ body:has(.auth) {
 	height: 100%;
 }
 
-/* The brand lives in the aside; the top bar carries its utilities and the theme toggle, at the end. */
+/*
+ * The brand lives in the aside. The top bar is three tracks — two equal `minmax(0, 1fr)` sides and an
+ * `auto` centre — so a page utility (`/join`'s Google circle) is centred on the form column by
+ * construction, whatever the theme toggle at the end measures.
+ */
 .auth__topbar {
-	display: flex;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 	align-items: center;
-	justify-content: flex-end;
-	gap: var(--space-3);
 	padding: var(--space-4) var(--space-5);
 	flex: none;
+}
+
+.auth__topbar-center {
+	grid-column: 2;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-block-size: var(--fld-h-md);
+}
+
+.auth__topbar-end {
+	grid-column: 3;
+	justify-self: end;
+	display: flex;
+	align-items: center;
 }
 
 /* Minimal, icon-only theme toggle — identical chrome to the marketing header's (site-shell.css),
@@ -325,18 +343,17 @@ body:has(.auth) {
 
 /* #region Step orchestration */
 /*
- * The wizard owns the whole form column under the top bar, as three tracks that never move:
- *  - top (`auto`): the progress strip and the "Optional" meta label, one fixed-height row;
- *  - body (`minmax(0, 1fr)`): the active step, centred by `margin-block: auto` — a safe centring
- *    that falls back to top-aligned, so a step that outgrows a short screen scrolls inside the body
- *    instead of being clipped at its head;
+ * The wizard owns the whole form column under the top bar, as two tracks:
+ *  - body (`minmax(0, 1fr)`): the progress strip directly above the active step, centred together
+ *    by `margin-block: auto` — a safe centring that falls back to top-aligned, so a step that
+ *    outgrows a short screen scrolls inside the body instead of being clipped at its head;
  *  - foot (`auto`): the action row and the sign-in line, pinned to the bottom of the column.
- * Because the top bar, the top track and the foot keep their heights on every step, Back, Continue
- * and "Sign in" hold the same coordinates from step to step; nothing a step renders can push them.
+ * Because the top bar and the foot keep their heights on every step, Back, Continue and "Sign in"
+ * hold the same coordinates from step to step; nothing a step renders can push them.
  */
 .auth--wide .auth__stage {
 	justify-content: flex-start;
-	padding-block: var(--space-2) var(--space-6);
+	padding-block: var(--space-2) var(--space-4);
 }
 
 .auth--wide .auth__panel {
@@ -346,16 +363,9 @@ body:has(.auth) {
 
 .auth-wizard {
 	display: grid;
-	grid-template-rows: auto minmax(0, 1fr) auto;
+	grid-template-rows: minmax(0, 1fr) auto;
 	block-size: 100%;
 	min-block-size: 0;
-}
-
-.auth-wizard__top {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	block-size: var(--space-5);
 }
 
 /*
@@ -416,6 +426,16 @@ body:has(.auth) {
 .auth-wizard__content > .auth-captcha,
 .auth-wizard__content > .auth-banner {
 	margin-block: var(--space-4) 0;
+}
+
+/*
+ * "Skip for now" sits directly under an optional step, on its leading edge. The negative inline margin
+ * is the Button's own inline padding, so the label's first letter lines up with the fields above.
+ */
+.auth-skip {
+	align-self: flex-start;
+	margin-block-start: var(--space-3);
+	margin-inline-start: calc(-1 * var(--btn-px));
 }
 
 /* `minmax(0, 1fr)`: a track of `1fr` cannot shrink below its input's intrinsic width (a password
@@ -701,25 +721,6 @@ body:has(.auth) {
 .auth .ui-form-control--invalid .ui-datepicker__trigger {
 	border-color: var(--fld-invalid-bd);
 	background: var(--fld-invalid-bg);
-}
-
-/*
- * A chosen tag is a solid brand chip (`--primary` / `--on-primary`, the filled pair pinned at 4.5:1
- * in every mode and contrast state), not the package's primary tint, which mixed into this surface's
- * filled field as a muddy, low-contrast teal.
- */
-.auth .ui-tagbox__token {
-	background: var(--primary);
-	color: var(--on-primary);
-}
-
-.auth .ui-tagbox__token-remove {
-	color: var(--on-primary);
-}
-
-.auth .ui-tagbox__token-remove:hover:not(:disabled) {
-	color: var(--on-primary);
-	background: color-mix(in srgb, var(--on-primary) var(--tint-strong), var(--primary));
 }
 
 .auth .ui-form-control {
@@ -1183,34 +1184,8 @@ body:has(.auth) {
 	margin-top: var(--space-5);
 }
 
-.join-aside__progress {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-}
-
-.join-aside__tick {
-	height: 0.3125rem;
-	flex: 1;
-	max-inline-size: 3rem;
-	border-radius: var(--radius-xl);
-	background: color-mix(in srgb, var(--on-primary) var(--tint-strong), var(--primary));
-	transition:
-		background-color var(--dur-slow) var(--ease-standard),
-		flex-grow var(--dur-slow) var(--spring-standard);
-}
-
-.join-aside__tick.is-done {
-	background: color-mix(in srgb, var(--on-primary) 55%, var(--primary));
-}
-
-.join-aside__tick.is-active {
-	background: var(--on-primary);
-	flex-grow: 1.6;
-}
-
 .join-aside__trust {
-	margin: var(--space-4) 0 0;
+	margin: 0;
 	font-size: var(--text-xs);
 	line-height: 1.4;
 	color: color-mix(in srgb, var(--on-primary) 68%, var(--primary));
@@ -1218,11 +1193,13 @@ body:has(.auth) {
 /* #endregion */
 
 /* #region Join — form crumbs + Google */
+/* The one progress bar on the page, directly above the active step. */
 .auth-crumbs {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
 	flex: none;
+	margin-block-end: var(--space-4);
 }
 
 .auth-crumbs__tick {
@@ -1244,14 +1221,6 @@ body:has(.auth) {
 	inline-size: 2.4rem;
 }
 
-/*
- * "Optional" is meta text (`MetaLine`), never a pill: it cannot be acted on (§B.11). Scoped to the
- * track because the package's `.ui-meta-line { margin: 0 }` loads after this sheet.
- */
-.auth-wizard__top .auth-crumbs__optional {
-	margin-inline-start: auto;
-}
-
 /* The Google "G" inside the full-width step-1.1 button and the icon-only top-bar circle. */
 .auth-google__mark {
 	display: block;
@@ -1262,14 +1231,87 @@ body:has(.auth) {
 
 /*
  * #region Join — tag pickers (purpose · skills · departments)
- * The chosen tags live in the `TagCombobox` (its own tokens, count and portalled list); under it,
- * one short row of suggestions — controls, so they may be contained — that never wraps past two
- * rows on the form column, and keeps to four on a phone.
+ * Three stacked parts: the chosen chips, the suggestion pills, then the typing-only `TagCombobox`
+ * (its count and portalled "Add “…”" row are its own). Chips and pills are controls, so they may be
+ * contained (§B.11). The chosen and suggestion areas each hold two rows of height from the start, so
+ * adding, removing or filtering never moves the parts below; the pills keep to four on a phone.
  */
 .join-tags {
 	display: flex;
 	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.join-tags__chosen,
+.join-tags__suggestions {
+	min-block-size: calc(2 * var(--fld-h-sm) + var(--space-2));
+}
+
+/* A crowded step's picker (departments) reserves one chip row and grows past it. */
+.join-tags--compact .join-tags__chosen {
+	min-block-size: var(--fld-h-sm);
+}
+
+.join-tags__chips {
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
 	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* A chosen tag: the inverted pair (`--on-surface` fill, `--surface` ink) — white on the dark theme. */
+.join-tags__chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-block-size: var(--fld-h-sm);
+	padding-inline: var(--space-3) var(--space-1);
+	border-radius: var(--radius-full);
+	background: var(--on-surface);
+	color: var(--surface);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+}
+
+.join-tags__chip-remove {
+	display: inline-grid;
+	place-items: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--surface);
+	cursor: pointer;
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--spring-standard);
+}
+
+.join-tags__chip-remove:hover {
+	background: color-mix(in srgb, var(--surface) var(--tint-strong), var(--on-surface));
+}
+
+.join-tags__chip-remove:active {
+	transform: scale(var(--btn-press-scale-icon));
+}
+
+.join-tags__chip-remove:focus-visible {
+	outline: none;
+	box-shadow: var(--focus-ring-shadow);
+}
+
+.join-tags__empty {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--fld-h-sm);
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
 }
 
 .join-tags__suggest {
@@ -1320,6 +1362,9 @@ body:has(.auth) {
 }
 
 .join-tags__note {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--fld-h-sm);
 	margin: 0;
 	font-size: var(--text-sm);
 	color: var(--text-secondary);
@@ -1422,7 +1467,8 @@ body:has(.auth) {
 	.auth-choice:active,
 	.auth-choice:hover .auth-choice__art,
 	.auth-choice.is-active .auth-choice__art,
-	.join-tags__pill:active {
+	.join-tags__pill:active,
+	.join-tags__chip-remove:active {
 		transform: none;
 	}
 }
@@ -1430,7 +1476,8 @@ body:has(.auth) {
 :root[data-motion="reduced"] .auth-choice:active,
 :root[data-motion="reduced"] .auth-choice:hover .auth-choice__art,
 :root[data-motion="reduced"] .auth-choice.is-active .auth-choice__art,
-:root[data-motion="reduced"] .join-tags__pill:active {
+:root[data-motion="reduced"] .join-tags__pill:active,
+:root[data-motion="reduced"] .join-tags__chip-remove:active {
 	transform: none;
 }
 /* #endregion */

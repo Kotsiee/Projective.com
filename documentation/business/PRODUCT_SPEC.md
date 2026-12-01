@@ -4552,13 +4552,14 @@ address asks for the current password instead (§Settings, Email addresses).
 ### Onboarding step sequence (single-screen, non-scrolling wizard)
 
 `/join` is a fixed, viewport-height (no-scroll) two-column experience: a deep-primary **illustrative
-sidebar** — a single large SVG scene that adapts to the active step, expressive imaginative step
-titles (never a literal "Step 1.2"), and a progress track — beside a stepped form. Choice-only steps
+sidebar** — a single large SVG scene that adapts to the active step and expressive imaginative step
+titles (never a literal "Step 1.2") — beside a stepped form, whose one progress track sits directly
+above the step (Decision #664). Choice-only steps
 **auto-advance** the instant a card is pressed (no "Next" click) — the already-picked card too, so a
 reader who stepped Back goes on by pressing their choice again — and the first step opens
 **neutral** (neither account type pre-selected). Back, Continue and "Already have an account? Sign
 in" hold the same place on every step; only the step's own content may scroll, and only on a screen
-too short for it (Decision #663).
+too short for it (Decision #663). An optional step offers "Skip for now" directly beneath it.
 
 **Account paths diverge on the first choice.** An **Individual** is asked **1.2** Client or
 Freelancer _(required)_. An **Enterprise is a buyer/client by definition** — it registers to hire,
@@ -4604,16 +4605,19 @@ accepted only an older version, or none, must accept it on `/join?complete=terms
 app again. Any other new version applies through the Terms' continued-use clause. Acceptance records
 are kept for the life of the account plus 6 years (`finance-model.md` §17).
 
-The optional Purpose/Skills tags are chosen in a combobox that holds the chosen tags (a suggestion,
-a typed match from the list, or the reader's own words), over one short row of suggestions ranked by
-the earlier answers — the hire/work choice ranks the purposes, the chosen purposes seed the skills —
-and by what pairs with the tags already chosen; capped at **5** per cluster.
+The optional Purpose/Skills tags are chosen in three stacked parts (Decision #664): the chosen tags
+as removable chips; one short row of suggestions, ranked by the earlier answers — the hire/work
+choice ranks the purposes, the chosen purposes seed the skills — and by what pairs with the tags
+already chosen, which narrows to the matches while the reader types; and a field for typing only,
+which adds the reader's own words. Capped at **5** per cluster.
 
 ### Return-path redirection (`redirectTo`)
 
 Every auth surface carries a **`redirectTo`** query parameter — the in-app path the user was on
 before entering the flow. After a successful join/login **and** verification, the user is returned
-to that exact path. `redirectTo` is untrusted input and is sanitised to a **same-origin absolute
+to that exact path — except that a sign-up begun on the front page (`/`) or the explore landing
+(`/explore`, whatever its query) lands on `/home`, the command center, since a new account has
+nowhere it was heading (Decision #664). A deeper page is kept. `redirectTo` is untrusted input and is sanitised to a **same-origin absolute
 path** before use (open-redirect guard). The dashboard auth-guard bounce populates it (renamed from
 `redirect` → `redirectTo`, 2026-07-13, for one consistent contract).
 

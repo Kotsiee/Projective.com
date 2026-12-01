@@ -6,10 +6,10 @@ import { Logo } from "@web/components/Logo.tsx";
 /**
  * SummaryPanel — the reimagined left column of the onboarding experience: a deep-primary field with
  * one large, adaptive {@link HeroScene} illustration that shifts to represent the active step, big
- * expressive typography (mixed thin/bold weights, never a literal "Step 1.2"), and a slim progress
- * track. It reacts to the same wizard store as the form, so the scene, copy, and progress all move in
- * lockstep with the user's choices. The old glass "passport" card is intentionally gone — the SVG is
- * now the single focal point.
+ * expressive typography (mixed thin/bold weights, never a literal "Step 1.2"), and the trust line. It
+ * reacts to the same wizard store as the form, so the scene and copy move in lockstep with the user's
+ * choices. The progress lives once, in the form column above the step (Decision #664); the old glass
+ * "passport" card is intentionally gone — the SVG is the single focal point.
  */
 
 interface HeroCopy {
@@ -136,8 +136,6 @@ function heroCopy(store: JoinStore): HeroCopy {
 }
 
 export function SummaryPanel({ store }: { store: JoinStore }): JSX.Element {
-	const steps = store.steps.value;
-	const activeIndex = store.stepIndex.value;
 	const current = store.current.value;
 	const { kicker, title: heroTitle, lede } = heroCopy(store);
 
@@ -159,22 +157,6 @@ export function SummaryPanel({ store }: { store: JoinStore }): JSX.Element {
 			</div>
 
 			<div class="join-aside__foot">
-				<div
-					class="join-aside__progress"
-					role="progressbar"
-					aria-valuenow={activeIndex + 1}
-					aria-valuemin={1}
-					aria-valuemax={steps.length}
-				>
-					{steps.map((s, i) => (
-						<span
-							key={s.id}
-							class={`join-aside__tick${i === activeIndex ? " is-active" : ""}${
-								i < activeIndex ? " is-done" : ""
-							}`}
-						/>
-					))}
-				</div>
 				<p class="join-aside__trust">Escrow-backed · funds and work protected at every stage.</p>
 			</div>
 		</div>

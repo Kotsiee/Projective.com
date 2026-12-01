@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX, VNode } from "preact";
+import type { CSSProperties, JSX } from "preact";
 import { useState } from "preact/hooks";
 import "../styles/field.css";
 import "../styles/password.css";
@@ -9,6 +9,7 @@ import { useId } from "../hooks/useId.ts";
 import { ariaInvalid, fieldModifiers } from "../core/field.ts";
 import { describedBy } from "../core/ids.ts";
 import type { BaseFieldProps, Bindable, FieldVariant, ValueChange } from "../types/mod.ts";
+import { Icon } from "../../icons/mod.ts";
 
 export interface PasswordProps extends BaseFieldProps {
 	/** Bound secret value. */
@@ -30,28 +31,6 @@ export interface PasswordProps extends BaseFieldProps {
 	class?: string;
 	style?: CSSProperties;
 }
-
-const EYE: VNode = (
-	<svg viewBox="0 0 20 20" width="1em" height="1em" aria-hidden="true" fill="none">
-		<path
-			d="M1.5 10S4.5 4 10 4s8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6Z"
-			stroke="currentColor"
-			stroke-width="1.4"
-		/>
-		<circle cx="10" cy="10" r="2.5" stroke="currentColor" stroke-width="1.4" />
-	</svg>
-);
-const EYE_OFF: VNode = (
-	<svg viewBox="0 0 20 20" width="1em" height="1em" aria-hidden="true" fill="none">
-		<path
-			d="M1.5 10S4.5 4 10 4c1.6 0 3 .5 4.2 1.2M18.5 10s-3 6-8.5 6c-1.6 0-3-.5-4.2-1.2"
-			stroke="currentColor"
-			stroke-width="1.4"
-			stroke-linecap="round"
-		/>
-		<path d="M3 3l14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-	</svg>
-);
 
 type StrengthTier = "empty" | "weak" | "medium" | "strong";
 
@@ -167,7 +146,9 @@ export function Password(props: PasswordProps): JSX.Element {
 						disabled={disabled}
 						onClick={() => setVisible((v) => !v)}
 					>
-						<span class="ui-password__toggle-icon">{visible ? EYE_OFF : EYE}</span>
+						<span class="ui-password__toggle-icon">
+							<Icon name={visible ? "eye-off" : "eye"} />
+						</span>
 					</button>
 				)}
 			</span>
