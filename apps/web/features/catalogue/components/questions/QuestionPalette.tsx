@@ -17,6 +17,7 @@ export const KIND_ICONS: Readonly<Record<IntakeFieldKind, IconName>> = {
 	select: "chevron-down",
 	multiselect: "list",
 	pills: "tag",
+	file: "upload",
 };
 
 /** The drag type a palette tile carries. */

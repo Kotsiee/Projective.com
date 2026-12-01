@@ -356,13 +356,17 @@ or its member switch. A grant counts in `files.fn_can_read` only while the file 
 | `granted_by`                 | uuid                 | FK → `auth.users.id`: the owner or the editor who added it.              |
 | `created_at` / `updated_at`  | timestamptz          | `updated_at` moves on a role change and on revocation.                   |
 | `revoked_at` / `revoked_by`  | timestamptz / uuid   | Revoking is a column, never a `DELETE`. `item_grants_revoked_check`: both or neither. |
+| `source_table` / `source_id` | text / uuid          | The buyer's answer that made the grant (MARKETPLACE SC13, Decisions #639, #648): `marketplace.quote_requests`, `projects.project_invitations`, `projects.service_instantiations` or `finance.order_lines` (`item_grants_source_table_check`) and its row; both or neither (`item_grants_source_check`). NULL on a grant made by hand, and cleared when the owner changes the grant's role by hand. Polymorphic, so no FK. |
 
 **Indexes:** `idx_files_item_grants_live` — UNIQUE `(item_id, grantee_kind, grantee_id)` partial on
 `revoked_at IS NULL` (one live grant per grantee, a revoked row never blocks a new one);
 `idx_files_item_grants_grantee` — `(grantee_kind, grantee_id)`, partial on live rows.
 
-Written only by the definer `files.set_item_access`: RLS is on with a read policy and no write policy.
-See [Functions.md](Functions.md) and [Policies.md](Policies.md).
+Written only by definers: `files.set_item_access` (by hand), and `files.fn_share_answer_files` /
+`files.fn_revoke_answer_files` when a buyer's answer carries a file to a seller and is later withdrawn
+(SC13; [Functions.md](Functions.md#-files-a-buyers-answer-carries-to-a-seller-marketplace-sc13)). RLS
+is on with a read policy and no write policy. See [Functions.md](Functions.md) and
+[Policies.md](Policies.md).
 
 ## 📉 `files.download_events`
 

@@ -16,8 +16,9 @@ import { downloadObject, removeObjects, signedUploadUrl, uploadObject } from "..
 import type { ReadActor } from "../read-actor.ts";
 import { objectName, writeTiers } from "../media/library.ts";
 import { canFileInto, dedupVerdicts, type FilesOwner, readAsset, readQuota } from "./live-library.ts";
-import { admitUpload, LIBRARY_ANY, markUpload, settleAdmission } from "./admission.ts";
+import { admitUpload, INTAKE, LIBRARY_ANY, markUpload, settleAdmission } from "./admission.ts";
 import { declarationRoom, TOO_MANY_PENDING } from "./declarations.ts";
+import { INTAKE_FILE_MAX_BYTES, intakeFileAllowed } from "@projective/types/services";
 
 /**
  * live-uploads — the `/files` hub's upload handshake, live: declare → PUT → complete.
@@ -77,12 +78,51 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 // #region Init
 
 /**
+ * A buyer question's file (MARKETPLACE SC13, Decisions #639 (1), #648 (1a′)): the buyer's own library,
+ * its root, at the Link tier, whatever owner, folder or tier was declared: the seller's grant then opens
+ * it under #402, and no share link exists. The intake types and size are checked here first; the bytes
+ * are judged by the `intake` admission policy. Any other upload passes through unchanged.
+ */
+function intakeDeclaration(actor: Actor, input: UploadInit): Result<UploadInit> {
+	if (input.purpose !== "intake") return { ok: true, data: input };
+	if (!intakeFileAllowed(input.name, input.mimeType)) {
+		return {
+			ok: false,
+			status: 422,
+			message: "Send a picture, a PDF, a text or Office document, or a ZIP.",
+			errors: { file: "type" },
+		};
+	}
+	if (input.sizeBytes > INTAKE_FILE_MAX_BYTES) {
+		return {
+			ok: false,
+			status: 422,
+			message: `This file is larger than ${mib(INTAKE_FILE_MAX_BYTES)}.`,
+			errors: { file: "too_large" },
+		};
+	}
+	return {
+		ok: true,
+		data: {
+			...input,
+			ownerType: "user",
+			ownerId: actor.userId,
+			folderId: null,
+			visibility: "link",
+		},
+	};
+}
+
+/**
  * Declare an upload into a library the caller holds and answer with a scoped ticket.
  *
  * The allowance is METERED here: over it, the upload is refused only once the platform enforces
  * storage quotas (fail-open until a human flips `storage_quota_enforced`), and otherwise warned about.
  */
-export async function initUpload(actor: Actor, input: UploadInit): Promise<Result<UploadTicket>> {
+export async function initUpload(actor: Actor, declared: UploadInit): Promise<Result<UploadTicket>> {
+	const intake = intakeDeclaration(actor, declared);
+	if (!intake.ok) return intake;
+	const input = intake.data;
 	const owner: FilesOwner = { ownerType: input.ownerType, ownerId: input.ownerId };
 	if (!(await canFileInto(actor, owner))) return { ok: false, status: 403, message: DENIED_OWNER };
 	if (input.sizeBytes <= 0) {
@@ -273,7 +313,7 @@ export async function completeUpload(actor: Actor, input: UploadComplete): Promi
 			: { ownerType: row.owner_type as FilesOwner["ownerType"], ownerId: row.owner_entity_id ?? "" };
 
 		const admission = await admitUpload({
-			policy: LIBRARY_ANY,
+			policy: input.purpose === "intake" ? INTAKE : LIBRARY_ANY,
 			bytes,
 			rowId: row.id,
 			displayName: row.display_name,

@@ -386,6 +386,7 @@ the server's envelope):
 | `library_any`   | `/files` (`live-uploads.ts`)              | Anything but a program (an `.exe`, ELF, Mach-O or `.msi`); markup inert or sanitised (below) | 50 MB |
 | `library_media` | the media picker (`media/library.ts`)     | JPEG, PNG, GIF, WebP stills; MP4, WebM, MOV videos (with a poster) | 25 MB still, 50 MB video |
 | `contact`       | `/contact` (`contact/live-attachments.ts`) | Pictures, PDFs and plain text                                     | 10 MB              |
+| `intake`        | a buyer question's file (`live-uploads.ts`, `purpose: "intake"`) | Pictures (JPEG, PNG, GIF, WebP, HEIC, AVIF), PDFs, plain text (CSV, Markdown, RTF filed as `text/plain`), Office (OOXML and legacy, macros admitted private) and ZIP; never a program, markup or a video. Filed to the buyer's own library root at the Link tier (MARKETPLACE SC13, Decisions #639 (1b), #648 (1a′)) | 10 MB |
 
 The sniff names PDF, ZIP, OOXML (by `[Content_Types].xml`, its kind by `word/` · `xl/` · `ppt/`) and
 OLE2 (legacy Word, Excel, PowerPoint by stream name); a polyglot is judged by its leading magic. A

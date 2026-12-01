@@ -395,6 +395,7 @@ import type {
 	TimelinePage,
 	UpdateProject,
 } from "@projective/types/projects";
+import { checkIntakeFiles } from "../files/intake-answers.ts";
 
 /**
  * ProjectBackendService — the FAT server-side service behind the `/projects` middle-nav feed.
@@ -2309,7 +2310,7 @@ export class ProjectBackendService {
 			return fail(404, { message: `No profile found for "@${handle}".` });
 		}
 		const intake = sellerRead.data.profile.hireIntake ?? [];
-		const answers = normaliseIntakeAnswers(intake, input.answers);
+		let answers = normaliseIntakeAnswers(intake, input.answers);
 		const intakeBlock = intakeRefusal(intake, answers);
 		if (intakeBlock) {
 			return fail(422, {
@@ -2317,6 +2318,15 @@ export class ProjectBackendService {
 				errors: { [`answers.${intakeBlock.fieldId}`]: intakeBlock.code },
 			});
 		}
+		// A file answer must be the buyer's own finished upload (SC13, #639 (1)); its name becomes the file's.
+		const filed = await checkIntakeFiles(actor.accessToken, actor.userId, intake, answers);
+		if (!filed.ok) {
+			return fail(422, {
+				message: filed.refusal.message,
+				errors: { [`answers.${filed.refusal.fieldId}`]: filed.refusal.code },
+			});
+		}
+		answers = filed.answers;
 
 		const screened = await screenIntro<HireSent>(actor, input.projectId, input.message);
 		if (screened) return screened;
@@ -4857,7 +4867,21 @@ export class ProjectBackendService {
 			});
 		}
 		const { view, catalog } = listing;
-		const answers = normaliseIntakeAnswers(view.service?.intake ?? [], input.answers);
+		const intake = view.service?.intake ?? [];
+		// A file answer must be the buyer's own finished upload (SC13, #639 (1)); its name becomes the file's.
+		const filed = await checkIntakeFiles(
+			actor.accessToken,
+			actor.userId,
+			intake,
+			normaliseIntakeAnswers(intake, input.answers),
+		);
+		if (!filed.ok) {
+			return fail(422, {
+				message: filed.refusal.message,
+				errors: { [`answers.${filed.refusal.fieldId}`]: filed.refusal.code },
+			});
+		}
+		const answers = filed.answers;
 		const currency = input.currency?.toUpperCase() ?? null;
 		const settled = (data: { draft: PipelineDraft; created: boolean }) =>
 			ok(data, {

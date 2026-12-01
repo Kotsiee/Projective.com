@@ -1,9 +1,13 @@
 import { assertEquals } from "@std/assert";
 import {
 	emptyIntakeAnswers,
+	INTAKE_FILE_MAX_BYTES,
+	INTAKE_FILES_MAX,
 	intakeAnswerLines,
 	IntakeFieldSchema,
 	IntakeFieldsSchema,
+	intakeFileAnswers,
+	intakeFileMimeAllowed,
 	intakeListRefusal,
 	intakeLockRefusal,
 	intakePriceAdjustment,
@@ -356,5 +360,92 @@ Deno.test("numeric follow-ups — the publish lock holds the line a follow-up is
 		{ ...before[1], condition: { fieldId: "pages", greaterThan: 20 } },
 	]);
 	assertEquals(typeof intakeLockRefusal(before, moved), "string");
+});
+// #endregion
+
+// #region File answers (MARKETPLACE SC13, Decisions #639 (1a), (1b), #648)
+const A = "11111111-1111-4111-8111-111111111111";
+const B = "22222222-2222-4222-8222-222222222222";
+const C = "33333333-3333-4333-8333-333333333333";
+
+Deno.test("file answers — a question may take one to five of the buyer's files", () => {
+	const fields = IntakeFieldsSchema.parse([
+		{ id: "brief", kind: "file", label: "Your brief", required: true, maxFiles: 2 },
+		{ id: "one", kind: "file", label: "A sample" },
+	]);
+	assertEquals(emptyIntakeAnswers(fields), { brief: [], one: [] });
+	assertEquals(intakeRefusal(fields, emptyIntakeAnswers(fields))?.code, "required");
+	const two = [{ fileId: A, name: "brief.pdf" }, { fileId: B, name: "notes.docx" }];
+	assertEquals(intakeRefusal(fields, { brief: two, one: [] }), null);
+	assertEquals(
+		intakeRefusal(fields, { brief: [...two, { fileId: C, name: "x.zip" }] })?.code,
+		"too_many",
+	);
+	assertEquals(intakeRefusal(fields, { brief: two, one: two })?.code, "too_many");
+	assertEquals(intakeRefusal(fields, { brief: ["brief.pdf"] })?.code, "wrong_shape");
+	assertEquals(
+		intakeRefusal(fields, { brief: [{ fileId: "not-a-file", name: "x" }] })?.code,
+		"wrong_shape",
+	);
+	assertEquals(intakeAnswerLines(fields, { brief: two, one: [] }), [
+		"Your brief: brief.pdf, notes.docx",
+	]);
+	assertEquals(
+		IntakeFieldSchema.safeParse({ id: "f", kind: "file", label: "F", maxFiles: 6 }).success,
+		false,
+	);
+});
+
+Deno.test("file answers — the files a seller is sent are the ones the buyer is asked for", () => {
+	const fields = IntakeFieldsSchema.parse([
+		{ id: "has", kind: "boolean", label: "Do you have a brief?" },
+		{ id: "brief", kind: "file", label: "Upload it", condition: { fieldId: "has", anyOf: [true] } },
+	]);
+	const answers = { has: false, brief: [{ fileId: A, name: "brief.pdf" }] };
+	assertEquals(intakeFileAnswers(fields, answers), []);
+	assertEquals(intakeFileAnswers(fields, { ...answers, has: true }), [{
+		fieldId: "brief",
+		fileId: A,
+		name: "brief.pdf",
+	}]);
+});
+
+Deno.test("file answers — the publish lock refuses turning a question into a file question", () => {
+	const before = IntakeFieldsSchema.parse([{ id: "q", kind: "text", label: "Brief" }]);
+	const after = IntakeFieldsSchema.parse([{ id: "q", kind: "file", label: "Brief" }]);
+	assertEquals(typeof intakeLockRefusal(before, after), "string");
+	const fewer = IntakeFieldsSchema.parse([{ id: "q", kind: "file", label: "Brief", maxFiles: 3 }]);
+	assertEquals(typeof intakeLockRefusal(after, fewer), "string");
+});
+
+Deno.test("file answers — what an answer's upload may be: pictures, PDF, text, Office and ZIP, 10 MB", () => {
+	for (
+		const ok of [
+			"image/png",
+			"image/jpeg",
+			"application/pdf",
+			"text/plain",
+			"application/zip",
+			"application/msword",
+			"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+			"application/vnd.ms-powerpoint",
+		]
+	) {
+		assertEquals(intakeFileMimeAllowed(ok), true, ok);
+	}
+	for (
+		const no of [
+			"image/svg+xml",
+			"text/html",
+			"application/x-msdownload",
+			"video/mp4",
+			"audio/mpeg",
+		]
+	) {
+		assertEquals(intakeFileMimeAllowed(no), false, no);
+	}
+	assertEquals(INTAKE_FILE_MAX_BYTES, 10 * 1024 * 1024);
+	assertEquals(INTAKE_FILES_MAX, 5);
 });
 // #endregion

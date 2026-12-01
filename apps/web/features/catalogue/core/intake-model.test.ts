@@ -4,6 +4,7 @@ import {
 	addFollowUp,
 	canBeFollowed,
 	insertQuestion,
+	INTAKE_KIND_LABELS,
 	intakeLocked,
 	intakeLockRefusal,
 	intakeNodes,
@@ -13,6 +14,7 @@ import {
 	newIntakeField,
 	nextFieldId,
 	optionValue,
+	PALETTE_KINDS,
 	removeBranch,
 	toBranchOrder,
 	withKind,
@@ -254,3 +256,15 @@ Deno.test("a number range changes mode and figures, and never turns around", () 
 	assertEquals(withRangeFigure(between, "greaterThan", 12), between);
 });
 // #endregion
+
+Deno.test("file questions — the palette's seventh tile; never followed; its cap is locked once published (SC13)", () => {
+	assertEquals(PALETTE_KINDS.length, 7);
+	assertEquals(PALETTE_KINDS[6], "file");
+	assertEquals(INTAKE_KIND_LABELS.file, "File upload");
+	const field = newIntakeField("file", []);
+	assertEquals([field.kind, field.options], ["file", []]);
+	assertEquals(canBeFollowed(field), false);
+	const two = { ...field, maxFiles: 2 };
+	assertEquals(typeof intakeLockRefusal([field], [two]), "string");
+	assertEquals(intakeLockRefusal([two], [{ ...two, label: "Your files" }]), null);
+});

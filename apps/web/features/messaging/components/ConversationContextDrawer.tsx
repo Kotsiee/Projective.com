@@ -127,7 +127,27 @@ function Request({ engagement: e }: { engagement: ConversationEngagement }): JSX
 						{e.answers.map((a, i) => (
 							<div class="msg-ctx__row" key={i}>
 								<dt class="msg-ctx__label">{a.label}</dt>
-								<dd class="msg-ctx__value">{a.value || "Not answered"}</dd>
+								<dd class="msg-ctx__value">
+									{a.files && a.files.length > 0
+										? a.files.map((file, j) => (
+											<span key={j}>
+												{j > 0 && ", "}
+												{file.href
+													? (
+														<a
+															class="msg-ctx__link"
+															href={file.href}
+															target="_blank"
+															rel="noopener"
+														>
+															{file.name}
+														</a>
+													)
+													: file.name}
+											</span>
+										))
+										: a.value || "Not answered"}
+								</dd>
 							</div>
 						))}
 					</dl>

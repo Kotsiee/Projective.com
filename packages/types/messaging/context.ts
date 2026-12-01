@@ -52,6 +52,15 @@ export type EngagementStatus = z.infer<typeof EngagementStatus>;
 export const EngagementAnswerSchema = z.object({
 	label: z.string().min(1).max(200),
 	value: z.string().max(2000),
+	/**
+	 * A file question's files (MARKETPLACE SC13, Decisions #639, #648): each file's name, and its
+	 * inspector address when the reader can open it (the invited seller through the invitation's
+	 * grant), else `null`. Absent on every other answer.
+	 */
+	files: z.array(z.object({ name: z.string().max(200), href: z.string().max(300).nullable() })).max(
+		5,
+	)
+		.optional(),
 });
 export type EngagementAnswer = z.infer<typeof EngagementAnswerSchema>;
 

@@ -146,6 +146,31 @@ Deno.test("quoteViewOf — the answers read back by their labels, the hash and t
 	assertEquals(termsReference(HASH), "3F2A9C1E");
 });
 
+Deno.test("quoteViewOf — a file answer is a link the viewer can open, apart from the text lines (SC13)", () => {
+	const file = "11111111-1111-4111-8111-111111111111";
+	const gone = "22222222-2222-4222-8222-222222222222";
+	const base = row();
+	const view = quoteViewOf(
+		{
+			...base,
+			intake_fields: [
+				...(base.intake_fields as unknown[]),
+				{ id: "brief", kind: "file", label: "Your brief", maxFiles: 2 },
+			],
+			answers: {
+				...base.answers,
+				brief: [{ fileId: file, name: "brief.pdf" }, { fileId: gone, name: "old.pdf" }],
+			},
+		},
+		new Map([[file, "/inspect/fil-23456789ab"]]),
+	);
+	assertEquals(view.answerLines, ["Screens or pages: 4 pages"]);
+	assertEquals(view.answerFiles, [
+		{ question: "Your brief", name: "brief.pdf", href: "/inspect/fil-23456789ab" },
+		{ question: "Your brief", name: "old.pdf", href: null },
+	]);
+});
+
 function card(extra: Partial<QuoteCardRow> = {}): QuoteCardRow {
 	return QuoteCardRowSchema.parse({
 		event_id: "7a6b5c4d-3e2f-4a1b-8c0d-9e8f7a6b5c4d",

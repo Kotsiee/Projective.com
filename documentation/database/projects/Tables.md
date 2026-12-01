@@ -384,7 +384,7 @@ its row, so a replay of its key still resolves. A separate table rather than two
 | `blueprint_id`    | uuid        | FK → `marketplace.service_blueprints.id`, `ON DELETE SET NULL`.                                          |
 | `owner_user_id`   | uuid        | NOT NULL. FK → `org.users_public.user_id`. Always `auth.uid()` of the caller — the BUYER who made the request, not the project's owner (its seller, Decision #427). |
 | `idempotency_key` | text        | NOT NULL, 8–120 chars. UNIQUE per owner (`service_instantiations_owner_key`): the client's own retry key. |
-| `intake_answers`  | jsonb       | NOT NULL `DEFAULT '{}'`, an object (`IntakeAnswersSchema`), reduced to the listing's own field ids.      |
+| `intake_answers`  | jsonb       | NOT NULL `DEFAULT '{}'`, an object (`IntakeAnswersSchema`), reduced to the listing's own field ids. A file answer's files are granted to the engagement's owner (team, else person) on insert (`trg_service_instantiations_answer_files`) and held from deletion until the engagement is completed, cancelled or archived ([files](../files/Functions.md#-files-a-buyers-answer-carries-to-a-seller-marketplace-sc13), SC13). |
 | `brief`           | text        | The buyer's own description of what they need (`p_brief`, trimmed, 1–8000 chars, `ck_service_instantiations_brief`); NULL when none. A bought One-Off or Task records its required brief here too (Decision #520). |
 | `currency`        | text        | NOT NULL, `^[A-Z]{3}$` — always the listing's (a different code is refused, `PC409`).                     |
 | `created_at`      | timestamptz | NOT NULL `DEFAULT now()`.                                                                                |
@@ -579,6 +579,8 @@ Project-scoped invitations, deliberately **not** `org.org_invitations` (which is
 `revoked_at` when the inviter withdraws an offer (T&S P2b, Decision #636). **Indexes:**
 `idx_project_invitations_target_user` (`target_user_id, status` WHERE `target_user_id IS NOT NULL`)
 · `uq_project_invitations_open_seat` · `uq_project_invitations_open_email` (both below).
+
+A file question's answer (SC13, #639, #648) is granted to `target_user_id` when a `pending` invitation is written and revoked when it is `revoked` (`trg_project_invitations_answer_files`); the inviter cannot delete it while the invitation is pending ([files](../files/Functions.md#-files-a-buyers-answer-carries-to-a-seller-marketplace-sc13)).
 
 **Exactly one addressee** — `ck_project_invitations_addressee` requires `target_email` XOR
 `target_user_id`. Email-addressed rows are the pre-existing "invite someone who may have no
@@ -1101,7 +1103,7 @@ Who is enrolled in a cohort. One row per (cohort, user) — `cohort_memberships_
 | `user_id`               | uuid        | NOT NULL. FK → `org.users_public.user_id`.         |
 | `seats`                 | integer     | 1–500; occupancy sums it.                          |
 | `status`                | text        | `active` · `cancelled` · `completed`.              |
-| `order_line_id`         | uuid        | The line that paid for the seats (FK in 00000032). |
+| `order_line_id`         | uuid        | The line that paid for the seats (FK in 00000032). A paid, unsponsored seat grants the session's owner (team, else person) the files its line's `intake_answers` carry, and holds them from deletion while the seat is `active` (`trg_cohort_memberships_answer_files`, [files](../files/Functions.md#-files-a-buyers-answer-carries-to-a-seller-marketplace-sc13), SC13). |
 | `sponsor_membership_id` | uuid        | **Decision #522.** A seat claimed through a buyer's seat link: the membership whose paid seats it draws on (self-FK). Exactly one seat, no escrow of its own (`ck_cohort_memberships_sponsored`); it ends with the sponsor's membership and returns to it when given up (`trg_cohort_sponsored_seats`). |
 | `joined_at`             | timestamptz | NOT NULL `DEFAULT now()`.                          |
 

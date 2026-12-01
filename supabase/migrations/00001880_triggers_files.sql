@@ -108,3 +108,34 @@ CREATE TRIGGER trg_files_items_revoke_links_on_tier_drop
     )
     EXECUTE FUNCTION files.fn_revoke_links_on_tier_drop ();
 -- #endregion
+
+-- #region files a buyer's answer carries (MARKETPLACE SC13, Decisions #639 (1a), #648)
+-- See files.fn_answer_files_trigger (00001160 region 20). AFTER, so the answer's row exists when its
+-- grant names it. A quote request or invitation shares on the way in and revokes on its withdrawal;
+-- an instantiation shares on the way in; a session seat shares when it is confirmed, from the answers
+-- its order line kept (fn_confirm_seat may re-seat a member, hence UPDATE OF order_line_id).
+CREATE TRIGGER trg_quote_requests_answer_files
+    AFTER INSERT OR UPDATE OF status ON marketplace.quote_requests
+    FOR EACH ROW WHEN (NEW.answers <> '{}'::jsonb)
+    EXECUTE FUNCTION files.fn_answer_files_trigger ();
+
+CREATE TRIGGER trg_project_invitations_answer_files
+    AFTER INSERT OR UPDATE OF status ON projects.project_invitations
+    FOR EACH ROW WHEN (NEW.answers <> '{}'::jsonb)
+    EXECUTE FUNCTION files.fn_answer_files_trigger ();
+
+CREATE TRIGGER trg_service_instantiations_answer_files
+    AFTER INSERT ON projects.service_instantiations
+    FOR EACH ROW WHEN (NEW.intake_answers <> '{}'::jsonb)
+    EXECUTE FUNCTION files.fn_answer_files_trigger ();
+
+CREATE TRIGGER trg_cohort_memberships_answer_files
+    AFTER INSERT OR UPDATE OF order_line_id ON projects.cohort_memberships
+    FOR EACH ROW WHEN (NEW.order_line_id IS NOT NULL AND NEW.sponsor_membership_id IS NULL)
+    EXECUTE FUNCTION files.fn_answer_files_trigger ();
+
+-- The owner's own delete of a file an open answer carries is refused (files.fn_guard_answer_file_delete).
+CREATE TRIGGER trg_files_items_guard_answer_file
+    BEFORE UPDATE OF deleted_at ON files.items
+    FOR EACH ROW EXECUTE FUNCTION files.fn_guard_answer_file_delete ();
+-- #endregion

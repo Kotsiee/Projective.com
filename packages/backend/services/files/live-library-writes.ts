@@ -637,6 +637,9 @@ export async function removeAssets(actor: Actor, input: DeleteAssets): Promise<R
 		if (error?.code === "42501") {
 			return { ok: false, status: 403, message: "Nothing could be deleted." };
 		}
+		// A file a live dispute holds as evidence, or an open request or booking carries as a buyer's
+		// answer (SC13, #648 (1c)): the guard's own sentence says which.
+		if (error?.code === "PS409") return { ok: false, status: 409, message: error.message };
 		if (error) throw new Error(`files.items update failed: ${error.message}`);
 		removed.push(...((data ?? []) as Array<{ id: string }>).map((r) => r.id));
 	}

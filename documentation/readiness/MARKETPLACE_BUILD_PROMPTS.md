@@ -6,8 +6,8 @@
 > MK-12 and MK-16. The owner's rulings are Decisions #485–#506 (one per prompt), #525 for SC10–SC13
 > and #393 for the asset-delivery phases.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 3 partly done, 19 done (§0 ledger).
-> Runnable now: SC6, SC9 (phase 6), SC13.
+> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 2 partly done, 20 done (§0 ledger).
+> Runnable now: SC6, SC9 (phase 6).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -51,6 +51,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | SC11 | Rolling weekly templates: `group_schedule_mode`, `session_template_rules.weekly`, `fn_open_template_cohorts` (job `cohort-template-chains`), `save_group_schedule`, the offer's `chains`, `/plan` Fixed · Rolling, `/view` Starts | `999615f0` (#541) | `SC11TEXTAT` |
 | SC10 | Per-hour sessions charged as held: `place_wallet_order` prices a per-hour 1-1, block or seat line by `fn_sittings_price` (each sitting its own length, floored, summed; PS501 with no length); the workspace's seat price; `fn_sitting_lengths` on `fn_sitting_minutes`. The column, `save_listing`, the helpers, the hold, basket, slot grid, display and controls came in the sweep `9329d713` | `081ac691` (#642) | `ac18ed61` |
 | SC12 | Session plan files revealed by policy: plan attachments, `catalogue.session_plan_versions` frozen at publish into `originals`, `projects.fn_session_file_visible` and the file route, Reveal now with `session.files_revealed`, `/plan` files and the sidebar's Session files | `9d2b0b00` (#638) | `e2239a43` |
+| SC13 | Buyer questions take files and follow numbers: the `file` kind (1–5 of the buyer's own uploads through SN2's `intake` policy), the seller's grant when the answer reaches them, taken back on a withdrawal, the delete guard while the work runs; a number's range follow-up | `da87301c`, `SC13FSHA` (#639, #648) | `SC13FSHA` |
 
 ### 0.1 Row → work order
 
@@ -84,7 +85,7 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 
 | Row   | Now · Crit · Gate  | Work order                                        | The row flips (or its note clears) when                                                           |
 | :---- | :----------------- | :------------------------------------------------ | :------------------------------------------------------------------------------------------------ |
-| MK-36 | ✅ · High · MVP    | **SC13** (#525); T&S P2a refuses PII in copy      | The note names file answers and numeric follow-ups                                                |
+| MK-36 | ✅ · High · MVP    | SC13 landed (#639, #648); T&S P2a refuses PII in copy | The note names file answers and numeric follow-ups                                                |
 | MK-37 | 🟡 · High · UAT    | CK1 ✅ + the live run (§0.4)                      | ✅ once the publish → copy → download run is walked live                                          |
 | MK-40 | 🟡 · High · UAT    | SCH-WP7 step 5 ✅ (#575); SC3 ✅ (#498)            | ✅ once the seller's walk is recorded (§0.4)                                                      |
 | MK-41 | 🟡 · Crit · PROD   | T&S SN3 ✅ (#645) → a hosted node (PRD-D10)      | ✅ once a hosted environment's node screens before publish (PRD-D10; SN3 ✅, #645)                 |
@@ -122,7 +123,7 @@ is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 1. **SC6** step 3 — runs now (`00001170`, `00002020`): SC4 landed (#535); steps 1–2 landed (#537).
 2. T&S **R2** (their track; R1 landed) → **SC8**; **SC9** once per #393 phase (phase 1 landed, #SC9P1; phase 6 runs now).
 
-**App lane** (up to three at once, file-disjoint): **SC13** now; **MKZ** last.
+**App lane** (up to three at once, file-disjoint): **MKZ** last (SC13 landed, #639, #648).
 
 **Hot files across this file:**
 
@@ -473,53 +474,6 @@ questions their own pages (`/catalogue/:slug/plan`, `/catalogue/:slug/questions`
 deferred four of its brief's items, each to a work order below (rulings R1–R3). None closes an
 existing row: each adds its PRODUCT_SPEC text and its own USER_FLOWS row in the change that lands
 it. Read the #525 row (`reference/decisions/decisions-122-126.md`) first.
-
-### SC13 — File-upload questions and numeric follow-ups
-
-> **Status 2026-11-30:** partly done: number follow-ups landed (`da87301c`, #639); the file
-> answer's steps 1–5 below stay open, each now runnable (T&S SN2 landed, `b9296167`, #637).
-
-```text
-PROMPT SC13: A buyer question may take a file, and a follow-up may follow a number
-
-ROLE: TypeScript engineer, then Postgres for any column. App lane.
-
-CONTEXT (verified at 862a4b14 with #525 applied):
-  - IntakeFieldKind (packages/types/services/intake.ts:40) has nine kinds and no file;
-    IntakeAnswerSchema (:292) holds strings, numbers, booleans and lists; IntakeConditionSchema
-    (:89) matches anyOf on a yes/no or choice source.
-  - The buyer answers in IntakeFields (features/profile/components/hire/IntakeFields.tsx) on
-    /view's booking, quote and Service Detail dialogs; intakeRefusal checks every write; the
-    answers ride basket lines, invitations and quote requests.
-  - #525 ruling R3 built /catalogue/:slug/questions on IntakeField and deferred both items; the
-    builder is features/catalogue/components/questions/.
-
-RULED #639 (2026-11-30): (1) a private file in the buyer's own library (their quota), opened to
-the seller (user) or team by a files.item_grants viewer grant when the answer reaches them (a
-quote request or invitation sent, an order placed; never from a basket), revoked by its column
-on a withdrawal, and not deletable while its request or order is open; an `intake` admission
-purpose in SN2's contract: pictures, PDF, plain text, Office, ZIP, 10 MB each, 1–5 a question
-(maxFiles), ClamAV fail-closed, macros admitted private, no public screen (#148); (2) a
-greaterThan / lessThan follow-up reads the answer, else the seller's defaultValue, as
-intakePriceAdjustment does.
-
-STEPS:
-  1. Red first: intake.test cases for a file answer.
-  2. Types: a `file` kind (answer [{ fileId }], maxFiles), through visibleIntakeIds,
-     intakeRefusal, intakeAnswerLines and the publish lock (a new kind is locked like the rest).
-  3. The buyer control (FileUpload over the files upload path) and the server's check that each
-     fileId is the buyer's.
-  4. The builder: a seventh palette tile (File upload, the `upload` glyph).
-  5. Where the seller reads it: the brief and the quote card.
-
-ACCEPTANCE: an upload answer survives a basket line and a quote request; the publish lock refuses
-a kind change; `deno task test` is green.
-
-SAME CHANGE: flows/ServiceCreation.md §1.1; PRODUCT_SPEC; documentation/database/* for any column;
-DESIGN_SYSTEM §C.1 for a control; USER_FLOWS (MK-36's note).
-```
-
-§1.2 rows: **MK-36**'s note.
 
 ---
 

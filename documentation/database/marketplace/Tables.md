@@ -128,7 +128,7 @@ change once written (`trg_quote_requests_parties`, `security.fn_guard_immutable_
 | `answered_at`    | `timestamptz` | Set by the first offer. Required while `answered` or `accepted`.                              |
 | `closed_at`      | `timestamptz` | Set exactly when `accepted`, `declined` or `withdrawn` (`quote_requests_closed_at_check`).      |
 | `decline_reason` | `text`        | The host's reason, at most 280 characters, only on a `declined` row.                           |
-| `answers`        | `jsonb`       | The buyer's answers to the listing's own questions, keyed by question id (an object, `quote_requests_answers_check`); `{}` when none. Decision #522. |
+| `answers`        | `jsonb`       | The buyer's answers to the listing's own questions, keyed by question id (an object, `quote_requests_answers_check`); `{}` when none. Decision #522. A file question's answer is `[{ fileId, name }]`: `trg_quote_requests_answer_files` grants the seller each file on the way in and revokes it on `withdrawn`, and the file cannot be deleted while the request is `sent` or `answered` ([files](../files/Functions.md#-files-a-buyers-answer-carries-to-a-seller-marketplace-sc13), SC13, #639, #648). |
 | `origin`         | `text`        | `buyer` (`request_quote`) or `host` (a seller's own quote from a conversation, `issue_quote`, born `answered`). Decision #522. |
 
 One open (`sent` / `answered`) request per buyer per blueprint: `uq_quote_requests_open` (00004012),

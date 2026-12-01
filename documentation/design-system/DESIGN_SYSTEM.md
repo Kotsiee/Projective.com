@@ -3919,6 +3919,21 @@ then a tier-4 neutral outlined **Attach files** that opens the page's one `Asset
 sitting. A new file starts At session start; at most eight per sitting. Below a 30rem container the
 row wraps its Select under the name. The page's hint says a buyer gets the files as published.
 
+**File questions (`IntakeFields` · `QuestionFacets` · `QuoteCard` · `ConversationContextDrawer`,
+MARKETPLACE SC13, Decisions #639, #648).** A buyer question of the `file` kind renders in
+`IntakeFields` (`features/profile/components/hire/`) as the `@projective/ui/fields` **FileUpload** in
+`advanced` mode inside the question's `FormControl`: its hint is the seller's, then one meta line of
+the limits ("Up to 3 files · pictures, PDF, text, Office or ZIP · 10 MB each"), wired as the drop
+zone's description. A file uploads as it is chosen (`auto`, one at a time) and joins the answer once
+it is in; one that fails keeps its row with the reason and never joins; removing a row takes it off
+the answer and leaves the file in the buyer's library. In the builder it is the palette's seventh
+tile, **File upload** with the `upload` glyph, whose one facet is a `NumberInput` (1–5, "Files a buyer
+may send", locked once published) over a `cat-sec__hint` sentence. The seller reads a file answer
+as its question and the file's name, the name a `qte__link` / `msg-ctx__link` text link to
+`/inspect/fil-…` (new tab) when they can open it, plain text when they no longer can: in the
+`QuoteCard` answers list and in the conversation drawer's Questionnaire. No new token, class
+family or container: the controls are the field layer's own and the links the surfaces' own.
+
 **`ReportProblemDialog` (`features/checkout/components/`, FBP DB21).** The order history's tier-5
 **Report a problem** on a downloaded product whose sale still clears (`line.problem.canReport`) opens
 it: one `Dialog` (props `open: Signal<boolean>`, `title`, `onSend`) with the purchase's title, a

@@ -17,7 +17,12 @@ import { z } from "zod";
  * every offer's terms are frozen and carry a SHA-256 `termsHash`; every move is a
  * `marketplace.quote_events` row (the request's `history`) and a quote card in the pair's thread.
  */
-import { IntakeAnswersSchema, intakeAnswerLines, IntakeFieldsSchema } from "./intake.ts";
+import {
+	intakeAnswerLines,
+	IntakeAnswersSchema,
+	IntakeFieldsSchema,
+	intakeFileAnswers,
+} from "./intake.ts";
 
 // #region Lifecycles and bounds
 /** `marketplace.quote_requests.status` (PRODUCT_MANAGEMENT §3.5). */
@@ -277,8 +282,19 @@ export const QuoteViewSchema = z.object({
 	origin: QuoteOrigin,
 	/** The buyer's ask, in their words (a seller-issued request carries the first offer's scope). */
 	scope: z.string(),
-	/** The buyer's answers to the listing's questions, as `Label: value` lines. */
+	/** The buyer's answers to the listing's questions, as `Label: value` lines; file questions apart. */
 	answerLines: z.array(z.string().max(2200)).max(12),
+	/**
+	 * The files the buyer's answers carry (MARKETPLACE SC13, Decisions #639, #648): the question, the
+	 * file's name, and its inspector address when the viewer can open it (the seller through the grant
+	 * the request made, the buyer as owner), else `null`: a withdrawn request's file, or one the buyer
+	 * set to Only you or deleted.
+	 */
+	answerFiles: z.array(z.object({
+		question: z.string().max(120),
+		name: z.string().max(200),
+		href: z.string().max(300).nullable(),
+	})).max(60),
 	budgetMinor: z.number().int().min(0).nullable(),
 	budgetCurrency: currencyCode.nullable(),
 	timeline: z.string().nullable(),
@@ -342,9 +358,17 @@ export function quoteActionsOf(row: QuoteWithRow): QuoteActionKind[] {
 		: ["withdraw_request"];
 }
 
-/** A `get_quotes_with` entry as the panel and the drawer render it. Pure. */
-export function quoteViewOf(row: QuoteWithRow): QuoteView {
+/**
+ * A `get_quotes_with` entry as the panel and the drawer render it. Pure. `fileHrefs` maps a file
+ * answer's id to its inspector address for the files the viewer can open.
+ */
+export function quoteViewOf(
+	row: QuoteWithRow,
+	fileHrefs: ReadonlyMap<string, string> = new Map(),
+): QuoteView {
 	const fields = IntakeFieldsSchema.safeParse(row.intake_fields);
+	const labelOf = (id: string) =>
+		fields.success ? fields.data.find((f) => f.id === id)?.label ?? "" : "";
 	return {
 		id: row.id,
 		role: row.role,
@@ -352,7 +376,15 @@ export function quoteViewOf(row: QuoteWithRow): QuoteView {
 		origin: row.origin,
 		scope: row.scope,
 		answerLines: fields.success
-			? intakeAnswerLines(fields.data, row.answers).slice(0, 12).map((l) => l.slice(0, 2200))
+			? intakeAnswerLines(fields.data.filter((f) => f.kind !== "file"), row.answers).slice(0, 12)
+				.map((l) => l.slice(0, 2200))
+			: [],
+		answerFiles: fields.success
+			? intakeFileAnswers(fields.data, row.answers).slice(0, 60).map((g) => ({
+				question: labelOf(g.fieldId).slice(0, 120),
+				name: g.name,
+				href: fileHrefs.get(g.fileId) ?? null,
+			}))
 			: [],
 		budgetMinor: row.budget_cents,
 		budgetCurrency: row.currency,

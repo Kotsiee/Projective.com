@@ -112,9 +112,21 @@ export function QuoteCard(props: QuoteCardProps): JSX.Element {
 			<section class="qte__sec" aria-label={q.role === "host" ? "Their request" : "Your request"}>
 				<h5 class="qte__label">{q.role === "host" ? "Their request" : "Your request"}</h5>
 				<p class="qte__text">{q.scope}</p>
-				{q.answerLines.length > 0 && (
+				{(q.answerLines.length > 0 || q.answerFiles.length > 0) && (
 					<ul class="qte__deliverables" aria-label={q.role === "host" ? "Their answers" : "Your answers"}>
 						{q.answerLines.map((line, i) => <li key={i} class="qte__text">{line}</li>)}
+						{q.answerFiles.map((file, i) => (
+							<li key={`file-${i}`} class="qte__text">
+								{file.question ? `${file.question}: ` : ""}
+								{file.href
+									? (
+										<a class="qte__link" href={file.href} target="_blank" rel="noopener">
+											{file.name}
+										</a>
+									)
+									: file.name}
+							</li>
+						))}
 					</ul>
 				)}
 				{((q.budgetMinor !== null && q.budgetCurrency) || q.timeline) && (

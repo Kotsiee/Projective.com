@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { InputText, NumberInput, ToggleSwitch } from "@projective/ui/fields";
-import type { IntakeField } from "@projective/types/services";
+import { INTAKE_FILES_MAX, type IntakeField } from "@projective/types/services";
 import { MONEY_FIELD, moneyDigits } from "@web/utils/money-field.ts";
 import { hasOptions } from "../../core/intake-model.ts";
 import { signedMajorOf, signedMinorOf } from "../../core/pricing-model.ts";
@@ -59,6 +59,40 @@ export function QuestionFacets(props: QuestionFacetsProps): JSX.Element | null {
 				aria-label={`Question ${position} example answer`}
 				fluid
 			/>
+		);
+	}
+
+	// A file question (SC13, Decision #639 (1b)): how many files it takes, one to five. Locked once the
+	// listing is published, like every setting that shapes a stored answer.
+	if (field.kind === "file") {
+		return (
+			<>
+				<div class="cat-offer__row">
+					<div class="cat-sec__field">
+						<label class="cat-sec__label" for={`${base}-files`}>Files a buyer may send</label>
+						<NumberInput
+							id={`${base}-files`}
+							class="cat-offer__count"
+							value={field.maxFiles ?? 1}
+							onValueChange={(n) =>
+								patch({
+									maxFiles: n === null || n <= 1
+										? undefined
+										: Math.min(Math.round(n), INTAKE_FILES_MAX),
+								})}
+							min={1}
+							max={INTAKE_FILES_MAX}
+							step={1}
+							maxFractionDigits={0}
+							disabled={locked}
+						/>
+					</div>
+				</div>
+				<p class="cat-sec__hint">
+					Pictures, PDFs, text, Office documents or ZIPs, 10 MB each. A buyer's files stay in their
+					own library, and you can open them once their request, invitation or order reaches you.
+				</p>
+			</>
 		);
 	}
 

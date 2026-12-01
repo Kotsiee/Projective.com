@@ -56,6 +56,13 @@ counters (`fn_recompute_usage`, `fn_record_download`).
 | `fn_entity_admin(owner_kind, uuid) → boolean`        | `STABLE`   | ✅      | definers only (`REVOKE`d)       | Is the caller an owner or admin of that entity?             |
 | `fn_grantee_card(grantee_kind, uuid) → jsonb`        | `STABLE`   | ✅      | definers only (`REVOKE`d)       | A grantee's name, detail line and public picture.           |
 | `get_item_access(uuid) → jsonb`                      | `STABLE`   | ✅      | `authenticated` · svc           | The Access tab's read.                                      |
+| `fn_answer_file_ids(jsonb) → uuid[]`                 | `IMMUTABLE` | —      | internal (`REVOKE`d)            | Every `fileId` an answers object carries (SC13).           |
+| `fn_open_answer_uses(uuid) → TABLE`                  | `STABLE`   | ✅      | internal (`REVOKE`d)            | The open answers that carry one file, with the seller each reaches (SC13). |
+| `fn_share_answer_files(jsonb, uuid, grantee_kind, uuid, text, uuid) → integer` | `VOLATILE` | ✅ | internal (`REVOKE`d) | Grants the seller each file the answer's author owns (SC13). |
+| `fn_revoke_answer_files(text, uuid) → integer`       | `VOLATILE` | ✅      | internal (`REVOKE`d)            | Revokes, or hands on, the grants one withdrawn answer made (SC13). |
+| `fn_answer_files_trigger()`                          | trigger    | ✅      | trigger only (`REVOKE`d)        | Shares on the way in, revokes on a withdrawal, on the four answer stores (SC13). |
+| `fn_answer_file_in_use(uuid) → boolean`              | `STABLE`   | ✅      | `authenticated` (the guard calls it) | Is one of the caller's own files carried by an open answer? (SC13) |
+| `fn_guard_answer_file_delete()`                      | trigger    | —       | trigger only (`REVOKE`d)        | The owner's own delete of a file an open answer carries is refused (`PS409`, #648 (1c)). |
 | `set_item_access(uuid, file_visibility, boolean, jsonb)` | `VOLATILE` | ✅  | `authenticated` · svc           | The Access tab's one save: tier, member switch, grants.     |
 | `list_access_targets(text, integer) → jsonb`         | `STABLE`   | ✅      | `authenticated` · svc           | The caller's teams, businesses and projects to grant to.    |
 | `list_shared_with_me(integer) → TABLE`               | `STABLE`   | ✅      | `authenticated` · svc           | Shared with me: the files granted to the caller or their groups (Decision #570). |
@@ -79,6 +86,11 @@ the reasoning for each `REVOKE` / `GRANT` is in [Policies.md](Policies.md#grants
 | `trg_files_folders_guard`        | `BEFORE INSERT OR UPDATE ON files.folders` (Decision #314)                                                                                             | `fn_guard_folder_columns`                     |
 | `trg_files_items_guard_evidence` | `BEFORE UPDATE OF deleted_at ON files.items` — refuses (`PS409`) a soft delete while the file is evidence in an open dispute (Decision #212)           | `finance.fn_guard_evidence_file` (`00001260`) |
 | `trg_files_items_revoke_links_on_tier_drop` | `AFTER UPDATE OF visibility ON files.items WHEN` the tier changed to `private` or `restricted` — revokes the file's live share links (Decision #570) | `fn_revoke_links_on_tier_drop`                |
+| `trg_files_items_guard_answer_file` | `BEFORE UPDATE OF deleted_at ON files.items` — refuses (`PS409`) the owner's own soft delete while an open answer carries the file (SC13, #648 (1c)) | `fn_guard_answer_file_delete` |
+| `trg_quote_requests_answer_files` | `AFTER INSERT OR UPDATE OF status ON marketplace.quote_requests WHEN (answers <> '{}')` — shares a request's files; revokes on `withdrawn` | `fn_answer_files_trigger` |
+| `trg_project_invitations_answer_files` | `AFTER INSERT OR UPDATE OF status ON projects.project_invitations WHEN (answers <> '{}')` — shares a pending invitation's files; revokes on `revoked` | `fn_answer_files_trigger` |
+| `trg_service_instantiations_answer_files` | `AFTER INSERT ON projects.service_instantiations WHEN (intake_answers <> '{}')` — shares an engagement request's files | `fn_answer_files_trigger` |
+| `trg_cohort_memberships_answer_files` | `AFTER INSERT OR UPDATE OF order_line_id ON projects.cohort_memberships WHEN` a paid, unsponsored seat — shares the files its order line's answers carry | `fn_answer_files_trigger` |
 
 > **The usage trigger's `UPDATE OF` list is deliberately wider than `size_bytes, deleted_at`.**
 > `source` decides whether a row counts **at all** (a hub-native upload that becomes a mounted
@@ -368,6 +380,49 @@ at 50. People come from the messaging contact search instead.
 object is the original or a WebP tier of a file with `member_access` off that `fn_can_read` does not
 admit the caller to. The `workspace` storage policy refuses such an object; a definer because the row
 it looks for is the one the caller's RLS hides.
+
+---
+
+## 📎 Files a buyer's answer carries to a seller (MARKETPLACE SC13)
+
+Decisions #639 (1) and #648. A buyer question may take one to five files (`@projective/types/services`
+`file` kind). The buyer uploads each to their own library at the Link tier with no share link minted
+(`purpose: "intake"` on the upload handshake, the `intake` admission policy), and the answer stores
+`[{ fileId, name }]` under the question's id. The fat service checks every id is the buyer's own
+finished upload before it writes an answer (`packages/backend/services/files/intake-answers.ts`).
+
+**When the answer reaches the seller**, `files.fn_answer_files_trigger` writes one viewer grant per
+file to them, tagged `source_table` / `source_id`:
+
+| Answer store                         | Reaches the seller when                        | Seller (grantee)                                   | Author (owner of the files) |
+| :----------------------------------- | :--------------------------------------------- | :------------------------------------------------- | :-------------------------- |
+| `marketplace.quote_requests.answers` | the request is written                         | the listing's team, else `host_user_id`            | `requester_user_id`         |
+| `projects.project_invitations.answers` | a `pending` invitation is written            | `target_user_id`                                   | `inviter_user_id`           |
+| `projects.service_instantiations.intake_answers` | the request is written (Add to Projects, or a One-Off or Task paid at checkout) | the engagement's team, else its `owner_user_id` | `owner_user_id` |
+| `finance.order_lines.intake_answers` (a session line) | its paid seat (`projects.cohort_memberships`) is written | the session's team, else its owner | the seat's `user_id` |
+
+A basket line never reaches anyone. `files.fn_share_answer_files` shares only files the author owns in
+their own library (`owner_type = 'user'`), stored (`source = 'supabase'`) and not deleted, so an id the
+answers name that is somebody else's shares nothing; a live grant already there for that seller (a
+hand-made one, or one an earlier answer made) is left as it is (`ON CONFLICT … DO NOTHING` on the live
+index). Under #402 the grant opens the file while it is not `private`.
+
+**A withdrawal** (`quote_requests.status` → `withdrawn`, `project_invitations.status` → `revoked`)
+runs `files.fn_revoke_answer_files`: each live grant that answer made is revoked in the author's name,
+unless another open answer still carries the same file to the same seller, which then takes the grant
+over (its `source_*`). A grant the owner made by hand never follows an answer, and `set_item_access`
+clears `source_*` when the owner changes a grant's role.
+
+**The delete guard** (`trg_files_items_guard_answer_file`, #648 (1c)). The owner cannot soft-delete a
+file while an open answer carries it (`files.fn_open_answer_uses`): a quote request `sent` or
+`answered`, an invitation `pending`, an instantiated engagement not `completed`, `cancelled` or
+`archived`, a session seat still `active`. `PS409` with the sentence the library shows (`removeAssets`
+answers it as a 409). The guard counts only a write the client role makes (`current_user =
+'authenticated'`, read in an invoker trigger), so the account erasure, the retention sweeps and every
+server path pass: an erasure never waits on a request a seller never answers. Its one lookup,
+`files.fn_answer_file_in_use`, answers `false` for a file the caller does not own.
+
+Probe: [`intake_file_answers.sql`](../../../supabase/probes/intake_file_answers.sql).
 
 ---
 

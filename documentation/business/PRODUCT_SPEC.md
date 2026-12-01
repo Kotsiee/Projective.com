@@ -1078,7 +1078,11 @@ the word Free; it renders only when there is something to list. Picking a listin
 **service modal**: a two-column dialog whose left column holds the buyer's inputs (an optional
 message; the seller's own intake questions — text,
 numbers with an optional slider, yes/no, single and multiple choice as dropdowns, radios, pills or
-checkboxes, each required or not as the seller marked it; a question may be a **follow-up**, shown
+checkboxes, or a file upload, each required or not as the seller marked it. A file question takes one
+to five of the buyer's own files (pictures, PDFs, text, Office documents or ZIPs, 10 MB each), which
+stay in the buyer's library and open to the seller only once the quote request, invitation or order
+reaches them, never from a basket; withdrawing the request takes them back, and the buyer cannot
+delete one while the work it belongs to runs (Decisions #639 (1), #648); a question may be a **follow-up**, shown
 (or hidden) only when an earlier yes/no or choice is answered a given way, or an earlier number is
 above or below the seller's figure, read from what the buyer entered or, untouched, the seller's
 starting value (Decision #639 (2)), and a hidden follow-up is never required (Decision #522); a number may start at the seller's chosen value, its field and
@@ -5105,8 +5109,8 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 
 | Category      | Path / Route              | Sub-Path                 | Description                                                                                    |
 | :------------ | :------------------------ | :----------------------- | :--------------------------------------------------------------------------------------------- |
-| **Auth**      | `/onboarding`             |                          | User onboarding flow                                                                           |
-|               | `/reset`                  |                          | Reset password                                                                                 |
+| **Auth**      | `/onboarding`             |                          | User onboarding flow — answers `308` to `/join`, where the wizard lives (IDENTITY LOW1 item 6) |
+|               | `/reset`                  |                          | Reset password — answers `308` to `/forgot-password`, whose code step resets it (#448; LOW1 item 6) |
 |               | `/verify`                 |                          | Account verification                                                                           |
 |               | `/login`                  |                          | User login                                                                                     |
 |               | `/join`                   |                          | User registration (account creation — canonical; renamed from `/register`, 2026-07-13)         |

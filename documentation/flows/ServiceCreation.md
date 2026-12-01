@@ -79,6 +79,19 @@ the `/view/[id]` Contact menu — read real data instead of fixtures.
   on it, the slider rests on it) and `pricing` (`linear` only: `perUnitMinor` per unit past
   `includedUnits`, in the listing's currency); `intakePriceAdjustment` turns the answers into the guide
   the quote dialog states. Pricing is a guide for a quote, never a checkout price.
+- **File questions (MARKETPLACE SC13, Decisions #639 (1), #648).** The palette's seventh tile, File
+  upload (the `upload` glyph), is the `file` kind: the buyer sends one to `maxFiles` (at most five) of
+  their own files, pictures, PDFs, text, Office documents or ZIPs, 10 MB each, and the answer is
+  `[{ fileId, name }]`. The buyer's control is a `FileUpload` that files each one in their own library
+  at the Link tier as it is chosen (`purpose: "intake"`, the `intake` admission policy); the fat
+  service checks every id is the buyer's own finished upload and names it as the library does
+  (`checkIntakeFiles`). Nothing reaches the seller from a basket: when the quote request, invitation,
+  engagement request or seat reaches them, the database grants them each file
+  (`files.fn_answer_files_trigger`), a withdrawn request or revoked invitation takes it back, and the
+  buyer cannot delete the file while that work runs. The seller opens it from the quote card or the
+  conversation drawer (`/inspect/fil-…`) and finds it in Shared with me. A file question is never a
+  follow-up's source; its cap is locked once the listing is published, like every setting that
+  shapes a stored answer.
 - **Live write:** `UPDATE marketplace.service_blueprints SET intake_fields = $1 WHERE id = $2` under
   the owner's RLS (`"Owners manage own blueprints"`). The `catalogue.listings` row points at the
   blueprint and restates nothing, so there is exactly one column to write.

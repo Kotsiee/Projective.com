@@ -46,6 +46,14 @@ const BULK_MAX = 200;
  * cannot compute one. That is a degraded experience (no duplicate prompt), never a blocked upload, so
  * the absence is modelled rather than rejected.
  */
+/**
+ * What an upload is for. `intake`: a buyer question's file (MARKETPLACE SC13, Decisions #639, #648),
+ * which goes to the buyer's own library at the Link tier, 10 MB at most, through the `intake`
+ * admission policy. Absent: an ordinary library upload.
+ */
+export const UploadPurpose = z.enum(["library", "intake"]);
+export type UploadPurpose = z.infer<typeof UploadPurpose>;
+
 export const UploadInitSchema = z.object({
 	name: z.string().min(1).max(200),
 	/** The browser's reported MIME type. Advisory only — the server re-sniffs during the scan. */
@@ -58,6 +66,7 @@ export const UploadInitSchema = z.object({
 	/** The owning principal — a user id, or a team/business/enterprise id. */
 	ownerId: z.string().min(1).max(80),
 	visibility: AssetVisibility,
+	purpose: UploadPurpose.optional(),
 });
 export type UploadInit = z.infer<typeof UploadInitSchema>;
 
@@ -102,6 +111,8 @@ export const UploadCompleteSchema = z.object({
 	etag: z.string().max(120).nullable(),
 	/** The browser's reading of the bytes; never the scan's record (`ClientAssetMetadataSchema`). */
 	metadata: ClientAssetMetadataSchema.nullable().optional(),
+	/** The admission policy the bytes go through: `intake` for a buyer question's file. */
+	purpose: UploadPurpose.optional(),
 });
 export type UploadComplete = z.infer<typeof UploadCompleteSchema>;
 

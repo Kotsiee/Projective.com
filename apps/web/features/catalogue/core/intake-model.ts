@@ -33,11 +33,13 @@ export const INTAKE_KIND_LABELS: Readonly<Record<IntakeFieldKind, string>> = {
 	select: "Dropdown",
 	multiselect: "Dropdown, several",
 	pills: "Chips",
+	file: "File upload",
 };
 
 /**
- * The question types the builder's palette offers (Decision #525), in its order. The other kinds
- * stay reachable from a question's Answer type, so a listing that already uses one keeps it.
+ * The question types the builder's palette offers (Decision #525), in its order; the seventh, a file
+ * upload, since MARKETPLACE SC13 (Decision #639). The other kinds stay reachable from a question's
+ * Answer type, so a listing that already uses one keeps it.
  */
 export const PALETTE_KINDS: readonly IntakeFieldKind[] = [
 	"text",
@@ -46,6 +48,7 @@ export const PALETTE_KINDS: readonly IntakeFieldKind[] = [
 	"boolean",
 	"radio",
 	"checkboxes",
+	"file",
 ];
 
 /** The kinds a buyer answers by picking from the seller's options. */

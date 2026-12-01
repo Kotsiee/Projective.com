@@ -2630,7 +2630,8 @@ viruses.
    container: PDF, ZIP, OOXML with its kind and any `vbaProject.bin`, OLE2) → the purpose's policy,
    each with its size cap (`library_any` for the `/files` hub: anything but a program;
    `library_media` for the media picker: processable stills and showcase videos; `contact`: pictures,
-   PDFs and plain text) → the scan → the decode (media only, in a bounded queue: 8 waiting jobs, 30 s
+   PDFs and plain text; `intake` for a buyer question's file: pictures, PDFs, text, Office and ZIP,
+   10 MB, MARKETPLACE SC13, Decision #639 (1b)) → the scan → the decode (media only, in a bounded queue: 8 waiting jobs, 30 s
    each, a header that cannot be read refused) → the known-image match (H1's seam, off) → the
    server's own envelope. Each pipeline keeps only its claim and its promote. A file the node flags
    `macros`, or whose container carries a VBA project, is admitted with `metadata.macros`, may be

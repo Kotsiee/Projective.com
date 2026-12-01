@@ -18,7 +18,9 @@ import {
 	classifyContactBytes,
 	CONTACT_ATTACHMENT_MAX_BYTES,
 	formatBytes,
+	looksLikeText,
 } from "@projective/types/contact";
+import { INTAKE_FILE_MAX_BYTES, intakeFileMimeAllowed } from "@projective/types/services";
 import { getServiceClient } from "../../core/supabase.ts";
 import { removeObjects } from "../../core/storage-signed.ts";
 import type { ImageJobResult } from "../media/image-jobs.ts";
@@ -44,6 +46,7 @@ import { acceptUpload, UNDECODABLE } from "./upload-acceptance.ts";
  * | `library_any`    | the `/files` hub (`live-uploads.ts`)       | anything but a program; markup inert or sanitised (#396)  | processable stills           |
  * | `library_media`  | the media picker (`media/library.ts`)      | processable stills and showcase videos                    | the still, or a video poster |
  * | `contact`        | `/contact` (`contact/live-attachments.ts`) | pictures, PDFs and plain text                             | nothing                      |
+ * | `intake`         | a buyer question's file (`live-uploads.ts`) | pictures, PDFs, text, Office and ZIP, 10 MB (SC13, #639) | nothing                      |
  *
  * The sequence writes nothing: it reads the bytes the caller already holds and answers an
  * {@link Admission}. So a failure at any step leaves nothing half-written, and the scan
@@ -56,7 +59,7 @@ import { acceptUpload, UNDECODABLE } from "./upload-acceptance.ts";
 // #region Policies
 
 /** A pipeline's purpose. */
-export type AdmissionPurpose = "library_any" | "library_media" | "contact";
+export type AdmissionPurpose = "library_any" | "library_media" | "contact" | "intake";
 
 /** What a policy decided about the bytes, before the scan. */
 type PolicyVerdict =
@@ -152,11 +155,65 @@ export const CONTACT: AdmissionPolicy = {
 	},
 };
 
+/**
+ * A buyer question's file (MARKETPLACE SC13, Decision #639 (1b)): pictures, PDFs, plain text, Office
+ * documents and ZIP archives, 10 MB each, judged by the sniffed bytes. Office files with macros are
+ * admitted and stay off Public like any other (AV-5); a program, markup or a video never is. Nothing is
+ * decoded: an answer's file is read by one seller, and no public screen applies (#148).
+ */
+export const INTAKE: AdmissionPolicy = {
+	purpose: "intake",
+	maxBytes: () => INTAKE_FILE_MAX_BYTES,
+	decide({ sniffed, declaredMime, bytes, displayName }) {
+		const nameExt = (/\.([a-z0-9]{1,8})$/i.exec(displayName)?.[1] ?? "").toLowerCase();
+		if (sniffed) {
+			if (sniffed.family === "executable") {
+				return { ok: false, hostile: true, message: "Programs can't be sent as an answer." };
+			}
+			if (sniffed.family === "markup") {
+				return {
+					ok: false,
+					hostile: true,
+					message: "Web pages and SVG files can't be sent as an answer.",
+				};
+			}
+			if (!intakeFileMimeAllowed(sniffed.mime)) {
+				return { ok: false, hostile: false, message: INTAKE_REFUSED };
+			}
+			return {
+				ok: true,
+				mime: sniffed.mime,
+				ext: sniffed.ext,
+				decode: "none",
+				sanitize: false,
+				inert: false,
+			};
+		}
+		// No magic: plain text, CSV, Markdown and RTF read as text, and are filed as `text/plain`.
+		const textual = declaredMime.startsWith("text/") || declaredMime === "application/rtf" ||
+			["txt", "csv", "md", "rtf"].includes(nameExt);
+		if (textual && looksLikeText(bytes)) {
+			return {
+				ok: true,
+				mime: "text/plain",
+				ext: ["csv", "md", "rtf"].includes(nameExt) ? nameExt : "txt",
+				decode: "none",
+				sanitize: false,
+				inert: false,
+			};
+		}
+		return { ok: false, hostile: false, message: INTAKE_REFUSED };
+	},
+};
+
+const INTAKE_REFUSED = "Send a picture, a PDF, a text or Office document, or a ZIP.";
+
 /** Every policy, by purpose. */
 export const ADMISSION_POLICIES: Readonly<Record<AdmissionPurpose, AdmissionPolicy>> = {
 	library_any: LIBRARY_ANY,
 	library_media: LIBRARY_MEDIA,
 	contact: CONTACT,
+	intake: INTAKE,
 };
 // #endregion
 

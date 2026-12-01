@@ -1683,8 +1683,9 @@ BEGIN
               AND g.grantee_kind = v_kind
               AND g.grantee_id = v_id
         ) THEN
+            -- A role the owner sets by hand is theirs: the grant no longer follows an answer (#648).
             UPDATE files.item_grants g
-               SET role = v_role, updated_at = now ()
+               SET role = v_role, source_table = NULL, source_id = NULL, updated_at = now ()
              WHERE g.item_id = p_item_id
                AND g.revoked_at IS NULL
                AND g.grantee_kind = v_kind
@@ -2063,6 +2064,275 @@ BEGIN
             NULL);
     END IF;
     RETURN v_id;
+END;
+$$;
+-- #endregion
+
+-- #region 20. Files a buyer's answer carries to a seller (MARKETPLACE SC13, Decisions #639 (1), #648)
+-- A buyer question may take a file (@projective/types/services/intake.ts, the `file` kind). The buyer
+-- uploads it to their own library at the Link tier with no share link minted (#648 (1a′)), and the
+-- answer stores `[{ fileId, name }]` under the question's id. When the answer REACHES the seller, a
+-- viewer grant opens each file to them: the listing's team, else the seller in person. An answer
+-- reaches the seller when a quote request is sent, a hire invitation is sent, an engagement is
+-- instantiated (Add to Projects, or a One-Off or Task paid at checkout), or a session's seat is
+-- confirmed; a basket line never reaches anyone (#639 (1a)). Under #402 the grant counts while the file
+-- is not Only you, so a buyer who later sets it to Only you takes it back as for any shared file.
+--
+-- Each grant names the answer that made it (`files.item_grants.source_table` / `source_id`). A
+-- withdrawn quote request or a revoked invitation revokes the grants its own answer made, unless
+-- another open answer still carries the same file to the same seller, which then takes the grant over.
+-- A grant the owner made by hand is never touched. The owner cannot delete a file while an answer
+-- carrying it is open (#648 (1c)): a quote request `sent` or `answered`, an invitation `pending`, an
+-- instantiated engagement not yet completed, cancelled or archived, a session seat still `active`.
+--
+-- Only files the answer's author owns in their own library are shared, whatever ids the answers hold:
+-- the fat service checks ownership before it writes an answer (BookingBackendService,
+-- ProjectBackendService), and this is the floor under a door called directly.
+
+-- Every file id an answers object carries: the `fileId` of each object in each list it holds.
+CREATE OR REPLACE FUNCTION files.fn_answer_file_ids (p_answers jsonb)
+RETURNS uuid[]
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT COALESCE(pg_catalog.array_agg(DISTINCT (e.value ->> 'fileId')::uuid), '{}'::uuid[])
+      FROM pg_catalog.jsonb_each(
+               CASE WHEN pg_catalog.jsonb_typeof(p_answers) = 'object' THEN p_answers ELSE '{}'::jsonb END
+           ) AS a
+     CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(
+               CASE WHEN pg_catalog.jsonb_typeof(a.value) = 'array' THEN a.value ELSE '[]'::jsonb END
+           ) AS e
+     WHERE pg_catalog.jsonb_typeof(e.value) = 'object'
+       AND (e.value ->> 'fileId') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+$$;
+
+-- The open answers that carry one file, each with the seller it reaches. "Open" is #648 (1c)'s: the
+-- work the answer belongs to has not ended. Read by the delete guard and by a revocation, which hands
+-- the grant to another open answer instead of revoking it.
+CREATE OR REPLACE FUNCTION files.fn_open_answer_uses (p_item_id uuid)
+RETURNS TABLE (source_table text, source_id uuid, grantee_kind files.grantee_kind, grantee_id uuid)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH f AS (
+        SELECT i.id, i.owner_user_id
+          FROM files.items i
+         WHERE i.id = p_item_id AND i.owner_type = 'user'::files.owner_kind
+    )
+    SELECT 'marketplace.quote_requests'::text, q.id,
+           CASE WHEN sb.owner_team_id IS NOT NULL THEN 'team' ELSE 'user' END::files.grantee_kind,
+           COALESCE(sb.owner_team_id, q.host_user_id)
+      FROM f
+      JOIN marketplace.quote_requests q ON q.requester_user_id = f.owner_user_id
+      JOIN marketplace.service_blueprints sb ON sb.id = q.blueprint_id
+     WHERE q.status IN ('sent', 'answered')
+       AND f.id = ANY (files.fn_answer_file_ids(q.answers))
+    UNION ALL
+    SELECT 'projects.project_invitations'::text, i.id, 'user'::files.grantee_kind, i.target_user_id
+      FROM f
+      JOIN projects.project_invitations i ON i.inviter_user_id = f.owner_user_id
+     WHERE i.status = 'pending' AND i.target_user_id IS NOT NULL
+       AND f.id = ANY (files.fn_answer_file_ids(i.answers))
+    UNION ALL
+    SELECT 'projects.service_instantiations'::text, s.id,
+           CASE WHEN p.owner_team_id IS NOT NULL THEN 'team' ELSE 'user' END::files.grantee_kind,
+           COALESCE(p.owner_team_id, p.owner_user_id)
+      FROM f
+      JOIN projects.service_instantiations s ON s.owner_user_id = f.owner_user_id
+      JOIN projects.projects p ON p.id = s.project_id
+     WHERE p.status NOT IN ('completed', 'cancelled', 'archived')
+       AND f.id = ANY (files.fn_answer_file_ids(s.intake_answers))
+    UNION ALL
+    SELECT 'finance.order_lines'::text, l.id,
+           CASE WHEN p.owner_team_id IS NOT NULL THEN 'team' ELSE 'user' END::files.grantee_kind,
+           COALESCE(p.owner_team_id, p.owner_user_id)
+      FROM f
+      JOIN projects.cohort_memberships m ON m.user_id = f.owner_user_id
+      JOIN finance.order_lines l ON l.id = m.order_line_id
+      JOIN projects.cohorts c ON c.id = m.cohort_id
+      JOIN projects.projects p ON p.id = c.project_id
+     WHERE m.status = 'active' AND m.sponsor_membership_id IS NULL
+       AND f.id = ANY (files.fn_answer_file_ids(l.intake_answers));
+$$;
+
+-- Grants the seller a viewer grant on each file the answers carry that the author owns, in their own
+-- library, not deleted. A live grant to the same seller already there (a hand-made one, or one an
+-- earlier answer made) is left as it is. Returns how many grants it wrote.
+CREATE OR REPLACE FUNCTION files.fn_share_answer_files (
+    p_answers jsonb,
+    p_owner uuid,
+    p_grantee_kind files.grantee_kind,
+    p_grantee_id uuid,
+    p_source_table text,
+    p_source_id uuid
+)
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_ids uuid[] := files.fn_answer_file_ids(p_answers);
+    v_count integer;
+BEGIN
+    IF p_owner IS NULL OR p_grantee_kind IS NULL OR p_grantee_id IS NULL
+       OR pg_catalog.cardinality(v_ids) = 0
+       OR (p_grantee_kind = 'user'::files.grantee_kind AND p_grantee_id = p_owner) THEN
+        RETURN 0;
+    END IF;
+    INSERT INTO files.item_grants (item_id, grantee_kind, grantee_id, role, granted_by, source_table, source_id)
+    SELECT i.id, p_grantee_kind, p_grantee_id, 'viewer'::files.grant_role, p_owner, p_source_table, p_source_id
+      FROM files.items i
+     WHERE i.id = ANY (v_ids)
+       AND i.owner_type = 'user'::files.owner_kind
+       AND i.owner_user_id = p_owner
+       AND i.source = 'supabase'::files.file_source
+       AND i.deleted_at IS NULL
+    ON CONFLICT (item_id, grantee_kind, grantee_id) WHERE revoked_at IS NULL DO NOTHING;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    RETURN v_count;
+END;
+$$;
+
+-- Revokes the live grants one answer made, on its withdrawal. A grant whose file another open answer
+-- still carries to the same seller passes to that answer instead. Returns how many it revoked.
+CREATE OR REPLACE FUNCTION files.fn_revoke_answer_files (p_source_table text, p_source_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_grant record;
+    v_next record;
+    v_count integer := 0;
+BEGIN
+    FOR v_grant IN
+        SELECT g.id, g.item_id, g.grantee_kind, g.grantee_id, g.granted_by
+          FROM files.item_grants g
+         WHERE g.source_table = p_source_table AND g.source_id = p_source_id AND g.revoked_at IS NULL
+           FOR UPDATE
+    LOOP
+        SELECT u.source_table, u.source_id INTO v_next
+          FROM files.fn_open_answer_uses(v_grant.item_id) u
+         WHERE u.grantee_kind = v_grant.grantee_kind AND u.grantee_id = v_grant.grantee_id
+           AND NOT (u.source_table = p_source_table AND u.source_id = p_source_id)
+         LIMIT 1;
+        IF FOUND THEN
+            UPDATE files.item_grants
+               SET source_table = v_next.source_table, source_id = v_next.source_id, updated_at = pg_catalog.now()
+             WHERE id = v_grant.id;
+        ELSE
+            UPDATE files.item_grants
+               SET revoked_at = pg_catalog.now(), revoked_by = v_grant.granted_by, updated_at = pg_catalog.now()
+             WHERE id = v_grant.id;
+            v_count := v_count + 1;
+        END IF;
+    END LOOP;
+    RETURN v_count;
+END;
+$$;
+
+-- The trigger behind every answer store (00001880): shares on the way in, revokes on a withdrawal.
+-- One function, branched on the table, so the four stores cannot drift apart on who the seller is.
+CREATE OR REPLACE FUNCTION files.fn_answer_files_trigger ()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_kind files.grantee_kind;
+    v_id uuid;
+    v_answers jsonb;
+BEGIN
+    CASE TG_TABLE_SCHEMA || '.' || TG_TABLE_NAME
+    WHEN 'marketplace.quote_requests' THEN
+        IF TG_OP = 'INSERT' THEN
+            SELECT CASE WHEN sb.owner_team_id IS NOT NULL THEN 'team' ELSE 'user' END::files.grantee_kind,
+                   COALESCE(sb.owner_team_id, NEW.host_user_id)
+              INTO v_kind, v_id
+              FROM marketplace.service_blueprints sb
+             WHERE sb.id = NEW.blueprint_id;
+            PERFORM files.fn_share_answer_files(NEW.answers, NEW.requester_user_id, v_kind, v_id,
+                'marketplace.quote_requests', NEW.id);
+        ELSIF NEW.status = 'withdrawn' AND OLD.status IS DISTINCT FROM 'withdrawn' THEN
+            PERFORM files.fn_revoke_answer_files('marketplace.quote_requests', NEW.id);
+        END IF;
+    WHEN 'projects.project_invitations' THEN
+        IF TG_OP = 'INSERT' THEN
+            IF NEW.status = 'pending' THEN
+                PERFORM files.fn_share_answer_files(NEW.answers, NEW.inviter_user_id, 'user'::files.grantee_kind,
+                    NEW.target_user_id, 'projects.project_invitations', NEW.id);
+            END IF;
+        ELSIF NEW.status = 'revoked' AND OLD.status IS DISTINCT FROM 'revoked' THEN
+            PERFORM files.fn_revoke_answer_files('projects.project_invitations', NEW.id);
+        END IF;
+    WHEN 'projects.service_instantiations' THEN
+        SELECT CASE WHEN p.owner_team_id IS NOT NULL THEN 'team' ELSE 'user' END::files.grantee_kind,
+               COALESCE(p.owner_team_id, p.owner_user_id)
+          INTO v_kind, v_id
+          FROM projects.projects p
+         WHERE p.id = NEW.project_id;
+        PERFORM files.fn_share_answer_files(NEW.intake_answers, NEW.owner_user_id, v_kind, v_id,
+            'projects.service_instantiations', NEW.id);
+    WHEN 'projects.cohort_memberships' THEN
+        SELECT l.intake_answers,
+               CASE WHEN p.owner_team_id IS NOT NULL THEN 'team' ELSE 'user' END::files.grantee_kind,
+               COALESCE(p.owner_team_id, p.owner_user_id)
+          INTO v_answers, v_kind, v_id
+          FROM finance.order_lines l
+          JOIN projects.cohorts c ON c.id = NEW.cohort_id
+          JOIN projects.projects p ON p.id = c.project_id
+         WHERE l.id = NEW.order_line_id;
+        PERFORM files.fn_share_answer_files(v_answers, NEW.user_id, v_kind, v_id,
+            'finance.order_lines', NEW.order_line_id);
+    ELSE
+        NULL;
+    END CASE;
+    RETURN NULL;
+END;
+$$;
+
+-- Whether one of the caller's own files is carried by an open answer. FALSE for anybody else's file,
+-- so the answer tells no one about a file they do not own. Called by the delete guard below, which
+-- runs as the client role.
+CREATE OR REPLACE FUNCTION files.fn_answer_file_in_use (p_item_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM files.items i
+         WHERE i.id = p_item_id AND i.owner_user_id = (SELECT auth.uid())
+    ) AND EXISTS (SELECT 1 FROM files.fn_open_answer_uses(p_item_id));
+$$;
+
+-- BEFORE UPDATE OF deleted_at ON files.items (00001880): the owner's own delete of a file an open
+-- answer carries is refused (#648 (1c)). Only a write the client role makes counts, so it runs as the
+-- invoker: inside a definer, current_user is the definer, and the account erasure, the retention
+-- sweeps and every other server path pass, as an erasure must never wait on a request a seller
+-- never answers.
+CREATE OR REPLACE FUNCTION files.fn_guard_answer_file_delete ()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    IF OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL
+       AND current_user = 'authenticated'
+       AND files.fn_answer_file_in_use(NEW.id) THEN
+        RAISE EXCEPTION 'This file answers a request or booking that is still open, so it can''t be deleted until that work ends'
+            USING ERRCODE = 'PS409';
+    END IF;
+    RETURN NEW;
 END;
 $$;
 -- #endregion

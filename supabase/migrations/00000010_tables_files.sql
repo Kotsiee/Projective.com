@@ -238,8 +238,15 @@ CREATE TABLE files.items (
 -- team, business or project they grant to, before it writes.
 --
 -- Revoking is a column, not a DELETE, so who had access and who took it away stays auditable; the
--- partial unique index in 00004011 allows one LIVE grant per grantee. Written only by the definer
--- RPC files.set_item_access: there is no client write policy (00002011).
+-- partial unique index in 00004011 allows one LIVE grant per grantee. Written only by definer code:
+-- files.set_item_access, and files.fn_share_answer_files when a buyer's answer carries the file to a
+-- seller (MARKETPLACE SC13, Decisions #639 (1a), #648). There is no client write policy (00002011).
+--
+-- `source_table` / `source_id` name the answer that made a grant: the quote request, hire
+-- invitation, service instantiation or session order line whose answers carried the file. NULL on a
+-- grant somebody made by hand. A withdrawn request or revoked invitation revokes only the grants its
+-- own answer made (files.fn_revoke_answer_files), never one the owner made, and one the owner later
+-- changes by hand (a new role) drops its source. Polymorphic like `grantee_id`, so no foreign key.
 CREATE TABLE files.item_grants (
     id uuid NOT NULL DEFAULT gen_random_uuid (),
     item_id uuid NOT NULL,
@@ -251,11 +258,18 @@ CREATE TABLE files.item_grants (
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
     revoked_at timestamp with time zone,
     revoked_by uuid,
+    source_table text,
+    source_id uuid,
     CONSTRAINT item_grants_pkey PRIMARY KEY (id),
     CONSTRAINT item_grants_item_fkey FOREIGN KEY (item_id) REFERENCES files.items (id) ON DELETE CASCADE,
     CONSTRAINT item_grants_granted_by_fkey FOREIGN KEY (granted_by) REFERENCES auth.users (id),
     CONSTRAINT item_grants_revoked_by_fkey FOREIGN KEY (revoked_by) REFERENCES auth.users (id),
-    CONSTRAINT item_grants_revoked_check CHECK ((revoked_at IS NULL) = (revoked_by IS NULL))
+    CONSTRAINT item_grants_revoked_check CHECK ((revoked_at IS NULL) = (revoked_by IS NULL)),
+    CONSTRAINT item_grants_source_check CHECK ((source_table IS NULL) = (source_id IS NULL)),
+    CONSTRAINT item_grants_source_table_check CHECK (source_table IS NULL OR source_table IN (
+        'marketplace.quote_requests', 'projects.project_invitations',
+        'projects.service_instantiations', 'finance.order_lines'
+    ))
 );
 -- #endregion
 

@@ -18,6 +18,7 @@ function view(
 		origin: "buyer",
 		scope: "Rebuild our checkout.",
 		answerLines: [],
+		answerFiles: [],
 		budgetMinor: null,
 		budgetCurrency: null,
 		timeline: null,

@@ -4,6 +4,7 @@ import type {
 	ConversationCounterpart,
 	ConversationEngagement,
 	ConversationKind,
+	EngagementAnswer,
 	EngagementMilestone,
 	EngagementStatus,
 } from "@projective/types/messaging";
@@ -80,6 +81,8 @@ export interface EngagementContextRow {
 	invitations: InvitationRow[];
 	applications: ApplicationRow[];
 	milestones: MilestoneRow[];
+	/** Inspector addresses of the answer files the reader can open, by file id (SC13). */
+	fileHrefs?: ReadonlyMap<string, string>;
 }
 // #endregion
 
@@ -104,17 +107,24 @@ function priceLabel(cents: number | null, currency: string, format: string): str
 function answersOf(
 	intake: unknown,
 	answers: IntakeAnswers | null,
-): { label: string; value: string }[] {
+	fileHrefs: ReadonlyMap<string, string>,
+): EngagementAnswer[] {
 	const fields = IntakeFieldsSchema.safeParse(intake);
 	if (!fields.success || !answers) return [];
-	const out: { label: string; value: string }[] = [];
+	const out: EngagementAnswer[] = [];
 	for (const field of fields.data) {
 		const answer = answers[field.id];
 		if (!intakeAnswered(field, answer)) continue;
-		out.push({
-			label: field.label,
-			value: intakeAnswerText(field, answer as IntakeAnswer).slice(0, 2000),
-		});
+		const value = intakeAnswerText(field, answer as IntakeAnswer).slice(0, 2000);
+		// A file question's files open from the drawer for whoever may read them (SC13).
+		const files = field.kind === "file" && Array.isArray(answer)
+			? answer.flatMap((entry) =>
+				typeof entry === "object" && entry !== null
+					? [{ name: entry.name.slice(0, 200), href: fileHrefs.get(entry.fileId) ?? null }]
+					: []
+			).slice(0, 5)
+			: undefined;
+		out.push(files ? { label: field.label, value, files } : { label: field.label, value });
 	}
 	return out.slice(0, 12);
 }
@@ -194,7 +204,7 @@ function engagementOfInvitation(
 		placeholder: row.placeholder,
 		message: row.message?.trim() ? row.message.trim().slice(0, 4000) : null,
 		summary: row.summary?.trim() ? row.summary.trim().slice(0, 600) : null,
-		answers: answersOf(row.intake, row.answers),
+		answers: answersOf(row.intake, row.answers, raw.fileHrefs ?? new Map()),
 		milestones: milestonesFor(row, raw.milestones),
 		sentLabel: `${row.direction === "sent" ? "Sent" : "Received"} ${shortDate(row.createdAt) ?? ""}`
 			.trim(),

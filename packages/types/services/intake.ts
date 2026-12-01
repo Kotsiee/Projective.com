@@ -30,12 +30,13 @@ import { z } from "zod";
 
 // #region Vocabulary
 /**
- * The nine control kinds a seller may ask with.
+ * The ten control kinds a seller may ask with.
  *
  * Each maps onto exactly one `@projective/ui/fields` control in the renderer; the split keeps a
  * `select` (one of many, in a dropdown) apart from a `radio` (one of few, all visible) and `pills`
  * (one or many, as chips) because they are different affordances for different option counts, and a
- * renderer that collapsed them would pick wrong for one of the three.
+ * renderer that collapsed them would pick wrong for one of the three. A `file` question takes one to
+ * {@link INTAKE_FILES_MAX} of the buyer's own uploads (MARKETPLACE SC13, Decisions #639 (1), #648).
  */
 export const IntakeFieldKind = z.enum([
 	/** One line of text. */
@@ -56,6 +57,8 @@ export const IntakeFieldKind = z.enum([
 	"pills",
 	/** Any number of options, each a checkbox. */
 	"checkboxes",
+	/** One to five of the buyer's own files, uploaded to their library. */
+	"file",
 ]);
 export type IntakeFieldKind = z.infer<typeof IntakeFieldKind>;
 
@@ -70,6 +73,104 @@ export const INTAKE_FIELDS_MAX = 12;
 
 /** The ceiling on a free-text answer. */
 export const INTAKE_TEXT_MAX = 2000;
+
+/** The most files one `file` question may take (Decision #639 (1b)). A question takes one unless it says more. */
+export const INTAKE_FILES_MAX = 5;
+
+/** The largest file an answer may carry, 10 MB, sniffed size (Decision #639 (1b)). */
+export const INTAKE_FILE_MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * The declared types an answer's upload may carry (Decision #639 (1b)): pictures, PDF, plain text,
+ * Office documents old and new, and ZIP. No SVG (it runs script), no HTML, no audio or video. The
+ * declared type only narrows the picker and the first check: SN2's `intake` admission policy judges
+ * the sniffed bytes, and the platform's own ClamAV and macro screens run on every upload.
+ */
+const INTAKE_FILE_MIMES = new Set([
+	"image/png",
+	"image/jpeg",
+	"image/gif",
+	"image/webp",
+	"image/heic",
+	"image/avif",
+	"application/pdf",
+	"text/plain",
+	"text/csv",
+	"text/markdown",
+	"application/rtf",
+	"application/zip",
+	"application/x-zip-compressed",
+	"application/msword",
+	"application/vnd.ms-excel",
+	"application/vnd.ms-powerpoint",
+	// Office files with macros are admitted and kept off Public (T&S SN2, AV-5).
+	"application/vnd.ms-word.document.macroenabled.12",
+	"application/vnd.ms-excel.sheet.macroenabled.12",
+	"application/vnd.ms-powerpoint.presentation.macroenabled.12",
+]);
+
+/** The OOXML family prefix: `.docx`, `.xlsx`, `.pptx` and their kin. */
+const OOXML_PREFIX = "application/vnd.openxmlformats-officedocument.";
+
+/** The extensions of the same families, for a browser that declares no type (or a generic one). */
+const INTAKE_FILE_EXTENSIONS = new Set([
+	"png",
+	"jpg",
+	"jpeg",
+	"gif",
+	"webp",
+	"heic",
+	"avif",
+	"pdf",
+	"txt",
+	"csv",
+	"md",
+	"rtf",
+	"zip",
+	"doc",
+	"docx",
+	"docm",
+	"xls",
+	"xlsx",
+	"xlsm",
+	"ppt",
+	"pptx",
+	"pptm",
+]);
+
+/** Whether a declared type is one an answer's upload may carry. */
+export function intakeFileMimeAllowed(mimeType: string): boolean {
+	const mime = mimeType.trim().toLowerCase().split(";")[0];
+	return INTAKE_FILE_MIMES.has(mime) || mime.startsWith(OOXML_PREFIX);
+}
+
+/**
+ * Whether a file a buyer picked may be offered as an answer: its declared type, or, when the browser
+ * declares none it knows, its extension. Only the first check: the bytes are sniffed on admission.
+ */
+export function intakeFileAllowed(name: string, mimeType: string): boolean {
+	if (intakeFileMimeAllowed(mimeType)) return true;
+	const ext = /\.([a-z0-9]{1,8})$/i.exec(name.trim())?.[1]?.toLowerCase();
+	return ext !== undefined && INTAKE_FILE_EXTENSIONS.has(ext);
+}
+
+/** The file picker's `accept` list, the same families as {@link intakeFileAllowed}. */
+export const INTAKE_FILE_ACCEPT = [
+	...INTAKE_FILE_MIMES,
+	...[...INTAKE_FILE_EXTENSIONS].map((ext) => `.${ext}`),
+].join(",");
+
+const FILE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * One file a buyer gave as an answer: the library file's id and the name it had when they gave it.
+ * The name is what the seller reads in the brief; the id is what the seller's grant opens.
+ */
+export const IntakeFileAnswerSchema = z.object({
+	fileId: z.string().regex(FILE_ID_RE),
+	name: z.string().min(1).max(200),
+});
+export type IntakeFileAnswer = z.infer<typeof IntakeFileAnswerSchema>;
 
 /** One option a choice field offers. */
 export const IntakeOptionSchema = z.object({
@@ -164,6 +265,8 @@ export const IntakeFieldSchema = z.object({
 	slider: z.boolean().default(false),
 	/** A text ceiling below {@link INTAKE_TEXT_MAX}. */
 	maxLength: z.number().int().min(1).max(INTAKE_TEXT_MAX).optional(),
+	/** A `file` question's cap, 1 to {@link INTAKE_FILES_MAX}. Absent means one file. */
+	maxFiles: z.number().int().min(1).max(INTAKE_FILES_MAX).optional(),
 	/**
 	 * A number's starting value, chosen by the seller (Decision #522): the form opens on it and the slider
 	 * rests on it, so a buyer who agrees with it moves nothing. Absent, a number starts empty.
@@ -340,13 +443,15 @@ export function intakePriceAdjustment(
 // #region Answers
 /**
  * One answer. `null` is "unanswered" — distinct from `""`, `false` and `[]`, which are answers a
- * buyer gave (an empty optional text, a declined toggle, no chips chosen).
+ * buyer gave (an empty optional text, a declined toggle, no chips chosen). A `file` question's answer
+ * is a list of {@link IntakeFileAnswerSchema}; `[]` is no file given.
  */
 export const IntakeAnswerSchema = z.union([
 	z.string().max(INTAKE_TEXT_MAX),
 	z.number(),
 	z.boolean(),
 	z.array(z.string().max(80)).max(24),
+	z.array(IntakeFileAnswerSchema).max(INTAKE_FILES_MAX),
 	z.null(),
 ]);
 export type IntakeAnswer = z.infer<typeof IntakeAnswerSchema>;
@@ -368,7 +473,7 @@ export function emptyIntakeAnswers(fields: readonly IntakeField[]): IntakeAnswer
 	const answers: IntakeAnswers = {};
 	for (const field of fields) {
 		if (field.kind === "boolean") answers[field.id] = false;
-		else if (isMultiChoice(field)) answers[field.id] = [];
+		else if (isMultiChoice(field) || field.kind === "file") answers[field.id] = [];
 		else if (field.kind === "number" && field.defaultValue !== undefined) {
 			answers[field.id] = field.defaultValue;
 		} else answers[field.id] = null;
@@ -425,6 +530,8 @@ export const IntakeRefusalCode = z.enum([
 	"unknown_option",
 	"too_many",
 	"wrong_shape",
+	/** A file answer names a file the buyer cannot send (SC13): not theirs, unfinished, or not an answer's kind. */
+	"file_unavailable",
 ]);
 export type IntakeRefusalCode = z.infer<typeof IntakeRefusalCode>;
 
@@ -513,11 +620,29 @@ export function intakeRefusal(
 			case "boolean":
 				if (typeof answer !== "boolean") return wrongShape(field);
 				break;
+			case "file": {
+				if (!Array.isArray(answer)) return wrongShape(field);
+				if (!answer.every((a) => IntakeFileAnswerSchema.safeParse(a).success)) {
+					return wrongShape(field);
+				}
+				const cap = Math.min(field.maxFiles ?? 1, INTAKE_FILES_MAX);
+				if (answer.length > cap) {
+					return {
+						fieldId: field.id,
+						code: "too_many",
+						message: cap === 1
+							? `${field.label} takes one file.`
+							: `${field.label} takes up to ${cap} files.`,
+					};
+				}
+				break;
+			}
 			default: {
 				const allowed = new Set(field.options.map((o) => o.value));
 				if (isMultiChoice(field)) {
 					if (!Array.isArray(answer)) return wrongShape(field);
 					for (const value of answer) {
+						if (typeof value !== "string") return wrongShape(field);
 						if (!allowed.has(value)) {
 							return {
 								fieldId: field.id,
@@ -586,9 +711,41 @@ export function intakeAnswerText(field: IntakeField, answer: IntakeAnswer): stri
 	if (typeof answer === "boolean") return answer ? "Yes" : "No";
 	if (typeof answer === "number") return `${answer}${unitSuffix(field)}`;
 	const labelOf = (value: string) => field.options.find((o) => o.value === value)?.label ?? value;
-	if (Array.isArray(answer)) return answer.map(labelOf).join(", ");
+	if (Array.isArray(answer)) {
+		return answer.map((v) => typeof v === "string" ? labelOf(v) : v.name).join(", ");
+	}
 	if (field.kind === "text" || field.kind === "textarea") return answer.trim();
 	return labelOf(answer);
+}
+// #endregion
+
+// #region File answers
+/** One file a buyer gave, with the question it answers. */
+export interface IntakeFileGiven extends IntakeFileAnswer {
+	fieldId: string;
+}
+
+/**
+ * The files a buyer's answers carry to the seller (Decisions #639 (1a), #648): every well-formed file
+ * of every `file` question they are asked now, in question order. A file given to a follow-up their
+ * other answers hide is not sent, as its answer is dropped ({@link normaliseIntakeAnswers}). The fat
+ * service checks each id is the buyer's own upload; the database grants the seller each one.
+ */
+export function intakeFileAnswers(
+	fields: readonly IntakeField[],
+	answers: IntakeAnswers,
+): IntakeFileGiven[] {
+	const given: IntakeFileGiven[] = [];
+	for (const field of visibleIntakeFields(fields, answers)) {
+		if (field.kind !== "file") continue;
+		const answer = answers[field.id];
+		if (!Array.isArray(answer)) continue;
+		for (const entry of answer) {
+			const parsed = IntakeFileAnswerSchema.safeParse(entry);
+			if (parsed.success) given.push({ fieldId: field.id, ...parsed.data });
+		}
+	}
+	return given;
 }
 // #endregion
 

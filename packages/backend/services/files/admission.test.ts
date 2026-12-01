@@ -8,6 +8,7 @@ import {
 	type AdmissionPolicy,
 	admitUpload,
 	CONTACT,
+	INTAKE,
 	LIBRARY_ANY,
 	LIBRARY_MEDIA,
 } from "./admission.ts";
@@ -349,5 +350,62 @@ Deno.test("the admission path has one scan call and one decode call", async () =
 		);
 		assert(/admitUpload\(/.test(text), `${caller} runs the admission sequence`);
 	}
+});
+// #endregion
+
+// #region intake (MARKETPLACE SC13, Decision #639 (1b))
+Deno.test("intake: pictures, PDFs, Office and ZIP are admitted as themselves, never decoded", async () => {
+	for (
+		const [bytes, name, mime] of [
+			[PDF, "brief.pdf", "application/pdf"],
+			[PNG, "shot.png", "image/png"],
+			[
+				DOCX,
+				"letter.docx",
+				"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			],
+			[zip(["a.txt", "b.txt"]), "assets.zip", "application/zip"],
+		] as const
+	) {
+		const out = await admitUpload(input(INTAKE, bytes, name), deps());
+		assertEquals(out.kind === "admitted" && [out.mime, out.decoded], [mime, null], name);
+	}
+});
+
+Deno.test("intake: a macro workbook is admitted, and marked so it stays off Public", async () => {
+	const out = await admitUpload(input(INTAKE, XLSM, "budget.xlsm"), deps());
+	assertEquals(out.kind === "admitted" && out.macros, true);
+});
+
+Deno.test("intake: text is admitted as plain text; programs and markup are hostile; video is refused", async () => {
+	const csv = await admitUpload(
+		input(INTAKE, enc.encode("a,b,c"), "sizes.csv", { declaredMime: "text/csv" }),
+		deps(),
+	);
+	assertEquals(csv.kind === "admitted" && [csv.mime, csv.ext], ["text/plain", "csv"]);
+	const exe = await admitUpload(input(INTAKE, EXE, "setup.pdf"), deps());
+	assertEquals(exe.kind === "refused" && exe.hostile, true);
+	const svg = await admitUpload(
+		input(INTAKE, enc.encode("<svg xmlns='http://www.w3.org/2000/svg'/>"), "logo.svg"),
+		deps(),
+	);
+	assertEquals(svg.kind === "refused" && svg.hostile, true);
+	const mp4 = new Uint8Array([0, 0, 0, 0x18, ...enc.encode("ftypmp42"), ...new Array(52).fill(0)]);
+	const video = await admitUpload(input(INTAKE, mp4, "clip.mp4"), deps());
+	assertEquals(video.kind === "refused" && !video.hostile, true);
+});
+
+Deno.test("intake: past 10 MB is refused before the scan", async () => {
+	const big = new Uint8Array(10 * 1024 * 1024 + 1);
+	big.set(PDF);
+	const out = await admitUpload(
+		input(INTAKE, big, "huge.pdf"),
+		deps(undefined, {
+			scan: () => {
+				throw new Error("scanned");
+			},
+		}),
+	);
+	assertEquals(out.kind, "refused");
 });
 // #endregion

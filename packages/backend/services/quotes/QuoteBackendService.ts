@@ -17,6 +17,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "supabaseClient";
 import { getUserClient, useMocks } from "../../core/supabase.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
+import { answerFileIds, intakeFileHrefs } from "../files/intake-answers.ts";
 
 /**
  * QuoteBackendService — custom quote requests and the host's priced offers (Decision #458).
@@ -185,7 +186,10 @@ async function quotesWith(token: string, counterpartId: string): Promise<QuoteVi
 		console.error("[quotes] get_quotes_with answered an unexpected shape", rows.error.message);
 		return null;
 	}
-	return rows.data.map((r: QuoteWithRow) => quoteViewOf(r));
+	// A file answer opens for whoever may read it: the seller through the request's grant (SC13).
+	const fileIds = rows.data.flatMap((r: QuoteWithRow) => answerFileIds(r.answers));
+	const hrefs = await intakeFileHrefs(token, fileIds);
+	return rows.data.map((r: QuoteWithRow) => quoteViewOf(r, hrefs));
 }
 
 /** The two parties of a request the caller can see, or `null`. */

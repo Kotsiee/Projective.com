@@ -22,6 +22,7 @@ import type {
 	SessionBookingInput,
 } from "@projective/types/services";
 import { intakeRefusal, normaliseIntakeAnswers, resolveCta } from "@projective/types/services";
+import { checkIntakeFiles } from "../files/intake-answers.ts";
 import {
 	type CalendarEvent,
 	type CallActionInput,
@@ -733,7 +734,7 @@ export class BookingBackendService {
 		};
 
 		// The buyer's answers, held to the listing's own intake by the SAME rule the modal ran.
-		const answers = normaliseIntakeAnswers(view.service?.intake ?? [], input.answers);
+		let answers = normaliseIntakeAnswers(view.service?.intake ?? [], input.answers);
 		const intakeBlock = intakeRefusal(view.service?.intake ?? [], answers);
 		if (intakeBlock) {
 			return fail(422, {
@@ -741,6 +742,20 @@ export class BookingBackendService {
 				errors: { [`answers.${intakeBlock.fieldId}`]: intakeBlock.code },
 			});
 		}
+		// A file answer must be the buyer's own finished upload (SC13, #639 (1)); its name becomes the file's.
+		const filed = await checkIntakeFiles(
+			actor.accessToken,
+			actor.userId,
+			view.service?.intake ?? [],
+			answers,
+		);
+		if (!filed.ok) {
+			return fail(422, {
+				message: filed.refusal.message,
+				errors: { [`answers.${filed.refusal.fieldId}`]: filed.refusal.code },
+			});
+		}
+		answers = filed.answers;
 
 		const wanted = [...new Set(input.slotIds)];
 		const total = format === "set_session" ? (view.service?.sessionCount ?? 1) : 1;
@@ -838,7 +853,7 @@ export class BookingBackendService {
 		}
 
 		const intake = view.service?.intake ?? [];
-		const answers = normaliseIntakeAnswers(intake, input.answers);
+		let answers = normaliseIntakeAnswers(intake, input.answers);
 		const intakeBlock = intakeRefusal(intake, answers);
 		if (intakeBlock) {
 			return fail(422, {
@@ -846,6 +861,15 @@ export class BookingBackendService {
 				errors: { [`answers.${intakeBlock.fieldId}`]: intakeBlock.code },
 			});
 		}
+		// A file answer must be the buyer's own finished upload (SC13, #639 (1)); its name becomes the file's.
+		const filed = await checkIntakeFiles(actor.accessToken, actor.userId, intake, answers);
+		if (!filed.ok) {
+			return fail(422, {
+				message: filed.refusal.message,
+				errors: { [`answers.${filed.refusal.fieldId}`]: filed.refusal.code },
+			});
+		}
+		answers = filed.answers;
 
 		const reserved = await SessionBackendService.reserveSeat(
 			owner.blueprintId,
@@ -932,7 +956,7 @@ export class BookingBackendService {
 			});
 		}
 
-		const answers = normaliseIntakeAnswers(view.service?.intake ?? [], input.answers);
+		let answers = normaliseIntakeAnswers(view.service?.intake ?? [], input.answers);
 		const intakeBlock = intakeRefusal(view.service?.intake ?? [], answers);
 		if (intakeBlock) {
 			return fail(422, {
@@ -940,6 +964,20 @@ export class BookingBackendService {
 				errors: { [`answers.${intakeBlock.fieldId}`]: intakeBlock.code },
 			});
 		}
+		// A file answer must be the buyer's own finished upload (SC13, #639 (1)); its name becomes the file's.
+		const filed = await checkIntakeFiles(
+			actor.accessToken,
+			actor.userId,
+			view.service?.intake ?? [],
+			answers,
+		);
+		if (!filed.ok) {
+			return fail(422, {
+				message: filed.refusal.message,
+				errors: { [`answers.${filed.refusal.fieldId}`]: filed.refusal.code },
+			});
+		}
+		answers = filed.answers;
 
 		// An explicit selection is validated against the listing's own stage ids rather than trusted: a
 		// caller can otherwise name a stage from a different service and have it funded here.
@@ -1490,7 +1528,7 @@ async function requestQuote(
 	}
 
 	const intake = listing.view.service?.intake ?? [];
-	const answers = normaliseIntakeAnswers(intake, input.answers ?? {});
+	let answers = normaliseIntakeAnswers(intake, input.answers ?? {});
 	const intakeBlock = intakeRefusal(intake, answers);
 	if (intakeBlock) {
 		return fail(422, {
@@ -1498,6 +1536,15 @@ async function requestQuote(
 			errors: { [`answers.${intakeBlock.fieldId}`]: intakeBlock.code },
 		});
 	}
+	// A file answer must be the buyer's own finished upload (SC13, #639 (1)); its name becomes the file's.
+	const filed = await checkIntakeFiles(actor.accessToken, actor.userId, intake, answers);
+	if (!filed.ok) {
+		return fail(422, {
+			message: filed.refusal.message,
+			errors: { [`answers.${filed.refusal.fieldId}`]: filed.refusal.code },
+		});
+	}
+	answers = filed.answers;
 
 	const sent = await QuoteBackendService.request({
 		blueprintId: owner.blueprintId,

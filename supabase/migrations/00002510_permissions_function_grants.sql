@@ -2207,6 +2207,26 @@ REVOKE ALL ON FUNCTION files.list_shared_with_me (integer) FROM public, anon;
 
 GRANT EXECUTE ON FUNCTION files.list_shared_with_me (integer) TO authenticated, service_role;
 
+-- Files a buyer's answer carries to a seller (MARKETPLACE SC13, #639, #648; 00001160 region 20). The
+-- share, revoke and use readers run only inside the answer triggers; the delete guard runs as the
+-- client role, so its one check is the client's, and answers for the caller's own files only.
+REVOKE ALL ON FUNCTION files.fn_answer_file_ids (jsonb) FROM public, anon, authenticated;
+
+REVOKE ALL ON FUNCTION files.fn_open_answer_uses (uuid) FROM public, anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION files.fn_share_answer_files (jsonb, uuid, files.grantee_kind, uuid, text, uuid)
+FROM public, anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION files.fn_revoke_answer_files (text, uuid) FROM public, anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION files.fn_answer_files_trigger () FROM public, anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION files.fn_answer_file_in_use (uuid) FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION files.fn_answer_file_in_use (uuid) TO authenticated;
+
+REVOKE ALL ON FUNCTION files.fn_guard_answer_file_delete () FROM public, anon, authenticated, service_role;
+
 -- A trigger function (share links follow the tier); nobody calls it.
 REVOKE ALL ON FUNCTION files.fn_revoke_links_on_tier_drop () FROM public, anon, authenticated;
 

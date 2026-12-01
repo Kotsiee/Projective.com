@@ -3,6 +3,7 @@ import { type Signal, useComputed, useSignal } from "@preact/signals";
 import "../../styles/intake-fields.css";
 import {
 	Checkbox,
+	FileUpload,
 	FormControl,
 	InputText,
 	NumberInput,
@@ -14,14 +15,24 @@ import {
 	Slider,
 	Textarea,
 	ToggleSwitch,
+	type UploadFile,
 } from "@projective/ui/fields";
 import type {
 	IntakeAnswer,
 	IntakeAnswers,
 	IntakeField,
+	IntakeFileAnswer,
 	IntakeRefusal,
 } from "@projective/types/services";
-import { INTAKE_TEXT_MAX, isMultiChoice, visibleIntakeFields } from "@projective/types/services";
+import {
+	INTAKE_FILE_ACCEPT,
+	INTAKE_FILE_MAX_BYTES,
+	INTAKE_FILES_MAX,
+	INTAKE_TEXT_MAX,
+	isMultiChoice,
+	visibleIntakeFields,
+} from "@projective/types/services";
+import { uploadIntakeFile } from "../../core/intake-upload.ts";
 
 /**
  * IntakeFields — the dynamic renderer for a seller's own requirements: one `@projective/ui`
@@ -45,9 +56,12 @@ import { INTAKE_TEXT_MAX, isMultiChoice, visibleIntakeFields } from "@projective
  *  - `select` → `Select` · `multiselect` → `MultiSelect`
  *  - `radio` → `RadioGroup` · `pills` → `SelectButton` (single or `multiple`) · `checkboxes` → a
  *    labelled group of `Checkbox`es
+ *  - `file` → `FileUpload`: each file goes to the buyer's own library at the Link tier as it is
+ *    dropped (`uploadIntakeFile`) and joins the answer once it is in; the seller is granted it only
+ *    when the answer reaches them (MARKETPLACE SC13, Decisions #639, #648)
  *
  * Every control is labelled through `FormControl`, so "label in name" (WCAG 2.5.3) holds for all
- * nine kinds, and a required field carries the asterisk the wrapper draws rather than one typed
+ * ten kinds, and a required field carries the asterisk the wrapper draws rather than one typed
  * into the label.
  *
  * Only the questions the buyer is asked now render (`visibleIntakeFields`, Decision #522): a follow-up
@@ -118,6 +132,7 @@ export function IntakeFields(
 					key={field.id}
 					field={field}
 					answer={answers.value[field.id] ?? null}
+					read={() => answers.peek()[field.id] ?? null}
 					refused={refusal?.fieldId === field.id ? refusal.message : null}
 					disabled={disabled}
 					id={`${idPrefix}-${field.id}`}
@@ -141,6 +156,8 @@ export function numberPlaceholder(field: IntakeField): string {
 interface IntakeControlProps {
 	field: IntakeField;
 	answer: IntakeAnswer;
+	/** The answer as it stands now, for a control that writes after an await (a file upload). */
+	read: () => IntakeAnswer;
 	refused: string | null;
 	disabled?: boolean;
 	id: string;
@@ -149,6 +166,88 @@ interface IntakeControlProps {
 
 function optionsOf(field: IntakeField): Option[] {
 	return field.options.map((o) => ({ value: o.value, label: o.label }));
+}
+
+/** A choice answer's values; a list of anything else reads as none. */
+function chosenOf(answer: IntakeAnswer): string[] {
+	return Array.isArray(answer) ? answer.filter((v): v is string => typeof v === "string") : [];
+}
+
+/** A file answer's files. */
+function filesOf(answer: IntakeAnswer): IntakeFileAnswer[] {
+	return Array.isArray(answer)
+		? answer.filter((v): v is IntakeFileAnswer =>
+			typeof v === "object" && v !== null && "fileId" in v
+		)
+		: [];
+}
+
+/** "10 MB" for the size line. */
+function megabytes(bytes: number): string {
+	return `${Math.round(bytes / (1024 * 1024))} MB`;
+}
+
+/**
+ * One file question (MARKETPLACE SC13, Decisions #639 (1), #648): a drop zone and the queue of the
+ * buyer's files. Each file uploads as it is chosen and joins the answer once it is in; one that fails
+ * stays in the queue with its reason and never joins. Removing a file from the queue takes it off the
+ * answer; the file itself stays in the buyer's library. The cap is the question's (`maxFiles`), and a
+ * file past it is refused by the SSOT's rule like any answer.
+ */
+function FileIntake(
+	{ field, read, refused, disabled, id, onChange }: IntakeControlProps,
+): JSX.Element {
+	const cap = Math.min(field.maxFiles ?? 1, INTAKE_FILES_MAX);
+	// Which queued entry became which library file, so a removal finds its answer.
+	const uploaded = useSignal<Record<string, string>>({});
+	const limits = `${
+		cap === 1 ? "One file" : `Up to ${cap} files`
+	} · pictures, PDF, text, Office or ZIP · ${megabytes(INTAKE_FILE_MAX_BYTES)} each`;
+
+	async function upload(item: UploadFile): Promise<void> {
+		const done = await uploadIntakeFile(item.file);
+		// FileUpload shows a thrown message on the file's own row.
+		if (!done.ok) throw new Error(done.message);
+		uploaded.value = { ...uploaded.value, [item.id]: done.fileId };
+		const kept = filesOf(read()).filter((f) => f.fileId !== done.fileId);
+		onChange([...kept, { fileId: done.fileId, name: done.name }]);
+	}
+
+	function remove(item: UploadFile): void {
+		const fileId = uploaded.value[item.id];
+		if (!fileId) return;
+		onChange(filesOf(read()).filter((f) => f.fileId !== fileId));
+	}
+
+	return (
+		<FormControl
+			label={field.label}
+			hint={[field.hint, limits].filter(Boolean).join(" · ")}
+			error={refused ?? undefined}
+			status={refused ? "invalid" : "default"}
+			required={field.required}
+			class="pf-intake__field"
+		>
+			{(a) => (
+				<FileUpload
+					id={id}
+					aria-label={field.label}
+					aria-describedby={a.describedBy}
+					mode="advanced"
+					multiple={cap > 1}
+					accept={INTAKE_FILE_ACCEPT}
+					maxFileSize={INTAKE_FILE_MAX_BYTES}
+					auto
+					// No Choose / Upload / Clear bar: the drop zone is the chooser (a labelled button), a file
+					// uploads as it is chosen, and the dialog keeps its one filled control.
+					headerTemplate={() => <span hidden />}
+					customUpload={(item) => upload(item)}
+					onRemove={remove}
+					disabled={disabled}
+				/>
+			)}
+		</FormControl>
+	);
 }
 
 /**
@@ -330,7 +429,7 @@ function IntakeControl(props: IntakeControlProps): JSX.Element {
 							status={a.status}
 							required={a.required}
 							options={optionsOf(field)}
-							value={Array.isArray(answer) ? answer : []}
+							value={chosenOf(answer)}
 							onValueChange={(v) => onChange(v)}
 							placeholder={field.placeholder ?? "Choose any"}
 							display="chip"
@@ -374,9 +473,7 @@ function IntakeControl(props: IntakeControlProps): JSX.Element {
 							required={a.required}
 							options={optionsOf(field)}
 							multiple={multiple}
-							value={multiple
-								? (Array.isArray(answer) ? answer : [])
-								: (typeof answer === "string" ? answer : "")}
+							value={multiple ? chosenOf(answer) : (typeof answer === "string" ? answer : "")}
 							onValueChange={(v) => onChange(Array.isArray(v) ? v : v || null)}
 							disabled={disabled}
 							class="pf-intake__pills"
@@ -386,8 +483,11 @@ function IntakeControl(props: IntakeControlProps): JSX.Element {
 			);
 		}
 
+		case "file":
+			return <FileIntake {...props} />;
+
 		case "checkboxes": {
-			const chosen = Array.isArray(answer) ? answer : [];
+			const chosen = chosenOf(answer);
 			const toggle = (value: string, on: boolean) => {
 				const next = on
 					? [...chosen.filter((v) => v !== value), value]
