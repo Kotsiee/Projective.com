@@ -7,7 +7,7 @@
 > and #393 for the asset-delivery phases.
 >
 > **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 1 partly done, 22 done (§0 ledger).
-> Runnable now: SC9 (phase 2), now that A7 is ruled (#657).
+> Runnable now: SC9 (phase 2, step 2): step 1 landed (#658).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -123,8 +123,8 @@ finance SQL lane (FINANCE §0); FINANCE's order wins on a conflict.
 is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 
 1. SC6 — landed (#537, #655).
-2. **SC9** once per #393 phase (phases 1 and 6 landed, #SC9P1, #656; phase 2 runs now, A7 ruled,
-   #657; the rest wait, §SC9). SC8 landed (#652).
+2. **SC9** once per #393 phase (phases 1 and 6 landed, #SC9P1, #656; phase 2's step 1 landed, #658,
+   and its step 2 runs now; the rest wait, §SC9). SC8 landed (#652).
 
 **App lane** (up to three at once, file-disjoint): **MKZ** last (SC13 landed, #639, #648).
 
@@ -151,7 +151,7 @@ their prompts with their decision numbers.
 | #  | Question                                                                                        | Prompt        | Recommendation                                           |
 | :- | :---------------------------------------------------------------------------------------------- | :------------ | :------------------------------------------------------- |
 | 3  | #496 (b): does a strike count against the person or the owning workspace                        | SC8           | RULED #652 (2026-12-01): both; built                     |
-| 4  | #393 A1, A3–A5, A9–A11 and B1–B10 (A2, A6, A7 and A8 are ruled)                                 | SC9           | Per phase, as the spec recommends                        |
+| 4  | #393 A1, A3–A5, A9, A11 and B1–B10 (A2, A6–A8 and A10 are ruled)                                 | SC9           | Per phase, as the spec recommends                        |
 | 9  | Close #219 (d) as sanctioned                                                                    | MKZ           | Yes: SA already names it the second sanctioned loosening |
 | —  | SBP S4's (f) (SCH-WP7 step 6's #344 (f) was ruled and built, #576)                              | their prompts | Their own                                                |
 
@@ -344,8 +344,10 @@ runs are §0.4's.
 > (#SC9P1): no signed read URL reaches a browser, and `/api/files/object` is a `308` to the proxy.
 > Phase 6 landed in `71d4dfd6` (#656): a source-code purchase installs from a private npm
 > registry with a revocable token, and a licence gateway signs verdicts a kit fails open on. A7 is
-> ruled (#657: a sale original may be up to 2 GiB), so phase 2 runs now. The others wait as the
-> table says.
+> ruled (#657: a sale original may be up to 2 GiB). Phase 2's step 1 landed in `SC9P2S1_COMMIT`
+> (#658): a product's files pass the format whitelist, the archive rules and the malware scan at
+> attach and at publish. Step 2 (resumable uploads to 2 GiB, the node's large-file scan, the
+> background admission) runs now. The others wait as the table says.
 
 The rest of MK-47.
 
@@ -356,7 +358,7 @@ ROLE: as the phase needs. Queue C, unless the phase edits place_wallet_order (th
 
 CONTEXT: CK1 built phase 0 (#488), #SC9P1 phase 1 and #656 phase 6. Read the phase's row in §14, every section
 it names, and its rulings in §13 (A1-A11) or ANTI_PIRACY_ENGINE.md §13 (B1-B10). A2 is ruled (#499),
-A6 and A8 (#488), A7 (#657); Decision #393 logs the rest as open. USER_FLOWS MK-47 counts them (17 of 21
+A6 and A8 (#488), A7 (#657), A10 (#658); Decision #393 logs the rest as open. USER_FLOWS MK-47 counts them (16 of 21
 open): correct its count when your phase rules more.
 
 🧑 DECISION (before any code): put each of the phase's rulings to me with the spec's
@@ -372,7 +374,7 @@ routes; SYSTEM_ARCHITECTURE.md §Environment Variable Contract and .env.example 
 
 | Phase | Delivers                                                | Waits for                                   |
 | :---- | :------------------------------------------------------ | :------------------------------------------ |
-| 2     | The upload whitelist, mandatory ClamAV, large files     | T&S SN1 ✅ + SN2 ✅ (#621, #637); A7 ✅ (#657) |
+| 2     | Step 2: resumable uploads to 2 GiB, the large-file scan | Step 1 ✅ (#658); A7 ✅ (#657)                 |
 | 3     | The edge host, `SUPABASE_PUBLIC_URL`, the link resolver | Your edge choice; A5                        |
 | 4     | The sandbox origin, the CDN, previews, private buckets  | Phase 3; A1, A4                             |
 | 5     | Fingerprinting, by format                               | ANTI_PIRACY B-rulings                       |

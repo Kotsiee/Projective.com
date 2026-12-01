@@ -1129,6 +1129,25 @@ BEGIN
         END IF;
     END IF;
 
+    -- Every file a product delivers passed the sale-original check for its current bytes (MARKETPLACE
+    -- SC9 phase 2, Decision #658; ASSET §8.2, §8.3): the whitelist by sniffed format, the archive rules and
+    -- the malware scan, recorded by the catalogue service at attach and again before publishing. A
+    -- refusal, a check of other bytes or no check at all is refused here, whoever calls the door.
+    SELECT m ->> 'name' INTO v_missing
+      FROM pg_catalog.jsonb_array_elements(v_manifest) m
+      JOIN files.items fi ON fi.id = (m ->> 'fileId')::uuid
+     WHERE NOT EXISTS (
+               SELECT 1
+                 FROM catalogue.sale_original_checks c
+                WHERE c.file_id = fi.id
+                  AND c.content_hash = COALESCE(fi.content_hash, '')
+                  AND c.admitted)
+     LIMIT 1;
+    IF v_missing IS NOT NULL THEN
+        RAISE EXCEPTION '% hasn''t passed the format and malware check for files sold as products', v_missing
+            USING ERRCODE = 'PS422', DETAIL = 'sale_original';
+    END IF;
+
     SELECT * INTO v_latest FROM catalogue.product_versions pv
      WHERE pv.product_id = v_product.id ORDER BY pv.version DESC LIMIT 1;
     IF FOUND AND v_latest.manifest = v_manifest THEN

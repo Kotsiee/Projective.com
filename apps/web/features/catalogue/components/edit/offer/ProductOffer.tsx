@@ -8,6 +8,7 @@ import { useGatedDraft } from "../../../hooks/useGatedDraft.ts";
 import { OfferGroup } from "./OfferGroup.tsx";
 import { AttachmentList } from "./AttachmentList.tsx";
 import { FieldHead, ToggleHint } from "../FieldHead.tsx";
+import { saveFieldErrors } from "../../../core/workspace-store.ts";
 
 const FORMAT_LABELS: Readonly<Record<ListingProductFormat, string>> = {
 	download: "Download",
@@ -98,6 +99,10 @@ export function ProductOffer(props: { offer: ProductOfferValue }): JSX.Element {
 					attachments={offer.attachments}
 					onChange={(attachments) => update({ attachments: [...attachments] })}
 				/>
+				{/* A file the sale-original check refused (format, archive or malware; SC9 phase 2, #658). */}
+				{saveFieldErrors.value.attachments
+					? <p class="cat-sec__error" role="alert">{saveFieldErrors.value.attachments}</p>
+					: null}
 			</OfferGroup>
 		</>
 	);

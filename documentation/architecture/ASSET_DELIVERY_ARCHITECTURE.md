@@ -5,7 +5,9 @@
 > (Decision #SC9P1, 2026-11-23): no signed read URL reaches a browser, and `/api/files/object/[id]`
 > is a `308` to the media proxy.** **Phase 6 is built (Decision #656, 2026-12-01): a source-code
 > purchase installs from a private npm registry with a revocable `pjt_` token, and a licence gateway
-> signs verdicts a kit fails open on.** Everything else here is
+> signs verdicts a kit fails open on.** **Phase 2's first step is built (Decision #658, 2026-12-01): a
+> product's files pass the sale-original whitelist, the archive rules and the malware scan when they
+> are attached and again before publishing.** Everything else here is
 > still a proposed design, binding nothing until its rulings in §13 are made. Logged as Decision #393. Companion spec: [`ANTI_PIRACY_ENGINE.md`](ANTI_PIRACY_ENGINE.md)
 > (watermarking, leak detection, takedowns, AI resistance). Business rules: `PRODUCT_SPEC.md`
 > §Digital Marketplace & IP Governance 7. Plan numbers: `finance-model.md` §16.8.
@@ -452,6 +454,15 @@ because they cannot be scanned, and path traversal, symlinks, device files, exce
 extreme expansion ratios are refused. Clamd's `MaxScanSize` and `MaxRecursion` already bound part of
 this (EPI §6.4).
 
+**Built (phase 2 step 1, Decision #658, 2026-12-01).** The whitelist is `classifySaleOriginal`
+(`@projective/types/catalogue`), the archive rules `services/catalogue/sale-original-archive.ts` (a ZIP
+read from its central directory, a TAR or TAR.GZ streamed; at most 3 deep, 20,000 members, 100 times
+its size or 4 GB unpacked; a program among the members is refused). Product files are attached from
+the seller's library, so the check runs at attach (a save) and again before a publish, and each
+verdict is recorded in `catalogue.sale_original_checks` by file and content hash; the publish freeze
+refuses `PS422` a file without an admitted one. Files above 64 MiB, resumable uploads and the
+`purpose = 'sale_original'` upload route wait for step 2. No classifier pass on originals (A10, #658).
+
 ### 8.4 File size
 
 The brief's gigapixel, 3D and video cases cannot be uploaded today. Sale originals need a higher
@@ -760,7 +771,7 @@ The recommended answer is what this document assumes.
 | A7  | Upload ceiling for sale originals?                                                                                                                                        | **Ruled 2026-12-01 as recommended (#657):** 2 GiB, subject to the checks in §8.4.                                                                               | Owner    |
 | A8  | What counts as "downloaded" for the refund rule? `PRODUCT_SPEC.md` says viewing is not downloading, so a whole PDF could be read in the reader and then refunded.         | **Ruled 2026-11-18 as recommended (#488)**: the first completed delivery (a reader session once one exists), accepted before Pay. Recorded; the refund refusal waits behind `finance.delivered_refund_refusal`, off, for counsel. | Owner ⚖️ |
 | A9  | Is the "instant delivery" promise kept when a large file must render?                                                                                                     | Reword it: instant access, with large files prepared in minutes. Failure policy in the engine spec §6.              | Owner    |
-| A10 | Are sale originals screened by the content classifier? Decision #148 has two zones, and a listing could pair a clean cover with a prohibited file.                        | Malware and whitelist always. Classifier on previews, and on originals only if the owner rules so.                  | Owner ⚖️ |
+| A10 | Are sale originals screened by the content classifier? Decision #148 has two zones, and a listing could pair a clean cover with a prohibited file.                        | **Ruled 2026-12-01 as recommended (#658):** malware and whitelist always. Classifier on previews, and on originals only if the owner rules so. | Owner ⚖️ |
 | A11 | How long may a buyer re-download, and what happens when a seller erases their account? `finance-model.md` §17 erases files with the account, while a licence outlives it. | Keep `originals` while any active entitlement exists, with a stated re-download window.                             | Owner ⚖️ |
 
 ## 14. Build order and verification
@@ -769,7 +780,7 @@ The recommended answer is what this document assumes.
 | :---- | :------------------------------------------------------------------------------ | :------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0     | Entitlements, `product_versions`, `originals`, `/api/downloads`, purchases view | A6, A8 (ruled)             | A real checkout delivers every file of a bundle. A refunded line answers `404`. A concurrency probe passes on `place_wallet_order`. **Built (#488):** `product_delivery.sql`, `product_delivery_race.sql`. |
 | 1     | Close signed reads, retire `/api/files/object`                                  | A2 (ruled #499)            | A test finds no signed read URL and no private bucket's address in any read response; the four public buckets' addresses wait for phase 4 (narrowed, #SC9P1). **Built (#SC9P1):** `core/signed-reads.test.ts`. |
-| 2     | Upload whitelist, mandatory ClamAV, large files                                 | Safety node, A7 (ruled #657) | EICAR is refused. A disallowed format is refused by sniffed type. A 1 GiB upload resumes.                                                      |
+| 2     | Upload whitelist, mandatory ClamAV, large files                                 | Safety node, A7 (ruled #657) | EICAR is refused. A disallowed format is refused by sniffed type. A 1 GiB upload resumes. **Step 1 built (#658):** `sale_original_checks.sql`, `sale-original.test.ts`, `sale-original-archive.test.ts`; EICAR and a disallowed format refused in a live walk. Step 2 (TUS to 2 GiB, the node's large-file route) is open. |
 | 3     | Edge host, `SUPABASE_PUBLIC_URL`, direct-link resolver, `clientKey` wiring      | Edge choice, A5            | Every row of §7.1 has a test. A signed URL's `token` never appears in a redirect.                                                              |
 | 4     | Sandbox origin, CDN, previews, then the §4.2 migration                          | A1, A4, phase 3            | A probe proves no `storage.objects` policy reaches `anon`, and `GET /object/authenticated/…` with the anon key is refused on all four buckets. |
 | 5     | Fingerprinting, by format                                                       | Engine rulings             | `ANTI_PIRACY_ENGINE.md` §14.                                                                                                                   |

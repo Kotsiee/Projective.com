@@ -34,6 +34,22 @@
 \set ON_ERROR_STOP on
 
 BEGIN;
+
+-- Sale-original checks (MARKETPLACE SC9 phase 2, Decision #658): this probe is not about the
+-- whitelist, so every library file counts as checked for its bytes, the seeded ones now and any the
+-- probe writes as it writes them (sale_original_checks.sql tests the check itself).
+INSERT INTO catalogue.sale_original_checks (file_id, content_hash, admitted, policy)
+SELECT id, COALESCE(content_hash, ''), true, 'probe' FROM files.items
+ON CONFLICT DO NOTHING;
+CREATE FUNCTION pg_temp.admit_sale_original() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO catalogue.sale_original_checks (file_id, content_hash, admitted, policy)
+    VALUES (NEW.id, COALESCE(NEW.content_hash, ''), true, 'probe')
+    ON CONFLICT DO NOTHING;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER zz_probe_admit_sale_original AFTER INSERT OR UPDATE OF content_hash ON files.items
+    FOR EACH ROW EXECUTE FUNCTION pg_temp.admit_sale_original();
 -- The pg_temp helpers below run as anon and authenticated, and 00002500 gives a new function no
 -- PUBLIC EXECUTE; this hands it back to the helpers alone, and rolls back with them.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT EXECUTE ON FUNCTIONS TO PUBLIC;

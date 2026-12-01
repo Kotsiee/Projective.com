@@ -22,6 +22,7 @@ import {
 	ScopedListingRowSchema,
 } from "./rows.ts";
 import { SaleRequestRowSchema } from "./sale-requests.ts";
+import { SaleOriginalCheckRowSchema } from "./sale-original.ts";
 
 // #region Sources
 const TABLES_SQL = readRepoFile("supabase/migrations/00000023_tables_catalogue.sql");
@@ -33,6 +34,7 @@ const DERIVED_SQL = readRepoFile("supabase/migrations/00001895_triggers_derived_
 const ROWS: readonly [table: string, schema: z.ZodObject][] = [
 	["catalogue.listings", CatalogueListingRowSchema],
 	["catalogue.sale_requests", SaleRequestRowSchema],
+	["catalogue.sale_original_checks", SaleOriginalCheckRowSchema],
 ];
 
 /** The quoted literals of the first `(...)` list after `anchor` in `sql`. */

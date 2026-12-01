@@ -236,6 +236,10 @@ SELECT TO authenticated USING (catalogue.fn_is_entitlement_holder (holder_type, 
 -- EXISTS runs under the policy above, so the holder rule is stated once. Never its hash: 00002520
 -- grants every column but `token_hash`. No write policy: catalogue.create_licence_token and
 -- catalogue.revoke_licence_token write.
+-- A sale-original check (MARKETPLACE SC9 phase 2, Decision #658) has no policy and no client grant
+-- (00002520): the catalogue service writes it as the service role, and catalogue.fn_freeze_product_version
+-- (a definer) reads it. The editor learns a verdict from the service's answer, never from the table.
+
 CREATE POLICY "Holders read their purchase's tokens" ON catalogue.licence_tokens FOR
 SELECT TO authenticated USING (
         EXISTS (

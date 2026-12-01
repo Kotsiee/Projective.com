@@ -198,6 +198,28 @@ Index (`00004012`): `ix_licence_tokens_entitlement (entitlement_id, created_at D
 finds a token through the UNIQUE constraint's index. Row schema: `LicenceTokenRowSchema`
 (`@projective/types/catalogue`, `registry.contract.test.ts`).
 
+### `catalogue.sale_original_checks` (MARKETPLACE SC9 phase 2, Decision #658)
+
+The catalogue service's verdict on one library file's bytes as a sale original
+(`ASSET_DELIVERY_ARCHITECTURE.md` §8.2, §8.3): the whitelist by sniffed format, the archive rules and
+the malware scan, made when the file is attached to a product and again before it is published.
+`catalogue.fn_freeze_product_version` delivers only files with an admitted check of their current bytes.
+No client role reads or writes it (`00002520`); refusals are kept too, so the same bytes are judged once
+per whitelist revision.
+
+| Column         | Type                     | Notes                                                                                          |
+| :------------- | :----------------------- | :--------------------------------------------------------------------------------------------- |
+| `file_id`      | uuid, PK with the hash   | → `files.items`, CASCADE.                                                                       |
+| `content_hash` | text, PK with the file   | The file's `content_hash` when checked (`''` when it had none). Other bytes, another verdict.  |
+| `admitted`     | boolean NOT NULL         | Whether a product may deliver these bytes.                                                     |
+| `format`       | text NOT NULL ''         | What the bytes are (`png`, `zip`, `tar.gz`, …), ≤ 40; empty when the format was refused.     |
+| `reason`       | text NULL                | The seller's sentence for a refusal, ≤ 300; required when not admitted.                         |
+| `scan`         | jsonb NOT NULL '{}'      | The malware scan's record (`outcome`, engine, signatures version, signature), or `skipped`.  |
+| `policy`       | text NOT NULL            | The whitelist revision (`SALE_ORIGINAL_POLICY`); a verdict of an older revision is redone.      |
+| `checked_at`   | timestamptz              |                                                                                                |
+
+Row schema: `SaleOriginalCheckRowSchema` (`@projective/types/catalogue`, `catalogue-tables.contract.test.ts`).
+
 ## `catalogue.sale_requests` (MARKETPLACE SC7, Decision #493)
 
 A maker's request to sell an asset made on a released stage, and the client's grant (lifecycle in

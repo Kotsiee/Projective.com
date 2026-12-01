@@ -1007,6 +1007,9 @@ REVOKE ALL ON catalogue.sale_requests FROM anon;
 -- every column but the hash, and every write is one of the two doors (00001170).
 REVOKE ALL ON catalogue.licence_tokens FROM anon, authenticated;
 GRANT SELECT (id, entitlement_id, label, last_used_at, revoked_at, created_at) ON catalogue.licence_tokens TO authenticated;
+-- A sale-original check (MARKETPLACE SC9 phase 2, Decision #658) is the catalogue service's record and the
+-- publish freeze's input: no client role reads or writes it, so a seller never writes their own verdict.
+REVOKE ALL ON catalogue.sale_original_checks FROM anon, authenticated;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON catalogue.sale_requests FROM authenticated;
 
 

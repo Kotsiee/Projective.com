@@ -36,6 +36,7 @@ import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { batchOutcomes, type BatchRow, refusalOf } from "./catalogue-refusals.ts";
 import { materialisePublished } from "./delivery.ts";
+import { checkSaleOriginals, refusedSentence } from "./sale-original.ts";
 import { materialiseSessionsPublished } from "../sessions/session-files.ts";
 import {
 	LISTING_MEDIA_COLUMNS,
@@ -69,6 +70,81 @@ import { type ListingOwnerColumns, ownsListing } from "./ownership.ts";
 
 type Result<T> = ServiceResult<T>;
 type LiveActor = ReadActor & { accessToken: string };
+
+// #region Sale originals
+/** The library files a product patch attaches (MARKETPLACE SC9 phase 2, Decision #658). */
+function attachedFileIds(patch: UpdateListingInput): string[] {
+	return patch.offer?.archetype === "product"
+		? patch.offer.attachments.flatMap((a) => a.fileId ? [a.fileId] : [])
+		: [];
+}
+
+/** The library files a product listing delivers today, from its draft manifest. */
+async function manifestFileIds(db: SupabaseClient, productId: string | null): Promise<string[]> {
+	if (!productId) return [];
+	const { data, error } = await db.schema("catalogue").from("products")
+		.select("file_manifest").eq("id", productId).maybeSingle();
+	if (error) throw new Error(`catalogue.products read failed: ${error.message}`);
+	const manifest = (data as { file_manifest: unknown } | null)?.file_manifest;
+	return Array.isArray(manifest)
+		? manifest.flatMap((e) => typeof e?.fileId === "string" ? [e.fileId as string] : [])
+		: [];
+}
+
+/**
+ * The refusal for files a product may not deliver (MARKETPLACE SC9 phase 2, Decision #658): checked
+ * at attach and again before publishing, against the sale-original whitelist, the archive rules and
+ * the malware scan (`sale-original.ts`). 422 naming the first file and why; 503 when a scan could not
+ * run, so nothing is saved or published on a guess. `null` when every file passes.
+ */
+async function saleOriginalRefusal(
+	db: SupabaseClient,
+	fileIds: readonly string[],
+	actor: LiveActor,
+): Promise<Result<never> | null> {
+	if (fileIds.length === 0) return null;
+	const checks = await checkSaleOriginals(db, fileIds, { malwareOverride: actor.malwareOverride });
+	if (checks.kind === "unavailable") return fail(503, { message: checks.message });
+	if (checks.refused.length === 0) return null;
+	const message = refusedSentence(checks.refused);
+	return fail(422, { message, errors: { attachments: message } });
+}
+
+/** The product listings of a batch publish whose files fail the check, each as its refused row. */
+async function saleOriginalHolds(
+	db: SupabaseClient,
+	listingIds: readonly string[],
+	actor: LiveActor,
+): Promise<BatchRow[]> {
+	const { data, error } = await db.schema("catalogue").from("listings")
+		.select("id, kind, product_id").in("id", [...listingIds]).eq("kind", "product");
+	if (error) throw new Error(`catalogue.listings read failed: ${error.message}`);
+	const held: BatchRow[] = [];
+	for (const l of (data ?? []) as Array<{ id: string; product_id: string | null }>) {
+		const checks = await checkSaleOriginals(db, await manifestFileIds(db, l.product_id), {
+			malwareOverride: actor.malwareOverride,
+		});
+		if (checks.kind === "unavailable") {
+			held.push({
+				listing_id: l.id,
+				ok: false,
+				code: "PS503",
+				detail: null,
+				message: checks.message,
+			});
+		} else if (checks.refused.length > 0) {
+			held.push({
+				listing_id: l.id,
+				ok: false,
+				code: "PS422",
+				detail: "sale_original",
+				message: refusedSentence(checks.refused),
+			});
+		}
+	}
+	return held;
+}
+// #endregion
 
 /** What a public-copy write reads besides the seller's session; a test supplies each. */
 export interface CatalogueCopyDeps extends PublicCopyWriteDeps {
@@ -263,6 +339,8 @@ export async function updateListing(
 	if (refused) {
 		return fail(422, { message: refused.message, errors: { [refused.field]: refused.message } });
 	}
+	const unsellable = await saleOriginalRefusal(db, attachedFileIds(patch), actor);
+	if (unsellable) return unsellable;
 	const cleared = await clearPublicCopyWrite(actor, target.kind, patchCopy(patch), deps);
 	if (!cleared.ok) return cleared.refusal;
 	const body = savePatchBody(patch, target);
@@ -448,6 +526,10 @@ export async function setListingStatus(
 	const db = getUserClient(actor.accessToken);
 	const l = await ownedListing(db, input.id, actor);
 	if (!l) return notFound();
+	if (input.status === "published" && l.kind === "product") {
+		const unsellable = await saleOriginalRefusal(db, await manifestFileIds(db, l.product_id), actor);
+		if (unsellable) return unsellable;
+	}
 	const { error } = await db.schema("catalogue").rpc("set_listing_status", {
 		p_listing: l.id,
 		p_status: input.status,
@@ -588,12 +670,22 @@ export async function batchListings(
 
 	if (input.action === "status") {
 		if (listingIds.length === 0) return ok(batchOutcomes([], requested));
-		const { data, error } = await db.schema("catalogue").rpc("set_listings_status", {
-			p_listings: listingIds,
-			p_status: input.status,
-		});
-		if (error) return refusalOf(error);
-		const rows = (data ?? []) as BatchRow[];
+		// A product's files are checked before it is published (Decision #658): one that may not deliver
+		// them is reported on its own row and the rest go ahead.
+		const held: BatchRow[] = input.status === "published"
+			? await saleOriginalHolds(db, listingIds, actor)
+			: [];
+		const heldIds = new Set(held.map((r) => r.listing_id));
+		const going = listingIds.filter((id) => !heldIds.has(id));
+		let rows: BatchRow[] = [...held];
+		if (going.length > 0) {
+			const { data, error } = await db.schema("catalogue").rpc("set_listings_status", {
+				p_listings: going,
+				p_status: input.status,
+			});
+			if (error) return refusalOf(error);
+			rows = [...rows, ...((data ?? []) as BatchRow[])];
+		}
 		if (input.status === "published") {
 			const published = rows.flatMap((r) => r.ok ? [r.listing_id] : []);
 			await materialisePublished(db, published);

@@ -523,6 +523,31 @@ CREATE TABLE catalogue.licence_tokens (
     CONSTRAINT licence_tokens_entitlement_fkey FOREIGN KEY (entitlement_id) REFERENCES catalogue.entitlements(id) ON DELETE CASCADE
 );
 
+-- A library file's check as a sale original (MARKETPLACE SC9 phase 2, Decision #658;
+-- ASSET_DELIVERY_ARCHITECTURE.md §8.2, §8.3): the catalogue service's verdict on one file's bytes (its
+-- `files.items.content_hash`) against the sale-original whitelist, the archive rules and the malware
+-- scan, made when the file is attached to a product and again before it is published.
+-- catalogue.fn_freeze_product_version delivers only files with an admitted check of their current bytes,
+-- so a direct call to the publish door meets the same refusal. Service role only (00002520): a seller
+-- never writes their own verdict. A refusal is kept too, so the editor can say why without checking
+-- the same bytes again; `policy` names the whitelist revision that decided it.
+CREATE TABLE catalogue.sale_original_checks (
+    file_id uuid NOT NULL,
+    content_hash text NOT NULL,
+    admitted boolean NOT NULL,
+    format text NOT NULL DEFAULT ''::text,
+    reason text,
+    scan jsonb NOT NULL DEFAULT '{}'::jsonb,
+    policy text NOT NULL,
+    checked_at timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT sale_original_checks_pkey PRIMARY KEY (file_id, content_hash),
+    CONSTRAINT ck_sale_original_checks_reason CHECK (admitted OR reason IS NOT NULL),
+    CONSTRAINT ck_sale_original_checks_reason_length CHECK (reason IS NULL OR char_length(reason) <= 300),
+    CONSTRAINT ck_sale_original_checks_format CHECK (char_length(format) <= 40),
+    CONSTRAINT sale_original_checks_file_fkey FOREIGN KEY (file_id) REFERENCES files.items(id) ON DELETE CASCADE
+);
+
 -- What a session plan's files deliver (MARKETPLACE SC12, Decision #638 (1)): the files attached to a
 -- session listing's plan entries (`marketplace.service_blueprints.session_plan[k].attachments`) are the
 -- seller's draft; publishing FREEZES them into a numbered version (catalogue.fn_freeze_session_plan_version)

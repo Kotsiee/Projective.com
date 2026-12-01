@@ -36,6 +36,8 @@ const NOT_ALLOWED = "42501";
 const HAS_HISTORY = "PE409";
 /** An operator's takedown hold stands (MARKETPLACE SC8, Decision #496 (B)). */
 const TAKEDOWN_HOLD = "PT423";
+/** A file the product delivers hasn't passed the sale-original check (MARKETPLACE SC9 phase 2, #658). */
+const SALE_ORIGINAL = "PS422";
 const INVALID = new Set(["22023", "23514", "23505", "22P02"]);
 
 /** `stage_template.2` → `stageTemplate.2`: the DETAIL's key, as a field path. */
@@ -113,6 +115,8 @@ export function refusalOf<T>(error: DoorError): ServiceResult<T> {
 			return fail(409, { message: HISTORY_REFUSAL });
 		case TAKEDOWN_HOLD:
 			return fail(423, { message });
+		case SALE_ORIGINAL:
+			return fail(422, { message, errors: { attachments: message } });
 	}
 	if (error.code && INVALID.has(error.code)) {
 		return fail(422, {

@@ -28,6 +28,22 @@
 
 BEGIN;
 
+-- Sale-original checks (MARKETPLACE SC9 phase 2, Decision #658): this probe is not about the
+-- whitelist, so every library file counts as checked for its bytes, the seeded ones now and any the
+-- probe writes as it writes them (sale_original_checks.sql tests the check itself).
+INSERT INTO catalogue.sale_original_checks (file_id, content_hash, admitted, policy)
+SELECT id, COALESCE(content_hash, ''), true, 'probe' FROM files.items
+ON CONFLICT DO NOTHING;
+CREATE FUNCTION pg_temp.admit_sale_original() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO catalogue.sale_original_checks (file_id, content_hash, admitted, policy)
+    VALUES (NEW.id, COALESCE(NEW.content_hash, ''), true, 'probe')
+    ON CONFLICT DO NOTHING;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER zz_probe_admit_sale_original AFTER INSERT OR UPDATE OF content_hash ON files.items
+    FOR EACH ROW EXECUTE FUNCTION pg_temp.admit_sale_original();
+
 -- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
 -- auth.uid(), as the write service does, so the checks below run unchanged.
 CREATE FUNCTION pg_temp.request_sale(p_stage uuid, p_title text, p_file_ids uuid[], p_royalty_bp integer, p_note text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $shim$
