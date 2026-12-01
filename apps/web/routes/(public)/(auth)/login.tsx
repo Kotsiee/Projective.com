@@ -6,6 +6,8 @@ import LoginForm from "@features/auth/islands/LoginForm.island.tsx";
 import { readRedirect } from "@features/auth/core/redirect.ts";
 import { captchaSiteKeyFor } from "@features/auth/core/captcha.ts";
 import { isSsoEnabled } from "@projective/backend/core/sso-gate.ts";
+import { oneTapConfigFor } from "@features/auth/core/one-tap.ts";
+import { AuthBackendService } from "@server/services/auth/AuthBackendService.ts";
 
 /**
  * `/login` — email/password + Google OAuth sign-in. Parses the captured return path (and an optional
@@ -14,6 +16,9 @@ import { isSsoEnabled } from "@projective/backend/core/sso-gate.ts";
  * (`AUTH_SSO_ENABLED`, or the development `pj.dev.sso` cookie; Decision #336, ruling S7 (b)).
  * `?step=two-step` is the sign-in code step (Decision #612 (C)): the session is held in a cookie only
  * `/api/auth/mfa/*` receives, so the page renders the step and the island asks those routes.
+ *
+ * A signed-out guest is offered Google One Tap when it is on here (`oneTapConfigFor`), never on the
+ * two-step step, whose session is already held.
  */
 export const handler = define.handlers({
 	GET(ctx) {
@@ -26,6 +31,12 @@ export const handler = define.handlers({
 			captchaSiteKey: captchaSiteKeyFor(ctx.req),
 			ssoEnabled: isSsoEnabled(ctx.req),
 			step,
+			oneTap: oneTapConfigFor({
+				clientId: AuthBackendService.googleOneTapClientId(),
+				isAuthenticated: !!ctx.state.isAuthenticated,
+				page: "login",
+				step,
+			}),
 		});
 	},
 });
@@ -39,6 +50,7 @@ export default define.page<typeof handler>(function LoginRoute({ data }) {
 				captchaSiteKey={data.captchaSiteKey}
 				ssoEnabled={data.ssoEnabled}
 				step={data.step}
+				oneTap={data.oneTap}
 			/>
 		</AuthShell>
 	);

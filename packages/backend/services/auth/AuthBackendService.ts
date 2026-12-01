@@ -28,6 +28,16 @@ import {
 } from "./verification-status.ts";
 import { refreshFailure, SESSION_EXPIRED_MESSAGE } from "./refresh-outcome.ts";
 import { captchaRefused, isGoTrueCaptchaRefusal } from "./captcha.ts";
+import {
+	credentialCarriesNonce,
+	encodeNonceCookie,
+	hashNonce,
+	isCredentialShape,
+	mintOneTapNonce,
+	nonceLifeLeft,
+	resolveOneTapClientId,
+	reusableNonce,
+} from "./one-tap.ts";
 import { invalidateCatalog } from "../explore/live-catalog.ts";
 import type { CreateEnterprise, EnterpriseOwner } from "@projective/types/org";
 import { handleAlternatives, localHandleRefusal } from "@projective/types/workspace";
@@ -86,6 +96,14 @@ export const ENTERPRISE_REFUSED =
 /** The refusal when an OAuth identity or a profile-less owner could not finish onboarding. */
 export const ONBOARDING_REFUSED =
 	"We couldn't finish setting up your account. Check your details and try again.";
+/**
+ * The one refusal a One Tap credential gets, whatever was wrong with it (a stale prompt's nonce,
+ * an expired or foreign token, GoTrue refusing it).
+ */
+export const ONE_TAP_REFUSED =
+	"We couldn't sign you in with Google just now. Try again, or use another way to sign in.";
+/** The answer when One Tap is off here or GoTrue cannot be reached. */
+const ONE_TAP_UNAVAILABLE = "Google sign-in isn't available right now.";
 /** The refusal when provisioning failed on our side. */
 const JOIN_UNAVAILABLE =
 	"We couldn't finish creating your account just now. Please try again in a moment.";
@@ -1201,26 +1219,116 @@ export class AuthBackendService {
 			avatar: str(meta.avatar_url) ?? str(meta.picture),
 		};
 
-		// New user = no org.users_public profile yet → route to /join for onboarding. Default to
-		// EXISTING: /join is only for a CONFIRMED brand-new identity, so a transient lookup failure must
-		// never bounce a returning user back through onboarding (root CLAUDE.md — never re-onboard an
-		// existing user; task requirement 2B). A genuine new user is still caught by the successful
-		// `!profile` read below. The read runs as the user, and a refused read comes back in `error`
-		// rather than throwing.
-		let isNewUser = false;
+		const isNewUser = await AuthBackendService.isNewIdentity(data.session.access_token, user.id);
+		return { session: toSession(data.session), identity, isNewUser, store };
+	}
+
+	/**
+	 * Whether a just-signed-in federated identity has no Projective profile yet (no
+	 * `org.users_public` row), so it goes to `/join` to finish onboarding.
+	 *
+	 * Defaults to EXISTING: `/join` is only for a CONFIRMED brand-new identity, so a transient lookup
+	 * failure must never bounce a returning user back through onboarding (root CLAUDE.md — never
+	 * re-onboard an existing user; Decision #46). A genuine new user is still caught by the
+	 * successful `!profile` read. The read runs as the user, and a refused read comes back in `error`
+	 * rather than throwing.
+	 */
+	private static async isNewIdentity(accessToken: string, userId: string): Promise<boolean> {
 		try {
-			const { data: profile, error: readError } = await getUserClient(data.session.access_token)
+			const { data: profile, error: readError } = await getUserClient(accessToken)
 				.schema("org")
 				.from("users_public")
 				.select("user_id")
-				.eq("user_id", user.id)
+				.eq("user_id", userId)
 				.maybeSingle();
-			isNewUser = !readError && !profile;
+			return !readError && !profile;
 		} catch {
 			// Keep the safe default (existing): we could not CONFIRM new-ness, so we do not force /join.
+			return false;
 		}
+	}
+	// #endregion
 
-		return { session: toSession(data.session), identity, isNewUser, store };
+	// #region Google One Tap (ID-token grant)
+	/**
+	 * The One Tap client id the `/login` and `/join` page handlers hand their islands, or `null` to
+	 * render no prompt: the auth backend is not live (stub or mock mode has no GoTrue to exchange
+	 * with), or `GOOGLE_ONE_TAP_CLIENT_ID` is unset, the placeholder, or not a Google client id.
+	 */
+	static googleOneTapClientId(): string | null {
+		if (!isAuthBackendLive()) return null;
+		return resolveOneTapClientId(serverEnv().googleOneTapClientId);
+	}
+
+	/**
+	 * Begin a One Tap prompt: the hashed nonce Google Identity Services signs into the ID token, and
+	 * the cookie that keeps the raw one on the server (`services/auth/one-tap.ts`). A nonce still in
+	 * the first half of its life is reused, so every open tab signs against the same one; `cookie` is
+	 * then `null` and nothing is re-set. `null` overall when One Tap is off
+	 * ({@link googleOneTapClientId}).
+	 */
+	static async beginGoogleOneTap(
+		input: { cookieValue: string | undefined; nowMs?: number },
+	): Promise<
+		{ nonce: string; cookie: { value: string; maxAge: number } | null } | null
+	> {
+		if (!AuthBackendService.googleOneTapClientId()) return null;
+		const nowMs = input.nowMs ?? Date.now();
+		const reused = reusableNonce(input.cookieValue, nowMs);
+		const nonce = reused ?? mintOneTapNonce(nowMs);
+		return {
+			nonce: await hashNonce(nonce.raw),
+			cookie: reused
+				? null
+				: { value: encodeNonceCookie(nonce), maxAge: nonceLifeLeft(nonce, nowMs) },
+		};
+	}
+
+	/**
+	 * Exchange a One Tap ID token for a session.
+	 *
+	 * `nonce` is the raw value from this browser's `HttpOnly` nonce cookie (`null` when it is missing
+	 * or expired). A token whose `nonce` claim is not that value's hash is refused before GoTrue is
+	 * asked; GoTrue then verifies Google's signature, the audience and the nonce again
+	 * (`signInWithIdToken`, `skip_nonce_check = false`). GoTrue creates the identity when it is new;
+	 * whether it has a Projective profile is read exactly as the PKCE callback reads it
+	 * ({@link isNewIdentity}), so a new identity finishes on `/join?oauth=google` and a returning one
+	 * lands on its return path.
+	 *
+	 * No Turnstile token: GoTrue's CAPTCHA covers the password grant only, never the `id_token` grant,
+	 * and a Google-signed token for this client is itself the proof a person signed in at Google, as
+	 * the PKCE redirect is. The route's `one_tap` throttle bounds the attempts per client address.
+	 *
+	 * Every refusal is the one {@link ONE_TAP_REFUSED}; GoTrue's text never reaches the browser.
+	 */
+	static async exchangeGoogleIdToken(
+		input: { credential: string; nonce: string | null },
+	): Promise<ServiceResult<{ isNewUser: boolean }>> {
+		if (!AuthBackendService.googleOneTapClientId()) {
+			return fail(404, { message: ONE_TAP_UNAVAILABLE });
+		}
+		if (!input.nonce || !isCredentialShape(input.credential)) {
+			return fail(401, { message: ONE_TAP_REFUSED });
+		}
+		if (!await credentialCarriesNonce(input.credential, input.nonce)) {
+			return fail(401, { message: ONE_TAP_REFUSED });
+		}
+		try {
+			const { data, error } = await getAnonClient().auth.signInWithIdToken({
+				provider: "google",
+				token: input.credential,
+				nonce: input.nonce,
+			});
+			const session = toSession(data?.session);
+			if (error || !data?.session || !session) return fail(401, { message: ONE_TAP_REFUSED });
+			const isNewUser = await AuthBackendService.isNewIdentity(
+				data.session.access_token,
+				data.session.user.id,
+			);
+			return ok({ isNewUser }, { session });
+		} catch {
+			return fail(503, { message: ONE_TAP_UNAVAILABLE });
+		}
 	}
 	// #endregion
 

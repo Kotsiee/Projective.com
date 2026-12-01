@@ -4624,6 +4624,16 @@ user to **`/join`** with their Google **first name, last name, email, and profil
 pre-filled. Pre-filled avatar URLs are host-allowlisted (provider CDNs + the media fallback
 registry); names/email are length-clamped.
 
+**Google One Tap (Decision #665).** A signed-out guest who is already signed in to Google in their
+browser is offered Google's one-tap prompt on `/login` ("Sign in with Google") and `/join` ("Sign up
+with Google"). Taking it is the same Google sign-in, so it lands the same way: a returning account
+goes back to the page it came from, and a new identity finishes on `/join` with the same pre-fill
+(read from the verified Google session, never from the address). On `/join` the reader's place is
+kept, as with the mid-flow Google button. The prompt is never shown to a signed-in person, to someone
+finishing the owner or updated-terms step, to an enterprise sign-up (on `/login`, while the
+Enterprise SSO entry is open), or under the under-13 lock, and is absent wherever Google sign-in is
+not configured. Every credential is checked on the server before any account is touched.
+
 ### Age guardrails (Date of Birth)
 
 The age policy (Decision #208) follows COPPA (16 C.F.R. § 312), the UK Data Protection Act 2018 and

@@ -983,6 +983,8 @@ are in `SYSTEM_ARCHITECTURE.md` §Authentication & Identity.
 | `/api/auth/forgot-password`     | `POST` | Begin recovery; anti-enumeration (always the same answer)                                    |
 | `/api/auth/reset`               | `POST` | The recovery code plus the new password                                                      |
 | `/api/auth/oauth/google`        | `GET`  | Google OAuth entry (PKCE; sets the verifier cookie)                                          |
+| `/api/auth/oauth/one-tap`       | `GET`  | Google One Tap's hashed nonce; the raw one in an `HttpOnly` cookie; `404` while off (#665)   |
+| `/api/auth/oauth/one-tap`       | `POST` | Exchange a One Tap ID token (GoTrue, nonce-checked); lands as the callback does (#665)       |
 | `/api/auth/sso`                 | `POST` | Enterprise SSO discovery by corporate domain; `404` while `AUTH_SSO_ENABLED` is off (SSO1)    |
 | `/api/auth/callback`            | `GET`  | The OAuth / SSO PKCE callback; a Settings connect that fails returns `?connect=failed`       |
 | `/api/auth/refresh`             | `POST` | Silent session renewal for the client 401 interceptor                                        |

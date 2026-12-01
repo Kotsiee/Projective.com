@@ -5,8 +5,10 @@ import { AuthShell } from "../components/AuthShell.tsx";
 import { SummaryPanel } from "../components/SummaryPanel.tsx";
 import { StepForm } from "../components/StepForm.tsx";
 import { GoogleContinue } from "../components/GoogleContinue.tsx";
+import { GoogleOneTap } from "../components/GoogleOneTap.tsx";
+import { offersOneTap } from "../core/one-tap-gate.ts";
 import { createJoinStore } from "../core/wizardStore.ts";
-import { restoreJoinResume } from "../core/oauth-resume.ts";
+import { restoreJoinResume, saveJoinResume } from "../core/oauth-resume.ts";
 import type { JoinFormProps } from "../types/mod.ts";
 
 /**
@@ -17,6 +19,10 @@ import type { JoinFormProps } from "../types/mod.ts";
  * mount. The server's lock cookie locks the first paint; the tab's own session flag (set the moment
  * this tab refuses a date of birth) is the client twin. A Google return (`/join?oauth=google`) opens
  * on the step the reader left for Google, with the choices they had made (`core/oauth-resume.ts`).
+ *
+ * A guest with a Google session is offered Google One Tap ({@link GoogleOneTap}) while the wizard is
+ * an individual's sign-up that is not locked ({@link offersOneTap}); taking it saves the reader's
+ * place first, exactly as the mid-flow Google button does, so a new identity resumes on its step.
  */
 export default function JoinExperience(props: JoinFormProps) {
 	const store = useMemo(() => {
@@ -49,6 +55,12 @@ export default function JoinExperience(props: JoinFormProps) {
 				   for assistive technology without adding a second visible title. */
 			}
 			<h1 class="ui-visually-hidden">Join Projective</h1>
+			<GoogleOneTap
+				config={props.oneTap}
+				redirectTo={store.redirectTo}
+				active={offersOneTap(store)}
+				onBeforeExchange={() => saveJoinResume(store)}
+			/>
 			{store.ageLocked.value
 				? (
 					<div class="auth-agenote auth-agenote--blocked" role="alert">

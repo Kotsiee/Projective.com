@@ -17,6 +17,10 @@
  *   these `frame-src` entries, so a frame the policy would refuse is never built.
  * - **Cloudflare Turnstile** (Decision #447): the auth forms' bot check loads its script from, and
  *   renders its challenge frame on, `challenges.cloudflare.com` — the two directives Cloudflare lists.
+ * - **Google Identity Services** (Google One Tap on `/login` and `/join`): exactly the
+ *   `accounts.google.com/gsi/` paths Google lists — the client script, the prompt's frames, its
+ *   stylesheet, and the FedCM config and assertion fetches. Path-scoped, so nothing else of
+ *   `accounts.google.com` (its sign-in pages included) can be scripted, framed or fetched.
  *
  * `'unsafe-inline'` stays on `script-src` and `style-src`: Fresh 2 renders inline bootstrap scripts
  * and the theme's pre-paint script without nonces, and the design system sets custom properties through
@@ -25,7 +29,8 @@
  *
  * Three profiles exist: `app`, the platform policy every response gets by default; `inspector`
  * (Decision #161(D)), sent by the `/inspect/*` and `/files/*` pages, which has its own `viewer` base
- * (Decision #563): no Stripe and no Turnstile anywhere, and `frame-src` holding only the preview
+ * (Decision #563): no Stripe, no Turnstile and no Google Identity Services anywhere, and
+ * `frame-src` holding only the preview
  * ladder's provider origins, plus `'wasm-unsafe-eval'` (pdf.js decoders, Draco/Basis/meshopt) and
  * `blob:` in `connect-src` (GLB embedded textures); and
  * `framed` (Decision #217 (j)), the same policy with `frame-ancestors 'self'` — sent only by the
@@ -86,6 +91,9 @@ const STRIPE_FRAME = [
 ];
 const STRIPE_CONNECT = ["https://api.stripe.com"];
 const TURNSTILE = ["https://challenges.cloudflare.com"];
+const GIS_SCRIPT = ["https://accounts.google.com/gsi/client"];
+const GIS_STYLE = ["https://accounts.google.com/gsi/style"];
+const GIS_FRAME_CONNECT = ["https://accounts.google.com/gsi/"];
 
 /** Build the `Content-Security-Policy` header value. */
 export function contentSecurityPolicy(options: CspOptions): string {
@@ -97,9 +105,14 @@ export function contentSecurityPolicy(options: CspOptions): string {
 		["default-src", ["'self'"]],
 		[
 			"script-src",
-			["'self'", "'unsafe-inline'", ...wasm, ...(viewer ? [] : [...STRIPE_SCRIPT, ...TURNSTILE])],
+			[
+				"'self'",
+				"'unsafe-inline'",
+				...wasm,
+				...(viewer ? [] : [...STRIPE_SCRIPT, ...TURNSTILE, ...GIS_SCRIPT]),
+			],
 		],
-		["style-src", ["'self'", "'unsafe-inline'"]],
+		["style-src", ["'self'", "'unsafe-inline'", ...(viewer ? [] : GIS_STYLE)]],
 		["img-src", ["'self'", "data:", "blob:", "https:", ...supabase]],
 		["font-src", ["'self'", "data:"]],
 		["media-src", ["'self'", "data:", "blob:", "https:", ...supabase]],
@@ -108,7 +121,7 @@ export function contentSecurityPolicy(options: CspOptions): string {
 			[
 				"'self'",
 				...blobConnect,
-				...(viewer ? [] : STRIPE_CONNECT),
+				...(viewer ? [] : [...STRIPE_CONNECT, ...GIS_FRAME_CONNECT]),
 				...supabase,
 				...(options.dev ? ["ws:", "wss:"] : []),
 			],
@@ -119,6 +132,7 @@ export function contentSecurityPolicy(options: CspOptions): string {
 				"'self'",
 				...STRIPE_FRAME,
 				...TURNSTILE,
+				...GIS_FRAME_CONNECT,
 				"https://www.youtube-nocookie.com",
 				...EMBED_FRAME_ORIGINS,
 			],

@@ -519,6 +519,6 @@ client_id = "env(GOOGLE_CLIENT_ID)"
 secret = "env(GOOGLE_CLIENT_SECRET)"
 # The redirect URI should match what you put in Google Console
 redirect_uri = "http://127.0.0.1:54321/auth/v1/callback"
-# The nonce check guards ID-token sign-in (signInWithIdToken / One Tap), which the app does not use;
-# its PKCE redirect never meets it. Keep it on: an ID-token flow must plumb a nonce instead.
+# The nonce check guards ID-token sign-in (signInWithIdToken), which Google One Tap uses with a
+# server-held nonce (Decision #665); the PKCE redirect never meets it. Keep it on.
 skip_nonce_check = false

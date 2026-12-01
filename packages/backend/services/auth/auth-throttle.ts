@@ -21,6 +21,9 @@ import {
  *   address cannot be mail-bombed from many clients.
  * - **Session upkeep** (`refresh`, `logout`, `sso`) counts per client address only, with ceilings no
  *   person reaches by hand.
+ * - **A Google One Tap exchange** (`one_tap`) counts per client address only: its ID token names
+ *   nobody the app can trust before GoTrue verifies Google's signature, and a token that does not
+ *   carry this browser's nonce is refused before GoTrue is asked.
  * - **Link confirmation** (`confirm`) counts per client address only: its `token_hash` hides the
  *   account it belongs to, so there is no identifier to count against.
  * - **Re-authentication** (`reauth`: the password a signed-in person types to move their sign-in
@@ -48,6 +51,7 @@ export type AuthAction =
 	| "forgot"
 	| "reset"
 	| "sso"
+	| "one_tap"
 	| "refresh"
 	| "logout";
 
@@ -95,6 +99,7 @@ export const AUTH_THROTTLE_RULES: Readonly<Record<AuthAction, AuthThrottleRule>>
 		identifier: { max: 5, windowMs: 15 * MINUTE, counts: "every" },
 	},
 	sso: { client: { max: 30, windowMs: 5 * MINUTE } },
+	one_tap: { client: { max: 30, windowMs: 5 * MINUTE } },
 	refresh: { client: { max: 120, windowMs: 5 * MINUTE } },
 	logout: { client: { max: 60, windowMs: 5 * MINUTE } },
 };

@@ -4,6 +4,7 @@
  */
 
 import type { OAuthPrefill } from "../core/oauth.ts";
+import type { OneTapConfig } from "../core/gis-js.ts";
 import type { ReacceptDocument } from "@features/legal/core/reaccept.ts";
 
 /** The two onboarding shapes: a lean individual account, or a comprehensive enterprise. */
@@ -97,6 +98,8 @@ export interface JoinFormProps {
 	reaccept?: readonly ReacceptDocument[];
 	/** The Turnstile site key the final step's bot check renders with; `null` renders none (#447). */
 	captchaSiteKey?: string | null;
+	/** The Google One Tap prompt's config; `null` (or absent) renders no prompt. */
+	oneTap?: OneTapConfig | null;
 }
 
 /** Shape returned by the auth API stubs. */
@@ -148,4 +151,6 @@ export interface AuthResult {
 	 * directly to begin the SAML/OIDC handshake.
 	 */
 	ssoUrl?: string;
+	/** `GET /api/auth/oauth/one-tap`: the hashed nonce Google Identity Services signs into its token. */
+	nonce?: string;
 }

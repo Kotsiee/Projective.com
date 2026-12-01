@@ -17,9 +17,11 @@ const DOMAIN_RE = /^[a-z0-9.-]+\.[a-z]{2,}$/i;
 export interface SsoPanelProps {
 	/** The sanitised in-app path to land on after the identity provider returns. */
 	redirectTo: string;
+	/** Told when the domain field opens or closes (`/login` withdraws Google One Tap while open). */
+	onOpenChange?: (open: boolean) => void;
 }
 
-export function SsoPanel({ redirectTo }: SsoPanelProps): JSX.Element {
+export function SsoPanel({ redirectTo, onOpenChange }: SsoPanelProps): JSX.Element {
 	const open = useSignal(false);
 	const domain = useSignal("");
 	const error = useSignal<string | null>(null);
@@ -58,7 +60,10 @@ export function SsoPanel({ redirectTo }: SsoPanelProps): JSX.Element {
 					type="button"
 					class="auth-oauth__btn"
 					aria-expanded={open.value ? "true" : "false"}
-					onClick={() => (open.value = !open.value)}
+					onClick={() => {
+						open.value = !open.value;
+						onOpenChange?.(open.value);
+					}}
 				>
 					{LockIcon({ class: "auth-oauth__glyph" })}
 					<span class="auth-oauth__label">Enterprise SSO</span>

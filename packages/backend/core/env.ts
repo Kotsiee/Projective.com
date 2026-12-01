@@ -593,6 +593,15 @@ export interface ServerEnv {
 	 */
 	turnstileSecretKey: string | undefined;
 	/**
+	 * The Google One Tap client id (public), from `GOOGLE_ONE_TAP_CLIENT_ID`. The web OAuth client whose
+	 * ID tokens GoTrue's Google provider accepts (the `[auth.external.google]` client, or one listed
+	 * among its client ids) with the app's origin among its Authorized JavaScript origins. It reaches
+	 * the browser only through the `/login` and `/join` page handlers. Read through
+	 * `resolveOneTapClientId` (`services/auth/one-tap.ts`), which drops the placeholder and any value
+	 * not shaped like a Google client id: absent, no One Tap prompt renders.
+	 */
+	googleOneTapClientId: string | undefined;
+	/**
 	 * The daily FX feed's endpoint, from `FX_FEED_URL` (Decision #471; Open Exchange Rates'
 	 * `https://openexchangerates.org/api/latest.json`, Decision #573). Read by `configuredFxFeed`
 	 * (`services/finance/fx-feed.ts`): unset, the placeholder or not `https`, and no feed runs.
@@ -699,6 +708,7 @@ export function serverEnv(): ServerEnv {
 		authSsoEnabled: (firstEnv("AUTH_SSO_ENABLED") ?? "false").toLowerCase() === "true",
 		turnstileSiteKey: firstEnv("TURNSTILE_SITE_KEY"),
 		turnstileSecretKey: firstEnv("TURNSTILE_SECRET_KEY"),
+		googleOneTapClientId: firstEnv("GOOGLE_ONE_TAP_CLIENT_ID"),
 		fxFeedUrl: firstEnv("FX_FEED_URL"),
 		fxFeedApiKey: firstEnv("FX_FEED_API_KEY"),
 	};

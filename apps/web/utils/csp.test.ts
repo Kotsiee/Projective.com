@@ -24,6 +24,25 @@ Deno.test("csp: Turnstile's script and challenge frame are allowed, and nothing 
 	assert(!policy.includes("*.cloudflare.com"));
 });
 
+Deno.test("csp: Google Identity Services reaches only its /gsi/ paths, never the rest of accounts.google.com", () => {
+	const policy = contentSecurityPolicy({ dev: false, supabaseOrigin: null });
+	assertEquals(
+		directive(policy, "script-src").filter((s) => s.includes("google.com")),
+		["https://accounts.google.com/gsi/client"],
+	);
+	assertEquals(
+		directive(policy, "style-src").filter((s) => s.includes("google.com")),
+		["https://accounts.google.com/gsi/style"],
+	);
+	for (const name of ["frame-src", "connect-src"]) {
+		const google = directive(policy, name).filter((s) => s.includes("accounts.google.com"));
+		assertEquals(google, ["https://accounts.google.com/gsi/"], name);
+	}
+	assert(!policy.includes("https://accounts.google.com "));
+	assert(!policy.includes("https://accounts.google.com;"));
+	assert(!policy.includes("*.google.com"));
+});
+
 Deno.test("csp: frames load from exactly the allowlisted embed providers, in every profile", () => {
 	for (const profile of ["app", "inspector", "framed"] as const) {
 		const frames = directive(cspHeaderFor(profile), "frame-src");
@@ -42,6 +61,7 @@ Deno.test("csp: frames load from exactly the allowlisted embed providers, in eve
 			"https://*.js.stripe.com",
 			"https://hooks.stripe.com",
 			"https://challenges.cloudflare.com",
+			"https://accounts.google.com/gsi/",
 			"https://www.youtube-nocookie.com",
 			"https://drive.google.com",
 			"https://docs.google.com",
@@ -52,9 +72,9 @@ Deno.test("csp: frames load from exactly the allowlisted embed providers, in eve
 	);
 });
 
-Deno.test("csp: the inspector profile carries no Stripe and no Turnstile, and frames only the preview ladder (F26)", () => {
+Deno.test("csp: the inspector profile carries no Stripe, Turnstile or Google sign-in, and frames only the preview ladder (F26)", () => {
 	const policy = cspHeaderFor("inspector");
-	for (const host of ["stripe.com", "challenges.cloudflare.com"]) {
+	for (const host of ["stripe.com", "challenges.cloudflare.com", "accounts.google.com"]) {
 		assert(!policy.includes(host), host);
 	}
 	assertEquals(directive(policy, "frame-src"), [...EMBED_FRAME_ORIGINS]);
@@ -111,7 +131,7 @@ Deno.test("csp: each relaxation adds exactly its own source and never JS eval", 
 	assert(!directive(blob, "script-src").includes("'wasm-unsafe-eval'"));
 });
 
-Deno.test("csp: the inspector profile is its own viewer base, and differs from the app only in scripts, connects and frames", () => {
+Deno.test("csp: the inspector profile is its own viewer base, and differs from the app only in scripts, styles, connects and frames", () => {
 	const app = cspHeaderFor("app");
 	const inspector = cspHeaderFor("inspector");
 	assertEquals(cspHeaderFor("inspector"), inspector);
@@ -125,10 +145,13 @@ Deno.test("csp: the inspector profile is its own viewer base, and differs from t
 	assertEquals(directive(inspector, "connect-src"), [
 		"'self'",
 		"blob:",
-		...directive(app, "connect-src").slice(1).filter((s) => !s.includes("stripe.com")),
+		...directive(app, "connect-src").slice(1).filter((s) =>
+			!s.includes("stripe.com") && !s.includes("accounts.google.com")
+		),
 	]);
+	assertEquals(directive(inspector, "style-src"), ["'self'", "'unsafe-inline'"]);
 	const rest = (policy: string) =>
-		policy.split("; ").filter((d) => !/^(script|connect|frame)-src /.test(d));
+		policy.split("; ").filter((d) => !/^(script|style|connect|frame)-src /.test(d));
 	assertEquals(rest(inspector), rest(app));
 	assertEquals(directive(inspector, "frame-ancestors"), ["'none'"]);
 	assertEquals(directive(inspector, "object-src"), ["'none'"]);

@@ -2587,6 +2587,26 @@ is left to the command palette.
   to _existing_ (route to the return path), so a transient error never re-onboards a returning user
   (Decision #46). All gated by `AUTH_BACKEND_LIVE`; non-live, the start route simulates the
   pre-filled-`/join` branch.
+- **Google One Tap (the ID-token grant, Decision #665).** On `/login` and `/join` a signed-out
+  guest is offered Google Identity Services' prompt (`components/GoogleOneTap.tsx`, mounted in the
+  `LoginForm` and `JoinExperience` islands; the GIS client loads only there, `core/gis-js.ts`). The
+  page handlers decide placement (`oneTapConfigFor`: never a signed-in person, `/join`'s completion
+  states, the two-step step or the under-13 lock); the islands withdraw the prompt live on the
+  enterprise path (`/join`'s enterprise account type, `/login`'s open SSO panel). Each prompt
+  begins with `GET /api/auth/oauth/one-tap` (`AuthBackendService.beginGoogleOneTap`): a raw nonce
+  in `pj_one_tap_nonce` (`HttpOnly`, `SameSite=Strict`, path-scoped to that route, 20 minutes,
+  reused across tabs while in its first half-life) and only its SHA-256 hex to GIS. The credential
+  comes back to `POST` on the same route (`exchangeGoogleIdToken`): a token whose `nonce` claim is
+  not the hash is refused before GoTrue is asked; otherwise `signInWithIdToken` with the raw nonce,
+  GoTrue verifying the signature, audience and nonce. The cookie is spent either way. It lands as
+  the PKCE callback does (`oneTapLanding`): the session held for a two-step code, a new identity
+  on `/join?oauth=google` (pre-fill from the verified claims), else the sanitised return path; on
+  `/join` the press saves the reader's place first (`saveJoinResume`). No Turnstile (GoTrue never
+  applies its CAPTCHA to the ID-token grant) but the `one_tap` throttle. Off, with no prompt and a
+  `404` route, under stub or mock auth or without `GOOGLE_ONE_TAP_CLIENT_ID` (§Environment Variable
+  Contract). Each environment's One Tap client lists the app origin among its Authorized
+  JavaScript origins in the Google Cloud console, and GoTrue's Google provider accepts that client
+  id (locally the `[auth.external.google]` client; hosted, its Client IDs field).
 - **Enterprise SSO (SAML/OIDC).** `/api/auth/sso` calls `signInWithSSO({ domain })`; a resolved
   provider returns an IdP authorize URL that the login panel navigates to (carried as the external
   `AuthResult.ssoUrl`, distinct from the same-origin `redirectTo`). SSO reuses the OAuth PKCE
@@ -3325,6 +3345,10 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   `script-src` `js.stripe.com` + `*.js.stripe.com` (the versioned `dahlia` Stripe.js, loaded on demand
   by `features/payments/core/stripe-js.ts`, never in every page's head), `frame-src` the same plus
   `hooks.stripe.com` (the Payment Element and 3-D Secure challenges), `connect-src api.stripe.com`;
+  **Google Identity Services** (One Tap on `/login` and `/join`, Decision #665) — only the
+  `accounts.google.com/gsi/` paths Google lists: `script-src …/gsi/client`, `style-src
+  …/gsi/style`, and `frame-src` / `connect-src …/gsi/` (the prompt's frames and the FedCM fetches),
+  so no other `accounts.google.com` page can be scripted, framed or fetched;
   **Supabase** — the public storage origin (`SUPABASE_PUBLIC_URL`, else `SUPABASE_URL`) on
   `img-src`/`media-src`/`connect-src`, which is `http://127.0.0.1:54321` locally; the no-cookie
   YouTube frame; and the **provider frames** of the file preview's second rung (Decision #401):
@@ -3345,7 +3369,8 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   as the first `z.object` is built — otherwise reported a `securitypolicyviolation` on every hydrated
   page. The header is cached per **profile** (`cspHeaderFor(profile)`): `app` is the
   policy above, set by the middleware; **`inspector`** has its own **`viewer`** base (Decision #563,
-  F26): no Stripe and no Turnstile in `script-src`, `connect-src` or `frame-src`, and `frame-src`
+  F26): no Stripe, Turnstile or Google Identity Services in `script-src`, `style-src`,
+  `connect-src` or `frame-src`, and `frame-src`
   holding only the preview ladder's provider origins (`EMBED_FRAME_ORIGINS`, Decision #401: Drive,
   Docs, YouTube no-cookie, Vimeo, Loom, Figma), plus `'wasm-unsafe-eval'` in `script-src`
   (WebAssembly compilation only — pdf.js image decoders, Draco / Basis / meshopt — never JS `eval`)
@@ -3463,9 +3488,10 @@ PostgreSQL RLS.
     is a recovery-code reset (Settings mails the reset, ID-38), and the recovery verify mints a
     fresh session.
   - **Google's "Skip nonce checks" off** (Providers → Google; `external_google_skip_nonce_check`).
-    GoTrue reads it only in the ID-token grant (`signInWithIdToken`, One Tap). The app signs in
-    through the PKCE redirect (`signInWithOAuth` → `exchangeCodeForSession`), which never meets it.
-    An ID-token flow must pass a nonce rather than turn this on.
+    GoTrue reads it only in the ID-token grant (`signInWithIdToken`), which Google One Tap uses
+    and which passes a server-held nonce on every exchange (Decision #665); the PKCE redirect
+    (`signInWithOAuth` → `exchangeCodeForSession`) never meets it. Turning it on would let a leaked
+    One Tap token be exchanged from any browser.
   - **Manual identity linking stays on** (`security_manual_linking_enabled`), reviewed and kept:
     Settings → Account → Connected accounts links and unlinks providers with `linkIdentity` /
     `unlinkIdentity` (ID-39). A link needs a signed-in session and the provider's own consent, and
@@ -3473,7 +3499,11 @@ PostgreSQL RLS.
 - **Bot protection: Cloudflare Turnstile on every anonymous auth write (Decision #447).** GoTrue's
   own CAPTCHA (`config.toml` `[auth.captcha]`, `turnstile`, secret
   `env(SUPABASE_AUTH_CAPTCHA_SECRET)`) refuses a token-less signup, password grant, recover, resend,
-  otp, magiclink or sso call, including a direct `/auth/v1/*` call with the public anon key.
+  otp, magiclink or sso call, including a direct `/auth/v1/*` call with the public anon key. It
+  does not apply to the ID-token grant (the local stack refuses a CAPTCHA-less password grant but
+  passes a CAPTCHA-less ID-token grant on to token validation): Google One Tap's exchange carries
+  no Turnstile token, because a Google-signed token for this client is the proof a person
+  signed in, as on the PKCE redirect, and the app's `one_tap` throttle bounds it (Decision #665).
   `AuthBackendService` forwards the widget's token as `options.captchaToken` on
   `signInWithPassword`, `resetPasswordForEmail` and a person's `resend`, and answers GoTrue's
   `captcha_failed` with one retryable `CAPTCHA_REFUSAL` (400). That refusal is decided before any
@@ -4959,6 +4989,12 @@ SUPABASE_ACCESS_TOKEN=XXXX-XXXX
 # Authentication (OAuth) — SIGN-IN only; GoTrue owns this and retains no API token
 GOOGLE_CLIENT_ID=XXXX-XXXX
 GOOGLE_CLIENT_SECRET=XXXX-XXXX
+# Google One Tap (Decision #665) — PUBLIC: the web client id Google Identity Services prompts with
+# on /login and /join, handed to the browser by those page handlers. It must be a client whose ID
+# tokens GoTrue's Google provider accepts (the client above, or one listed among its client ids),
+# with the app origin among its Authorized JavaScript origins. Unset, the placeholder, stub auth or
+# USE_MOCKS: no prompt, and /api/auth/oauth/one-tap answers 404.
+GOOGLE_ONE_TAP_CLIENT_ID=XXXX-XXXX
 
 # Bot mitigation — Cloudflare Turnstile (Decision #447). Cloudflare's published always-pass TEST
 # keys, not credentials; outside DENO_ENV=development the app treats them as absent. The site key is

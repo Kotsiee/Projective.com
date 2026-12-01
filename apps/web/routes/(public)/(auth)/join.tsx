@@ -7,6 +7,8 @@ import { isOwnerCompletion, isTermsCompletion } from "@features/auth/core/auth-r
 import { reacceptDocuments } from "@features/legal/core/reaccept.ts";
 import { isTermsDueRequest } from "@web/utils/terms-gate.ts";
 import { captchaSiteKeyFor } from "@features/auth/core/captcha.ts";
+import { oneTapConfigFor } from "@features/auth/core/one-tap.ts";
+import { AuthBackendService } from "@server/services/auth/AuthBackendService.ts";
 import { readCookies } from "@web/utils/auth-cookies.ts";
 import { isAuthBackendLive } from "@projective/backend/core/supabase.ts";
 import type { AccountType, UserIntent } from "@features/auth/types/mod.ts";
@@ -37,6 +39,9 @@ import type { AccountType, UserIntent } from "@features/auth/types/mod.ts";
  *
  * A sign-up's final step carries the Turnstile bot check `/api/auth/join` verifies (Decision #447);
  * both completion states are signed in, so they get no site key.
+ *
+ * A signed-out guest is offered Google One Tap when it is on here (`oneTapConfigFor`): never in a
+ * completion state or under the under-13 lock, and the wizard withdraws it on the enterprise path.
  */
 export const handler = define.handlers({
 	GET(ctx) {
@@ -87,6 +92,13 @@ export const handler = define.handlers({
 			complete,
 			reaccept: complete === "terms" ? reacceptDocuments() : undefined,
 			captchaSiteKey: complete ? null : captchaSiteKeyFor(ctx.req),
+			oneTap: oneTapConfigFor({
+				clientId: AuthBackendService.googleOneTapClientId(),
+				isAuthenticated: !!ctx.state.isAuthenticated,
+				page: "join",
+				complete,
+				ageLocked,
+			}),
 		});
 	},
 });

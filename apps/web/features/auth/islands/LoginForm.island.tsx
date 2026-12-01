@@ -1,10 +1,13 @@
+import { useSignal } from "@preact/signals";
 import { AuthHeading } from "../components/AuthShell.tsx";
+import { GoogleOneTap } from "../components/GoogleOneTap.tsx";
 import { OAuthButtons } from "../components/OAuthButtons.tsx";
 import { CredentialsForm } from "../components/CredentialsForm.tsx";
 import { SsoPanel } from "../components/SsoPanel.tsx";
 import { TwoStepSignIn } from "../components/TwoStepSignIn.tsx";
 import { CheckIcon, WarnIcon } from "../components/icons.tsx";
 import { withRedirect } from "../core/redirect.ts";
+import type { OneTapConfig } from "../core/gis-js.ts";
 
 /**
  * LoginForm — the `/login` screen: Google OAuth, the **Enterprise SSO** path ({@link SsoPanel}) and
@@ -17,9 +20,12 @@ import { withRedirect } from "../core/redirect.ts";
  *
  * On `step: "two-step"` it is the code step instead ({@link TwoStepSignIn}, Decision #612 (C)): the
  * password or Google was right, and the session is held until the authenticator code is given.
+ *
+ * A guest with a Google session is also offered Google One Tap ({@link GoogleOneTap}) when the page
+ * handed it a config; opening the Enterprise SSO path withdraws the prompt.
  */
 export default function LoginForm(
-	{ redirectTo, notice, captchaSiteKey = null, ssoEnabled = false, step = null }: {
+	{ redirectTo, notice, captchaSiteKey = null, ssoEnabled = false, step = null, oneTap = null }: {
 		redirectTo: string;
 		notice?: string | null;
 		captchaSiteKey?: string | null;
@@ -27,8 +33,11 @@ export default function LoginForm(
 		ssoEnabled?: boolean;
 		/** `two-step` renders the sign-in code step in place of the form. */
 		step?: "two-step" | null;
+		/** The Google One Tap prompt's config (`oneTapConfigFor`); `null` renders no prompt. */
+		oneTap?: OneTapConfig | null;
 	},
 ) {
+	const ssoOpen = useSignal(false);
 	if (step === "two-step") return <TwoStepSignIn redirectTo={redirectTo} />;
 	return (
 		<>
@@ -41,6 +50,8 @@ export default function LoginForm(
 					</>
 				}
 			/>
+
+			<GoogleOneTap config={oneTap} redirectTo={redirectTo} active={!ssoOpen.value} />
 
 			{notice === "reset"
 				? (
@@ -72,7 +83,9 @@ export default function LoginForm(
 				: null}
 
 			<OAuthButtons redirectTo={redirectTo} label="Sign in" mode="signin" />
-			{ssoEnabled ? <SsoPanel redirectTo={redirectTo} /> : null}
+			{ssoEnabled
+				? <SsoPanel redirectTo={redirectTo} onOpenChange={(open) => (ssoOpen.value = open)} />
+				: null}
 
 			<div class="auth-divider">
 				<span>or</span>

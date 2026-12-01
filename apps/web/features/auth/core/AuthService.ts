@@ -58,6 +58,19 @@ export const AuthService = {
 	},
 
 	/**
+	 * Begin a Google One Tap prompt: the hashed nonce to hand Google Identity Services. The raw nonce
+	 * stays in an `HttpOnly` cookie the exchange reads back.
+	 */
+	oneTapNonce(): Promise<AuthResult> {
+		return getAuth("/api/auth/oauth/one-tap");
+	},
+
+	/** Exchange a One Tap ID token for a session; `redirectTo` says where it lands. */
+	oneTap(payload: { credential: string; redirectTo: string }): Promise<AuthResult> {
+		return postAuth("/api/auth/oauth/one-tap", payload);
+	},
+
+	/**
 	 * End the session. Delegates to `POST /api/auth/logout`, which revokes the session server-side
 	 * (best-effort) and clears the HttpOnly `sb-*` cookies. Resolves even on a network hiccup (a soft
 	 * `ok: false`), so the caller can proceed with its route-aware redirect regardless — the cookies are

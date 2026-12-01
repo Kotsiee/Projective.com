@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { fail, ok } from "../ServiceResult.ts";
 import {
+	AUTH_THROTTLE_RULES,
 	AUTH_THROTTLED_MESSAGE,
 	type AuthAction,
 	AuthThrottle,
@@ -35,6 +36,7 @@ const RULES: Record<AuthAction, AuthThrottleRule> = {
 	resend: { client: { max: 5, windowMs: 1_000 } },
 	forgot: { client: { max: 5, windowMs: 1_000 } },
 	sso: { client: { max: 5, windowMs: 1_000 } },
+	one_tap: { client: { max: 2, windowMs: 1_000 } },
 	refresh: { client: { max: 2, windowMs: 1_000 } },
 	logout: { client: { max: 5, windowMs: 1_000 } },
 };
@@ -139,4 +141,14 @@ Deno.test("actions without an identifier rule count per client address only", ()
 	assertEquals(throttle.admit("refresh", { clientKey: "other" }, 2), null);
 	throttle.reset();
 	assertEquals(throttle.admit("refresh", { clientKey: "ip" }, 3), null);
+});
+
+Deno.test("one_tap: a Google One Tap exchange counts per client address, whatever it names", () => {
+	assertEquals(AUTH_THROTTLE_RULES.one_tap.identifier, undefined);
+	const throttle = new AuthThrottle(RULES);
+	const subject = { clientKey: "ip", identifier: "ada@gmail.com" };
+	assertEquals(throttle.admit("one_tap", subject, 0), null);
+	assertEquals(throttle.admit("one_tap", { clientKey: "ip" }, 1), null);
+	assertEquals(throttle.admit("one_tap", subject, 2)?.status, 429);
+	assertEquals(throttle.admit("one_tap", { clientKey: "other" }, 2), null);
 });
