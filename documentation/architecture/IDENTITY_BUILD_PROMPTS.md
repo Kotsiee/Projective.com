@@ -51,7 +51,7 @@ IW-M10 (§0.0).
 | ERA2 | Both erasure windows and every §17 retention period are dials read by `security.fn_retention_period`; an explicit freelancer erasure waits ≤ 30 days beside the 90-day switch, both wordings in Settings; `security-log-retention` blanks old audit-log network detail and deletes GoTrue's old trail; Privacy Policy 1.2 DRAFT (K2, F2, audit §6.5; OPS4 had built step 3; #620) | `ecca30ec` | `ecca30ec^` |
 | ERA3 | Scheduling an erasure leaves every seat (`org.fn_leave_all_seats`), a switch to client and the explicit erasure the team seats only, behind an `owns_teams` blocker; the stake redistributes by the split rule; Settings lists the seats before CONFIRM; a cancel restores none (IW-H5, K7, F3; #610 (A), #623) | `1f5c2e86` | `1f5c2e86^` |
 | ERA4 | The account erasure first captures a legal hold (the identity set as one Vault secret, service role only), destroyed by `security-legal-hold-purge` once its classes pass under the current dials; `security.erasure_log` takes a PII-free tombstone per completed erasure, which the erasure sweep PUTs to the `ERASURE_TOMBSTONE_*` bucket and confirms; `security.replay_erasures` and the SYSTEM_ARCHITECTURE restore runbook; Privacy Policy 1.3 DRAFT (K1, F1; #610 (B), #631) | `ERA4SHA` | `ERA4SHA^` |
-| LOW1 | The Low identity findings: IW-L3's comments, IW-L4's switch tests, IW-L5's restricted Settings refusal, the shared `readUserSession`, IW-L6's enterprise arm recorded (items 1–3, 8, 9); then `/join` reads its OAuth pre-fill from the verified session and its under-13 lock from the server's cookie, `/register` · `/onboarding` · `/reset` answer 308, and `safeRedirect` refuses every `/api` door but the two download doors (items 4–7; C24) | `75b39a6d`, `e8b563b8`, `6b4cf32b`, `77b44320` (+ `LOW1SHA` items 4–7) | `LOW1SHA^` |
+| LOW1 | The Low identity findings: IW-L3's comments, IW-L4's switch tests, IW-L5's restricted Settings refusal, the shared `readUserSession`, IW-L6's enterprise arm recorded (items 1–3, 8, 9); then `/join` reads its OAuth pre-fill from the verified session and its under-13 lock from the server's cookie, `/register` · `/onboarding` · `/reset` answer 308, and `safeRedirect` refuses every `/api` door but the two download doors (items 4–7; C24) | `75b39a6d`, `e8b563b8`, `6b4cf32b`, `77b44320` (+ `78b2ea3b` items 4–7) | `78b2ea3b^` |
 
 ### 0.1 Run order
 
@@ -196,7 +196,7 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 | PRD-C17 | PROD | Critical | MFA1 → MFA2 → MFA3 (§7)                   | MFA3 lands (⏳ the finance F·DB phase); 🟡 since MFA1 (#612)                      |
 | PRD-C20 | PROD | High     | MIN1 + MIN2 (§8); LOW1 item 3 done (`6b4cf32b`) | All three land (MIN2's flag built and **off**); MIN1 with LOW1 item 3 → 🟡        |
 | PRD-C21 | PROD | Normal   | RLS1 (§9), last of all                    | RLS1 lands                                                                        |
-| PRD-C24 | PROD | Normal   | ✅ LOW1 items 4–7 (`LOW1SHA`)             | Landed: ✅                                                                        |
+| PRD-C24 | PROD | Normal   | ✅ LOW1 items 4–7 (`78b2ea3b`)             | Landed: ✅                                                                        |
 
 - **Done:** C6, C7, C9, C10, C26, C28, C29 (SAC1; C6's other claimant,
   [`TRUST_SAFETY_BUILD_PROMPTS.md`](TRUST_SAFETY_BUILD_PROMPTS.md) P2d step 4, is done with it), C8
