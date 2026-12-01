@@ -194,6 +194,11 @@ GRANT USAGE ON SCHEMA ops TO anon, authenticated, service_role;
 
 GRANT USAGE ON SCHEMA marketplace TO anon, authenticated;
 
+-- USAGE only: the buy flow's door (marketplace.instantiate_service_blueprint) is called by the project
+-- service as `service_role` after it has screened the buyer's title (T&S SN4, #650 (C)). No marketplace
+-- table is granted to it here; the door is a definer.
+GRANT USAGE ON SCHEMA marketplace TO service_role;
+
 GRANT ALL ON ALL TABLES IN SCHEMA marketplace TO anon, authenticated;
 
 GRANT ALL ON ALL SEQUENCES IN SCHEMA marketplace TO anon,

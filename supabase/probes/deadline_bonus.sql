@@ -27,6 +27,19 @@
 
 BEGIN;
 
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_project(payload jsonb) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := projects.create_project(auth.uid(), payload);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_project(payload jsonb) TO PUBLIC;
+
+
 -- #region Helpers and fixtures (as postgres)
 CREATE OR REPLACE FUNCTION pg_temp.ok(p_cond boolean, p_what text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -98,7 +111,7 @@ BEGIN
     SELECT f.user_id INTO STRICT v_free FROM org.freelancer_profiles f
      WHERE f.user_id <> v_owner ORDER BY f.user_id LIMIT 1;
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
-    v_project := (projects.create_project(jsonb_build_object(
+    v_project := (pg_temp.create_project(jsonb_build_object(
         'title', 'probe: deadline bonus', 'format', 'pipeline', 'structure_variation', 'standard',
         'stages', jsonb_build_array(jsonb_build_object('name', 'Design'), jsonb_build_object('name', 'Build'))
     )) ->> 'id')::uuid;

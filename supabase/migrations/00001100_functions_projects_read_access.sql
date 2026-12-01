@@ -62,8 +62,8 @@ COMMENT ON FUNCTION projects.fn_payload_text_array (jsonb) IS
 -- escrow prices against and a channel hangs off, and `projects.set_project_status` counts stages
 -- before it will activate anything. See the block comment there for what it inherits.
 --
--- EVERY CAST OUT OF THE PAYLOAD GOES THROUGH NULLIF. This function is EXECUTE-granted to
--- `authenticated`, so its argument is caller-controlled: `->>` on a key whose value is an empty
+-- EVERY CAST OUT OF THE PAYLOAD GOES THROUGH NULLIF. Its payload is the caller's, passed through by
+-- the service-role door below (T&S SN4), so it is caller-controlled: `->>` on a key whose value is an empty
 -- string hands an enum, numeric, boolean or timestamp cast a `''` it cannot parse, and 22P02 out of a
 -- reachable function is a crash rather than a refusal. Lists go through
 -- `projects.fn_payload_text_array` for the same reason -- a key holding a JSON `null` reaches
@@ -71,7 +71,28 @@ COMMENT ON FUNCTION projects.fn_payload_text_array (jsonb) IS
 -- ---------------------------------------------------------------------------------------------
 DROP FUNCTION IF EXISTS projects.create_project (jsonb);
 
-CREATE FUNCTION projects.create_project (payload jsonb)
+-- The door (T&S SN4; Decisions #621 (C), #650 (A)): the project service screens the brief (title and description, every
+-- brief, #650 (C)), then calls this as `service_role` with the person it acts for. No client role
+-- executes it or the body below (00002510).
+CREATE OR REPLACE FUNCTION projects.create_project(p_actor uuid, payload jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor);
+    v_out jsonb;
+BEGIN
+    v_out := projects.fn_create_project (payload);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body, run as the acting user. Internal: no client role executes it (00002510).
+CREATE OR REPLACE FUNCTION projects.fn_create_project (payload jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -569,13 +590,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION projects.create_project (jsonb) IS
-'Creates one engagement and everything it arrives with -- stages, staffing roles, the participant record and a readable unique slug -- in a single transaction, owned by auth.uid() and always at status draft/unlisted. A project that names no stage is given one implicit Delivery stage carrying the project''s own brief, price and IP terms, so every project leaves with a unit of delivery and a channel. Returns jsonb {id, slug}.';
-
-REVOKE ALL ON FUNCTION projects.create_project (jsonb) FROM PUBLIC;
-
-GRANT
-EXECUTE ON FUNCTION projects.create_project (jsonb) TO authenticated;
+COMMENT ON FUNCTION projects.fn_create_project (jsonb) IS
+'The body of projects.create_project (the service-role door, T&S SN4): creates one engagement and everything it arrives with -- stages, staffing roles, the participant record and a readable unique slug -- in a single transaction, owned by auth.uid() and always at status draft/unlisted. A project that names no stage is given one implicit Delivery stage carrying the project''s own brief, price and IP terms, so every project leaves with a unit of delivery and a channel. Returns jsonb {id, slug}.';
 
 CREATE OR REPLACE FUNCTION projects.get_dashboard_projects(
   p_category text,

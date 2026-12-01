@@ -13,6 +13,19 @@
 
 BEGIN;
 
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.instantiate_service_blueprint(p_blueprint_id uuid, p_intake jsonb DEFAULT '{}'::jsonb, p_currency text DEFAULT NULL, p_idempotency_key text DEFAULT NULL, p_title text DEFAULT NULL, p_brief text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := marketplace.instantiate_service_blueprint(auth.uid(), p_blueprint_id, p_intake, p_currency, p_idempotency_key, p_title, p_brief);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.instantiate_service_blueprint(uuid, jsonb, text, text, text, text) TO PUBLIC;
+
+
 -- #region 0. Fixtures (as postgres)
 -- A published, freelancer-owned pipeline with stages; a second published pipeline; a published
 -- listing that is NOT a pipeline; and an adult buyer who sells none of them, belongs to no team that
@@ -104,7 +117,7 @@ DECLARE
     v_sql text;
 BEGIN
     FOREACH v_sql IN ARRAY ARRAY[
-        format('SELECT marketplace.instantiate_service_blueprint(%L, ''{}'', NULL, ''probe-key-anon'')', current_setting('probe.bp')),
+        format('SELECT marketplace.instantiate_service_blueprint(NULL::uuid, %L, ''{}'', NULL, ''probe-key-anon'')', current_setting('probe.bp')),
         format('SELECT marketplace.get_service_draft(%L)', current_setting('probe.bp')),
         format('SELECT marketplace.fn_service_draft_json(%L)', gen_random_uuid())
     ] LOOP
@@ -129,7 +142,7 @@ BEGIN
         RAISE NOTICE 'PASS the projection is internal';
     END;
     BEGIN
-        PERFORM marketplace.instantiate_service_blueprint(current_setting('probe.bp')::uuid, '{}', NULL, 'probe-key-nosub');
+        PERFORM pg_temp.instantiate_service_blueprint(current_setting('probe.bp')::uuid, '{}', NULL, 'probe-key-nosub');
         RAISE EXCEPTION 'FAIL a subject-less caller instantiated';
     EXCEPTION WHEN SQLSTATE '28000' THEN
         RAISE NOTICE 'PASS no subject refused 28000';
@@ -150,31 +163,31 @@ DECLARE
     v_bp uuid := current_setting('probe.bp')::uuid;
 BEGIN
     BEGIN
-        PERFORM marketplace.instantiate_service_blueprint(current_setting('probe.flat')::uuid, '{}', NULL, 'probe-key-flat');
+        PERFORM pg_temp.instantiate_service_blueprint(current_setting('probe.flat')::uuid, '{}', NULL, 'probe-key-flat');
         RAISE EXCEPTION 'FAIL a non-pipeline listing instantiated';
     EXCEPTION WHEN SQLSTATE '22023' THEN
         RAISE NOTICE 'PASS non-pipeline refused 22023 (%)', SQLERRM;
     END;
     BEGIN
-        PERFORM marketplace.instantiate_service_blueprint(gen_random_uuid(), '{}', NULL, 'probe-key-none');
+        PERFORM pg_temp.instantiate_service_blueprint(gen_random_uuid(), '{}', NULL, 'probe-key-none');
         RAISE EXCEPTION 'FAIL an unknown listing instantiated';
     EXCEPTION WHEN SQLSTATE 'P0002' THEN
         RAISE NOTICE 'PASS unknown listing refused P0002';
     END;
     BEGIN
-        PERFORM marketplace.instantiate_service_blueprint(v_bp, '{}', 'JPY', 'probe-key-fx');
+        PERFORM pg_temp.instantiate_service_blueprint(v_bp, '{}', 'JPY', 'probe-key-fx');
         RAISE EXCEPTION 'FAIL a foreign currency instantiated';
     EXCEPTION WHEN SQLSTATE 'PC409' THEN
         RAISE NOTICE 'PASS currency mismatch refused PC409 (%)', SQLERRM;
     END;
     BEGIN
-        PERFORM marketplace.instantiate_service_blueprint(v_bp, '[1]', NULL, 'probe-key-arr');
+        PERFORM pg_temp.instantiate_service_blueprint(v_bp, '[1]', NULL, 'probe-key-arr');
         RAISE EXCEPTION 'FAIL a non-object intake instantiated';
     EXCEPTION WHEN SQLSTATE '22023' THEN
         RAISE NOTICE 'PASS non-object intake refused 22023';
     END;
     BEGIN
-        PERFORM marketplace.instantiate_service_blueprint(v_bp, '{}', NULL, 'short');
+        PERFORM pg_temp.instantiate_service_blueprint(v_bp, '{}', NULL, 'short');
         RAISE EXCEPTION 'FAIL a short key instantiated';
     EXCEPTION WHEN SQLSTATE '22023' THEN
         RAISE NOTICE 'PASS short key refused 22023';
@@ -192,7 +205,7 @@ DECLARE
     v_pair jsonb;
     v_read jsonb;
 BEGIN
-    v_first := marketplace.instantiate_service_blueprint(
+    v_first := pg_temp.instantiate_service_blueprint(
         v_bp,
         jsonb_build_object('depth', 'deep', 'not_a_question', 'dropped'),
         'usd',
@@ -206,20 +219,20 @@ BEGIN
     PERFORM set_config('probe.slug', v_first->>'slug', true);
     RAISE NOTICE 'PASS created %', v_first;
 
-    v_again := marketplace.instantiate_service_blueprint(v_bp, '{}', NULL, 'probe-key-0001');
+    v_again := pg_temp.instantiate_service_blueprint(v_bp, '{}', NULL, 'probe-key-0001');
     IF (v_again->>'created')::boolean OR v_again->>'slug' <> v_first->>'slug' THEN
         RAISE EXCEPTION 'FAIL replayed key: %', v_again;
     END IF;
     RAISE NOTICE 'PASS replayed key returns the same draft, created=false';
 
-    v_pair := marketplace.instantiate_service_blueprint(v_bp, '{}', NULL, 'probe-key-0002');
+    v_pair := pg_temp.instantiate_service_blueprint(v_bp, '{}', NULL, 'probe-key-0002');
     IF (v_pair->>'created')::boolean OR v_pair->>'slug' <> v_first->>'slug' THEN
         RAISE EXCEPTION 'FAIL second key on a listing with a live draft: %', v_pair;
     END IF;
     RAISE NOTICE 'PASS a fresh key on a listing with a live draft returns that draft';
 
     BEGIN
-        PERFORM marketplace.instantiate_service_blueprint(current_setting('probe.other')::uuid, '{}', NULL, 'probe-key-0001');
+        PERFORM pg_temp.instantiate_service_blueprint(current_setting('probe.other')::uuid, '{}', NULL, 'probe-key-0001');
         RAISE EXCEPTION 'FAIL a key reused for another listing was answered';
     EXCEPTION WHEN SQLSTATE '22023' THEN
         RAISE NOTICE 'PASS key reused for another listing refused 22023';
@@ -362,7 +375,7 @@ BEGIN
     END IF;
     RAISE NOTICE 'PASS the buyer reads, reviews and funds the service, and does not configure it';
 
-    UPDATE projects.projects SET title = 'Buyer rename' WHERE id = v_project;
+    UPDATE projects.projects SET allow_deadline_bonuses = NOT allow_deadline_bonuses WHERE id = v_project;
     GET DIAGNOSTICS v_rows = ROW_COUNT;
     IF v_rows <> 0 THEN RAISE EXCEPTION 'FAIL the buyer edited the seller''s project details'; END IF;
     UPDATE projects.project_stages SET name = 'Buyer stage' WHERE project_id = v_project;
@@ -403,10 +416,17 @@ BEGIN
     END IF;
     RAISE NOTICE 'PASS the seller configures and staffs the service, and can neither review nor fund it';
 
-    UPDATE projects.projects SET title = 'Seller rename' WHERE id = v_project;
+    -- The brief through its door, as the project service calls it (T&S SN4, #650 (B)).
+    PERFORM set_config('role', 'service_role', true);
+    PERFORM projects.save_project_brief(auth.uid(), v_project, jsonb_build_object('title', 'Seller rename'));
+    PERFORM set_config('role', 'authenticated', true);
+    IF (SELECT p.title FROM projects.projects p WHERE p.id = v_project) IS DISTINCT FROM 'Seller rename' THEN
+        RAISE EXCEPTION 'FAIL the seller could not edit their own project''s brief';
+    END IF;
+    UPDATE projects.projects SET allow_deadline_bonuses = NOT allow_deadline_bonuses WHERE id = v_project;
     GET DIAGNOSTICS v_rows = ROW_COUNT;
     IF v_rows <> 1 THEN RAISE EXCEPTION 'FAIL the seller could not edit their own project details'; END IF;
-    RAISE NOTICE 'PASS the seller edits the details';
+    RAISE NOTICE 'PASS the seller edits the details and, through the brief door, the brief';
 
     BEGIN
         UPDATE projects.projects SET client_user_id = current_setting('probe.stranger')::uuid WHERE id = v_project;
@@ -437,7 +457,7 @@ DO $$
 DECLARE
     v_draft jsonb;
 BEGIN
-    v_draft := marketplace.instantiate_service_blueprint(current_setting('probe.other')::uuid, '{}', NULL, 'probe-key-tier');
+    v_draft := pg_temp.instantiate_service_blueprint(current_setting('probe.other')::uuid, '{}', NULL, 'probe-key-tier');
     IF NOT (v_draft->>'created')::boolean THEN RAISE EXCEPTION 'FAIL tiered draft not created: %', v_draft; END IF;
     PERFORM set_config('probe.tiered_project', v_draft->>'project_id', true);
 END $$;
@@ -519,7 +539,7 @@ BEGIN
         RAISE EXCEPTION 'FAIL a stranger read the buyer''s instantiation row';
     END IF;
     BEGIN
-        PERFORM marketplace.instantiate_service_blueprint(current_setting('probe.other')::uuid, '{}', NULL, 'probe-key-0001');
+        PERFORM pg_temp.instantiate_service_blueprint(current_setting('probe.other')::uuid, '{}', NULL, 'probe-key-0001');
         RAISE NOTICE 'PASS a stranger''s identical key is their own request';
     EXCEPTION WHEN SQLSTATE 'PU422' OR SQLSTATE 'PM403' THEN
         RAISE NOTICE 'PASS (stranger cannot buy this listing: %) — key scoping not exercised', SQLERRM;
@@ -539,7 +559,7 @@ SELECT set_config('request.jwt.claims',
     json_build_object('sub', current_setting('probe.seller'), 'role', 'authenticated')::text, true);
 DO $$
 BEGIN
-    PERFORM marketplace.instantiate_service_blueprint(current_setting('probe.bp')::uuid, '{}', NULL, 'probe-key-self');
+    PERFORM pg_temp.instantiate_service_blueprint(current_setting('probe.bp')::uuid, '{}', NULL, 'probe-key-self');
     RAISE EXCEPTION 'FAIL the seller instantiated their own listing';
 EXCEPTION WHEN SQLSTATE 'PU422' THEN
     RAISE NOTICE 'PASS the seller''s own listing refused PU422';
@@ -621,11 +641,11 @@ BEGIN
     IF marketplace.get_service_draft(v_bp) IS NOT NULL THEN
         RAISE EXCEPTION 'FAIL an archived draft still holds the CTA';
     END IF;
-    v_replay := marketplace.instantiate_service_blueprint(v_bp, '{}', NULL, 'probe-key-0001');
+    v_replay := pg_temp.instantiate_service_blueprint(v_bp, '{}', NULL, 'probe-key-0001');
     IF (v_replay->>'created')::boolean OR v_replay->>'status' <> 'archived' THEN
         RAISE EXCEPTION 'FAIL archived replay: %', v_replay;
     END IF;
-    v_fresh := marketplace.instantiate_service_blueprint(v_bp, '{}', NULL, 'probe-key-0003');
+    v_fresh := pg_temp.instantiate_service_blueprint(v_bp, '{}', NULL, 'probe-key-0003');
     IF NOT (v_fresh->>'created')::boolean OR v_fresh->>'slug' = current_setting('probe.slug') THEN
         RAISE EXCEPTION 'FAIL fresh draft after archive: %', v_fresh;
     END IF;

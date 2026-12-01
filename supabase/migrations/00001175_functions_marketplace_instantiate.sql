@@ -577,7 +577,37 @@ COMMENT ON FUNCTION marketplace.fn_intake_answers (jsonb, jsonb) IS
 --
 -- RETURNS the shared draft projection plus `created`.
 -- ---------------------------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION marketplace.instantiate_service_blueprint (
+-- The door (T&S SN4; Decisions #621 (C), #650 (A)): the buyer's title becomes the engagement's (a project brief, #650 (C)),
+-- so the project service screens it, then calls this as `service_role` with the buyer it acts for.
+-- The buyer's own brief goes to the seller alone (the instantiation record), so it is not sent. No
+-- client role executes this or the body below (00002510).
+CREATE OR REPLACE FUNCTION marketplace.instantiate_service_blueprint(
+    p_actor uuid,
+    p_blueprint_id uuid,
+    p_intake jsonb DEFAULT '{}'::jsonb,
+    p_currency text DEFAULT NULL,
+    p_idempotency_key text DEFAULT NULL,
+    p_title text DEFAULT NULL,
+    p_brief text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor);
+    v_out jsonb;
+BEGIN
+    v_out := marketplace.fn_instantiate_service_blueprint (p_blueprint_id, p_intake, p_currency, p_idempotency_key, p_title, p_brief);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body, run as the acting user. Internal: no client role executes it (00002510).
+CREATE OR REPLACE FUNCTION marketplace.fn_instantiate_service_blueprint (
     p_blueprint_id uuid,
     p_intake jsonb DEFAULT '{}'::jsonb,
     p_currency text DEFAULT NULL,
@@ -740,8 +770,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION marketplace.instantiate_service_blueprint (uuid, jsonb, text, text, text, text) IS
-'Add-to-Projects: copies a published Pipeline blueprint into a draft engagement owned by its seller with the caller as its client (client_user_id, Decision #427) — project, stages, the seller''s accepted seat on each, every room and the instantiation record (key, intake answers, the buyer''s brief, currency) — in one transaction. No tickets: the client creates them. Idempotent on (caller, key), then on the caller''s live draft of the listing. No escrow. Returns the draft projection plus created.';
+COMMENT ON FUNCTION marketplace.fn_instantiate_service_blueprint (uuid, jsonb, text, text, text, text) IS
+'The body of marketplace.instantiate_service_blueprint (the service-role door, T&S SN4). Add-to-Projects: copies a published Pipeline blueprint into a draft engagement owned by its seller with the caller as its client (client_user_id, Decision #427) — project, stages, the seller''s accepted seat on each, every room and the instantiation record (key, intake answers, the buyer''s brief, currency) — in one transaction. No tickets: the client creates them. Idempotent on (caller, key), then on the caller''s live draft of the listing. No escrow. Returns the draft projection plus created.';
 
 -- ---------------------------------------------------------------------------------------------
 -- marketplace.fn_buy_scoped_service(p_blueprint_id, p_brief, p_answers, p_target_date, p_whole,

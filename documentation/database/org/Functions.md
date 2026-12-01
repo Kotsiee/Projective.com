@@ -982,7 +982,10 @@ the fat service pins each refusal to the input that caused it. The friendly vali
 route's (Zod); these re-check every hard limit, because a definer function is the last thing between
 a crafted request and the row.
 
-- **`org.save_profile(owner_type, owner_id, patch jsonb) → jsonb`** — one transaction. `patch`
+- **`org.save_profile(p_actor, owner_type, owner_id, patch jsonb) → jsonb`** — the door since T&S SN4
+  (#621 (C)): `service_role` only; the profile service screens the headline and the story
+  (Sightengine), then calls it for the verified owner, and it runs the body `org.fn_save_profile` as
+  them (`security.fn_assume_actor`). What follows is the body. One transaction. `patch`
   carries only the sections being changed (an absent key is untouched); list sections REPLACE the
   whole list.
   - Individual: `first_name` / `last_name`, `headline` (≤ 160), `story` (≤ 4,000), location,
@@ -1309,7 +1312,9 @@ outside the nine settlement currencies. Probe: `supabase/probes/entity_currency.
   `reason` the first code (`packages/backend/services/workspace/live-writes.ts` `statusRefusal` for
   a team, `live-support.ts` `refusalFrom` for a business). Audits `{kind}.status_changed`
   `{from, to}`, `to` the status it landed on.
-- **`update_workspace(kind, id, patch) → {id}`** — `authenticated`, needs `edit_profile`. Patch keys
+- **`update_workspace(p_actor, kind, id, patch) → {id}`** — `service_role` since T&S SN4 (#621 (C)): the
+  workspace service screens the tagline (the headline) and calls it for the verified member; the body
+  `org.fn_update_workspace` needs `edit_profile`. Patch keys
   `name` (2–80), `headline` (≤ 160, refused as `tagline:`) and `visibility` (`public` · `unlisted` ·
   `invite_only`, either kind; else `22023 visibility:`; Decision #230 (h)). Pictures move through the
   media pipeline (`org.set_profile_avatar`), status through `set_workspace_status`.

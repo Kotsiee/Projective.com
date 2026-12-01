@@ -90,6 +90,7 @@ or Upwork-style platform that pipes every message through a hosted trust-and-saf
 | 25 | An edge: Cloudflare CDN + Workers, or equivalent        | Edge                   | Marketplace launch   | **Proposed** (Decision #393): the storage edge host and the sandbox origin | **Proposed** `ASSET_SANDBOX_ORIGIN`                               | Stateless; the app is its origin (`ASSET_DELIVERY_ARCHITECTURE.md` §7)                |
 | 26 | Protection worker (self-hosted, Zone D)                 | Asset protection       | Marketplace launch   | **Proposed** (Decision #393): rendering, signatures, extraction | **Proposed** `PROTECTION_BACKEND_LIVE`                            | `services/protection/` (`ANTI_PIRACY_ENGINE.md` §6.1)                                 |
 | 27 | Reverse image search: Google Cloud Vision Web Detection; TinEye and others to assess | Asset protection       | Growth               | **Proposed** (Decision #393): public previews only, never private content | same                                                              | `services/protection/` (`ANTI_PIRACY_ENGINE.md` §7.4)                                 |
+| 28 | Sightengine (`api.sightengine.com`; ruling T2 (b), (c))  | Content safety         | MVP (public media and text) | **Built · gated off** (T&S SN4, #651): violence and hate symbols on every public picture the node passed, hate, abuse and threats in public copy; Glass Front material only. Off until a human signs its data-processing terms | `HOSTED_MODERATION_LIVE` + `SIGHTENGINE_API_USER` / `SIGHTENGINE_API_SECRET` (+ `pj.dev.moderation` in development) | `services/moderation/sightengine.ts` · `public-text-screen.ts` · `media/publication-gate.ts` |
 
 ### 1.2 What blocks an MVP go-live
 
@@ -195,7 +196,7 @@ These are the hosts each runtime must reach. The table feeds the production fire
 
 | Runtime        | Hosts                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | :------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| App (Zone B)   | `api.stripe.com` · `api.voyageai.com` · `webrisk.googleapis.com` · `challenges.cloudflare.com` · `oauth2.googleapis.com` · `www.googleapis.com` · `login.microsoftonline.com` · `graph.microsoft.com` · `zoom.us` · `api.zoom.us` · `api.resend.com` · the Web Push services (NT4's allowlist, `isPushEndpoint`: `fcm.googleapis.com`, `android.googleapis.com`, `push.services.mozilla.com`, `notify.windows.com`, `push.apple.com` and their subdomains, https only) · `api.dropboxapi.com` · `content.dropboxapi.com` · `sts.{region}.amazonaws.com` · `kms.{region}.amazonaws.com` · the email API host · the safety node's private address · the Supabase origin |
+| App (Zone B)   | `api.stripe.com` · `api.voyageai.com` · `webrisk.googleapis.com` · `challenges.cloudflare.com` · `oauth2.googleapis.com` · `www.googleapis.com` · `login.microsoftonline.com` · `graph.microsoft.com` · `zoom.us` · `api.zoom.us` · `api.resend.com` · the Web Push services (NT4's allowlist, `isPushEndpoint`: `fcm.googleapis.com`, `android.googleapis.com`, `push.services.mozilla.com`, `notify.windows.com`, `push.apple.com` and their subdomains, https only) · `api.dropboxapi.com` · `content.dropboxapi.com` · `sts.{region}.amazonaws.com` · `kms.{region}.amazonaws.com` · the email API host · `api.sightengine.com` (T&S SN4: Glass Front pictures and public copy only) · the safety node's private address · the Supabase origin |
 | App, exception | **Arbitrary hosts.** The link scanner (`link-fetch.ts`) and custom S3-compatible endpoints connect to a host a person chose, through a pinned, guarded socket. The app's `--allow-net` therefore cannot be a closed list while those paths are live. The guards (§6.5) are the control, not the permission flag.                                                                                                                 |
 | Edge Functions | `api.push.apple.com` · `fcm.googleapis.com` · `oauth2.googleapis.com` (APNs and FCM, Growth, if they ever run here). Web Push no longer needs this row: the dispatcher is a Fresh route (#344 (a)), and its push transport (NT4) dials only the push services in the app row's allowlist, so a crafted subscription cannot make the server POST to an arbitrary host.                                                                                                                                                                                           |
 | Safety node    | `database.clamav.net` (freshclam) only. Everything else is denied. Models are baked into the images at build time.                                                                                                                                                                                                                                                                                                               |
@@ -243,6 +244,7 @@ Each provider fails in a fixed direction:
 | Voyage           | Heuristic ranking for that request, plus one `[embeddings]` log line                               | Fail open (harmless)        |
 | Link reputation  | `unavailable`; the guards still run; the link is `unscannable`, not `safe`, behind `/exit` (#624)  | Fail safe                   |
 | Publication gate | 503, retryable; nothing is published unscreened (Decision #148)                                    | Fail closed                 |
+| Hosted classifier (Sightengine) | **Built** (SN4): 503, retryable; no public picture published and no public copy saved unscreened. Production with `HOSTED_MODERATION_LIVE` off refuses the same way | Fail closed                 |
 | Malware scan     | **Built** (SN1): 503 and the row returns to `pending_upload` so the client can retry; production with the gate off refuses the same way (#621 (A)) | Fail closed                 |
 | Presidio Tier 3  | The queue backs up; Tier 2 still masks                                                             | Fail open (the floor holds) |
 | Turnstile        | **Built** for `/join` (#447): production refuses (503); development with no secret skips and logs  | Fail closed (prod)          |
@@ -289,6 +291,7 @@ The Stripe and Zoom handlers set the house pattern. Every new inbound endpoint c
 | Twilio                                            | Phone number, OTP                                                                                                                | Account          | Contract                             | DPA; SMS-pumping geo permissions                                                                        |
 | AWS STS                                           | None                                                                                                                             | n/a              | n/a                                  | CloudTrail on                                                                                           |
 | Safety node (self-hosted)                         | Message text, images and file bytes, **inside Projective's own infrastructure**                                                  | Private          | Legitimate interest                  | Not a sub-processor. No volumes, no payload logging (§6.1)                                              |
+| Sightengine (T&S SN4; ruling T2 (b), (c))         | **Glass Front material only:** a picture bound for a public surface (the screened still and the frames the node sampled) and public copy (a headline, a bio, listing, product, article and service copy, a project's brief). Never a private file, a message or a submission (§3.5 rule 2) | Public           | Legitimate interest (platform safety) | Data-processing terms signed, retention and no-training options set, before `HOSTED_MODERATION_LIVE` is turned on; listed in the privacy notice |
 | VirusTotal (if ever enabled)                      | **SHA-256 hashes only**                                                                                                          | Private metadata | Legitimate interest                  | A Premium licence. Never upload bytes (§6.4)                                                            |
 
 ### 3.5 PII exclusion rules
@@ -339,7 +342,7 @@ These **Proposed** axes land with their providers. Each is a cookie honoured onl
 
 | Cookie              | Values                                        | Drives                                                                                          |
 | :------------------ | :-------------------------------------------- | :---------------------------------------------------------------------------------------------- |
-| `pj.dev.moderation` | `auto` · `clean` · `flagged` · `unavailable`  | The publication gate's verdict without the safety node (§6.3)                                   |
+| `pj.dev.moderation` | `auto` · `clean` · `flagged` · `unavailable`  | **Built** (SN3, SN4): the publication gate's verdict without the safety node or Sightengine (§6.3), and the public-copy text screen's |
 | `pj.dev.malware`    | `auto` · `clean` · `infected` · `unavailable` | **Built** (SN1): the upload scan's verdict without ClamAV (§6.4), for all three upload pipelines |
 | `pj.dev.captcha`    | `auto` · `pass` · `fail` · `interactive`      | **Built** (#447): which of Cloudflare's test pairs the widget and `/join`'s verifier use (§9.1) |
 
@@ -942,8 +945,23 @@ The app's purposes map onto the contract's four: a group photo is screened as `a
 library copy as `public_asset`. `PJ_PAYMENT_HANDLE` in the table above joins once the app sends its
 recognisers (T&S SN6): the node refuses a threshold no recogniser in the request supplies.
 
-**Hosted fallback.** OpenAI moderation or Sightengine stays **off by default**, per the SSOT. If it
-is ever enabled, it receives public-bound images only and becomes a listed sub-processor (§3.4).
+**The hosted classifier (built, T&S SN4; Decision #340, ruling T2 (b), (c)).** Sightengine is the
+ruled stack's second half, not a fallback: it screens what the node does not, and nudity never falls
+back to it. A picture the node passed goes to its `check.json` with `models=violence,offensive-2.0`:
+the same 1280 px still and, for an animation, the very frames `/screen/video` sampled (its
+`return_frames=webp`, contract 0.2.0). Public copy goes to `text/check.json` in ML mode
+(`models=general`): a headline, a bio, listing, product, article and service copy and a project's
+brief, before it is saved (`services/moderation/public-text-screen.ts`). The thresholds are
+`security.platform_params` `moderation_hosted_thresholds` (`00005001`): per class of each model; a
+class left out is ignored (a combat sport, a temple's swastika, a raised finger), and `textLanguages`
+is sent as the `lang`. A flagged picture is the same 422, notice and automated finding as the node's
+(detector `sightengine`, reasons `violence` and `hate`); flagged text is a 422 on the field. A picture
+the node refused is not sent. Unavailable, or `HOSTED_MODERATION_LIVE` off in production, is a 503;
+development lets it through with one log line and `pj.dev.moderation` decides there. A request can
+only be built from a Glass Front target (`glassFrontImage`, `glassFrontText`), so a private file, a
+message or a submission cannot reach it (§3.5 rule 2). Sightengine is a sub-processor (§3.4): its
+data-processing terms, retention and no-training options are a human's to sign and set before the gate
+is turned on.
 
 ### 6.4 ClamAV (and VirusTotal): upload hygiene
 
@@ -2079,6 +2097,7 @@ removed.
 | `COMMS_DISPATCH_SECRET`                                                                                        | In contract (NT2, #344 (a))       | `NotificationDispatchService` (both dispatch routes) + Vault  | secret                 |
 | `INTEGRATIONS_BACKEND_LIVE` · `FILES_BACKEND_LIVE` · `FINANCE_BACKEND_LIVE` · …                                | In contract                       | `core/supabase.ts`                                            | gate                   |
 | `MODERATION_BACKEND_LIVE`                                                                                      | **In contract** (SN3)              | the publication gate                                          | gate                   |
+| `HOSTED_MODERATION_LIVE` · `SIGHTENGINE_API_USER` · `SIGHTENGINE_API_SECRET`                                   | **In contract** (SN4)              | `services/moderation/sightengine.ts` (the publication gate and the public-copy text screen) | gate · config · secret |
 | `MALWARE_SCAN_LIVE`                                                                                            | **In contract** (SN1, #621)       | `services/files/malware-scan.ts`                              | gate                   |
 | `SAFETY_NODE_URL` · `SAFETY_NODE_TOKEN`                                                                        | **In contract** (SN1)             | `core/safety-node.ts` (the upload scan; SN3, SN6 later)       | url · secret           |
 | `FILES_CRON_SECRET`                                                                                            | **In contract** (SN1)             | `POST /api/files/cron/av-rescan` + Vault                      | secret                 |

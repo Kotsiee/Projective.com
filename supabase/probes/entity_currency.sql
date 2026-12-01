@@ -24,6 +24,28 @@
 
 BEGIN;
 
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_project(payload jsonb) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := projects.create_project(auth.uid(), payload);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_project(payload jsonb) TO PUBLIC;
+CREATE FUNCTION pg_temp.create_listing(p_kind text, p_title text, p_delivery_model text DEFAULT NULL, p_team uuid DEFAULT NULL, p_currency text DEFAULT NULL, p_create_category text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := catalogue.create_listing(auth.uid(), p_kind, p_title, p_delivery_model, p_team, p_currency, p_create_category);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_listing(text, text, text, uuid, text, text) TO PUBLIC;
+
+
 -- #region Helpers
 CREATE OR REPLACE FUNCTION pg_temp.ok(p_cond boolean, p_what text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -123,12 +145,12 @@ DO $$
 BEGIN
     PERFORM pg_temp.act(pg_temp.uid('aikotanaka'));
     INSERT INTO made VALUES ('jp_project',
-        (projects.create_project(jsonb_build_object('title', 'Probe yen project', 'is_personal', true)) ->> 'id')::uuid);
+        (pg_temp.create_project(jsonb_build_object('title', 'Probe yen project', 'is_personal', true)) ->> 'id')::uuid);
     PERFORM pg_temp.act(pg_temp.uid('lenamueller'));
-    INSERT INTO made VALUES ('team_project', (projects.create_project(jsonb_build_object(
+    INSERT INTO made VALUES ('team_project', (pg_temp.create_project(jsonb_build_object(
         'title', 'Probe team project', 'owner_team_id', (SELECT id FROM made WHERE k = 'team'))) ->> 'id')::uuid);
     INSERT INTO made VALUES ('listing',
-        (catalogue.create_listing('product', 'Probe euro product') ->> 'listing_id')::uuid);
+        (pg_temp.create_listing('product', 'Probe euro product') ->> 'listing_id')::uuid);
 END $$;
 RESET request.jwt.claims;
 
@@ -147,9 +169,9 @@ SELECT pg_temp.ok(
 
 -- #region 4. Nothing is priced outside the settlement currencies
 SELECT pg_temp.act(pg_temp.uid('lenamueller'));
-SELECT pg_temp.ok(pg_temp.refusal($q$SELECT catalogue.create_listing('product', 'Probe rupee product', NULL, NULL, 'INR')$q$) = '22023',
+SELECT pg_temp.ok(pg_temp.refusal($q$SELECT pg_temp.create_listing('product', 'Probe rupee product', NULL, NULL, 'INR')$q$) = '22023',
     '4: create_listing in INR is refused (22023)');
-SELECT pg_temp.ok(pg_temp.refusal($q$SELECT projects.create_project(jsonb_build_object('title', 'Probe naira', 'currency', 'NGN'))$q$) = '22023',
+SELECT pg_temp.ok(pg_temp.refusal($q$SELECT pg_temp.create_project(jsonb_build_object('title', 'Probe naira', 'currency', 'NGN'))$q$) = '22023',
     '4: create_project in NGN is refused (22023)');
 RESET request.jwt.claims;
 SELECT pg_temp.ok(pg_temp.refusal(format('UPDATE catalogue.listings SET currency = %L WHERE id = %L', 'AED',

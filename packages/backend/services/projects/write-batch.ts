@@ -131,6 +131,16 @@ export class WriteBatch {
 		this.ops.unshift({ kind: "version", id: projectId, expected, field });
 	}
 
+	/**
+	 * Move this project's version check to `expected`: a write made just before the batch, through the
+	 * brief door (T&S SN4, Decision #650 (B)), advanced the row the batch then locks.
+	 */
+	rebase(projectId: string, expected: string): void {
+		for (const op of this.ops) {
+			if (op.kind === "version" && op.id === projectId) op.expected = expected;
+		}
+	}
+
 	/** Whether any WRITE was planned; a version check alone writes nothing. An empty batch is never sent. */
 	get empty(): boolean {
 		return this.ops.every((op) => op.kind === "version");

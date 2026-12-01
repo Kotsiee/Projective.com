@@ -239,6 +239,13 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	app("MODERATION_BACKEND_LIVE", "gate", HOSTED),
 	app("SAFETY_NODE_URL", "url"),
 	app("SAFETY_NODE_TOKEN", "secret"),
+	// The hosted classifier, Sightengine (T&S SN4, Decision #340 ruling T2 (b), (c)): violence and hate
+	// symbols in public pictures, hate, abuse and threats in public text. Off in production refuses
+	// every publication and public-copy write with a 503; it stays off until a human signs
+	// Sightengine's data-processing terms (SN4's 🧑 2).
+	app("HOSTED_MODERATION_LIVE", "gate", HOSTED),
+	app("SIGHTENGINE_API_USER", "config"),
+	app("SIGHTENGINE_API_SECRET", "secret"),
 	app("ENCRYPTION_KEY", "secret", HOSTED),
 	app("S3_ACCESS_KEY_ID", "secret"),
 	app("S3_SECRET_ACCESS_KEY", "secret"),

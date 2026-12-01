@@ -137,7 +137,9 @@ Deno.test("the projection's keys and the doors' parameters exist in 00001175", a
 	for (const key of DRAFT_JSON_KEYS) assertStringIncludes(sql, `'${key}'`, `projection key ${key}`);
 	for (
 		const signature of [
-			"marketplace.instantiate_service_blueprint (\r\n    p_blueprint_id uuid,",
+			// The service-role door acts for the buyer it is passed (T&S SN4); the body keeps the rest.
+			"marketplace.instantiate_service_blueprint(\n    p_actor uuid,\n    p_blueprint_id uuid,",
+			"marketplace.fn_instantiate_service_blueprint (\r\n    p_blueprint_id uuid,",
 			"marketplace.get_service_draft (p_blueprint_id uuid)",
 			"marketplace.archive_service_draft (p_project_slug text, p_reason text DEFAULT NULL)",
 		]
@@ -157,6 +159,7 @@ Deno.test("the projection's keys and the doors' parameters exist in 00001175", a
 	}
 	for (
 		const param of [
+			"p_actor:",
 			"p_blueprint_id:",
 			"p_intake:",
 			"p_currency:",

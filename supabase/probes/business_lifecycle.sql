@@ -23,6 +23,28 @@
 
 BEGIN;
 
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_project(payload jsonb) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := projects.create_project(auth.uid(), payload);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_project(payload jsonb) TO PUBLIC;
+CREATE FUNCTION pg_temp.update_workspace(p_kind text, p_id uuid, p_patch jsonb) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := org.update_workspace(auth.uid(), p_kind, p_id, p_patch);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.update_workspace(text, uuid, jsonb) TO PUBLIC;
+
+
 -- #region Helpers
 CREATE TEMP TABLE probe_ids (k text PRIMARY KEY, id uuid);
 CREATE TEMP TABLE probe_fails (label text);
@@ -173,7 +195,7 @@ CREATE FUNCTION pg_temp.doors(p_phase text, p_expect_inactive boolean) RETURNS v
 DECLARE
     v_owner uuid := pg_temp.id('owner');
     v_doors text[][] := ARRAY[
-        ['create_project', format($q$SELECT projects.create_project(jsonb_build_object('title', 'Probe', 'client_business_id', %L))$q$, pg_temp.id('helia'))],
+        ['create_project', format($q$SELECT pg_temp.create_project(jsonb_build_object('title', 'Probe', 'client_business_id', %L))$q$, pg_temp.id('helia'))],
         ['place_wallet_order', format($q$SELECT finance.place_wallet_order(%L, ARRAY[gen_random_uuid()], 'USD', '{}'::jsonb, NULL, 'probe-bb5-order-0001', 0)$q$, pg_temp.id('basket'))],
         ['spend gate', format($q$SELECT finance.fn_assert_business_spend(%L, %L, 1000, 'project_stages', %L)$q$, pg_temp.id('helia_wallet'), v_owner, pg_temp.id('stage'))],
         ['fund_stage', format($q$SELECT projects.fund_stage(%L, %L, %s)$q$, pg_temp.id('project'), pg_temp.id('stage'), (projects.fn_stage_funding_need(pg_temp.id('stage')) ->> 'amount_cents')::bigint)],
@@ -204,7 +226,7 @@ SELECT pg_temp.doors('archived', true);
 DO $$
 DECLARE
     v text := pg_temp.try(pg_temp.id('owner'),
-        format($q$SELECT projects.create_project(jsonb_build_object('title', 'Probe', 'client_business_id', %L))$q$, pg_temp.id('helia')));
+        format($q$SELECT pg_temp.create_project(jsonb_build_object('title', 'Probe', 'client_business_id', %L))$q$, pg_temp.id('helia')));
 BEGIN
     IF v LIKE '%archived%restore%' THEN
         PERFORM pg_temp.pass('archived: refusal says restore');
@@ -337,7 +359,7 @@ BEGIN
     -- update_workspace sets it; an unknown value is refused.
     v := pg_temp.try(pg_temp.id('owner'), format(
         $q$DO $d$ BEGIN
-            PERFORM org.update_workspace('business', %L, '{"visibility":"unlisted"}');
+            PERFORM pg_temp.update_workspace('business', %L, '{"visibility":"unlisted"}');
             IF (SELECT visibility FROM org.business_profiles WHERE id = %L) <> 'unlisted' THEN
                 RAISE EXCEPTION 'not set';
             END IF;
@@ -346,7 +368,7 @@ BEGIN
     ELSE PERFORM pg_temp.fail('update_workspace sets visibility', v); END IF;
 
     v := pg_temp.try(pg_temp.id('owner'), format(
-        $q$SELECT org.update_workspace('business', %L, '{"visibility":"secret"}')$q$, pg_temp.id('biz')));
+        $q$SELECT pg_temp.update_workspace('business', %L, '{"visibility":"secret"}')$q$, pg_temp.id('biz')));
     IF v LIKE '22023 visibility:%' THEN PERFORM pg_temp.pass('update_workspace refuses an unknown visibility');
     ELSE PERFORM pg_temp.fail('update_workspace refuses an unknown visibility', v); END IF;
 

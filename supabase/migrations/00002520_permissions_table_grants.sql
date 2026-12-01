@@ -970,13 +970,14 @@ GRANT ALL ON ALL TABLES IN SCHEMA reviews TO service_role;
 -- --- catalogue: the seller publication layer (discovery reads it live, 2026-09-22) ---
 --
 -- SELECT to both client roles on every table; row-level visibility is 00002020's job ("published is
--- public, everything else is its owner's"). Writes go to `authenticated` only, and only the verbs the
--- policies grant a meaning to: INSERT/UPDATE on the three subject tables (no DELETE — a listing is
--- archived, never hard-deleted, root CLAUDE.md §5), and the full set on the child and junction
--- tables, where removing a tag or reordering a gallery IS a delete.
+-- public, everything else is its owner's"). The three subject tables carry public copy, so no client
+-- writes them (T&S SN4; Decisions #621 (C), #650 (A)): the catalogue service screens the text and its
+-- definer doors write it. A listing keeps one client column, `updated_at`, which the INVOKER
+-- catalogue.apply_listing_media touches (and locks the row for). The child and junction tables keep
+-- the full set, where removing a tag or reordering a gallery IS a delete.
 GRANT SELECT ON ALL TABLES IN SCHEMA catalogue TO anon, authenticated;
 
-GRANT INSERT, UPDATE ON catalogue.listings, catalogue.products, catalogue.articles TO authenticated;
+GRANT UPDATE (updated_at) ON catalogue.listings TO authenticated;
 
 GRANT INSERT, UPDATE, DELETE ON catalogue.listing_media,
 catalogue.listing_skills,
@@ -1068,6 +1069,32 @@ projects.stage_staffing_roles,
 projects.stage_open_seats,
 projects.stage_open_seat_skills,
 projects.project_required_skills TO anon;
+
+-- --- projects: a project's brief is public copy (T&S SN4; Decisions #621 (C), #650 (B)) ---
+--
+-- No client inserts a project (projects.create_project is the service's definer) or writes its brief
+-- (title, description, description_text, screening_questions): the project service screens the brief
+-- and writes it through projects.save_project_brief. Every other column stays writable by the setup
+-- save (projects.apply_write_batch, INVOKER), under the "Reviewers can update their projects" policy.
+-- A column added later is not in this list until it is named here: closed by default.
+REVOKE INSERT, UPDATE ON projects.projects FROM authenticated;
+GRANT UPDATE (
+    client_business_id, owner_user_id, owner_team_id, owner_enterprise_id, client_user_id, slug, format,
+    structure_variation, session_kind, status, industry_category_id, visibility, publish_visibility,
+    currency, auto_fund_override, budget_type, budget_amount_cents, timeline_preset,
+    target_project_start_date, ip_ownership_mode, nda_required, nda_source, nda_document_id,
+    portfolio_display_rights, location_restriction, language_requirement, allow_deadline_bonuses,
+    is_personal, updated_at, handover_unlocked_at, source_blueprint_id, last_activity_at, archived_at
+) ON projects.projects TO authenticated;
+
+-- --- marketplace: a service card's copy is public copy (T&S SN4, #621 (C)) ---
+--
+-- The schema-wide grant (00002500) is taken back for the blueprint: its copy is written by the
+-- catalogue doors alone. Two client paths still write it as the seller: catalogue.apply_listing_media
+-- (INVOKER) sets the cover, and the availability console binds a preset; the UPDATE policy still
+-- holds them to the seller's own blueprint.
+REVOKE INSERT, UPDATE ON marketplace.service_blueprints FROM anon, authenticated;
+GRANT UPDATE (cover_file_id, availability_preset_id, updated_at) ON marketplace.service_blueprints TO authenticated;
 
 
 -- --- projects: seats and the roster are door-written (PROJECTS ST5, Decision #139) ---

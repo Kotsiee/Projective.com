@@ -43,13 +43,14 @@ CREATE FUNCTION pg_temp.version() RETURNS timestamptz LANGUAGE sql AS $$
     SELECT p.updated_at FROM projects.projects p WHERE p.id = pg_temp.id('project');
 $$;
 
--- A setup save: the version op, then a title write.
+-- A setup save: the version op, then a column write. Not the title: a project's brief is written by
+-- projects.save_project_brief alone since T&S SN4 (#650 (B)), so the batch saves a language list.
 CREATE FUNCTION pg_temp.save(p_expected timestamptz, p_title text) RETURNS jsonb LANGUAGE sql AS $$
     SELECT projects.apply_write_batch(pg_catalog.jsonb_build_array(
         pg_catalog.jsonb_build_object('kind', 'version', 'id', pg_temp.id('project'),
             'expected', p_expected, 'field', 'form'),
         pg_catalog.jsonb_build_object('kind', 'update', 'table', 'projects', 'id', pg_temp.id('project'),
-            'patch', pg_catalog.jsonb_build_object('title', p_title))));
+            'patch', pg_catalog.jsonb_build_object('language_requirement', pg_catalog.jsonb_build_array(p_title)))));
 $$;
 
 GRANT EXECUTE ON FUNCTION pg_temp.id(text), pg_temp.ok(boolean, text), pg_temp.version(),
@@ -110,7 +111,7 @@ BEGIN
     PERFORM pg_temp.ok(v_detail::timestamptz = pg_temp.version(), 'the refusal names the current version');
     PERFORM pg_temp.ok(v_hint = 'field:form', 'the refusal is reported against the form');
     PERFORM pg_temp.ok(
-        (SELECT p.title FROM projects.projects p WHERE p.id = pg_temp.id('project')) = 'probe: tab one',
+        (SELECT p.language_requirement[1] FROM projects.projects p WHERE p.id = pg_temp.id('project')) = 'probe: tab one',
         'the stale save wrote nothing over the first');
     RESET ROLE;
 END $$;
@@ -123,7 +124,7 @@ BEGIN
     SET LOCAL ROLE authenticated;
     PERFORM pg_temp.save(pg_temp.version(), 'probe: tab one, again');
     PERFORM pg_temp.ok(
-        (SELECT p.title FROM projects.projects p WHERE p.id = pg_temp.id('project')) = 'probe: tab one, again',
+        (SELECT p.language_requirement[1] FROM projects.projects p WHERE p.id = pg_temp.id('project')) = 'probe: tab one, again',
         'a save from the current version lands');
     RESET ROLE;
 END $$;

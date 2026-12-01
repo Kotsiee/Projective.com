@@ -14,6 +14,46 @@
 
 BEGIN;
 
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_listing(p_kind text, p_title text, p_delivery_model text DEFAULT NULL, p_team uuid DEFAULT NULL, p_currency text DEFAULT NULL, p_create_category text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := catalogue.create_listing(auth.uid(), p_kind, p_title, p_delivery_model, p_team, p_currency, p_create_category);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_listing(text, text, text, uuid, text, text) TO PUBLIC;
+CREATE FUNCTION pg_temp.save_listing(p_listing uuid, p_patch jsonb) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := catalogue.save_listing(auth.uid(), p_listing, p_patch);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.save_listing(uuid, jsonb) TO PUBLIC;
+CREATE FUNCTION pg_temp.duplicate_listing(p_listing uuid) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := catalogue.duplicate_listing(auth.uid(), p_listing);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.duplicate_listing(uuid) TO PUBLIC;
+CREATE FUNCTION pg_temp.instantiate_service_blueprint(p_blueprint_id uuid, p_intake jsonb DEFAULT '{}'::jsonb, p_currency text DEFAULT NULL, p_idempotency_key text DEFAULT NULL, p_title text DEFAULT NULL, p_brief text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := marketplace.instantiate_service_blueprint(auth.uid(), p_blueprint_id, p_intake, p_currency, p_idempotency_key, p_title, p_brief);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.instantiate_service_blueprint(uuid, jsonb, text, text, text, text) TO PUBLIC;
+
+
 -- #region 0. Fixtures (as postgres)
 -- A freelancer seller with two of their own uploaded images and a published, freelancer-owned
 -- listing; a video file of theirs; a stranger who shares no team with them; a buyer with no thread
@@ -97,7 +137,7 @@ DO $$
 BEGIN
     IF has_function_privilege('anon', 'catalogue.apply_listing_media(uuid, jsonb)', 'EXECUTE')
        OR has_function_privilege('anon', 'catalogue.set_listings_status(uuid[], text)', 'EXECUTE')
-       OR has_function_privilege('anon', 'catalogue.duplicate_listing(uuid)', 'EXECUTE') THEN
+       OR has_function_privilege('anon', 'catalogue.duplicate_listing(uuid, uuid)', 'EXECUTE') THEN
         RAISE EXCEPTION 'FAIL grants: anon can execute a catalogue door';
     END IF;
     IF NOT has_function_privilege('authenticated', 'catalogue.apply_listing_media(uuid, jsonb)', 'EXECUTE') THEN
@@ -119,9 +159,9 @@ DECLARE
     v_service jsonb;
     v_bare jsonb;
 BEGIN
-    v_product := catalogue.create_listing('product', 'Probe product');
-    v_service := catalogue.create_listing('service', 'Probe one-off', 'one_off');
-    v_bare := catalogue.create_listing('service', 'Probe bare', 'one_off');
+    v_product := pg_temp.create_listing('product', 'Probe product');
+    v_service := pg_temp.create_listing('service', 'Probe one-off', 'one_off');
+    v_bare := pg_temp.create_listing('service', 'Probe bare', 'one_off');
     PERFORM set_config('probe.product', v_product ->> 'listing_id', true);
     PERFORM set_config('probe.service', v_service ->> 'listing_id', true);
     PERFORM set_config('probe.bare', v_bare ->> 'listing_id', true);
@@ -223,7 +263,7 @@ END $$;
 -- #region 5. Tags: 10 accepted and indexed at weight B, the 11th refused
 DO $$
 BEGIN
-    PERFORM catalogue.save_listing(current_setting('probe.service')::uuid, jsonb_build_object('tags',
+    PERFORM pg_temp.save_listing(current_setting('probe.service')::uuid, jsonb_build_object('tags',
         (SELECT jsonb_agg('zebratag' || n) FROM generate_series(1, 10) n)));
 END $$;
 
@@ -252,7 +292,7 @@ DECLARE
     v_listing uuid := current_setting('probe.service')::uuid;
 BEGIN
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, jsonb_build_object('tags',
+        PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('tags',
             (SELECT jsonb_agg('zebratag' || n) FROM generate_series(1, 11) n)));
         RAISE EXCEPTION 'FAIL eleven tags accepted';
     EXCEPTION WHEN OTHERS THEN
@@ -293,7 +333,7 @@ DECLARE
     v_bp marketplace.service_blueprints;
 BEGIN
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, jsonb_build_object(
+        PERFORM pg_temp.save_listing(v_listing, jsonb_build_object(
             'title', 'Stale', 'expected_updated_at', '2000-01-01T00:00:00Z'));
         RAISE EXCEPTION 'FAIL stale save accepted';
     EXCEPTION WHEN OTHERS THEN
@@ -301,7 +341,7 @@ BEGIN
     END;
 
     SELECT updated_at INTO v_now FROM catalogue.listings WHERE id = v_listing;
-    v_result := catalogue.save_listing(v_listing, jsonb_build_object(
+    v_result := pg_temp.save_listing(v_listing, jsonb_build_object(
         'expected_updated_at', to_char(v_now AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         'amount_cents', 25000,
         'offer', jsonb_build_object(
@@ -328,34 +368,34 @@ BEGIN
     RAISE NOTICE 'PASS PC409 on a stale expected_updated_at; a fresh one saves; offer and seo envelopes decode';
 
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, jsonb_build_object('stage_template',
+        PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('stage_template',
             jsonb_build_array(jsonb_build_object('name', 'Bad', 'startTrigger', 'whenever'))));
         RAISE EXCEPTION 'FAIL unknown startTrigger accepted';
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE <> '22023' THEN RAISE EXCEPTION 'FAIL unknown startTrigger: % %', SQLSTATE, SQLERRM; END IF;
     END;
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, jsonb_build_object('stage_template',
+        PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('stage_template',
             jsonb_build_array(jsonb_build_object('name', repeat('x', 81)))));
         RAISE EXCEPTION 'FAIL an 81-character stage name accepted';
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE <> '22023' THEN RAISE EXCEPTION 'FAIL long stage name: % %', SQLSTATE, SQLERRM; END IF;
     END;
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, jsonb_build_object('offer',
+        PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('offer',
             jsonb_build_object('archetype', 'pipeline', 'stages', '[]'::jsonb, 'teamRoles', '[]'::jsonb)));
         RAISE EXCEPTION 'FAIL a pipeline offer on a one-off accepted';
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE <> '22023' THEN RAISE EXCEPTION 'FAIL archetype mismatch: % %', SQLSTATE, SQLERRM; END IF;
     END;
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, jsonb_build_object('licence', 'commercial'));
+        PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('licence', 'commercial'));
         RAISE EXCEPTION 'FAIL a licence on a service accepted';
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE <> '22023' THEN RAISE EXCEPTION 'FAIL licence on a service: % %', SQLSTATE, SQLERRM; END IF;
     END;
 
-    PERFORM catalogue.save_listing(v_product, jsonb_build_object('offer', jsonb_build_object(
+    PERFORM pg_temp.save_listing(v_product, jsonb_build_object('offer', jsonb_build_object(
         'archetype', 'product', 'format', 'bundle', 'licence', 'commercial', 'attributionRequired', true,
         'attachments', '[]'::jsonb)));
     IF NOT EXISTS (SELECT 1 FROM catalogue.products p JOIN catalogue.listings l ON l.product_id = p.id
@@ -363,7 +403,7 @@ BEGIN
         RAISE EXCEPTION 'FAIL product offer not decoded';
     END IF;
     BEGIN
-        PERFORM catalogue.save_listing(v_product, jsonb_build_object('licence', 'standard'));
+        PERFORM pg_temp.save_listing(v_product, jsonb_build_object('licence', 'standard'));
         RAISE EXCEPTION 'FAIL the retired standard licence accepted';
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE <> '22P02' THEN RAISE EXCEPTION 'FAIL standard licence: % %', SQLSTATE, SQLERRM; END IF;
@@ -379,12 +419,12 @@ DECLARE
     v_bp marketplace.service_blueprints;
     v_bad jsonb;
 BEGIN
-    v_listing := (catalogue.create_listing('service', 'Probe pipeline', 'pipeline') ->> 'listing_id')::uuid;
+    v_listing := (pg_temp.create_listing('service', 'Probe pipeline', 'pipeline') ->> 'listing_id')::uuid;
     SELECT b.* INTO v_bp FROM marketplace.service_blueprints b JOIN catalogue.listings l ON l.service_blueprint_id = b.id
      WHERE l.id = v_listing;
     IF v_bp.allow_tiered_intensity THEN RAISE EXCEPTION 'FAIL a new pipeline starts tiered'; END IF;
 
-    PERFORM catalogue.save_listing(v_listing, jsonb_build_object('offer', jsonb_build_object(
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('offer', jsonb_build_object(
         'archetype', 'pipeline',
         'allowTieredIntensity', true,
         'teamRoles', '[]'::jsonb,
@@ -415,7 +455,7 @@ BEGIN
         jsonb_build_object('allow_tiered_intensity', NULL)
     ] LOOP
         BEGIN
-            PERFORM catalogue.save_listing(v_listing, v_bad);
+            PERFORM pg_temp.save_listing(v_listing, v_bad);
             RAISE EXCEPTION 'FAIL accepted: %', v_bad;
         EXCEPTION WHEN OTHERS THEN
             IF SQLSTATE <> '22023' THEN RAISE EXCEPTION 'FAIL % refused % (%)', v_bad, SQLSTATE, SQLERRM; END IF;
@@ -423,7 +463,7 @@ BEGIN
     END LOOP;
     RAISE NOTICE 'PASS an unknown intensity, a negative / fractional / string tier price and out-of-order tiers are refused 22023';
 
-    PERFORM catalogue.save_listing(v_listing, jsonb_build_object('offer', jsonb_build_object(
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('offer', jsonb_build_object(
         'archetype', 'pipeline', 'allowTieredIntensity', false, 'teamRoles', '[]'::jsonb,
         'stages', jsonb_build_array(
             jsonb_build_object('name', 'Discovery', 'priceCents', 10000, 'intensity', 'low', 'lowPriceCents', 12000)))));
@@ -435,7 +475,7 @@ BEGIN
     RAISE NOTICE 'PASS a fixed pipeline stores its stage intensity and keeps unread tier prices without ordering them';
 
     BEGIN
-        PERFORM catalogue.save_listing(current_setting('probe.product')::uuid,
+        PERFORM pg_temp.save_listing(current_setting('probe.product')::uuid,
             jsonb_build_object('allow_tiered_intensity', true));
         RAISE EXCEPTION 'FAIL a product took intensity terms';
     EXCEPTION WHEN OTHERS THEN
@@ -452,7 +492,7 @@ DECLARE
     v_bare uuid := current_setting('probe.bare')::uuid;
     v_out jsonb[];
 BEGIN
-    PERFORM catalogue.save_listing(v_bare, jsonb_build_object('amount_cents', 1000));
+    PERFORM pg_temp.save_listing(v_bare, jsonb_build_object('amount_cents', 1000));
     v_out := catalogue.set_listings_status(ARRAY[v_ready, v_bare, v_ready], 'published');
     IF cardinality(v_out) <> 2 THEN
         RAISE EXCEPTION 'FAIL batch did not de-duplicate: %', v_out;
@@ -473,7 +513,7 @@ BEGIN
     RAISE NOTICE 'PASS batch: one published, one gated (PG422 a cover image), each in its own sub-transaction';
 
     BEGIN
-        PERFORM catalogue.save_listing(v_ready, jsonb_build_object('delivery_model', 'pipeline'));
+        PERFORM pg_temp.save_listing(v_ready, jsonb_build_object('delivery_model', 'pipeline'));
         RAISE EXCEPTION 'FAIL a live listing changed its delivery model';
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE <> '22023' THEN RAISE EXCEPTION 'FAIL live delivery model change: % %', SQLSTATE, SQLERRM; END IF;
@@ -491,7 +531,7 @@ DECLARE
     v_src_bp marketplace.service_blueprints;
     v_copy_bp marketplace.service_blueprints;
 BEGIN
-    v_out := catalogue.duplicate_listing(v_src);
+    v_out := pg_temp.duplicate_listing(v_src);
     SELECT * INTO v_copy FROM catalogue.listings WHERE id = (v_out ->> 'listing_id')::uuid;
     SELECT b.* INTO v_src_bp FROM marketplace.service_blueprints b JOIN catalogue.listings l ON l.service_blueprint_id = b.id WHERE l.id = v_src;
     SELECT * INTO v_copy_bp FROM marketplace.service_blueprints WHERE id = v_copy.service_blueprint_id;
@@ -527,7 +567,7 @@ BEGIN
         IF SQLSTATE NOT IN ('42501', 'PB404') THEN RAISE EXCEPTION 'FAIL stranger media: % %', SQLSTATE, SQLERRM; END IF;
     END;
     BEGIN
-        PERFORM catalogue.duplicate_listing(current_setting('probe.listing')::uuid);
+        PERFORM pg_temp.duplicate_listing(current_setting('probe.listing')::uuid);
         RAISE EXCEPTION 'FAIL a stranger duplicated the listing';
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE NOT IN ('42501', 'PB404') THEN RAISE EXCEPTION 'FAIL stranger duplicate: % %', SQLSTATE, SQLERRM; END IF;
@@ -606,7 +646,7 @@ DO $$
 DECLARE
     v_draft jsonb;
 BEGIN
-    v_draft := marketplace.instantiate_service_blueprint(current_setting('probe.pipeline')::uuid, '{}'::jsonb, NULL, 'probe-c3-triggers');
+    v_draft := pg_temp.instantiate_service_blueprint(current_setting('probe.pipeline')::uuid, '{}'::jsonb, NULL, 'probe-c3-triggers');
     PERFORM set_config('probe.project_slug', v_draft ->> 'slug', true);
     PERFORM set_config('probe.project_id', COALESCE(v_draft ->> 'project_id', v_draft ->> 'id', ''), true);
 END $$;

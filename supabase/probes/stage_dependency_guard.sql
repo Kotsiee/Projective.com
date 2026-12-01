@@ -15,6 +15,19 @@
 \set QUIET on
 
 BEGIN;
+
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_project(payload jsonb) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := projects.create_project(auth.uid(), payload);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_project(payload jsonb) TO PUBLIC;
+
 -- @prelude (in-flight definitions are spliced here when probing before a reset)
 
 -- The checks below run as `authenticated`; a pg_temp helper needs its PUBLIC EXECUTE back (#477).
@@ -107,7 +120,7 @@ SELECT gen_random_uuid() AS s1, gen_random_uuid() AS s2, gen_random_uuid() AS s3
 -- ── A. create_project: "the stage above" resolves at write, explicit ids land ─────────────────────
 SELECT pg_temp.as_user(:'owner');
 SET LOCAL ROLE authenticated;
-SELECT (projects.create_project(jsonb_build_object(
+SELECT (pg_temp.create_project(jsonb_build_object(
     'title', 'D7a probe', 'format', 'pipeline',
     'stages', jsonb_build_array(
         jsonb_build_object('id', :'s1', 'name', 'One'),
@@ -126,7 +139,7 @@ SELECT pg_temp.check((SELECT start_trigger_type = 'dependent_on_stage' AND start
                         FROM projects.project_stages WHERE id = :'s3'), 'A: an explicit predecessor is stored');
 
 SET LOCAL ROLE authenticated;
-SELECT (projects.create_project(jsonb_build_object(
+SELECT (pg_temp.create_project(jsonb_build_object(
     'title', 'D7a probe first', 'format', 'pipeline',
     'stages', jsonb_build_array(
         jsonb_build_object('id', :'x1', 'name', 'Only', 'start_trigger_type', 'dependent_on_stage'))
@@ -138,18 +151,18 @@ SELECT pg_temp.check((SELECT start_trigger_type = 'on_project_start' AND start_d
 
 -- ── B. create_project refuses a loop and another project's stage ─────────────────────────────────
 SET LOCAL ROLE authenticated;
-SELECT pg_temp.refused(format($s$SELECT projects.create_project(%L::jsonb)$s$, jsonb_build_object(
+SELECT pg_temp.refused(format($s$SELECT pg_temp.create_project(%L::jsonb)$s$, jsonb_build_object(
     'title', 'D7a loop', 'format', 'pipeline',
     'stages', jsonb_build_array(
         jsonb_build_object('id', :'c1', 'name', 'A', 'start_trigger_type', 'dependent_on_stage', 'start_dependency_stage_id', :'c2'),
         jsonb_build_object('id', :'c2', 'name', 'B', 'start_trigger_type', 'dependent_on_stage', 'start_dependency_stage_id', :'c1')))),
     'dependency_cycle', 'B: create_project refuses A -> B -> A');
-SELECT pg_temp.refused(format($s$SELECT projects.create_project(%L::jsonb)$s$, jsonb_build_object(
+SELECT pg_temp.refused(format($s$SELECT pg_temp.create_project(%L::jsonb)$s$, jsonb_build_object(
     'title', 'D7a self', 'format', 'pipeline',
     'stages', jsonb_build_array(
         jsonb_build_object('id', :'c1', 'name', 'A', 'start_trigger_type', 'dependent_on_stage', 'start_dependency_stage_id', :'c1')))),
     'dependency_cycle', 'B: create_project refuses a stage that waits for itself');
-SELECT pg_temp.refused(format($s$SELECT projects.create_project(%L::jsonb)$s$, jsonb_build_object(
+SELECT pg_temp.refused(format($s$SELECT pg_temp.create_project(%L::jsonb)$s$, jsonb_build_object(
     'title', 'D7a foreign', 'format', 'pipeline',
     'stages', jsonb_build_array(
         jsonb_build_object('id', :'c1', 'name', 'A'),

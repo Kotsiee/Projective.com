@@ -29,6 +29,19 @@
 \set ON_ERROR_STOP on
 
 BEGIN;
+
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.duplicate_listing(p_listing uuid) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := catalogue.duplicate_listing(auth.uid(), p_listing);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.duplicate_listing(uuid) TO PUBLIC;
+
 -- The pg_temp helpers run as other roles, and 00002500 gives a new function no PUBLIC EXECUTE; this
 -- hands it back to the helpers alone, and rolls back with them.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
@@ -308,7 +321,7 @@ BEGIN
     PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT catalogue.set_listing_status(%L, ''draft'')', v_listing)) IS NULL
         AND pg_temp.state_of(format('SELECT catalogue.set_listing_status(%L, ''paused'')', v_listing)) IS NULL,
         '4 draft and paused stay the seller''s');
-    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT catalogue.duplicate_listing(%L)', v_listing)) = 'PT423',
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT pg_temp.duplicate_listing(%L)', v_listing)) = 'PT423',
         '4 a held listing is not copied (PT423)');
     PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT catalogue.delete_listing(%L)', v_listing)) = 'PT423',
         '4 nor deleted (PT423)');

@@ -99,8 +99,14 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN
         RAISE NOTICE 'PASS E2 direct status write refused [%]', SQLERRM;
     END;
-    UPDATE projects.projects SET title = title WHERE id = v_project;
-    RAISE NOTICE 'PASS E2 brief edits still permitted';
+    BEGIN
+        UPDATE projects.projects SET title = title WHERE id = v_project;
+        RAISE EXCEPTION 'FAIL owner wrote the brief directly';
+    EXCEPTION WHEN insufficient_privilege THEN
+        RAISE NOTICE 'PASS E2 the brief is the project service''s door (T&S SN4) [%]', SQLERRM;
+    END;
+    UPDATE projects.projects SET allow_deadline_bonuses = allow_deadline_bonuses WHERE id = v_project;
+    RAISE NOTICE 'PASS E2 other detail edits still permitted';
 END $$;
 
 RESET ROLE;

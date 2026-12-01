@@ -21,6 +21,19 @@
 
 BEGIN;
 
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_project(payload jsonb) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := projects.create_project(auth.uid(), payload);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_project(payload jsonb) TO PUBLIC;
+
+
 -- #region Helpers
 CREATE TEMP TABLE probe_ids (k text PRIMARY KEY, id uuid);
 CREATE TEMP TABLE probe_fails (label text);
@@ -230,18 +243,18 @@ SELECT pg_temp.expect_allowed('project owner: reject_application', pg_temp.id('m
 
 -- #region Billing a new project to the business needs `manage_projects`
 SELECT pg_temp.expect_refused('member: create_project (business)', pg_temp.id('noor'),
-    format('SELECT projects.create_project(%L::jsonb)', json_build_object('title', 'BB2 probe', 'client_business_id', pg_temp.id('helia'))),
+    format('SELECT pg_temp.create_project(%L::jsonb)', json_build_object('title', 'BB2 probe', 'client_business_id', pg_temp.id('helia'))),
     'missing_permission: manage_projects');
 SELECT pg_temp.expect_refused('finance role: create_project (business)', pg_temp.id('theo'),
-    format('SELECT projects.create_project(%L::jsonb)', json_build_object('title', 'BB2 probe', 'client_business_id', pg_temp.id('helia'))),
+    format('SELECT pg_temp.create_project(%L::jsonb)', json_build_object('title', 'BB2 probe', 'client_business_id', pg_temp.id('helia'))),
     'missing_permission: manage_projects');
 SELECT pg_temp.expect_refused('member without grant: create_project (atlas)', pg_temp.id('miguel'),
-    format('SELECT projects.create_project(%L::jsonb)', json_build_object('title', 'BB2 probe', 'client_business_id', pg_temp.id('atlas'))),
+    format('SELECT pg_temp.create_project(%L::jsonb)', json_build_object('title', 'BB2 probe', 'client_business_id', pg_temp.id('atlas'))),
     'missing_permission: manage_projects');
 SELECT pg_temp.expect_allowed('admin: create_project (business)', pg_temp.id('hannah'),
-    format('SELECT projects.create_project(%L::jsonb)', json_build_object('title', 'BB2 probe', 'client_business_id', pg_temp.id('helia'))));
+    format('SELECT pg_temp.create_project(%L::jsonb)', json_build_object('title', 'BB2 probe', 'client_business_id', pg_temp.id('helia'))));
 SELECT pg_temp.expect_allowed('member: create_project (personal)', pg_temp.id('noor'),
-    format('SELECT projects.create_project(%L::jsonb)', json_build_object('title', 'BB2 probe')));
+    format('SELECT pg_temp.create_project(%L::jsonb)', json_build_object('title', 'BB2 probe')));
 -- #endregion
 
 -- #region Funding escrow is the funder predicate (vault `spend`), not project access

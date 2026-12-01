@@ -1,5 +1,6 @@
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
-import { getUserClient, isCatalogueBackendLive } from "../../core/supabase.ts";
+import { getServiceClient, getUserClient, isCatalogueBackendLive } from "../../core/supabase.ts";
+import { clearPublicCopyWrite } from "../moderation/public-text-screen.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import {
 	type DecideSaleRequestInput,
@@ -195,13 +196,20 @@ export class SaleRequestBackendService {
 		});
 	}
 
-	/** Ask to sell an asset made on a stage; on a shared-ownership stage its draft is minted at once. */
+	/**
+	 * Ask to sell an asset made on a stage; on a shared-ownership stage its draft is minted at once. The
+	 * title becomes the product's and its listing's, so it is screened first and the door is called as
+	 * `service_role` for the verified maker (T&S SN4; Decision #621 (C)).
+	 */
 	static request(
 		input: RequestSaleInput,
 		actor: ReadActor,
 	): Promise<ServiceResult<SaleRequestOutcome>> {
-		return live("request", actor, async (db) => {
-			const { data, error } = await db.schema("catalogue").rpc("request_sale", {
+		return live("request", actor, async () => {
+			const cleared = await clearPublicCopyWrite(actor, "product", { title: input.title });
+			if (!cleared.ok) return cleared.refusal;
+			const { data, error } = await getServiceClient().schema("catalogue").rpc("request_sale", {
+				p_actor: cleared.actorId,
 				p_stage: input.stageId,
 				p_title: input.title,
 				p_file_ids: input.fileIds,

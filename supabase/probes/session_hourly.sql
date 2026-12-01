@@ -21,12 +21,25 @@
 --   4. Regression: the same listings priced per session hold exactly what they did before SC10:
 --      6000, 7001 × 3 on 60-minute sittings, and 3000 × 2 seats.
 --   5. The listing: varying lengths on a per-session listing are refused by the table and by
---      catalogue.save_listing (22023); a length off the 15–600, five-minute grid is refused (22023);
+--      pg_temp.save_listing (22023); a length off the 15–600, five-minute grid is refused (22023);
 --      save_listing maps `pricingUnit` and `durationMinutes` through.
 -- =============================================================================================
 \set ON_ERROR_STOP on
 
 BEGIN;
+
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.save_listing(p_listing uuid, p_patch jsonb) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := catalogue.save_listing(auth.uid(), p_listing, p_patch);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.save_listing(uuid, jsonb) TO PUBLIC;
+
 
 -- #region 0. Helpers
 CREATE TEMP TABLE probe_ids (k text PRIMARY KEY, id uuid, n bigint, t text);
@@ -343,26 +356,26 @@ BEGIN
     PERFORM pg_temp.act(v_owner);
     SET LOCAL ROLE authenticated;
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, '{"offer": {"archetype": "session",
+        PERFORM pg_temp.save_listing(v_listing, '{"offer": {"archetype": "session",
             "plan": [{"title": "Intro", "durationMinutes": 90}]}}'::jsonb);
         RAISE EXCEPTION 'PROBE FAIL: 5 save_listing stored varying lengths on a per-session listing';
     EXCEPTION WHEN SQLSTATE '22023' THEN
         RAISE NOTICE 'ok  5 save_listing refuses varying lengths on a per-session listing (%)', SQLERRM;
     END;
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, '{"offer": {"archetype": "session", "pricingUnit": "per_hour",
+        PERFORM pg_temp.save_listing(v_listing, '{"offer": {"archetype": "session", "pricingUnit": "per_hour",
             "plan": [{"title": "Intro", "durationMinutes": 92}]}}'::jsonb);
         RAISE EXCEPTION 'PROBE FAIL: 5 save_listing stored a 92-minute sitting';
     EXCEPTION WHEN SQLSTATE '22023' THEN
         RAISE NOTICE 'ok  5 save_listing refuses a length off the five-minute grid (%)', SQLERRM;
     END;
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, '{"offer": {"archetype": "session", "pricingUnit": "per_minute"}}'::jsonb);
+        PERFORM pg_temp.save_listing(v_listing, '{"offer": {"archetype": "session", "pricingUnit": "per_minute"}}'::jsonb);
         RAISE EXCEPTION 'PROBE FAIL: 5 save_listing stored an unknown pricing unit';
     EXCEPTION WHEN SQLSTATE '22023' THEN
         RAISE NOTICE 'ok  5 save_listing refuses an unknown pricing unit (%)', SQLERRM;
     END;
-    PERFORM catalogue.save_listing(v_listing, '{"offer": {"archetype": "session", "pricingUnit": "per_hour",
+    PERFORM pg_temp.save_listing(v_listing, '{"offer": {"archetype": "session", "pricingUnit": "per_hour",
         "plan": [{"title": "Intro", "durationMinutes": 120}, {"title": "Short"}]}}'::jsonb);
     RESET ROLE;
     PERFORM pg_temp.act(NULL);

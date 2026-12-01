@@ -2,7 +2,8 @@ import type { SupabaseClient } from "supabaseClient";
 import type { IntakeAnswers, PipelineDraft, PipelineDraftStatus } from "@projective/types/services";
 import { draftArchivesAt } from "@projective/types/services";
 import { engagementHomeHref } from "@projective/types/projects";
-import { getUserClient } from "../../core/supabase.ts";
+import { getServiceClient, getUserClient } from "../../core/supabase.ts";
+import { clearPublicCopyWrite } from "../moderation/public-text-screen.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { clampOr } from "./live-support.ts";
 import { refusalFrom, type WriteOutcome, type WriteRefusal } from "./live-writes.ts";
@@ -193,19 +194,38 @@ export interface InstantiateArgs {
 	brief: string | null;
 }
 
-/** `marketplace.instantiate_service_blueprint` — the one transaction. */
+/**
+ * `marketplace.instantiate_service_blueprint` — the one transaction. The buyer's title becomes the
+ * engagement's, a project brief (T&S SN4; Decision #650 (C)), so it is screened first and the door is
+ * called as `service_role` for the verified buyer. Their own brief goes to the seller alone and is not
+ * sent anywhere.
+ */
 export async function instantiateBlueprintRow(
 	actor: ReadActor & { accessToken: string },
 	args: InstantiateArgs,
 ): Promise<WriteOutcome<{ draft: PipelineDraft; created: boolean }>> {
-	const { data, error } = await marketplaceDb(actor).rpc("instantiate_service_blueprint", {
-		p_blueprint_id: args.blueprintId,
-		p_intake: args.answers,
-		p_currency: args.currency,
-		p_idempotency_key: args.idempotencyKey,
-		p_title: args.title,
-		p_brief: args.brief,
-	});
+	const cleared = await clearPublicCopyWrite(actor, "project_brief", { title: args.title });
+	if (!cleared.ok) {
+		return {
+			refusal: {
+				status: cleared.refusal.status,
+				message: cleared.refusal.message ?? "That didn't save.",
+				...(cleared.refusal.errors ? { errors: cleared.refusal.errors } : {}),
+			},
+		};
+	}
+	const { data, error } = await getServiceClient().schema("marketplace").rpc(
+		"instantiate_service_blueprint",
+		{
+			p_actor: cleared.actorId,
+			p_blueprint_id: args.blueprintId,
+			p_intake: args.answers,
+			p_currency: args.currency,
+			p_idempotency_key: args.idempotencyKey,
+			p_title: args.title,
+			p_brief: args.brief,
+		},
+	);
 	if (error) return { refusal: instantiateRefusal(error) };
 	if (!data || typeof data !== "object") return null;
 	const row = data as Record<string, unknown>;

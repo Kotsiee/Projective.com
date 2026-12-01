@@ -37,7 +37,7 @@ counters (`fn_recompute_usage`, `fn_record_download`).
 | `fn_can_read(uuid) → boolean`                        | `STABLE`   | ✅      | `authenticated` (it **is** the policy) | **The** read predicate for `files.items`.                   |
 | `fn_can_read_privately(files.items) → boolean`       | `STABLE`   | ✅      | definers only (`REVOKE`d)       | Every arm of `fn_can_read` but the public one (T&S SN3).    |
 | `fn_reads_public_copy(uuid) → boolean`               | `STABLE`   | ✅      | `authenticated` · svc           | Does the caller get a Public file's screened copy, not its original? (T3 (a)) |
-| `record_publication_screening(…) → uuid`             | `VOLATILE` | ✅      | `service_role`                  | The publication gate's verdict writer + its correction notice (T&S SN3). |
+| `record_publication_screening(…) → uuid`             | `VOLATILE` | ✅      | `service_role`                  | The publication gate's verdict writer + its correction notice (T&S SN3; Sightengine's verdicts and categories, SN4). |
 | `fn_check_storage_quota()`                           | trigger    | ✅      | trigger only (`REVOKE`d)        | The **fail-open** quota gate.                               |
 | `fn_resolve_share(text) → TABLE`                     | `STABLE`   | ✅      | `anon` · `authenticated` · svc  | The only **visitor** door from a slug into `share_links`; a file link opens only while the file is `link` or `public`. |
 | `fn_revoke_links_on_tier_drop()`                     | trigger    | ✅      | trigger only (`REVOKE`d)        | A file going to `private` / `restricted` revokes its share links (Decision #570). |
@@ -298,8 +298,9 @@ rendition or a seeded object in a public bucket is published already and answers
 
 `VOLATILE` · `SECURITY DEFINER` · `service_role` only. The publication gate's only writer
 (`services/media/publication-gate.ts`, T&S SN3, EPI §6.3): inserts one `files.publication_screenings`
-row per answer the node gave, and, when `p_verdict = 'flagged'` with categories in `p_notify`
-(`nudity`, `contact_details`), sends the mandatory `publication.refused` correction notice to the
+row per answer the node or Sightengine gave (T&S SN4: `model_versions` `{sightengine: …}`, `scores` its
+labels per frame), and, when `p_verdict = 'flagged'` with categories in `p_notify`
+(`nudity`, `contact_details`, and since SN4 `violence`, `hate_symbols`), sends the mandatory `publication.refused` correction notice to the
 person who asked, in the same transaction, naming what was found and where the picture was going
 (`comms.fn_notify`, entity `files.items` / the file). The gate passes categories on the one flagged
 verdict that refuses a publication, so an animation screened twice sends one notice. Refusals:

@@ -83,7 +83,7 @@ otherwise discard the table.
 | _Reviewers can view their projects_    | `SELECT` | `projects.can_review_project(id) AND session_kind <> 'consultation'`       |
 | _Public can view active published…_    | `SELECT` | `status = 'active' AND visibility = 'public'`                              |
 | _Participants can view their…_         | `SELECT` | `projects.has_project_access(id) AND session_kind <> 'consultation'`       |
-| _Users can create projects_            | `INSERT` | `auth.uid() = owner_user_id`                                               |
+| ~~_Users can create projects_~~        | `INSERT` | **Gone (T&S SN4, #621 (C)).** No client inserts a project: `projects.create_project` is the project service's definer. A client also holds no UPDATE on the brief (`title`, `description`, `description_text`, `screening_questions`): the service screens it and writes it through `projects.save_project_brief`. Every other column keeps a column-level UPDATE grant under the policy below (00002520) |
 | _Reviewers can update their projects_  | `UPDATE` | `USING` **and** `WITH CHECK` both `projects.can_edit_project_details(id)` — review authority, except on a seller-owned service, whose provider alone configures it and whose client only reads it (Decision #427) |
 _Participants can view their projects_ and _Reviewers can view their projects_ are `TO
 authenticated`; the other four are `TO public`. **No DELETE policy** (Decision #338 ruling P2 (b);

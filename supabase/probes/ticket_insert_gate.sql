@@ -28,6 +28,19 @@
 
 BEGIN;
 
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_project(payload jsonb) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := projects.create_project(auth.uid(), payload);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_project(payload jsonb) TO PUBLIC;
+
+
 -- Every claimant has accepted the IP Transfer Deed: this probe is about the work gate, not the
 -- first-claim ask (legal_commit_acceptance.sql).
 INSERT INTO org.legal_acceptances (user_id, document_slug, version, kind, surface)
@@ -169,7 +182,7 @@ BEGIN
 
     -- #region 4. A personal project carries no money (Decision #192)
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
-    v_personal := (projects.create_project(jsonb_build_object(
+    v_personal := (pg_temp.create_project(jsonb_build_object(
         'title', 'Probe personal board', 'format', 'pipeline', 'currency', v_currency, 'is_personal', true)) ->> 'id')::uuid;
     PERFORM set_config('request.jwt.claims', '', true);
     INSERT INTO projects.project_stages (project_id, name, sort_order, status)

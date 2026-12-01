@@ -33,6 +33,19 @@
 \set ON_ERROR_STOP on
 
 BEGIN;
+
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.save_listing(p_listing uuid, p_patch jsonb) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := catalogue.save_listing(auth.uid(), p_listing, p_patch);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.save_listing(uuid, jsonb) TO PUBLIC;
+
 -- The pg_temp helpers below run as authenticated, and 00002500 gives a new function no PUBLIC
 -- EXECUTE; this hands it back to the helpers alone, and rolls back with them.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
@@ -234,15 +247,15 @@ BEGIN
     v_bad := jsonb_build_array(jsonb_build_object('title', 'One', 'attachments', jsonb_build_array(
         pg_temp.att(current_setting('probe.a')::uuid, 'on_booking'),
         pg_temp.att(current_setting('probe.x')::uuid, 'on_booking'))));
-    PERFORM pg_temp.ok(pg_temp.refusal_of(pg_catalog.format('SELECT catalogue.save_listing(%L::uuid, %L::jsonb)',
+    PERFORM pg_temp.ok(pg_temp.refusal_of(pg_catalog.format('SELECT pg_temp.save_listing(%L::uuid, %L::jsonb)',
         current_setting('probe.listing'), jsonb_build_object('session_plan', v_bad)))
         = '42501 session_plan.0.attachments.1', '2. a file that is not the seller''s is refused (42501, its place named)');
     v_bad := jsonb_build_array(jsonb_build_object('title', 'One', 'attachments', jsonb_build_array(
         pg_temp.att(current_setting('probe.a')::uuid, 'whenever'))));
-    PERFORM pg_temp.ok(pg_temp.refusal_of(pg_catalog.format('SELECT catalogue.save_listing(%L::uuid, %L::jsonb)',
+    PERFORM pg_temp.ok(pg_temp.refusal_of(pg_catalog.format('SELECT pg_temp.save_listing(%L::uuid, %L::jsonb)',
         current_setting('probe.listing'), jsonb_build_object('session_plan', v_bad)))
         = '22023 session_plan.0.attachments.0', '2. a reveal policy it does not know is refused (22023)');
-    PERFORM catalogue.save_listing(current_setting('probe.listing')::uuid,
+    PERFORM pg_temp.save_listing(current_setting('probe.listing')::uuid,
         jsonb_build_object('session_plan', current_setting('probe.plan')::jsonb));
     RESET ROLE;
     PERFORM pg_temp.ok((SELECT jsonb_array_length(b.session_plan -> 1 -> 'attachments') FROM marketplace.service_blueprints b
@@ -443,7 +456,7 @@ BEGIN
         jsonb_build_array(pg_temp.att(current_setting('probe.g')::uuid, 'on_booking'))));
     PERFORM pg_temp.act(current_setting('probe.seller')::uuid);
     SET LOCAL ROLE authenticated;
-    PERFORM catalogue.save_listing(current_setting('probe.listing')::uuid, jsonb_build_object('session_plan', v_plan));
+    PERFORM pg_temp.save_listing(current_setting('probe.listing')::uuid, jsonb_build_object('session_plan', v_plan));
     PERFORM catalogue.set_listing_status(current_setting('probe.listing')::uuid, 'published');
     RESET ROLE;
     PERFORM pg_temp.ok((SELECT max(version) FROM catalogue.session_plan_versions

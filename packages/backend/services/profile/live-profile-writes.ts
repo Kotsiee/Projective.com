@@ -9,7 +9,9 @@ import type {
 } from "@projective/types/profile";
 import type { ImagePlaceholder as ProfileImagePlaceholder } from "@projective/types/files";
 import { fail, type FieldErrors, ok, type ServiceResult } from "../ServiceResult.ts";
-import { getUserClient } from "../../core/supabase.ts";
+import { getServiceClient, getUserClient } from "../../core/supabase.ts";
+import { flattenRichText } from "@projective/types/richtext";
+import { clearPublicCopyWrite } from "../moderation/public-text-screen.ts";
 import { publicCopyRefusal } from "../../core/public-copy.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { readLibrarySource } from "../media/library.ts";
@@ -179,15 +181,25 @@ export function savePayload(patch: ProfileSavePatch): Record<string, unknown> {
 	return out;
 }
 
-/** Save the owner-editable fields in one transaction. */
+/**
+ * Save the owner-editable fields in one transaction. The headline and the story are public copy: they
+ * are screened first (Sightengine, T&S SN4), and `org.save_profile` is called as `service_role` for the
+ * verified owner (Decision #621 (C)); a client holds no grant on it.
+ */
 export async function saveProfile(
 	owner: ProfileOwner,
 	patch: ProfileSavePatch,
 	actor: ReadActor,
 ): Promise<ServiceResult<{ saved: true }>> {
 	if (!canReadLive(actor)) return denied();
+	const cleared = await clearPublicCopyWrite(actor, "profile", {
+		headline: patch.headline,
+		story: patch.story === undefined ? undefined : flattenRichText(patch.story),
+	});
+	if (!cleared.ok) return cleared.refusal;
 	try {
-		const { error } = await getUserClient(actor.accessToken).schema("org").rpc("save_profile", {
+		const { error } = await getServiceClient().schema("org").rpc("save_profile", {
+			p_actor: cleared.actorId,
 			p_owner_type: owner.type,
 			p_owner_id: owner.id,
 			p_patch: savePayload(patch),

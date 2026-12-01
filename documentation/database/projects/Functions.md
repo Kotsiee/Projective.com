@@ -271,7 +271,25 @@ for derives by the same rule from the caller's own rows. Probe: `supabase/probes
 
 ## Creation
 
-### `projects.create_project(payload jsonb) → jsonb {id, slug}`
+### `projects.save_project_brief(p_actor uuid, p_project uuid, p_patch jsonb, p_expected_updated_at timestamptz = NULL) → jsonb {updated_at}`
+
+`SECURITY DEFINER`, `SET search_path = ''`, `service_role` only (T&S SN4; Decisions #621 (C), #650 (B)).
+The one writer of a project's brief: `title`, `description`, `description_text` and
+`screening_questions`, only the keys present (`22023` for any other). The project service screens the
+brief for hate, abuse and threats (Sightengine), then calls this for the verified acting user, who
+must be one `projects.can_edit_project_details` admits (else `PW403`, the batch's own). An archived
+project is refused (`55000`); a given `p_expected_updated_at` must match the row to the millisecond
+(else `PS409`, the stored version in DETAIL, as the write batch's version op). Returns the row's new
+`updated_at`. A setup save that also changes other fields calls this first, then
+`projects.apply_write_batch` at that version, and calls it again with the old brief if the batch is
+refused; the batch itself holds no UPDATE on the four columns (00002520).
+
+### `projects.create_project(p_actor uuid, payload jsonb) → jsonb {id, slug}`
+
+**The door since T&S SN4** (#621 (C)): `SECURITY DEFINER`, `service_role` only. The project service
+screens the brief, then calls it for the verified owner; it makes them `auth.uid()`
+(`security.fn_assume_actor`) and runs the body, `projects.fn_create_project(payload)`, which is what
+this section describes.
 
 The one atomic write behind `POST /api/projects/create`. Inserts the project row, its stages, their
 staffing roles, the participant record and a readable unique slug in a single transaction.

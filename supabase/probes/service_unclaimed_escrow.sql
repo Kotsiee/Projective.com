@@ -33,6 +33,19 @@
 
 BEGIN;
 
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.instantiate_service_blueprint(p_blueprint_id uuid, p_intake jsonb DEFAULT '{}'::jsonb, p_currency text DEFAULT NULL, p_idempotency_key text DEFAULT NULL, p_title text DEFAULT NULL, p_brief text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := marketplace.instantiate_service_blueprint(auth.uid(), p_blueprint_id, p_intake, p_currency, p_idempotency_key, p_title, p_brief);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.instantiate_service_blueprint(uuid, jsonb, text, text, text, text) TO PUBLIC;
+
+
 -- Every claimant has accepted the IP Transfer Deed: this probe is about the escrow a service claim
 -- binds, not the first-claim ask (legal_commit_acceptance.sql).
 INSERT INTO org.legal_acceptances (user_id, document_slug, version, kind, surface)
@@ -157,7 +170,7 @@ BEGIN
     END IF;
 
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_buyer, 'role', 'authenticated')::text, true);
-    v_out := marketplace.instantiate_service_blueprint(v_bp, '{}', NULL, 'probe-unclaimed-escrow-0001');
+    v_out := pg_temp.instantiate_service_blueprint(v_bp, '{}', NULL, 'probe-unclaimed-escrow-0001');
     v_project := (v_out->>'project_id')::uuid;
     PERFORM set_config('request.jwt.claims', '', true);
 
@@ -494,7 +507,7 @@ BEGIN
      ORDER BY sb.slug LIMIT 1;
     IF v_solo_bp IS NULL THEN RAISE EXCEPTION 'FAIL fixture: no published solo pipeline with a payout-ready seller'; END IF;
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_buyer, 'role', 'authenticated')::text, true);
-    v_out := marketplace.instantiate_service_blueprint(v_solo_bp, '{}', NULL, 'probe-unclaimed-escrow-0002');
+    v_out := pg_temp.instantiate_service_blueprint(v_solo_bp, '{}', NULL, 'probe-unclaimed-escrow-0002');
     v_solo_project := (v_out->>'project_id')::uuid;
     PERFORM set_config('request.jwt.claims', '', true);
     SELECT upper(COALESCE(p.currency, 'USD')) INTO v_currency FROM projects.projects p WHERE p.id = v_solo_project;

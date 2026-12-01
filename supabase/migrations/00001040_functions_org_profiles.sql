@@ -14,7 +14,9 @@
 -- org.users_public and org.freelancer_profiles carry counters, ratings, KYC state and capability
 -- flags beside the handful of fields an owner may edit, and a row-level UPDATE policy cannot tell
 -- `headline` from `rating_average`. So the client write policies on those tables are gone
--- (00002010) and org.save_profile is the one door — it names every column it will touch.
+-- (00002010) and org.save_profile is the one door — it names every column it will touch. The write
+-- service screens the headline and the story, then calls it as `service_role` with the acting user
+-- (T&S SN4, #621 (C)).
 --
 -- The polymorphic owner vocabulary ('user' · 'team' · 'business' · 'enterprise') is the
 -- org.profile_follows one: an individual is ONE owner whether their profile renders as a client or a
@@ -1177,7 +1179,29 @@ $$;
 --
 -- Errors are raised with SQLSTATE 22023 and a message of the form `<field>: <reason>` so the fat
 -- service can pin the refusal to the input that caused it.
-CREATE OR REPLACE FUNCTION org.save_profile(p_owner_type text, p_owner_id uuid, p_patch jsonb)
+-- The door (T&S SN4; Decisions #621 (C), #650 (A)): the profile service screens the headline and the story for hate, abuse
+-- and threats, then calls this as `service_role` with the person it acts for (security.fn_assume_actor).
+-- No client role executes it or the body below (00002510), so no public text reaches a profile
+-- unscreened.
+CREATE OR REPLACE FUNCTION org.save_profile(p_actor uuid, p_owner_type text, p_owner_id uuid, p_patch jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor);
+    v_out jsonb;
+BEGIN
+    v_out := org.fn_save_profile (p_owner_type, p_owner_id, p_patch);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body, run as the acting user. Internal: no client role executes it (00002510).
+CREATE OR REPLACE FUNCTION org.fn_save_profile(p_owner_type text, p_owner_id uuid, p_patch jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE

@@ -62,10 +62,17 @@ GRANT EXECUTE ON FUNCTION org.fn_age_years (date, text) TO anon, authenticated;
 -- The grants in this file are the complete list of client doors; a new projects function is
 -- unreachable until it is granted by name.
 
--- Granted beside their functions in 00001100 and 00001130 too, but those run before the region at
--- the top of this file resets every grant, so they are restated here. Each is a door the app calls
--- with the user's JWT, and each resolves the caller from auth.uid().
-GRANT EXECUTE ON FUNCTION projects.create_project (jsonb) TO authenticated;
+-- The brief's two writers are the project service's alone (T&S SN4; Decisions #621 (C), #650 (B)):
+-- it screens the brief, then calls them as `service_role` with the acting user. No client role
+-- executes them, nor projects.fn_create_project.
+REVOKE ALL ON FUNCTION projects.create_project (uuid, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.create_project (uuid, jsonb) TO service_role;
+REVOKE ALL ON FUNCTION projects.save_project_brief (uuid, uuid, jsonb, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.save_project_brief (uuid, uuid, jsonb, timestamptz) TO service_role;
+
+-- Granted beside their functions in 00001130 too, but those run before the region at the top of this
+-- file resets every grant, so they are restated here. Each is a door the app calls with the user's
+-- JWT, and each resolves the caller from auth.uid().
 GRANT EXECUTE ON FUNCTION projects.apply_to_project (text, text, uuid, text, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.invite_to_project (uuid, uuid, uuid, text, text, bigint, jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.respond_to_project_invitation (uuid, boolean) TO authenticated;
@@ -2076,12 +2083,13 @@ GRANT
 EXECUTE ON FUNCTION org.can_manage_profile (text, uuid) TO authenticated,
 service_role;
 
-REVOKE ALL ON FUNCTION org.save_profile (text, uuid, jsonb)
-FROM public, anon;
+-- The profile service screens the headline and the story, then calls the door as `service_role`
+-- (T&S SN4, #621 (C)); no client role executes it or org.fn_save_profile.
+REVOKE ALL ON FUNCTION org.save_profile (uuid, text, uuid, jsonb)
+FROM public, anon, authenticated;
 
 GRANT
-EXECUTE ON FUNCTION org.save_profile (text, uuid, jsonb) TO authenticated,
-service_role;
+EXECUTE ON FUNCTION org.save_profile (uuid, text, uuid, jsonb) TO service_role;
 
 REVOKE ALL ON FUNCTION org.set_profile_avatar (text, uuid, uuid)
 FROM public, anon;
@@ -2539,27 +2547,23 @@ REVOKE ALL ON FUNCTION scheduling.fn_reminder_words (integer) FROM public, anon,
 -- exception (Decision #494 (B), #535): a client write to a listing's lifecycle columns is refused for
 -- every client role, so the publish door is a definer that checks the seller itself. The sales read
 -- is a definer scoped to the caller's own listings inside its WHERE.
-REVOKE ALL ON FUNCTION catalogue.create_listing (text, text, text, uuid, text, text)
-FROM public, anon;
+-- The copy-carrying doors are the catalogue service's alone (T&S SN4, #621 (C)): it screens the
+-- text, then calls them as `service_role` with the seller. No client role executes a door or its
+-- INVOKER body (fn_create_listing, fn_save_listing, fn_duplicate_listing).
+REVOKE ALL ON FUNCTION catalogue.create_listing (uuid, text, text, text, uuid, text, text)
+FROM public, anon, authenticated;
 
 GRANT
-EXECUTE ON FUNCTION catalogue.create_listing (text, text, text, uuid, text, text) TO authenticated,
-service_role;
+EXECUTE ON FUNCTION catalogue.create_listing (uuid, text, text, text, uuid, text, text) TO service_role;
 
-REVOKE ALL ON FUNCTION catalogue.save_listing (uuid, jsonb)
-FROM public, anon;
+REVOKE ALL ON FUNCTION catalogue.save_listing (uuid, uuid, jsonb)
+FROM public, anon, authenticated;
 
 GRANT
-EXECUTE ON FUNCTION catalogue.save_listing (uuid, jsonb) TO authenticated,
-service_role;
+EXECUTE ON FUNCTION catalogue.save_listing (uuid, uuid, jsonb) TO service_role;
 
--- save_listing is INVOKER and validates the patch with these pure shape checks, so the caller runs
--- them. Each reads only its own arguments.
-GRANT EXECUTE ON FUNCTION catalogue.fn_form_archetype (catalogue.listing_kind, marketplace.service_delivery_model) TO authenticated;
-GRANT EXECUTE ON FUNCTION catalogue.fn_stage_shape_ok (jsonb) TO authenticated;
-GRANT EXECUTE ON FUNCTION catalogue.fn_tier_price_ok (jsonb) TO authenticated;
-GRANT EXECUTE ON FUNCTION catalogue.fn_tier_prices_ordered (jsonb) TO authenticated;
-GRANT EXECUTE ON FUNCTION catalogue.fn_team_role_shape_ok (jsonb) TO authenticated;
+-- The pure shape checks catalogue.fn_save_listing validates a patch with run as the door's definer
+-- since T&S SN4 (#621 (C)), so no client role needs them: they stay internal (the sweep above).
 
 REVOKE ALL ON FUNCTION catalogue.set_listing_status (uuid, text)
 FROM public, anon;
@@ -2589,9 +2593,9 @@ REVOKE ALL ON FUNCTION catalogue.set_listings_status (uuid[], text) FROM public,
 
 GRANT EXECUTE ON FUNCTION catalogue.set_listings_status (uuid[], text) TO authenticated, service_role;
 
-REVOKE ALL ON FUNCTION catalogue.duplicate_listing (uuid) FROM public, anon;
+REVOKE ALL ON FUNCTION catalogue.duplicate_listing (uuid, uuid) FROM public, anon, authenticated;
 
-GRANT EXECUTE ON FUNCTION catalogue.duplicate_listing (uuid) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION catalogue.duplicate_listing (uuid, uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION catalogue.fn_listing_file_ok (uuid, uuid, text) FROM public, anon;
 
@@ -2621,8 +2625,9 @@ GRANT EXECUTE ON FUNCTION catalogue.fn_freeze_product_version (uuid) TO service_
 REVOKE ALL ON FUNCTION catalogue.fn_sale_stage_party (uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION catalogue.fn_stage_delivered_files (uuid, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION catalogue.fn_mint_sale_product (uuid) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION catalogue.request_sale (uuid, text, uuid[], integer, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION catalogue.request_sale (uuid, text, uuid[], integer, text) TO authenticated;
+-- request_sale's title becomes a product's (T&S SN4, #621 (C)): the door is the service's alone.
+REVOKE ALL ON FUNCTION catalogue.request_sale (uuid, uuid, text, uuid[], integer, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION catalogue.request_sale (uuid, uuid, text, uuid[], integer, text) TO service_role;
 REVOKE ALL ON FUNCTION catalogue.decide_sale_request (uuid, boolean, uuid[], text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION catalogue.decide_sale_request (uuid, boolean, uuid[], text) TO authenticated;
 REVOKE ALL ON FUNCTION catalogue.withdraw_sale_request (uuid) FROM PUBLIC, anon;
@@ -2706,7 +2711,10 @@ EXECUTE ON FUNCTION projects.list_my_applications (text, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION org.check_handle (text) TO authenticated;
 GRANT EXECUTE ON FUNCTION org.create_workspace (text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION org.set_workspace_status (text, uuid, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION org.update_workspace (text, uuid, jsonb) TO authenticated;
+-- The identity patch carries the tagline (a headline): the workspace service screens it and calls the
+-- door as `service_role` (T&S SN4, #621 (C)); no client role executes it or org.fn_update_workspace.
+REVOKE ALL ON FUNCTION org.update_workspace (uuid, text, uuid, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION org.update_workspace (uuid, text, uuid, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION org.invite_workspace_member (text, uuid, text, text, uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION org.respond_to_workspace_invitation (uuid, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION org.revoke_workspace_invitation (uuid) TO authenticated;
@@ -3262,8 +3270,11 @@ REVOKE ALL ON FUNCTION marketplace.fn_plain_text_html (text) FROM PUBLIC, anon, 
 GRANT EXECUTE ON FUNCTION marketplace.fn_plain_text_html (text) TO service_role;
 REVOKE ALL ON FUNCTION marketplace.get_service_draft (uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION marketplace.get_service_draft (uuid) TO authenticated, service_role;
-REVOKE ALL ON FUNCTION marketplace.instantiate_service_blueprint (uuid, jsonb, text, text, text, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION marketplace.instantiate_service_blueprint (uuid, jsonb, text, text, text, text) TO authenticated, service_role;
+-- The buyer's title becomes the engagement's (T&S SN4, #650 (C)): the project service screens it and
+-- calls the door as `service_role`; no client role executes it or its body.
+REVOKE ALL ON FUNCTION marketplace.instantiate_service_blueprint (uuid, uuid, jsonb, text, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION marketplace.instantiate_service_blueprint (uuid, uuid, jsonb, text, text, text, text) TO service_role;
+REVOKE ALL ON FUNCTION marketplace.fn_instantiate_service_blueprint (uuid, jsonb, text, text, text, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION marketplace.archive_service_draft (text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION marketplace.archive_service_draft (text, text) TO authenticated, service_role;
 -- A One-Off or Task bought at checkout (Decision #457): written only by finance.place_wallet_order, as

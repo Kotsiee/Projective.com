@@ -1336,8 +1336,21 @@ are cut; re-hosted favicons are the one `public_assets` write it skips (EPI §6.
    service role, which also sends the notice). Only pictures may be made Public, and a Public library
    picture is served as its screened, metadata-stripped copy (`files.fn_reads_public_copy`).
 
-Public text (`headline`, `bio`, listing and service copy, project briefs) is screened at the same
-write doors as the Decision #147 public-copy leakage check, for hate speech and slurs.
+A picture the node passed is then screened by **Sightengine** (T&S SN4, Decision #651), the
+violence and hate-symbol models, on the same still and the frames the node sampled; one verdict is
+NudeNet ∪ OCR ∪ Sightengine, and a picture the node refused is not sent.
+
+**Public text** (a headline and a bio, listing, product, article and service copy, a project's brief)
+is screened for hate, abuse and threats by Sightengine's text model before it is saved
+(`services/moderation/public-text-screen.ts`), and refused with a 422 on the field, never masked. The
+write services are the only writers of public copy (Decision #621 (C), Option A′; #650): each screens,
+then calls its door (`org.save_profile`, `org.update_workspace`, `catalogue.create_listing` /
+`save_listing` / `duplicate_listing` / `request_sale`, `projects.create_project` /
+`save_project_brief`, `marketplace.instantiate_service_blueprint`) as `service_role` with the acting
+user, proven from their own token (`core/acting-user.ts`). The doors are definers that act for the user
+they are passed (`security.fn_assume_actor`); no client role executes them or holds a write grant on
+those columns (00002510, 00002520). The contact and payment ban (Decision #147 §1.B) stays the
+database's own floor under them.
 
 **The classifier stack — self-hosted first.**
 
@@ -1346,10 +1359,12 @@ write doors as the Decision #147 public-copy leakage check, for hate speech and 
   #147 Tier 3 service, scores for contact and payment details written into an image.
   CPU inference only, no GPU, reachable only from the media service on a private network, no payload
   retained after scoring.
-- **Fallback (optional, off by default):** a hosted moderation API (OpenAI's moderation endpoint or
-  Sightengine) for categories NudeNet does not cover (graphic violence, hate symbols) or when the
-  container is down. Enabling it makes the provider a sub-processor of **public-bound** images only;
-  private content is never sent to it.
+- **Hosted (ruled, T2 (b), (c); built gated off, T&S SN4):** Sightengine, for what the node does not
+  cover: violence and hate symbols in public pictures, hate, abuse and threats in public text. Never
+  NudeNet's fallback. A sub-processor of **Glass Front** material only (EPI §3.4); private content
+  cannot be sent to it (a request is built from a Glass Front target alone). `HOSTED_MODERATION_LIVE`
+  stays off until a human signs its data-processing terms; until then production refuses each
+  publication and public-copy write with a 503.
 - Thresholds per category are tunable configuration, not code (`moderation_image_thresholds`); every
   verdict (category scores, model versions, decision) is kept in `files.publication_screenings` so a
   disputed refusal can be audited.
@@ -3138,6 +3153,13 @@ request lifecycle.
   #336 (C)).
 - **Session Integrity:** We use secure, HTTP-only cookies for session persistence to mitigate
   XSS-based token theft.
+- **A door that acts for someone (T&S SN4):** a write service that calls a service-role door with an
+  acting user takes that user from their own access token, verified locally (`core/acting-user.ts`),
+  never from the unverified chrome decode a `ReadActor` carries.
+- **Sub-processors that see content:** Sightengine (T&S SN4, EPI §3.4) receives Glass Front material
+  only, a picture on its way to a public surface and public copy, and only while
+  `HOSTED_MODERATION_LIVE` is on. Google Web Risk receives a URL alone. The safety node is
+  Projective's own and not a sub-processor.
 
 ### Row-Level Security (RLS)
 
@@ -5099,6 +5121,17 @@ MALWARE_SCAN_LIVE=false
 MODERATION_BACKEND_LIVE=false
 SAFETY_NODE_URL=XXXX-XXXX
 SAFETY_NODE_TOKEN=XXXX-XXXX
+# HOSTED_MODERATION_LIVE switches on Sightengine, the hosted classifier (T&S SN4; §Content moderation;
+# EPI §3.4, §6.3), a sub-processor sent Glass Front material only: violence and hate symbols in every
+# picture the node passed, hate, abuse and threats in public copy before it is saved. Fails closed: gate
+# on and no answer → 503; gate off in production → 503, nothing published or saved unscreened; gate off
+# in development → let through with one log line. Stays false until a human signs its data-processing
+# terms. SIGHTENGINE_API_USER is the account's numeric API user, SIGHTENGINE_API_SECRET its secret
+# (≥ 16 characters); the placeholder or an ill-shaped value counts as absent. Each hosted target
+# declares the gate (deploy/release-gates.json).
+HOSTED_MODERATION_LIVE=false
+SIGHTENGINE_API_USER=XXXX-XXXX
+SIGHTENGINE_API_SECRET=XXXX-XXXX
 # Scheduled jobs (§Scheduled jobs, Decision #203) — these are SUPABASE VAULT secrets, not app env keys.
 # pg_net reads them inside the database to call the routes above. `deno task cron:vault` sets them per
 # environment, taking the names from the job registry: `--env-file .env.<name>` writes a hosted

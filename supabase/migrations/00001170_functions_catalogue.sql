@@ -9,11 +9,16 @@
 -- charge disagreeing about the price. So each operation is ONE function, and therefore one
 -- transaction: create, save and publish either happen to both rows or to neither.
 --
--- Every function here is SECURITY INVOKER on purpose. The catalogue and marketplace policies
--- (00002018, 00002020) already say who may write what — the seller, in their own name, a team row
--- only as an active member — and running as the caller keeps them the gate. A definer would have to
--- restate them, and a restated rule is one that can drift. The one definer below is the sales read,
--- which must see order lines the seller's own policies do not reach (they belong to the buyers).
+-- The bodies here are SECURITY INVOKER: written as the caller, the catalogue and marketplace
+-- policies (00002018, 00002020) say who may write what — the seller, in their own name, a team row
+-- only as an active member. The four write doors that carry public copy are the exception (T&S SN4;
+-- Decisions #621 (C), #650 (A)): catalogue.create_listing, save_listing, duplicate_listing and
+-- request_sale are definers the catalogue service calls as `service_role`, after it has screened the
+-- text, with the seller it acts for. Each runs its INVOKER body (fn_*) as its definer, so the RLS those
+-- bodies leaned on no longer applies to them: they check the seller and the team themselves, and no
+-- client role holds EXECUTE on a door or a body, nor INSERT or UPDATE on the copy (00002510, 00002520).
+-- The sales read is a definer for its own reason: it must see order lines the seller's own policies do
+-- not reach (they belong to the buyers).
 --
 -- Every UPDATE of a subject checks its row count. Under RLS an UPDATE the caller may not make does
 -- not raise, it simply matches nothing — and a save that quietly updated the listing but not its
@@ -24,7 +29,36 @@
 -- A new DRAFT: the subject first (its `svc-`/`prd-` slug is minted by `security.fn_slug_guard`), then
 -- the listing that points at it. Nothing is priced and nothing is published — the draft is the start
 -- of the edit, and the publish gate (below) is what a listing must pass to go live.
+-- The door (T&S SN4; Decisions #621 (C), #650 (A)): the catalogue service screens the title, then calls this as
+-- `service_role` with the seller it acts for. No client role executes it or the body (00002510).
 CREATE OR REPLACE FUNCTION catalogue.create_listing(
+    p_actor uuid,
+    p_kind text,
+    p_title text,
+    p_delivery_model text DEFAULT NULL,
+    p_team uuid DEFAULT NULL,
+    p_currency text DEFAULT NULL,
+    p_create_category text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor, true);
+    v_out jsonb;
+BEGIN
+    v_out := catalogue.fn_create_listing (p_kind, p_title, p_delivery_model, p_team, p_currency, p_create_category);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body. INVOKER, run as the door's definer: every rule the INSERT policies held is checked inline
+-- (the seller is the caller, a team listing only by an active member, a draft). Internal.
+CREATE OR REPLACE FUNCTION catalogue.fn_create_listing(
     p_kind text,
     p_title text,
     p_delivery_model text DEFAULT NULL,
@@ -36,7 +70,7 @@ RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
 SECURITY INVOKER
-SET search_path = catalogue, marketplace, org, public
+SET search_path = catalogue, marketplace, org, public, pg_temp
 AS $$
 DECLARE
     v_uid uuid := auth.uid();
@@ -96,9 +130,9 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION catalogue.create_listing(text, text, text, uuid, text, text) IS
-'Create a DRAFT listing and its subject (a product, or a service blueprint for a freelancer) in one
-transaction, as the caller, in p_currency (default: its owner''s currency, org.fn_entity_currency; only a currency Projective settles in, org.trg_settlement_currency) and, optionally, a CREATE category. Returns
+COMMENT ON FUNCTION catalogue.fn_create_listing(text, text, text, uuid, text, text) IS
+'The body of catalogue.create_listing (the service-role door, T&S SN4): create a DRAFT listing and its subject (a product, or a service blueprint for a freelancer) in one
+transaction, as the acting user, in p_currency (default: its owner''s currency, org.fn_entity_currency; only a currency Projective settles in, org.trg_settlement_currency) and, optionally, a CREATE category. Returns
 { listing_id, slug } — the slug is the listing''s console and public address. Refusals: 42501 not
 signed in / not a freelancer / not a member of the team · 22023 bad title, kind, delivery model or
 currency · 22P02 unknown CREATE category.';
@@ -277,12 +311,34 @@ $$;
 --   guard      expected_updated_at — the `updated_at` the editor loaded; a mismatch is PC409
 -- The showcase has its own door (`apply_listing_media`); availability is a preset binding on the
 -- blueprint, not a listing key.
-CREATE OR REPLACE FUNCTION catalogue.save_listing(p_listing uuid, p_patch jsonb)
+-- The door (T&S SN4; Decisions #621 (C), #650 (A)): the catalogue service screens the listing's copy (title, description,
+-- delivery label, SEO text, and a service's stages, roles, deliverables, plan and questions), then
+-- calls this as `service_role` with the seller it acts for. No client role executes it or the body.
+CREATE OR REPLACE FUNCTION catalogue.save_listing(p_actor uuid, p_listing uuid, p_patch jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor, true);
+    v_out jsonb;
+BEGIN
+    v_out := catalogue.fn_save_listing (p_listing, p_patch);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body. INVOKER, run as the door's definer: the seller and, on a team listing, their active
+-- membership are checked inline, as the UPDATE policies' WITH CHECK held them. Internal.
+CREATE OR REPLACE FUNCTION catalogue.fn_save_listing(p_listing uuid, p_patch jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
 SECURITY INVOKER
-SET search_path = catalogue, marketplace, org, files, public
+SET search_path = catalogue, marketplace, org, files, public, pg_temp
 AS $$
 DECLARE
     v_uid uuid := auth.uid();
@@ -321,6 +377,9 @@ BEGIN
     END IF;
     IF v_row.owner_user_id <> v_uid THEN
         RAISE EXCEPTION 'Only the seller who created this listing can edit it' USING ERRCODE = '42501';
+    END IF;
+    IF v_row.owner_team_id IS NOT NULL AND NOT org.is_active_team_member (v_row.owner_team_id) THEN
+        RAISE EXCEPTION 'Only an active member can edit this team''s listing' USING ERRCODE = '42501';
     END IF;
 
     -- #region Stale-write guard — compared to the millisecond, the precision a browser round-trips
@@ -794,8 +853,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION catalogue.save_listing(uuid, jsonb) IS
-'Apply an editor patch to a listing AND its product or service blueprint in one transaction, as the
+COMMENT ON FUNCTION catalogue.fn_save_listing(uuid, jsonb) IS
+'The body of catalogue.save_listing (the service-role door, T&S SN4). Apply an editor patch to a listing AND its product or service blueprint in one transaction, as the
 seller who created it. Only keys present in the patch change; children (skills, tags, collections) are
 replaced whole when present; `offer` and `seo` envelopes are decoded onto the flat keys. Returns
 { listing_id, updated_at }. Refusals: 42501 not the seller / a file that is not theirs / the subject
@@ -1645,7 +1704,9 @@ AS $$
 DECLARE
     v_listing catalogue.listings;
 BEGIN
-    IF current_user NOT IN ('anon', 'authenticated') THEN
+    -- A client's write, or a seller's through a catalogue door (its marker, T&S SN4).
+    IF current_user NOT IN ('anon', 'authenticated')
+       AND COALESCE(pg_catalog.current_setting('projective.client_write', true), '') <> 'on' THEN
         RETURN NEW;
     END IF;
     SELECT l.* INTO v_listing
@@ -1801,12 +1862,33 @@ Refusals of the whole call: 42501 not signed in · 22023 more than 100 ids.';
 -- unpublished, unpromoted and with zeroed derived counters, and its title is marked "(copy)".
 -- A service bound to a preset forked for the original alone (`scope = 'service'`) falls back to the
 -- schedule default, since that preset belongs to the original; a library preset binding is kept.
-CREATE OR REPLACE FUNCTION catalogue.duplicate_listing(p_listing uuid)
+-- The door (T&S SN4; Decisions #621 (C), #650 (A)): a copy carries text already screened, so the service screens nothing new;
+-- it calls this as `service_role` with the seller it acts for. No client role executes it or the body.
+CREATE OR REPLACE FUNCTION catalogue.duplicate_listing(p_actor uuid, p_listing uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor, true);
+    v_out jsonb;
+BEGIN
+    v_out := catalogue.fn_duplicate_listing (p_listing);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body. INVOKER, run as the door's definer: the seller and, on a team listing, their active
+-- membership are checked inline, as the INSERT policies held them. Internal.
+CREATE OR REPLACE FUNCTION catalogue.fn_duplicate_listing(p_listing uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
 SECURITY INVOKER
-SET search_path = catalogue, marketplace, public
+SET search_path = catalogue, marketplace, public, pg_temp
 AS $$
 DECLARE
     v_uid uuid := auth.uid();
@@ -1829,6 +1911,9 @@ BEGIN
     END IF;
     IF v_row.owner_user_id <> v_uid THEN
         RAISE EXCEPTION 'Only the seller who created this listing can duplicate it' USING ERRCODE = '42501';
+    END IF;
+    IF v_row.owner_team_id IS NOT NULL AND NOT org.is_active_team_member (v_row.owner_team_id) THEN
+        RAISE EXCEPTION 'Only an active member can duplicate this team''s listing' USING ERRCODE = '42501';
     END IF;
     -- A copy would put the claimed work back on sale past the hold (Decision #496 (B)).
     IF v_row.takedown_at IS NOT NULL THEN
@@ -1894,8 +1979,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION catalogue.duplicate_listing(uuid) IS
-'Copy a listing, its subject (product or service blueprint), showcase (by file id), skills, tags and
+COMMENT ON FUNCTION catalogue.fn_duplicate_listing(uuid) IS
+'The body of catalogue.duplicate_listing (the service-role door, T&S SN4). Copy a listing, its subject (product or service blueprint), showcase (by file id), skills, tags and
 the seller''s collections as a new DRAFT with a freshly minted slug and "(copy)" title, as the seller who
 created it. Returns { listing_id, slug }. Refusals: 42501 not the seller · PB404 no such listing · PT423
 the listing is under a takedown hold (Decision #496 (B)).';
@@ -2613,7 +2698,35 @@ $$;
 -- On a `shared_ownership` stage it is approved as it is made, its draft minted and the client told; on
 -- any other it waits for the client (`sale_request.received`). One open request per stage and maker.
 -- Returns { request_id, status, listing_id, slug } (the last two once a draft exists).
+-- The door (T&S SN4; Decisions #621 (C), #650 (A)): the title becomes a product's and its listing's, so the sale-request
+-- service screens it, then calls this as `service_role` with the maker it acts for. No client role
+-- executes it or the body below (00002510).
 CREATE OR REPLACE FUNCTION catalogue.request_sale(
+    p_actor uuid,
+    p_stage uuid,
+    p_title text,
+    p_file_ids uuid[],
+    p_royalty_bp integer,
+    p_note text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor);
+    v_out jsonb;
+BEGIN
+    v_out := catalogue.fn_request_sale (p_stage, p_title, p_file_ids, p_royalty_bp, p_note);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body, run as the acting user. Internal.
+CREATE OR REPLACE FUNCTION catalogue.fn_request_sale(
     p_stage uuid,
     p_title text,
     p_file_ids uuid[],

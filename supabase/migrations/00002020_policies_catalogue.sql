@@ -42,18 +42,8 @@ SELECT TO authenticated USING (
 -- A team-owned listing may only be created by a member of that team, in their own name. It starts as a
 -- draft: going live is catalogue.set_listing_status's alone (Decision #494), and the derived-column
 -- guard (00001895) keeps `published_at` and `promoted` empty on the way in.
-CREATE POLICY "Sellers create their own listings" ON catalogue.listings FOR
-INSERT
-    TO authenticated
-WITH
-    CHECK (
-        owner_user_id = auth.uid ()
-        AND status = 'draft'::catalogue.listing_status
-        AND (
-            owner_team_id IS NULL
-            OR org.is_active_team_member (owner_team_id)
-        )
-    );
+-- No INSERT policy since T&S SN4 (#621 (C)): catalogue.create_listing, the catalogue service's definer,
+-- creates a draft in the seller's own name and checks the team itself.
 
 -- The WITH CHECK is what stops an owner handing a listing to somebody else in the same statement
 -- that edits it (the `files.items` defect of Decision #67): the post-image must still be theirs.
@@ -96,22 +86,8 @@ SELECT TO authenticated USING (
         )
     );
 
-CREATE POLICY "Sellers create their own products" ON catalogue.products FOR
-INSERT
-    TO authenticated
-WITH
-    CHECK (
-        owner_user_id = auth.uid ()
-        AND (
-            owner_team_id IS NULL
-            OR org.is_active_team_member (owner_team_id)
-        )
-    );
-
-CREATE POLICY "Sellers update their own products" ON catalogue.products FOR
-UPDATE TO authenticated USING (owner_user_id = auth.uid ())
-WITH
-    CHECK (owner_user_id = auth.uid ());
+-- No INSERT or UPDATE policy since T&S SN4 (#621 (C)): a product's copy is written by the catalogue
+-- service's definer doors alone, and no client role holds a write grant on it (00002520).
 
 -- #endregion
 
@@ -130,20 +106,9 @@ SELECT TO authenticated USING (
         )
     );
 
--- A member article has no publish door yet (Decision #494 (e)), so a client creates drafts only.
-CREATE POLICY "Authors create their own articles" ON catalogue.articles FOR
-INSERT
-    TO authenticated
-WITH
-    CHECK (
-        owner_user_id = auth.uid ()
-        AND status = 'draft'::catalogue.listing_status
-    );
-
-CREATE POLICY "Authors update their own articles" ON catalogue.articles FOR
-UPDATE TO authenticated USING (owner_user_id = auth.uid ())
-WITH
-    CHECK (owner_user_id = auth.uid ());
+-- No INSERT or UPDATE policy since T&S SN4 (#621 (C) and its flag (a)): an article's body is public
+-- copy, and no client role holds a write grant on it (00002520). No article door exists yet; the one
+-- that lands screens the body first (Decision #494 (e) left a member article without a publish door).
 
 -- #endregion
 

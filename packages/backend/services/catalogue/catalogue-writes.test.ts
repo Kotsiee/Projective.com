@@ -84,12 +84,20 @@ Deno.test("update — a stale expectedUpdatedAt is a 409 carrying the listing's 
 		{ id: "svc-brandpipe01", expectedUpdatedAt: "2026-09-14T10:15:30.123Z", title: "Renamed" },
 		SELLER,
 		client,
+		// The door is the service's since T&S SN4: the stub stands in for it, the seller is verified and
+		// the screen's gate is off in development.
+		{
+			doors: client,
+			acting: () => Promise.resolve({ ok: true as const, userId: SELLER.userId }),
+			screen: { development: true, gate: false },
+		},
 	);
 	assertEquals(result.status, 409);
 	assertEquals(result.message, LISTING_CONFLICT_MESSAGE);
 	assertEquals(result.details, { current: "2026-10-14T09:30:00.250Z" });
 	const save = calls.find((c) => c.name === "save_listing");
 	assertEquals(save?.args.p_listing, PIPELINE.listing.id);
+	assertEquals(save?.args.p_actor, SELLER.userId);
 	assertEquals(
 		(save?.args.p_patch as Record<string, unknown>).expected_updated_at,
 		"2026-09-14T10:15:30.123Z",

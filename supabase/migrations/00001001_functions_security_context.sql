@@ -476,7 +476,9 @@ DECLARE
     v_new jsonb;
     v_old jsonb;
 BEGIN
-    IF current_user NOT IN ('anon', 'authenticated') THEN
+    -- A client's write, or a seller's through a service-role door (its marker, T&S SN4).
+    IF current_user NOT IN ('anon', 'authenticated')
+       AND COALESCE(pg_catalog.current_setting('projective.client_write', true), '') <> 'on' THEN
         RETURN NEW;
     END IF;
 
@@ -532,7 +534,8 @@ DECLARE
     v_new jsonb;
     v_old jsonb;
 BEGIN
-    IF TG_OP <> 'UPDATE' OR current_user NOT IN ('anon', 'authenticated') THEN
+    IF TG_OP <> 'UPDATE' OR (current_user NOT IN ('anon', 'authenticated')
+       AND COALESCE(pg_catalog.current_setting('projective.client_write', true), '') <> 'on') THEN
         RETURN NEW;
     END IF;
 
@@ -1230,4 +1233,55 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+-- #endregion
+
+-- #region 7. The acting user of a service-role door (T&S SN4; Decisions #621 (C), #650 (A))
+-- The public-copy write doors (a profile's headline and bio, listing, product and service copy, a
+-- project's brief) are called by their write service as `service_role`, after the service has screened
+-- the text, with the person it acts for. Each door makes that person `auth.uid()` for its own body, so
+-- every predicate the body already asks (`org.fn_profile_manages`, `org.is_active_team_member`,
+-- `projects.can_edit_project_details`, `security.is_admin`, …) answers for them, and hands the previous
+-- value back to `fn_release_actor`. The pattern is `finance.settle_card_payment`'s (00001230). Only the
+-- service role executes a door (00002510), and no client role executes these three, so a client cannot
+-- choose who it acts as. A NULL actor leaves nobody signed in, and the body refuses that in its own
+-- words, as it always has.
+--
+-- A door whose body was INVOKER (the catalogue's create, save and duplicate) passes `p_client`: its
+-- body now runs as the door's definer, where the client-only locks and guards
+-- (`security.fn_guard_derived_columns`, `fn_guard_immutable_columns`, `catalogue.trg_published_locks`)
+-- would stand aside, so they read the `projective.client_write` marker it sets and apply exactly as
+-- they did to the seller's own session. They read it inline (`current_setting`), not through a helper:
+-- a guard runs as whoever wrote the row.
+CREATE OR REPLACE FUNCTION security.fn_assume_actor(p_actor uuid, p_client boolean DEFAULT false)
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := pg_catalog.current_setting('request.jwt.claim.sub', true);
+BEGIN
+    PERFORM pg_catalog.set_config('request.jwt.claim.sub', COALESCE(p_actor::text, ''), true);
+    PERFORM pg_catalog.set_config('projective.client_write', CASE WHEN p_client THEN 'on' ELSE '' END, true);
+    RETURN v_prior;
+END;
+$$;
+
+COMMENT ON FUNCTION security.fn_assume_actor(uuid, boolean) IS
+'Makes p_actor auth.uid() for the rest of the transaction (nobody, for a NULL actor) and returns the previous request.jwt.claim.sub, for security.fn_release_actor; p_client marks the write as the actor''s own (the projective.client_write setting the client-only guards read). Called first by every service-role public-copy door (T&S SN4, #621 (C)). Internal: no client role executes it.';
+
+CREATE OR REPLACE FUNCTION security.fn_release_actor(p_prior text)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = ''
+AS $$
+BEGIN
+    PERFORM pg_catalog.set_config('request.jwt.claim.sub', COALESCE(p_prior, ''), true);
+    PERFORM pg_catalog.set_config('projective.client_write', '', true);
+END;
+$$;
+
+COMMENT ON FUNCTION security.fn_release_actor(text) IS
+'Puts back the request.jwt.claim.sub security.fn_assume_actor replaced and clears its client-write marker. Internal: no client role executes it.';
 -- #endregion

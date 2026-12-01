@@ -19,6 +19,8 @@ import {
 } from "@projective/types/workspace";
 import { type EntitlementKey, PLAN_GATE_REASON } from "@projective/types/finance";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
+import { getServiceClient } from "../../core/supabase.ts";
+import { clearPublicCopyWrite } from "../moderation/public-text-screen.ts";
 import {
 	badId,
 	blockersFromDetail,
@@ -200,12 +202,17 @@ export async function updateWorkspace(
 	if (input.tagline !== undefined) patch.headline = input.tagline;
 	if (input.visibility !== undefined) patch.visibility = input.visibility;
 	if (Object.keys(patch).length > 0) {
-		const res = await callRpc(actor, "org", "update_workspace", {
+		// The tagline is a headline, public copy: screened first, then the door is called as
+		// `service_role` for the verified member (T&S SN4; Decision #621 (C)).
+		const cleared = await clearPublicCopyWrite(actor, "profile", { tagline: input.tagline });
+		if (!cleared.ok) return cleared.refusal;
+		const { error } = await getServiceClient().schema("org").rpc("update_workspace", {
+			p_actor: cleared.actorId,
 			p_kind: input.kind,
 			p_id: input.id,
 			p_patch: patch,
 		});
-		if (!res.ok) return res.refusal;
+		if (error) return refusalFrom(error, "update_workspace");
 	}
 	if (input.status !== undefined) {
 		const res = await callRpc(actor, "org", "set_workspace_status", {

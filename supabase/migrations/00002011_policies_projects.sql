@@ -155,11 +155,8 @@ SELECT TO public USING (
 CREATE POLICY "Public can view active published projects" ON projects.projects FOR
 SELECT TO public USING (status = 'active'::project_status AND visibility = 'public'::visibility);
 
-CREATE POLICY "Users can create projects" ON projects.projects FOR
-INSERT
-    TO public
-WITH
-    CHECK (auth.uid () = owner_user_id);
+-- No INSERT policy: no client creates a project. projects.create_project, the project service's
+-- definer, is the writer (T&S SN4; Decisions #621 (C), #650 (A)), and the client grant is gone (00002520).
 
 -- No DELETE policy: a project is never deleted, it is archived (`status = 'archived'`, its soft delete;
 -- Decision #338, ruling P2 (b); PM-WP4b). With no policy, a client DELETE through PostgREST matches no row.

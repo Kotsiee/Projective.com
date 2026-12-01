@@ -429,6 +429,30 @@ export interface ServerEnv {
 	 */
 	safetyNodeToken: string | undefined;
 	/**
+	 * Whether the hosted classifier screens what reaches the Glass Front (T&S SN4, EPI §3.4, §6.3;
+	 * Decision #340, ruling T2 (b), (c)): Sightengine's violence and hate-symbol models on every picture
+	 * bound for a public surface, after the safety node's NudeNet and OCR, and its text model on public
+	 * copy (a headline, a bio, listing, product, article and service copy, a project's brief), from
+	 * `HOSTED_MODERATION_LIVE`. Defaults **off**, and stays off until a human has signed Sightengine's
+	 * data-processing terms and set its retention and no-training options (SN4's 🧑 2). On, with usable
+	 * {@link sightengineApiUser} and {@link sightengineApiSecret}, the screen runs and fails closed.
+	 * Off, or without usable credentials, production refuses every such publication and public-copy
+	 * write with a 503 and development lets it through with one log line. Read through
+	 * `services/moderation/sightengine.ts`.
+	 */
+	hostedModerationLive: boolean;
+	/**
+	 * Sightengine's API user, from `SIGHTENGINE_API_USER`: the account's numeric id, sent as the
+	 * `api_user` form field. Not digits, or the `XXXX-XXXX` placeholder, counts as absent.
+	 */
+	sightengineApiUser: string | undefined;
+	/**
+	 * Sightengine's API secret, from `SIGHTENGINE_API_SECRET`, sent only as the `api_secret` form field
+	 * of a request to `api.sightengine.com`. Server-only. Shorter than 16 characters, anything but
+	 * letters, digits, `_` and `-`, or the placeholder, counts as absent.
+	 */
+	sightengineApiSecret: string | undefined;
+	/**
 	 * The bearer token the scheduler presents to `POST /api/files/cron/av-rescan`, the `files-av-rescan`
 	 * job (T&S SN1, AV-3), and to `POST /api/files/cron/upload-sweep`, the `files-upload-sweep` job
 	 * (T&S SN2, V6), from `FILES_CRON_SECRET`. Vault holds the same value under the same name.
@@ -623,6 +647,9 @@ export function serverEnv(): ServerEnv {
 		moderationBackendLive: (firstEnv("MODERATION_BACKEND_LIVE") ?? "false").toLowerCase() === "true",
 		safetyNodeUrl: firstEnv("SAFETY_NODE_URL"),
 		safetyNodeToken: firstEnv("SAFETY_NODE_TOKEN"),
+		hostedModerationLive: (firstEnv("HOSTED_MODERATION_LIVE") ?? "false").toLowerCase() === "true",
+		sightengineApiUser: firstEnv("SIGHTENGINE_API_USER"),
+		sightengineApiSecret: firstEnv("SIGHTENGINE_API_SECRET"),
 		filesCronSecret: firstEnv("FILES_CRON_SECRET"),
 		zoomWebhookSecret: firstEnv("ZOOM_WEBHOOK_SECRET"),
 		encryptionKey: firstEnv("ENCRYPTION_KEY"),

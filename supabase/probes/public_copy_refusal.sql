@@ -6,8 +6,10 @@
 --      blueprints (every string of their stages, roles, sessions and intake questions), project
 --      briefs (drafts and private ones too), reviews and replies, and the person, team and business
 --      profile's headline and story.
---   2. As the owner, a direct PostgREST write is refused the same way; through the doors too:
---      catalogue.save_listing, org.save_profile (an IBAN in the story), org.update_enterprise.
+--   2. As the owner, a direct PostgREST write to a listing or a blueprint holds no grant since T&S
+--      SN4 (42501, #621 (C)); through the doors, called as the write service calls them (service_role,
+--      for the acting user), the floor refuses as it does everywhere: catalogue.save_listing and
+--      org.save_profile (an IBAN in the story); org.update_enterprise as the owner.
 --   3. Markup hides nothing: a number split by a tag, a contact link in an href and an @ written as
 --      a character reference are all refused.
 --   4. Clean copy saves, the #622 flag (a) shapes included ("2019 - 2024", "12.05.2024", "1 000 000").
@@ -63,6 +65,19 @@ BEGIN
         RAISE EXCEPTION 'FAIL %: refused wrongly: % / % / % / %', p_label, v_state, v_detail, v_hint, v_msg;
     END;
     RAISE EXCEPTION 'FAIL %: was stored', p_label;
+END;
+$$;
+
+/** The SQL a write runs must be refused for want of a grant (42501): no client writes public copy. */
+CREATE FUNCTION pg_temp.denied(p_sql text, p_label text)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    BEGIN
+        EXECUTE p_sql;
+    EXCEPTION WHEN insufficient_privilege THEN
+        RETURN;
+    END;
+    RAISE EXCEPTION 'FAIL %: a client wrote public copy', p_label;
 END;
 $$;
 
@@ -286,16 +301,20 @@ DO $$
 DECLARE
     v_listing text := current_setting('probe.listing');
 BEGIN
-    PERFORM pg_temp.refused(format('UPDATE catalogue.listings SET description_text = %L WHERE id = %L',
-        'WhatsApp me on +44 7700 900123', v_listing), 'description_text', 'phone numbers',
-        'the seller''s direct PostgREST write');
+    PERFORM pg_temp.denied(format('UPDATE catalogue.listings SET description_text = %L WHERE id = %L',
+        'WhatsApp me on +44 7700 900123', v_listing), 'the seller''s direct PostgREST write');
     IF (SELECT count(*) FROM catalogue.listings WHERE id = v_listing::uuid) <> 1 THEN
         RAISE EXCEPTION 'FAIL the seller cannot see their own listing (no fixture)';
     END IF;
-    PERFORM pg_temp.refused(format('SELECT catalogue.save_listing(%L, %L)', v_listing,
+    PERFORM pg_temp.denied(format('SELECT catalogue.save_listing(auth.uid(), %L, %L)', v_listing,
+        '{"title": "Fast turnaround"}'), 'the seller calling the door themselves');
+    -- As the catalogue service calls it: service_role, for the seller.
+    PERFORM set_config('role', 'service_role', true);
+    PERFORM pg_temp.refused(format('SELECT catalogue.save_listing(auth.uid(), %L, %L)', v_listing,
         '{"description_html": "<p>WhatsApp me on <em>+44 7700</em> 900123</p>", "description_text": "Fast turnaround"}'),
         'description', 'phone numbers', 'catalogue.save_listing with clean text beside a dirty body');
-    RAISE NOTICE 'PASS 2 the seller''s direct write and catalogue.save_listing are refused on the column';
+    PERFORM set_config('role', 'authenticated', true);
+    RAISE NOTICE 'PASS 2 the seller''s direct write holds no grant; catalogue.save_listing refuses on the column';
 END $$;
 RESET ROLE;
 
@@ -304,10 +323,10 @@ SELECT set_config('request.jwt.claims',
 SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
-    PERFORM pg_temp.refused(format('UPDATE marketplace.service_blueprints SET stage_template = %L WHERE id = %L',
+    PERFORM pg_temp.denied(format('UPDATE marketplace.service_blueprints SET stage_template = %L WHERE id = %L',
         '[{"name": "Kickoff", "tasks": [{"title": "Brief", "notes": "send it to jane.doe@example.com"}]}]',
-        current_setting('probe.blueprint')), 'stage_template', 'email addresses', 'an email in a stage_template leaf');
-    RAISE NOTICE 'PASS 2 the seller''s direct write of an email deep in stage_template is refused on stage_template';
+        current_setting('probe.blueprint')), 'the seller''s direct write of a stage_template');
+    RAISE NOTICE 'PASS 2 the seller''s direct write of a stage_template holds no grant (section 1 proves the floor on it)';
 END $$;
 RESET ROLE;
 
@@ -316,11 +335,16 @@ SELECT set_config('request.jwt.claims',
 SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
-    PERFORM pg_temp.refused(format('SELECT org.save_profile(%L, %L, %L)', 'user', current_setting('probe.user'),
+    PERFORM pg_temp.denied(format('SELECT org.save_profile(auth.uid(), %L, %L, %L)', 'user',
+        current_setting('probe.user'), '{"headline": "Designer"}'), 'the person calling the door themselves');
+    -- As the profile service calls it: service_role, for the person.
+    PERFORM set_config('role', 'service_role', true);
+    PERFORM pg_temp.refused(format('SELECT org.save_profile(auth.uid(), %L, %L, %L)', 'user', current_setting('probe.user'),
         '{"story": "Pay me at GB82 WEST 1234 5698 7654 32"}'), 'bio', 'bank account numbers',
         'org.save_profile with an IBAN in the story');
-    PERFORM pg_temp.refused(format('SELECT org.save_profile(%L, %L, %L)', 'user', current_setting('probe.user'),
+    PERFORM pg_temp.refused(format('SELECT org.save_profile(auth.uid(), %L, %L, %L)', 'user', current_setting('probe.user'),
         '{"headline": "Designer, call +44 7700 900123"}'), 'headline', 'phone numbers', 'org.save_profile headline');
+    PERFORM set_config('role', 'authenticated', true);
     RAISE NOTICE 'PASS 2 org.save_profile refuses an IBAN in the story (bio) and a phone in the headline';
 END $$;
 RESET ROLE;

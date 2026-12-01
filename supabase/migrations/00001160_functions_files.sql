@@ -2026,6 +2026,7 @@ DECLARE
     v_id uuid;
     v_what text;
     v_where text;
+    v_phrases text[];
 BEGIN
     IF p_item_id IS NULL OR p_purpose IS NULL OR p_verdict IS NULL OR p_scores IS NULL
        OR p_model_versions IS NULL THEN
@@ -2039,10 +2040,20 @@ BEGIN
 
     IF p_verdict = 'flagged' AND p_actor_user_id IS NOT NULL
        AND pg_catalog.cardinality (COALESCE (p_notify, '{}'::text[])) > 0 THEN
+        -- Every category found, in one order, as publicationRefusalWhat words it (files/screening.ts):
+        -- the node's nudity and contact details (SN3), Sightengine's violence and hate symbols (SN4).
+        SELECT pg_catalog.array_agg(w.phrase ORDER BY w.ord) INTO v_phrases
+          FROM (VALUES (1, 'nudity', 'nudity'), (2, 'contact_details', 'contact details'),
+                       (3, 'violence', 'violence'), (4, 'hate_symbols', 'a hate symbol'))
+               AS w (ord, category, phrase)
+         WHERE w.category = ANY (p_notify);
         v_what := CASE
-            WHEN 'nudity' = ANY (p_notify) AND 'contact_details' = ANY (p_notify) THEN 'nudity and contact details'
-            WHEN 'nudity' = ANY (p_notify) THEN 'nudity'
-            ELSE 'contact details (an email, phone number, link or payment detail)'
+            WHEN COALESCE(pg_catalog.cardinality(v_phrases), 0) = 0
+              OR (pg_catalog.cardinality(v_phrases) = 1 AND 'contact_details' = ANY (p_notify))
+                THEN 'contact details (an email, phone number, link or payment detail)'
+            WHEN pg_catalog.cardinality(v_phrases) = 1 THEN v_phrases[1]
+            ELSE pg_catalog.array_to_string(v_phrases[1:pg_catalog.cardinality(v_phrases) - 1], ', ')
+                 || ' and ' || v_phrases[pg_catalog.cardinality(v_phrases)]
         END;
         v_where := CASE p_purpose
             WHEN 'avatar' THEN 'used as your profile photo'

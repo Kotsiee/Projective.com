@@ -64,6 +64,9 @@ export const ScreenEntitySchema = z.object({
 });
 export type ScreenEntity = z.infer<typeof ScreenEntitySchema>;
 
+/** The most frames the node samples from an animation or a video (ruling T2: at most 30). */
+export const SCREEN_MAX_FRAMES = 30;
+
 /** The node's `scores`: how many frames it screened, and what it found on them. */
 export const ScreenScoresSchema = z.object({
 	/** 1 for a still; at most 30 for an animation, its first and last always (ruling T2). */
@@ -93,8 +96,17 @@ export const MediaVerdictSchema = z.object({
 	model: z.literal("nudenet+ocr"),
 	version: ScreenModelVersionsSchema,
 	ms: z.number().int().min(0),
+	/**
+	 * `POST /screen/video` with `return_frames=webp` only (contract 0.2.0): the frames the node sampled
+	 * and screened, in order, each a base64 WebP within 1280 px. The app sends exactly these to the
+	 * hosted classifier (T&S SN4, "SN3's frame set") and drops them; they are never stored or logged.
+	 */
+	frames: z.array(z.string().min(1).max(8_000_000)).max(SCREEN_MAX_FRAMES).optional(),
 });
 export type MediaVerdict = z.infer<typeof MediaVerdictSchema>;
+
+/** The `return_frames` value that asks `/screen/video` to hand back its sampled frames as WebP. */
+export const SCREEN_RETURN_FRAMES = "webp";
 // #endregion
 
 // #region Policy (EPI §6.3; Decision #345 (e))
@@ -157,8 +169,42 @@ export const PUBLIC_COPY_MAX_EDGE = 2560;
 // #endregion
 
 // #region What a person is told
-/** Why a picture was kept off a public surface. */
-export type PublicationRefusalCategory = "nudity" | "contact_details";
+/**
+ * Why a picture was kept off a public surface: the node's NudeNet and OCR (`nudity`,
+ * `contact_details`, T&S SN3) and the hosted classifier's violence and hate-symbol models (`violence`,
+ * `hate_symbols`, T&S SN4).
+ */
+export const PUBLICATION_REFUSAL_CATEGORIES = [
+	"nudity",
+	"contact_details",
+	"violence",
+	"hate_symbols",
+] as const;
+export type PublicationRefusalCategory = typeof PUBLICATION_REFUSAL_CATEGORIES[number];
+
+/** How each category reads in a refusal, in {@link PUBLICATION_REFUSAL_CATEGORIES}' order. */
+const REFUSAL_PHRASES: Readonly<Record<PublicationRefusalCategory, string>> = {
+	nudity: "nudity",
+	contact_details: "contact details",
+	violence: "violence",
+	hate_symbols: "a hate symbol",
+};
+
+/**
+ * What a refusal names: one category alone, or several joined ("nudity and violence"). Contact details
+ * alone say what counts, since that is the one a person may not recognise in their own picture. The
+ * notice `files.record_publication_screening` sends words it the same way (00001160).
+ */
+export function publicationRefusalWhat(categories: readonly PublicationRefusalCategory[]): string {
+	const found = PUBLICATION_REFUSAL_CATEGORIES.filter((c) => categories.includes(c));
+	if (found.length === 0 || (found.length === 1 && found[0] === "contact_details")) {
+		return "contact details (an email, phone number, link or payment detail)";
+	}
+	const phrases = found.map((c) => REFUSAL_PHRASES[c]);
+	return phrases.length === 1
+		? phrases[0]
+		: `${phrases.slice(0, -1).join(", ")} and ${phrases[phrases.length - 1]}`;
+}
 
 /**
  * The 422 a refused publication answers, naming what was found and that nothing was lost: the
@@ -167,14 +213,9 @@ export type PublicationRefusalCategory = "nudity" | "contact_details";
 export function publicationRefusalMessage(
 	categories: readonly PublicationRefusalCategory[],
 ): string {
-	const nudity = categories.includes("nudity");
-	const contact = categories.includes("contact_details");
-	const what = nudity && contact
-		? "nudity and contact details"
-		: nudity
-		? "nudity"
-		: "contact details (an email, phone number, link or payment detail)";
-	return `This picture can't be shown publicly: it appears to contain ${what}. It's still in your library, private.`;
+	return `This picture can't be shown publicly: it appears to contain ${
+		publicationRefusalWhat(categories)
+	}. It's still in your library, private.`;
 }
 
 /** The 503 a publication answers when the screen could not run; nothing was published. */

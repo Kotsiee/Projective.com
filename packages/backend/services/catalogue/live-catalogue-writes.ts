@@ -20,7 +20,12 @@ import {
 } from "@projective/types/catalogue";
 import { flattenRichText } from "@projective/types/richtext";
 import { toMinorUnits } from "@projective/types/finance";
-import { getUserClient } from "../../core/supabase.ts";
+import { getServiceClient, getUserClient } from "../../core/supabase.ts";
+import {
+	clearPublicCopyWrite,
+	type PublicCopyWriteDeps,
+	publicStrings,
+} from "../moderation/public-text-screen.ts";
 import { fetchPublicMedia } from "../files/public-media.ts";
 import {
 	cutShowcaseRendition,
@@ -48,16 +53,28 @@ import { offerColumns } from "./offer-columns.ts";
 import { type ListingOwnerColumns, ownsListing } from "./ownership.ts";
 
 /**
- * live-catalogue-writes — every seller write to a listing, through the `catalogue.*` doors, as the
+ * live-catalogue-writes — every seller write to a listing, through the `catalogue.*` doors, for the
  * signed-in seller.
  *
  * Each door re-checks ownership and every rule itself, so a refusal from the database is the final
  * word, mapped by `catalogue-refusals.ts`. A write answers with the listing as now STORED (read back),
  * never with the request echoed.
+ *
+ * The doors that carry public copy (`create_listing`, `save_listing`, `duplicate_listing`) are the
+ * service's alone (T&S SN4; Decisions #621 (C), #650 (A)): the text a write carries is screened first
+ * (`clearPublicCopyWrite`: the verified seller, then Sightengine), and the door is called as
+ * `service_role` with that seller. The rest (media, status, delete) still run under the seller's own
+ * session.
  */
 
 type Result<T> = ServiceResult<T>;
 type LiveActor = ReadActor & { accessToken: string };
+
+/** What a public-copy write reads besides the seller's session; a test supplies each. */
+export interface CatalogueCopyDeps extends PublicCopyWriteDeps {
+	/** The client the service-role doors are called with (default: the service client). */
+	doors?: SupabaseClient;
+}
 
 const NOT_FOUND = "No such listing.";
 
@@ -76,9 +93,13 @@ async function readBack(slug: string, actor: LiveActor): Promise<ListingDetail> 
 export async function createListing(
 	input: CreateListingInput,
 	actor: LiveActor,
+	deps: CatalogueCopyDeps = {},
 ): Promise<Result<{ listing: ListingDetail }>> {
-	const db = getUserClient(actor.accessToken);
+	const cleared = await clearPublicCopyWrite(actor, input.kind, { title: input.title }, deps);
+	if (!cleared.ok) return cleared.refusal;
+	const db = deps.doors ?? getServiceClient();
 	const { data, error } = await db.schema("catalogue").rpc("create_listing", {
+		p_actor: cleared.actorId,
 		p_kind: input.kind,
 		p_title: input.title,
 		p_delivery_model: input.kind === "service" && input.serviceType
@@ -207,13 +228,33 @@ async function patchTarget(db: SupabaseClient, l: CatalogueListingRow): Promise<
 }
 
 /**
+ * The public copy an editor patch carries, by the field the editor shows it in: what the screen reads
+ * before the save (T&S SN4). A field the patch leaves alone is absent.
+ */
+export function patchCopy(patch: UpdateListingInput): Record<string, string> {
+	const copy: Record<string, string> = {};
+	if (patch.title !== undefined) copy.title = patch.title;
+	if (patch.description !== undefined) copy.description = flattenRichText(patch.description);
+	else if (patch.descriptionText !== undefined) copy.description = patch.descriptionText;
+	if (patch.delivery !== undefined) copy.delivery = patch.delivery ?? "";
+	if (patch.seo !== undefined) {
+		copy.seo = publicStrings([patch.seo.seoTitle, patch.seo.seoDescription]);
+	}
+	if (patch.offer !== undefined) copy.offer = publicStrings(patch.offer);
+	if (patch.intake !== undefined) copy.intake = publicStrings(patch.intake);
+	if (patch.tags !== undefined) copy.tags = publicStrings(patch.tags);
+	return copy;
+}
+
+/**
  * Apply an editor patch to a listing (and its product or blueprint), then read it back. `db` is the
- * seller's session client; a test passes a stub.
+ * seller's session client for the reads; a test passes a stub, and `deps.doors` for the door.
  */
 export async function updateListing(
 	patch: UpdateListingInput,
 	actor: LiveActor,
 	db: SupabaseClient = getUserClient(actor.accessToken),
+	deps: CatalogueCopyDeps = {},
 ): Promise<Result<{ listing: ListingDetail }>> {
 	const l = await ownedListing(db, patch.id, actor);
 	if (!l) return notFound();
@@ -222,11 +263,17 @@ export async function updateListing(
 	if (refused) {
 		return fail(422, { message: refused.message, errors: { [refused.field]: refused.message } });
 	}
+	const cleared = await clearPublicCopyWrite(actor, target.kind, patchCopy(patch), deps);
+	if (!cleared.ok) return cleared.refusal;
 	const body = savePatchBody(patch, target);
-	const { error } = await db.schema("catalogue").rpc("save_listing", {
-		p_listing: l.id,
-		p_patch: body,
-	});
+	const { error } = await (deps.doors ?? getServiceClient()).schema("catalogue").rpc(
+		"save_listing",
+		{
+			p_actor: cleared.actorId,
+			p_listing: l.id,
+			p_patch: body,
+		},
+	);
 	if (error) return refusalOf(error);
 	return ok({ listing: await readBack(patch.id, actor) }, { message: "Saved." });
 }
@@ -439,13 +486,19 @@ export async function deleteListing(
 export async function duplicateListing(
 	slug: string,
 	actor: LiveActor,
+	deps: CatalogueCopyDeps = {},
 ): Promise<Result<{ listing: ListingDetail }>> {
 	const db = getUserClient(actor.accessToken);
 	const l = await ownedListing(db, slug, actor);
 	if (!l) return notFound();
-	const { data, error } = await db.schema("catalogue").rpc("duplicate_listing", {
-		p_listing: l.id,
-	});
+	// A copy carries only text already screened, so nothing new is screened; the door is still the
+	// service's (T&S SN4), called for the verified seller.
+	const cleared = await clearPublicCopyWrite(actor, l.kind, {}, deps);
+	if (!cleared.ok) return cleared.refusal;
+	const { data, error } = await (deps.doors ?? getServiceClient()).schema("catalogue").rpc(
+		"duplicate_listing",
+		{ p_actor: cleared.actorId, p_listing: l.id },
+	);
 	if (error) return refusalOf(error);
 	const copy = (data as { slug?: string } | null)?.slug;
 	if (!copy) throw new Error("The copy returned no address.");
@@ -519,13 +572,15 @@ async function collectionsOf(db: SupabaseClient, listingId: string): Promise<str
 /**
  * Apply one action to many listings. Not all-or-nothing: each listing passes or fails on its own and
  * gets its own outcome. A status change runs as one `catalogue.set_listings_status` call (each row in
- * its own sub-transaction); adding to a collection and duplicating run per listing. `db` is the
- * seller's session client; a test passes a stub.
+ * its own sub-transaction); adding to a collection and duplicating run per listing, through the
+ * service-role doors (T&S SN4). `db` is the seller's session client; a test passes a stub, and
+ * `deps.doors` for the doors.
  */
 export async function batchListings(
 	input: BatchInput,
 	actor: LiveActor,
 	db: SupabaseClient = getUserClient(actor.accessToken),
+	deps: CatalogueCopyDeps = {},
 ): Promise<Result<BatchOutcome[]>> {
 	const ids = await ownedIds(db, input.ids, actor);
 	const requested = input.ids.map((slug) => ({ slug, listingId: ids.get(slug) ?? null }));
@@ -548,12 +603,23 @@ export async function batchListings(
 	}
 
 	const rows: BatchRow[] = [];
+	let actorId: string | null = null;
+	if (input.action !== "delete" && listingIds.length > 0) {
+		const cleared = await clearPublicCopyWrite(actor, "listing", {}, deps);
+		if (!cleared.ok) return cleared.refusal;
+		actorId = cleared.actorId;
+	}
+	const doors = input.action === "delete" ? db : deps.doors ?? getServiceClient();
 	for (const listingId of listingIds) {
 		const { error } = input.action === "duplicate"
-			? await db.schema("catalogue").rpc("duplicate_listing", { p_listing: listingId })
+			? await doors.schema("catalogue").rpc("duplicate_listing", {
+				p_actor: actorId,
+				p_listing: listingId,
+			})
 			: input.action === "delete"
 			? await db.schema("catalogue").rpc("delete_listing", { p_listing: listingId })
-			: await db.schema("catalogue").rpc("save_listing", {
+			: await doors.schema("catalogue").rpc("save_listing", {
+				p_actor: actorId,
 				p_listing: listingId,
 				p_patch: { collections: [...new Set([...await collectionsOf(db, listingId), input.name])] },
 			});

@@ -1689,7 +1689,28 @@ $$;
 -- (org.set_profile_avatar / org.set_profile_banner), status through org.set_workspace_status. Visibility
 -- is `public` · `unlisted` · `invite_only` for either kind (Decision #230 (h)); being in the directory at
 -- all still needs the entity to be active (org.profiles_index).
-CREATE OR REPLACE FUNCTION org.update_workspace(p_kind text, p_id uuid, p_patch jsonb)
+-- The door (T&S SN4; Decisions #621 (C), #650 (A)): the workspace service screens the tagline (the headline) for hate, abuse
+-- and threats, then calls this as `service_role` with the person it acts for. No client role executes
+-- it or the body below (00002510).
+CREATE OR REPLACE FUNCTION org.update_workspace(p_actor uuid, p_kind text, p_id uuid, p_patch jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor);
+    v_out jsonb;
+BEGIN
+    v_out := org.fn_update_workspace (p_kind, p_id, p_patch);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body, run as the acting user. Internal: no client role executes it (00002510).
+CREATE OR REPLACE FUNCTION org.fn_update_workspace(p_kind text, p_id uuid, p_patch jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER

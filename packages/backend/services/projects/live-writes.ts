@@ -83,7 +83,8 @@ import {
 	senderOf,
 	toSubmissionStatus,
 } from "./live-support.ts";
-import { getUserClient } from "../../core/supabase.ts";
+import { getServiceClient, getUserClient } from "../../core/supabase.ts";
+import { clearPublicCopyWrite, type PublicCopyWriteDeps } from "../moderation/public-text-screen.ts";
 import { AutoFundMode, PrepaidStageRowSchema } from "@projective/types/finance";
 import { resolveChannelRef, UUID_RE } from "./live-support.ts";
 import { fetchMessageAttachments } from "./message-attachments.ts";
@@ -2177,6 +2178,72 @@ export function onboardingLockRefusal(
 /** The outcome of a write: the new projection, a refusal, or `null` for "no such project". */
 export type WriteOutcome<T> = { data: T } | { refusal: WriteRefusal } | null;
 
+/** A refusal from the screen or the acting-user check, as the setup writes answer it. */
+function writeRefusalOf(result: { status: number; message?: string; errors?: FieldErrors }): WriteRefusal {
+	return {
+		status: result.status,
+		message: result.message ?? "That didn't save.",
+		...(result.errors ? { errors: result.errors } : {}),
+	};
+}
+
+// #region The brief door (T&S SN4; Decisions #621 (C), #650 (B))
+/** The brief's columns: written by `projects.save_project_brief` alone, never by the write batch. */
+const BRIEF_COLUMNS = ["title", "description", "description_text", "screening_questions"] as const;
+
+/** Take the brief's columns out of a project patch: what the brief door writes, or `null`. */
+export function takeBrief(patch: Record<string, unknown>): Record<string, unknown> | null {
+	const brief: Record<string, unknown> = {};
+	for (const column of BRIEF_COLUMNS) {
+		if (column in patch) {
+			brief[column] = patch[column];
+			delete patch[column];
+		}
+	}
+	return Object.keys(brief).length > 0 ? brief : null;
+}
+
+/**
+ * Write a brief through its door, as `service_role` for the verified acting user, stale-checked against
+ * `expected` when given. Answers the row's new version, or the refusal in the batch's own words.
+ */
+async function saveBrief(
+	actorId: string,
+	projectId: string,
+	brief: Record<string, unknown>,
+	expected: string | null,
+): Promise<{ updatedAt: string } | { refusal: WriteRefusal }> {
+	const { data, error } = await getServiceClient().schema("projects").rpc("save_project_brief", {
+		p_actor: actorId,
+		p_project: projectId,
+		p_patch: brief,
+		p_expected_updated_at: expected,
+	});
+	if (error) {
+		const code = (error as { code?: string }).code;
+		if (code === "PW403") return { refusal: notWritten("form") };
+		if (error.message === STALE_SETUP_MESSAGE) {
+			return { refusal: staleSetupRefusal((error as { details?: string | null }).details ?? "") };
+		}
+		if (code === "55000") {
+			return {
+				refusal: {
+					status: 409,
+					message: "This project is archived. Restore it before making changes.",
+					errors: { form: "archived" },
+				},
+			};
+		}
+		return {
+			refusal: refusalFrom(error.message, "title", (error as { details?: string | null }).details),
+		};
+	}
+	const updatedAt = (data as { updated_at?: string } | null)?.updated_at;
+	if (!updatedAt) return { refusal: refusalFrom("save_project_brief returned no version", "title") };
+	return { updatedAt };
+}
+// #endregion
+
 // #region Project create
 /**
  * The name the auto-provisioned root stage takes, per format.
@@ -2236,9 +2303,19 @@ export function createProjectPayload(input: CreateProject): Record<string, unkno
 export async function insertProject(
 	actor: ReadActor & { accessToken: string },
 	input: CreateProject,
+	deps: PublicCopyWriteDeps = {},
 ): Promise<WriteOutcome<CreatedProject>> {
-	const { data, error } = await projectsDb(actor).rpc("create_project", {
-		payload: createProjectPayload(input),
+	// Every brief is public copy (T&S SN4; Decisions #621 (C), #650 (C)): screened, then the door is
+	// called as `service_role` for the verified owner.
+	const payload = createProjectPayload(input);
+	const cleared = await clearPublicCopyWrite(actor, "project_brief", {
+		title: payload.title as string,
+		description: (payload.description_text as string | undefined) ?? null,
+	}, deps);
+	if (!cleared.ok) return { refusal: writeRefusalOf(cleared.refusal) };
+	const { data, error } = await getServiceClient().schema("projects").rpc("create_project", {
+		p_actor: cleared.actorId,
+		payload,
 	});
 	if (error) return { refusal: refusalFrom(error.message, "title", error.details) };
 	const created = CreatedProjectSchema.safeParse(data);
@@ -2316,6 +2393,9 @@ export async function applyProjectUpdate(
 	batch.version(row.id, expected, "form");
 
 	const patch = projectColumnPatch(input);
+	// The brief is public copy, written by its own door after the screen, never by the batch (T&S SN4;
+	// Decisions #621 (C), #650 (B)).
+	const brief = takeBrief(patch);
 	// An UPDATE whose RLS `USING` arm matches nothing affects zero rows and raises nothing; the batch
 	// refuses that as `not_written`, so a caller who may READ the row but not write it is never told
 	// "Saved" over a row that never changed.
@@ -2380,11 +2460,39 @@ export async function applyProjectUpdate(
 	// this same save just reconciled.
 	if (singleRoom) batch.rpc("sanitize_single_room_topology", { p_project_id: row.id }, "stages");
 
-	if (batch.empty && isStaleSetupWrite(expected, row.updated_at)) {
+	if (batch.empty && !brief && isStaleSetupWrite(expected, row.updated_at)) {
 		return { refusal: staleSetupRefusal(row.updated_at) };
 	}
+	// The brief first, through its door (#650 (B)): screened, stale-checked against the copy this save
+	// was made from, then the batch at the version the brief left. A batch refused after it puts the
+	// old brief back, so a refused save still leaves nothing of itself behind.
+	let restore: { actorId: string; previous: Record<string, unknown>; updatedAt: string } | null = null;
+	if (brief) {
+		const cleared = await clearPublicCopyWrite(actor, "project_brief", {
+			title: input.title,
+			description: typeof brief.description_text === "string" ? brief.description_text : undefined,
+		});
+		if (!cleared.ok) return { refusal: writeRefusalOf(cleared.refusal) };
+		const saved = await saveBrief(cleared.actorId, row.id, brief, expected || null);
+		if ("refusal" in saved) return { refusal: saved.refusal };
+		batch.rebase(row.id, saved.updatedAt);
+		const stored = row as unknown as Record<string, unknown>;
+		restore = {
+			actorId: cleared.actorId,
+			previous: Object.fromEntries(Object.keys(brief).map((k) => [k, stored[k] ?? null])),
+			updatedAt: saved.updatedAt,
+		};
+	}
 	const ran = await runWriteBatch(db, batch);
-	if ("refusal" in ran) return { refusal: ran.refusal };
+	if ("refusal" in ran) {
+		if (restore) {
+			const undone = await saveBrief(restore.actorId, row.id, restore.previous, restore.updatedAt);
+			if ("refusal" in undone) {
+				console.error(`[projects:setup] the brief of ${row.id} could not be put back after a refused save`);
+			}
+		}
+		return { refusal: ran.refusal };
+	}
 
 	// AFTER the batch has committed: the one write outside the transaction. It is a derived figure
 	// every save recomputes, so a failure here leaves a stale total the next save repairs, never a

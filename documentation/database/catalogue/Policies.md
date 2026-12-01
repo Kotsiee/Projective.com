@@ -28,11 +28,21 @@ on.
 
 ## The console writes through functions that run under these policies
 
+**Since T&S SN4 (Decisions #621 (C), #650 (A)) no client writes public copy.** `authenticated` holds
+no INSERT on `catalogue.listings`, `products` or `articles` and no UPDATE on a product or an article;
+a listing keeps one client column, `updated_at` (for `apply_listing_media`). The INSERT policies on
+listings, products and articles, and the UPDATE policies on products and articles, are gone. The
+copy is written by `catalogue.create_listing`, `save_listing` and `duplicate_listing`, definer doors
+the catalogue service calls as `service_role` after it has screened the text, with the seller it
+acts for; their INVOKER bodies (`fn_*`) run as the door's definer and check the seller and the team
+themselves, and the client-only locks (`trg_published_locks`, the column guards) still apply to them
+through the `projective.client_write` marker the door sets.
+
 The seller console does not write these tables row by row: `catalogue.create_listing`,
 `save_listing`, `set_listing_status` / `set_listings_status`, `apply_listing_media` and
 `duplicate_listing` ([Functions.md](Functions.md)) change a listing and its product or service
-blueprint in one transaction. All but the publish door are `SECURITY INVOKER`, so the policies above
-remain the gate — the functions add the rules a row-level policy cannot express (a service needs a
+blueprint in one transaction. `apply_listing_media` is still `SECURITY INVOKER`, so the policies above
+remain its gate — the functions add the rules a row-level policy cannot express (a service needs a
 freelancer profile; a showcase file must be the seller's) and check each subject UPDATE's row count,
 because an UPDATE RLS refuses matches nothing rather than raising. `set_listing_status` and
 `set_listings_status` are definers (Decision #494 (B)): a client write to the lifecycle columns is

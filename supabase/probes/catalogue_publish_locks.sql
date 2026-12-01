@@ -23,6 +23,28 @@
 \set ON_ERROR_STOP on
 
 BEGIN;
+
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_listing(p_kind text, p_title text, p_delivery_model text DEFAULT NULL, p_team uuid DEFAULT NULL, p_currency text DEFAULT NULL, p_create_category text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := catalogue.create_listing(auth.uid(), p_kind, p_title, p_delivery_model, p_team, p_currency, p_create_category);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_listing(text, text, text, uuid, text, text) TO PUBLIC;
+CREATE FUNCTION pg_temp.save_listing(p_listing uuid, p_patch jsonb) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := catalogue.save_listing(auth.uid(), p_listing, p_patch);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.save_listing(uuid, jsonb) TO PUBLIC;
+
 -- The pg_temp helpers run as authenticated, and 00002500 gives a new function no PUBLIC EXECUTE; this
 -- hands it back to the helpers alone, and rolls back with them.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
@@ -69,15 +91,15 @@ $$;
 -- A One-Off the door would publish: a title, a price and a cover; two buyer questions.
 CREATE FUNCTION pg_temp.ready_service(p_title text, p_model text) RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE
-    v_listing uuid := (catalogue.create_listing('service', p_title, p_model, NULL, 'USD') ->> 'listing_id')::uuid;
+    v_listing uuid := (pg_temp.create_listing('service', p_title, p_model, NULL, 'USD') ->> 'listing_id')::uuid;
 BEGIN
-    PERFORM catalogue.save_listing(v_listing, jsonb_build_object('amount_cents', 5000, 'intake', jsonb_build_array(
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('amount_cents', 5000, 'intake', jsonb_build_array(
         jsonb_build_object('id', 'q1', 'kind', 'text', 'label', 'Deadline?', 'required', true,
             'options', '[]'::jsonb, 'multiple', false, 'slider', false),
         jsonb_build_object('id', 'q2', 'kind', 'text', 'label', 'Style?', 'required', false,
             'options', '[]'::jsonb, 'multiple', false, 'slider', false))));
     IF p_model = 'pipeline' THEN
-        PERFORM catalogue.save_listing(v_listing, jsonb_build_object('stage_template', jsonb_build_array(
+        PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('stage_template', jsonb_build_array(
             jsonb_build_object('name', 'Discovery', 'priceCents', 5000))));
     END IF;
     PERFORM catalogue.apply_listing_media(v_listing, jsonb_build_array(jsonb_build_object(
@@ -120,10 +142,10 @@ DECLARE
     v_currency text;
     v_intake jsonb;
 BEGIN
-    v_listing := (catalogue.create_listing('service', 'Probe locks', 'one_off', NULL, 'USD') ->> 'listing_id')::uuid;
+    v_listing := (pg_temp.create_listing('service', 'Probe locks', 'one_off', NULL, 'USD') ->> 'listing_id')::uuid;
     PERFORM set_config('probe.listing', v_listing::text, true);
 
-    PERFORM catalogue.save_listing(v_listing, jsonb_build_object('currency', 'jpy', 'amount_cents', 5000));
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('currency', 'jpy', 'amount_cents', 5000));
     SELECT b.currency INTO v_currency FROM marketplace.service_blueprints b
       JOIN catalogue.listings l ON l.service_blueprint_id = b.id WHERE l.id = v_listing;
     IF (SELECT currency FROM catalogue.listings WHERE id = v_listing) <> 'JPY' OR v_currency <> 'JPY' THEN
@@ -132,13 +154,13 @@ BEGIN
     END IF;
 
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, jsonb_build_object('currency', 'EURO'));
+        PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('currency', 'EURO'));
         RAISE EXCEPTION 'FAIL a four-letter currency accepted';
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE <> '22023' THEN RAISE EXCEPTION 'FAIL bad currency: % %', SQLSTATE, SQLERRM; END IF;
     END;
 
-    PERFORM catalogue.save_listing(v_listing, jsonb_build_object('intake', jsonb_build_array(
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('intake', jsonb_build_array(
         jsonb_build_object('id', 'q1', 'kind', 'text', 'label', 'Deadline?', 'required', true,
             'options', '[]'::jsonb, 'multiple', false, 'slider', false),
         jsonb_build_object('id', 'q2', 'kind', 'radio', 'label', 'Style', 'required', false,
@@ -146,7 +168,7 @@ BEGIN
             'multiple', false, 'slider', false))));
     SELECT b.intake_fields INTO v_intake FROM marketplace.service_blueprints b
       JOIN catalogue.listings l ON l.service_blueprint_id = b.id WHERE l.id = v_listing;
-    PERFORM catalogue.save_listing(v_listing, jsonb_build_object('intake',
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('intake',
         jsonb_build_array(v_intake -> 1, v_intake -> 0)));
     IF (SELECT b.intake_fields -> 0 ->> 'id' FROM marketplace.service_blueprints b
           JOIN catalogue.listings l ON l.service_blueprint_id = b.id WHERE l.id = v_listing) <> 'q2' THEN
@@ -154,7 +176,7 @@ BEGIN
     END IF;
 
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, jsonb_build_object('intake', jsonb_build_object('id', 'q1')));
+        PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('intake', jsonb_build_object('id', 'q1')));
         RAISE EXCEPTION 'FAIL questions that are not a list accepted';
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE <> '22023' THEN RAISE EXCEPTION 'FAIL non-list intake: % %', SQLSTATE, SQLERRM; END IF;
@@ -188,7 +210,7 @@ BEGIN
     END IF;
 
     BEGIN
-        PERFORM catalogue.save_listing(v_listing, jsonb_build_object('currency', 'EUR'));
+        PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('currency', 'EUR'));
         RAISE EXCEPTION 'FAIL a published listing changed its currency';
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
@@ -196,7 +218,7 @@ BEGIN
             RAISE EXCEPTION 'FAIL fixed currency: % % (%)', SQLSTATE, SQLERRM, v_detail;
         END IF;
     END;
-    PERFORM catalogue.save_listing(v_listing, jsonb_build_object('currency', 'JPY', 'amount_cents', 6000));
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('currency', 'JPY', 'amount_cents', 6000));
     RAISE NOTICE 'PASS once published the currency is refused (22023 currency) unless it is unchanged';
 
     SELECT b.intake_fields INTO v_intake FROM marketplace.service_blueprints b
@@ -205,7 +227,7 @@ BEGIN
     -- reordered · one added · one removed · a kind changed · an id renamed
     FOR v_detail IN SELECT unnest(ARRAY['reorder', 'add', 'remove', 'kind', 'rename']) LOOP
         BEGIN
-            PERFORM catalogue.save_listing(v_listing, jsonb_build_object('intake', CASE v_detail
+            PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('intake', CASE v_detail
                 WHEN 'reorder' THEN jsonb_build_array(v_intake -> 1, v_intake -> 0)
                 WHEN 'add' THEN v_intake || jsonb_build_array(jsonb_build_object('id', 'q3', 'kind', 'text', 'label', 'More?'))
                 WHEN 'remove' THEN jsonb_build_array(v_intake -> 0)
@@ -220,7 +242,7 @@ BEGIN
         END;
     END LOOP;
 
-    PERFORM catalogue.save_listing(v_listing, jsonb_build_object('intake',
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('intake',
         jsonb_set(jsonb_set(v_intake, '{0,label}', '"What is the deadline?"'),
                   '{1,options}', jsonb_build_array(
                       jsonb_build_object('value', 'flat', 'label', 'Flat colour'),
@@ -262,7 +284,7 @@ SELECT pg_temp.act(current_setting('probe.seller')::uuid);
 DO $$
 DECLARE
     v_seller uuid := current_setting('probe.seller')::uuid;
-    v_draft uuid := (catalogue.create_listing('service', 'Probe bare draft', 'one_off', NULL, 'USD') ->> 'listing_id')::uuid;
+    v_draft uuid := (pg_temp.create_listing('service', 'Probe bare draft', 'one_off', NULL, 'USD') ->> 'listing_id')::uuid;
     v_live uuid := pg_temp.ready_service('Probe live one-off', 'one_off');
     v_product uuid;
     v_article uuid;
@@ -276,8 +298,11 @@ BEGIN
         'UPDATE catalogue.listings SET status = ''published'' WHERE id = %L', v_draft)) = '42501',
         '5 nor does a bare UPDATE of status alone');
 
+    -- A fixture written as the probe itself: no client role inserts a product since T&S SN4.
+    PERFORM set_config('role', 'none', true);
     INSERT INTO catalogue.products (owner_user_id, title, price_cents, currency)
     VALUES (v_seller, 'Probe inserted product', 0, 'USD') RETURNING id INTO v_product;
+    PERFORM set_config('role', 'authenticated', true);
     PERFORM pg_temp.ok(pg_temp.state_of(format(
         'INSERT INTO catalogue.listings (owner_user_id, kind, status, product_id, title, currency, published_at)
          VALUES (%L, ''product'', ''published'', %L, ''Probe inserted'', ''USD'', now())', v_seller, v_product)) = '42501',
@@ -302,10 +327,15 @@ BEGIN
         'UPDATE catalogue.listings SET published_at = now() - interval ''1 year'' WHERE id = %L', v_live)) = '42501',
         '5 published_at is the door''s to stamp');
     PERFORM pg_temp.ok(pg_temp.state_of(format(
-        'UPDATE catalogue.listings SET title = ''Probe live one-off, renamed'' WHERE id = %L', v_live)) IS NULL,
-        '5 an ordinary column still saves directly');
+        'UPDATE catalogue.listings SET title = ''Probe live one-off, renamed'' WHERE id = %L', v_live)) = '42501',
+        '5 the copy is the catalogue door''s: a direct title write holds no grant (T&S SN4)');
+    PERFORM pg_temp.ok(pg_temp.state_of(format(
+        'SELECT pg_temp.save_listing(%L, jsonb_build_object(''title'', ''Probe live one-off, renamed''))', v_live))
+        IS NULL, '5 while the door still saves it');
 
+    PERFORM set_config('role', 'none', true);
     INSERT INTO catalogue.articles (owner_user_id, title) VALUES (v_seller, 'Probe article') RETURNING id INTO v_article;
+    PERFORM set_config('role', 'authenticated', true);
     PERFORM pg_temp.ok(pg_temp.state_of(format(
         'UPDATE catalogue.articles SET status = ''published'', published_at = now() WHERE id = %L', v_article)) = '42501',
         '5 a member article is not published by a bare UPDATE (42501, #494 (e))');
@@ -321,7 +351,8 @@ BEGIN
 END $$;
 -- #endregion
 
--- #region 6. A published listing's locks hold against a direct write (MK-57, #494 (A) 3–4)
+-- #region 6. A published listing's locks hold (MK-57, #494 (A) 3–4): a direct write holds no grant
+-- since T&S SN4 (#621 (C)), and through the catalogue door the locks still apply (its client-write marker)
 DO $$
 DECLARE
     v_live uuid := current_setting('probe.live')::uuid;
@@ -329,23 +360,26 @@ DECLARE
     v_product uuid;
 BEGIN
     PERFORM pg_temp.ok(pg_temp.state_of(format(
-        'UPDATE catalogue.listings SET currency = ''EUR'' WHERE id = %L', v_live)) = '22023 currency',
-        '6 a published listing keeps its currency (22023 currency)');
+        'SELECT pg_temp.save_listing(%L, jsonb_build_object(''currency'', ''EUR''))', v_live)) = '22023 currency',
+        '6 a published listing keeps its currency through the door (22023 currency)');
     PERFORM pg_temp.ok(pg_temp.state_of(format(
-        'UPDATE marketplace.service_blueprints SET currency = ''EUR'' WHERE id = %L', v_blueprint)) = '22023 currency',
-        '6 and so does its blueprint');
+        'UPDATE catalogue.listings SET currency = ''EUR'' WHERE id = %L', v_live)) = '42501',
+        '6 and a direct write of it holds no grant (42501)');
+    PERFORM pg_temp.ok(pg_temp.state_of(format(
+        'UPDATE marketplace.service_blueprints SET currency = ''EUR'' WHERE id = %L', v_blueprint)) = '42501',
+        '6 nor of its blueprint''s');
     PERFORM pg_temp.ok(pg_temp.state_of(format(
         'UPDATE marketplace.service_blueprints SET intake_fields = jsonb_build_array(intake_fields -> 1, intake_fields -> 0)
-          WHERE id = %L', v_blueprint)) = '22023 intake',
-        '6 its questions keep their order (22023 intake)');
+          WHERE id = %L', v_blueprint)) = '42501',
+        '6 nor of its questions (42501)');
     PERFORM pg_temp.ok(pg_temp.state_of(format(
-        'UPDATE marketplace.service_blueprints SET intake_fields = jsonb_set(intake_fields, ''{0,label}'', ''"When?"'')
-          WHERE id = %L', v_blueprint)) IS NULL,
-        '6 while their wording still changes directly');
+        'SELECT pg_temp.save_listing(%L, jsonb_build_object(''delivery_model'', ''pipeline''))', v_live))
+        = '22023 delivery_model',
+        '6 a live listing keeps its delivery model through the door (22023 delivery_model)');
     PERFORM pg_temp.ok(pg_temp.state_of(format(
         'UPDATE marketplace.service_blueprints SET delivery_model = ''pipeline'' WHERE id = %L', v_blueprint))
-        = '22023 delivery_model',
-        '6 a live listing keeps its delivery model (22023 delivery_model)');
+        = '42501',
+        '6 and a direct write of it holds no grant (42501)');
     PERFORM pg_temp.ok(pg_temp.state_of(format(
         'INSERT INTO catalogue.listing_media (listing_id, file_id, kind, position) VALUES (%L, %L, ''image'', 2)',
         v_live, current_setting('probe.stranger_file'))) = '42501',
@@ -361,8 +395,8 @@ BEGIN
     IF v_product IS NOT NULL THEN
         PERFORM pg_temp.ok(pg_temp.state_of(format(
             'UPDATE catalogue.products SET currency = CASE WHEN currency = ''EUR'' THEN ''USD'' ELSE ''EUR'' END
-              WHERE id = %L', v_product)) = '22023 currency',
-            '6 a published product keeps its currency');
+              WHERE id = %L', v_product)) = '42501',
+            '6 a product holds no client write grant (42501)');
     END IF;
 END $$;
 -- #endregion
@@ -386,18 +420,18 @@ BEGIN
 
     PERFORM catalogue.set_listing_status(v_pipeline, 'published');
     PERFORM pg_temp.ok(pg_temp.state_of(format(
-        'SELECT catalogue.save_listing(%L, jsonb_build_object(''stage_template'', ''[]''::jsonb))', v_pipeline))
+        'SELECT pg_temp.save_listing(%L, jsonb_build_object(''stage_template'', ''[]''::jsonb))', v_pipeline))
         = 'PG422 at least one stage',
         '7 the editor refuses a published Pipeline''s last stage (PG422)');
     PERFORM pg_temp.ok(pg_temp.state_of(format(
         'UPDATE marketplace.service_blueprints b SET stage_template = ''[]''::jsonb
            FROM catalogue.listings l WHERE l.id = %L AND b.id = l.service_blueprint_id', v_pipeline))
-        = 'PG422 at least one stage',
-        '7 so does a direct UPDATE');
+        = '42501',
+        '7 and a direct UPDATE holds no grant (42501, T&S SN4)');
 
     PERFORM catalogue.set_listing_status(v_pipeline, 'paused');
     PERFORM pg_temp.ok(pg_temp.state_of(format(
-        'SELECT catalogue.save_listing(%L, jsonb_build_object(''stage_template'', ''[]''::jsonb))', v_pipeline)) IS NULL,
+        'SELECT pg_temp.save_listing(%L, jsonb_build_object(''stage_template'', ''[]''::jsonb))', v_pipeline)) IS NULL,
         '7 a paused one may lose them; the gate asks again at the next publish');
 END $$;
 -- #endregion
@@ -444,10 +478,10 @@ END $$;
 -- #region 9. A product with no file to deliver does not publish (MK-60, #488 (a))
 DO $$
 DECLARE
-    v_listing uuid := (catalogue.create_listing('product', 'Probe empty product', NULL, NULL, 'USD') ->> 'listing_id')::uuid;
+    v_listing uuid := (pg_temp.create_listing('product', 'Probe empty product', NULL, NULL, 'USD') ->> 'listing_id')::uuid;
     v_state text;
 BEGIN
-    PERFORM catalogue.save_listing(v_listing, jsonb_build_object('amount_cents', 900, 'file_manifest',
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('amount_cents', 900, 'file_manifest',
         jsonb_build_array(jsonb_build_object('name', 'Notes', 'label', 'Notes', 'extension', '.txt', 'bytes', 1))));
     PERFORM catalogue.apply_listing_media(v_listing, jsonb_build_array(jsonb_build_object(
         'position', 1, 'file_id', current_setting('probe.cover'), 'kind', 'image')));
@@ -455,7 +489,7 @@ BEGIN
     PERFORM pg_temp.ok(v_state = 'PG422 a file to deliver',
         format('9 a product whose files name no library file is refused (PG422 a file to deliver; got %s)', v_state));
 
-    PERFORM catalogue.save_listing(v_listing, jsonb_build_object('file_manifest', jsonb_build_array(jsonb_build_object(
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('file_manifest', jsonb_build_array(jsonb_build_object(
         'name', 'Bundle.zip', 'label', 'Bundle', 'extension', '.zip', 'bytes', 1, 'fileId', current_setting('probe.zip')))));
     PERFORM pg_temp.ok((catalogue.set_listing_status(v_listing, 'published') -> 'version' ->> 'version')::integer = 1,
         '9 with a library file attached it publishes and freezes version 1');

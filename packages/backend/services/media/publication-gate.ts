@@ -13,10 +13,17 @@ import {
 	publicationRefusalMessage,
 	type PublicationScores,
 	SafetyNodeErrorSchema,
+	SCREEN_RETURN_FRAMES,
 	SCREEN_STILL_MAX_EDGE,
 	SCREEN_STILL_QUALITY,
 } from "@projective/types/files";
-import type { AutomatedFindingInput } from "@projective/types/ops";
+import {
+	type AutomatedFindingInput,
+	type ModerationHostedThresholds,
+	SIGHTENGINE_OFFENSIVE_CLASSES,
+	SIGHTENGINE_VIOLENCE_CLASSES,
+	type SightengineImageResponse,
+} from "@projective/types/ops";
 import { serverEnv } from "../../core/env.ts";
 import {
 	callSafetyNode,
@@ -27,13 +34,22 @@ import {
 } from "../../core/safety-node.ts";
 import { getServiceClient } from "../../core/supabase.ts";
 import { ReportsBackendService } from "../moderation/ReportsBackendService.ts";
+import {
+	checkImage,
+	glassFrontImage,
+	readHostedThresholds,
+	SIGHTENGINE_MODEL_VERSION,
+	type SightengineConfig,
+	sightengineConfig,
+	type SightengineFetch,
+} from "../moderation/sightengine.ts";
 import type { EncodedImage, StillsJob, StillsResult } from "./image-jobs.ts";
 import { MediaPipeline, MediaRejectedError, MediaUnavailableError } from "./pipeline.ts";
 
 /**
- * publication-gate — NudeNet and OCR on the safety node before anything reaches the Glass Front
- * (T&S SN3; EPI §6.3; SEC Z1, Z3–Z5, P-1, P-3, P-4; Decisions #148, #340 rulings T2, T3 (a), T3 (b),
- * #345 (e)).
+ * publication-gate — NudeNet and OCR on the safety node, then Sightengine's violence and hate-symbol
+ * models, before anything reaches the Glass Front (T&S SN3, SN4; EPI §6.3; SEC Z1, Z3–Z6, P-1, P-3,
+ * P-4; Decisions #148, #340 rulings T2, T2 (b), (c), T3 (a), T3 (b), #345 (e)).
  *
  * Every write of a picture to a public surface calls {@link screenForPublication} once, on the bytes
  * of the library original it is cut from, before a byte is written: the rendition cut
@@ -49,21 +65,28 @@ import { MediaPipeline, MediaRejectedError, MediaUnavailableError } from "./pipe
  *    against `moderation_image_thresholds`, sent with each request (Decision #345 (e)). An animated GIF
  *    also goes to `POST /screen/video`, which samples one frame every 2 s, at most 30, the first and
  *    last always (ruling T2). The node's `ocr_text` runs through Tier 1 (`piiCategories`) in memory.
- * 3. **clean** → the caller cuts and writes. **flagged** → nothing public is written: a
- *    {@link MediaFlaggedError} (a 422 naming what was found), a correction notice, and one automated
- *    finding per detector that fired (`nudenet`, `ocr`; ids and scores only). The library original
- *    stays uploaded and private. **unavailable** → a {@link MediaUnavailableError} (a 503); nothing
- *    publishes unscreened.
- * 4. Every verdict the node answers is kept in `files.publication_screenings`, through
+ * 3. A picture the node passed goes to the hosted classifier ({@link screenHosted}, T&S SN4):
+ *    Sightengine's `violence` and `offensive-2.0` models, on the same still and, for an animation,
+ *    the very frames the node sampled (`return_frames`), against `moderation_hosted_thresholds`. A
+ *    picture the node refused is not sent: one refusal is enough, and a sub-processor sees no more
+ *    than it must. Sightengine is never asked about nudity, and never stands in for the node.
+ * 4. **clean** (NudeNet ∪ OCR ∪ Sightengine found nothing) → the caller cuts and writes. **flagged** →
+ *    nothing public is written: a {@link MediaFlaggedError} (a 422 naming what was found), a
+ *    correction notice, and one automated finding per detector that fired (`nudenet`, `ocr`,
+ *    `sightengine`; ids and scores only). The library original stays uploaded and private.
+ *    **unavailable** → a {@link MediaUnavailableError} (a 503); nothing publishes unscreened.
+ * 5. Every verdict the node or Sightengine answers is kept in `files.publication_screenings`, through
  *    `files.record_publication_screening`, which also sends the notice.
  *
- * The gate fails closed (EPI §3.2): production with `MODERATION_BACKEND_LIVE` off, or without a usable
- * node, refuses every publication with a 503. Development publishes unscreened after one log line, and
+ * The gate fails closed (EPI §3.2): production with `MODERATION_BACKEND_LIVE` or
+ * `HOSTED_MODERATION_LIVE` off, or without a usable node or Sightengine credentials, refuses every
+ * publication with a 503. Development publishes unscreened after one log line, and
  * `pj.dev.moderation` simulates each verdict there.
  *
- * Nothing here keeps a byte of the picture or a word of its text: the bytes go to the node and nowhere
- * else, `ocr_text` is read once and dropped, and every row and log line carries ids, labels, entity
- * types and scores only.
+ * Nothing here keeps a byte of the picture or a word of its text: the bytes go to the node and, for a
+ * public picture the node passed, to Sightengine (a sub-processor sent Glass Front material only, EPI
+ * §3.4, §3.5 rule 2), and nowhere else; `ocr_text` and the returned frames are read once and dropped;
+ * every row and log line carries ids, labels, entity types and scores only.
  */
 
 // #region Outcomes
@@ -140,6 +163,13 @@ export interface PublicationGateDeps {
 	record?: (row: ScreeningRecord) => Promise<boolean>;
 	/** File one automated finding. */
 	file?: (finding: AutomatedFindingInput) => Promise<boolean>;
+	/** `HOSTED_MODERATION_LIVE` (T&S SN4). */
+	hostedGate?: boolean;
+	/** Sightengine's credentials, `null` when they are not usable. */
+	hostedConfig?: SightengineConfig | null;
+	hostedFetch?: SightengineFetch;
+	/** `moderation_hosted_thresholds`: the param, its defaults when absent, `null` when it is ill-formed. */
+	hostedThresholds?: () => Promise<ModerationHostedThresholds | null>;
 }
 // #endregion
 
@@ -195,34 +225,47 @@ async function fileFinding(finding: AutomatedFindingInput): Promise<boolean> {
 	return filed.ok;
 }
 
-const LIVE: Required<Pick<PublicationGateDeps, "stills" | "thresholds" | "record" | "file">> = {
+const LIVE: Required<
+	Pick<PublicationGateDeps, "stills" | "thresholds" | "record" | "file" | "hostedThresholds">
+> = {
 	stills: (job) => MediaPipeline.run(job),
 	thresholds: readThresholds,
 	record: recordScreening,
 	file: fileFinding,
+	hostedThresholds: readHostedThresholds,
 };
 // #endregion
 
 // #region The node
 
 /** What one route answered: a verdict, or why there is none. */
-type NodeAnswer =
+export type NodeAnswer =
 	| { kind: "verdict"; verdict: MediaVerdict }
 	| { kind: "unavailable" }
 	| { kind: "refused"; message: string };
 
-async function screenOnNode(
+/**
+ * Send one picture (`image`) or animation / video (`video`) to the node. `returnFrames` asks
+ * `/screen/video` for the frames it sampled, for the hosted classifier to screen the same set.
+ */
+export async function screenOnNode(
 	config: SafetyNodeConfig,
 	route: "image" | "video",
 	file: Blob,
-	request: PublicationRequest,
+	request: Pick<PublicationRequest, "purpose" | "itemId">,
 	thresholds: ModerationImageThresholds | null,
 	fetcher: SafetyNodeFetch | undefined,
+	returnFrames = false,
 ): Promise<NodeAnswer> {
 	const form = new FormData();
 	form.append("purpose", NODE_PURPOSE[request.purpose]);
-	form.append(route, file, route === "image" ? "still.webp" : "animation.gif");
+	form.append(
+		route,
+		file,
+		route === "image" ? "still.webp" : file.type === "image/gif" ? "animation.gif" : "video.mp4",
+	);
 	if (thresholds) form.append("moderation_image_thresholds", JSON.stringify(thresholds));
+	if (route === "video" && returnFrames) form.append("return_frames", SCREEN_RETURN_FRAMES);
 	const response = await callSafetyNode(config, {
 		method: "POST",
 		path: `/screen/${route}`,
@@ -279,6 +322,159 @@ function topScores(rows: ReadonlyArray<{ key: string; score: number }>): Record<
 }
 // #endregion
 
+// #region The hosted classifier (T&S SN4)
+
+/** The sentence a picture Sightengine will not read gets (its `media_error`): refused, never let through. */
+export const PICTURE_UNCHECKABLE =
+	"This picture can't be checked, so it can't be published. Choose another picture.";
+
+/** How many pictures go to Sightengine at once. */
+const HOSTED_CONCURRENCY = 4;
+
+const VIOLENCE_LABELS: ReadonlySet<string> = new Set(SIGHTENGINE_VIOLENCE_CLASSES);
+const HATE_LABELS: ReadonlySet<string> = new Set(SIGHTENGINE_OFFENSIVE_CLASSES);
+
+/**
+ * The labels one answer scored at or over their thresholds, or `null` when a threshold names a label
+ * the answer does not carry (a changed response, read as no answer: fail closed).
+ */
+export function hostedLabels(
+	body: SightengineImageResponse,
+	thresholds: ModerationHostedThresholds["image"],
+): Array<{ label: string; score: number }> | null {
+	const found: Array<{ label: string; score: number }> = [];
+	for (const [label, limit] of Object.entries(thresholds)) {
+		if (limit === undefined) continue;
+		const value = VIOLENCE_LABELS.has(label) ? body.violence.classes[label] : body.offensive[label];
+		if (value === undefined) return null;
+		if (value >= limit) found.push({ label, score: Math.round(value * 10_000) / 10_000 });
+	}
+	return found;
+}
+
+/** What the hosted screen needs besides the pictures. */
+export interface HostedScreenContext {
+	development: boolean;
+	gate: boolean;
+	config: SightengineConfig | null;
+	fetch?: SightengineFetch;
+	thresholds: () => Promise<ModerationHostedThresholds | null>;
+	record: (row: ScreeningRecord) => Promise<boolean>;
+	file: (finding: AutomatedFindingInput) => Promise<boolean>;
+}
+
+/**
+ * Screen a public picture's still and frames with Sightengine (T&S SN4): resolves `true` when screened
+ * clean, `false` when development let it through with the gate off; throws {@link MediaFlaggedError}
+ * (422, with the notice and one finding per reason), {@link MediaRejectedError} (422) when Sightengine
+ * will not read a picture, and {@link MediaUnavailableError} (503) when the screen could not run.
+ * `pictures[0]` is the still every rendition is cut from; the rest are the node's sampled frames.
+ */
+export async function screenHosted(
+	pictures: readonly Blob[],
+	request: Pick<PublicationRequest, "purpose" | "itemId" | "actorUserId">,
+	ctx: HostedScreenContext,
+): Promise<boolean> {
+	const id = request.itemId;
+	// Built before any check: a purpose outside the Glass Front throws here and nothing is sent.
+	const target = glassFrontImage(request.purpose);
+	if (!ctx.gate || !ctx.config) {
+		const why = ctx.gate
+			? "SIGHTENGINE_API_USER / SIGHTENGINE_API_SECRET are not usable"
+			: "HOSTED_MODERATION_LIVE is off";
+		if (ctx.development) {
+			console.info(`[media:publication-gate] published ${id} without the hosted screen: ${why}`);
+			return false;
+		}
+		console.error(
+			`[media:publication-gate] refused ${id}: ${why} in production, so nothing is published unscreened`,
+		);
+		throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+	}
+	const thresholds = await ctx.thresholds();
+	if (!thresholds) throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+
+	const config = ctx.config;
+	const labels: Array<{ label: string; score: number; frame: number }> = [];
+	for (let start = 0; start < pictures.length; start += HOSTED_CONCURRENCY) {
+		const batch = pictures.slice(start, start + HOSTED_CONCURRENCY);
+		const answers = await Promise.all(
+			batch.map((picture) => checkImage(target, picture, config, ctx.fetch)),
+		);
+		for (const [offset, answer] of answers.entries()) {
+			if (answer.kind === "unavailable") {
+				throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+			}
+			if (answer.kind === "refused") throw new MediaRejectedError(PICTURE_UNCHECKABLE);
+			const found = hostedLabels(answer.body, thresholds.image);
+			if (!found) {
+				console.error(
+					`[media:publication-gate] Sightengine's answer for ${id} lacks a class the thresholds name`,
+				);
+				throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+			}
+			labels.push(...found.map((f) => ({ ...f, frame: start + offset })));
+		}
+	}
+
+	const found: PublicationRefusalCategory[] = [];
+	if (labels.some((l) => VIOLENCE_LABELS.has(l.label))) found.push("violence");
+	if (labels.some((l) => HATE_LABELS.has(l.label))) found.push("hate_symbols");
+	const kept = await ctx.record({
+		itemId: id,
+		purpose: request.purpose,
+		verdict: found.length > 0 ? "flagged" : "clean",
+		scores: { frames: pictures.length, categories: labels, text_entities: [] },
+		modelVersions: { sightengine: SIGHTENGINE_MODEL_VERSION },
+		actorUserId: request.actorUserId,
+		notify: found,
+	});
+	if (found.length === 0) {
+		// Every verdict is kept (EPI §6.3): a clean one the database would not take is not published.
+		if (!kept) throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+		return true;
+	}
+	for (const [reason, set] of [["violence", VIOLENCE_LABELS], ["hate", HATE_LABELS]] as const) {
+		const scores = topScores(
+			labels.filter((l) => set.has(l.label)).map((l) => ({ key: l.label, score: l.score })),
+		);
+		if (Object.keys(scores).length === 0) continue;
+		await ctx.file({
+			detector: "sightengine",
+			subjectType: "file",
+			subjectId: id,
+			reportedUserId: request.actorUserId,
+			reason,
+			evidence: {
+				ids: [id],
+				categories: Object.keys(scores),
+				scores,
+				model: "sightengine",
+				version: SIGHTENGINE_MODEL_VERSION,
+			},
+		});
+	}
+	console.warn(
+		`[media:publication-gate] refused ${id} for ${request.purpose}: ${
+			found.join(", ")
+		} (Sightengine)`,
+	);
+	throw new MediaFlaggedError(found);
+}
+
+/** A node-returned frame's bytes as a WebP blob; `null` when it is not base64. */
+export function frameBlob(frame: string): Blob | null {
+	try {
+		const binary = atob(frame);
+		const bytes = new Uint8Array(binary.length);
+		for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+		return bytes.length > 0 ? new Blob([bytes], { type: "image/webp" }) : null;
+	} catch {
+		return null;
+	}
+}
+// #endregion
+
 // #region The gate
 
 /**
@@ -291,10 +487,22 @@ export async function screenForPublication(
 	request: PublicationRequest,
 	deps: PublicationGateDeps = {},
 ): Promise<ScreenedPicture> {
-	const env = deps.development === undefined || deps.gate === undefined ? serverEnv() : null;
+	const env =
+		deps.development === undefined || deps.gate === undefined || deps.hostedGate === undefined
+			? serverEnv()
+			: null;
 	const development = deps.development ?? env?.appEnv === "development";
 	const gate = deps.gate ?? env?.moderationBackendLive ?? false;
 	const live = { ...LIVE, ...deps };
+	const hosted: HostedScreenContext = {
+		development,
+		gate: deps.hostedGate ?? env?.hostedModerationLive ?? false,
+		config: deps.hostedConfig !== undefined ? deps.hostedConfig : sightengineConfig(),
+		fetch: deps.hostedFetch,
+		thresholds: live.hostedThresholds,
+		record: live.record,
+		file: live.file,
+	};
 	const id = request.itemId;
 
 	const decoded = await live.stills({
@@ -375,6 +583,7 @@ export async function screenForPublication(
 	answers.push({ route: "image", verdict: image.verdict });
 	// An animated GIF is screened frame by frame too (ruling T2); the still above is its first frame,
 	// the thumbnail every rendition of it is cut from.
+	let frames: string[] | undefined;
 	if (decoded.source.animated && request.mime === "image/gif") {
 		const video = await screenOnNode(
 			config,
@@ -383,12 +592,14 @@ export async function screenForPublication(
 			request,
 			thresholds,
 			deps.fetch,
+			hosted.gate && hosted.config !== null,
 		);
 		if (video.kind === "unavailable") {
 			throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
 		}
 		if (video.kind === "refused") throw new MediaRejectedError(video.message);
 		answers.push({ route: "video", verdict: video.verdict });
+		frames = video.verdict.frames;
 	}
 
 	const judged = answers.map((a) => ({ ...a, ...judge(a.verdict) }));
@@ -412,7 +623,22 @@ export async function screenForPublication(
 			throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
 		}
 	}
-	if (found.length === 0) return out;
+	if (found.length === 0) {
+		// The node passed it: Sightengine screens the same still and, for an animation, the same frames.
+		const pictures: Blob[] = [new Blob([still.bytes as BlobPart], { type: "image/webp" })];
+		if (decoded.source.animated && request.mime === "image/gif" && hosted.gate && hosted.config) {
+			const blobs = (frames ?? []).map(frameBlob);
+			if (blobs.length === 0 || blobs.some((b) => b === null)) {
+				console.error(`[media:publication-gate] /screen/video returned no usable frames for ${id}`);
+				throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+			}
+			pictures.push(...blobs as Blob[]);
+		}
+		frames = undefined;
+		const screened = await screenHosted(pictures, request, hosted);
+		return screened ? out : { ...out, screened: false };
+	}
+	frames = undefined;
 
 	const labels = judged.flatMap((j) =>
 		j.verdict.scores.categories.map((c) => ({ key: c.label, score: c.score }))

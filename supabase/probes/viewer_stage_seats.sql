@@ -14,6 +14,19 @@
 
 BEGIN;
 
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.instantiate_service_blueprint(p_blueprint_id uuid, p_intake jsonb DEFAULT '{}'::jsonb, p_currency text DEFAULT NULL, p_idempotency_key text DEFAULT NULL, p_title text DEFAULT NULL, p_brief text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := marketplace.instantiate_service_blueprint(auth.uid(), p_blueprint_id, p_intake, p_currency, p_idempotency_key, p_title, p_brief);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.instantiate_service_blueprint(uuid, jsonb, text, text, text, text) TO PUBLIC;
+
+
 -- #region 0. Fixtures (as postgres)
 -- A published TEAM pipeline with stages, its seller, an active member who did not list it, an adult
 -- buyer outside the team with no draft of it, a stranger, and a freelancer outside the team.
@@ -93,7 +106,7 @@ DO $$
 DECLARE
     v jsonb;
 BEGIN
-    v := marketplace.instantiate_service_blueprint(
+    v := pg_temp.instantiate_service_blueprint(
         current_setting('probe.bp')::uuid, '{}', NULL, 'probe-viewer-seats-0001');
     PERFORM set_config('probe.project', v->>'project_id', true);
     RAISE NOTICE 'PASS instantiated % (% stages)', v->>'slug', v->>'stage_count';

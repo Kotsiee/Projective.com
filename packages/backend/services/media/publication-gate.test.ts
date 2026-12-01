@@ -1,16 +1,22 @@
 import { assert, assertEquals, assertFalse, assertInstanceOf, assertRejects } from "@std/assert";
-import type { AutomatedFindingInput } from "@projective/types/ops";
+import {
+	type AutomatedFindingInput,
+	DEFAULT_MODERATION_HOSTED_THRESHOLDS,
+} from "@projective/types/ops";
 import { type MediaVerdict, PUBLICATION_SCREEN_UNAVAILABLE } from "@projective/types/files";
 import type { StillsJob, StillsResult } from "./image-jobs.ts";
 import { MediaRejectedError, MediaUnavailableError } from "./pipeline.ts";
 import {
 	ANIMATION_UNCHECKABLE,
 	MediaFlaggedError,
+	PICTURE_UNCHECKABLE,
 	type PublicationGateDeps,
 	type PublicationRequest,
 	screenForPublication,
+	screenHosted,
 	type ScreeningRecord,
 } from "./publication-gate.ts";
+import { PrivateZoneError } from "../moderation/sightengine.ts";
 
 // #region Fixtures
 const CONFIG = { url: "http://node.test", token: "t".repeat(40) };
@@ -20,6 +26,7 @@ function verdict(
 	over: Partial<MediaVerdict["scores"]> = {},
 	ocr: string[] = [""],
 	frames = 1,
+	returned?: string[],
 ): MediaVerdict {
 	const scores = { frames, categories: [], text_entities: [], ...over };
 	const flagged = scores.categories.length > 0 || scores.text_entities.length > 0;
@@ -30,12 +37,46 @@ function verdict(
 		model: "nudenet+ocr",
 		version: VERSION,
 		ms: 40,
+		...(returned ? { frames: returned } : {}),
+	};
+}
+
+/** `n` frames as the node returns them: base64 WebP (here, any non-empty bytes). */
+const FRAMES = (n: number) => Array.from({ length: n }, (_, i) => btoa(`RIFF-frame-${i}`));
+
+const HOSTED_CONFIG = { apiUser: "1234567", apiSecret: "s3cret-".repeat(4) };
+
+/** Sightengine's 200 for one picture: every class low unless `over` raises it. */
+function sightengine(over: Record<string, number> = {}) {
+	const v = (k: string) => over[k] ?? 0.01;
+	return {
+		status: "success",
+		request: { id: "req_1", timestamp: 1, operations: 2 },
+		violence: {
+			prob: Math.max(v("physical_violence"), v("firearm_threat"), v("combat_sport")),
+			classes: {
+				physical_violence: v("physical_violence"),
+				firearm_threat: v("firearm_threat"),
+				combat_sport: v("combat_sport"),
+			},
+		},
+		offensive: {
+			nazi: v("nazi"),
+			asian_swastika: v("asian_swastika"),
+			confederate: v("confederate"),
+			supremacist: v("supremacist"),
+			terrorist: v("terrorist"),
+			middle_finger: v("middle_finger"),
+		},
+		media: { id: "med_1", uri: "still.webp" },
 	};
 }
 
 interface Harness {
 	deps: PublicationGateDeps;
 	calls: Array<{ path: string; form: FormData }>;
+	/** Every Sightengine call: its route and form (the picture's bytes, the models, never text). */
+	hosted: Array<{ url: string; form: FormData }>;
 	records: ScreeningRecord[];
 	findings: AutomatedFindingInput[];
 	jobs: StillsJob[];
@@ -44,13 +85,27 @@ interface Harness {
 /** A gate with every edge stubbed: the node answers per route from `answers`. */
 function harness(
 	answers: Record<string, () => Response | null>,
-	over: Partial<PublicationGateDeps> & { animated?: boolean } = {},
+	over: Partial<PublicationGateDeps> & {
+		animated?: boolean;
+		/** Sightengine's answer per call, by call index; default clean. */
+		hostedAnswer?: (call: number) => Response | null;
+	} = {},
 ): Harness {
-	const h: Harness = { deps: {}, calls: [], records: [], findings: [], jobs: [] };
+	const h: Harness = { deps: {}, calls: [], hosted: [], records: [], findings: [], jobs: [] };
 	h.deps = {
 		development: false,
 		gate: true,
 		config: CONFIG,
+		hostedGate: true,
+		hostedConfig: HOSTED_CONFIG,
+		hostedThresholds: () => Promise.resolve(DEFAULT_MODERATION_HOSTED_THRESHOLDS),
+		hostedFetch: (input, init) => {
+			const call = h.hosted.length;
+			h.hosted.push({ url: String(input), form: init.body as FormData });
+			const answer = over.hostedAnswer ? over.hostedAnswer(call) : json(sightengine())();
+			if (!answer) return Promise.reject(new DOMException("timed out", "TimeoutError"));
+			return Promise.resolve(answer);
+		},
 		fetch: (input, init) => {
 			const path = new URL(input).pathname;
 			h.calls.push({ path, form: init.body as FormData });
@@ -107,12 +162,15 @@ Deno.test("a clean picture is screened once on the 1280 px still, its verdict ke
 		JSON.parse(String(h.calls[0].form.get("moderation_image_thresholds"))).EMAIL_ADDRESS,
 		0.6,
 	);
-	assertEquals(h.records.length, 1);
-	assertEquals([h.records[0].verdict, h.records[0].purpose, h.records[0].notify.length], [
-		"clean",
-		"group_photo",
-		0,
+	// The node's verdict and Sightengine's are both kept; Sightengine saw the same 1280 px still once.
+	assertEquals(h.records.map((r) => [r.verdict, r.purpose, r.notify.length]), [
+		["clean", "group_photo", 0],
+		["clean", "group_photo", 0],
 	]);
+	assertEquals(h.records[1].modelVersions, { sightengine: "violence+offensive-2.0" });
+	assertEquals(h.hosted.length, 1);
+	assertEquals(h.hosted[0].url, "https://api.sightengine.com/1.0/check.json");
+	assertEquals(h.hosted[0].form.get("models"), "violence,offensive-2.0");
 	assertEquals(h.findings.length, 0);
 });
 
@@ -142,6 +200,7 @@ Deno.test("nudity is refused with a 422 naming it, one notice, one nudenet findi
 		REQUEST.actorUserId,
 	]);
 	assertEquals(f.evidence.scores, { FEMALE_BREAST_EXPOSED: 0.81 });
+	assertEquals(h.hosted.length, 0, "a picture the node refused is never sent to Sightengine");
 });
 
 Deno.test("contact details the node missed are caught by Tier 1 over the OCR text, which is never kept", async () => {
@@ -162,11 +221,21 @@ Deno.test("an animated GIF is screened frame by frame too, and an animation the 
 	const gif = { ...REQUEST, mime: "image/gif" };
 	const clean = harness({
 		"/screen/image": json(verdict()),
-		"/screen/video": json(verdict({}, [""], 30)),
+		"/screen/video": json(verdict({}, [""], 30, FRAMES(30))),
 	}, { animated: true });
 	await screenForPublication(gif, clean.deps);
 	assertEquals(clean.calls.map((c) => c.path), ["/screen/image", "/screen/video"]);
-	assertEquals(clean.records.map((r) => r.scores.frames), [1, 30]);
+	// The node was asked for its frames, and Sightengine screened the still and those 30 frames.
+	assertEquals(clean.calls[1].form.get("return_frames"), "webp");
+	assertEquals(clean.records.map((r) => r.scores.frames), [1, 30, 31]);
+	assertEquals(clean.hosted.length, 31);
+
+	// Frames the node did not return cannot be screened, so the animation is not published.
+	const frameless = harness({
+		"/screen/image": json(verdict()),
+		"/screen/video": json(verdict({}, [""], 30)),
+	}, { animated: true });
+	await assertRejects(() => screenForPublication(gif, frameless.deps), MediaUnavailableError);
 
 	const flaggedLate = harness({
 		"/screen/image": json(verdict()),
@@ -245,6 +314,129 @@ Deno.test("pj.dev.moderation simulates each verdict in development only", async 
 	await screenForPublication({ ...REQUEST, override: "flagged" }, forged.deps);
 	assertEquals(forged.calls.length, 1);
 	assertEquals(forged.records[0].modelVersions, VERSION);
+});
+
+Deno.test("Sightengine: violence on one sampled frame refuses the whole animation, with a notice and a sightengine finding", async () => {
+	const gif = { ...REQUEST, mime: "image/gif" };
+	const h = harness({
+		"/screen/image": json(verdict()),
+		"/screen/video": json(verdict({}, [""], 30, FRAMES(30))),
+	}, {
+		animated: true,
+		hostedAnswer: (call) => json(sightengine(call === 17 ? { physical_violence: 0.93 } : {}))(),
+	});
+	const error = await assertRejects(() => screenForPublication(gif, h.deps), MediaFlaggedError);
+	assertEquals(error.categories, ["violence"]);
+	assert(error.message.includes("violence") && error.message.includes("private"));
+	const hosted = h.records[2];
+	assertEquals([hosted.verdict, hosted.notify], ["flagged", ["violence"]]);
+	assertEquals(hosted.scores.categories, [{ label: "physical_violence", score: 0.93, frame: 17 }]);
+	assertEquals(h.findings.map((f) => [f.detector, f.reason, f.subjectId]), [[
+		"sightengine",
+		"violence",
+		REQUEST.itemId,
+	]]);
+	assertEquals(h.findings[0].evidence.scores, { physical_violence: 0.93 });
+});
+
+Deno.test("Sightengine: a hate symbol is refused; a combat sport, a temple's swastika and a raised finger publish", async () => {
+	const hate = harness({ "/screen/image": json(verdict()) }, {
+		hostedAnswer: () => json(sightengine({ nazi: 0.9, supremacist: 0.8 }))(),
+	});
+	const error = await assertRejects(
+		() => screenForPublication(REQUEST, hate.deps),
+		MediaFlaggedError,
+	);
+	assertEquals(error.categories, ["hate_symbols"]);
+	assert(error.message.includes("a hate symbol"));
+	assertEquals(hate.findings.map((f) => [f.detector, f.reason]), [["sightengine", "hate"]]);
+	assertEquals(Object.keys(hate.findings[0].evidence.scores).sort(), ["nazi", "supremacist"]);
+
+	const benign = harness({ "/screen/image": json(verdict()) }, {
+		hostedAnswer: () =>
+			json(sightengine({ combat_sport: 0.99, asian_swastika: 0.97, middle_finger: 0.95 }))(),
+	});
+	const out = await screenForPublication(REQUEST, benign.deps);
+	assert(out.screened);
+	assertEquals(benign.findings.length, 0);
+});
+
+Deno.test("Sightengine fails closed: a timeout, a server error or a changed body is a 503; a picture it will not read is a 422", async () => {
+	for (
+		const answer of [
+			() => null,
+			json({ status: "failure", error: { type: "server_error", code: 950, message: "x" } }, 500),
+			json({ status: "failure", error: { type: "usage_limit", code: 33, message: "x" } }, 429),
+			json({ status: "success", request: { id: "r" }, violence: { prob: 0.1 } }),
+			json({ ...sightengine(), offensive: { asian_swastika: 0.01 } }),
+		]
+	) {
+		const h = harness({ "/screen/image": json(verdict()) }, { hostedAnswer: () => answer() });
+		const error = await assertRejects(
+			() => screenForPublication(REQUEST, h.deps),
+			MediaUnavailableError,
+		);
+		assertEquals(error.message, PUBLICATION_SCREEN_UNAVAILABLE);
+		assertEquals(h.records.length, 1, "only the node's verdict is kept");
+	}
+	const tiny = harness({ "/screen/image": json(verdict()) }, {
+		hostedAnswer: () =>
+			json({ status: "failure", error: { type: "media_error", code: 16, message: "x" } }, 400)(),
+	});
+	const refused = await assertRejects(
+		() => screenForPublication(REQUEST, tiny.deps),
+		MediaRejectedError,
+	);
+	assertEquals(refused.message, PICTURE_UNCHECKABLE);
+});
+
+Deno.test("Sightengine off: production refuses every publication, development publishes after the node alone", async () => {
+	const prod = harness({ "/screen/image": json(verdict()) }, { hostedGate: false });
+	await assertRejects(() => screenForPublication(REQUEST, prod.deps), MediaUnavailableError);
+	const noKeys = harness({ "/screen/image": json(verdict()) }, { hostedConfig: null });
+	await assertRejects(() => screenForPublication(REQUEST, noKeys.deps), MediaUnavailableError);
+	assertEquals([prod.hosted.length, noKeys.hosted.length], [0, 0]);
+
+	const dev = harness({ "/screen/image": json(verdict()) }, {
+		hostedGate: false,
+		development: true,
+	});
+	const out = await screenForPublication(REQUEST, dev.deps);
+	assertFalse(out.screened);
+	assertEquals([dev.calls.length, dev.hosted.length, dev.records.length], [1, 0, 1]);
+
+	// An ill-formed thresholds param fails closed too.
+	const typo = harness({ "/screen/image": json(verdict()) }, {
+		hostedThresholds: () => Promise.resolve(null),
+	});
+	await assertRejects(() => screenForPublication(REQUEST, typo.deps), MediaUnavailableError);
+});
+
+Deno.test("a private-zone picture cannot reach Sightengine: no target can be built for it", async () => {
+	let fetched = 0;
+	const ctx = {
+		development: false,
+		gate: true,
+		config: HOSTED_CONFIG,
+		fetch: () => {
+			fetched++;
+			return Promise.resolve(Response.json(sightengine()));
+		},
+		thresholds: () => Promise.resolve(DEFAULT_MODERATION_HOSTED_THRESHOLDS),
+		record: () => Promise.resolve(true),
+		file: () => Promise.resolve(true),
+	};
+	for (const purpose of ["message_attachment", "stage_submission", "library", "dispute_evidence"]) {
+		await assertRejects(
+			() =>
+				screenHosted([new Blob([new Uint8Array([1])])], {
+					...REQUEST,
+					purpose: purpose as PublicationRequest["purpose"],
+				}, ctx),
+			PrivateZoneError,
+		);
+	}
+	assertEquals(fetched, 0, "nothing was sent");
 });
 
 Deno.test("a clean verdict the database would not keep is not published", async () => {

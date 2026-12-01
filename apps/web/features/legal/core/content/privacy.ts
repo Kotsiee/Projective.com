@@ -181,7 +181,7 @@ const YOUNG_PEOPLE: LegalClause = {
 	],
 };
 
-/** `.env.example` processors (Supabase; Resend, with the contacts sync behind `newsletter.provider_sync`, Decision #502; Stripe; Google Web Risk; Voyage AI; Cloudflare Turnstile, `TURNSTILE_*`, Decision #447; web push, `VAPID_*`, payloads encrypted per RFC 8291 in `packages/backend/services/comms/transport-webpush.ts`; calendar providers, `GOOGLE_/MICROSOFT_INTEGRATION_*`; Zoom) · sign-in: `supabase/config.toml` (Google on; Apple and SMS off) and SAML SSO (`routes/api/auth/sso.ts`) · storage: Google Drive, the one storage connector a person can reach (seed `00005050`) · `integrations.provider_kind` `calendar` / `freebusy` · PRODUCT_SPEC.md §Settings (Connected accounts). */
+/** `.env.example` processors (Supabase; Resend, with the contacts sync behind `newsletter.provider_sync`, Decision #502; Stripe; Google Web Risk; Sightengine, `SIGHTENGINE_*` behind `HOSTED_MODERATION_LIVE`, T&S SN4 (Glass Front only, EPI §3.4); Voyage AI; Cloudflare Turnstile, `TURNSTILE_*`, Decision #447; web push, `VAPID_*`, payloads encrypted per RFC 8291 in `packages/backend/services/comms/transport-webpush.ts`; calendar providers, `GOOGLE_/MICROSOFT_INTEGRATION_*`; Zoom) · sign-in: `supabase/config.toml` (Google on; Apple and SMS off) and SAML SSO (`routes/api/auth/sso.ts`) · storage: Google Drive, the one storage connector a person can reach (seed `00005050`) · `integrations.provider_kind` `calendar` / `freebusy` · PRODUCT_SPEC.md §Settings (Connected accounts). */
 const SHARING: LegalClause = {
 	id: "sharing",
 	heading: "Who we share it with",
@@ -218,6 +218,11 @@ const SHARING: LegalClause = {
 					"Google Web Risk",
 					"Checks links shared in messages; the full link is sent",
 					"When link checks are switched on",
+				],
+				[
+					"Sightengine",
+					"Checks what you publish for everyone to see, a picture or the text of your profile's headline and bio, a listing, a service or product page or a project brief, for violence, hate symbols, hate speech, abuse and threats. Private files and messages are never sent",
+					"When public content checks are switched on",
 				],
 				[
 					"Voyage AI",

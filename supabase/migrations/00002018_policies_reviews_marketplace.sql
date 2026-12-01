@@ -20,17 +20,9 @@ SELECT TO public USING (
 -- freelancer), and `FOR ALL` included DELETE, a hard delete that cascaded into
 -- `catalogue.listings`. Nothing is hard-deleted (root CLAUDE.md §5): a blueprint is withdrawn by
 -- `is_published`. Ratings are guarded separately (`security.fn_guard_derived_columns`).
-CREATE POLICY "Freelancers create own blueprints" ON marketplace.service_blueprints FOR
-INSERT
-    TO authenticated
-WITH
-    CHECK (
-        freelancer_profile_id = auth.uid ()
-        AND (
-            owner_team_id IS NULL
-            OR org.is_active_team_member (owner_team_id)
-        )
-    );
+-- No INSERT policy since T&S SN4 (#621 (C)): a blueprint is created by catalogue.create_listing, the
+-- catalogue service's definer, which checks the freelancer and the team itself. The UPDATE policy below
+-- holds the two columns a client still writes (00002520).
 
 CREATE POLICY "Freelancers update own blueprints" ON marketplace.service_blueprints FOR
 UPDATE TO authenticated USING (freelancer_profile_id = auth.uid ())

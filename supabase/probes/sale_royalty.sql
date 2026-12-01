@@ -28,6 +28,19 @@
 
 BEGIN;
 
+-- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
+-- auth.uid(), as the write service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.request_sale(p_stage uuid, p_title text, p_file_ids uuid[], p_royalty_bp integer, p_note text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := catalogue.request_sale(auth.uid(), p_stage, p_title, p_file_ids, p_royalty_bp, p_note);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.request_sale(uuid, text, uuid[], integer, text) TO PUBLIC;
+
+
 -- #region Helpers
 CREATE FUNCTION pg_temp.ok(p_cond boolean, p_what text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -59,7 +72,7 @@ CREATE FUNCTION pg_temp.imbalance(p_currency text) RETURNS bigint LANGUAGE sql A
 $$;
 
 CREATE FUNCTION pg_temp.request(p_title text, p_files uuid[], p_bp integer) RETURNS text LANGUAGE sql AS $$
-    SELECT pg_temp.try(pg_catalog.format('SELECT catalogue.request_sale(%L, %L, %L::uuid[], %s, %L)',
+    SELECT pg_temp.try(pg_catalog.format('SELECT pg_temp.request_sale(%L, %L, %L::uuid[], %s, %L)',
         pg_temp.s('stage'), p_title, p_files, COALESCE(p_bp::text, 'NULL'), 'Probe SC7'));
 $$;
 
@@ -200,7 +213,7 @@ DECLARE
     v_req uuid;
 BEGIN
     PERFORM pg_temp.act(pg_temp.s('maker')::uuid);
-    v_out := catalogue.request_sale(pg_temp.s('stage')::uuid, 'Meridian tokens kit',
+    v_out := pg_temp.request_sale(pg_temp.s('stage')::uuid, 'Meridian tokens kit',
         ARRAY[pg_temp.s('file')::uuid], 2000, 'I''d like to sell the token set.');
     v_req := (v_out ->> 'request_id')::uuid;
     PERFORM pg_temp.ok(v_out ->> 'status' = 'requested' AND NOT (v_out ? 'listing_id'),
@@ -381,7 +394,7 @@ BEGIN
     PERFORM pg_temp.act(pg_temp.s('maker')::uuid);
     PERFORM pg_temp.ok(pg_temp.request('Shared kit', ARRAY[pg_temp.s('file')::uuid], 500) LIKE '22023%no royalty%',
         'shared: a royalty is refused, since shared ownership carries none');
-    v_out := catalogue.request_sale(pg_temp.s('stage')::uuid, 'Shared kit', ARRAY[pg_temp.s('file')::uuid], 0);
+    v_out := pg_temp.request_sale(pg_temp.s('stage')::uuid, 'Shared kit', ARRAY[pg_temp.s('file')::uuid], 0);
     PERFORM pg_temp.ok(v_out ->> 'status' = 'approved' AND (v_out ->> 'product_id') IS NOT NULL
         AND (SELECT decided_by IS NULL AND royalty_bp = 0 FROM catalogue.sale_requests WHERE id = (v_out ->> 'request_id')::uuid),
         'shared: the draft is minted at once, with no grant and no royalty');
@@ -402,7 +415,7 @@ DECLARE
     v_read jsonb;
 BEGIN
     PERFORM pg_temp.act(pg_temp.s('maker')::uuid);
-    v_req := (catalogue.request_sale(pg_temp.s('stage')::uuid, 'Licensed kit', ARRAY[pg_temp.s('file')::uuid], 1500) ->> 'request_id')::uuid;
+    v_req := (pg_temp.request_sale(pg_temp.s('stage')::uuid, 'Licensed kit', ARRAY[pg_temp.s('file')::uuid], 1500) ->> 'request_id')::uuid;
     PERFORM pg_temp.ok((SELECT status FROM catalogue.sale_requests WHERE id = v_req) = 'requested',
         'licensed: a licensed_use stage also waits for the client''s grant');
     v_read := catalogue.project_sale_requests(pg_temp.s('project')::uuid);
@@ -422,7 +435,7 @@ BEGIN
                      AND n.type = 'sale_request.declined' AND n.entity_id = v_req),
         'decline: the request reads declined with the client''s words, and the maker is told');
     PERFORM pg_temp.act(pg_temp.s('maker')::uuid);
-    v_req := (catalogue.request_sale(pg_temp.s('stage')::uuid, 'Licensed kit', ARRAY[pg_temp.s('file')::uuid], 1000) ->> 'request_id')::uuid;
+    v_req := (pg_temp.request_sale(pg_temp.s('stage')::uuid, 'Licensed kit', ARRAY[pg_temp.s('file')::uuid], 1000) ->> 'request_id')::uuid;
     PERFORM pg_temp.ok(v_req IS NOT NULL, 'decline: the maker may ask again');
     PERFORM pg_temp.act(pg_temp.s('decider')::uuid);
     PERFORM pg_temp.ok(pg_temp.try(pg_catalog.format('SELECT catalogue.withdraw_sale_request(%L)', v_req)) LIKE 'P0002%',

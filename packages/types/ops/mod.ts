@@ -88,6 +88,7 @@ export type JobRunReport = z.infer<typeof JobRunReportSchema>;
 
 export * from "./alerts.ts";
 export * from "./copyright.ts";
+export * from "./hosted-moderation.ts";
 export * from "./refusals.ts";
 export * from "./reports.ts";
 export * from "./report-desk.ts";

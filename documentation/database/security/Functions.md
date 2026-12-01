@@ -262,7 +262,11 @@ attached by [`00001895_triggers_derived_columns.sql`](../../../supabase/migratio
 Both are deliberately **not** `SECURITY DEFINER`: they decide by `current_user`, the role executing
 the statement. PostgREST runs a request as `anon` or `authenticated`; a definer function runs its
 statements as its owner and the service role as `service_role` — so the rating trigger, the seed and
-server-side jobs pass, and only a client write is judged. `EXECUTE` is revoked from `PUBLIC`.
+server-side jobs pass, and only a client write is judged. `EXECUTE` is revoked from `PUBLIC`. **Since
+T&S SN4** a seller's write through a catalogue door (`create_listing`, `save_listing`,
+`duplicate_listing`, whose bodies were INVOKER and now run as the door's definer) is judged as a client
+write too: the door sets `projective.client_write = 'on'` (`security.fn_assume_actor(…, true)`) and
+both guards, and `catalogue.trg_published_locks`, read it inline.
 
 ### `security.fn_guard_derived_columns()` — trigger arguments: column names
 
@@ -602,3 +606,26 @@ Probe: [`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/publ
 — every public column against every category (38 × 9), as the platform and as the owner, through
 `catalogue.save_listing`, `org.save_profile` and `org.update_enterprise`; markup smuggling; clean
 copy (the #622 flag (a) shapes included); the link rule; a legacy row.
+
+## The acting user of a service-role door (T&S SN4; Decisions #621 (C), #650)
+
+Two internal functions in [`00001001`](../../../supabase/migrations/00001001_functions_security_context.sql)
+region 7; no client role executes either.
+
+### `security.fn_assume_actor(p_actor uuid, p_client boolean = false) → text`
+
+Called first by every public-copy door (`org.save_profile`, `org.update_workspace`,
+`catalogue.create_listing` / `save_listing` / `duplicate_listing` / `request_sale`,
+`projects.create_project` / `save_project_brief`, `marketplace.instantiate_service_blueprint`), which
+the write service calls as `service_role` with the person it acts for. Sets `request.jwt.claim.sub` to
+`p_actor` for the rest of the transaction, so every predicate the body asks (`org.fn_profile_manages`,
+`org.is_active_team_member`, `projects.can_edit_project_details`, `security.is_admin`) answers for
+them, and returns the previous value. A NULL actor is nobody: the body refuses that in its own words.
+`p_client` (the three catalogue doors, whose bodies were INVOKER) also sets `projective.client_write`,
+which the client-only guards and locks read. The pattern is `finance.settle_card_payment`'s (00001230).
+
+### `security.fn_release_actor(p_prior text) → void`
+
+Puts back the `request.jwt.claim.sub` `fn_assume_actor` replaced and clears `projective.client_write`,
+so neither outlives the door's call. The service passes the acting user only after verifying it from
+that person's own access token (`packages/backend/core/acting-user.ts`).

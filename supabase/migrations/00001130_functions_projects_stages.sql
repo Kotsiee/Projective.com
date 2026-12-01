@@ -3674,6 +3674,78 @@ BEGIN
 END;
 $$;
 
+-- #region The project brief door (T&S SN4; Decisions #621 (C), #650 (B), (C))
+-- A project's brief (its title, description and screening questions) is public copy (T&S P2a, #634), so
+-- the project service screens it for hate, abuse and threats (Sightengine) and writes it through this
+-- door alone, as `service_role` with the person it acts for. The write batch below holds no UPDATE on
+-- the four columns (00002520): a setup save that also changes other fields runs this first, then the
+-- batch at the version this returns, and puts the old brief back through this door if the batch is
+-- refused. The acting user must be one who may edit the project's details (the UPDATE policy's own
+-- predicate, projects.can_edit_project_details), the project must not be archived, and a given
+-- `p_expected_updated_at` must match the row, refused with the batch's own PS409. Only the keys
+-- present in `p_patch` change. Returns { updated_at }.
+CREATE OR REPLACE FUNCTION projects.save_project_brief(
+    p_actor uuid,
+    p_project uuid,
+    p_patch jsonb,
+    p_expected_updated_at timestamptz DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor);
+    v_patch jsonb := COALESCE(p_patch, '{}'::jsonb);
+    v_row projects.projects;
+    v_updated timestamptz;
+BEGIN
+    IF pg_catalog.jsonb_typeof(v_patch) IS DISTINCT FROM 'object' OR v_patch = '{}'::jsonb THEN
+        RAISE EXCEPTION 'Write batch: a brief needs a non-empty object.' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM pg_catalog.jsonb_object_keys(v_patch) AS k (key)
+         WHERE k.key NOT IN ('title', 'description', 'description_text', 'screening_questions')
+    ) THEN
+        RAISE EXCEPTION 'Write batch: a brief holds a title, a description and screening questions only.'
+            USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    SELECT * INTO v_row FROM projects.projects p WHERE p.id = p_project FOR UPDATE;
+    IF NOT FOUND OR NOT projects.can_edit_project_details (p_project) THEN
+        RAISE EXCEPTION 'not_written' USING ERRCODE = 'PW403';
+    END IF;
+    IF v_row.archived_at IS NOT NULL THEN
+        RAISE EXCEPTION 'This project is archived. Restore it before making changes.'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    IF p_expected_updated_at IS NOT NULL
+       AND pg_catalog.date_trunc('milliseconds', v_row.updated_at)
+           IS DISTINCT FROM pg_catalog.date_trunc('milliseconds', p_expected_updated_at) THEN
+        RAISE EXCEPTION 'This project changed somewhere else. Your last change was not saved.'
+            USING ERRCODE = 'PS409', DETAIL = pg_catalog.to_jsonb(v_row.updated_at) #>> '{}';
+    END IF;
+    UPDATE projects.projects p
+       SET title = CASE WHEN v_patch ? 'title' THEN v_patch ->> 'title' ELSE p.title END,
+           description = CASE WHEN v_patch ? 'description'
+                              THEN COALESCE(v_patch -> 'description', '{}'::jsonb) ELSE p.description END,
+           description_text = CASE WHEN v_patch ? 'description_text'
+                                   THEN COALESCE(v_patch ->> 'description_text', '') ELSE p.description_text END,
+           screening_questions = CASE WHEN v_patch ? 'screening_questions'
+                                      THEN v_patch -> 'screening_questions' ELSE p.screening_questions END,
+           updated_at = pg_catalog.now()
+     WHERE p.id = p_project
+     RETURNING p.updated_at INTO v_updated;
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN pg_catalog.jsonb_build_object('updated_at', v_updated);
+END;
+$$;
+
+COMMENT ON FUNCTION projects.save_project_brief (uuid, uuid, jsonb, timestamptz) IS
+'The one writer of a project''s brief (title, description, description_text, screening_questions), called by the project service as service_role after it has screened the text (T&S SN4, #621 (C), #650 (B)). Checks the acting user may edit the project''s details, that it is not archived and, when given, the expected updated_at (PS409). Returns {updated_at}. No client role executes it.';
+-- #endregion
+
 CREATE OR REPLACE FUNCTION projects.apply_write_batch(p_ops jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql

@@ -579,6 +579,13 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         "EMAIL_ADDRESS": 0.60, "PHONE_NUMBER": 0.60, "URL": 0.60, "CREDIT_CARD": 0.60, "IBAN_CODE": 0.60
     }'::jsonb,
         'The publication gate''s thresholds, sent with every /screen/image and /screen/video request (T&S SN3, EPI §6.3, Decision #345 (e)): a NudeNet exposed label or an OCR contact entity scored at or over its number flags a picture bound for a public surface. Upper-snake names to numbers from 0 to 1; a name the node does not know fails every screen closed (its 400, the app''s 503). Missing or malformed: the node''s own env defaults, the same table. PJ_PAYMENT_HANDLE joins when the app sends its recognisers (T&S SN6).'),
+    ('moderation_hosted_thresholds', '{
+        "image": {"physical_violence": 0.85, "firearm_threat": 0.85, "nazi": 0.75, "confederate": 0.80,
+                  "supremacist": 0.75, "terrorist": 0.75},
+        "text": {"discriminatory": 0.75, "toxic": 0.85, "violent": 0.85},
+        "textLanguages": ["en"]
+    }'::jsonb,
+        'The hosted classifier''s thresholds (Sightengine; T&S SN4, EPI §6.3, Decision #340 ruling T2 (b), (c)): image is per class of its violence and offensive-2.0 models, scored on every picture the safety node passed for a public surface; text is per class of its general text model, scored on public copy; textLanguages is sent as its lang. A class at or over its number refuses the publication or the write (422). A class left out is ignored (a combat sport, a temple''s swastika, a raised finger). Missing: these defaults (@projective/types/ops DEFAULT_MODERATION_HOSTED_THRESHOLDS); malformed: every hosted screen fails closed (503).'),
     ('moderation_penalty_max', '{"severity": 50, "days": 730}'::jsonb,
         'The most a reviewer may set on one content penalty: severity points and days before it lapses (security.fn_issue_content_penalty refuses more with 22023). Missing: 50 and 730. Only a reason''s default may never lapse (T&S R4, Decision #625).')
 ON CONFLICT (key) DO NOTHING;
