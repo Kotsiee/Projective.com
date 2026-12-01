@@ -344,7 +344,7 @@ runs are §0.4's.
 > (#SC9P1): no signed read URL reaches a browser, and `/api/files/object` is a `308` to the proxy.
 > Phase 6 landed in `71d4dfd6` (#656): a source-code purchase installs from a private npm
 > registry with a revocable token, and a licence gateway signs verdicts a kit fails open on. A7 is
-> ruled (#657: a sale original may be up to 2 GiB). Phase 2's step 1 landed in `SC9P2S1_COMMIT`
+> ruled (#657: a sale original may be up to 2 GiB). Phase 2's step 1 landed in `859e8829`
 > (#658): a product's files pass the format whitelist, the archive rules and the malware scan at
 > attach and at publish. Step 2 (resumable uploads to 2 GiB, the node's large-file scan, the
 > background admission) runs now. The others wait as the table says.
