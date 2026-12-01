@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **90%** |           14 | 12 |  1 |  1 |           0 |
 | **UAT**          | **84%** |           73 | 55 | 11 |  7 |           0 |
-| **Production**   | **64%** |          171 | 85 | 37 | 49 |           6 |
+| **Production**   | **64%** |          171 | 86 | 37 | 48 |           6 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -62,7 +62,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | I. Data contract                   |    5 |  2 |  1 |  2 |   61% |
 | J. Routing, URLs & SEO             |    6 |  3 |  2 |  1 |   72% |
 | K. Quality gates & testing         |    6 |  2 |  2 |  2 |   46% |
-| L. Design system & accessibility   |    7 |  1 |  2 |  4 |   27% |
+| L. Design system & accessibility   |    7 |  2 |  2 |  3 |   45% |
 | M. Legal & compliance              |   11 |  2 |  3 |  6 |   34% |
 
 **Critical path per tier** (the open Critical rows, in suggested order):
@@ -318,7 +318,7 @@ Work orders for every open row, with the run order:
 | PRD-L4 | `backdrop-filter` only where sanctioned, on a `::before`   | ❌     | Normal | PROD | 9 uses off a `::before` (e.g. `marketing/styles/hero-search.css:198`, `overlay/styles/backdrop.css:17, 30`)                                                                              | —     |
 | PRD-L5 | Signal-first state                                         | 🟡     | Normal | PROD | 61 `useEffect` calls keyed on a signal's `.value` in 47 files; `useState` in `Select`, `MultiSelect`, `Image`                                                                            | —     |
 | PRD-L6 | The DESIGN_SYSTEM §C.1 roster is complete                  | 🟡     | Normal | PROD | `LaneFooterActions`, `LaneFilterFacet`, `InputGroupAddon`, `DialogHost` unlisted                                                                                                         | —     |
-| PRD-L7 | Text-button ink ≥ 4.5:1 in every mode/contrast state           | ❌     | High   | PROD | A `secondary` `text` Button inks `--secondary`, 3.17:1 on `--surface` in light (#7c9599 on white; found by axe on the report dialog's Cancel, #635 (f)); it is the tier-5 action pattern (#524), about 62 call sites, and unlike `--primary-ink` it has no ink token | —     |
+| PRD-L7 | Text-button ink ≥ 4.5:1 in every mode/contrast state           | ✅     | High   | PROD | A `secondary` transparent Button inks the new `--secondary-ink` (`--text-secondary`) instead of the fill tone `--secondary` (3.17:1 in light): worst case 5.85:1 light, 7.14:1 dark, 9.09:1 / 10.21:1 under high contrast on every surface, and the label lifts to `--on-surface` on hover and press, so pressure never narrows it (#647, closing #635 (f)); `theme-engine.test.ts` pins both; axe finds no secondary-ghost issue on the report dialog, a review row or the explore card actions at 1440 and 390 px in light, dark, high contrast and reduced motion | —     |
 
 ## M. Legal & compliance
 
@@ -571,3 +571,4 @@ Work orders for every open row, with the run order:
 | 2026-11-30 | T&S R2 (#635, `2e67a877`): PRD-D9 🟡 → ✅ (people report a message, a submission, a file, a profile, a listing, a service, a project or a review from where they see it, never their own; one dialog files the subject and a reason, and the report waits for a reviewer at `/admin/reports`; the moderation loop is complete); new PRD-L7 ❌ (a `secondary` text Button's ink is 3.17:1 in light, found by axe on the report dialog) | 90% | 84% | 63% |
 | 2026-11-30 | LEGAL LG5 (#646, `89192d8f`): PRD-M4 stays 🟡 (a project's audit pack built: the client's or a payee's, each part decided by side, its manifest of every file's SHA-256 signed with the transfer records' key; your signing key and the legal bearer per hosted environment and counsel's E2.16 and E2.17 are left); PRD-A4 stays ✅ (the last workspace placeholder opened) | 90% | 84% | 63% |
 | 2026-11-30 | T&S SN3 (#645, `a01f83d0`): PRD-D10 ❌ → 🟡 (every picture bound for a public surface is screened by NudeNet and OCR on the safety node before it is written, and a library picture made Public is served as a screened copy; passes against a local node; ✅ once a hosted node answers with the gate on) | 90% | 84% | 64% |
+| 2026-12-01 | PRD-L7 (#647): PRD-L7 ❌ → ✅ (a `secondary` text, outlined or link Button inks the new `--secondary-ink`, the muted `--text-secondary`, at 5.85:1 or better on every surface in all four mode/contrast states, and lifts to full ink on hover and press; the house tier-5 ghost, Cancel among it, clears AA everywhere) | 90% | 84% | 64% |

@@ -760,6 +760,19 @@
 	--primary-ink: var(--primary);
 
 	/*
+	* The muted INK of a `secondary` transparent-ground Button (outlined · text · link), the house
+	* tier-5 ghost (§B.8.1, Decision #524: muted ink that never takes the brand). `--secondary` itself
+	* is a mid tone built to be a FILL under `--on-secondary`; drawn as ink straight on the page it
+	* measured 3.17:1 on `--surface` in light and 4.39:1 on `--surface-3` under high contrast, under the
+	* 4.5:1 text floor (PRD-L7). `--text-secondary` is already mode-adaptive and widens under high
+	* contrast, so this needs no dark override: the floor is 5.85:1 (light, `--surface-3`), 7.14:1
+	* (dark), 9.09:1 / 10.21:1 (high contrast), pinned in `theme-engine.test.ts`. Fills, borders and
+	* tints keep `--secondary`. A glass menu panel re-points it with `--text-secondary` (see
+	* `.ui-menu-surface`), because a token derived on `:root` does not see an override made deeper.
+	*/
+	--secondary-ink: var(--text-secondary);
+
+	/*
 	* The card hover language. Four card families independently chose a lift (−2 / −4 / −6px) and a
 	* media zoom (1.04 / 1.045 / 1.05); no rule distinguished them, so the same gesture read at three
 	* different intensities depending on which page the user was on.
@@ -1273,12 +1286,14 @@
  * its content: the veil stays whole and only the blur thins past the first screen of a scroll.
  *
  * Inside it `--text-secondary` resolves to `--on-surface-variant` (secondary text does not go on
- * glass), field option rows take the concentric corner and the menu row's size, and a scroller's
- * track is `transparent`. A panel wearing it declares no surface of its own.
+ * glass), and so does `--secondary-ink`, the secondary ghost Button's label; field option rows take
+ * the concentric corner and the menu row's size, and a scroller's track is `transparent`. A panel
+ * wearing it declares no surface of its own.
  */
 .ui-menu-surface {
 	--scrollbar-track: transparent;
 	--text-secondary: var(--on-surface-variant);
+	--secondary-ink: var(--on-surface-variant);
 	--fld-opt-radius: var(--menu-item-radius);
 	--fld-opt-fs: var(--menu-item-fs);
 	isolation: isolate;

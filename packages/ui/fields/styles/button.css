@@ -8,8 +8,9 @@
 	--btn-accent: var(--primary);
 	--btn-on: var(--on-primary);
 	/* Label/icon ink of the transparent variants (outlined · text · link). Follows the accent, except
-	   the brand, whose `.ui-button--primary` re-points it to `--primary-ink` (white in dark). A rule
-	   that overrides `--btn-accent` on a primary-severity Button sets this too. */
+	   the brand, whose `.ui-button--primary` re-points it to `--primary-ink` (white in dark), and
+	   `secondary`, whose `.ui-button--secondary` re-points it to the muted `--secondary-ink`. A rule
+	   that overrides `--btn-accent` on a primary- or secondary-severity Button sets this too. */
 	--btn-ink: var(--btn-accent);
 	/*
 	 * The tonal press ramp (§B.12.4): the pole hover/active blend TOWARD, and how far.
@@ -200,9 +201,24 @@
 .ui-button--secondary {
 	--btn-accent: var(--secondary);
 	--btn-on: var(--on-secondary);
+	/* The house tier-5 ghost's muted label (Decision #524). `--secondary` is a fill tone and inked
+	   straight on the page at 3.17:1 in light (PRD-L7); fills, borders and tints keep it. */
+	--btn-ink: var(--secondary-ink);
 	/* Polarity follows the theme, so --on-surface is away from the ink and the full ramp is safe. */
 	--btn-mix-hover: 92%;
 	--btn-mix-active: 88%;
+}
+/*
+ * A secondary ghost's label lifts to full ink under the pointer and the press (#524's "full ink on
+ * hover"). The transparent variants lay a `--secondary` wash under the label on hover, and a wash
+ * under a muted ink narrows the pair: on `--surface` the resting 6.46:1 (light) / 7.77:1 (dark) would
+ * fall to 5.75:1 / 6.05:1. Full ink over the same wash is 15.27:1 / 10.75:1, so pressure only ever
+ * widens the label (gate 12). A filled secondary paints `--btn-on`, which this leaves alone.
+ * `:where()` holds the rule at the severity's own weight, so a consumer that re-inks a secondary
+ * Button (`.ui-button.ex-actions__btn`, `.ui-button.evp-stickyhead__contact`) keeps its own ink.
+ */
+.ui-button--secondary:where(:hover, :active):where(:not(:disabled):not([aria-disabled="true"])) {
+	--btn-ink: var(--on-surface);
 }
 .ui-button--success {
 	--btn-accent: var(--success);

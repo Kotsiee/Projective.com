@@ -216,6 +216,82 @@ for (const dark of [false, true]) {
 }
 
 /**
+ * The secondary ghost's label (PRD-L7). A `secondary` `text` / `outlined` / `link` Button — the house
+ * tier-5 ghost, Decision #524 — inks `--secondary-ink`, which `styles/index.css` declares as
+ * `--text-secondary`. `--secondary` itself is a fill tone: inked straight on the page it measured
+ * 3.17:1 on `--surface` in light, and 4.39:1 on `--surface-3` under high contrast.
+ *
+ * Its hover lays a `--secondary` wash under the label (`--tint` on `text`, `--tint-soft` on
+ * `outlined`) and lifts the ink to `--on-surface` (`button.css`), so a hovered or pressed label must
+ * never read lower than the resting one. The washes are reproduced, as the press-ramp test does.
+ */
+const SECONDARY_INK = "--text-secondary";
+/** `--tint-soft` and `--tint` in `styles/index.css`: the outlined and text hover washes. */
+const GHOST_WASHES = [8, 12] as const;
+
+for (const dark of [false, true]) {
+	for (const highContrast of [false, true]) {
+		const label = `${dark ? "dark" : "light"}${highContrast ? " + high contrast" : ""}`;
+		Deno.test(`the secondary ghost's ink clears ${AA_FLOOR}:1 on every surface — ${label}`, () => {
+			const scheme = buildScheme({ seed: SEED, dark, highContrast });
+			for (const surface of SURFACES) {
+				const ratio = contrast(scheme[SECONDARY_INK], scheme[surface]);
+				assert(
+					ratio >= AA_FLOOR,
+					`${SECONDARY_INK} (${scheme[SECONDARY_INK]}) on ${surface} (${scheme[surface]}) is ${
+						ratio.toFixed(2)
+					}:1 in ${label} — a secondary ghost label below the text floor`,
+				);
+			}
+		});
+
+		Deno.test(`a hovered secondary ghost never lowers its label contrast — ${label}`, () => {
+			const scheme = buildScheme({ seed: SEED, dark, highContrast });
+			for (const surface of SURFACES) {
+				const rest = contrast(scheme[SECONDARY_INK], scheme[surface]);
+				for (const wash of GHOST_WASHES) {
+					const ground = mixSrgb(scheme["--secondary"], wash, scheme[surface]);
+					const ratio = contrast(scheme["--on-surface"], ground);
+					assert(
+						ratio >= rest,
+						`--on-surface over a ${wash}% --secondary wash on ${surface} is ${
+							ratio.toFixed(2)
+						}:1, below the resting ${rest.toFixed(2)}:1 in ${label}`,
+					);
+				}
+			}
+		});
+	}
+}
+
+Deno.test("a secondary Button inks --secondary-ink, and that is --text-secondary", async () => {
+	const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+	const tokens = strip(
+		await Deno.readTextFile(new URL("../../styles/index.css", import.meta.url)),
+	);
+	const button = strip(
+		await Deno.readTextFile(new URL("../../fields/styles/button.css", import.meta.url)),
+	);
+	assert(
+		/:root\s*\{[^}]*--secondary-ink:\s*var\(--text-secondary\);/.test(tokens),
+		"styles/index.css must declare --secondary-ink: var(--text-secondary) on :root",
+	);
+	assert(
+		/\.ui-menu-surface\s*\{[^}]*--secondary-ink:\s*var\(--on-surface-variant\);/.test(tokens),
+		".ui-menu-surface must re-point --secondary-ink with --text-secondary (no secondary text on glass)",
+	);
+	assert(
+		/\.ui-button--secondary\s*\{[^}]*--btn-ink:\s*var\(--secondary-ink\);/.test(button),
+		".ui-button--secondary must ink its transparent variants with --secondary-ink",
+	);
+	assert(
+		/\.ui-button--secondary:where\(:hover, :active\)[^{]*\{[^}]*--btn-ink:\s*var\(--on-surface\);/
+			.test(button),
+		"a hovered or pressed secondary ghost must lift its ink to --on-surface",
+	);
+});
+
+/**
  * Brand invariance (product owner, 2026-09-07).
  *
  * `--primary` and `--on-primary` are the core brand identity and must be **the same colour** in every
