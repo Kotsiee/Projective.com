@@ -490,8 +490,8 @@ object's size before anything is read. A `sale_original` upload's ticket carries
 endpoint and token (`x-signature`, 6 MiB chunks), confirmed with no user JWT. The node's
 `/scan/large` takes a chunked stream up to **2147483645 bytes**: for `MaxFileSize 2048M` clamd logs
 that limit, so nothing of 2 GiB or more scans in full, and the ceiling a seller meets is
-`sale_original_max_mib` (§12) capped there. One large scan runs at a time; where a production node
-spools it is TRUST N10's open 🧑. Large objects stream: two ranged reads for the sample, one pass for
+`sale_original_max_mib` (§12) capped there. One large scan runs at a time, and a production node
+spools it on an encrypted scratch volume (TRUST N10, ruled #660). Large objects stream: two ranged reads for the sample, one pass for
 the digest and the archive, one for the scan, and a server-side copy into the library.
 
 ### 8.5 Sandbox origin rules

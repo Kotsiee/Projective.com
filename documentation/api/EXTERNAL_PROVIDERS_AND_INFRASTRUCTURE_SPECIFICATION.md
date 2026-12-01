@@ -699,9 +699,11 @@ and none keeps a payload after it answers.
 **Sizing: 4 vCPU and 8 GB RAM.** The SSOT budget ("a 2 GB RAM VPS, ~$10–15/month") was set for
 Presidio alone. Adding image screening, OCR and ClamAV does not fit in it. That is a cost-line
 change for a human (flag (g)). The alternative is two nodes: text (Presidio) and media (safety-api
-plus ClamAV). As built, the memory caps in the node's `compose.yaml` add up to 8 GiB (2560 + 512 +
-2048 + 3072 MiB), the VM's whole RAM, so any further service needs its own host or a larger one
-(Decision #580).
+plus ClamAV). On the VM, the memory caps add up to 8 GiB (2560 + 512 + 2048 + 3072 MiB), the VM's whole RAM,
+so any further service needs its own host or a larger one (Decision #580). The committed
+`compose.yaml` gives clamav 7168 MiB and a 5 GB tmpfs, so a development machine can spool a
+2 GiB file in RAM (#659); on the VM that spool sits on an encrypted scratch volume instead (#660)
+and clamav keeps 3072 MiB, which N5's deploy sets.
 
 **Network and authentication.**
 
@@ -731,7 +733,10 @@ used to stand here were drafts of those files and are in git history.
 
 **Data-handling rules for the node.**
 
-- No volume holds content. `clamav_db` holds signatures only.
+- No volume holds content, with one exception (#660): on a production node clamd spools a
+  scanned file on an encrypted scratch volume whose key is made at boot and never written down,
+  wiped after each scan and holding one large scan at a time, so nothing on it is readable once
+  the node restarts. In development the spool is a tmpfs. `clamav_db` holds signatures only.
 - uvicorn's access log is off, and Presidio's log level stays at `WARNING`, so request text never
   reaches a log.
 - `safety-api` writes temporary frames to `tmpfs` and deletes them before it answers.
