@@ -33,9 +33,9 @@ signed-in person).
 
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
-| **Investor MVP** | **91%** |            61 | 50 |  11 |  0 |               9 |
-| **UAT**          | **84%** |           194 | 134 |  57 |  3 |              15 |
-| **Production**   | **78%** |           257 | 154 |  85 | 18 |              23 |
+| **Investor MVP** | **91%** |            61 | 51 |  10 |  0 |               8 |
+| **UAT**          | **84%** |           194 | 135 |  56 |  3 |              14 |
+| **Production**   | **78%** |           257 | 155 |  84 | 18 |              22 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -43,14 +43,14 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
-| ID — Identity, account, profile & public site    |    56 | 33 | 20 |  1 |  2 |   79% |
+| ID — Identity, account, profile & public site    |    56 | 34 | 19 |  1 |  2 |   80% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 35 | 25 |  5 |  1 |   75% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 57 | 17 |  2 |  2 |   88% |
 | MW — Money, workspaces, legal & operator         |    64 | 29 | 23 | 10 |  2 |   68% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
-- **MVP:** ID-31 · PJ-17, 26, 49, 57 · MW-01, 15, 33, 38
+- **MVP:** PJ-17, 26, 49, 57 · MW-01, 15, 33, 38
 - **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-14, 59
 - **PROD:** ID-11, 15, 24, 29 · MK-20, 41 · MW-19, 61 ❌
 
@@ -63,7 +63,7 @@ PRODUCTION_READINESS.md.
 | :--------------------------------------------------------------- | :--------------------- | :---------------------------------------------------------------------------- |
 | No email, push or SMS reaches anyone; in-app only                | PRD-E4, E5, E6, E7, E9 | ID-06, 16, 20, 38, 42 · MK-13, 16, 50 · PJ-17, 60, 61, 62, 71 · MW-16, 20, 33 |
 | Chat has no live delivery and no single send door                | PRD-E2, E3             | PJ-47, 49, 50                                                                 |
-| `/home` built (#633), not yet walked signed in                   | PRD-A1 🟡              | ID-25, 31                                                                     |
+| ~~`/home` built (#633), not yet walked signed in~~ — walked 2026-12-01 | PRD-A1 ✅              | None now                                                                      |
 | ~~Fixtures served under a live gate~~ — closed by LD1 (#495)     | PRD-B1 ✅              | None now. A failed read in PJ-01 – PJ-42 is a 401 / 503 with Try again, never fixtures; no row's status rested on it alone |
 | No malware scan (the link scan fails closed since LK1, PRD-D4 ✅) | PRD-D3                 | ID-50 · PJ-56, 63 · MK-37                                                     |
 | No MFA or step-up before money and ownership moves               | PRD-C17                | ID-24 · MW-12, 15, 39                                                         |
@@ -112,7 +112,7 @@ PRODUCTION_READINESS.md.
 | ID-28 | Under-13 block                                          | Guest            | `/join`                                                            | ✅     | Critical | PROD | — (`/join` reads the server's `pj_join_age_lock` cookie and renders the minimum-age message in every tab of that browser session, as `/api/auth/join` refuses every post; LOW1 item 5, `78b2ea3b`) |
 | ID-29 | 13–17 restricted experience                             | Minor            | app-wide (`restricted-surfaces.ts`, `age-gate.ts`, the DB)         | 🟡     | Critical | PROD | the adult-only Settings payloads are refused (`6b4cf32b`, IW-L5); under-16 marketing rule unbuilt (MIN1); private names readable (IW-M13) |
 | ID-30 | An adult proxy for minors in businesses                 | Minor            | —                                                                  | ⏸      | Normal   | PROD | Pending counsel (#336 I4); business seats only (#611); the DB refuses every minor seat                                                    |
-| ID-31 | Post-login home                                         | Any              | `/home`                                                            | 🟡     | Critical | MVP  | The command center renders (#633) at the default redirect and every bounce target (PRD-A1): the identity band, the setup checklist, the attention queue, active work, the next 48 hours and the basket, with the Analytics and Activity tabs. ✅ once a signed-in walk against the live database passes |
+| ID-31 | Post-login home                                         | Any              | `/home`                                                            | ✅     | Critical | MVP  | — (the command center, #633: walked signed in against the live database on 2026-12-01 as @noor (a client) and @marisdelacroix (a freelancer): `/home`, `/home/analytics` and `/home/activity` answer 200 with live data at 1440, 900 and 390 px and in dark, with no console error and no failed request) |
 | ID-32 | Switch acting context                                   | Any              | account menu, `/api/context/{switch,enterprises}`                  | ✅     | Critical | MVP  | Service and route unit-tested (`e8b563b8`, IW-L4)                                                                                                                     |
 | ID-33 | Become a freelancer / partner                           | Client           | `/become-partner`, `/api/user/freelancer`                          | ✅     | Critical | MVP  | —                                                                                                                                         |
 | ID-34 | Freelancer back to client (90-day restore)              | Freelancer       | Settings → Account, `/api/user/lifecycle`                          | ✅     | Normal   | PROD | The window is a dial, and erasing the seller data is its own path, done within 30 days (ERA2, #620, `ecca30ec`). The seller half deletes the portfolio and forgets the seller row in search (ERA1, #616, `daafc08b`). Switching leaves the team seats, and a team owner hands the team over first (ERA3, #623, `1f5c2e86`) |
@@ -661,3 +661,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-01 | MARKETPLACE SC13's file half (#639, #648, `5adb92ea`): no row flips; MK-36's note (a buyer question may take one to five of the buyer's own files, opened to the seller by a grant when the request, invitation or order reaches them, taken back on a withdrawal and not deletable while that work runs; walked live) | 91% | 84% | 78% |
 | 2026-12-01 | IDENTITY LOW1 items 4–7 (`78b2ea3b`): ID-21 🟡 → ✅ (`safeRedirect` refuses every `/api` door but the two download doors), ID-22 🟡 → ✅ (`/register`, `/onboarding` and `/reset` answer 308 to their successors), ID-28 🟡 → ✅ (`/join` renders the under-13 lock from the server's cookie in every tab); ID-17 narrowed (no name or email rides `/join`'s URL; the pre-fill is read from the verified session), still 🟡 on PRD-C14's hosted nonce and a live Google run | 91% | 84% | 78% |
 | 2026-12-01 | MARKETPLACE SC8 (#652, `dfc4dc4e`): no row flips; MK-47 narrowed (the copyright notice, the takedown hold and the counter-notice are built and walked live; the public form stays shut until counsel; ASSET phases 2–7 still open) | 91% | 84% | 78% |
+| 2026-12-01 | HOME (#633) walked: ID-31 🟡 → ✅ (the command center at `/home`, `/home/analytics` and `/home/activity`, walked signed in against the live database as a client and a freelancer at 1440, 900 and 390 px and in dark, no console error or failed request) | 91% | 84% | 78% |

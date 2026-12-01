@@ -43,15 +43,15 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 
 | Tier             |   Score | Rows counted | ✅ | 🟡 | ❌ | Critical ❌ |
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
-| **Investor MVP** | **90%** |           14 | 12 |  1 |  1 |           0 |
-| **UAT**          | **84%** |           73 | 55 | 11 |  7 |           0 |
-| **Production**   | **66%** |          172 | 88 | 38 | 46 |           6 |
+| **Investor MVP** | **94%** |           14 | 13 |  0 |  1 |           0 |
+| **UAT**          | **85%** |           73 | 56 | 10 |  7 |           0 |
+| **Production**   | **66%** |          172 | 89 | 37 | 46 |           6 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
 | Area                               | Rows | ✅ | 🟡 | ❌ | Score |
 | :--------------------------------- | ---: | -: | -: | -: | ----: |
-| A. Product surfaces & navigation   |   10 |  4 |  1 |  5 |   47% |
+| A. Product surfaces & navigation   |   10 |  5 |  0 |  5 |   56% |
 | B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
 | C. Security & access control       |   40 | 23 |  5 | 12 |   69% |
 | D. Trust, safety & moderation      |   18 |  7 |  4 |  7 |   55% |
@@ -67,7 +67,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
 **Critical path per tier** (the open Critical rows, in suggested order):
 
-- **MVP:** PRD-A1 (`/home`: built, #633; a signed-in walk to prove).
+- **MVP:** none open: PRD-A1 (`/home`) was walked signed in on 2026-12-01 (#633).
 - **UAT:** PRD-D3 (malware scan: built, T&S SN1; a hosted node with its gate on, §8.3 H3) → PRD-E4 + PRD-E5 + PRD-E6 (dispatcher, notification email, auth
   SMTP: built, a hosted send to prove) → PRD-G6
   (hosted cron secrets: the tool and check are built, #514, and OPS7 runs them).
@@ -80,7 +80,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
 | ID     | Requirement                                                                                      | Status | Crit     | Gate | Evidence / what's missing                                                                                                                                           | Track |
 | :----- | :----------------------------------------------------------------------------------------------- | :----- | :------- | :--- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---- |
-| PRD-A1 | The post-login landing `/home` is a real page                                                    | 🟡     | Critical | MVP  | Built (#633). `loadHomeData` (`features/home/core/home-ssr.ts`) resolves the command center for `/home`, `/home/analytics` and `/home/activity`, and `features/home/components/` renders it: the identity band and tabs, the setup checklist, the attention queue, active work, the next 48 hours and the basket; analytics; activity. Render, contract and gate tests hold it on the fixture road. ✅ once a signed-in walk against the live database passes. `/home` is `DEFAULT_REDIRECT` after login and confirmation (`features/auth/core/redirect.ts:17`) and the bounce target | #633  |
+| PRD-A1 | The post-login landing `/home` is a real page                                                    | ✅     | Critical | MVP  | Built (#633) and walked signed in against the live database on 2026-12-01 as @noor (a client) and @marisdelacroix (a freelancer): `/home`, `/home/analytics` and `/home/activity` answer 200 with live data at 1440, 900 and 390 px and in dark, with no console error and no failed request. `loadHomeData` (`features/home/core/home-ssr.ts`) resolves the command center for the three addresses and `features/home/components/` renders it: the identity band and tabs, the setup checklist, the attention queue, active work, the next 48 hours and the basket; analytics; activity. `/home` is `DEFAULT_REDIRECT` after login and confirmation (`features/auth/core/redirect.ts:17`) and the bounce target | #633  |
 | PRD-A2 | No placeholder route: `/services`                                                                | ✅     | Normal   | MVP  | Removed (Decision #443)                                                                                                                                             | #443  |
 | PRD-A3 | Every workspace console module works (Analytics, Standing, team Verification)                    | ❌     | High     | MVP  | `features/workspaces/components/ModuleScreen.tsx` default branch renders "Not built yet"; build or hide (root `CLAUDE.md` §3.11)                                    | —     |
 | PRD-A4 | The IP workspace (`/legal/workspace`, `audit-packs`, `transfers`) is built or hidden             | ✅     | Normal   | UAT  | Hidden, then built: LG4 opened the index and `transfers` (#643) and LG5 `audit-packs` (#646), so no placeholder is left; a guest still meets the `(dashboard)` guard first (`workspace-routes.test.ts`; LG0, `d4dd7749`). Owner ruling 2026-11-23: 404, not a 308 to `/legal`; amends #270 (A) | LG0      |
@@ -576,3 +576,4 @@ Work orders for every open row, with the run order:
 | 2026-12-01 | LEGAL LG8 (#649, `73b824e0`): PRD-M7 ❌ → 🟡 (the tax inside the platform's own fees, tax-inclusive, built behind platform_fee_tax_enabled, off: requested at each door that earns a fee, recorded through Stripe Tax for the fee's customer, moved to tax_payable, a monthly fee statement; counsel, the tax code and the switch are left) | 90% | 84% | 65% |
 | 2026-12-01 | IDENTITY LOW1 items 4–7 (`78b2ea3b`): PRD-C24 ❌ → ✅ (`safeRedirect` refuses every `/api` door but the two download doors; `/join` reads its OAuth pre-fill from the verified session, never the URL, and its under-13 lock from the server's cookie; `/register`, `/onboarding` and `/reset` answer 308 to their successors) | 90% | 84% | 65% |
 | 2026-12-01 | T&S SN4 (#651, `4adfee47`): PRD-D11 ❌ → ✅ (Sightengine screens violence and hate symbols on every public picture the node passed, and hate, abuse and threats in public copy, Glass Front only and failing closed, behind `HOSTED_MODERATION_LIVE`, off until its data-processing terms are signed; the public-copy doors became service-role definers acting for a verified user); new PRD-D18 ❌ (listing tags and collection names stay client-writable) | 90% | 84% | 66% |
+| 2026-12-01 | HOME (#633) walked: PRD-A1 🟡 → ✅ (`/home` and its two tabs walked signed in against the live database as a client and a freelancer, at three widths and in dark, with no console error or failed request) | 94% | 85% | 66% |
