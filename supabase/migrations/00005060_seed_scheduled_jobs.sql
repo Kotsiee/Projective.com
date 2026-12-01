@@ -261,6 +261,18 @@ INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
 
+-- #region [ops] Tier 3's drain (T&S SN6; EPI §6.2; Decision #203)
+-- Every minute: Presidio on the safety node scores the protected-phase messages comms.tg_enqueue_tier3
+-- queued, and each sender's fragmentation window; over moderation_tier3_review_threshold, one automated
+-- finding for a reviewer. An http job on its own bearer: the node is outside the database. With
+-- MODERATION_BACKEND_LIVE off or the node down the route scores nothing and the rows wait (Tier 2 holds).
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
+    ('moderation-drain', 'http', '* * * * *',
+        NULL, '/api/ops/cron/moderation?limit=100', 'MODERATION_CRON_SECRET',
+        'Drains ops.moderation_queue: Presidio scores each protected-phase message and the sender''s fragmentation window on the safety node; leakage over moderation_tier3_review_threshold files one automated finding (ids, categories, scores; detector presidio or fragmentation). A failed attempt backs the row off; nothing is ever told to the sender (ModerationBackendService.drainQueue).')
+ON CONFLICT (name) DO NOTHING;
+-- #endregion
+
 -- #region [comms] The notification engine (Q0.3: #343 D9, Decision #203 flag (a))
 -- The cadences of database/comms/Functions.md §Scheduled jobs, moved onto minutes no job above uses.
 -- The worker runs every minute so a T-5 reminder lands on time; each sweep is safe to repeat.

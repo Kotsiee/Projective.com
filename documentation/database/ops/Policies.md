@@ -87,6 +87,14 @@ counts arrive through the `ops.fn_count_refusal` definer, and only the erasure c
 
 Probe: [`supabase/probes/pii_send_door.sql`](../../../supabase/probes/pii_send_door.sql).
 
+## `ops.moderation_queue` (T&S SN6, #653)
+
+RLS enabled in `00002001` with **no policy**; grants in `00002520`: everything revoked from `PUBLIC`,
+`anon`, `authenticated` and `service_role`. No role reads or writes the queue: `comms.tg_enqueue_tier3`
+fills it and the four `00001665` definers lease, finish and back it off for the drain.
+
+Probe: [`supabase/probes/tier3_queue.sql`](../../../supabase/probes/tier3_queue.sql).
+
 ## `ops.alert_rules` · `ops.alert_deliveries` · `ops.alert_seen` (MR4, Decision #461)
 
 RLS enabled in `00002001` (region `[alerts]`), **no policy**: no client role reads or writes them.

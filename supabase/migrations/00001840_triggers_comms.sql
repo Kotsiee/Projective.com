@@ -15,6 +15,18 @@ CREATE TRIGGER trg_dm_messages_mask_pii
     FOR EACH ROW
     EXECUTE FUNCTION comms.tg_mask_dm_message_pii();
 
+-- Tier 3's queue (T&S SN6): AFTER the row is stored, so Tier 2's mask has run and a send never waits on
+-- Tier 3; a protected-phase message is queued (comms.tg_enqueue_tier3, 00001300).
+CREATE TRIGGER trg_project_messages_enqueue_tier3
+    AFTER INSERT OR UPDATE OF body ON comms.project_messages
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_enqueue_tier3();
+
+CREATE TRIGGER trg_dm_messages_enqueue_tier3
+    AFTER INSERT OR UPDATE OF body ON comms.dm_messages
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_enqueue_tier3();
+
 CREATE TRIGGER trg_dm_messages_promote_on_reply
     BEFORE INSERT ON comms.dm_messages
     FOR EACH ROW

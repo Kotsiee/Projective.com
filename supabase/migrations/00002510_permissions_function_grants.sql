@@ -3530,6 +3530,16 @@ REVOKE ALL ON FUNCTION ops.file_report (uuid, text, uuid, text, uuid, jsonb) FRO
 GRANT EXECUTE ON FUNCTION ops.file_report (uuid, text, uuid, text, uuid, jsonb) TO service_role;
 REVOKE ALL ON FUNCTION ops.file_automated_finding (text, text, uuid, uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION ops.file_automated_finding (text, text, uuid, uuid, text, jsonb) TO service_role;
+-- Tier 3's queue doors (T&S SN6): the drain's alone, as service_role. The enqueue trigger function is
+-- internal (the sweep above).
+REVOKE ALL ON FUNCTION ops.lease_moderation_queue (integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION ops.lease_moderation_queue (integer) TO service_role;
+REVOKE ALL ON FUNCTION ops.complete_moderation_queue (uuid[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION ops.complete_moderation_queue (uuid[]) TO service_role;
+REVOKE ALL ON FUNCTION ops.retry_moderation_queue (uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION ops.retry_moderation_queue (uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION ops.tier3_window (text, uuid, integer, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION ops.tier3_window (text, uuid, integer, integer) TO service_role;
 -- #endregion
 
 -- #region [projects] The dependency engine (PM-D7b, #608)

@@ -100,6 +100,10 @@ ALTER TABLE ops.reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ops.refusal_counts ENABLE ROW LEVEL SECURITY;
 -- #endregion
 
+-- #region [tier3] The Tier 3 queue (T&S SN6): no policy; only its 00001665 definers touch it
+ALTER TABLE ops.moderation_queue ENABLE ROW LEVEL SECURITY;
+-- #endregion
+
 ALTER TABLE org.business_profiles ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE org.freelancer_profiles ENABLE ROW LEVEL SECURITY;

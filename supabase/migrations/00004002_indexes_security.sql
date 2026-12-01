@@ -47,6 +47,11 @@ CREATE INDEX idx_reports_reporter_created ON ops.reports (reporter_user_id, crea
 CREATE UNIQUE INDEX uq_reports_pending_per_reporter ON ops.reports (reporter_user_id, reported_subject_type, reported_subject_id)
     WHERE status = 'pending' AND reporter_user_id IS NOT NULL;
 -- #endregion
+
+-- #region [tier3] ops.moderation_queue (T&S SN6)
+-- The lease reads the oldest leasable rows first.
+CREATE INDEX idx_moderation_queue_enqueued ON ops.moderation_queue (enqueued_at, id);
+-- #endregion
 -- #endregion
 
 -- #region [erasure_hold] The erasure tombstone (IDENTITY ERA4, Decision #631): the replay reads it from a restore

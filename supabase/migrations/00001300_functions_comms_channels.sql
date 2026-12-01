@@ -1123,6 +1123,52 @@ BEGIN
 END;
 $$;
 
+-- #region [tier3] Tier 3's enqueue (T&S SN6; Decision #340, ruling T2 with T2.2; SEC T3-1, T3-4)
+-- AFTER INSERT OR UPDATE OF body on both message tables (00001840). A message with a body, sent where
+-- the one protected predicate holds (a stage room: projects.is_protected_phase, the room mask's own
+-- question; a direct message: comms.fn_dm_is_protected, PRODUCT_SPEC's whole protected phase, the
+-- marketplace window and the cooling-off included), is queued for Tier 3 (ops.moderation_queue). Tier
+-- 2 has already run (BEFORE), so a row it masked is queued as a 'near_miss' and any other as 'unmasked'
+-- (T3-4). An edit that changes the body queues it again, from the start (T3-1). Nothing else is
+-- written: the body stays in its table and the drain reads it there. Outside the phase, nothing.
+CREATE OR REPLACE FUNCTION comms.tg_enqueue_tier3()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_project uuid;
+    v_protected boolean;
+BEGIN
+    IF NEW.body IS NULL OR NEW.body = '' OR NEW.deleted_at IS NOT NULL
+       OR (TG_OP = 'UPDATE' AND NEW.body IS NOT DISTINCT FROM OLD.body) THEN
+        RETURN NULL;
+    END IF;
+    IF TG_TABLE_NAME = 'project_messages' THEN
+        SELECT c.project_id INTO v_project FROM comms.project_channels c WHERE c.id = NEW.channel_id;
+        v_protected := v_project IS NOT NULL AND projects.is_protected_phase(v_project);
+    ELSE
+        v_protected := comms.fn_dm_is_protected(NEW.thread_id, NEW.sender_user_id, NEW.project_id);
+    END IF;
+    IF NOT COALESCE(v_protected, false) THEN
+        RETURN NULL;
+    END IF;
+    INSERT INTO ops.moderation_queue (message_kind, message_id, reason)
+    VALUES (CASE TG_TABLE_NAME WHEN 'project_messages' THEN 'project_message' ELSE 'dm_message' END,
+            NEW.id,
+            CASE WHEN COALESCE(NEW.pii_masked, false) THEN 'near_miss' ELSE 'unmasked' END)
+    ON CONFLICT (message_kind, message_id) DO UPDATE
+       SET reason = EXCLUDED.reason, enqueued_at = pg_catalog.now(), attempts = 0,
+           leased_until = NULL, last_error = NULL;
+    RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION comms.tg_enqueue_tier3() IS
+'AFTER INSERT OR UPDATE OF body on comms.project_messages and comms.dm_messages: queues a protected-phase message with a body for Tier 3 (ops.moderation_queue), near_miss when Tier 2 masked it, unmasked otherwise; an edit re-queues it (T&S SN6, SEC T3-1, T3-4). Internal.';
+-- #endregion
+
 -- #region [pii] The send door's phase question (Tier 1; T&S P1d)
 -- Tier 1 (`packages/backend/services/messaging/send-screen.ts`) refuses a contact detail only where
 -- Tier 2 would mask it, and never derives the phase itself: it asks here. A definer granted to

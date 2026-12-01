@@ -284,6 +284,8 @@ zone degrades to UTC instead of aborting the run for every other user.
 | `trg_mask_message_pii`                       | `comms.project_messages` | `comms.tg_mask_message_pii()`                                             |
 | `trg_project_messages_guard_reply`           | `comms.project_messages` | `comms.tg_guard_message_reply()`                                          |
 | `trg_dm_messages_mask_pii`                   | `comms.dm_messages`      | `comms.tg_mask_dm_message_pii()`                                          |
+| `trg_project_messages_enqueue_tier3` (AFTER) | `comms.project_messages` | `comms.tg_enqueue_tier3()` (INSERT and UPDATE OF body; T&S SN6)          |
+| `trg_dm_messages_enqueue_tier3` (AFTER)      | `comms.dm_messages`      | `comms.tg_enqueue_tier3()` (INSERT and UPDATE OF body; T&S SN6)          |
 | `trg_dm_messages_promote_on_reply`           | `comms.dm_messages`      | `comms.fn_promote_thread_on_reply()`                                      |
 | `trg_dm_messages_guard_reply`                | `comms.dm_messages`      | `comms.tg_guard_dm_message_reply()`                                       |
 | `trg_dm_messages_bind_project`               | `comms.dm_messages`      | `comms.tg_bind_dm_project()`                                              |
@@ -297,7 +299,12 @@ zone degrades to UTC instead of aborting the run for every other user.
 | `trg_dm_threads_ref` (`00001890`)            | `comms.dm_threads`       | `security.fn_ref_guard('cht')`                                            |
 
 Every message trigger is `BEFORE` (`00001840`) except `trg_dm_messages_thread_summary`, the
-auto-reply and the two message notices (§Message notices), which run `AFTER INSERT`. The mask and promotion triggers fire on `INSERT` and are
+auto-reply and the two message notices (§Message notices), which run `AFTER INSERT`, and Tier 3's two
+enqueues, which run `AFTER INSERT OR UPDATE OF body`: `comms.tg_enqueue_tier3` (SECURITY DEFINER,
+internal; T&S SN6, #653) queues a message with a body into `ops.moderation_queue` where the one
+protected predicate holds (`projects.is_protected_phase` for a room, `comms.fn_dm_is_protected` for a
+DM), as `near_miss` when Tier 2 masked it and `unmasked` otherwise; an edit that changes the body
+queues it again from the start, and nothing else is written. The mask and promotion triggers fire on `INSERT` and are
 documented under §Inbox folders, hiring requests & the DM contact filter below; the two reply guards
 fire on `INSERT` and on `UPDATE OF reply_to_id` plus the room column, and are documented under
 §Replies stay in their room; the project stamp, the thread summary and the ref under §The inbox read
@@ -1298,7 +1305,7 @@ team is `P0002`; `anon` holds no `EXECUTE`; a 61-character name is `22023`; blan
 PRODUCT_SPEC §Messaging 1, ruling T1 (#340) and Decision #622 (B), (C). A direct message is
 protected while its people work together on a protected engagement (`comms.fn_dm_protected_project`)
 and in two more cases. The one predicate is `comms.fn_dm_is_protected`, read by the DM mask, by the
-send door's phase question and (once built) by Tier 3's enqueue, so Tier 1 refuses exactly where
+send door's phase question and by Tier 3's enqueue (`comms.tg_enqueue_tier3`, T&S SN6), so Tier 1 refuses exactly where
 Tier 2 masks. A stage room's phase is unchanged (`projects.is_protected_phase`).
 
 - `comms.fn_dm_is_protected(p_thread_id, p_sender, p_project_id) → boolean` — the one predicate:

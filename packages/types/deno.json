@@ -20,6 +20,7 @@
 		"./catalogue": "./catalogue/mod.ts",
 		"./comms": "./comms/mod.ts",
 		"./comms/pii-detect": "./comms/pii-detect.ts",
+		"./comms/pii-recognizers": "./comms/pii-recognizers.ts",
 		"./contact": "./contact/mod.ts",
 		"./content": "./content/mod.ts",
 		"./content/fixtures": "./content/fixtures.ts",

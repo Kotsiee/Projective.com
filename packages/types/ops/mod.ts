@@ -92,3 +92,4 @@ export * from "./hosted-moderation.ts";
 export * from "./refusals.ts";
 export * from "./reports.ts";
 export * from "./report-desk.ts";
+export * from "./tier3.ts";

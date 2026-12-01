@@ -64,6 +64,31 @@ ladder's evidence that a person keeps trying (#147 (b)); no penalty reads them a
 Primary key `(user_id, day, surface, category)`: one row a person, day, surface and category, its
 count raised by the writer's upsert. No other index (the key leads with the person).
 
+## `ops.moderation_queue` — Tier 3's queue (T&S SN6, #653; Decision #340, ruling T2 with T2.2; SEC T3-1, T3-4)
+
+Migration [`00000013_tables_ops.sql`](../../../supabase/migrations/00000013_tables_ops.sql) (region
+`[tier3]`); filled by `comms.tg_enqueue_tier3` (`00001300`, triggers in `00001840`); doors
+[Functions.md](Functions.md) (`00001665`); RLS [Policies.md](Policies.md). Zod SSOT:
+`@projective/types/ops` (`tier3.ts`: `ModerationQueueRowSchema`, `LeasedQueueRowSchema`,
+`Tier3WindowRowSchema`, `MODERATION_QUEUE_KINDS`, `MODERATION_QUEUE_REASONS`). One row per
+protected-phase message the drain has yet to score. **No text**: an id, the kind, why it is queued and
+an error code. Not personal data on its own; a message erased before the drain reaches it is dropped
+(`ops.tier3_window` answers nothing).
+
+| Column         | Type        | Notes                                                                                              |
+| :------------- | :---------- | :------------------------------------------------------------------------------------------------- |
+| `id`           | uuid        | PK, default `gen_random_uuid()`                                                                    |
+| `message_kind` | text        | CHECK `dm_message` · `project_message`                                                              |
+| `message_id`   | uuid        | the message (no FK: the row outlives nothing and is deleted once scored)                           |
+| `reason`       | text        | CHECK `unmasked` (Tier 2 masked nothing) · `near_miss` (Tier 2 masked part of it, T3-4)            |
+| `enqueued_at`  | timestamptz | default `now()`; reset when an edit queues the message again (T3-1)                                |
+| `attempts`     | integer     | default 0, CHECK `>= 0`; failed attempts so far                                                     |
+| `leased_until` | timestamptz | a drain's two-minute lease, or a failed attempt's back-off (2^attempts minutes, at most an hour)   |
+| `last_error`   | text        | the last attempt's error code (`http_503`, `no_answer`, `analyzer_500` …), ≤ 64 characters, never a payload |
+
+Unique `(message_kind, message_id)`: an edit upserts the one row back to the start. Index
+`idx_moderation_queue_enqueued (enqueued_at, id)` (`00004002`) for the lease's oldest-first read.
+
 ## `ops.log_entries` — production diagnostics and web vitals
 
 Migration [`00000013_tables_ops.sql`](../../../supabase/migrations/00000013_tables_ops.sql); RLS

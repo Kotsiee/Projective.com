@@ -152,6 +152,22 @@ Migration [`00001665_functions_ops_moderation.sql`](../../../supabase/migrations
 
 Probe: [`supabase/probes/pii_send_door.sql`](../../../supabase/probes/pii_send_door.sql).
 
+## Tier 3's queue (T&S SN6, #653; EPI §6.2; Decision #340, ruling T2 with T2.2)
+
+Migration [`00001665_functions_ops_moderation.sql`](../../../supabase/migrations/00001665_functions_ops_moderation.sql)
+(region `[tier3]`); grants in `00002510`: **`service_role` only**, for
+`ModerationBackendService.drainQueue` (the `moderation-drain` job). All four are SECURITY DEFINER with
+`search_path = ''`. The enqueue is `comms.tg_enqueue_tier3` (`comms` Functions.md § Triggers).
+
+| Function | Returns | What it does |
+| :------- | :------ | :----------- |
+| `lease_moderation_queue(limit = 100)` | table `(id, message_kind, message_id, reason, attempts)` | Leases up to `limit` (1–500) rows for two minutes, oldest first: rows never leased and rows whose lease or back-off has run out, skipping rows another drain holds (`FOR UPDATE SKIP LOCKED`). |
+| `complete_moderation_queue(ids uuid[])` | integer | Deletes the rows a drain scored; answers how many. |
+| `retry_moderation_queue(id, error)` | void | Counts a failed attempt, keeps its error code (64 characters at most, never a payload) and backs the row off 2^attempts minutes, at most an hour. |
+| `tier3_window(kind, message, minutes = 5, max = 8)` | table `(message_id, sender_user_id, body, pii_masked, created_at, is_subject, leak_pending, fragment_pending)` | The subject message and its sender's fragmentation window (T2.2): their undeleted messages into the same room or conversation in the `minutes` (1–60) before it, at most `max` (1–50), oldest first, read from the stored rows so no copy of a body is kept. `leak_pending` / `fragment_pending`: a pending Presidio finding names it as its subject, or a pending fragmentation finding among its ids. Nothing for a deleted or missing subject; `22023` for another kind. |
+
+Probe: [`supabase/probes/tier3_queue.sql`](../../../supabase/probes/tier3_queue.sql).
+
 ## Money, job and webhook alerts (MR4, Decision #461; OPS5)
 
 Migration [`00001660_functions_ops_alerts.sql`](../../../supabase/migrations/00001660_functions_ops_alerts.sql);

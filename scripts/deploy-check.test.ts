@@ -415,13 +415,13 @@ Deno.test("notes — an unknown key, a CLI-only key and a planned key break noth
 	const env = variant("staging", {
 		STRIPE_WEBHOOK_SECRT: "whsec_fixture-typo",
 		SUPABASE_AUTH_SMTP_PASS: "fixture-smtp-pass",
-		MODERATION_CRON_SECRET: "fixture-moderation-bearer-000000000000",
+		TWILIO_AUTH_TOKEN: "fixture-twilio-token-0000000000000000",
 	});
 	const { code, out } = await check("staging", env);
 	assertEquals(code, 0, out);
 	assertStringIncludes(out, "STRIPE_WEBHOOK_SECRT  is not in the env manifest");
 	assertStringIncludes(out, "SUPABASE_AUTH_SMTP_PASS  is read only by the Supabase CLI");
-	assertStringIncludes(out, "MODERATION_CRON_SECRET  is planned (T&S SN6)");
+	assertStringIncludes(out, "TWILIO_AUTH_TOKEN  is planned (COMMS NT5)");
 });
 
 Deno.test("cli — a bad argument, an unreadable file or a bad gates file cannot run (exit 2)", async () => {

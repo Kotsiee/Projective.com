@@ -1053,3 +1053,147 @@ $$;
 COMMENT ON FUNCTION ops.get_listing_takedown (uuid) IS
 'A held listing''s hold as its managers see it: {takenDownAt, reason, counterNoticedAt, claimDecided}; NULL otherwise (MARKETPLACE SC8).';
 -- #endregion
+
+-- #region [tier3] 6. The Tier 3 queue's doors (T&S SN6; EPI §6.2; Decision #340, ruling T2.2, T4)
+-- The drain (ModerationBackendService.drainQueue, as service_role) leases rows, reads each message and
+-- its sender's fragmentation window, and finishes or backs off each row. All four are service_role
+-- only (00002510); the queue holds no text, and these hand the stored body to the drain alone, which
+-- sends it to the self-hosted safety node and nowhere else (EPI §3.5).
+
+-- Lease up to p_limit rows for two minutes: never-leased rows, and rows whose lease or back-off has run
+-- out, oldest first, skipping rows another drain holds (FOR UPDATE SKIP LOCKED).
+CREATE OR REPLACE FUNCTION ops.lease_moderation_queue (p_limit integer DEFAULT 100)
+RETURNS TABLE (id uuid, message_kind text, message_id uuid, reason text, attempts integer)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    RETURN QUERY
+    UPDATE ops.moderation_queue q
+       SET leased_until = pg_catalog.now() + interval '2 minutes'
+     WHERE q.id IN (
+        SELECT c.id FROM ops.moderation_queue c
+         WHERE c.leased_until IS NULL OR c.leased_until < pg_catalog.now()
+         ORDER BY c.enqueued_at, c.id
+         LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 100), 500))
+         FOR UPDATE SKIP LOCKED)
+    RETURNING q.id, q.message_kind, q.message_id, q.reason, q.attempts;
+END;
+$$;
+
+COMMENT ON FUNCTION ops.lease_moderation_queue (integer) IS
+'Leases up to p_limit (1–500) Tier 3 queue rows for two minutes, oldest first, skipping locked rows and rows still leased or backed off (T&S SN6). service_role only.';
+
+-- The drained rows, gone.
+CREATE OR REPLACE FUNCTION ops.complete_moderation_queue (p_ids uuid[])
+RETURNS integer
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH gone AS (DELETE FROM ops.moderation_queue q WHERE q.id = ANY (p_ids) RETURNING 1)
+    SELECT pg_catalog.count(*)::integer FROM gone;
+$$;
+
+COMMENT ON FUNCTION ops.complete_moderation_queue (uuid[]) IS
+'Deletes the Tier 3 queue rows a drain has scored (T&S SN6). service_role only.';
+
+-- A failed attempt (the node down, a typed 503): counted, its error code kept, and the row backed off
+-- 2^attempts minutes, at most an hour. It waits (fail open, EPI §3.2): Tier 2 already holds.
+CREATE OR REPLACE FUNCTION ops.retry_moderation_queue (p_id uuid, p_error text)
+RETURNS void
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    UPDATE ops.moderation_queue q
+       SET attempts = q.attempts + 1,
+           last_error = pg_catalog.left(COALESCE(NULLIF(pg_catalog.btrim(p_error), ''), 'error'), 64),
+           leased_until = pg_catalog.now()
+               + LEAST(interval '1 minute' * pg_catalog.power(2, LEAST(q.attempts, 10)), interval '1 hour')
+     WHERE q.id = p_id;
+$$;
+
+COMMENT ON FUNCTION ops.retry_moderation_queue (uuid, text) IS
+'Records a failed Tier 3 attempt on a queue row (its error code, never a payload) and backs it off 2^attempts minutes, at most an hour (T&S SN6). service_role only.';
+
+-- One message and its sender's fragmentation window (T2.2): the stored row, and every message the same
+-- sender sent into the same room or conversation in the p_minutes before it, at most p_max in all,
+-- oldest first, read here at drain time so no second copy of any body exists. The subject is flagged;
+-- deleted messages are left out. Answers nothing when the message is gone. For each message it also
+-- says whether a pending automated finding already names it, a Presidio one as its subject or a
+-- fragmentation one among its ids, so the drain files one episode once.
+CREATE OR REPLACE FUNCTION ops.tier3_window (
+    p_kind text,
+    p_message uuid,
+    p_minutes integer DEFAULT 5,
+    p_max integer DEFAULT 8
+)
+RETURNS TABLE (message_id uuid, sender_user_id uuid, body text, pii_masked boolean, created_at timestamp with time zone,
+               is_subject boolean, leak_pending boolean, fragment_pending boolean)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_minutes integer := GREATEST(1, LEAST(COALESCE(p_minutes, 5), 60));
+    v_max integer := GREATEST(1, LEAST(COALESCE(p_max, 8), 50));
+BEGIN
+    IF p_kind = 'dm_message' THEN
+        RETURN QUERY
+        SELECT w.id, w.sender_user_id, w.body, w.pii_masked, w.created_at, w.id = p_message,
+               EXISTS (SELECT 1 FROM ops.reports r
+                        WHERE r.status = 'pending' AND r.source = 'automated' AND r.detector = 'presidio'
+                          AND r.reported_subject_type = p_kind AND r.reported_subject_id = w.id),
+               EXISTS (SELECT 1 FROM ops.reports r
+                        WHERE r.status = 'pending' AND r.source = 'automated' AND r.detector = 'fragmentation'
+                          AND r.reported_subject_type = p_kind
+                          AND (r.evidence_snapshot -> 'ids') ? (w.id::text))
+          FROM (
+            SELECT m.id, m.sender_user_id, m.body, m.pii_masked, m.created_at
+              FROM comms.dm_messages s
+              JOIN comms.dm_messages m
+                ON m.thread_id = s.thread_id AND m.sender_user_id = s.sender_user_id
+               AND m.created_at <= s.created_at
+               AND m.created_at > s.created_at - pg_catalog.make_interval(mins => v_minutes)
+               AND m.deleted_at IS NULL
+             WHERE s.id = p_message AND s.deleted_at IS NULL
+             ORDER BY m.created_at DESC, m.id DESC
+             LIMIT v_max) w
+         ORDER BY w.created_at, w.id;
+    ELSIF p_kind = 'project_message' THEN
+        RETURN QUERY
+        SELECT w.id, w.sender_user_id, w.body, w.pii_masked, w.created_at, w.id = p_message,
+               EXISTS (SELECT 1 FROM ops.reports r
+                        WHERE r.status = 'pending' AND r.source = 'automated' AND r.detector = 'presidio'
+                          AND r.reported_subject_type = p_kind AND r.reported_subject_id = w.id),
+               EXISTS (SELECT 1 FROM ops.reports r
+                        WHERE r.status = 'pending' AND r.source = 'automated' AND r.detector = 'fragmentation'
+                          AND r.reported_subject_type = p_kind
+                          AND (r.evidence_snapshot -> 'ids') ? (w.id::text))
+          FROM (
+            SELECT m.id, m.sender_user_id, m.body, m.pii_masked, m.created_at
+              FROM comms.project_messages s
+              JOIN comms.project_messages m
+                ON m.channel_id = s.channel_id AND m.sender_user_id = s.sender_user_id
+               AND m.created_at <= s.created_at
+               AND m.created_at > s.created_at - pg_catalog.make_interval(mins => v_minutes)
+               AND m.deleted_at IS NULL
+             WHERE s.id = p_message AND s.deleted_at IS NULL
+             ORDER BY m.created_at DESC, m.id DESC
+             LIMIT v_max) w
+         ORDER BY w.created_at, w.id;
+    ELSE
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'tier3: a message is a dm_message or a project_message';
+    END IF;
+END;
+$$;
+
+COMMENT ON FUNCTION ops.tier3_window (text, uuid, integer, integer) IS
+'A Tier 3 subject message and its sender''s fragmentation window: their messages into the same room or conversation in the p_minutes before it, at most p_max, oldest first, deleted ones left out, each with whether a pending Presidio or fragmentation finding already names it (T&S SN6, ruling T2.2). Read at drain time, so no copy of a body is kept. service_role only.';
+-- #endregion

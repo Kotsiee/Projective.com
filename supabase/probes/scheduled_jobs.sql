@@ -53,7 +53,8 @@ DECLARE
         ARRAY['security.fn_prune_security_logs',      'security-log-retention',            '58 4 * * *'],
         ARRAY['security.fn_purge_legal_holds',        'security-legal-hold-purge',         '3 5 * * *'],
         ARRAY['finance.fn_sweep_expired_prepaid_escrows', 'finance-sweep-expired-prepaid-escrows', '4,19,34,49 * * * *'],
-        ARRAY['files.claim_purge',                    'files-soft-delete-purge',           '44 3 * * *']
+        ARRAY['files.claim_purge',                    'files-soft-delete-purge',           '44 3 * * *'],
+        ARRAY['ops.lease_moderation_queue',           'moderation-drain',                  '* * * * *']
     ];
     v_missing text[] := ARRAY[]::text[];
     i integer;

@@ -67,7 +67,7 @@ or Upwork-style platform that pipes every message through a hosted trust-and-saf
 | 2  | Stripe Identity (Level 2 KYC)                           | Identity               | MVP                  | **Shipped** (test)                                           | same + `security.platform_params.identity_sessions_per_day`       | `PaymentBackendService.createIdentitySession`                                                |
 | 3  | Stripe Connect onboarding as KYB (Level 3)              | Identity               | MVP                  | **Shipped** (test)                                           | same                                                              | `PaymentBackendService.startKybOnboarding`                                                   |
 | 4  | Voyage AI `voyage-4` (`api.voyageai.com` only, T5)      | AI / embeddings        | MVP (off by default) | **Wired · gated off**                                        | `EMBEDDINGS_ENABLED` (+ `pj.dev.embeddings` in development)       | `services/search/{EmbeddingBackendService,voyage-client,embedding-sync}.ts`                  |
-| 5  | Microsoft Presidio Analyzer + Anonymizer                | Content safety         | MVP (Tier 3)         | **Planned (SSOT)**                                           | `MODERATION_BACKEND_LIVE` (in contract, SN3)                       | **Proposed** `services/moderation/`                                                          |
+| 5  | Microsoft Presidio Analyzer + Anonymizer                | Content safety         | MVP (Tier 3)         | **Built · gated off** (T&S SN6, #653): Tier 3 drains after commit, once `MODERATION_BACKEND_LIVE` is on | `MODERATION_BACKEND_LIVE` (SN3) · `MODERATION_CRON_SECRET` (SN6) | `services/moderation/ModerationBackendService.ts`, `packages/types/comms/pii-recognizers.ts` |
 | 6  | NudeNet + Presidio Image Redactor                       | Content safety         | MVP (public media)   | **Built · gated off** (T&S SN3, #645): every public picture   | `MODERATION_BACKEND_LIVE` (+ `pj.dev.moderation` in development)  | `services/media/publication-gate.ts` (+ `files/public-copy.ts`)                                       |
 | 7  | ClamAV                                                  | Upload hygiene         | MVP                  | **Built · gated off** (T&S SN1, #621): every promote scanned   | `MALWARE_SCAN_LIVE` (+ `pj.dev.malware` in development)           | `services/files/malware-scan.ts` (+ `av-rescan.ts`), `core/safety-node.ts`                   |
 | 8  | VirusTotal                                              | Upload hygiene         | Growth, optional     | **Stub**: an unused key in a defective Edge Function         | none                                                              | none (see §6.4)                                                                              |
@@ -744,29 +744,33 @@ spelled-out numerals, "name at domain dot com", split handles, payment handles, 
 Tier 3 **never edits, deletes or delays a message**. Its output is evidence for the Consequences
 ladder (`PRODUCT_SPEC.md` §Messaging 1).
 
-**Wiring (Proposed).** This reuses the one scheduler, so no new runtime is added (Decision #203):
+**Wiring (built, T&S SN6, #653).** This reuses the one scheduler, so no new runtime is added (Decision #203):
 
 ```text
 comms.project_messages / comms.dm_messages
-  └─ AFTER INSERT trigger (protected phase only: same predicate as Tier 2)
+  └─ AFTER INSERT OR UPDATE OF body trigger (protected phase only: same predicate as Tier 2)
        └─ INSERT ops.moderation_queue (message_kind, message_id, reason: 'unmasked' | 'near_miss')
 pg_cron ── ops.scheduled_jobs 'moderation-drain' (every minute, http)
   └─ POST /api/ops/cron/moderation?limit=100   Authorization: Bearer MODERATION_CRON_SECRET
        └─ ModerationBackendService.drainQueue()        (services/moderation/, service role)
             1. lease rows: FOR UPDATE SKIP LOCKED, leased_until = now() + 2 min
-            2. read the stored body (already Tier-2 masked) through the service client
-            3. normalise: NFKC → strip zero-width → fold confusables (Unicode TR39 confusables.txt),
-               keeping an offset map back to the original text
+            2. read the stored body (already Tier-2 masked) and the sender's fragmentation
+               window through ops.tier3_window (service role)
+            3. normalise as P1d does (normalizePii); the window's join keeps an offset map from
+               each character to its message
             4. POST {SAFETY_NODE_URL}/presidio/analyzer/analyze
-            5. score (below) → over threshold: one review row (source 'automated') + evidence
+            5. score (below) → over threshold: one review row (source 'automated') + evidence;
+               then the window joined, a finding across messages → one evasion_fragmentation row
             6. delete the queue row, or record the attempt and back off on failure
 ```
 
-**Schema it needs.** Each lands with its migration (edited in place), its Zod schema and its
-`documentation/database/ops/*` entry in one change:
+**Schema.** Built (T&S SN6, #653), with its Zod schema (`@projective/types/ops` `tier3.ts`) and
+[`database/ops/*`](../database/ops/Tables.md):
 
 - `ops.moderation_queue`: `id`, `message_kind`, `message_id`, `reason`, `enqueued_at`, `attempts`,
-  `leased_until`, `last_error`.
+  `leased_until`, `last_error` (`00000013`); its doors `ops.lease_moderation_queue`,
+  `ops.complete_moderation_queue`, `ops.retry_moderation_queue` and `ops.tier3_window`
+  (`00001665`) are the service role's alone, and no role reads the table.
 - **The review sink.** Built (T&S R1; flag (g) ruled by Decision #340 T4): `ops.reports.source` is
   `user` · `automated` · `notice` (#496 (A)), and `reporter_user_id` is set exactly on a `user` row.
   A detector files through `ops.file_automated_finding` (service role) with ids, categories and
@@ -774,7 +778,8 @@ pg_cron ── ops.scheduled_jobs 'moderation-drain' (every minute, http)
 
 **The analyzer request contract.** Projective's recognisers travel per request as
 `ad_hoc_recognizers`. They are version-controlled in TypeScript next to `comms.mask_pii`'s patterns,
-and no custom analyzer image is needed.
+and no custom analyzer image is needed. Built: `packages/types/comms/pii-recognizers.ts` holds the six
+the node was tuned with, twelve entities in all; the example below is abridged.
 
 ```json
 {
@@ -839,8 +844,9 @@ snapshot is built server-side from the stored row (the SSOT reporting workflow).
 
 **Scoring.** `leakage = max over findings of (score × category_weight)`. A row goes to review when
 `leakage ≥ moderation_tier3_review_threshold`. Thresholds and weights live in
-`security.platform_params` (**Proposed** keys: `moderation_tier3_review_threshold`, starting at
-`0.65`, and `moderation_tier3_category_weights`). They are tunable configuration, not code (Decision
+`security.platform_params` (seeded in `00005001`: `moderation_tier3_review_threshold` `0.65`,
+`moderation_tier3_category_weights`, 1 for each entity and 0.5 for a bare `URL`, and
+`moderation_fragment_window`, 5 minutes and 8 messages). They are tunable configuration, not code (Decision
 #148).
 
 **Languages.** The official analyzer image is English only. Projective supports RTL locales and
@@ -850,8 +856,8 @@ global currencies. Before launching a non-English market:
   a multilingual model);
 - send the sender's locale (`org.user_preferences`) as the `language` hint.
 
-Until then, a non-English message is scored by the pattern recognisers only. Record that as a known
-gap.
+Until then, a non-English message is scored by the pattern recognisers only: a known gap, recorded
+in SA §Tier 3.
 
 **The Anonymizer's role** is narrow and optional. It produces a **redacted excerpt** wherever a
 flagged message is shown to someone who is not a trust-and-safety operator: the "your message was
@@ -1935,7 +1941,7 @@ tokens (those go in `connection_secrets`, §9.4) or for the app's env.
 | `CONTACT_CRON_SECRET`      | same                                                                                          | `contact-attachment-sweep`        | same                                            |
 | `COMMS_DISPATCH_SECRET`    | ≥ 32 chars; also app env                                                                      | the comms dispatch trigger and `comms-dispatch-sweep` | **Shipped** (NT2, #344 (a)); local via `cron:vault` |
 | `INTEGRATIONS_CRON_SECRET` | ≥ 32 chars; also app env                                                                      | the §7.6 jobs                     | **Shipped**; provisioned nowhere yet            |
-| `MODERATION_CRON_SECRET`   | ≥ 32 chars; also app env                                                                      | `moderation-drain`                | **Proposed**                                    |
+| `MODERATION_CRON_SECRET`   | ≥ 32 chars; also app env                                                                      | `moderation-drain`                | **Shipped** (SN6, #653)                        |
 
 ```sql
 -- Per environment, by an operator. Never in a migration or a seed.
@@ -2099,9 +2105,9 @@ removed.
 | `MODERATION_BACKEND_LIVE`                                                                                      | **In contract** (SN3)              | the publication gate                                          | gate                   |
 | `HOSTED_MODERATION_LIVE` · `SIGHTENGINE_API_USER` · `SIGHTENGINE_API_SECRET`                                   | **In contract** (SN4)              | `services/moderation/sightengine.ts` (the publication gate and the public-copy text screen) | gate · config · secret |
 | `MALWARE_SCAN_LIVE`                                                                                            | **In contract** (SN1, #621)       | `services/files/malware-scan.ts`                              | gate                   |
-| `SAFETY_NODE_URL` · `SAFETY_NODE_TOKEN`                                                                        | **In contract** (SN1)             | `core/safety-node.ts` (the upload scan; SN3, SN6 later)       | url · secret           |
+| `SAFETY_NODE_URL` · `SAFETY_NODE_TOKEN`                                                                        | **In contract** (SN1)             | `core/safety-node.ts` (the upload scan; SN3, SN6)             | url · secret           |
 | `FILES_CRON_SECRET`                                                                                            | **In contract** (SN1)             | `POST /api/files/cron/av-rescan` + Vault                      | secret                 |
-| `MODERATION_CRON_SECRET`                                                                                       | **Proposed**                      | cron routes + Vault                                           | secret                 |
+| `MODERATION_CRON_SECRET`                                                                                       | **In contract** (SN6, #653)      | `POST /api/ops/cron/moderation` + Vault                       | secret                 |
 | `TURNSTILE_SITE_KEY` · `TURNSTILE_SECRET_KEY`                                                                  | **In contract** (#447)            | `core/turnstile.ts`; site key served by a route               | public · secret        |
 | `SUPABASE_AUTH_CAPTCHA_SECRET`                                                                                 | **In contract** (#447)            | `supabase/config.toml` `env(...)`                             | secret                 |
 | `SUPABASE_AUTH_SMTP_PASS` · `SUPABASE_AUTH_SMTP_ADMIN_EMAIL`                                                   | **Built** (#448), off locally     | `supabase/config.toml` `env(...)`                             | secret · config        |
@@ -2115,9 +2121,8 @@ removed.
 ```env
 # PROPOSED additions. Not in .env.example until their code lands (same-change rule, Decision #335).
 
-# Safety node (§6). MALWARE_SCAN_LIVE, SAFETY_NODE_URL and SAFETY_NODE_TOKEN (SN1) and
-# MODERATION_BACKEND_LIVE (SN3) are in the contract.
-MODERATION_CRON_SECRET=XXXX-XXXX        # ≥ 32 chars; also a Vault secret
+# Safety node (§6). MALWARE_SCAN_LIVE, SAFETY_NODE_URL and SAFETY_NODE_TOKEN (SN1),
+# MODERATION_BACKEND_LIVE (SN3) and MODERATION_CRON_SECRET (SN6) are in the contract.
 
 # Transactional email (§8.5)
 RESEND_API_KEY=XXXX-XXXX
@@ -2141,7 +2146,7 @@ Switcher control together.
 |                     | 4. Stripe live configuration (§4.3) + the Vault cron secrets (§9.3)          | Stripe account review                | SSOT §1.3 manual checklist in the sandbox; one live end-to-end, refunded                               |
 |                     | 5. Web Risk in `link-reputation.ts` (§6.5): built (ruling T5)                | A GCP project, a restricted key      | `link-scan.test.ts` against a stubbed Web Risk; the Safe Browsing test host still `blocked` offline    |
 |                     | 6. Safety node: ClamAV + the publication gate (§6.1, §6.3, §6.4)             | Flag (g) sizing, a VM                | EICAR → `quarantined`; a flagged fixture image → 422; node down → 503 (built: SN1, SN3; a hosted node pending)                                  |
-| **MVP-1: trust**    | 7. Presidio Tier 3: queue, worker, review sink (§6.2)                        | Flag (g) schema ruling               | A seeded obfuscated message produces one automated review row; latency on send unchanged               |
+| **MVP-1: trust**    | 7. Presidio Tier 3: queue, worker, review sink (§6.2; built: SN6, #653; a hosted node pending) | Flag (g) schema ruling               | A seeded obfuscated message produces one automated review row; latency on send unchanged               |
 |                     | 8. Web Push on the built dispatcher (§8.1, §8.2; the bearer and the sweep are built, NT2) | VAPID keys                             | An unauthenticated POST to `/api/comms/dispatch` → 404; a 410 revokes the device                            |
 |                     | 9. Voyage on (§5)                                                            | DPA + written no-training terms (T5) | `x-discovery-ranking: semantic`; breaker test; backfill idempotent                                     |
 | **Growth**          | 10. The `ENCRYPTION_KEY` envelope + the schema fix (§9.4): built             | Decision #343, ruling C4 (c)         | `token-vault.test.ts`; `integrations_runtime.sql`; the boot refuses a missing or short key             |

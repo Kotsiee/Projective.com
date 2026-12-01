@@ -586,6 +586,16 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         "textLanguages": ["en"]
     }'::jsonb,
         'The hosted classifier''s thresholds (Sightengine; T&S SN4, EPI §6.3, Decision #340 ruling T2 (b), (c)): image is per class of its violence and offensive-2.0 models, scored on every picture the safety node passed for a public surface; text is per class of its general text model, scored on public copy; textLanguages is sent as its lang. A class at or over its number refuses the publication or the write (422). A class left out is ignored (a combat sport, a temple''s swastika, a raised finger). Missing: these defaults (@projective/types/ops DEFAULT_MODERATION_HOSTED_THRESHOLDS); malformed: every hosted screen fails closed (503).'),
+    ('moderation_tier3_review_threshold', '0.65'::jsonb,
+        'Tier 3''s review threshold (T&S SN6, EPI §6.2): a message, or a sender''s fragmentation window, whose leakage (the highest Presidio score times its category weight) is at or over this is filed as an automated finding for a reviewer. From 0 to 1; missing or malformed: 0.65. A phone number with no context word scores 0.4 and stays under it; Tier 2 masks the plain ones.'),
+    ('moderation_tier3_category_weights', '{
+        "EMAIL_ADDRESS": 1.0, "PHONE_NUMBER": 1.0, "URL": 0.5, "CREDIT_CARD": 1.0, "IBAN_CODE": 1.0,
+        "CRYPTO": 1.0, "PJ_OBFUSCATED_EMAIL": 1.0, "PJ_SPELLED_NUMBER": 1.0, "PJ_PHONE_DIGITS": 1.0,
+        "PJ_PAYMENT_HANDLE": 1.0, "PJ_SOCIAL_HANDLE": 1.0, "PJ_CRYPTO_WALLET": 1.0
+    }'::jsonb,
+        'Tier 3''s weight per Presidio entity (T&S SN6, EPI §6.2): leakage = the highest score times its weight. An entity left out counts 0; a weight is from 0 to 1. A bare URL weighs half: Tier 2 refuses the contact hosts, and a portfolio link is not leakage. Missing or malformed: these.'),
+    ('moderation_fragment_window', '{"minutes": 5, "max_messages": 8}'::jsonb,
+        'Tier 3''s fragmentation window (T&S SN6, Decision #340 ruling T2.2): a sender''s protected messages into the same room or conversation in the last minutes (1–60), at most max_messages (2–50), joined and scored together, so a number split across messages is seen whole. Missing or malformed: 5 minutes, 8 messages.'),
     ('moderation_penalty_max', '{"severity": 50, "days": 730}'::jsonb,
         'The most a reviewer may set on one content penalty: severity points and days before it lapses (security.fn_issue_content_penalty refuses more with 22023). Missing: 50 and 730. Only a reason''s default may never lapse (T&S R4, Decision #625).')
 ON CONFLICT (key) DO NOTHING;

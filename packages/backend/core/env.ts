@@ -363,6 +363,13 @@ export interface ServerEnv {
 	 */
 	legalCronSecret: string | undefined;
 	/**
+	 * The bearer token the scheduler presents to `POST /api/ops/cron/moderation`, the `moderation-drain`
+	 * job (T&S SN6, EPI §6.2), from `MODERATION_CRON_SECRET`. Vault holds the same value under the same
+	 * name. Like the other cron routes it answers 404 to anything else, including every request while
+	 * this is unset, the `XXXX-XXXX` placeholder or shorter than 32 characters.
+	 */
+	moderationCronSecret: string | undefined;
+	/**
 	 * The platform's Ed25519 private key that signs every transfer record (LEGAL LG4, Decision #530 (c)),
 	 * from `LEGAL_DEED_SIGNING_KEY`: base64 PKCS#8, a PEM `PRIVATE KEY` block or the 32-byte seed. The
 	 * owner generates it and keeps it in each environment's secrets; no agent sees it. Unset, the issue
@@ -413,7 +420,9 @@ export interface ServerEnv {
 	 * {@link safetyNodeUrl} and {@link safetyNodeToken}, the gate runs and fails closed: a node that does
 	 * not answer refuses the publication with a 503. Off, or without a usable node, production refuses
 	 * every publication the same way (nothing reaches the Glass Front unscreened) and development
-	 * publishes unscreened with one log line. Read through `services/media/publication-gate.ts`.
+	 * publishes unscreened with one log line. Read through `services/media/publication-gate.ts`. It also
+	 * switches on Tier 3 (T&S SN6, `services/moderation/ModerationBackendService.ts`): off, the drain
+	 * scores nothing and queued messages wait while Tier 2 holds.
 	 */
 	moderationBackendLive: boolean;
 	/**
@@ -638,13 +647,15 @@ export function serverEnv(): ServerEnv {
 		opsCronSecret: firstEnv("OPS_CRON_SECRET"),
 		searchCronSecret: firstEnv("SEARCH_CRON_SECRET"),
 		legalCronSecret: firstEnv("LEGAL_CRON_SECRET"),
+		moderationCronSecret: firstEnv("MODERATION_CRON_SECRET"),
 		legalDeedSigningKey: firstEnv("LEGAL_DEED_SIGNING_KEY"),
 		opsAlertWebhookUrl: firstEnv("OPS_ALERT_WEBHOOK_URL"),
 		opsAlertEmail: firstEnv("OPS_ALERT_EMAIL"),
 		opsHealthToken: firstEnv("OPS_HEALTH_TOKEN"),
 		linkSafetyApiKey: firstEnv("LINK_SAFETY_API_KEY"),
 		malwareScanLive: (firstEnv("MALWARE_SCAN_LIVE") ?? "false").toLowerCase() === "true",
-		moderationBackendLive: (firstEnv("MODERATION_BACKEND_LIVE") ?? "false").toLowerCase() === "true",
+		moderationBackendLive:
+			(firstEnv("MODERATION_BACKEND_LIVE") ?? "false").toLowerCase() === "true",
 		safetyNodeUrl: firstEnv("SAFETY_NODE_URL"),
 		safetyNodeToken: firstEnv("SAFETY_NODE_TOKEN"),
 		hostedModerationLive: (firstEnv("HOSTED_MODERATION_LIVE") ?? "false").toLowerCase() === "true",

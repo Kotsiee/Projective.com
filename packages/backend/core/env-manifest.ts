@@ -137,6 +137,7 @@ const CRON_BEARERS = [
 	"FILES_CRON_SECRET",
 	"COMMS_DISPATCH_SECRET",
 	"LEGAL_CRON_SECRET",
+	"MODERATION_CRON_SECRET",
 ] as const;
 
 /** The test harness variables under `apps/web/tests/e2e/`. */
@@ -308,7 +309,6 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 
 	// Planned: each flips to live in the change that builds it
 	planned("OPS_HEALTH_TOKEN", "app", "secret", "OPS5", PRODUCTION),
-	planned("MODERATION_CRON_SECRET", "app", "secret", "T&S SN6"),
 	planned("TWILIO_AUTH_TOKEN", "app", "secret", "COMMS NT5"),
 ];
 // #endregion

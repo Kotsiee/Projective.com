@@ -1255,24 +1255,44 @@ earlier hit (closes Decision #147 flag (c)). `comms.dm_messages` has no `UPDATE`
 cannot be lifted by a client: `handover_unlocked_at` is a derived column and `status` moves only
 through `set_project_status` (`00001895`).
 
-**Tier 3 — asynchronous deep NLP (planned).** A dedicated, Dockerised **Microsoft Presidio**
-analyzer (spaCy NER + Presidio pattern/context recognisers, plus custom recognisers for spelled-out
-numerals, split handles and "at"/"dot" addresses) on the self-hosted safety node (`Projective-Safety`,
-Decision #345): one private 4 vCPU / 8 GB VM it shares with the upload malware scan and the
-publication gate (Decision #340, ruling T5; EPI §6.1). It is
-fed **after commit** by a background worker draining a queue of candidate messages — protected-phase
-rows Tier 2 did not mask, plus rows Tier 1/2 flagged as near-misses — so message latency never
-depends on it. It returns entity spans and scores only; it never writes `comms.*_messages`. Scores
-above threshold become review-queue entries for the **Consequences** ladder (`PRODUCT_SPEC.md`
-§Messaging 1). The analyzer is reachable only from the worker on a private network, keeps no payload
-after scoring, and is not a sub-processor (message bodies never leave Projective's own
-infrastructure). **One thing does leave: a URL a message carries.** When a reader previews it
+**Tier 3 — asynchronous deep NLP (built, gated off; T&S SN6, #653).** The **Microsoft Presidio**
+analyzer (spaCy NER + Presidio pattern/context recognisers) on the self-hosted safety node
+(`Projective-Safety`, Decision #345): one private 4 vCPU / 8 GB VM it shares with the upload malware
+scan and the publication gate (Decision #340, ruling T5; EPI §6.1). It runs **after commit**, off the
+send path. `comms.tg_enqueue_tier3` (`AFTER INSERT OR UPDATE OF body` on both message tables,
+`00001300` / `00001840`) queues a message with a body wherever the one protected predicate holds
+(`projects.is_protected_phase` for a room, `comms.fn_dm_is_protected` for a DM) into
+`ops.moderation_queue`: its id, its kind and why, `unmasked` or, when Tier 2 masked part of it,
+`near_miss` (SEC T3-4); an edit that changes the body queues it again (T3-1). Every minute the
+`moderation-drain` job (`POST /api/ops/cron/moderation?limit=100`, `MODERATION_CRON_SECRET`) runs
+`ModerationBackendService.drainQueue`: it leases rows (`ops.lease_moderation_queue`,
+`FOR UPDATE SKIP LOCKED`, two minutes), reads each stored message and its sender's fragmentation
+window (`ops.tier3_window`: the same sender's messages into the same room or conversation in the last
+`moderation_fragment_window` minutes, at most its count, read at drain time so no second copy of a
+body exists; ruling T2.2), normalises with P1d's `normalizePii`, and posts
+`/presidio/analyzer/analyze` with Projective's six recognisers (`packages/types/comms/pii-recognizers.ts`,
+ported from the corpus the node was tuned with, sent as `ad_hoc_recognizers`). Leakage is the highest
+score times its entity's weight (`moderation_tier3_category_weights`); at or over
+`moderation_tier3_review_threshold` (0.65: a phone number with no context word scores 0.4 and stays
+under it) one automated finding is filed (`ReportsBackendService.fileAutomatedFinding`, detector
+`presidio`, reason `contact_leakage`). The window is joined with a fragment's whitespace and
+punctuation dropped where it holds no letter, so split digits rejoin as one run, and an offset map
+keeps each character's message: a finding that spans two or more messages, the newest among them,
+files one `evasion_fragmentation` finding (detector `fragmentation`; ruling T2.3). Evidence is ids,
+categories and scores, never text, and a message a pending finding already names is not filed again.
+Tier 3 never writes `comms.*_messages`, nothing restricts or tells the sender, and a penalty follows
+only a reviewer's action in `/admin/reports` (R3; the **Consequences** ladder, `PRODUCT_SPEC.md`
+§Messaging 1). **It fails open** (EPI §3.2): with `MODERATION_BACKEND_LIVE` off or the node
+unconfigured the drain leases nothing, and with the node down a row backs off (2^attempts minutes, at
+most an hour) while Tier 2's mask holds. The analyzer keeps no payload after scoring and is not a
+sub-processor (message bodies never leave Projective's own infrastructure). **Known gap: the analyzer
+is English only.** A message in another language is scored by the pattern recognisers alone, and its
+context words lift no score (EPI §6.2, Languages). The two message tables are queued; the other
+counterparty-visible text (SEC T3-3) joins the queue with T&S P2c, which defines and masks it.
+**One thing does leave: a URL a message carries.** When a reader previews it
 (`POST /api/links/preview`) or opens it through `/exit`, `files/link-scan.ts` sends the URL alone,
 never the message, to Google Web Risk (`files/link-reputation.ts`) (#340 (j)), which replaced Safe
 Browsing v4 because that licence is non-commercial (Decision #340, ruling T5).
-The queue table, the review-queue table, the worker and the analyzer's environment key are not yet
-designed; each lands with its migration, Zod schema, `documentation/database/*` entry and
-Environment Variable Contract line in one change (§1 Additive Rule, Zod SSOT).
 
 **Why self-hosted, zero-SaaS.** Enterprise trust & safety APIs (Sift, Hive Moderation and peers) were
 rejected: per-message pricing scales with the busiest surface on the platform, every protected-phase
@@ -2832,6 +2852,7 @@ UPDATE ops.scheduled_jobs SET enabled = false WHERE name = 'account-erasures';  
 | `integrations-calendar-sync`        | every 5 min                       | `POST /api/integrations/cron/sync?limit=50` · `INTEGRATIONS_CRON_SECRET` | Integrations — `CalendarSyncBackendService.syncDue` (#383 R3) | Claims each calendar a push marked due or an hour unread, under a 10-minute lease (`SKIP LOCKED`); a read lands in one call and only while its claim is held, so a repeat changes nothing.
 | `comms-dispatch-sweep`              | every minute                      | `POST /api/comms/cron/dispatch?limit=200` · `COMMS_DISPATCH_SECRET` | Comms — `NotificationDispatchService.dispatch` (Decision #344 (a)) | Claims through `comms.fn_claim_deliveries` (`SKIP LOCKED`, a 15-minute lease on a queued row, results recorded forward only), so an overlapping run sends nothing twice; claims nothing while `comms.dispatch_webhook` is off.
 | `comms-digest-send`                 | every 10 min from :03             | `POST /api/comms/cron/digests?limit=50` · `COMMS_DISPATCH_SECRET` | Comms — `DigestMailService.send` (PROJECTS NO2) | Claims through `comms.fn_claim_digests` (`SKIP LOCKED`, a 15-minute lease, the digest decided again against preferences, snooze and suppression), records each send through `comms.fn_record_digest_result` (2^attempts-minute backoff, failed at the fifth), so an overlapping run sends nothing twice; claims nothing while `comms.dispatch_webhook` is off. |
+| `moderation-drain`                  | every minute                      | `POST /api/ops/cron/moderation?limit=100` · `MODERATION_CRON_SECRET` | Moderation — `ModerationBackendService.drainQueue` (T&S SN6, #653) | Leases up to 100 queued protected-phase messages (`SKIP LOCKED`, two minutes), scores each and its sender's fragmentation window on the safety node's Presidio, files at most one finding of each kind and backs a row off while the node is down; leases nothing while `MODERATION_BACKEND_LIVE` is off (Tier 2 holds) |
 | `ops-deliver-alerts`                | every 5 min                       | `POST /api/ops/cron/alerts?limit=50` · `OPS_CRON_SECRET` | Ops — `OpsAlertService.deliver` (MR4, Decision #461; OPS5) | Folds under an advisory lock and records each fold (`ops.alert_seen`), leases a due alert for 5 minutes and records each send forward only, so an overlapping run sends nothing twice; a failed send stays pending and backs off. Three channels that fail apart (webhook, email digest, in-app notice to every operator); the in-app notices and their record are one transaction. |
 | `search-embeddings-backfill`        | hourly :38                        | `POST /api/search/cron/embeddings?limit=50` · `SEARCH_CRON_SECRET` | Search — `runScheduledBackfill` (COMMS SR2, CAS S14) | Embeds up to 50 public items whose stored vector is missing or stale; a stored vector is skipped by its text hash and model, so a repeated run embeds nothing twice. A no-op while embeddings are off. |
 | `newsletter-provider-sync`          | every 5 min, from :02             | `POST /api/newsletter/cron/sync?limit=50` · `COMMS_DISPATCH_SECRET` | Newsletter — `NewsletterProviderSync.run` (CD1 step 5, Decision #480 Q1 A) | Reads `community.newsletter_sync_batch` (no rows while `newsletter.provider_sync` is off) and stamps each provider call against the row version it read (`record_newsletter_sync`), so a re-run, or a change made during one, converges; the provider calls are idempotent by shape (a create of an existing address is answered by a lookup). Ends a pass at a 429 or after 60 s. |
@@ -5080,6 +5101,10 @@ OPS_CRON_SECRET=XXXX-XXXX
 # Bearer token (≥ 32 characters) of the embedding backfill (COMMS SR2): the search-embeddings-backfill job
 # calls POST /api/search/cron/embeddings with it hourly; 404 otherwise. A no-op while embeddings are off.
 SEARCH_CRON_SECRET=XXXX-XXXX
+# Bearer token (≥ 32 characters) of Tier 3's drain (T&S SN6): the moderation-drain job calls
+# POST /api/ops/cron/moderation with it every minute; 404 otherwise. Scores nothing while
+# MODERATION_BACKEND_LIVE is off.
+MODERATION_CRON_SECRET=XXXX-XXXX
 # Bearer token (≥ 32 characters) of the legal jobs: legal-issue-deeds presents it to POST
 # /api/legal/cron/deeds (LEGAL LG4, Decision #643), and legal-audit-packs to POST /api/legal/cron/audit-packs
 # (LEGAL LG5). 404 otherwise.
@@ -5118,6 +5143,7 @@ MALWARE_SCAN_LIVE=false
 # moderation): every picture bound for a public surface is screened by NudeNet and OCR first. Fails
 # closed: gate on and no answer → 503; gate off in production → 503, nothing published unscreened;
 # gate off in development → published unscreened with one log line. Each hosted target declares it.
+# It also switches on Tier 3 (T&S SN6): off, the drain scores nothing and queued messages wait.
 MODERATION_BACKEND_LIVE=false
 SAFETY_NODE_URL=XXXX-XXXX
 SAFETY_NODE_TOKEN=XXXX-XXXX
@@ -5152,6 +5178,7 @@ SIGHTENGINE_API_SECRET=XXXX-XXXX
 #   SEARCH_CRON_SECRET  the same value as the env key above
 #   FILES_CRON_SECRET  the same value as the env key above
 #   LEGAL_CRON_SECRET  the same value as the env key above
+#   MODERATION_CRON_SECRET  the same value as the env key above
 # Optional, development only: stripe-mock origin; ignored for live keys and under DENO_ENV=production
 # STRIPE_API_BASE=http://localhost:12111
 

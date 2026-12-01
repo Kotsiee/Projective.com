@@ -179,6 +179,12 @@ REVOKE ALL ON ops.reports FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON ops.reports TO authenticated, service_role;
 -- #endregion
 
+-- #region [tier3] ops.moderation_queue (T&S SN6)
+-- No role reads or writes the queue: comms.tg_enqueue_tier3 fills it and the 00001665 definers lease,
+-- finish and back it off for the drain.
+REVOKE ALL ON ops.moderation_queue FROM PUBLIC, anon, authenticated, service_role;
+-- #endregion
+
 
 -- #region [refusals] ops.refusal_counts (T&S P1d)
 -- SELECT only: the person and operators pass the policy (00002019). No role holds INSERT, UPDATE or

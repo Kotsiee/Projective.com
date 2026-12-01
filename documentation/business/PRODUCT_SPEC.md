@@ -1480,7 +1480,7 @@ is authoritative: the other two may add checks but can never relax what the data
 | :--- | :------------ | :--- | :----------- | :----- |
 | **1 · Edge pre-filter** | In-process, inside the fat send services (Deno, TypeScript/WASM), before the insert | Synchronous, < 2 ms, $0 infrastructure | Normalises Unicode confusables/homoglyphs, extracts URLs and domains (`tldts` / `linkify-it`), Luhn-checks digit runs so a card number is caught and a long numeric reference is not; refuses a protected-phase message that carries a contact detail before it is stored, with a `422` naming what cannot be shared, shown in the composer; nothing of the text is kept, the refusal is counted per person and day (Decision #340, ruling T4) | **Shipped** (T&S P1d): `packages/types/comms/pii-detect.ts` at the one send door and at a hiring request's intro |
 | **2 · Database enforcement** | `BEFORE INSERT` triggers on `comms.project_messages` and `comms.dm_messages`, calling `comms.mask_pii` | Every insert, on every path (service, RPC or direct write) | While the conversation is protected (`projects.is_protected_phase` for a stage room; `comms.fn_dm_is_protected` for a direct message: an engagement, the marketplace window or a cooling-off), rewrites each match to a category placeholder (`[email hidden]` · `[link hidden]` · `[handle hidden]` · `[wallet hidden]` · `[iban hidden]` · `[card hidden]` · `[phone hidden]`), the same categories Tier 1 refuses, and sets `pii_masked = true` + `pii_categories` | **Shipped** (`00001300` / `00001840`) |
-| **3 · Deep NLP** | Self-hosted Microsoft Presidio microservice (spaCy NER + rule matchers) | Asynchronous, after commit, off the send path | Scores obfuscated intent the regexes cannot see — spelled-out numerals, disguised handles, split addresses — and files the message for review | **Planned** |
+| **3 · Deep NLP** | Self-hosted Microsoft Presidio microservice (spaCy NER + rule matchers) | Asynchronous, after commit, off the send path | Scores obfuscated intent the regexes cannot see — spelled-out numerals, disguised handles, split addresses — and files the message for review | **Built · gated off** (T&S SN6, #653): `ops.moderation_queue`, the `moderation-drain` job and `ModerationBackendService.drainQueue` on the safety node's Presidio; scores once `MODERATION_BACKEND_LIVE` is on, until then queued messages wait |
 
 Rules that hold across the tiers:
 
@@ -1493,9 +1493,11 @@ Rules that hold across the tiers:
   Unlock lifts all three at once.
 - **Tier 3 reads across messages.** A number, address or handle split over several messages ("555",
   "123", "4567") is caught by joining a sender's recent messages in a conversation over a short
-  window. The window lives only in the worker's memory and nothing it reads is kept: the report it
-  files (`evasion_fragmentation`) names the messages, never their text, and a penalty follows only
-  once a reviewer confirms it (Decision #340, ruling T2). Planned with Tier 3.
+  window. The window is read from the stored messages when they are scored, so no second copy
+  exists, and nothing it reads is kept: the report it files (`evasion_fragmentation`) names the
+  messages, never their text, and a penalty follows only once a reviewer confirms it (Decision #340,
+  ruling T2). Built with Tier 3 (T&S SN6, #653): five minutes and eight messages by default
+  (`moderation_fragment_window`).
 
 ##### B. Public surfaces are never unlocked (Decision #147)
 

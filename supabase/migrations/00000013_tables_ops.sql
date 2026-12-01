@@ -391,3 +391,34 @@ CREATE TABLE ops.refusal_counts (
   CONSTRAINT refusal_counts_refusals_check CHECK (refusals > 0)
 );
 -- #endregion
+
+-- #region [tier3] The Tier 3 queue (T&S SN6; Decision #340, ruling T2 with T2.2 and T2.3; SEC T3-1, T3-4)
+-- The protected-phase messages Presidio scores after commit, so no send waits on it (EPI §6.2). One row
+-- per message: comms.tg_enqueue_tier3 (00001300) adds it AFTER INSERT OR UPDATE OF body, only where the
+-- one protected predicate holds. The drain (ModerationBackendService.drainQueue, the moderation-drain
+-- job, every minute) leases rows with ops.lease_moderation_queue, reads the stored body and the
+-- sender's fragmentation window through ops.tier3_window, scores them on the safety node, and then
+-- deletes the row (ops.complete_moderation_queue) or backs it off (ops.retry_moderation_queue). No text
+-- is ever kept here: a message id, the reason and an error code. Not personal data on its own; a
+-- message gone (erased) when the drain reaches it is dropped. No role reads or writes it but the
+-- 00001665 definers (00002520).
+CREATE TABLE ops.moderation_queue (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  message_kind text NOT NULL,
+  message_id uuid NOT NULL,
+  -- 'unmasked': protected, and Tier 2 masked nothing; 'near_miss': Tier 2 masked part of it (T3-4).
+  reason text NOT NULL,
+  enqueued_at timestamp with time zone NOT NULL DEFAULT now(),
+  attempts integer NOT NULL DEFAULT 0,
+  -- Leased to a drain until then (2 minutes), or backed off until then after a failed attempt.
+  leased_until timestamp with time zone,
+  -- The last attempt's error code (the node's typed error or an HTTP status), never a payload.
+  last_error text,
+  CONSTRAINT moderation_queue_pkey PRIMARY KEY (id),
+  CONSTRAINT moderation_queue_message_key UNIQUE (message_kind, message_id),
+  CONSTRAINT moderation_queue_kind_check CHECK (message_kind = ANY (ARRAY['dm_message'::text, 'project_message'::text])),
+  CONSTRAINT moderation_queue_reason_check CHECK (reason = ANY (ARRAY['unmasked'::text, 'near_miss'::text])),
+  CONSTRAINT moderation_queue_attempts_check CHECK (attempts >= 0),
+  CONSTRAINT moderation_queue_error_check CHECK (last_error IS NULL OR char_length(last_error) <= 64)
+);
+-- #endregion
