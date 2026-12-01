@@ -1,9 +1,9 @@
 import {
 	ASSET_METADATA_VERSION,
 	type AssetMetadata,
-	bucketMeta,
 	formatLimit,
 	LIBRARY_IMAGE_MAX_BYTES,
+	LIBRARY_UPLOAD_MAX_BYTES,
 	LIBRARY_VIDEO_MAX_BYTES,
 	type MalwareOverride,
 	PROCESSABLE_IMAGE_MIME,
@@ -99,7 +99,8 @@ export interface AdmissionPolicy {
 /** The `/files` hub: anything but a program (Decision #396 for markup). */
 export const LIBRARY_ANY: AdmissionPolicy = {
 	purpose: "library_any",
-	maxBytes: () => Math.min(bucketMeta("personal").maxBytes, bucketMeta("workspace").maxBytes),
+	// The library's own limit, not the buckets': they take a 2 GiB file to sell (Decision #659).
+	maxBytes: () => LIBRARY_UPLOAD_MAX_BYTES,
 	decide({ sniffed, clientMetadata, displayName }) {
 		const verdict = acceptUpload(sniffed, clientMetadata, displayName);
 		if (!verdict.ok) return verdict;

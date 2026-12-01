@@ -78,6 +78,8 @@ export function safetyNodeConfig(
 export const SAFETY_NODE_TIMEOUT_MS = {
 	health: 5_000,
 	scanFile: 65_000,
+	/** `/scan/large`: the gateway waits 900 s, and the node answers within 870 s (Decision #659). */
+	scanLarge: 905_000,
 	screenImage: 20_000,
 	screenVideo: 115_000,
 	remuxVideo: 115_000,
@@ -90,8 +92,11 @@ export interface SafetyNodeRequest {
 	/** A contract route, e.g. `/scan/file`. */
 	path: string;
 	headers?: Record<string, string>;
-	/** Raw bytes (`/scan/file`) or a multipart form (`/screen/*`, which sets its own content type). */
-	body?: Uint8Array | FormData;
+	/**
+	 * Raw bytes (`/scan/file`), a stream (`/scan/large`, sent chunked, so a large file is never held),
+	 * or a multipart form (`/screen/*`, which sets its own content type).
+	 */
+	body?: Uint8Array | FormData | ReadableStream<Uint8Array>;
 	timeoutMs: number;
 	/** Sent as `X-Request-Id` (the node logs it with the verdict); `[A-Za-z0-9-]{1,64}`. */
 	requestId?: string;

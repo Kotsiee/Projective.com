@@ -205,7 +205,9 @@ The catalogue service's verdict on one library file's bytes as a sale original
 the malware scan, made when the file is attached to a product and again before it is published.
 `catalogue.fn_freeze_product_version` delivers only files with an admitted check of their current bytes.
 No client role reads or writes it (`00002520`); refusals are kept too, so the same bytes are judged once
-per whitelist revision.
+per whitelist revision. A large upload to sell records its verdict when it is admitted (Decision #659),
+so attaching it needs no second check; a file over 64 MiB with no verdict for its current bytes is
+checked again from storage in the background, and a save meanwhile answers "still being checked".
 
 | Column         | Type                     | Notes                                                                                          |
 | :------------- | :----------------------- | :--------------------------------------------------------------------------------------------- |

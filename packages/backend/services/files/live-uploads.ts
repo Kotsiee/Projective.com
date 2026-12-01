@@ -1,18 +1,30 @@
 import {
 	type AssetItem,
-	bucketMeta,
-	describeFile,
+	type AssetMetadata,
 	type DedupVerdict,
+	describeFile,
+	type FileStatus,
+	LIBRARY_UPLOAD_MAX_BYTES,
 	libraryLocation,
 	quarantineLocation,
 	type StorageLocation,
 	type UploadComplete,
 	type UploadInit,
+	type UploadStatus,
 	type UploadTicket,
 	workspaceLocation,
 } from "@projective/types/files";
+import { SALE_ORIGINAL_UPLOAD_CHUNK_BYTES } from "@projective/types/catalogue";
 import { getServiceClient, getUserClient } from "../../core/supabase.ts";
-import { downloadObject, removeObjects, signedUploadUrl, uploadObject } from "../../core/storage-signed.ts";
+import {
+	downloadObject,
+	removeObjects,
+	resumableUploadEndpoint,
+	signedUploadUrl,
+	uploadObject,
+} from "../../core/storage-signed.ts";
+import { storedObjectSize } from "../../core/storage-stream.ts";
+import { admitLargeUpload, LARGE_UPLOAD_CHECKING, saleOriginalCeiling } from "./large-uploads.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { objectName, writeTiers } from "../media/library.ts";
 import { canFileInto, dedupVerdicts, type FilesOwner, readAsset, readQuota } from "./live-library.ts";
@@ -60,13 +72,19 @@ export function destinationFor(owner: FilesOwner, userId: string, assetId: strin
 		: workspaceLocation(owner.ownerId, "library", assetId, filename);
 }
 
-/** The largest single file the destination bucket accepts. */
-function maxBytesFor(owner: FilesOwner): number {
-	return bucketMeta(owner.ownerType === "user" ? "personal" : "workspace").maxBytes;
+function mib(bytes: number): string {
+	return bytes >= 1024 ** 3
+		? `${Math.round(bytes / 1024 ** 3)} GB`
+		: `${Math.round(bytes / (1024 * 1024))} MB`;
 }
 
-function mib(bytes: number): string {
-	return `${Math.round(bytes / (1024 * 1024))} MB`;
+/** The owner a declared row files into. */
+function ownerOf(
+	row: { owner_type: string; owner_user_id: string; owner_entity_id: string | null },
+): FilesOwner {
+	return row.owner_type === "user"
+		? { ownerType: "user", ownerId: row.owner_user_id }
+		: { ownerType: row.owner_type as FilesOwner["ownerType"], ownerId: row.owner_entity_id ?? "" };
 }
 
 /** Lower-case hex SHA-256 of a byte array. */
@@ -148,7 +166,10 @@ export async function initUpload(actor: Actor, declared: UploadInit): Promise<Re
 			errors: { file: "too_many_pending" },
 		};
 	}
-	const limit = maxBytesFor(owner);
+	// A file to sell may be far larger (ruling A7, Decision #659): it is uploaded resumably and checked in
+	// the background. Anything else keeps the library's limit, whatever the buckets allow.
+	const saleOriginal = input.purpose === "sale_original";
+	const limit = saleOriginal ? await saleOriginalCeiling() : LIBRARY_UPLOAD_MAX_BYTES;
 	if (input.sizeBytes > limit) {
 		return { ok: false, status: 422, message: `This file is larger than ${mib(limit)}.`, errors: { file: "too_large" } };
 	}
@@ -226,7 +247,8 @@ export async function initUpload(actor: Actor, declared: UploadInit): Promise<Re
 	}
 
 	const signed = await signedUploadUrl(location.bucket, location.path);
-	if (!signed) {
+	const endpoint = saleOriginal ? resumableUploadEndpoint() : null;
+	if (!signed || (saleOriginal && !endpoint)) {
 		await markUpload(assetId, "error");
 		return { ok: false, status: 503, message: UNAVAILABLE };
 	}
@@ -242,6 +264,15 @@ export async function initUpload(actor: Actor, declared: UploadInit): Promise<Re
 			expiresAt: signed.expiresAt,
 			headers: { "content-type": input.mimeType || "application/octet-stream", "x-upsert": "false" },
 			dedup: verdict ?? ({ verdict: "new", existing: null } satisfies DedupVerdict),
+			...(saleOriginal && endpoint
+				? {
+					resumable: {
+						endpoint,
+						token: signed.token,
+						chunkBytes: SALE_ORIGINAL_UPLOAD_CHUNK_BYTES,
+					},
+				}
+				: {}),
 		},
 	};
 }
@@ -303,14 +334,27 @@ export async function completeUpload(actor: Actor, input: UploadComplete): Promi
 
 	const written: Array<{ bucket: string; path: string }> = [];
 	try {
+		// The size storage holds, before anything is read: only a file within the library's limit is ever
+		// read into memory.
+		const size = await storedObjectSize("quarantine", row.storage_path);
+		if (!size) {
+			await markUpload(row.id, "error");
+			return {
+				ok: false,
+				status: 422,
+				message: "The file didn't finish uploading. Try again.",
+				errors: { file: "missing" },
+			};
+		}
+		const owner = ownerOf(row);
+		if (size > LIBRARY_UPLOAD_MAX_BYTES) {
+			return await completeLarge(actor, row, owner, size, input);
+		}
 		const bytes = await downloadObject("quarantine", row.storage_path);
 		if (!bytes || bytes.byteLength === 0) {
 			await markUpload(row.id, "error");
 			return { ok: false, status: 422, message: "The file didn't finish uploading. Try again.", errors: { file: "missing" } };
 		}
-		const owner: FilesOwner = row.owner_type === "user"
-			? { ownerType: "user", ownerId: row.owner_user_id }
-			: { ownerType: row.owner_type as FilesOwner["ownerType"], ownerId: row.owner_entity_id ?? "" };
 
 		const admission = await admitUpload({
 			policy: input.purpose === "intake" ? INTAKE : LIBRARY_ANY,
@@ -408,6 +452,88 @@ export async function completeUpload(actor: Actor, input: UploadComplete): Promi
 		console.error("[files:upload-complete]", error instanceof Error ? error.message : error);
 		return { ok: false, status: 503, message: UNAVAILABLE };
 	}
+}
+
+// #endregion
+
+// #region A large file to sell (MARKETPLACE SC9 phase 2, Decision #659)
+
+/**
+ * Finish an upload larger than the library's limit: only a file declared to be sold may be, up to the
+ * sale ceiling. It is checked in the background (`large-uploads.ts`) and answered `202` with the row
+ * as it stands (`scanning`); the caller asks {@link uploadStatus} how it ended.
+ */
+async function completeLarge(
+	actor: Actor,
+	row: PendingRow,
+	owner: FilesOwner,
+	size: number,
+	input: UploadComplete,
+): Promise<Result<AssetItem>> {
+	const saleOriginal = input.purpose === "sale_original";
+	const cap = saleOriginal ? await saleOriginalCeiling() : LIBRARY_UPLOAD_MAX_BYTES;
+	if (!saleOriginal || size > cap) {
+		await removeObjects("quarantine", [row.storage_path]);
+		await markUpload(row.id, "error");
+		return {
+			ok: false,
+			status: 422,
+			message: `This file is larger than ${mib(cap)}.`,
+			errors: { file: "too_large" },
+		};
+	}
+	const ext = (/\.([a-z0-9]{1,8})$/i.exec(row.display_name)?.[1] ?? "bin").toLowerCase();
+	const destination = destinationFor(
+		owner,
+		row.owner_user_id,
+		row.id,
+		objectName(row.display_name, ext),
+	);
+	void admitLargeUpload(
+		{ id: row.id, storage_path: row.storage_path, display_name: row.display_name, size },
+		destination,
+		{ malwareOverride: actor.malwareOverride },
+	);
+	const pending = await readAsset(actor, row.id).catch(() => null);
+	return pending
+		? { ok: true, status: 202, data: pending, message: LARGE_UPLOAD_CHECKING }
+		: { ok: false, status: 503, message: UNAVAILABLE };
+}
+
+/** The uploader's sentence for an upload that stopped without saying why. */
+const STOPPED = "This file couldn't be uploaded. Upload it again.";
+
+/**
+ * Where one of the caller's own uploads stands: a large file's background check, or any upload. The
+ * row is read under the caller's JWT, so another person's upload is "not found".
+ */
+export async function uploadStatus(actor: Actor, assetId: string): Promise<Result<UploadStatus>> {
+	const mine = await getUserClient(actor.accessToken).schema("files").from("items")
+		.select("id, status, metadata, purpose, target_bucket")
+		.eq("id", assetId).eq("owner_user_id", actor.userId).is("deleted_at", null).maybeSingle();
+	if (mine.error && mine.error.code !== "22P02") {
+		throw new Error(`files.items read failed: ${mine.error.message}`);
+	}
+	const row = mine.data as
+		| {
+			id: string;
+			status: FileStatus;
+			metadata: AssetMetadata | null;
+			purpose: string;
+			target_bucket: string | null;
+		}
+		| null;
+	if (!row || row.purpose !== "library" || row.target_bucket) {
+		return { ok: false, status: 404, message: "That upload could not be found." };
+	}
+	const note = row.metadata?.notes?.[0] ?? null;
+	const message = row.status === "error" || row.status === "quarantined"
+		? note ?? STOPPED
+		: row.status === "pending_upload"
+		? note
+		: null;
+	const asset = row.status === "uploaded" ? await readAsset(actor, row.id) : null;
+	return { ok: true, data: { assetId: row.id, status: row.status, message, asset } };
 }
 
 // #endregion

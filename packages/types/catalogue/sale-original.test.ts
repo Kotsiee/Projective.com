@@ -1,5 +1,14 @@
 import { assert, assertEquals } from "@std/assert";
-import { classifySaleOriginal, extensionOf, SALE_ORIGINAL_FORMATS } from "./sale-original.ts";
+import {
+	classifySaleOriginal,
+	classifySaleOriginalSample,
+	extensionOf,
+	SALE_ORIGINAL_FORMATS,
+	SALE_ORIGINAL_MIME,
+	SALE_ORIGINAL_SCAN_CEILING_BYTES,
+	SALE_ORIGINAL_UPLOAD_CHUNK_BYTES,
+	saleOriginalMaxBytes,
+} from "./sale-original.ts";
 
 /*
  * sale-original (MARKETPLACE SC9 phase 2, Decision #658; ASSET §8.3): a product file's format is
@@ -272,5 +281,83 @@ Deno.test("the name never decides the family", () => {
 	assertEquals(format(bytes([0x89], "PNG\r\n\x1a\n", new Array(20).fill(0)), "kit.zip"), "png");
 	assertEquals(format(zipOf([["a.txt", "a"]]), "photo.png"), "zip");
 	assertEquals(extensionOf("Kit.TAR.GZ"), "tar.gz");
+});
+// #endregion
+
+// #region A sample of a large file (Decision #659)
+/** A large file's sample: `head` and `tail` windows of a file of `size` bytes. */
+function sample(
+	head: Uint8Array,
+	size: number,
+	tail: Uint8Array = new Uint8Array(0),
+	zipNames: string[] | null = null,
+) {
+	return { head, tail, size, zipNames, whole: false };
+}
+
+Deno.test("a sample judges a large file from its head, as the whole file would be", () => {
+	const wav = pad(bytes("RIFF", [0, 0, 0, 0], "WAVE"), 64);
+	assertEquals(
+		(classifySaleOriginalSample(sample(wav, 900 * 1024 * 1024), "take.wav") as { format: string })
+			.format,
+		"wav",
+	);
+	const mp4 = pad(bytes([0, 0, 0, 0x18], "ftypisom", [0, 0, 0, 0], "isommp41"), 64);
+	assertEquals(
+		(classifySaleOriginalSample(sample(mp4, 1.5 * 1024 ** 3), "film.mp4") as { format: string })
+			.format,
+		"mp4",
+	);
+});
+
+Deno.test("a sample reads a ZIP's kind from its directory names, and a PDF's lock from its tail", () => {
+	const zipHead = pad(bytes("PK", [3, 4]), 64);
+	const docm = sample(zipHead, 300 * 1024 * 1024, new Uint8Array(0), [
+		"[Content_Types].xml",
+		"word/document.xml",
+		"word/vbaProject.bin",
+	]);
+	assert(!classifySaleOriginalSample(docm, "deck.docm").ok);
+	const kit = classifySaleOriginalSample(
+		sample(zipHead, 300 * 1024 * 1024, new Uint8Array(0), ["a/b.png"]),
+		"kit.zip",
+	);
+	assertEquals(kit.ok && [kit.format, kit.archive], ["zip", "zip"]);
+
+	const pdfHead = bytes("%PDF-1.7\n1 0 obj << >> endobj\n");
+	const locked = sample(pdfHead, 200 * 1024 * 1024, bytes("trailer << /Encrypt 9 0 R >>\n%%EOF\n"));
+	const lockedVerdict = classifySaleOriginalSample(locked, "book.pdf");
+	assert(!lockedVerdict.ok && lockedVerdict.reason.includes("encrypted"));
+	const open = classifySaleOriginalSample(
+		sample(pdfHead, 200 * 1024 * 1024, bytes("trailer <<>>\n%%EOF\n")),
+		"book.pdf",
+	);
+	assertEquals(open.ok && open.format, "pdf");
+});
+
+Deno.test("a sample checks a binary STL's triangle count against the file's real size", () => {
+	const head = new Uint8Array(84);
+	new DataView(head.buffer).setUint32(80, 2_000_000, true);
+	const right = classifySaleOriginalSample(sample(head, 84 + 2_000_000 * 50), "part.stl");
+	assertEquals(right.ok && right.format, "stl");
+	assert(!classifySaleOriginalSample(sample(head, 84 + 2_000_000 * 50 + 7), "part.stl").ok);
+});
+
+Deno.test("the upload ceiling is the param in MiB, never past what the scanner reads in full", () => {
+	assertEquals(SALE_ORIGINAL_SCAN_CEILING_BYTES, 2_147_483_645);
+	assertEquals(saleOriginalMaxBytes(2048), SALE_ORIGINAL_SCAN_CEILING_BYTES); // 2 GiB is 3 bytes too many
+	assertEquals(saleOriginalMaxBytes(512), 512 * 1024 * 1024);
+	assertEquals(saleOriginalMaxBytes(9999), SALE_ORIGINAL_SCAN_CEILING_BYTES);
+	for (const junk of [0, -1, 1.5, "abc", null, undefined]) {
+		assertEquals(saleOriginalMaxBytes(junk), SALE_ORIGINAL_SCAN_CEILING_BYTES, String(junk));
+	}
+	assertEquals(saleOriginalMaxBytes("256"), 256 * 1024 * 1024);
+	assertEquals(SALE_ORIGINAL_UPLOAD_CHUNK_BYTES, 6 * 1024 * 1024);
+});
+
+Deno.test("every whitelisted format has the type it is stored with", () => {
+	for (const formats of Object.values(SALE_ORIGINAL_FORMATS)) {
+		for (const f of formats) assert(SALE_ORIGINAL_MIME[f], `${f} has no stored type`);
+	}
 });
 // #endregion

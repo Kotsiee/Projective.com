@@ -56,6 +56,21 @@ export type StorageAccess = z.infer<typeof StorageAccess>;
 
 const MiB = 1024 * 1024;
 
+/**
+ * The bucket ceiling a file sold as a product needs (ruling A7, Decision #657): 2 GiB, on every bucket
+ * such a file passes through (`quarantine` → `personal` / `workspace` → `originals`). It is not what
+ * an upload may be: an ordinary library upload stays at {@link LIBRARY_UPLOAD_MAX_BYTES}, and a sale
+ * original's own ceiling is `saleOriginalMaxBytes` (`@projective/types/catalogue`).
+ */
+export const SALE_ORIGINAL_BUCKET_BYTES = 2048 * MiB;
+
+/**
+ * The largest file an ordinary library upload takes: the `/files` hub, the media picker's documents,
+ * and every file that is not declared as one sold as a product (MARKETPLACE SC9 phase 2). The buckets
+ * themselves allow more (see {@link SALE_ORIGINAL_BUCKET_BYTES}), so this is what the upload steps check.
+ */
+export const LIBRARY_UPLOAD_MAX_BYTES = 50 * MiB;
+
 /** Common image MIME set for branding / storefront media. */
 const IMAGE_MIME = [
 	"image/png",
@@ -85,7 +100,7 @@ export interface BucketMeta {
 export const BUCKETS: Readonly<Record<StorageBucket, BucketMeta>> = {
 	quarantine: {
 		access: "private",
-		maxBytes: 50 * MiB,
+		maxBytes: SALE_ORIGINAL_BUCKET_BYTES,
 		allowedMime: null,
 		anchor: "user_id",
 		purpose: "Virus-scan / MIME-validation landing zone for all uploads.",
@@ -106,7 +121,7 @@ export const BUCKETS: Readonly<Record<StorageBucket, BucketMeta>> = {
 	},
 	personal: {
 		access: "private",
-		maxBytes: 50 * MiB,
+		maxBytes: SALE_ORIGINAL_BUCKET_BYTES,
 		allowedMime: null,
 		anchor: "user_id",
 		purpose: "Owner-only drive: drafts, personal templates, work-in-progress.",
@@ -148,7 +163,7 @@ export const BUCKETS: Readonly<Record<StorageBucket, BucketMeta>> = {
 	},
 	workspace: {
 		access: "private",
-		maxBytes: 50 * MiB,
+		maxBytes: SALE_ORIGINAL_BUCKET_BYTES,
 		allowedMime: null,
 		anchor: "entity_id",
 		purpose: "Entity-owned (team / business / enterprise) library assets for the /files hub.",
@@ -186,7 +201,7 @@ export const BUCKETS: Readonly<Record<StorageBucket, BucketMeta>> = {
 	},
 	originals: {
 		access: "service",
-		maxBytes: 50 * MiB,
+		maxBytes: SALE_ORIGINAL_BUCKET_BYTES,
 		allowedMime: null,
 		anchor: "product_id",
 		purpose:

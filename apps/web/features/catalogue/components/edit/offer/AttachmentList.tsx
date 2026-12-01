@@ -9,6 +9,7 @@ import { openPicker } from "@web/features/files/core/files-state.ts";
 import type { AssetItem } from "@web/features/files/types/file-types.ts";
 import type { AttachmentRef } from "../../../types/catalogue-types.ts";
 import { addAttachments, attachmentOf, bytesLabel, removeItem } from "../../../core/offer-model.ts";
+import { SellUpload } from "./SellUpload.tsx";
 
 const PICKER_ID = "catalogue-attachments";
 
@@ -23,7 +24,8 @@ export interface AttachmentListProps {
 
 /**
  * AttachmentList — the files a product delivers, attached from the seller's library (documents,
- * source, audio, video and ZIP bundles; never a URL). Each row is the file's name with its format
+ * source, audio, video and ZIP bundles; never a URL), or uploaded from the device straight into it, up
+ * to 2 GB and resumably ({@link SellUpload}, Decision #659). Each row is the file's name with its format
  * and size as meta text, not chips. At most twenty-four.
  */
 export function AttachmentList(props: AttachmentListProps): JSX.Element {
@@ -81,21 +83,24 @@ export function AttachmentList(props: AttachmentListProps): JSX.Element {
 			{skipped.value && <p class="cat-sec__hint" role="status">{skipped.value}</p>}
 			{room > 0
 				? (
-					<Button
-						label="Attach from your files"
-						icon={<Icon name="attachment" size="xs" />}
-						severity="neutral"
-						variant="outlined"
-						size="sm"
-						onClick={() =>
-							openPicker({
-								requesterId: PICKER_ID,
-								title: "Attach files to this product",
-								kinds: ATTACHABLE,
-								multiple: true,
-								max: room,
-							})}
-					/>
+					<div class="cat-offer__file-actions">
+						<Button
+							label="Attach from your files"
+							icon={<Icon name="attachment" size="xs" />}
+							severity="neutral"
+							variant="outlined"
+							size="sm"
+							onClick={() =>
+								openPicker({
+									requesterId: PICKER_ID,
+									title: "Attach files to this product",
+									kinds: ATTACHABLE,
+									multiple: true,
+									max: room,
+								})}
+						/>
+						<SellUpload onUploaded={(asset) => take([asset])} />
+					</div>
 				)
 				: <p class="cat-sec__hint">A product delivers at most {PRODUCT_ATTACHMENTS_MAX} files.</p>}
 			<AssetPicker requesterId={PICKER_ID} onPick={take} />

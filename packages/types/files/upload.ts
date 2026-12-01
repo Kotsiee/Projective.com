@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AssetOwnerType, AssetVisibility } from "./assets.ts";
+import { AssetItemSchema, AssetOwnerType, AssetVisibility, FileStatus } from "./assets.ts";
 import { ContentFingerprintSchema, DedupVerdictSchema } from "./dedup.ts";
 import { FolderColor } from "./folders.ts";
 import { ClientAssetMetadataSchema } from "./metadata.ts";
@@ -49,9 +49,12 @@ const BULK_MAX = 200;
 /**
  * What an upload is for. `intake`: a buyer question's file (MARKETPLACE SC13, Decisions #639, #648),
  * which goes to the buyer's own library at the Link tier, 10 MB at most, through the `intake`
- * admission policy. Absent: an ordinary library upload.
+ * admission policy. `sale_original`: a file the seller means to sell as a product (MARKETPLACE SC9
+ * phase 2, Decision #659), up to `saleOriginalMaxBytes` (2 GiB, ruling A7) and uploaded resumably; one
+ * past the library's 50 MB is checked in the background against the sale whitelist and the large-file
+ * malware scan before it reaches the library. Absent: an ordinary library upload.
  */
-export const UploadPurpose = z.enum(["library", "intake"]);
+export const UploadPurpose = z.enum(["library", "intake", "sale_original"]);
 export type UploadPurpose = z.infer<typeof UploadPurpose>;
 
 export const UploadInitSchema = z.object({
@@ -81,6 +84,24 @@ export type UploadInit = z.infer<typeof UploadInitSchema>;
  * already known by the time the fingerprint has been checked — and a duplicate prompt is only useful
  * if it arrives BEFORE the bytes start moving.
  */
+/**
+ * A resumable (TUS 1.0.0) upload of the same object, for a file sold as a product (ASSET §8.4).
+ *
+ * The browser creates the upload at `endpoint` with `x-signature: token` (the signed upload token
+ * Storage minted for exactly this object: no user JWT, since an island holds none) and sends the
+ * bytes in `chunkBytes` chunks, which Supabase requires to be 6 MB. An interrupted upload asks the
+ * upload's own URL for its offset and carries on from there, until `expiresAt`.
+ */
+export const ResumableUploadSchema = z.object({
+	/** Storage's signed resumable endpoint (`/storage/v1/upload/resumable/sign`). */
+	endpoint: z.string().min(1).max(2000),
+	/** The signed upload token, sent as `x-signature`. */
+	token: z.string().min(1).max(2000),
+	/** Bytes per `PATCH`. */
+	chunkBytes: z.number().int().positive(),
+});
+export type ResumableUpload = z.infer<typeof ResumableUploadSchema>;
+
 export const UploadTicketSchema = z.object({
 	/** The `pending_upload` row minted by init — the handle every later step addresses. */
 	assetId,
@@ -93,6 +114,8 @@ export const UploadTicketSchema = z.object({
 	/** Headers the PUT must send verbatim. */
 	headers: z.record(z.string().max(80), z.string().max(600)),
 	dedup: DedupVerdictSchema,
+	/** Set for a `sale_original` upload: send the bytes resumably instead of one `PUT`. */
+	resumable: ResumableUploadSchema.optional(),
 });
 export type UploadTicket = z.infer<typeof UploadTicketSchema>;
 
@@ -115,6 +138,24 @@ export const UploadCompleteSchema = z.object({
 	purpose: UploadPurpose.optional(),
 });
 export type UploadComplete = z.infer<typeof UploadCompleteSchema>;
+
+/**
+ * Where an upload stands, for a caller waiting on a background check (`GET /api/files/upload-status`).
+ *
+ * A `sale_original` over the library's 50 MB is answered `202` by complete and checked in the
+ * background: it stays `scanning` until it is `uploaded` (then `asset` is the finished file), `error`
+ * or `quarantined` (then `message` says why, in the seller's words), or back at `pending_upload` when
+ * the check could not run (then `message` says to try again, and complete may be called again).
+ */
+export const UploadStatusSchema = z.object({
+	assetId,
+	status: FileStatus,
+	/** Why the upload stopped or must be retried; `null` while it is checking or once it is done. */
+	message: z.string().max(300).nullable(),
+	/** The finished file, once `uploaded`. */
+	asset: AssetItemSchema.nullable(),
+});
+export type UploadStatus = z.infer<typeof UploadStatusSchema>;
 
 // #endregion
 

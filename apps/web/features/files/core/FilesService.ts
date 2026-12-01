@@ -51,6 +51,7 @@ import {
 	UploadCompleteSchema,
 	type UploadInit,
 	UploadInitSchema,
+	type UploadStatus,
 	type UploadTicket,
 } from "../types/file-types.ts";
 import type { FilesResult } from "../types/results.ts";
@@ -240,6 +241,14 @@ export const FilesService = {
 			return Promise.resolve(invalid(parsed.error, "That upload could not be finalised."));
 		}
 		return postFiles<AssetItem>("/api/files/upload-complete", parsed.data);
+	},
+
+	/**
+	 * Where one of the caller's uploads stands: a large file to sell is answered `202` by complete and
+	 * checked in the background, so the browser asks here until it is done (Decision #659).
+	 */
+	uploadStatus(assetId: string): Promise<FilesResult<UploadStatus>> {
+		return getFiles<UploadStatus>(`/api/files/upload-status?${new URLSearchParams({ assetId })}`);
 	},
 
 	/**

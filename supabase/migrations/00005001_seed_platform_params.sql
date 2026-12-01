@@ -408,6 +408,17 @@ INSERT INTO security.platform_params (key, value, description) VALUES
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
+-- #region [catalogue] The largest file sold as a product (ruling A7, Decisions #657, #659; ASSET §12)
+-- A sale original's upload (purpose sale_original) is refused past this many MiB. It is read whenever
+-- an upload is declared and finished, so an operator lowers it without a migration; it is never more
+-- than 2147483645 bytes, the most the malware scan reads in full (saleOriginalMaxBytes). Files already
+-- uploaded keep their verdicts.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('sale_original_max_mib', '2048'::jsonb,
+        'The largest file a seller may upload to sell, in MiB (ruling A7, Decision #657; MARKETPLACE SC9 phase 2, Decision #659). Uploads past it are refused at declaration and on completion; the effective ceiling never passes 2147483645 bytes, the most the malware scan reads in full. A positive whole number; anything else reads as 2048.')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
+
 -- #region [files] The malware rescan window (T&S SN1, SEC AV-3; Decision #621)
 -- How far back the daily files-av-rescan job (00005060) reaches: an original whose last scan is
 -- younger than this and was made under an older signature database is scanned again. Older files

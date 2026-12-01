@@ -12,7 +12,14 @@
 --   - showcase/{entity_id}/...            - contact/{user_id}/...
 --
 -- Additive per root CLAUDE.md §1: buckets are inserted ON CONFLICT DO NOTHING and never dropped.
--- Byte sizes: 5 MiB = 5242880 · 10 MiB = 10485760 · 20 MiB = 20971520 · 50 MiB = 52428800.
+-- Byte sizes: 5 MiB = 5242880 · 10 MiB = 10485760 · 20 MiB = 20971520 · 50 MiB = 52428800 ·
+-- 2 GiB = 2147483648.
+--
+-- A file sold as a product may be 2 GiB (ruling A7, Decisions #657, #659), so every bucket it passes
+-- through takes that much: quarantine, personal, workspace and originals. That is the bucket ceiling,
+-- not an upload limit: the upload steps keep an ordinary library file to 50 MiB
+-- (LIBRARY_UPLOAD_MAX_BYTES) and a sale original to security.platform_params.sale_original_max_mib,
+-- never past 2147483645 bytes, the most the malware scan reads in full.
 -- =============================================================================================
 
 -- #region Private system + collaboration buckets
@@ -26,7 +33,7 @@ VALUES (
         'quarantine',
         'quarantine',
         false,
-        52428800,
+        2147483648,
         NULL
     ) ON CONFLICT (id) DO NOTHING;
 
@@ -60,7 +67,7 @@ VALUES (
         'personal',
         'personal',
         false,
-        52428800,
+        2147483648,
         NULL
     ) ON CONFLICT (id) DO NOTHING;
 
@@ -74,7 +81,7 @@ VALUES (
         'workspace',
         'workspace',
         false,
-        52428800,
+        2147483648,
         NULL
     ) ON CONFLICT (id) DO NOTHING;
 
@@ -151,15 +158,15 @@ VALUES (
 -- catalogue publish path as the service role and streamed to a buyer only by
 -- `/api/downloads/[entitlement]/[fileId]` after the entitlement gate. No storage policy at all
 -- (00002017), like `verification`: no JWT reaches a sale original by any path, a compromised seller
--- session included. The 50 MiB ceiling and any type follow the seller's library, which is where the
--- bytes come from; the sale-original whitelist and a larger ceiling are ASSET phase 2 (ruling A7).
+-- session included. Any type, and the seller's library's 2 GiB ceiling, since that is where the bytes
+-- come from; a file is frozen here only once it passed the sale-original check (Decisions #658, #659).
 INSERT INTO
     storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
         'originals',
         'originals',
         false,
-        52428800,
+        2147483648,
         NULL
     ) ON CONFLICT (id) DO NOTHING;
 -- #endregion

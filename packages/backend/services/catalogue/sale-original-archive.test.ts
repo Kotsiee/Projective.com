@@ -1,5 +1,10 @@
 import { assert, assertEquals } from "@std/assert";
-import { inspectArchive } from "./sale-original-archive.ts";
+import {
+	type ArchiveSource,
+	inspectArchive,
+	inspectArchiveSource,
+	zipEntryNamesOf,
+} from "./sale-original-archive.ts";
 
 /*
  * sale-original-archive (MARKETPLACE SC9 phase 2, Decision #658; ASSET §8.3's archive rules): every
@@ -281,5 +286,78 @@ Deno.test("a .gz that is not a TAR inside is refused", async () => {
 	assert(!verdict.ok && verdict.reason.includes("isn't a TAR archive"), JSON.stringify(verdict));
 	const corrupt = await inspectArchive(Uint8Array.from([0x1f, 0x8b, 8, 0, 1, 2, 3, 4]), "tgz");
 	assert(!corrupt.ok, JSON.stringify(corrupt));
+});
+// #endregion
+
+// #region A stored archive, by ranges and one stream (Decision #659)
+/** `bytes` as a stored object: ranged reads and one stream, counted. */
+function stored(bytes: Uint8Array) {
+	const calls = { streams: 0, ranges: 0 };
+	const source: ArchiveSource = {
+		size: bytes.length,
+		range: (start, end) => {
+			calls.ranges++;
+			return Promise.resolve(bytes.slice(start, end));
+		},
+		stream: () => {
+			calls.streams++;
+			// Small chunks, so a member's header and data arrive split as they do from storage.
+			let at = 0;
+			return new ReadableStream<Uint8Array>({
+				pull(c) {
+					if (at >= bytes.length) return c.close();
+					c.enqueue(bytes.slice(at, at + 97));
+					at += 97;
+				},
+			});
+		},
+	};
+	return { source, calls };
+}
+
+Deno.test("a stored ZIP is judged by its directory's range and one pass, as it is from memory", async () => {
+	const inner = await zipOf([{ name: "inner.txt", data: "hi" }]);
+	const cases = [
+		await zipOf([
+			{ name: "src/a.ts", data: "export const a = 1;\n".repeat(200), method: 8 },
+			{ name: "nested.zip", data: inner },
+			{ name: "docs/", data: "" },
+		]),
+		await zipOf([{ name: "a.txt", data: "a" }, {
+			name: "tool.exe",
+			data: join([0x4d, 0x5a], new Array(80).fill(0)),
+		}]),
+		await zipOf([{ name: "../escape.txt", data: "x" }]),
+	];
+	for (const bytes of cases) {
+		const { source, calls } = stored(bytes);
+		assertEquals(await inspectArchiveSource(source, "zip"), await inspectArchive(bytes, "zip"));
+		assert(calls.streams <= 1, "the file is streamed at most once");
+		assert(calls.ranges <= 2, "the directory costs two ranged reads");
+	}
+	assertEquals(await zipEntryNamesOf(stored(cases[0]).source), ["src/a.ts", "nested.zip", "docs/"]);
+	assertEquals(await zipEntryNamesOf(stored(enc.encode("not a zip")).source), null);
+});
+
+Deno.test("ZIP members that overlap are refused as a bomb", async () => {
+	const bytes = await zipOf([{ name: "a.txt", data: "aaaa" }, { name: "b.txt", data: "bbbb" }]);
+	// Point the second directory entry at the first member's header.
+	const second = bytes.findIndex((_, i) =>
+		i >
+			bytes.findIndex((_, j) => bytes[j] === 0x50 && bytes[j + 1] === 0x4b && bytes[j + 2] === 1) &&
+		bytes[i] === 0x50 && bytes[i + 1] === 0x4b && bytes[i + 2] === 1 && bytes[i + 3] === 2
+	);
+	bytes.set([0, 0, 0, 0], second + 42);
+	const verdict = await inspectArchive(bytes, "zip");
+	assert(!verdict.ok && verdict.reason.includes("overlap"), JSON.stringify(verdict));
+});
+
+Deno.test("a stored TAR.GZ is read as one stream", async () => {
+	const tgz = await gzip(
+		tarOf([{ name: "kit/readme.md", data: "# Kit" }, { name: "kit/a.ts", data: "x" }]),
+	);
+	const { source, calls } = stored(tgz);
+	assertEquals(await inspectArchiveSource(source, "tgz"), { ok: true, members: 2, unpacked: 6 });
+	assertEquals(calls, { streams: 1, ranges: 0 });
 });
 // #endregion

@@ -128,8 +128,10 @@ port = 54324
 
 [storage]
 enabled = true
-# The maximum file size allowed (e.g. "5MB", "500KB").
-file_size_limit = "50MiB"
+# The maximum file size allowed (e.g. "5MB", "500KB"). 2 GiB: a file sold as a product may be that
+# large (ruling A7, Decisions #657, #659); every bucket keeps its own lower limit, and an ordinary
+# library upload stays at 50 MiB. Hosted: raise the project's global limit to match (ASSET §8.4).
+file_size_limit = "2GiB"
 
 # Image transformation API is available to Supabase Pro plan.
 # [storage.image_transformation]
@@ -173,14 +175,14 @@ objects_path = "./seed-assets/project"
 # mirror 00005040_seed_storage_buckets.sql, which owns the bucket row.
 [storage.buckets.personal]
 public = false
-file_size_limit = "50MiB"
+file_size_limit = "2GiB"
 objects_path = "./seed-assets/personal"
 
 # Sale originals, frozen at publish (Decision #488): the seeded products' version 1, at
 # {product}/{version}/{file}. No storage policy; properties mirror 00005040.
 [storage.buckets.originals]
 public = false
-file_size_limit = "50MiB"
+file_size_limit = "2GiB"
 objects_path = "./seed-assets/originals"
 
 # The platform's own public imagery (landing hero, marketing chrome), uploaded under `platform/`.

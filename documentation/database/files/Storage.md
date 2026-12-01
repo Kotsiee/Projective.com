@@ -25,11 +25,11 @@ build storage paths through it rather than hardcoding bucket ids or path strings
 
 | Bucket          | Access      | Size / MIME      | Path anchor        | Governs                                                                               |
 | :-------------- | :---------- | :--------------- | :----------------- | :------------------------------------------------------------------------------------ |
-| `quarantine`    | Private     | 50 MiB · any     | `{user_id}`        | Virus-scan / MIME-validation landing zone for all uploads.                            |
+| `quarantine`    | Private     | 2 GiB · any      | `{user_id}`        | Virus-scan / MIME-validation landing zone for all uploads.                            |
 | `project`       | Private     | 50 MiB · any     | `{project_id}`     | Project / channel / stage collaboration files.                                        |
 | `messages`      | Private     | 50 MiB · any     | `{thread_id}`      | Global DM / inbox attachments (not project-scoped).                                   |
-| `personal`      | Private     | 50 MiB · any     | `users/{user_id}`  | Owner-only drive: drafts, personal templates, WIP.                                    |
-| `workspace`     | Private     | 50 MiB · any     | `{entity_id}`      | **Entity-owned** drive: the team / business / enterprise counterpart of `personal`. |
+| `personal`      | Private     | 2 GiB · any      | `users/{user_id}`  | Owner-only drive: drafts, personal templates, WIP.                                    |
+| `workspace`     | Private     | 2 GiB · any      | `{entity_id}`      | **Entity-owned** drive: the team / business / enterprise counterpart of `personal`. |
 | `invoices`      | Private     | 20 MiB · pdf     | `{owner_id}`       | Wallet statements / invoices / receipts.                                              |
 | `verification`  | **Service** | 20 MiB · img,pdf | `{subject_id}`     | KYC / KYB identity documents — service-role only.                                     |
 | `public_assets` | Public      | 10 MiB · img     | `{owner_id}`       | Misc public assets (general/legacy): platform imagery, re-hosted link favicons. **Service-role write.** |
@@ -39,7 +39,7 @@ build storage paths through it rather than hardcoding bucket ids or path strings
 | `contact`       | Private     | 10 MiB · img,pdf,txt | `{user_id}`    | Files attached to a `/contact` request (Decision #276). **Operator read; service-role write.** |
 | `data_exports`  | **Service** | 50 MiB · zip     | `{user_id}`        | A person's copy of their own data (Decision #450). **Service-role only;** downloaded through a link minted per read. |
 | `audit_packs`   | **Service** | 50 MiB · zip     | `{project_id}`     | A project's audit pack (LEGAL LG5, Decision #646). **Service-role only;** streamed to its requester per read. |
-| `originals`     | **Service** | 50 MiB · any     | `{product_id}`     | Sale originals frozen at publish (Decision #488, ruling A6). **Service-role only;** streamed to a buyer only by `/api/downloads/[entitlement]/[fileId]`. |
+| `originals`     | **Service** | 2 GiB · any      | `{product_id}`     | Sale originals frozen at publish (Decision #488, ruling A6). **Service-role only;** streamed to a buyer only by `/api/downloads/[entitlement]/[fileId]`. |
 | `evidence`      | **Service** | 50 MiB · any     | `{report_id}` · `vault/{dispute_id}` | A reported file's bytes, frozen at filing (T&S R1), and a ticket dispute's Evidence Vault files, frozen at raise (PROJECTS EX3). **Service-role only;** read for a reviewer. |
 
 ---
@@ -478,6 +478,19 @@ client's fingerprint with its own full SHA-256 of the bytes on promotion. The de
 library the upload was declared into — `personal/users/{user_id}/library/{asset_id}/…` for a person,
 `workspace/{entity_id}/library/{asset_id}/…` for a team, business or enterprise the caller is an
 active member of.
+
+**A file to sell may be 2 GiB** (ruling A7; Decision #659), which is why `quarantine`, `personal`,
+`workspace` and `originals` take 2 GiB. That is the bucket ceiling, not an upload limit: an upload
+not declared `purpose: "sale_original"` keeps `LIBRARY_UPLOAD_MAX_BYTES` (50 MiB), checked at init
+and again at complete against the stored object's size (a `HEAD`, before anything is read; a larger
+object is deleted and refused). A `sale_original` upload is capped at `saleOriginalMaxBytes`
+(`sale_original_max_mib`, never past 2147483645 bytes), its ticket carries the signed TUS endpoint
+and token (`resumable`), and one over 50 MiB is answered `202` and admitted in the background
+(`large-uploads.ts`): checked by ranges and streams against the sale whitelist, the archive rules and
+the node's `/scan/large`, then copied into the library by Storage itself, its verdict recorded in
+`catalogue.sale_original_checks`, and the quarantine object removed. A refusal leaves the row
+`error` (`quarantined` when infected) with the reason as its first note; a check that could not run
+leaves it `pending_upload` with its bytes. `GET /api/files/upload-status` answers where it stands.
 
 A row that never completes (`pending_upload`) or was refused (`quarantined` / `error`) is never
 listed, matched as a duplicate or served: every read of the hub, the tree, a share and the download

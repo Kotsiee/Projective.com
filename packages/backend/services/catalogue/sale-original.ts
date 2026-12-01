@@ -9,6 +9,18 @@ import { fetchStoredObject } from "../../core/storage-stream.ts";
 import { getServiceClient } from "../../core/supabase.ts";
 import { type MalwareScanOutcome, scanForMalware } from "../files/malware-scan.ts";
 import { inspectArchive } from "./sale-original-archive.ts";
+import { type LargeFileRef, recheckLargeSaleOriginal } from "./sale-original-large.ts";
+import {
+	judgementOfScan,
+	recordSaleOriginalVerdict,
+	SALE_ORIGINAL_CHECKING,
+	SALE_ORIGINAL_SCAN_UNAVAILABLE,
+	SALE_ORIGINAL_TOO_LARGE,
+	type SaleOriginalJudgement,
+} from "./sale-original-verdict.ts";
+
+export * from "./sale-original-verdict.ts";
+export type { LargeFileRef } from "./sale-original-large.ts";
 
 /**
  * sale-original — the check a library file passes before a product may deliver it (MARKETPLACE SC9
@@ -29,20 +41,14 @@ import { inspectArchive } from "./sale-original-archive.ts";
  * meets the same rule.
  *
  * Files are found under the caller's own JWT (a file they cannot read is left to the door, which refuses
- * it), and only then read as the service role. Files over {@link SALE_ORIGINAL_CHECK_MAX_BYTES} are
- * refused until large-file uploads land (phase 2's second step). No classifier pass on originals
+ * it), and only then read as the service role. A file over {@link SALE_ORIGINAL_CHECK_MAX_BYTES} is
+ * never read into memory: its verdict is recorded when its upload is admitted (`files/large-uploads.ts`),
+ * and one without a verdict for its current bytes is checked again from storage in the background
+ * (`sale-original-large.ts`, Decision #659). No classifier pass on originals
  * (ruling A10, #658): the public previews get it in phase 4.
  */
 
 // #region Types
-/** A verdict on one file's bytes. */
-export interface SaleOriginalJudgement {
-	admitted: boolean;
-	format: string;
-	reason: string | null;
-	scan: Record<string, unknown>;
-}
-
 /** A file the check refused, for the editor to name. */
 export interface SaleOriginalRefused {
 	fileId: string;
@@ -60,6 +66,8 @@ export interface SaleOriginalDeps {
 	scan?: (bytes: Uint8Array, requestId: string) => Promise<MalwareScanOutcome>;
 	read?: (bucket: string, path: string) => Promise<Uint8Array | null>;
 	service?: SupabaseClient;
+	/** Start the background check of a file over 64 MB (default: `recheckLargeSaleOriginal`). */
+	recheck?: (file: LargeFileRef, malwareOverride: MalwareOverride | null) => void;
 }
 
 interface FileRow {
@@ -81,22 +89,6 @@ interface CheckRow {
 // #endregion
 
 // #region One file
-/** The seller's sentence for a file that matched a malware signature. */
-export const SALE_ORIGINAL_INFECTED =
-	"This file matched a known malware signature, so it can't be sold.";
-
-/** The seller's sentence for a file past the scanner's limit. */
-export const SALE_ORIGINAL_SCAN_TOO_LARGE =
-	"This file is too large to be checked for malware, so it can't be sold.";
-
-/** The seller's sentence when the scan could not run: nothing was decided, so try again. */
-export const SALE_ORIGINAL_SCAN_UNAVAILABLE =
-	"We couldn't check these files for malware just now, so nothing was saved. Try again in a moment.";
-
-/** The sentence for a file past this step's ceiling. */
-export const SALE_ORIGINAL_TOO_LARGE =
-	"Files over 64 MB can't be sold yet. Split it, or wait for large-file uploads.";
-
 /**
  * The verdict on one file's bytes: its format, its archive, then the scan. `"unavailable"` when the
  * scan could not run, which is never a verdict.
@@ -117,44 +109,9 @@ export async function judgeSaleOriginal(
 			return { admitted: false, format: verdict.format, reason: archive.reason, scan: {} };
 		}
 	}
-	const outcome = await scan(bytes);
-	switch (outcome.kind) {
-		case "unavailable":
-			return "unavailable";
-		case "too_large":
-			return {
-				admitted: false,
-				format: verdict.format,
-				reason: SALE_ORIGINAL_SCAN_TOO_LARGE,
-				scan: { outcome: "too_large" },
-			};
-		case "infected":
-			return {
-				admitted: false,
-				format: verdict.format,
-				reason: SALE_ORIGINAL_INFECTED,
-				scan: { outcome: "infected", ...outcome.record },
-			};
-		case "skipped":
-			return { admitted: true, format: verdict.format, reason: null, scan: { outcome: "skipped" } };
-		case "clean":
-			if (outcome.record.flags?.includes("macros")) {
-				return {
-					admitted: false,
-					format: verdict.format,
-					reason:
-						"This document contains macros, which a product file can't carry. Save it without them.",
-					scan: { outcome: "clean", ...outcome.record },
-				};
-			}
-			return {
-				admitted: true,
-				format: verdict.format,
-				reason: null,
-				scan: { outcome: "clean", ...outcome.record },
-			};
-	}
+	return judgementOfScan(verdict.format, await scan(bytes));
 }
+
 // #endregion
 
 // #region Files
@@ -218,31 +175,22 @@ export async function checkSaleOriginals(
 			}
 			continue;
 		}
-		let judgement: SaleOriginalJudgement | "unavailable";
 		if (file.size_bytes > SALE_ORIGINAL_CHECK_MAX_BYTES) {
-			judgement = { admitted: false, format: "", reason: SALE_ORIGINAL_TOO_LARGE, scan: {} };
-		} else {
-			const bytes = await read(file.bucket_id, file.storage_path).catch(() => null);
-			judgement = bytes
-				? await judgeSaleOriginal(bytes, file.display_name, (b) => scan(b, file.id))
-				: "unavailable";
+			// Never read into memory: checked from storage in the background, and recorded, so the seller's
+			// next save finds the verdict (an upload records one when it is admitted).
+			(deps.recheck ?? recheckLargeSaleOriginal)(file, options.malwareOverride ?? null);
+			refused.push({ fileId: file.id, name: file.display_name, reason: SALE_ORIGINAL_CHECKING });
+			continue;
 		}
+		const bytes = await read(file.bucket_id, file.storage_path).catch(() => null);
+		const judgement: SaleOriginalJudgement | "unavailable" = bytes
+			? await judgeSaleOriginal(bytes, file.display_name, (b) => scan(b, file.id))
+			: "unavailable";
 		if (judgement === "unavailable") {
 			unavailable = true;
 			continue;
 		}
-		const { error } = await service.schema("catalogue").from("sale_original_checks").upsert({
-			file_id: file.id,
-			content_hash: hash,
-			admitted: judgement.admitted,
-			format: judgement.format.slice(0, 40),
-			reason: judgement.reason?.slice(0, 300) ?? null,
-			scan: judgement.scan,
-			policy: SALE_ORIGINAL_POLICY,
-			checked_at: new Date().toISOString(),
-		}, { onConflict: "file_id,content_hash" });
-		if (error) {
-			console.error("[catalogue:sale-original] verdict not recorded", error.code);
+		if (!(await recordSaleOriginalVerdict(service, file.id, hash, judgement))) {
 			unavailable = true;
 			continue;
 		}

@@ -32,6 +32,7 @@ import type {
 	StorageQuota,
 	UploadComplete,
 	UploadInit,
+	UploadStatus,
 	UploadTicket,
 } from "@projective/types/files";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
@@ -68,7 +69,7 @@ import {
 	setVisibility,
 	starAsset,
 } from "./live-library-writes.ts";
-import { completeUpload, initUpload } from "./live-uploads.ts";
+import { completeUpload, initUpload, uploadStatus } from "./live-uploads.ts";
 import { childNodesOf, listElsewhere } from "./live-locations.ts";
 import { inspectAssetFor } from "./live-inspect.ts";
 import {
@@ -283,9 +284,14 @@ export class FilesBackendService {
 		return signedIn("upload-init", actor, async (a) => toResult(await initUpload(a, input)));
 	}
 
-	/** The bytes landed: inspect, process and admit them. */
+	/** The bytes landed: inspect, process and admit them (a large file to sell: in the background, `202`). */
 	static uploadComplete(input: UploadComplete, actor: ReadActor): Promise<Result<AssetItem>> {
 		return signedIn("upload-complete", actor, async (a) => toResult(await completeUpload(a, input)));
+	}
+
+	/** Where one of the caller's uploads stands: a large file's background check, or any upload (Decision #659). */
+	static uploadStatus(assetId: string, actor: ReadActor): Promise<Result<UploadStatus>> {
+		return signedIn("upload-status", actor, async (a) => toResult(await uploadStatus(a, assetId)));
 	}
 
 	/** Store a web link as a first-class asset. */

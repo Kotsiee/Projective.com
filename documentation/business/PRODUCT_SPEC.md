@@ -3735,8 +3735,9 @@ are that decision's rulings A1 to A11 and B1 to B10.
   (ruling A6): never elevated to Link only or Public by being attached to a product, and copied
   rather than shared (§Assets & Attachments). The bytes reach a buyer only after the purchase is
   confirmed (**built**); the lesser preview is a later phase. A sale original may be up to
-  **2 GiB** (ruling A7, Decision #657); until the large-file upload path lands (SC9 phase 2), the
-  platform-wide upload limit applies to it as to every file. A product delivers only files in the
+  **2 GiB** (ruling A7, Decision #657; in practice 3 bytes less, the most the malware scan reads in
+  full): it is uploaded resumably and checked in the background (Decision #659), while every other
+  upload keeps the platform-wide 50 MB. A product delivers only files in the
   formats buyers can open safely (images, documents, audio, video, 3D, fonts, and ZIP or TAR
   archives; ASSET §8.3), checked by their bytes when attached and again before publishing; an
   archive may not hide a program, a link or a path out of it, and every file is scanned for malware.

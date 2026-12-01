@@ -45,6 +45,8 @@ function publicise(url: string): string {
 export interface SignedUpload {
 	/** The URL the browser PUTs the bytes to (already carries its token). */
 	url: string;
+	/** The same capability as a bare token, for a resumable upload's `x-signature` header. */
+	token: string;
 	/** ISO instant the capability stops being accepted (Supabase signs upload URLs for two hours). */
 	expiresAt: string;
 }
@@ -55,8 +57,19 @@ export async function signedUploadUrl(bucket: string, path: string): Promise<Sig
 	if (error || !data?.signedUrl) return null;
 	return {
 		url: publicise(data.signedUrl),
+		token: data.token,
 		expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
 	};
+}
+
+/**
+ * Storage's signed resumable (TUS) endpoint, as the browser reaches it. A resumable upload created
+ * here with `x-signature: <token>` writes exactly the object the token was minted for, with no user
+ * JWT (ASSET §8.4, Decision #659): the plain `/upload/resumable` endpoint would need one.
+ */
+export function resumableUploadEndpoint(): string | null {
+	const internal = serverEnv().supabaseUrl?.replace(/\/+$/, "");
+	return internal ? publicise(`${internal}/storage/v1/upload/resumable/sign`) : null;
 }
 
 // #endregion

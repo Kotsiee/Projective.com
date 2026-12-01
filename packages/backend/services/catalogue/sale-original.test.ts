@@ -6,8 +6,8 @@ import {
 	checkSaleOriginals,
 	judgeSaleOriginal,
 	refusedSentence,
+	SALE_ORIGINAL_CHECKING,
 	SALE_ORIGINAL_INFECTED,
-	SALE_ORIGINAL_TOO_LARGE,
 } from "./sale-original.ts";
 
 /*
@@ -198,22 +198,45 @@ Deno.test("a scan that can't run records nothing and answers unavailable", async
 	assertEquals(calls.some((c) => c.method === "upsert"), false);
 });
 
-Deno.test("a file past 64 MB is refused without being read", async () => {
-	const { db, service } = clients([{ ...FILE, size_bytes: 65 * 1024 * 1024 }], []);
+Deno.test("a file past 64 MB with no verdict is checked again in the background, never read", async () => {
+	const big = { ...FILE, size_bytes: 65 * 1024 * 1024 };
+	const { db, service } = clients([big], []);
 	let read = 0;
-	const result = await checkSaleOriginals(db, [FILE.id], {}, {
+	const rechecked: string[] = [];
+	const result = await checkSaleOriginals(db, [FILE.id], { malwareOverride: "clean" }, {
 		service,
 		read: () => {
 			read++;
 			return Promise.resolve(PNG);
 		},
 		scan: clean,
+		recheck: (file, override) => rechecked.push(`${file.id}:${override}`),
 	});
 	assertEquals(result, {
 		kind: "checked",
-		refused: [{ fileId: FILE.id, name: "logo.png", reason: SALE_ORIGINAL_TOO_LARGE }],
+		refused: [{ fileId: FILE.id, name: "logo.png", reason: SALE_ORIGINAL_CHECKING }],
 	});
-	assertEquals(read, 0);
+	assertEquals([read, rechecked], [0, [`${FILE.id}:clean`]]);
+});
+
+Deno.test("a file past 64 MB with a verdict for its bytes is answered from it", async () => {
+	const big = { ...FILE, size_bytes: 900 * 1024 * 1024 };
+	const { db, service } = clients([big], [
+		{
+			file_id: FILE.id,
+			content_hash: "abc",
+			admitted: true,
+			reason: null,
+			policy: SALE_ORIGINAL_POLICY,
+		},
+	]);
+	let rechecks = 0;
+	const result = await checkSaleOriginals(db, [FILE.id], {}, {
+		service,
+		scan: clean,
+		recheck: () => rechecks++,
+	});
+	assertEquals([result, rechecks], [{ kind: "checked", refused: [] }, 0]);
 });
 
 Deno.test("a refusal names the first file and counts the rest", () => {

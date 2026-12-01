@@ -240,6 +240,30 @@ function isInstallerClsid(clsid: Uint8Array): boolean {
 }
 
 /**
+ * A ZIP refined by its entry names: an OOXML document (with or without a VBA project), another Open
+ * Packaging file, or a plain ZIP. `names` is the central directory's, however the caller read it: the
+ * whole file here, or the directory's own byte range for a file too large to hold (MARKETPLACE SC9
+ * phase 2).
+ */
+export function refineZipEntries(sniffed: Sniffed, names: readonly string[] | null): RefinedSniff {
+	if (!names || !names.includes("[Content_Types].xml")) return { ...sniffed, macros: false };
+	const macros = names.some((n) => /(^|\/)vbaProject\.bin$/i.test(n));
+	const part = (["word", "xl", "ppt"] as const).find((p) =>
+		names.some((n) => n.startsWith(`${p}/`))
+	);
+	if (!part) {
+		return {
+			mime: "application/vnd.openxmlformats-package",
+			family: "document",
+			ext: "zip",
+			macros,
+		};
+	}
+	const [mime, ext] = macros ? OOXML[part].macro : OOXML[part].plain;
+	return { mime, family: "document", ext, macros };
+}
+
+/**
  * The format from the WHOLE file, where the leading bytes cannot tell (T&S SN2, SEC V3): a ZIP whose
  * central directory names `[Content_Types].xml` is an Office Open XML document (`word/`, `xl/` or
  * `ppt/` decides which, and a `vbaProject.bin` part makes it macro-enabled); an OLE2 file is a legacy
@@ -251,24 +275,7 @@ function isInstallerClsid(clsid: Uint8Array): boolean {
  */
 export function refineSniff(sniffed: Sniffed | null, bytes: Uint8Array): RefinedSniff | null {
 	if (!sniffed) return null;
-	if (sniffed.mime === "application/zip") {
-		const names = zipEntryNames(bytes);
-		if (!names || !names.includes("[Content_Types].xml")) return { ...sniffed, macros: false };
-		const macros = names.some((n) => /(^|\/)vbaProject\.bin$/i.test(n));
-		const part = (["word", "xl", "ppt"] as const).find((p) =>
-			names.some((n) => n.startsWith(`${p}/`))
-		);
-		if (!part) {
-			return {
-				mime: "application/vnd.openxmlformats-package",
-				family: "document",
-				ext: "zip",
-				macros,
-			};
-		}
-		const [mime, ext] = macros ? OOXML[part].macro : OOXML[part].plain;
-		return { mime, family: "document", ext, macros };
-	}
+	if (sniffed.mime === "application/zip") return refineZipEntries(sniffed, zipEntryNames(bytes));
 	if (sniffed.mime === OLE2_MIME) {
 		const clsid = ole2RootClsid(bytes);
 		if (clsid && isInstallerClsid(clsid)) {

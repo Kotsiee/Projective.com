@@ -667,6 +667,7 @@ The full behaviour is in the SSOT. In outline:
 > **As built (2026-10-30; Decision #345).** The node is its own repository, `Projective-Safety`
 > ([`TRUST_SAFETY_BUILD_PROMPTS.md`](../architecture/TRUST_SAFETY_BUILD_PROMPTS.md) §8).
 > Its route contract is that repo's `contract/openapi.yaml`: `GET /healthz`, `POST /scan/file`,
+> `POST /scan/large` (a file sold as a product, up to 2147483645 bytes, one at a time; #659),
 > `POST /screen/image`, `POST /screen/video`, `POST /presidio/analyzer/analyze`, and the
 > `POST /remux/video` its N3 adds. Where this section's examples say `/v1/…`, the contract wins.
 > Every verdict carries `{verdict, scores, model, version, ms}`; an engine failure is a typed `503`
@@ -1039,8 +1040,13 @@ to `infected`. `INSTREAM size limit exceeded` answers a typed `413` and a socket
 
 **`clamd.conf` essentials.**
 
-- `StreamMaxLength 64M` and `MaxFileSize 64M`: at or above the largest bucket limit.
-- `MaxScanSize 256M` and `MaxRecursion 16`: archive bombs.
+- `StreamMaxLength 2048M` and `MaxFileSize 2048M`: a file sold as a product (#659). clamd clamps
+  the file limit to 2147483645 bytes, the node's `/scan/large` limit; `/scan/file` keeps 64 MiB in
+  safety-api.
+- `MaxScanSize 4000M`, `MaxFiles 20000`, `MaxRecursion 16` and `MaxScanTime 840000`: the app's
+  archive bounds, and under `/scan/large`'s 870 s.
+- `AlertExceedsMax yes`: a file past any limit is `Heuristics.Limits.Exceeded.*`, answered 413, never
+  `clean`.
 - `ConcurrentDatabaseReload no`, to halve peak memory at the cost of a short pause.
 - `AlertEncrypted no`. Password-protected archives are a normal creative deliverable. Record them,
   don't refuse them. A human can tighten this.

@@ -5,9 +5,10 @@
 > (Decision #SC9P1, 2026-11-23): no signed read URL reaches a browser, and `/api/files/object/[id]`
 > is a `308` to the media proxy.** **Phase 6 is built (Decision #656, 2026-12-01): a source-code
 > purchase installs from a private npm registry with a revocable `pjt_` token, and a licence gateway
-> signs verdicts a kit fails open on.** **Phase 2's first step is built (Decision #658, 2026-12-01): a
+> signs verdicts a kit fails open on.** **Phase 2 is built (Decisions #658, #659, 2026-12-01): a
 > product's files pass the sale-original whitelist, the archive rules and the malware scan when they
-> are attached and again before publishing.** Everything else here is
+> are attached and again before publishing, and a file to sell uploads resumably up to 2 GiB and is
+> checked in the background.** Everything else here is
 > still a proposed design, binding nothing until its rulings in §13 are made. Logged as Decision #393. Companion spec: [`ANTI_PIRACY_ENGINE.md`](ANTI_PIRACY_ENGINE.md)
 > (watermarking, leak detection, takedowns, AI resistance). Business rules: `PRODUCT_SPEC.md`
 > §Digital Marketplace & IP Governance 7. Plan numbers: `finance-model.md` §16.8.
@@ -47,7 +48,7 @@ file nobody can download protects nothing.
 | Signed read URLs       | **Closed (phase 1, Decision #SC9P1).** Every private read streams through the proxy or `/api/downloads/*`; `/api/files/object/[id]` is a `308` to the proxy, and the data-export archive streams. | `core/signed-reads.test.ts` · `services/media/library.ts`         |
 | Signed upload URLs     | **Reach browsers by design**: a write capability on one `quarantine` object.                                                          | `core/storage-signed.ts`                                          |
 | Public buckets         | **Four**: `avatars`, `showcase`, `catalogue`, `public_assets`. SSR links them directly.                                               | `00005040_seed_storage_buckets.sql` · `core/storage-url.ts`       |
-| Object ceiling         | **50 MiB** globally, with ClamAV contracted to 64 MiB.                                                                                | `supabase/config.toml` · `Projective-Safety/clamav/clamd.conf`    |
+| Object ceiling         | **2 GiB** for a file sold as a product (2147483645 bytes, ClamAV's ceiling; #659); **50 MiB** for every other upload.                                                                                | `supabase/config.toml` · `Projective-Safety/clamav/clamd.conf`    |
 | Malware scan           | **Not built.** `scanning` is a magic-byte sniff.                                                                                      | `Storage.md` §Deferred                                            |
 | Elevation on attach    | **Specified, not built.** `PRODUCT_SPEC.md` says a file attached to a product becomes Public.                                         | `PRODUCT_SPEC.md` §Privacy scopes · `projects/live-files.ts` note |
 | CDN and sandbox origin | **Neither exists.** No CDN sits in front of the proxy.                                                                                | `Storage.md` §Deferred · EPI §9.2                                 |
@@ -460,8 +461,14 @@ read from its central directory, a TAR or TAR.GZ streamed; at most 3 deep, 20,00
 its size or 4 GB unpacked; a program among the members is refused). Product files are attached from
 the seller's library, so the check runs at attach (a save) and again before a publish, and each
 verdict is recorded in `catalogue.sale_original_checks` by file and content hash; the publish freeze
-refuses `PS422` a file without an admitted one. Files above 64 MiB, resumable uploads and the
-`purpose = 'sale_original'` upload route wait for step 2. No classifier pass on originals (A10, #658).
+refuses `PS422` a file without an admitted one. No classifier pass on originals (A10, #658).
+
+**Built (phase 2 step 2, Decision #659, 2026-12-01).** A file over 64 MiB is never read into memory:
+`services/catalogue/sale-original-large.ts` judges its first and last MiB, its size and a ZIP's
+directory (`classifySaleOriginalSample`), computes its digest in one streamed pass while the archive
+inspector reads the members as they pass (`inspectArchiveSource`), and streams it to the node's
+`/scan/large`. A large upload's verdict is recorded when it is admitted, so attaching it needs no
+second check; one whose verdict is for an older whitelist is checked again in the background.
 
 ### 8.4 File size
 
@@ -475,6 +482,17 @@ ceiling, and several things must move together.
 | Upload transport         | Standard signed `PUT`                  | Resumable TUS. Supabase recommends it above 6 MB, requires 6 MB chunks, and accepts a signed upload token in `x-signature`. Confirm that this works with no user JWT, because islands hold none. |
 | ClamAV                   | `StreamMaxLength 64M`, 60-second route | A large-file scan route on the safety node, with tmpfs sized for it. Confirm the real limit against the pinned image; its manual caps size options at 4 GB.                                      |
 | In-memory reads          | `downloadObject()` buffers the object  | Large objects must stream. The Worker decode step cannot hold them.                                                                                                                              |
+
+**Built (#659, 2026-12-01).** Every row above is met. The global limit is 2 GiB locally (`config.toml`;
+the hosted project's setting is an operations step), and so are `quarantine`, `personal`,
+`workspace` and `originals`; an upload not declared for sale keeps 50 MiB, checked against the stored
+object's size before anything is read. A `sale_original` upload's ticket carries the signed TUS
+endpoint and token (`x-signature`, 6 MiB chunks), confirmed with no user JWT. The node's
+`/scan/large` takes a chunked stream up to **2147483645 bytes**: for `MaxFileSize 2048M` clamd logs
+that limit, so nothing of 2 GiB or more scans in full, and the ceiling a seller meets is
+`sale_original_max_mib` (§12) capped there. One large scan runs at a time; where a production node
+spools it is TRUST N10's open 🧑. Large objects stream: two ranged reads for the sample, one pass for
+the digest and the archive, one for the scan, and a server-side copy into the library.
 
 ### 8.5 Sandbox origin rules
 
@@ -780,7 +798,7 @@ The recommended answer is what this document assumes.
 | :---- | :------------------------------------------------------------------------------ | :------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0     | Entitlements, `product_versions`, `originals`, `/api/downloads`, purchases view | A6, A8 (ruled)             | A real checkout delivers every file of a bundle. A refunded line answers `404`. A concurrency probe passes on `place_wallet_order`. **Built (#488):** `product_delivery.sql`, `product_delivery_race.sql`. |
 | 1     | Close signed reads, retire `/api/files/object`                                  | A2 (ruled #499)            | A test finds no signed read URL and no private bucket's address in any read response; the four public buckets' addresses wait for phase 4 (narrowed, #SC9P1). **Built (#SC9P1):** `core/signed-reads.test.ts`. |
-| 2     | Upload whitelist, mandatory ClamAV, large files                                 | Safety node, A7 (ruled #657) | EICAR is refused. A disallowed format is refused by sniffed type. A 1 GiB upload resumes. **Step 1 built (#658):** `sale_original_checks.sql`, `sale-original.test.ts`, `sale-original-archive.test.ts`; EICAR and a disallowed format refused in a live walk. Step 2 (TUS to 2 GiB, the node's large-file route) is open. |
+| 2     | Upload whitelist, mandatory ClamAV, large files                                 | Safety node, A7 (ruled #657) | EICAR is refused. A disallowed format is refused by sniffed type. A 1 GiB upload resumes. **Step 1 built (#658):** `sale_original_checks.sql`, `sale-original.test.ts`, `sale-original-archive.test.ts`; EICAR and a disallowed format refused in a live walk. **Step 2 built (#659):** `sale-original-large.test.ts`, `large-uploads.test.ts`, the archive's ranged-source tests and the node's `/scan/large` tests; a 1 GiB upload resumed after going offline and after a reload in a live walk, and was checked and attached. |
 | 3     | Edge host, `SUPABASE_PUBLIC_URL`, direct-link resolver, `clientKey` wiring      | Edge choice, A5            | Every row of §7.1 has a test. A signed URL's `token` never appears in a redirect.                                                              |
 | 4     | Sandbox origin, CDN, previews, then the §4.2 migration                          | A1, A4, phase 3            | A probe proves no `storage.objects` policy reaches `anon`, and `GET /object/authenticated/…` with the anon key is refused on all four buckets. |
 | 5     | Fingerprinting, by format                                                       | Engine rulings             | `ANTI_PIRACY_ENGINE.md` §14.                                                                                                                   |

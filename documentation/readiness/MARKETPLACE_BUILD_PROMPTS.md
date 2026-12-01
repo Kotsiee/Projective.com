@@ -7,7 +7,7 @@
 > and #393 for the asset-delivery phases.
 >
 > **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 1 partly done, 22 done (§0 ledger).
-> Runnable now: SC9 (phase 2, step 2): step 1 landed (#658).
+> Runnable now: none. SC9's phase 2 landed (#658, #659); its next phases wait on rulings (§SC9).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -94,7 +94,7 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | MK-42 | ✅ · Normal · UAT  | **MKZ** (🧑 close #219 (d))                       | The note cites SA's sanctioned loosening                                                          |
 | MK-45 | ✅ · High · UAT    | SC6 ✅ (#537, #655)                                | Cleared: the ruled team-editing scope is built (#655)                                             |
 | MK-46 | 🟡 · Normal · PROD | ⚖️ counsel's licence, then the switch (SC7 ✅, #545) | Request to Sell, the client's grant and the royalty leg run                                       |
-| MK-47 | ❌ · High · PROD   | SC8 ✅ (#652); **SC9** × every #393 phase | 🟡 once ASSET phase 2 lands (phases 1 and 6 landed, #SC9P1, #656; SC8 landed, #652); ✅ once every ASSET and ANTI_PIRACY phase lands |
+| MK-47 | 🟡 · High · PROD   | SC8 ✅ (#652); **SC9** × every #393 phase | 🟡 since ASSET phase 2 landed (#658, #659; phases 1 and 6, #SC9P1, #656; SC8, #652); ✅ once every ASSET and ANTI_PIRACY phase lands |
 
 SC12 added MK-65 (#638), SC11 MK-63 (#541) and SC10 MK-64 (#642). Section scores live
 in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4),
@@ -123,8 +123,8 @@ finance SQL lane (FINANCE §0); FINANCE's order wins on a conflict.
 is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 
 1. SC6 — landed (#537, #655).
-2. **SC9** once per #393 phase (phases 1 and 6 landed, #SC9P1, #656; phase 2's step 1 landed, #658,
-   and its step 2 runs now; the rest wait, §SC9). SC8 landed (#652).
+2. **SC9** once per #393 phase (phases 1, 2 and 6 landed, #SC9P1, #658 and #659, #656; the rest wait
+   on rulings, §SC9). SC8 landed (#652).
 
 **App lane** (up to three at once, file-disjoint): **MKZ** last (SC13 landed, #639, #648).
 
@@ -346,8 +346,9 @@ runs are §0.4's.
 > registry with a revocable token, and a licence gateway signs verdicts a kit fails open on. A7 is
 > ruled (#657: a sale original may be up to 2 GiB). Phase 2's step 1 landed in `859e8829`
 > (#658): a product's files pass the format whitelist, the archive rules and the malware scan at
-> attach and at publish. Step 2 (resumable uploads to 2 GiB, the node's large-file scan, the
-> background admission) runs now. The others wait as the table says.
+> attach and at publish. Step 2 landed in `S2_COMMIT`
+> (#659): a file to sell uploads resumably up to 2 GiB and is checked in the background; a 1 GiB
+> upload resumed in a live walk. Phase 2 is done. The others wait as the table says.
 
 The rest of MK-47.
 

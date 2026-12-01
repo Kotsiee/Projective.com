@@ -164,8 +164,8 @@ creates `infra/safety-node/`.
   `/v1/…` examples yield to it, and the app's Zod is copied from it.
 - **Order across the two repos.** N1 and N2 are built, and SN1 has landed (#621). N3's screen routes are built
   and called (SN3, #645; SN4 reads their frames, #651), and its remux is built (`5064a5b`) and called (SN5, #654). N4 is built and called (SN6, #653). N5, N7 and N8 make the node fit for production
-  (PRD-D15); N9 keeps its Tier 3 corpus in step with the app now that SN6 has landed; N10 scans files above
-  64 MiB once ruling A7 sets the ceiling.
+  (PRD-D15); N9 keeps its Tier 3 corpus in step with the app now that SN6 has landed; N10's route is built
+  (`/scan/large`, MARKETPLACE SC9 phase 2, #659) and its production spool waits on its 🧑 (§0.4).
 - **Not in `Projective-Safety`:** the anti-piracy protection worker and the leak monitor. Each
   must run on its own host, so each gets its own repository (Decision #580, ruling B11).
 - **The owner's #345 rulings (2026-10-30).** The route names stay, with a `/v1/` alias at the
@@ -600,7 +600,7 @@ their own repository (Decision #580).
 | N7             | Limits that fit the VM, bounded concurrency, health checks             | met                        | PRD-D15 narrows                                     |
 | N8             | TLS, mTLS where the link needs it, and a bearer that rotates           | OPS6's app-host ruling; N5 | PRD-D15 → ✅ with N5, N7 and a production host      |
 | N9             | The Tier 3 corpus copied from the app's fixtures                       | ✅ P1d, ✅ SN6 (#653)        | PRD-D13 narrows                                     |
-| N10            | Scanning files above 64 MiB                                            | Ruling A7; N7              | Names or opens the row that tracks large uploads    |
+| N10            | Scanning files above 64 MiB                                            | Ruling A7; N7              | Built (#659) bar its 🧑 spool; USER_FLOWS MK-47 tracks large uploads |
 
 ```text
 NODE HEADER — You are building `Projective-Safety`, the private content-safety service for the
@@ -864,6 +864,16 @@ READINESS: no row flips. PRD-D13's evidence names the shared corpus (N9, <sha>).
 
 #### N10: Files above 64 MiB
 
+> **Status 2026-12-01:** built with MARKETPLACE SC9 phase 2 step 2 (Decision #659, `4082832`),
+> except its 🧑. Step 1: clamd clamps `MaxFileSize` to 2147483645 bytes, and past a limit with
+> `AlertExceedsMax` it raises `Heuristics.Limits.Exceeded.*`, which the node answers 413. Step 2: a
+> separate route, `/scan/large` (2147483645 bytes, 900 s, one at a time), in `x-gateway` and the
+> Caddyfile, with `MAX_LARGE_UPLOAD_BYTES` under `StreamMaxLength` enforced by a test. Acceptance
+> on the local node: 1 GiB clean in 39 s, EICAR inside a 1 GiB TAR infected in 6 s, a file of
+> 2 GiB the typed 413, and the spool empty after each scan. **Open:** the 🧑 below; the local compose
+> holds the spool on a 5 GB tmpfs (a development machine, not the 8 GB VM). Large uploads are
+> tracked by USER_FLOWS MK-47.
+
 ```text
 PROMPT N10: Scanning files above 64 MiB
 
@@ -908,7 +918,7 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 2. **This repo, now:** H1 (§0; SN3 landed, #645; R2 done, #635; P2b done, #636; P2a done, #634; P2d done, #630; LK1 done, #624; SN1 landed, #621; SN2 landed, #637). SN2 folded SN1's
    three hook points into one admission sequence, and SN3 gates every publication.
 3. **`Projective-Safety`:** §8.4's table. N5, N7 and N9 run now (N0–N4 are done; N3's remux, `5064a5b`; SN6, #653);
-   N8 once OPS6 rules the app host; N10 after ruling A7.
+   N8 once OPS6 rules the app host; N10's route is built (#659) and its spool waits on its 🧑.
 4. **Host:** H1 → H3, after N5 passes locally (for UAT now: SN1 passes against a local node, #621).
    Production waits for N7 and N8 as well.
 5. **This repo, as each node route lands:** SN1 (landed, #621), SN3 (landed, #645),

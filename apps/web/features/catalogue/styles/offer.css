@@ -403,3 +403,39 @@
 :root[data-motion="reduced"] .cat-offer__link:active {
 	transform: none;
 }
+
+/* "Attach from your files" and "Upload from your device" side by side, wrapping on a narrow column. */
+.cat-offer__file-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+/*
+ * The one upload in flight (Decision #659): a Files row, its progress bar, then what to do next. It
+ * spans the actions row and sits above "Attach from your files", where the next file row will be.
+ */
+.cat-offer__upload {
+	display: flex;
+	flex: 1 0 100%;
+	flex-direction: column;
+	order: -1;
+	gap: var(--space-2);
+	min-inline-size: 0;
+}
+
+.cat-offer__upload-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
+}
+
+.cat-offer__upload-actions .cat-sec__hint {
+	margin: 0;
+}
+
+.cat-offer__upload-input {
+	display: none;
+}

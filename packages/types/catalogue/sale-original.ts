@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { refineSniff, sniffBytes, zipEntryNames } from "../files/sniff.ts";
+import { refineSniff, refineZipEntries, sniffBytes, zipEntryNames } from "../files/sniff.ts";
 
 /**
  * sale-original — what a file must be to be sold as a product (MARKETPLACE SC9 phase 2, Decision #658;
@@ -22,8 +22,42 @@ import { refineSniff, sniffBytes, zipEntryNames } from "../files/sniff.ts";
 /** The whitelist revision a verdict was made under (`sale_original_checks.policy`). */
 export const SALE_ORIGINAL_POLICY = "2026-12-01";
 
-/** The largest file checked in this step: the safety node's scan route takes 64 MiB (ASSET §8.4). */
+/**
+ * The largest file checked from memory: the safety node's `/scan/file` takes 64 MiB (ASSET §8.4). A
+ * larger one is checked by ranged reads and a stream to `/scan/large` (`services/catalogue/
+ * sale-original-large.ts`, Decision #659), when it is uploaded and whenever the whitelist changes.
+ */
 export const SALE_ORIGINAL_CHECK_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
+ * The largest file the malware scan can read in full: ClamAV clamps its file limit to 2147483645
+ * bytes, 3 short of 2 GiB (measured on the pinned 1.5.4 image, Decision #659). Past it, part of the
+ * file would go unscanned, so nothing larger can be sold.
+ */
+export const SALE_ORIGINAL_SCAN_CEILING_BYTES = 2_147_483_645;
+
+/** The platform param an operator lowers the ceiling with (`security.platform_params`, ASSET §12). */
+export const SALE_ORIGINAL_MAX_MIB_PARAM = "sale_original_max_mib";
+
+/** Ruling A7 (Decision #657): 2 GiB. */
+export const DEFAULT_SALE_ORIGINAL_MAX_MIB = 2048;
+
+/**
+ * The largest file a seller may upload to sell: `sale_original_max_mib` MiB (a positive whole number;
+ * anything else reads as {@link DEFAULT_SALE_ORIGINAL_MAX_MIB}), never past
+ * {@link SALE_ORIGINAL_SCAN_CEILING_BYTES}.
+ */
+export function saleOriginalMaxBytes(paramMib: unknown): number {
+	const n = typeof paramMib === "number" ? paramMib : Number(paramMib);
+	const mib = Number.isInteger(n) && n > 0 ? n : DEFAULT_SALE_ORIGINAL_MAX_MIB;
+	return Math.min(mib * 1024 * 1024, SALE_ORIGINAL_SCAN_CEILING_BYTES);
+}
+
+/** Bytes per resumable chunk: Supabase's TUS endpoint requires 6 MB (ASSET §8.4). */
+export const SALE_ORIGINAL_UPLOAD_CHUNK_BYTES = 6 * 1024 * 1024;
+
+/** How much of a large file's start and end the classifier reads. */
+export const SALE_ORIGINAL_SAMPLE_BYTES = 1024 * 1024;
 
 /** One row of `catalogue.sale_original_checks`, every column. */
 export const SaleOriginalCheckRowSchema = z.object({
@@ -81,6 +115,71 @@ export const SALE_ORIGINAL_FORMATS: Readonly<Record<SaleOriginalCategory, readon
 	font: ["otf", "ttf", "woff2"],
 	archive: ["zip", "tar", "tar.gz"],
 };
+
+/**
+ * The type a large sale original is stored and served with, by its format: the whitelist decides what
+ * the bytes are, so the client's declared type is never kept. A format left out reads as
+ * `application/octet-stream`.
+ */
+export const SALE_ORIGINAL_MIME: Readonly<Record<string, string>> = {
+	png: "image/png",
+	jpeg: "image/jpeg",
+	webp: "image/webp",
+	avif: "image/avif",
+	tiff: "image/tiff",
+	heic: "image/heic",
+	psd: "image/vnd.adobe.photoshop",
+	ai: "application/postscript",
+	eps: "application/postscript",
+	svg: "image/svg+xml",
+	pdf: "application/pdf",
+	epub: "application/epub+zip",
+	docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	wav: "audio/wav",
+	flac: "audio/flac",
+	aiff: "audio/aiff",
+	mp3: "audio/mpeg",
+	ogg: "audio/ogg",
+	m4a: "audio/mp4",
+	mp4: "video/mp4",
+	mov: "video/quicktime",
+	webm: "video/webm",
+	mkv: "video/x-matroska",
+	glb: "model/gltf-binary",
+	gltf: "model/gltf+json",
+	obj: "model/obj",
+	fbx: "application/octet-stream",
+	stl: "model/stl",
+	blend: "application/x-blender",
+	usdz: "model/vnd.usdz+zip",
+	"3mf": "model/3mf",
+	step: "model/step",
+	otf: "font/otf",
+	ttf: "font/ttf",
+	woff2: "font/woff2",
+	zip: "application/zip",
+	tar: "application/x-tar",
+	"tar.gz": "application/gzip",
+};
+
+/**
+ * What the classifier reads of a file: all of it (`whole`), or, for one too large to hold, its first and
+ * last bytes, its size and a ZIP's entry names ({@link classifySaleOriginalSample}).
+ */
+export interface SaleOriginalSample {
+	/** The file's first bytes: the whole file when `whole`. */
+	head: Uint8Array;
+	/** The file's last bytes: the whole file when `whole`. */
+	tail: Uint8Array;
+	/** The whole file's length in bytes. */
+	size: number;
+	/** A ZIP's entry names from its central directory, when not `whole`; `null` when there is none. */
+	zipNames: readonly string[] | null;
+	/** `head` is the whole file. */
+	whole: boolean;
+}
 
 const ok = (
 	format: string,
@@ -177,9 +276,32 @@ function isAsciiStl(text: string): boolean {
  * `.usdz` from a ZIP); the bytes always decide the family, so a program renamed `.zip` is a program.
  */
 export function classifySaleOriginal(bytes: Uint8Array, name: string): SaleOriginalVerdict {
-	if (bytes.length === 0) return no("This file is empty.");
+	return classifySaleOriginalSample(
+		{ head: bytes, tail: bytes, size: bytes.length, zipNames: null, whole: true },
+		name,
+	);
+}
+
+/**
+ * {@link classifySaleOriginal} on a sample of a file too large to hold (MARKETPLACE SC9 phase 2,
+ * Decision #659): its first and last {@link SALE_ORIGINAL_SAMPLE_BYTES}, its size, and a ZIP's entry
+ * names read from the central directory's own range. Every rule reads the head, except three: a PDF's
+ * `/Encrypt` is looked for in the head and the tail (the trailer sits at the end, a linearized file's
+ * first trailer at the start), a ZIP's kind comes from `zipNames`, and a binary STL's triangle count is
+ * checked against `size`. A whole file (`whole`) is judged exactly as before.
+ */
+export function classifySaleOriginalSample(
+	sample: SaleOriginalSample,
+	name: string,
+): SaleOriginalVerdict {
+	const bytes = sample.head;
+	if (sample.size === 0 || bytes.length === 0) return no("This file is empty.");
 	const ext = extensionOf(name);
-	const sniffed = refineSniff(sniffBytes(bytes.subarray(0, 4096)), bytes);
+	const names = () => sample.whole ? zipEntryNames(bytes) : sample.zipNames;
+	const first = sniffBytes(bytes.subarray(0, 4096));
+	const sniffed = first?.mime === "application/zip" && !sample.whole
+		? refineZipEntries(first, sample.zipNames)
+		: refineSniff(first, bytes);
 
 	// Formats the shared sniffer names.
 	if (sniffed) {
@@ -222,7 +344,7 @@ export function classifySaleOriginal(bytes: Uint8Array, name: string): SaleOrigi
 				return brand === "M4A " || brand === "M4B " ? ok("m4a", "audio") : ok("mp4", "video");
 			}
 			case "application/pdf":
-				if (contains(bytes, "/Encrypt")) {
+				if (contains(bytes, "/Encrypt") || (!sample.whole && contains(sample.tail, "/Encrypt"))) {
 					return no(
 						"This PDF is encrypted, so it can't be checked or stamped. Save it without a password.",
 					);
@@ -242,12 +364,12 @@ export function classifySaleOriginal(bytes: Uint8Array, name: string): SaleOrigi
 			case "application/vnd.openxmlformats-package":
 				return notSold("This Office package");
 			case "application/zip": {
-				const names = zipEntryNames(bytes) ?? [];
-				if (names[0] === "mimetype" && contains(bytes, "application/epub+zip", 0, 200)) {
+				const entries = names() ?? [];
+				if (entries[0] === "mimetype" && contains(bytes, "application/epub+zip", 0, 200)) {
 					return ok("epub", "document", "zip");
 				}
-				if (names.some((n) => n === "3D/3dmodel.model")) return ok("3mf", "3d", "zip");
-				if (ext === "usdz" && names.length > 0 && /\.usd[ac]?$/i.test(names[0])) {
+				if (entries.some((n) => n === "3D/3dmodel.model")) return ok("3mf", "3d", "zip");
+				if (ext === "usdz" && entries.length > 0 && /\.usd[ac]?$/i.test(entries[0])) {
 					return ok("usdz", "3d", "zip");
 				}
 				return ok("zip", "archive", "zip");
@@ -303,7 +425,7 @@ export function classifySaleOriginal(bytes: Uint8Array, name: string): SaleOrigi
 	if (ascii(bytes, 0, "7z\xbc\xaf\x27\x1c")) return notSold("A 7-Zip archive");
 	if (bytes.length >= 84 && ext === "stl") {
 		const triangles = u32le(bytes, 80);
-		if (84 + triangles * 50 === bytes.length) return ok("stl", "3d");
+		if (84 + triangles * 50 === sample.size) return ok("stl", "3d");
 	}
 
 	// Text formats, read as text.
