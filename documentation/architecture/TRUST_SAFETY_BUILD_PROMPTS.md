@@ -82,7 +82,7 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 | 1 (now) | ✅ P1d · ✅ P2d · ✅ SN1 · ✅ SN2             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
 | 2       | ✅ R2 · ✅ SN3 · H1 · ✅ P2a → ✅ P2b → P2c                                     | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); ✅ SN2, #637 (SN3, H1); ✅ SN3, #645 (SN4, SN5); PM-WP4b (P2a–P2c); SCH-WP10 (P2c) |
 | 3       | ✅ SN4 · ✅ SN5 · ✅ SN6                                                       | Sightengine's data-processing terms signed; N9               | ✅ SN4, #651; ✅ SN5, #654; ✅ SN6, #653; ✅ P1d and ✅ SN6 (N9) |
-| —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1        | PRD-D5 and PRD-D14 close outside code; N10's encrypted spool (ruled #660) with N5's deploy |
+| —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1        | PRD-D5 and PRD-D14 close outside code; N5's deploy installs N10's encrypted spool (built #661) |
 
 **SQL lane (Part B §B.0).** P2c
 runs SQL (SN6 landed, #653; SN4, #651; SN3, #645; LK1 ran none, #624). At most **two SQL sessions at
@@ -150,7 +150,7 @@ its options.
 | H1        | ⚖️ Known-image hash matching: provider, reporting body, preservation                                                                                                                          | Counsel decides; the flag stays off. PRD-D14 cannot reach ✅ without it                                                                                                                          | ⚖️                                        |
 | N7        | Only if the measured peaks do not fit the 8 GB VM with at least 1 GiB left for the host: a 16 GB VM, EPI §6.1's two nodes (text and media), or lower concurrency                              | A 16 GB VM if clamd's signature reload is what overflows; lower concurrency slows every upload, and two nodes double the operations                                                              | Conditional; a cost line                  |
 | N8        | The production link once OPS6 rules the app host: a private network the app joins (VPC peering or a WireGuard / Tailscale tunnel), or a public TLS address with mTLS, the bearer and an address allowlist | The private network, and an app host that can hold a tunnel; the public address contradicts Zone D's "private link only" and needs a decision row                                                | Waits for OPS6 (a)                        |
-| N10       | Where a large file's bytes sit while clamd scans it: an encrypted scratch volume wiped after each scan, a larger VM with a tmpfs to match, or a lower ceiling for sale originals              | The encrypted scratch volume, one large scan at a time; it amends the node's "scanned bytes never reach disk" rule, so it needs a decision row                                                   | **Ruled 2026-12-01 (#660):** the encrypted scratch volume; N5's deploy builds it |
+| N10       | Where a large file's bytes sit while clamd scans it: an encrypted scratch volume wiped after each scan, a larger VM with a tmpfs to match, or a lower ceiling for sale originals              | The encrypted scratch volume, one large scan at a time; it amends the node's "scanned bytes never reach disk" rule, so it needs a decision row                                                   | **Ruled 2026-12-01 (#660):** the encrypted scratch volume; built (#661, `deploy/`), N5's deploy installs it |
 
 ### 0.5 The safety node lives in its own repo
 
@@ -167,7 +167,7 @@ creates `infra/safety-node/`.
   and called (SN3, #645; SN4 reads their frames, #651), and its remux is built (`5064a5b`) and called (SN5, #654). N4 is built and called (SN6, #653). N5, N7 and N8 make the node fit for production
   (PRD-D15); N9 keeps its Tier 3 corpus in step with the app now that SN6 has landed; N10's route is built
   (`/scan/large`, MARKETPLACE SC9 phase 2, #659) and its production spool, an encrypted scratch
-  volume (ruled #660), lands with N5's deploy.
+  volume (ruled #660), is built (#661) and N5's deploy installs it.
 - **Not in `Projective-Safety`:** the anti-piracy protection worker and the leak monitor. Each
   must run on its own host, so each gets its own repository (Decision #580, ruling B11).
 - **The owner's #345 rulings (2026-10-30).** The route names stay, with a `/v1/` alias at the
@@ -483,7 +483,7 @@ H1–H5) and the node prompts (§8.4); every app-side change is a prompt in §3�
 | Tier 1 in-process pre-filter (regex PII, IBAN, crypto, phones) | **Built** (P1d, #628): `pii-detect.ts` at the one send door and a request's intro.                                                                                           | Done (P1d)                          |
 | Tier 2 `comms.mask_pii` (SQL floor)                            | **Built**; L8's categories added (P1d, #628).                                                                                                                                | Done (P1d)                          |
 | Google Web Risk (link reputation)                              | **Wired** (`services/files/link-reputation.ts`, W1); it answers once `LINK_SAFETY_API_KEY` holds a real key. Without one, every link reads `unscannable` behind `/exit` (LK1, #624). | Done (LK1); a key per environment   |
-| ClamAV, NudeNet + OCR, Presidio (Tier 3)                       | **Built** in `Projective-Safety`: the gateway (N1), ClamAV (N2), the `/screen/*` routes (N3) and Presidio (N4), and the video remux (N3, `5064a5b`); §0.0. Open: the smoke test, CI and deploy script (N5), resources that fit the VM (N7), TLS and token rotation (N8), the shared corpus (N9) and the encrypted large-file spool (N10: the route built, #659; the spool ruled, #660). | `Projective-Safety`, N3's remux, N5, N7–N10 |
+| ClamAV, NudeNet + OCR, Presidio (Tier 3)                       | **Built** in `Projective-Safety`: the gateway (N1), ClamAV (N2), the `/screen/*` routes (N3) and Presidio (N4), and the video remux (N3, `5064a5b`); §0.0. Open: the smoke test, CI and deploy script (N5), resources that fit the VM (N7), TLS and token rotation (N8), the shared corpus (N9) and the encrypted large-file spool (N10: the route built, #659; the spool ruled, #660, and built, #661). | `Projective-Safety`, N3's remux, N5, N7–N10 |
 | Sightengine (hosted toxicity, violence and hate-symbol checks) | Built, gated off (SN4, #651): the hosted check for Glass Front media and text only, behind `HOSTED_MODERATION_LIVE`.                                                                                          | This repo, SN4                      |
 | App-side client, gates, queue, review sink                     | Built: SN1 (#621) built the client (`core/safety-node.ts`) and made `MALWARE_SCAN_LIVE`, `SAFETY_NODE_URL` and `SAFETY_NODE_TOKEN` live; SN3 (#645) made `MODERATION_BACKEND_LIVE` live; SN6 (#653) built Tier 3's queue and drain and made `MODERATION_CRON_SECRET` live; the review sink is R1's. | This repo, SN1–SN6                  |
 
@@ -602,7 +602,7 @@ their own repository (Decision #580).
 | N7             | Limits that fit the VM, bounded concurrency, health checks             | met                        | PRD-D15 narrows                                     |
 | N8             | TLS, mTLS where the link needs it, and a bearer that rotates           | OPS6's app-host ruling; N5 | PRD-D15 → ✅ with N5, N7 and a production host      |
 | N9             | The Tier 3 corpus copied from the app's fixtures                       | ✅ P1d, ✅ SN6 (#653)        | PRD-D13 narrows                                     |
-| N10            | Scanning files above 64 MiB                                            | Ruling A7; N7              | Route built (#659); the encrypted spool (ruled #660) lands with N5's deploy; USER_FLOWS MK-47 tracks large uploads |
+| N10            | Scanning files above 64 MiB                                            | Ruling A7; N7              | Route (#659) and encrypted spool (#661) built; N5's deploy installs the spool; USER_FLOWS MK-47 tracks large uploads |
 
 ```text
 NODE HEADER — You are building `Projective-Safety`, the private content-safety service for the
@@ -873,10 +873,13 @@ READINESS: no row flips. PRD-D13's evidence names the shared corpus (N9, <sha>).
 > Caddyfile, with `MAX_LARGE_UPLOAD_BYTES` under `StreamMaxLength` enforced by a test. Acceptance
 > on the local node: 1 GiB clean in 39 s, EICAR inside a 1 GiB TAR infected in 6 s, a file of
 > 2 GiB the typed 413, and the spool empty after each scan. **Ruled 2026-12-01 (#660):** the 🧑 below
-> as recommended, (a) the encrypted scratch volume. **Open:** building it with N5's deploy script:
-> the volume, its boot-time key held only in memory, its wipe after each scan, and clamav back to
-> 3072 MiB on the VM (the committed compose holds the spool on a 5 GB tmpfs and gives clamav
-> 7168 MiB, a development machine's sizing). Large uploads are tracked by USER_FLOWS MK-47.
+> as recommended, (a) the encrypted scratch volume. **Built 2026-12-01 (#661, `7fc42ce`):** `deploy/encrypted-spool.sh` and its
+> systemd unit make the volume at every boot (dm-crypt plain AES-XTS-512, a key read from
+> `/dev/urandom` into the kernel, ext4 with `discard`, and an immutable bare mount point, so a missing
+> volume fails closed), and `compose.vm.yaml` binds it as clamd's `/spool` and returns clamav to
+> 3072 MiB; `tests/test_spool.py` proves the volume in a privileged container. **Open:** N5's deploy
+> installs the unit and runs both compose files; clamd on the encrypted volume itself is first
+> exercised on the VM. Large uploads are tracked by USER_FLOWS MK-47.
 
 ```text
 PROMPT N10: Scanning files above 64 MiB
@@ -922,7 +925,7 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 2. **This repo, now:** H1 (§0; SN3 landed, #645; R2 done, #635; P2b done, #636; P2a done, #634; P2d done, #630; LK1 done, #624; SN1 landed, #621; SN2 landed, #637). SN2 folded SN1's
    three hook points into one admission sequence, and SN3 gates every publication.
 3. **`Projective-Safety`:** §8.4's table. N5, N7 and N9 run now (N0–N4 are done; N3's remux, `5064a5b`; SN6, #653);
-   N8 once OPS6 rules the app host; N10's route is built (#659) and its encrypted spool (ruled #660) lands with N5's deploy.
+   N8 once OPS6 rules the app host; N10's route is built (#659) and its encrypted spool is built (#661); N5's deploy installs it.
 4. **Host:** H1 → H3, after N5 passes locally (for UAT now: SN1 passes against a local node, #621).
    Production waits for N7 and N8 as well.
 5. **This repo, as each node route lands:** SN1 (landed, #621), SN3 (landed, #645),

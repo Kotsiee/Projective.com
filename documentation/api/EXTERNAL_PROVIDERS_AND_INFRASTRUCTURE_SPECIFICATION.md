@@ -702,8 +702,8 @@ change for a human (flag (g)). The alternative is two nodes: text (Presidio) and
 plus ClamAV). On the VM, the memory caps add up to 8 GiB (2560 + 512 + 2048 + 3072 MiB), the VM's whole RAM,
 so any further service needs its own host or a larger one (Decision #580). The committed
 `compose.yaml` gives clamav 7168 MiB and a 5 GB tmpfs, so a development machine can spool a
-2 GiB file in RAM (#659); on the VM that spool sits on an encrypted scratch volume instead (#660)
-and clamav keeps 3072 MiB, which N5's deploy sets.
+2 GiB file in RAM (#659); on the VM, `compose.vm.yaml` binds that spool to the encrypted scratch
+volume `deploy/encrypted-spool.sh` mounts at boot (#660, #661) and returns clamav to 3072 MiB.
 
 **Network and authentication.**
 
@@ -736,7 +736,9 @@ used to stand here were drafts of those files and are in git history.
 - No volume holds content, with one exception (#660): on a production node clamd spools a
   scanned file on an encrypted scratch volume whose key is made at boot and never written down,
   wiped after each scan and holding one large scan at a time, so nothing on it is readable once
-  the node restarts. In development the spool is a tmpfs. `clamav_db` holds signatures only.
+  the node restarts. Built (#661): `deploy/encrypted-spool.sh`, its systemd unit and
+  `compose.vm.yaml`; a missing volume leaves an immutable mount point, so every scan fails closed.
+  In development the spool is a tmpfs. `clamav_db` holds signatures only.
 - uvicorn's access log is off, and Presidio's log level stays at `WARNING`, so request text never
   reaches a log.
 - `safety-api` writes temporary frames to `tmpfs` and deletes them before it answers.
