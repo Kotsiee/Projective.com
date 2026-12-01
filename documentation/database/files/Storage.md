@@ -91,9 +91,18 @@ showcase/
 └── [entity_id]/
     └── showcase/[rendition_id]/
         ├── full.webp                     -- a still, cropped to 16:10 (≤ 3200 px)
-        ├── video.{mp4|webm|mov}          -- a video slot keeps its bytes as uploaded
-        └── {sm|md|lg}.webp               -- 480 / 1280 / 2400 px tiers (a video's are its poster)
+        ├── video.{mp4|webm|mov}          -- a video slot's REMUXED bytes (T&S SN5): no tag, chapter or extra stream
+        └── {sm|md|lg}.webp               -- 480 / 1280 / 2400 px tiers (a video's are its screened poster)
 ```
+
+A video is never published as uploaded (T&S SN5, #654; SEC Z2, P-2). `showcase-rendition.ts`
+`writeVideoRendition` sends the library original to the safety node's `POST /remux/video` (the first
+video and audio streams copied with `-c copy`; every tag, chapter and other stream dropped; the output
+re-probed), hash-checks and re-sniffs the answer (MP4, MOV or WebM only), has the publication gate
+screen the poster as a picture and the remuxed bytes on `/screen/video` (and Sightengine both), and
+writes the remuxed bytes with poster tiers cut from the screened decode. The row's metadata is the
+server's own: the library's client-captured poster (`posterDataUrl`) never reaches a public row. No
+usable node: a 503, nothing written. Slot 1 takes a still only.
 
 ### `catalogue` (Public)
 

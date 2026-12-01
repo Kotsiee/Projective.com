@@ -71,14 +71,16 @@ export function safetyNodeConfig(
 
 /**
  * How long the app waits for each route: a few seconds past the gateway's own `x-gateway` timeout
- * (60 s for `/scan/file`, 15 s for `/screen/image`, 110 s for `/screen/video`, 10 s for
- * `/presidio/analyzer/analyze`), so the node's typed `503` arrives before the app gives up on it.
+ * (60 s for `/scan/file`, 15 s for `/screen/image`, 110 s for `/screen/video` and `/remux/video`,
+ * 10 s for `/presidio/analyzer/analyze`), so the node's typed `503` arrives before the app gives up
+ * on it.
  */
 export const SAFETY_NODE_TIMEOUT_MS = {
 	health: 5_000,
 	scanFile: 65_000,
 	screenImage: 20_000,
 	screenVideo: 115_000,
+	remuxVideo: 115_000,
 	presidioAnalyze: 15_000,
 } as const;
 

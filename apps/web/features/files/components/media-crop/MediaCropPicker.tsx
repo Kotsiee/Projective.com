@@ -37,9 +37,10 @@ export function MediaCropPicker(props: MediaCropPickerProps): JSX.Element {
 	const positions = target === "showcase" ? props.positions ?? [1] : [];
 	const config: MediaPickConfig = {
 		target,
-		// shortcut: showcase videos are refused server-side until a remux step exists (SEC Z2); restore
-		// `positions.some((p) => p !== 1)` with it.
-		allowVideo: false,
+		// A showcase slot other than the cover takes a video: the server remuxes it on the safety node,
+		// screens it and publishes the stripped copy (T&S SN5). Slot 1, the avatar and a group photo
+		// take a still only.
+		allowVideo: target === "showcase" && positions.some((p) => p !== 1),
 		max: Math.max(1, positions.length),
 		positions,
 		initialAlt: props.initialAlt,

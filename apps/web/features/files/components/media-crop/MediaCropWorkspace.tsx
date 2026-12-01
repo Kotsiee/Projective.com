@@ -83,7 +83,8 @@ export function MediaCropWorkspace(
 						"Ctrl + scroll to zoom · two fingers to pinch and turn"
 					: "Drop pictures on the frame, or choose them from your library."}
 			</p>
-			<CropControls state={state} disabled={!still} />
+			{/* A video is shown as uploaded: no zoom or turn control that could do nothing (§3.11). */}
+			{pick?.kind !== "video" && <CropControls state={state} disabled={!still} />}
 			{config.target === "showcase" && pick && (
 				<label class="pf-media__alt">
 					<span class="pf-media__label">Description</span>

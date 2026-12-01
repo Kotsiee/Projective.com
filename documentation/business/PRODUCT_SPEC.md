@@ -1202,9 +1202,9 @@ redirect here.
 **The showcase is a six-slot grid, and slot 1 is the profile's face.** While the owner manages it, each empty slot
 is a dashed placeholder and each filled one offers replace and remove on hover or focus (removal is
 confirmed). **Slot 1 is the primary thumbnail** every explore card, search result and public listing
-of the profile leads with, so it takes a still only; the other five take stills, and videos once
-the platform can strip a video's metadata (until then a video is refused rather than published as
-uploaded, Decision #340). Choosing media for a slot or for the photo opens one **media selection
+of the profile leads with, so it takes a still only; the other five take stills and videos. A video is remuxed on the safety node first, so its
+location, device and creation tags never publish, then screened frame by frame, and only the stripped
+copy is public (T&S SN5, #654; Decision #340). Choosing media for a slot or for the photo opens one **media selection
 modal**: the person's own library of uploaded images (and videos, filterable, where the target
 accepts them), newest first, beside an upload; then a cropper fixed to the target's shape — 1:1 for
 the photo, 16:10 for a showcase slot — with pan, zoom and rotation that can never leave empty space

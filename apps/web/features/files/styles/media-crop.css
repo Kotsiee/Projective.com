@@ -70,9 +70,14 @@
 	box-shadow: none;
 }
 
+/* The stage keeps the target's ratio, whatever the video's own: without `min-block-size: 0` the
+   grid's automatic minimum lets a tall video grow the stage over the hint and the description. */
 .pf-media__stage--video {
 	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	place-items: center;
+	min-block-size: 0;
+	overflow: hidden;
 	background: var(--scrim);
 	cursor: default;
 }

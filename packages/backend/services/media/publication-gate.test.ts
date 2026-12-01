@@ -15,6 +15,7 @@ import {
 	screenForPublication,
 	screenHosted,
 	type ScreeningRecord,
+	VIDEO_UNCHECKABLE,
 } from "./publication-gate.ts";
 import { PrivateZoneError } from "../moderation/sightengine.ts";
 
@@ -314,6 +315,69 @@ Deno.test("pj.dev.moderation simulates each verdict in development only", async 
 	await screenForPublication({ ...REQUEST, override: "flagged" }, forged.deps);
 	assertEquals(forged.calls.length, 1);
 	assertEquals(forged.records[0].modelVersions, VERSION);
+});
+
+Deno.test("a video: its poster is screened as a picture, its REMUXED bytes on /screen/video, every frame on Sightengine", async () => {
+	const remuxed = new Uint8Array([0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70]);
+	const video = {
+		...REQUEST,
+		mime: "image/webp",
+		purpose: "showcase" as const,
+		video: { bytes: remuxed, mime: "video/mp4" },
+	};
+	const clean = harness({
+		"/screen/image": json(verdict()),
+		"/screen/video": json(verdict({}, [""], 12, FRAMES(12))),
+	});
+	const out = await screenForPublication({ ...video, publishEdges: [480, 1280, 2400] }, clean.deps);
+	assertEquals(clean.calls.map((c) => c.path), ["/screen/image", "/screen/video"]);
+	const sent = clean.calls[1].form.get("video") as File;
+	assertEquals([sent.name, sent.type], ["video.mp4", "video/mp4"]);
+	assertEquals(new Uint8Array(await sent.arrayBuffer()), remuxed);
+	assertEquals(clean.calls[1].form.get("return_frames"), "webp");
+	// The poster and the 12 frames the node sampled, on Sightengine; the poster's tiers come from the
+	// same screened decode.
+	assertEquals(clean.hosted.length, 13);
+	assertEquals(out.stills.map((s) => s.width), [480, 1280, 2400]);
+
+	const late = harness({
+		"/screen/image": json(verdict()),
+		"/screen/video": json(verdict({}, [""], 12, FRAMES(12))),
+	}, { hostedAnswer: (call) => json(sightengine(call === 12 ? { nazi: 0.9 } : {}))() });
+	const flagged = await assertRejects(
+		() => screenForPublication(video, late.deps),
+		MediaFlaggedError,
+	);
+	assertEquals(flagged.categories, ["hate_symbols"]);
+
+	const node = harness({
+		"/screen/image": json(verdict()),
+		"/screen/video": json(
+			verdict(
+				{ categories: [{ label: "FEMALE_GENITALIA_EXPOSED", score: 0.8, frame: 5 }] },
+				[""],
+				12,
+			),
+		),
+	});
+	await assertRejects(() => screenForPublication(video, node.deps), MediaFlaggedError);
+	assertEquals(node.hosted.length, 0);
+
+	const long = harness({
+		"/screen/image": json(verdict()),
+		"/screen/video": json(
+			{ error: "payload_too_large", message: "too long", retryable: false },
+			413,
+		),
+	});
+	const refused = await assertRejects(
+		() => screenForPublication(video, long.deps),
+		MediaRejectedError,
+	);
+	assertEquals(refused.message, VIDEO_UNCHECKABLE);
+
+	const down = harness({ "/screen/image": json(verdict()) });
+	await assertRejects(() => screenForPublication(video, down.deps), MediaUnavailableError);
 });
 
 Deno.test("Sightengine: violence on one sampled frame refuses the whole animation, with a notice and a sightengine finding", async () => {

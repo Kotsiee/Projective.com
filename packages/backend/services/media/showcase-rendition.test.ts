@@ -1,8 +1,10 @@
-import { assertRejects } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import { MediaRejectedError } from "./pipeline.ts";
-import { VIDEO_REFUSED, writeRendition } from "./showcase-rendition.ts";
+import { readPoster, VIDEO_REFUSED, writeRendition } from "./showcase-rendition.ts";
 
-Deno.test("writeRendition: a video is refused before anything is read or written (SEC Z2)", async () => {
+// A showcase slot takes a video since T&S SN5 (remuxed and screened, writeVideoRendition); a target
+// that is a still (an avatar, a group photo) still refuses one before anything is read or written.
+Deno.test("writeRendition: a video offered for a still-only target is refused before anything is read", async () => {
 	await assertRejects(
 		() =>
 			writeRendition(
@@ -21,9 +23,40 @@ Deno.test("writeRendition: a video is refused before anything is read or written
 					metadata: null,
 					tiers: {},
 				},
-				{ target: "showcase", position: 2 },
+				{ target: "avatar" },
 			),
 		MediaRejectedError,
 		VIDEO_REFUSED,
 	);
+});
+
+Deno.test("readPoster: the library's largest tier, else the capture the /files hub kept in metadata, else none", async () => {
+	const reads: string[] = [];
+	const read = (bucket: string, path: string) => {
+		reads.push(`${bucket}/${path}`);
+		return Promise.resolve(new Uint8Array([1]));
+	};
+	const tiers = {
+		md: { bucket: "personal", path: "u1/a1/md.webp", width: 1280, height: 720 },
+		lg: { bucket: "personal", path: "u1/a1/lg.webp", width: 2560, height: 1440 },
+	};
+	assertEquals(await readPoster({ tiers, metadata: null }, read), new Uint8Array([1]));
+	assertEquals(reads, ["personal/u1/a1/lg.webp"]);
+
+	const capture = `data:image/jpeg;base64,${btoa("\xff\xd8\xff\xe0jpeg")}`;
+	const fromHub = await readPoster({
+		tiers: {},
+		metadata: { media: { kind: "video", posterDataUrl: capture } },
+	}, read);
+	assertEquals(fromHub?.subarray(0, 3), new Uint8Array([0xff, 0xd8, 0xff]));
+	assertEquals(reads.length, 1);
+
+	assertEquals(
+		await readPoster(
+			{ tiers: {}, metadata: { media: { kind: "video", posterDataUrl: null } } },
+			read,
+		),
+		null,
+	);
+	assertEquals(await readPoster({ tiers: {}, metadata: null }, read), null);
 });

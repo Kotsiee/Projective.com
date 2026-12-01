@@ -1909,6 +1909,8 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 											? "Frame it, then save"
 											: media.offerSignInPicture
 										? "Upload a picture, choose one from your library, or use your sign-in picture"
+										: media.allowVideo
+										? "Upload a picture or a video, or choose one from your library"
 										: "Upload a picture or choose one from your library"
 										: accept.active
 										? `Choose ${multiple ? accept.noun : `one of your ${accept.noun}`}`

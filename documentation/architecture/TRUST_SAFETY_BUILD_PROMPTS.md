@@ -6,8 +6,8 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 8 open, 1 partly done, 23
-> done (§0 ledger). Runnable now: H1 and SN5 (SN4 landed, #651; SN6, #653; N3's remux, `5064a5b`);
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 7 open, 1 partly done, 24
+> done (§0 ledger). Runnable now: H1 (SN4 landed, #651; SN5, #654; SN6, #653);
 > in `Projective-Safety`, N5, N7 and N9.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -63,6 +63,7 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | P2b | The protected phase reaches past an engagement: a window on `comms.dm_threads` armed as unconnected people join (`comms.tg_arm_dm_window`), re-armed by a Contact, a hiring request or a quote, closed by the pair's first funding; connected = a shared team, business or enterprise, a completed project, or mutual follows both 30 days old; a 30-day cooling-off after an application, invitation or project ends without going ahead; one predicate `comms.fn_dm_is_protected` for the mask and the send door; probe `protected_scope.sql` | `57b6bd08`                      | `b4c39ac3` |
 | N3 | The video remux: `POST /remux/video` keeps the first video and first audio stream with no tag beyond an allowlist, re-probed before it answers; `/screen/video`'s `return_frames=webp` hands back the frames it screened; contract 0.2.0 (`Projective-Safety`) | `5064a5b` | `731af2b6` |
 | SN4 | Sightengine screens what reaches the Glass Front: violence and hate symbols on every picture the node passed (its still and sampled frames), hate, abuse and threats in public copy, a request built from a Glass Front target only, failing closed behind `HOSTED_MODERATION_LIVE` (off until its terms are signed); the public-copy doors became service-role definers acting for a verified user, and a project's brief got its own door (#621 (C), #650, #651) | `4adfee47` | `731af2b6` |
+| SN5 | Showcase videos publish again: remuxed on the safety node (`/remux/video`, every tag and extra stream gone), hash-checked and re-sniffed, the poster and the stripped copy's sampled frames screened on the node and Sightengine, the poster's tiers cut from the screened decode, the library's client poster kept out of the public row; no node, a 503 (#654) | (this commit) | `61d899df` |
 | SN6 | Tier 3: a protected-phase message is queued after it is stored (an edit again), the safety node's Presidio scores it and its sender's fragmentation window with Projective's six recognisers, and leakage at or over 0.65 files one automated finding for a reviewer (`contact_leakage` or `evasion_fragmentation`), ids, categories and scores only, failing open behind `MODERATION_BACKEND_LIVE`; P2c's surfaces join the queue with P2c (#653) | `8984ff97` | `4edbd89b` |
 | SN3 | The publication gate: NudeNet and OCR on every picture bound for a public surface before a byte is written (`services/media/publication-gate.ts`; the rendition cut and the Public copy), an animated GIF frame by frame, the OCR text through Tier 1, every verdict in `files.publication_screenings`; only pictures may be made Public, served as a screened, metadata-stripped copy (`public_copy`, `files.fn_reads_public_copy`); `MODERATION_BACKEND_LIVE`, `pj.dev.moderation` (#645) | `a01f83d0` | `94c81964` |
 
@@ -70,7 +71,7 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — The leakage pipeline** | ✅ P1d → ✅ P2a → ✅ P2b → P2c; ✅ P2d                          | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
 | **2 — The moderation loop**  | ✅ R4 → ✅ R5 → ✅ R3 → ✅ R2                                     | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
-| **3 — The safety node**      | (SN1 ✅, #621; SN2 ✅, #637; SN3 ✅, #645; SN4 ✅, #651; SN6 ✅, #653) SN5; H1 (SN2 ✅) | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate.                                                                      |
+| **3 — The safety node**      | (SN1 ✅, #621; SN2 ✅, #637; SN3 ✅, #645; SN4 ✅, #651; SN5 ✅, #654; SN6 ✅, #653) H1 (SN2 ✅) | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate.                                                                      |
 | **Last**                     | Z1                                                              | Docs sweep, the SEC status column and the decision rows.                                                                                                                                                                                                                                                                            |
 
 **Across this repo, the node repo and the people who act.** SQL steps take the gaps in §0.3's serial
@@ -80,14 +81,14 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
 | 1 (now) | ✅ P1d · ✅ P2d · ✅ SN1 · ✅ SN2             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
 | 2       | ✅ R2 · ✅ SN3 · H1 · ✅ P2a → ✅ P2b → P2c                                     | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); ✅ SN2, #637 (SN3, H1); ✅ SN3, #645 (SN4, SN5); PM-WP4b (P2a–P2c); SCH-WP10 (P2c) |
-| 3       | ✅ SN4 · SN5 · ✅ SN6                                                         | Sightengine's data-processing terms signed; N9               | ✅ SN4, #651, and N3's remux, `5064a5b` (SN5); ✅ SN6, #653; ✅ P1d and ✅ SN6 (N9) |
+| 3       | ✅ SN4 · ✅ SN5 · ✅ SN6                                                       | Sightengine's data-processing terms signed; N9               | ✅ SN4, #651; ✅ SN5, #654; ✅ SN6, #653; ✅ P1d and ✅ SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1; N10    | PRD-D5 and PRD-D14 close outside code; ruling A7 and N7 (N10)                        |
 
 **SQL lane (Part B §B.0).** P2c
 runs SQL (SN6 landed, #653; SN4, #651; SN3, #645; LK1 ran none, #624). At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
-`deno task test:probes:fresh`. SN5 and H1 are app or node work only (so was R2, #635).
+`deno task test:probes:fresh`. H1 is app or node work only (so were R2, #635, and SN5, #654).
 
 ### 0.1 Cross-track waits (⏳)
 
@@ -128,7 +129,6 @@ workload-verdict appeal on R1's sink, R4's reversal and R3's desk (all landed: #
 
 ### 0.3 These cannot run in parallel inside T
 
-- SN5 / H1 (the upload and publish pipeline, SN3 landed, #645: `services/files/*`, `services/media/*`)
 
 `00005001` is shared by eight T prompts, but each adds its own rows: two may overlap, and the second
 rebases before it merges.
@@ -140,7 +140,7 @@ P2a's stop and P2b's two the same day (#622); every other stop holds its options
 
 | Prompt    | Question                                                                                                                                                                                      | Recommendation                                                                                                                                                                                   | Kind                                      |
 | :-------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------- |
-| SN3       | T3 (a) for a library file that is not an image or video                                                                                                                                       | Only images (and videos after SN5) may be made Public                                                                                                                                            | Ruled #621 (B): Option A; built (#645)    |
+| SN3       | T3 (a) for a library file that is not an image or video                                                                                                                                       | Only images (videos stay refused there; SN5, #654, publishes them to a showcase only) may be made Public                                                                                                                                            | Ruled #621 (B): Option A; built (#645)    |
 | SN4       | PRODUCT_SPEC §Messaging 1.C screens public text before publication and exempts nothing, but a hosted classifier cannot run in a trigger while clients hold direct write grants on public copy | Revoke the client write grants on public-copy columns (an approval like Q0.2 (a))                                                                                                                | Ruled #621 (C), #344 (b): Option A′, the doors closed to clients too; its reach ruled #650; built (#651) |
 | SN4       | Sightengine's data-processing terms                                                                                                                                                           | A human signs them before `HOSTED_MODERATION_LIVE` is set                                                                                                                                        | Action                                    |
 | W1 (done) | Voyage's written no-training terms                                                                                                                                                            | A human obtains them before `EMBEDDINGS_ENABLED` is set (ruling T5)                                                                                                                              | Action                                    |
@@ -163,7 +163,7 @@ creates `infra/safety-node/`.
   and `POST /presidio/anonymizer/anonymize`; N3's remux added `POST /remux/video` (`5064a5b`). EPI §6's
   `/v1/…` examples yield to it, and the app's Zod is copied from it.
 - **Order across the two repos.** N1 and N2 are built, and SN1 has landed (#621). N3's screen routes are built
-  and called (SN3, #645; SN4 reads their frames, #651), and its remux is built (`5064a5b`) for SN5. N4 is built and called (SN6, #653). N5, N7 and N8 make the node fit for production
+  and called (SN3, #645; SN4 reads their frames, #651), and its remux is built (`5064a5b`) and called (SN5, #654). N4 is built and called (SN6, #653). N5, N7 and N8 make the node fit for production
   (PRD-D15); N9 keeps its Tier 3 corpus in step with the app now that SN6 has landed; N10 scans files above
   64 MiB once ruling A7 sets the ceiling.
 - **Not in `Projective-Safety`:** the anti-piracy protection worker and the leak monitor. Each
@@ -193,7 +193,7 @@ header's READINESS line).
 | PRD-D9  | PROD · Critical | ✅ R1 → R4 → R5 → R3 → R2 | PJ-58 → ✅                               | Flipped ✅ by R2 (#635): people report from where they see a thing, and a reviewer acts on it                                |
 | PRD-D10 | PROD · Critical | SN3 ✅ (#645) → H3      | PJ-49 (screened since SN3; a hosted node) | 🟡 on SN3 (#645); ✅ once a hosted node answers with the gate on                                                                                                                       |
 | PRD-D11 | PROD · High     | SN4 ✅ (#651)          | —                                        | Flipped ✅ by SN4 (#651); its gate stays off until Sightengine's terms are signed                                                |
-| PRD-D12 | PROD · Normal   | ✅ N3 (the remux, `5064a5b`) → SN5 | —                                        | ✅ on SN5; N3's remux narrows it                                                                                                |
+| PRD-D12 | PROD · Normal   | ✅ N3 (the remux, `5064a5b`) → ✅ SN5 (#654) | —                              | Flipped ✅ by SN5 (#654)                                                                                                        |
 | PRD-D13 | PROD · Normal   | SN6 ✅ (#653); N9 after it | PJ-57 → ✅ once P1d–P2c have landed      | Flipped ✅ by SN6 (#653); N9 narrows it                                                                                        |
 | PRD-D14 | PROD · Critical | H1                     | —                                        | 🟡 when H1 lands with its flag off; ✅ only after counsel, a signed provider agreement and the flag on in production            |
 | PRD-D15 | PROD · Critical | N5 → N7 → N8           | —                                        | 🟡 on N5; ✅ when N5, N7 and N8 have landed and a production host passes `smoke.sh` and `check-egress.sh`                       |
@@ -394,38 +394,6 @@ complete.
 ---
 
 ## 6. Phase 3 — The safety node
-
-### SN5 — Videos published again: remuxed and screened
-
-```text
-PROMPT SN5: Videos publish again — remuxed, screened and metadata-stripped
-
-ROLE: Media engineer. SEC Z2, P-2 (the remux branch); CAS F13; #339 (l) (Decision #340, ruling
-T2: one frame every 2 s, at most 30, the first and last always, and every derived thumbnail).
-DEPENDS: ✅ SN3 (#645), SN4, and N3's open remux bullet (§8.4) in Projective-Safety.
-
-FILES:
-  - NOT the node: N3's remux adds POST /remux/video (ffmpeg -map_metadata -1 -map_chapters -1
-    -c copy, faststart; the output re-sniffed) beside /screen/video's sampling, which is built
-  - services/media/showcase-rendition.ts (lift Wave 0's video MediaRejectedError),
-    services/media/library.ts (poster and tiers), apps/web/features/files/components/media-crop/
-    MediaCropPicker.tsx (offer videos again where the target takes them)
-  - PRODUCT_SPEC.md :757-759, documentation/database/files/Storage.md (the showcase section),
-    EPI §6.3
-
-STEPS:
-  1. Publishing a video: remux on the node → re-sniff (a body that is not video is refused) →
-     /screen/video samples and screens the frames on the node → screen the poster and the frames
-     with Sightengine (SN4) →
-     write the remuxed bytes and their tiers to showcase. The original stays private.
-  2. Every thumbnail derived from a frame is screened as its own image.
-  3. Slot 1 still takes a still only (PRODUCT_SPEC); the other slots take videos again.
-
-ACCEPTANCE: a phone MP4 with GPS atoms publishes with none (ffprobe shows no location or creation
-tags); a text file renamed .mp4 is refused; one flagged frame refuses the whole video; the node
-down → 503.
-SAME CHANGE: the PRODUCT_SPEC :757-759 marker and the Storage.md showcase text.
-```
 
 ### H1 — ⚖️ Known-image hash matching, built and switched off
 
@@ -944,7 +912,7 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 4. **Host:** H1 → H3, after N5 passes locally (for UAT now: SN1 passes against a local node, #621).
    Production waits for N7 and N8 as well.
 5. **This repo, as each node route lands:** SN1 (landed, #621), SN3 (landed, #645),
-   SN4 (landed, #651), SN5 (N3's remux is built, `5064a5b`), SN6 (landed, #653); then turn the gates on
+   SN4 (landed, #651), SN5 (landed, #654), SN6 (landed, #653); then turn the gates on
    per H4.
 
 ---

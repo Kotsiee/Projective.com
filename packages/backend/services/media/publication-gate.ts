@@ -64,7 +64,8 @@ import { MediaPipeline, MediaRejectedError, MediaUnavailableError } from "./pipe
  * 2. `POST /screen/image` screens that still: NudeNet's exposed labels and OCR's contact entities
  *    against `moderation_image_thresholds`, sent with each request (Decision #345 (e)). An animated GIF
  *    also goes to `POST /screen/video`, which samples one frame every 2 s, at most 30, the first and
- *    last always (ruling T2). The node's `ocr_text` runs through Tier 1 (`piiCategories`) in memory.
+ *    last always (ruling T2). So does a video (T&S SN5): its remuxed bytes ({@link PublicationRequest}
+ *    `video`), while the still is its poster, so every thumbnail cut from that poster was screened. The node's `ocr_text` runs through Tier 1 (`piiCategories`) in memory.
  * 3. A picture the node passed goes to the hosted classifier ({@link screenHosted}, T&S SN4):
  *    Sightengine's `violence` and `offensive-2.0` models, on the same still and, for an animation,
  *    the very frames the node sampled (`return_frames`), against `moderation_hosted_thresholds`. A
@@ -103,6 +104,10 @@ export class MediaFlaggedError extends MediaRejectedError {
 export const ANIMATION_UNCHECKABLE =
 	"This animation can't be checked, so it can't be published. Choose a still picture instead.";
 
+/** The sentence a video the node cannot sample gets (its `415` or `413`, T&S SN5). */
+export const VIDEO_UNCHECKABLE =
+	"This video can't be checked, so it can't be published. Try a shorter MP4, MOV or WebM file.";
+
 /** The model versions a development simulation records. */
 export const SIMULATED_VERSIONS = { simulated: "pj.dev.moderation" } as const;
 // #endregion
@@ -124,6 +129,12 @@ export interface PublicationRequest {
 	override?: ModerationOverride | null;
 	/** Longer edges to fit the same decoded original within, for the caller to publish (T3 (a)). */
 	publishEdges?: readonly number[];
+	/**
+	 * A video being published (T&S SN5): its remuxed bytes, already stripped on the node
+	 * (`video-remux.ts`). `bytes` and `mime` above are then its poster, screened as a picture of its
+	 * own; the video goes to `/screen/video`, and the frames the node sampled to Sightengine.
+	 */
+	video?: { bytes: Uint8Array; mime: string };
 }
 
 /** What a screened picture hands back: the stills asked for in {@link PublicationRequest.publishEdges}. */
@@ -238,6 +249,14 @@ const LIVE: Required<
 
 // #region The node
 
+/** The name `/screen/video` is sent each motion file under, by its sniffed MIME. */
+const MOTION_FILE_NAMES: Readonly<Record<string, string>> = {
+	"image/gif": "animation.gif",
+	"video/mp4": "video.mp4",
+	"video/quicktime": "video.mov",
+	"video/webm": "video.webm",
+};
+
 /** What one route answered: a verdict, or why there is none. */
 export type NodeAnswer =
 	| { kind: "verdict"; verdict: MediaVerdict }
@@ -262,7 +281,7 @@ export async function screenOnNode(
 	form.append(
 		route,
 		file,
-		route === "image" ? "still.webp" : file.type === "image/gif" ? "animation.gif" : "video.mp4",
+		route === "image" ? "still.webp" : MOTION_FILE_NAMES[file.type] ?? "video.mp4",
 	);
 	if (thresholds) form.append("moderation_image_thresholds", JSON.stringify(thresholds));
 	if (route === "video" && returnFrames) form.append("return_frames", SCREEN_RETURN_FRAMES);
@@ -287,7 +306,10 @@ export async function screenOnNode(
 		// An animation the node cannot sample (no known duration) or will not take is refused outright:
 		// letting it through unsampled is what ruling T2 forbids.
 		if (route === "video" && (response.status === 415 || response.status === 413)) {
-			return { kind: "refused", message: ANIMATION_UNCHECKABLE };
+			return {
+				kind: "refused",
+				message: file.type === "image/gif" ? ANIMATION_UNCHECKABLE : VIDEO_UNCHECKABLE,
+			};
 		}
 		return { kind: "unavailable" };
 	}
@@ -582,13 +604,19 @@ export async function screenForPublication(
 	if (image.kind === "refused") throw new MediaRejectedError(image.message);
 	answers.push({ route: "image", verdict: image.verdict });
 	// An animated GIF is screened frame by frame too (ruling T2); the still above is its first frame,
-	// the thumbnail every rendition of it is cut from.
+	// the thumbnail every rendition of it is cut from. A video (T&S SN5) is screened the same way, on
+	// its remuxed bytes, and the still above is its poster, screened as a picture of its own.
 	let frames: string[] | undefined;
-	if (decoded.source.animated && request.mime === "image/gif") {
+	const motion = request.video
+		? new Blob([request.video.bytes as BlobPart], { type: request.video.mime })
+		: decoded.source.animated && request.mime === "image/gif"
+		? new Blob([request.bytes as BlobPart], { type: "image/gif" })
+		: null;
+	if (motion) {
 		const video = await screenOnNode(
 			config,
 			"video",
-			new Blob([request.bytes as BlobPart], { type: "image/gif" }),
+			motion,
 			request,
 			thresholds,
 			deps.fetch,
@@ -624,9 +652,10 @@ export async function screenForPublication(
 		}
 	}
 	if (found.length === 0) {
-		// The node passed it: Sightengine screens the same still and, for an animation, the same frames.
+		// The node passed it: Sightengine screens the same still and, for an animation or a video, the
+		// same frames.
 		const pictures: Blob[] = [new Blob([still.bytes as BlobPart], { type: "image/webp" })];
-		if (decoded.source.animated && request.mime === "image/gif" && hosted.gate && hosted.config) {
+		if (motion && hosted.gate && hosted.config) {
 			const blobs = (frames ?? []).map(frameBlob);
 			if (blobs.length === 0 || blobs.some((b) => b === null)) {
 				console.error(`[media:publication-gate] /screen/video returned no usable frames for ${id}`);

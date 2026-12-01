@@ -890,8 +890,11 @@ zone stays exempt (Decision #148).
 - every `public_assets` write except re-hosted favicons, which are already image-sniffed and capped
   at 64 KiB.
 
-The gate runs on the **decoded** still from `image-worker.ts`. For a video it runs on the poster
-plus sampled frames.
+The gate runs on the **decoded** still from `image-worker.ts`. For a video (T&S SN5, #654) it runs on
+the poster, screened as a picture of its own, plus the frames `/screen/video` samples from the video
+as `POST /remux/video` rewrote it (every tag, chapter and extra stream gone; the answer hash-checked
+and re-sniffed in the app), so what is screened is exactly what is published; the poster's tiers are
+cut from the screened decode.
 
 **The contract (`safety-api`).**
 
@@ -954,7 +957,7 @@ recognisers (T&S SN6): the node refuses a threshold no recogniser in the request
 **The hosted classifier (built, T&S SN4; Decision #340, ruling T2 (b), (c)).** Sightengine is the
 ruled stack's second half, not a fallback: it screens what the node does not, and nudity never falls
 back to it. A picture the node passed goes to its `check.json` with `models=violence,offensive-2.0`:
-the same 1280 px still and, for an animation, the very frames `/screen/video` sampled (its
+the same 1280 px still and, for an animation or a video, the very frames `/screen/video` sampled (its
 `return_frames=webp`, contract 0.2.0). Public copy goes to `text/check.json` in ML mode
 (`models=general`): a headline, a bio, listing, product, article and service copy and a project's
 brief, before it is saved (`services/moderation/public-text-screen.ts`). The thresholds are
