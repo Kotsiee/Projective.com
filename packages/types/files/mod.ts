@@ -36,6 +36,7 @@ export * from "./quota.ts";
 export * from "./sharing.ts";
 export * from "./dedup.ts";
 export * from "./downloads.ts";
+export * from "./download-risk.ts";
 export * from "./upload.ts";
 export * from "./variants.ts";
 export * from "./crop.ts";

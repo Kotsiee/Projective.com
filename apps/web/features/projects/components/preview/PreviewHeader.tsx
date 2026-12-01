@@ -4,6 +4,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { useDismiss } from "@projective/ui/hooks";
 import { Icon } from "@projective/ui/icons";
 import { Tooltip } from "@projective/ui/feedback";
+import { downloadRisk, downloadRiskAttributes } from "@projective/types/files";
 import type { AssetItem } from "../../types/projects-types.ts";
 import type { PreviewIconName } from "./preview-model.ts";
 import { PreviewAction, PreviewLinkAction } from "./PreviewAction.tsx";
@@ -195,7 +196,15 @@ export function PreviewHeader(props: PreviewHeaderProps): JSX.Element {
 				{downloadHref && onDownload
 					? <PreviewAction icon="download" label="Download" onClick={onDownload} />
 					: downloadHref
-					? <PreviewLinkAction icon="download" label="Download" href={downloadHref} download />
+					? (
+						<PreviewLinkAction
+							icon="download"
+							label="Download"
+							href={downloadHref}
+							download
+							attributes={downloadRiskAttributes(downloadRisk(file))}
+						/>
+					)
 					: null}
 				{inspectHref
 					? (

@@ -409,3 +409,82 @@ Deno.test("intake: past 10 MB is refused before the scan", async () => {
 	assertEquals(out.kind, "refused");
 });
 // #endregion
+
+// #region Decision #662: locked files and types that run on a double-click
+/** `bytes` (a ZIP) with its first central-directory entry marked encrypted (general-purpose bit 0). */
+function locked(bytes: Uint8Array): Uint8Array {
+	const out = bytes.slice();
+	for (let i = 0; i + 4 <= out.length; i++) {
+		if (out[i] === 0x50 && out[i + 1] === 0x4b && out[i + 2] === 1 && out[i + 3] === 2) {
+			out[i + 8] |= 1;
+			return out;
+		}
+	}
+	throw new Error("no central directory");
+}
+
+Deno.test("#662: a shortcut, a Windows script or a disk image is refused for every purpose, before the scan", async () => {
+	for (const policy of [LIBRARY_ANY, LIBRARY_MEDIA, CONTACT, INTAKE]) {
+		for (
+			const name of ["invoice.lnk", "Invoice.PDF.vbs", "setup.iso", "notes.hta. ", "disk.vhdx"]
+		) {
+			let scanned = false;
+			const out = await admitUpload(
+				input(policy, enc.encode("hello"), name),
+				deps(undefined, {
+					scan: () => {
+						scanned = true;
+						return Promise.resolve({ kind: "skipped" });
+					},
+				}),
+			);
+			assertEquals(out.kind, "refused", `${policy.purpose} ${name}`);
+			if (out.kind !== "refused") continue;
+			assertEquals(out.hostile, false);
+			assert(out.message.startsWith("Shortcuts, Windows scripts and disk images"));
+			assertEquals(scanned, false);
+		}
+	}
+	// A developer script is still admitted: it asks before a download instead.
+	const script = await admitUpload(input(LIBRARY_ANY, enc.encode("echo hi"), "deploy.ps1"), deps());
+	assertEquals(script.kind, "admitted");
+});
+
+Deno.test("#662: the node's encrypted flag marks the file; a plain one is not marked", async () => {
+	const flagged = await admitUpload(
+		input(LIBRARY_ANY, zip(["brief.txt"]), "brief.zip"),
+		deps({ kind: "clean", record: { ...record(), flags: ["encrypted"] } }),
+	);
+	assertEquals(flagged.kind, "admitted");
+	if (flagged.kind !== "admitted") return;
+	assertEquals([flagged.metadata.encrypted, flagged.metadata.av?.flags], [true, ["encrypted"]]);
+	assertEquals(flagged.macros, false);
+
+	const plain = await admitUpload(input(LIBRARY_ANY, zip(["brief.txt"]), "brief.zip"), deps());
+	assertEquals(plain.kind === "admitted" && plain.metadata.encrypted, undefined);
+});
+
+Deno.test("#662: a ZIP whose entry is encrypted is marked even when the scan is skipped", async () => {
+	const out = await admitUpload(
+		input(LIBRARY_ANY, locked(zip(["brief.txt"])), "brief.zip"),
+		deps({ kind: "skipped" }),
+	);
+	assertEquals(out.kind === "admitted" && out.metadata.encrypted, true);
+});
+
+Deno.test("#662: a client's forged encrypted mark never reaches the envelope", async () => {
+	const forged = {
+		version: 1,
+		source: "client",
+		extractedAt: AT,
+		media: { kind: "generic" },
+		notes: [],
+		encrypted: true,
+	} as AssetMetadata;
+	const out = await admitUpload(
+		input(LIBRARY_ANY, PDF, "brief.pdf", { clientMetadata: forged }),
+		deps(),
+	);
+	assertEquals(out.kind === "admitted" && out.metadata.encrypted, undefined);
+});
+// #endregion

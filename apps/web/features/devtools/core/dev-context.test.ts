@@ -568,9 +568,16 @@ Deno.test("captcha — auto is inert; pass, fail and interactive reach the serve
 // #region malware (the upload scan's verdict, server-side through a cookie, T&S SN1)
 const MALWARE_ATTR = "data-dev-malware";
 
-Deno.test("malware — auto is inert; clean, infected and unavailable reach the server through pj.dev.malware", async () => {
+Deno.test("malware — auto is inert; clean, infected, macros, encrypted and unavailable reach the server through pj.dev.malware", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.malware, "auto");
-	assertEquals(ctx.DEV_MALWARE.map((o) => o.value), ["auto", "clean", "infected", "unavailable"]);
+	assertEquals(ctx.DEV_MALWARE.map((o) => o.value), [
+		"auto",
+		"clean",
+		"infected",
+		"macros",
+		"encrypted",
+		"unavailable",
+	]);
 	const last = (writes: readonly string[]) =>
 		writes.filter((w) => w.startsWith("pj.dev.malware=")).at(-1);
 	await withCookieJar((root, writes) => {
@@ -578,6 +585,12 @@ Deno.test("malware — auto is inert; clean, infected and unavailable reach the 
 		assertEquals(root.attributes.get(MALWARE_ATTR), "infected");
 		assertEquals(seam.readDevSeam()?.malware, "infected");
 		assertEquals(last(writes), "pj.dev.malware=infected; path=/; samesite=lax");
+
+		// #662: a locked file is clean with its flag; the server reads the same cookie value.
+		ctx.patchDevContext({ malware: "encrypted" });
+		assertEquals(root.attributes.get(MALWARE_ATTR), "encrypted");
+		assertEquals(seam.readDevSeam()?.malware, "encrypted");
+		assertEquals(last(writes), "pj.dev.malware=encrypted; path=/; samesite=lax");
 
 		ctx.patchDevContext({ malware: "auto" });
 		assertFalse(root.attributes.has(MALWARE_ATTR));

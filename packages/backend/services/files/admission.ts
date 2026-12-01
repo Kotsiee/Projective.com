@@ -2,6 +2,7 @@ import {
 	ASSET_METADATA_VERSION,
 	type AssetMetadata,
 	formatLimit,
+	isPasswordProtected,
 	LIBRARY_IMAGE_MAX_BYTES,
 	LIBRARY_UPLOAD_MAX_BYTES,
 	LIBRARY_VIDEO_MAX_BYTES,
@@ -9,6 +10,7 @@ import {
 	PROCESSABLE_IMAGE_MIME,
 	type RefinedSniff,
 	refineSniff,
+	refusedUploadReason,
 	sanitisedNote,
 	SNIFF_BYTES,
 	sniffBytes,
@@ -53,6 +55,9 @@ import { acceptUpload, UNDECODABLE } from "./upload-acceptance.ts";
  * (`scanForMalware`) and the decode (`MediaPipeline.run` `ingest`) each have exactly one call site on
  * the admission path. A file the node flags `macros`, or whose container carries a VBA project, is
  * admitted with `metadata.macros = true` and can never be made Public (AV-5; the database refuses it).
+ * A password-protected file (the node flags `encrypted`, or the container says so) is admitted with
+ * `metadata.encrypted = true`, and a download of it asks first (Decision #662). Shortcuts, Windows
+ * scripts and disk images are refused for every purpose, by the name they would open under (#662).
  * The envelope is always the server's own: what a client declared never survives the promote.
  */
 
@@ -287,7 +292,7 @@ export type Admission =
 		stored: Uint8Array;
 		/** Markup kept as text: storage is told `text/plain`. */
 		inert: boolean;
-		/** The server's envelope: the decode's, else the client's reading, with `av` and `macros`. */
+		/** The server's envelope: the decode's, else the client's reading, with `av`, `macros`, `encrypted`. */
 		metadata: AssetMetadata;
 		/** The decoded still (or the video's poster): its tiers are the caller's to write. */
 		decoded: ImageJobResult | null;
@@ -308,9 +313,9 @@ function genericEnvelope(): AssetMetadata {
 	};
 }
 
-/** An envelope less the keys only the admission writes (`av`, `macros`), whoever supplied it. */
+/** An envelope less the keys only the admission writes (`av`, `macros`, `encrypted`), whoever sent it. */
 function withoutServerKeys(metadata: AssetMetadata): AssetMetadata {
-	const { av: _av, macros: _macros, ...rest } = metadata;
+	const { av: _av, macros: _macros, encrypted: _encrypted, ...rest } = metadata;
 	return rest;
 }
 
@@ -332,9 +337,13 @@ export async function admitUpload(
 	const match = deps.match ?? knownImageMatch;
 
 	// 1. Sniff: the leading magic, then the container (OOXML parts, OLE2 streams, a VBA project).
-	const sniffed = refineSniff(sniffBytes(bytes.subarray(0, SNIFF_BYTES)), bytes);
+	const first = sniffBytes(bytes.subarray(0, SNIFF_BYTES));
+	const sniffed = refineSniff(first, bytes);
 
-	// 2. The policy: its size cap for what the bytes are, then admit or refuse.
+	// 2. The policy. Every purpose first refuses a type that runs on a double-click (#662), then applies
+	// its size cap for what the bytes are, then admits or refuses.
+	const refusedType = refusedUploadReason(input.displayName);
+	if (refusedType) return { kind: "refused", hostile: false, message: refusedType };
 	const cap = policy.maxBytes(sniffed);
 	if (bytes.byteLength > cap) {
 		return {
@@ -372,6 +381,8 @@ export async function admitUpload(
 	}
 	const macros = sniffed?.macros === true ||
 		(scan.kind === "clean" && (scan.record.flags ?? []).includes("macros"));
+	const encrypted = isPasswordProtected(first, bytes) ||
+		(scan.kind === "clean" && (scan.record.flags ?? []).includes("encrypted"));
 
 	// 4. The decode: a processable still, or a video's poster (the server does not decode video).
 	let decoded: ImageJobResult | null = null;
@@ -400,6 +411,7 @@ export async function admitUpload(
 		...withoutServerKeys(metadata ?? genericEnvelope()),
 		...(scan.kind === "clean" ? { av: scan.record } : {}),
 		...(macros ? { macros: true } : {}),
+		...(encrypted ? { encrypted: true } : {}),
 	};
 	if (decoded) {
 		const found = await match(decoded, input.rowId);

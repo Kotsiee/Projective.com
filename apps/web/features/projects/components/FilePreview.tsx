@@ -4,7 +4,12 @@ import { AudioVisualizer } from "@projective/ui/display";
 import { ProgressiveImage } from "@projective/ui/display/image";
 import { VideoPlayer } from "@projective/ui/display/video";
 import { Icon } from "@projective/ui/icons";
-import { embedFor, MEDIA_PROXY_ROUTE } from "@projective/types/files";
+import {
+	downloadRisk,
+	downloadRiskAttributes,
+	embedFor,
+	MEDIA_PROXY_ROUTE,
+} from "@projective/types/files";
 import {
 	assetMediaSrc,
 	assetMediaSrcset,
@@ -135,6 +140,7 @@ function Placeholder(
 						class="ui-button ui-button--neutral ui-button--outlined ui-button--size-sm fx-preview__action"
 						href={download}
 						download={file.name}
+						{...downloadRiskAttributes(downloadRisk(file))}
 					>
 						<span class="ui-button__icon">
 							<Icon name="download" size="sm" />

@@ -8,6 +8,7 @@ import {
 	shareHref,
 } from "../types/file-types.ts";
 import { FilesService } from "./FilesService.ts";
+import { confirmFileDownload } from "./download-risk-gate.ts";
 import { rememberFolderColor } from "./folder-colors.ts";
 import { IntegrationsService } from "./IntegrationsService.ts";
 import { type DragPayload, isIdleDrop } from "./files-dnd.ts";
@@ -55,10 +56,14 @@ export function shareHrefOf(asset: AssetItem): string {
 		: linkHref(asset) ?? asset.url;
 }
 
-/** Download: record the copy, then hand the bytes over. A drive file has no row for the ledger to hold. */
+/**
+ * Download: ask first when the file is locked, has macros or runs code (#662), record the copy, then
+ * hand the bytes over. A drive file has no row for the ledger to hold.
+ */
 export async function download(asset: AssetItem): Promise<void> {
 	const target = linkHref(asset) ?? asset.url;
 	if (!target || target === "#") return;
+	if (!(await confirmFileDownload(asset))) return;
 	if (asset.external === null) await FilesService.recordDownload({ assetId: asset.id, via: "hub" });
 	globalThis.open(target, "_blank", "noopener,noreferrer");
 }

@@ -56,12 +56,14 @@ export interface PreviewLinkActionProps {
 	external?: boolean;
 	/** Ask the browser to save the target rather than show it. */
 	download?: boolean;
+	/** Extra attributes for the anchor, such as `data-download-risk` (#662). */
+	attributes?: Readonly<Record<string, string>>;
 	onClick?: (event: JSX.TargetedMouseEvent<HTMLAnchorElement>) => void;
 }
 
 /** {@link PreviewAction} as a real link, for a destination the browser should own. */
 export function PreviewLinkAction(props: PreviewLinkActionProps): JSX.Element {
-	const { icon, label, href, external, download, onClick } = props;
+	const { icon, label, href, external, download, attributes, onClick } = props;
 	return (
 		<Tooltip content={label} placement="bottom">
 			<a
@@ -72,6 +74,7 @@ export function PreviewLinkAction(props: PreviewLinkActionProps): JSX.Element {
 				download={download ? "" : undefined}
 				aria-label={label}
 				onClick={onClick}
+				{...attributes}
 			>
 				<span class="ui-button__icon">
 					<Icon name={icon} size="sm" />

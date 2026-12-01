@@ -7,6 +7,7 @@ import {
 	LIBRARY_UPLOAD_MAX_BYTES,
 	libraryLocation,
 	quarantineLocation,
+	refusedUploadReason,
 	type StorageLocation,
 	type UploadComplete,
 	type UploadInit,
@@ -145,6 +146,12 @@ export async function initUpload(actor: Actor, declared: UploadInit): Promise<Re
 	if (!(await canFileInto(actor, owner))) return { ok: false, status: 403, message: DENIED_OWNER };
 	if (input.sizeBytes <= 0) {
 		return { ok: false, status: 422, message: "This file is empty.", errors: { file: "empty" } };
+	}
+	// A type that runs on a double-click is refused before a byte is sent (#662); admission refuses it
+	// again on the stored name, whatever was declared here.
+	const refusedType = refusedUploadReason(input.name);
+	if (refusedType) {
+		return { ok: false, status: 422, message: refusedType, errors: { file: "type" } };
 	}
 	// A Public file is served as its screened copy, cut when it is made Public (T&S SN3, ruling T3 (a)):
 	// nothing is Public before its bytes exist.

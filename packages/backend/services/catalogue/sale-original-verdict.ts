@@ -53,6 +53,7 @@ export const SALE_ORIGINAL_CHECKING =
 /**
  * The verdict a scan outcome gives a file whose format passed: admitted when clean (or skipped in
  * development), refused when infected, past the scanner's limit or carrying macros, and
+ * admitted with its `encrypted` flag kept on the record when it is password-protected (#662), and
  * `"unavailable"` when the scan could not run, which is never a verdict. Shared by the in-memory check
  * and the large-file one (`sale-original-large.ts`).
  */

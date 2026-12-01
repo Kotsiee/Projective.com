@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { refineSniff, refineZipEntries, sniffBytes, zipEntryNames } from "../files/sniff.ts";
+import { refusedUploadReason } from "../files/download-risk.ts";
 
 /**
  * sale-original — what a file must be to be sold as a product (MARKETPLACE SC9 phase 2, Decision #658;
@@ -296,6 +297,9 @@ export function classifySaleOriginalSample(
 ): SaleOriginalVerdict {
 	const bytes = sample.head;
 	if (sample.size === 0 || bytes.length === 0) return no("This file is empty.");
+	// The one rule read from the name: a type that runs on a double-click, whatever its bytes (#662).
+	const refusedType = refusedUploadReason(name);
+	if (refusedType) return no(refusedType);
 	const ext = extensionOf(name);
 	const names = () => sample.whole ? zipEntryNames(bytes) : sample.zipNames;
 	const first = sniffBytes(bytes.subarray(0, 4096));

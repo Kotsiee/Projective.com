@@ -12,6 +12,7 @@ import {
 import type { InspectAsset } from "@projective/types/files";
 import { InspectorSheet, useInspectorHost } from "@features/inspector/components/embed/mod.ts";
 import { FilesService } from "@features/files/core/FilesService.ts";
+import { confirmFileDownload } from "@features/files/core/download-risk-gate.ts";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
 import type { AssetItem } from "../../types/projects-types.ts";
 import {
@@ -100,6 +101,7 @@ const IDLE_ASSET: InspectAsset = {
 	src: "",
 	previewSrc: null,
 	downloadHref: "",
+	downloadRisk: null,
 	share: null,
 	shareUrl: null,
 	downloadCount: null,
@@ -118,12 +120,15 @@ function isTypingTarget(target: EventTarget | null): boolean {
 		target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 }
 
+/** Ask first when the file is locked, has macros or runs code (#662); then record and download. */
 async function downloadStored(
+	file: AssetItem,
 	assetId: string,
 	href: string,
 	share: string | null,
 	signedIn: boolean,
 ): Promise<void> {
+	if (!(await confirmFileDownload(file))) return;
 	if (signedIn) {
 		await FilesService.recordDownload({
 			assetId,
@@ -274,7 +279,7 @@ export function PreviewSession(props: PreviewSessionProps): JSX.Element {
 	};
 	const downloadHref = previewDownloadHref(file);
 	const onDownload = assetId && downloadHref
-		? () => void downloadStored(assetId, downloadHref, share, signedIn)
+		? () => void downloadStored(file, assetId, downloadHref, share, signedIn)
 		: undefined;
 	const notes: PreviewNotesState | null = notesMode
 		? {

@@ -141,6 +141,7 @@ Deno.test("InspectAssetSchema accepts a fully resolved asset", () => {
 		src: "/api/media/proxy/6d43f88f-84c7-4454-a2e1-c3bd6a2839e2",
 		previewSrc: null,
 		downloadHref: "/api/media/proxy/6d43f88f-84c7-4454-a2e1-c3bd6a2839e2?download=1",
+		downloadRisk: null,
 		share: null,
 		shareUrl: null,
 		downloadCount: null,

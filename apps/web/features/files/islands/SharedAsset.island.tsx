@@ -17,6 +17,7 @@ import { Icon } from "@projective/ui/icons";
 import { FilePreview } from "@web/features/projects/components/FilePreview.tsx";
 import { linkHref } from "@web/features/projects/components/preview/preview-model.ts";
 import { FilesService } from "../core/FilesService.ts";
+import { confirmFileDownload } from "../core/download-risk-gate.ts";
 import { type AssetItem, sourceLabel } from "../types/file-types.ts";
 
 /**
@@ -109,6 +110,8 @@ function LiveLink({ asset, slug }: { asset: AssetItem; slug: string }): JSX.Elem
 
 	async function download(): Promise<void> {
 		if (!downloadable || working.value) return;
+		// A locked file, macros or a type that runs code asks first (#662); a no spends nothing.
+		if (!(await confirmFileDownload(asset))) return;
 		working.value = true;
 		failed.value = null;
 		const res = await FilesService.recordDownload({

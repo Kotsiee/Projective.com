@@ -6,6 +6,7 @@ import CurrencyBridge from "@web/features/shell/islands/CurrencyBridge.island.ts
 import ServiceWorkerBridge from "@web/features/shell/islands/ServiceWorkerBridge.island.tsx";
 import ImageFallbackBridge from "@web/features/shell/islands/ImageFallbackBridge.island.tsx";
 import OfflineBridge from "@web/features/shell/islands/OfflineBridge.island.tsx";
+import DownloadRiskBridge from "@web/features/shell/islands/DownloadRiskBridge.island.tsx";
 import WebVitalsBridge from "@web/features/shell/islands/WebVitalsBridge.island.tsx";
 import ExploreHistoryTracker from "@web/features/explore/islands/ExploreHistoryTracker.island.tsx";
 import { DevMount } from "@web/features/devtools/components/DevMount.tsx";
@@ -238,6 +239,12 @@ export default define.page(function App({ Component, state }) {
 				    dropped connection is a property of the session, not of a route. */
 				}
 				<OfflineBridge />
+				{
+					/* Risky downloads (Decision #662): asks before a password-protected file, a document with
+				    macros or a type that runs code downloads, from any surface. Renders nothing until one
+				    asks; the dialog itself loads then. */
+				}
+				<DownloadRiskBridge />
 				{
 					/* Core Web Vitals (CLS, LCP, INP) for every page, reported once when the page is first
 				    hidden — beaconed to `/api/logs/vitals` in production, written to the log inspector in

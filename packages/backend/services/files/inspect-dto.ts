@@ -1,6 +1,7 @@
 import {
 	type AssetItem,
 	CATEGORY_META,
+	downloadRisk,
 	fileExtension,
 	type InspectAccess,
 	type InspectAsset,
@@ -173,6 +174,11 @@ export function toInspectAsset(source: InspectSource): InspectAsset {
 		src,
 		previewSrc: rendition,
 		downloadHref: mediaProxyHref(item.id, { download: true, share }),
+		downloadRisk: downloadRisk({
+			name: item.name,
+			ext: extensionOf(source.fileName),
+			metadata: item.metadata,
+		}),
 		share,
 		shareUrl: item.canManage && source.shareSlug ? shareHref(source.shareSlug) : null,
 		downloadCount: item.canManage ? item.downloadCount : null,

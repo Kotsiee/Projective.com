@@ -401,7 +401,13 @@ The sniff names PDF, ZIP, OOXML (by `[Content_Types].xml`, its kind by `word/` Â
 OLE2 (legacy Word, Excel, PowerPoint by stream name); a polyglot is judged by its leading magic. A
 file with a VBA project (an OOXML `vbaProject.bin`, an OLE2 `_VBA_PROJECT` / `Macros` storage) or that
 the node flags `macros` is admitted with `metadata.macros = true` and can be private, restricted or
-link-only, never Public ([Functions.md](Functions.md) `files.fn_guard_macros_private`). The INSERT policy checks the path's first
+link-only, never Public ([Functions.md](Functions.md) `files.fn_guard_macros_private`). A
+password-protected file (the node flags `encrypted`, or the container says so: a ZIP's encrypted entry,
+an OLE2 `EncryptedPackage`, a PDF's `/Encrypt`) is admitted with `metadata.encrypted = true`, and a
+download of it asks first (Decision #662). Every policy first refuses a file whose name opens as a
+shortcut, a Windows script, an HTML application or a disk image (`.lnk`, `.url`, `.vbs`, `.wsf`, `.hta`,
+`.iso`, `.img`, `.vhd` and the rest of `REFUSED_UPLOAD_EXTENSIONS`), whatever its bytes; `initUpload`
+refuses the same names before a byte is sent (#662). The INSERT policy checks the path's first
 segment against `auth.uid()` as well as `owner`, so a user cannot write under another user's prefix.
 
 ```text

@@ -208,6 +208,59 @@ export function zipEntryNames(bytes: Uint8Array): string[] | null {
 	return names;
 }
 
+/**
+ * Whether any entry of a ZIP's central directory is encrypted (general-purpose flag bit 0), read with
+ * the same bounds as {@link zipEntryNames}. `false` when there is no well-formed directory.
+ */
+function zipHasEncryptedEntry(bytes: Uint8Array): boolean {
+	const u16 = (i: number) => bytes[i] | (bytes[i + 1] << 8);
+	const u32 = (i: number) =>
+		(bytes[i] | (bytes[i + 1] << 8) | (bytes[i + 2] << 16) | (bytes[i + 3] << 24)) >>> 0;
+	const floor = Math.max(0, bytes.length - 22 - 0xffff);
+	let eocd = -1;
+	for (let i = bytes.length - 22; i >= floor; i--) {
+		if (bytes[i] === 0x50 && bytes[i + 1] === 0x4b && bytes[i + 2] === 5 && bytes[i + 3] === 6) {
+			eocd = i;
+			break;
+		}
+	}
+	if (eocd === -1) return false;
+	const count = Math.min(u16(eocd + 10), MAX_ZIP_ENTRIES);
+	let at = u32(eocd + 16);
+	for (let n = 0; n < count; n++) {
+		if (at + 46 > bytes.length || u32(at) !== 0x02014b50) return false;
+		if ((u16(at + 8) & 1) === 1) return true;
+		at += 46 + u16(at + 28) + u16(at + 30) + u16(at + 32);
+	}
+	return false;
+}
+
+/** Whether the ASCII `needle` occurs in `bytes`. */
+function hasAscii(bytes: Uint8Array, needle: string): boolean {
+	outer: for (let i = 0; i + needle.length <= bytes.length; i++) {
+		for (let j = 0; j < needle.length; j++) {
+			if (bytes[i + j] !== needle.charCodeAt(j)) continue outer;
+		}
+		return true;
+	}
+	return false;
+}
+
+/**
+ * Whether the file says it is password-protected (Decision #662), from the whole file: a ZIP with an
+ * encrypted entry, an Office file saved with a password (an OLE2 `EncryptedPackage` stream), or a PDF
+ * with an `/Encrypt` dictionary. The safety node's `encrypted` flag covers the rest (RAR, 7-Zip and
+ * others); this check keeps the mark when a development build skips the node. `sniffed` is the
+ * leading-bytes verdict ({@link sniffBytes}), before {@link refineSniff} names an OLE2 file's kind.
+ */
+export function isPasswordProtected(sniffed: Sniffed | null, bytes: Uint8Array): boolean {
+	if (!sniffed) return false;
+	if (sniffed.mime === "application/zip") return zipHasEncryptedEntry(bytes);
+	if (sniffed.mime === OLE2_MIME) return hasUtf16(bytes, "EncryptedPackage");
+	if (sniffed.mime === "application/pdf") return hasAscii(bytes, "/Encrypt");
+	return false;
+}
+
 /** Whether `needle` occurs in `bytes` as UTF-16LE (how an OLE2 directory stores entry names). */
 function hasUtf16(bytes: Uint8Array, needle: string, limit = bytes.length): boolean {
 	const n = needle.length * 2;

@@ -175,6 +175,18 @@ Deno.test("toInspectAsset draws a non-browser image through its rendition, or no
 	assertEquals(withLg.previewSrc, `/api/media/proxy/${ID}?tier=lg`);
 });
 
+Deno.test("toInspectAsset says why the Download action asks first, from the row's own envelope (#662)", () => {
+	const locked = row({
+		display_name: "brief.zip",
+		mime_type: "application/zip",
+		metadata: { ...envelope({ kind: "generic" }), source: "server", encrypted: true },
+	});
+	assertEquals(toInspectAsset(source(locked, OWNER)).downloadRisk, "encrypted");
+	const script = row({ display_name: "deploy.ps1", mime_type: "application/octet-stream" });
+	assertEquals(toInspectAsset(source(script, OWNER)).downloadRisk, "runs_code");
+	assertEquals(toInspectAsset(source(row(), OWNER)).downloadRisk, null);
+});
+
 Deno.test("toInspectAsset types a bare display name by its stored MIME", () => {
 	const r = row({ display_name: "Halcyon Motion — logo", mime_type: "image/png" });
 	const dto = InspectAssetSchema.parse(toInspectAsset(source(r, "")));

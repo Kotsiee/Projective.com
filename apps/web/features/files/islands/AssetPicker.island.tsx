@@ -40,6 +40,7 @@ import { FileTypeIcon } from "@web/features/projects/components/FileTypeIcon.tsx
 import { linkHref } from "@web/features/projects/components/preview/preview-model.ts";
 
 import { FilesService } from "../core/FilesService.ts";
+import { confirmFileDownload } from "../core/download-risk-gate.ts";
 import { IntegrationsService } from "../core/IntegrationsService.ts";
 import { breadcrumbsFor, pathKey, providerSource, rootChildren } from "../core/asset-model.ts";
 import { fingerprintFile } from "../core/fingerprint.ts";
@@ -1032,6 +1033,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 	async function download(asset: AssetItem): Promise<void> {
 		const target = linkHref(asset) ?? asset.url;
 		if (!target || target === "#") return;
+		if (!(await confirmFileDownload(asset))) return;
 		await FilesService.recordDownload({ assetId: asset.id, via: "picker" });
 		globalThis.open(target, "_blank", "noopener,noreferrer");
 	}

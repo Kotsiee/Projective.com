@@ -2,6 +2,7 @@ import { z } from "zod";
 import { FileCategory, fileExtension } from "./categories.ts";
 import { FileKind } from "./kinds.ts";
 import { AssetOwnerType, AssetVisibility, FileSlugSchema } from "./assets.ts";
+import { DownloadRiskSchema } from "./download-risk.ts";
 import type { FileObjectTier } from "./storage.ts";
 
 /**
@@ -385,6 +386,8 @@ export const InspectAssetSchema = z.object({
 	previewSrc: z.string().nullable(),
 	/** The original as an attachment. */
 	downloadHref: z.string(),
+	/** Why the Download action asks first (locked, macros, runs code; Decision #662), or `null`. */
+	downloadRisk: DownloadRiskSchema.nullable(),
 	/** The share slug the viewer arrived with; carried onto every derived address. */
 	share: z.string().nullable(),
 	/** The live item share link (`/share/<slug>`), for a viewer who manages the file. */

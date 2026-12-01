@@ -343,7 +343,7 @@ These **Proposed** axes land with their providers. Each is a cookie honoured onl
 | Cookie              | Values                                        | Drives                                                                                          |
 | :------------------ | :-------------------------------------------- | :---------------------------------------------------------------------------------------------- |
 | `pj.dev.moderation` | `auto` · `clean` · `flagged` · `unavailable`  | **Built** (SN3, SN4): the publication gate's verdict without the safety node or Sightengine (§6.3), and the public-copy text screen's |
-| `pj.dev.malware`    | `auto` · `clean` · `infected` · `unavailable` | **Built** (SN1): the upload scan's verdict without ClamAV (§6.4), for all three upload pipelines |
+| `pj.dev.malware`    | `auto` · `clean` · `infected` · `macros` · `encrypted` · `unavailable` | **Built** (SN1; `macros` and `encrypted` by #662): the upload scan's verdict without ClamAV (§6.4), for all three upload pipelines; `macros` and `encrypted` answer `clean` with that flag |
 | `pj.dev.captcha`    | `auto` · `pass` · `fail` · `interactive`      | **Built** (#447): which of Cloudflare's test pairs the widget and `/join`'s verifier use (§9.1) |
 
 ---
@@ -1055,8 +1055,13 @@ to `infected`. `INSTREAM size limit exceeded` answers a typed `413` and a socket
 - `AlertExceedsMax yes`: a file past any limit is `Heuristics.Limits.Exceeded.*`, answered 413, never
   `clean`.
 - `ConcurrentDatabaseReload no`, to halve peak memory at the cost of a short pause.
-- `AlertEncrypted no`. Password-protected archives are a normal creative deliverable. Record them,
-  don't refuse them. A human can tighten this.
+- `AlertEncrypted yes` (Decision #662; was `no`). Password-protected archives are a normal creative
+  deliverable, so they are admitted, but never as a plain `clean`: clamd read nothing inside one. It
+  raises `Heuristics.Encrypted.*`, the node answers `clean` with `flags: ["encrypted"]`, the row gets
+  `metadata.encrypted = true`, and a download of it asks first (`downloadRisk`). The app also marks a
+  ZIP with an encrypted entry, a password-saved Office file and an encrypted PDF itself
+  (`isPasswordProtected`), so the mark survives a development build that skips the node. **Deploy the
+  app first:** it reads a flag it does not know as a broken answer and fails closed.
 - freshclam runs inside the image. Alert when `db_time` is older than 48 h: the app writes an
   `ops.log_entries` `warn` row with `scope = 'files.malware_scan'`. Not 24 h: the daily database is
   published about once a day, so a healthy node's `db_time` is already past 24 h just before the

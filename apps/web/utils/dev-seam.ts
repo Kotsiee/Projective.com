@@ -655,10 +655,11 @@ export type DevCaptcha = "auto" | "pass" | "fail" | "interactive";
 /**
  * The upload malware scan (T&S SN1, EPI §3.6): `auto` lets the environment decide (the safety node
  * when `MALWARE_SCAN_LIVE` is on, else a development skip); `clean` and `infected` answer as the node
- * would, and `unavailable` as a node that is down (the upload stays pending behind a 503). Reaches the
+ * would, `macros` and `encrypted` answer `clean` with that flag (AV-5, #662), and `unavailable` as a
+ * node that is down (the upload stays pending behind a 503). Reaches the
  * server through the `pj.dev.malware` cookie, which only a development build reads.
  */
-export type DevMalware = "auto" | "clean" | "infected" | "unavailable";
+export type DevMalware = "auto" | "clean" | "infected" | "macros" | "encrypted" | "unavailable";
 
 /**
  * The publication gate (T&S SN3, EPI §3.6): `auto` lets the environment decide (NudeNet and OCR on the
@@ -1360,7 +1361,14 @@ const BUSINESS_PLAN_GATES: readonly DevBusinessPlanGates[] = ["auto", "enforced"
 const OPERATOR_MODES: readonly DevOperatorMode[] = ["auto", "on", "off"];
 const TERMS_ACCEPTANCES: readonly DevTermsAcceptance[] = ["auto", "due", "current"];
 const CAPTCHAS: readonly DevCaptcha[] = ["auto", "pass", "fail", "interactive"];
-const MALWARE_MODES: readonly DevMalware[] = ["auto", "clean", "infected", "unavailable"];
+const MALWARE_MODES: readonly DevMalware[] = [
+	"auto",
+	"clean",
+	"infected",
+	"macros",
+	"encrypted",
+	"unavailable",
+];
 const MODERATION_MODES: readonly DevModeration[] = ["auto", "clean", "flagged", "unavailable"];
 const SSO_MODES: readonly DevSso[] = ["auto", "on", "off"];
 const AAL_MODES: readonly DevAal[] = ["auto", "aal1", "aal2"];

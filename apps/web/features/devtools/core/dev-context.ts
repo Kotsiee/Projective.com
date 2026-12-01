@@ -760,8 +760,8 @@ export interface DevOverrides {
 	 */
 	captcha: DevCaptcha;
 	/**
-	 * The upload malware scan (T&S SN1): the environment's own scan, or a `clean`, `infected` or
-	 * `unavailable` answer without the safety node, for the `/files` hub, the media picker and `/contact`
+	 * The upload malware scan (T&S SN1): the environment's own scan, or a `clean`, `infected`,
+	 * `macros` or `encrypted` (clean with that flag, #662) or `unavailable` answer without the safety node, for the `/files` hub, the media picker and `/contact`
 	 * attachments. Server-side, through the `pj.dev.malware` cookie, honoured under
 	 * `DENO_ENV=development` only.
 	 */
@@ -1687,6 +1687,8 @@ export const DEV_MALWARE: ReadonlyArray<DevOption<DevMalware>> = [
 	{ value: "auto", label: "Env" },
 	{ value: "clean", label: "Clean" },
 	{ value: "infected", label: "Infected" },
+	{ value: "macros", label: "Macros" },
+	{ value: "encrypted", label: "Locked" },
 	{ value: "unavailable", label: "Node down" },
 ];
 

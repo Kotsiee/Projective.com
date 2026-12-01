@@ -336,6 +336,22 @@ row back to `pending_upload`) when the node is unreachable. This audit agrees an
 The node contract's route is `POST /scan/file`, not EPI's `/v1/files/scan` (#345 (a)); an engine
 failure is a typed `503`, never an `error` verdict (#345 (b)).
 
+### 4.4 What ClamAV leaves open, and the person downloading (Decision #662)
+
+ClamAV finds known malware. Three gaps stay open with a perfect scan, and #662 closes them:
+
+| #    | Gap                                                                                                             | Fix                                                                                                                                                                                                                       | Status |
+| :--- | :-------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :----- |
+| AV-6 | A password-protected archive was a plain `clean` (`AlertEncrypted no`), though clamd read nothing inside it      | `AlertEncrypted yes`; the node answers `clean` + `flags: ["encrypted"]`, the row gets `metadata.encrypted = true` (also from the container itself, `isPasswordProtected`)                                                     | Fixed  |
+| AV-7 | Shortcuts, Windows Script Host files, HTML applications and disk images were admitted (only PE/ELF/Mach-O/MSI were refused) | `REFUSED_UPLOAD_EXTENSIONS` (`packages/types/files/download-risk.ts`): refused at declare and at admission for every purpose, and by the sale-original check, by the name the file would open under                          | Fixed  |
+| AV-8 | Nothing warned the person downloading: a macro file, a locked archive and a script downloaded like a picture       | `downloadRisk` (locked › macros › runs code) on every download control; the shell's `DownloadRiskBridge` asks before it goes ahead, and a server-rendered anchor asks through `data-download-risk`                              | Fixed  |
+
+Owner ruling "Split" (#662): developer scripts (`.ps1`, `.bat`, `.cmd`, `.sh`, `.js`), installers and
+packages, OneNote and web pages stay admitted and ask before a download, because people deliver them on
+purpose. **Not covered yet:** a product's downloads (checkout and Purchases carry no envelope; macro
+files are already refused for sale), session files (asked by name only), drive-linked files (the bytes
+never reach the node), and what sits inside an archive.
+
 ---
 
 ## 5. Grant, policy & trigger gaps by schema

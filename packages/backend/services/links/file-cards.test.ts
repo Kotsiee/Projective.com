@@ -38,6 +38,7 @@ const INSPECT: InspectAsset = {
 	src: `/api/media/proxy/${ID}`,
 	previewSrc: null,
 	downloadHref: `/api/media/proxy/${ID}?download=1`,
+	downloadRisk: null,
 	share: null,
 	shareUrl: null,
 	downloadCount: null,

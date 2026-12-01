@@ -217,6 +217,8 @@ export const APP_ISLANDS: readonly BudgetIsland[] = [
 	{ path: "apps/web/features/shell/islands/ServiceWorkerBridge.island.tsx", audience: "everyone" },
 	{ path: "apps/web/features/shell/islands/ImageFallbackBridge.island.tsx", audience: "everyone" },
 	{ path: "apps/web/features/shell/islands/OfflineBridge.island.tsx", audience: "everyone" },
+	// Decision #662: renders nothing and loads its dialog only when a risky download asks.
+	{ path: "apps/web/features/shell/islands/DownloadRiskBridge.island.tsx", audience: "everyone" },
 	{ path: "apps/web/features/shell/islands/WebVitalsBridge.island.tsx", audience: "everyone" },
 	{
 		path: "apps/web/features/explore/islands/ExploreHistoryTracker.island.tsx",

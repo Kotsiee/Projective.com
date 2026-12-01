@@ -1,5 +1,12 @@
 import { assert, assertEquals } from "@std/assert";
-import { OLE2_MIME, refineSniff, sniffBytes, unsupportedReason, zipEntryNames } from "./sniff.ts";
+import {
+	isPasswordProtected,
+	OLE2_MIME,
+	refineSniff,
+	sniffBytes,
+	unsupportedReason,
+	zipEntryNames,
+} from "./sniff.ts";
 
 function bytes(...parts: Array<number[] | string>): Uint8Array {
 	const out: number[] = [];
@@ -200,5 +207,34 @@ Deno.test("unsupportedReason: documents and archives are not profile media", () 
 		unsupportedReason(sniffBytes(bytes("%PDF-1.7")), false)?.includes("Documents and archives"),
 	);
 	assert(unsupportedReason(sniffBytes(bytes("PK", [3, 4])), true)?.includes("or a video"));
+});
+// #endregion
+
+// #region isPasswordProtected (Decision #662)
+Deno.test("isPasswordProtected: a ZIP with an encrypted entry, a password-saved Office file, an encrypted PDF", () => {
+	const plain = zip(["a.txt", "b.txt"]);
+	const lockedZip = plain.slice();
+	// Mark the second central-directory entry encrypted (general-purpose flag bit 0).
+	let seen = 0;
+	for (let i = 0; i + 4 <= lockedZip.length; i++) {
+		if (
+			lockedZip[i] === 0x50 && lockedZip[i + 1] === 0x4b && lockedZip[i + 2] === 1 &&
+			lockedZip[i + 3] === 2 && ++seen === 2
+		) {
+			lockedZip[i + 8] |= 1;
+		}
+	}
+	const first = (b: Uint8Array) => sniffBytes(b.subarray(0, 64));
+	assertEquals(isPasswordProtected(first(plain), plain), false);
+	assertEquals(isPasswordProtected(first(lockedZip), lockedZip), true);
+	const saved = ole2(["EncryptedPackage", "EncryptionInfo"]);
+	assertEquals(isPasswordProtected(first(saved), saved), true);
+	const doc = ole2(["WordDocument"]);
+	assertEquals(isPasswordProtected(first(doc), doc), false);
+	const pdf = enc.encode("%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<< /Encrypt 2 0 R >>\n%%EOF\n");
+	assertEquals(isPasswordProtected(first(pdf), pdf), true);
+	const openPdf = enc.encode("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
+	assertEquals(isPasswordProtected(first(openPdf), openPdf), false);
+	assertEquals(isPasswordProtected(null, plain), false);
 });
 // #endregion

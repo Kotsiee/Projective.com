@@ -361,3 +361,22 @@ Deno.test("every whitelisted format has the type it is stored with", () => {
 	}
 });
 // #endregion
+
+// #region Decision #662: the one rule read from the name
+Deno.test("a type that runs on a double-click is refused whatever its bytes, a ZIP under .iso included", () => {
+	const png = bytes([0x89], "PNG\r\n\x1a\n", new Array(20).fill(0));
+	const zipHead = bytes("PK", [3, 4], new Array(40).fill(0));
+	for (
+		const [b, name] of [[png, "photo.lnk"], [zipHead, "bundle.iso"], [png, "x.vbs. "]] as const
+	) {
+		const verdict = classifySaleOriginal(b, name);
+		assertEquals(verdict.ok, false, name);
+		if (!verdict.ok) {
+			assert(
+				verdict.reason.startsWith("Shortcuts, Windows scripts and disk images"),
+			);
+		}
+	}
+	assertEquals(classifySaleOriginal(png, "photo.png").ok, true);
+});
+// #endregion

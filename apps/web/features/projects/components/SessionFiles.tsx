@@ -10,6 +10,7 @@ import {
 	type SessionRevealSitting,
 	type SessionWorkspace,
 } from "@projective/types/projects";
+import { downloadRisk, downloadRiskAttributes } from "@projective/types/files";
 import { SessionService } from "../core/SessionService.ts";
 import {
 	fileMetaLine,
@@ -78,6 +79,7 @@ export function SessionFiles(props: SessionFilesProps): JSX.Element | null {
 											class="sess-files__link"
 											href={sessionFileHref(ws.slug, f.fileId)}
 											download={f.name}
+											{...downloadRiskAttributes(downloadRisk({ name: f.name }))}
 										>
 											<Icon name="download" size="xs" class="sess-files__mark" />
 											<span class="sess-files__name">{f.name}</span>
