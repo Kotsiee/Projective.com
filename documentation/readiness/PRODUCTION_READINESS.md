@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **94%** |           14 | 13 |  0 |  1 |           0 |
 | **UAT**          | **86%** |           73 | 57 | 10 |  6 |           0 |
-| **Production**   | **67%** |          172 | 92 | 37 | 43 |           6 |
+| **Production**   | **67%** |          172 | 93 | 36 | 43 |           6 |
 
 Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 
@@ -62,7 +62,7 @@ Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
 | I. Data contract                   |    5 |  2 |  1 |  2 |   61% |
 | J. Routing, URLs & SEO             |    6 |  3 |  2 |  1 |   72% |
 | K. Quality gates & testing         |    6 |  2 |  2 |  2 |   46% |
-| L. Design system & accessibility   |    7 |  2 |  2 |  3 |   45% |
+| L. Design system & accessibility   |    7 |  3 |  1 |  3 |   50% |
 | M. Legal & compliance              |   11 |  2 |  4 |  5 |   39% |
 
 **Critical path per tier** (the open Critical rows, in suggested order):
@@ -318,7 +318,7 @@ Work orders for every open row, with the run order:
 | PRD-L3 | A visible focus indicator (WCAG 2.4.7)                     | ❌     | High   | PROD | Focus rings removed product-wide; accepted but deferred to the owner's design (#341)                                                                                                     | 🧑    |
 | PRD-L4 | `backdrop-filter` only where sanctioned, on a `::before`   | ❌     | Normal | PROD | 9 uses off a `::before` (e.g. `marketing/styles/hero-search.css:198`, `overlay/styles/backdrop.css:17, 30`)                                                                              | —     |
 | PRD-L5 | Signal-first state                                         | 🟡     | Normal | PROD | 61 `useEffect` calls keyed on a signal's `.value` in 47 files; `useState` in `Select`, `MultiSelect`, `Image`                                                                            | —     |
-| PRD-L6 | The DESIGN_SYSTEM §C.1 roster is complete                  | 🟡     | Normal | PROD | `LaneFooterActions`, `LaneFilterFacet`, `InputGroupAddon`, `DialogHost` unlisted                                                                                                         | —     |
+| PRD-L6 | The DESIGN_SYSTEM §C.1 roster is complete                  | ✅     | Normal | PROD | Every one of the 244 capitalised value exports of the seven taxonomy barrels (`layout` · `icons` · `navigation` · `fields` · `display` · `feedback` · `overlay`, plus `calendar`) is named in §C.1, checked by script on 2026-12-01: `LaneFilterFacet`, `DialogHost` and `CurrencyContext` were added, and the shorthand `LaneFooter(+Actions)` and `InputGroup(+Addon)` now spells `LaneFooterActions` and `InputGroupAddon` | —     |
 | PRD-L7 | Text-button ink ≥ 4.5:1 in every mode/contrast state           | ✅     | High   | PROD | A `secondary` transparent Button inks the new `--secondary-ink` (`--text-secondary`) instead of the fill tone `--secondary` (3.17:1 in light): worst case 5.85:1 light, 7.14:1 dark, 9.09:1 / 10.21:1 under high contrast on every surface, and the label lifts to `--on-surface` on hover and press, so pressure never narrows it (#647, closing #635 (f)); `theme-engine.test.ts` pins both; axe finds no secondary-ghost issue on the report dialog, a review row or the explore card actions at 1440 and 390 px in light, dark, high contrast and reduced motion | —     |
 
 ## M. Legal & compliance
@@ -580,3 +580,4 @@ Work orders for every open row, with the run order:
 | 2026-12-01 | T&S SN6 (#653, `8984ff97`): PRD-D13 ❌ → ✅ (Tier 3: Presidio on the safety node scores protected-phase messages and each sender's fragmentation window after they are stored and files findings for a reviewer, ids and scores only; fails open behind `MODERATION_BACKEND_LIVE`) | 94% | 85% | 66% |
 | 2026-12-01 | T&S SN5 (#654, `a9b36c80`): PRD-D12 ❌ → ✅ (showcase videos publish again, remuxed on the safety node so no location, device or creation tag survives, the stripped copy and its poster screened on the node and Sightengine) | 94% | 85% | 67% |
 | 2026-12-01 | MARKETPLACE SC6 step 3 (#655, `247e4327`): PRD-C34 ❌ → ✅ (a team's listing answers to its `publish_listings` holders, whoever created it, at every write door, both freeze hooks and the child policies; creating one for the team needs it; a hard delete is its creator's while still a holder, or an admin's or owner's; each refusal says who may; a team listing's presets are the team schedule's) | 94% | 86% | 67% |
+| 2026-12-01 | DESIGN_SYSTEM roster: PRD-L6 🟡 → ✅ (§C.1 names every value export of the taxonomy barrels, checked by script: `LaneFilterFacet`, `DialogHost` and `CurrencyContext` added, `LaneFooterActions` and `InputGroupAddon` spelled out) | 94% | 86% | 67% |
