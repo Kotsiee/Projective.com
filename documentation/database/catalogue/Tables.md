@@ -176,6 +176,28 @@ purchases view, plus `version_id` and `product_id` partial indexes. **`finance.o
 is reserved**: no door writes it and no reader reads it; a product line's files are reached through
 its entitlement ([../finance/Tables.md](../finance/Tables.md)).
 
+### `catalogue.licence_tokens` (MARKETPLACE SC9 phase 6, Decision #656)
+
+A source-code purchase's registry and licence tokens (`ASSET_DELIVERY_ARCHITECTURE.md` §9.3). A token is
+`pjt_` and 32 random bytes, made by the service and shown once; only its SHA-256 is stored (the
+guest-link rule, Decision #391). It authenticates `/api/registry/` and `/api/licences/verify` for its
+one purchase. It lives until it is revoked; a refunded or withdrawn purchase silences every token it
+has without revoking it. At most 10 live per purchase (`catalogue.create_licence_token`).
+
+| Column           | Type                 | Notes                                                                                                    |
+| :--------------- | :------------------- | :------------------------------------------------------------------------------------------------------- |
+| `id`             | uuid PK              |                                                                                                          |
+| `entitlement_id` | uuid NOT NULL        | → `catalogue.entitlements`, CASCADE (an entitlement is never deleted).                                   |
+| `label`          | text NOT NULL ''     | The holder's name for it, trimmed, ≤ 80 characters, no control character (`ck_licence_tokens_label`).  |
+| `token_hash`     | bytea UNIQUE NOT NULL | SHA-256 of the token, 32 bytes (`ck_licence_tokens_token_hash`). No client role may read it.           |
+| `last_used_at`   | timestamptz NULL     | Stamped by the resolver at most every 5 minutes.                                                          |
+| `revoked_at`     | timestamptz NULL     | The revocation; terminal. The row stays (nothing is hard-deleted).                                        |
+| `created_at`     | timestamptz          |                                                                                                          |
+
+Index (`00004012`): `ix_licence_tokens_entitlement (entitlement_id, created_at DESC)`; the resolver
+finds a token through the UNIQUE constraint's index. Row schema: `LicenceTokenRowSchema`
+(`@projective/types/catalogue`, `registry.contract.test.ts`).
+
 ## `catalogue.sale_requests` (MARKETPLACE SC7, Decision #493)
 
 A maker's request to sell an asset made on a released stage, and the client's grant (lifecycle in

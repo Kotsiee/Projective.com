@@ -5116,6 +5116,13 @@ LEGAL_CRON_SECRET=XXXX-XXXX
 # it is safe; GET /api/legal/transfer-keys publishes them all. Unset (or placeholder), the job issues
 # nothing and reports signing_key_missing. Required in production (deploy:check). Server-only.
 LEGAL_DEED_SIGNING_KEY=XXXX-XXXX
+# The platform's Ed25519 private key for purchased code (MARKETPLACE SC9 phase 6, Decision #656): it
+# signs each registry package's LICENCE.projective.json and every /api/licences/verify verdict. Base64
+# PKCS#8, a PEM PRIVATE KEY block or the bare 32-byte seed; kept apart from LEGAL_DEED_SIGNING_KEY so
+# each rotates alone. GET /api/licences/keys publishes its public half. Unset (or placeholder), the
+# registry and the gateway answer 503 and a kit continues unverified. Rotating it changes every
+# package's bytes, so a buyer's lockfile then needs a fresh install. Server-only.
+LICENCE_SIGNING_KEY=XXXX-XXXX
 # Where money, job and webhook alerts go (Decision #461 (A); OPS5): an incoming-webhook URL taking
 # Slack-compatible JSON ({ "text": … }; https://, or a localhost receiver in development) and one address
 # for the email digest (through RESEND_API_KEY + MAIL_FROM); the in-app operator notice needs no key.

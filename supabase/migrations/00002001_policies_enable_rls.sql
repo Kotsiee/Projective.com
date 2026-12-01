@@ -790,6 +790,8 @@ ALTER TABLE catalogue.sale_requests ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE catalogue.entitlements ENABLE ROW LEVEL SECURITY;
 
+ALTER TABLE catalogue.licence_tokens ENABLE ROW LEVEL SECURITY;
+
 
 -- --- editorial + community (Decision #274) ---
 -- RLS is enabled on every table of both schemas, in the region of the surface that owns it. Their

@@ -377,6 +377,16 @@ export interface ServerEnv {
 	 */
 	legalDeedSigningKey: string | undefined;
 	/**
+	 * The platform's Ed25519 private key for purchased code (MARKETPLACE SC9 phase 6, Decision #656), from
+	 * `LICENCE_SIGNING_KEY`: base64 PKCS#8, a PEM `PRIVATE KEY` block or the 32-byte seed. It signs each
+	 * registry package's `LICENCE.projective.json` and every licence-gateway verdict, and is kept apart
+	 * from the deed key so each can rotate alone. The owner generates it and keeps it in each
+	 * environment's secrets. Unset or the placeholder, the registry and the gateway answer 503, and a
+	 * kit fails open. Rotating it changes every package's bytes (a lockfile's integrity then needs a
+	 * fresh install). Server-only.
+	 */
+	licenceSigningKey: string | undefined;
+	/**
 	 * Where money and job alerts are posted, from `OPS_ALERT_WEBHOOK_URL` (Decision #461 (A)): an
 	 * incoming-webhook URL that takes Slack-compatible JSON (`{ text }`). Server-only; an `https://` URL
 	 * or the webhook channel stays off. The receiver sees figures, short ids and a link to
@@ -649,6 +659,7 @@ export function serverEnv(): ServerEnv {
 		legalCronSecret: firstEnv("LEGAL_CRON_SECRET"),
 		moderationCronSecret: firstEnv("MODERATION_CRON_SECRET"),
 		legalDeedSigningKey: firstEnv("LEGAL_DEED_SIGNING_KEY"),
+		licenceSigningKey: firstEnv("LICENCE_SIGNING_KEY"),
 		opsAlertWebhookUrl: firstEnv("OPS_ALERT_WEBHOOK_URL"),
 		opsAlertEmail: firstEnv("OPS_ALERT_EMAIL"),
 		opsHealthToken: firstEnv("OPS_HEALTH_TOKEN"),

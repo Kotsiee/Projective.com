@@ -13,6 +13,7 @@ import {
 	readDevSeam,
 	subscribeDevSeam,
 } from "@web/utils/dev-seam.ts";
+import { RegistryAccess } from "../components/RegistryAccess.tsx";
 import { folderHref } from "../core/asset-model.ts";
 import { filesNavigate } from "../core/files-state.ts";
 
@@ -26,7 +27,9 @@ import { filesNavigate } from "../core/files-state.ts";
  * files are still being copied in after publishing says so instead of offering a link that 503s.
  * `&entitlement=ent-…` stands the page on one purchase (the confirmation's "Open in Purchases"). A
  * person's purchase delivered at least once links its review (`reviewHref`, `&review=ent-…`), which
- * the route answers with the review dialog over this view (Decision #487 RV1).
+ * the route answers with the review dialog over this view (Decision #487 RV1). An active source-code
+ * purchase whose files are ready also offers **Install with npm** (`RegistryAccess`): its package, its
+ * registry tokens, and a form that makes one (MARKETPLACE SC9 phase 6, Decision #656).
  *
  * It renders in the library body's own box (`.fh-hub`), under the same lane, so the page reads as a
  * location of `/files`. The lane's rows navigate through {@link filesNavigate}, which the library
@@ -233,6 +236,10 @@ export default function PurchasesView(props: PurchasesViewProps): JSX.Element {
 											</li>
 										))}
 									</ul>
+								)}
+
+								{p.status === "active" && p.delivery === "ready" && p.registry && (
+									<RegistryAccess entitlement={p.slug} title={p.title} registry={p.registry} />
 								)}
 
 								{p.status === "active" && p.reviewHref && (

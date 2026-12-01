@@ -86,3 +86,10 @@ CREATE INDEX IF NOT EXISTS ix_entitlements_product
     ON catalogue.entitlements (product_id)
     WHERE product_id IS NOT NULL;
 -- #endregion
+
+-- #region catalogue.licence_tokens — a purchase's registry tokens, newest first (MARKETPLACE SC9 phase 6, Decision #656)
+-- The holder's list and the create door's live count both start from the purchase; the resolver finds a
+-- token by its hash through the UNIQUE constraint's own index.
+CREATE INDEX IF NOT EXISTS ix_licence_tokens_entitlement
+    ON catalogue.licence_tokens (entitlement_id, created_at DESC);
+-- #endregion

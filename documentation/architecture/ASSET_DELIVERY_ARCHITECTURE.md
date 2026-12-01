@@ -3,7 +3,9 @@
 > **Phase 0 is built (Decision #488, 2026-11-18): entitlements, frozen versions, the `originals`
 > bucket, `/api/downloads/[entitlement]/[fileId]` and the purchases view.** **Phase 1 is built
 > (Decision #SC9P1, 2026-11-23): no signed read URL reaches a browser, and `/api/files/object/[id]`
-> is a `308` to the media proxy.** Everything else here is
+> is a `308` to the media proxy.** **Phase 6 is built (Decision #656, 2026-12-01): a source-code
+> purchase installs from a private npm registry with a revocable `pjt_` token, and a licence gateway
+> signs verdicts a kit fails open on.** Everything else here is
 > still a proposed design, binding nothing until its rulings in §13 are made. Logged as Decision #393. Companion spec: [`ANTI_PIRACY_ENGINE.md`](ANTI_PIRACY_ENGINE.md)
 > (watermarking, leak detection, takedowns, AI resistance). Business rules: `PRODUCT_SPEC.md`
 > §Digital Marketplace & IP Governance 7. Plan numbers: `finance-model.md` §16.8.
@@ -534,6 +536,28 @@ entitlement, not marking.
   so a kit treats a failed check as "unverified, continue" and uses the gateway only to entitle
   updates.
 
+**Built (phase 6, Decision #656, 2026-12-01).** Owner rulings: the registry serves `source_code`
+products only; the package is built per buyer; whoever may download a purchase (acting as its
+holder) makes and revokes its tokens; a token lives until revoked, at most 10 live per purchase.
+
+- **Tokens** (`catalogue.licence_tokens`): `pjt_` and 32 random bytes as base64url, made by the service,
+  shown once, stored as their SHA-256 (`catalogue.create_licence_token`, `revoke_licence_token`); a
+  refunded or withdrawn purchase silences every token it has. The purchases view's **Install with npm**
+  block makes, lists and revokes them.
+- **Registry:** the scope `@projective-kits`, one package per product, `@projective-kits/prd-…`, whose
+  one version is the purchase's frozen version as `N.0.0`. The service role's one lookup
+  (`catalogue.fn_resolve_licence_token`) answers nothing for an unknown, revoked or refunded token, so
+  every refusal is the same `404`. The tarball is `package/package.json` (`private`, every file
+  exported by name), `package/LICENCE.projective.json` (the purchase's statement, signed) and
+  `package/files/<name>` per file, streamed from `originals`. **It is byte-for-byte deterministic**
+  (npm's fixed mtime, mode 0644, stored deflate blocks of a fixed size), so a lockfile's sha512 holds
+  on every reinstall; `registry-package.test.ts` pins one archive's digest.
+- **Gateway:** `POST /api/licences/verify` signs `{ product, version, valid, issuedAt, expiresAt }`
+  (the licence and seats only when valid) with `LICENCE_SIGNING_KEY` (Ed25519 over RFC 8785) for 24
+  hours; `GET /api/licences/keys` publishes the key. The reference check, `checkLicence`
+  (`@projective/types/catalogue`, dependency-free), never throws or hangs and answers `unverified` to
+  anything but a readable, verifiable verdict.
+
 ### 9.4 Audio, video and 3D
 
 Audio and video previews need a transcode, and "the server never decodes video" today (`Storage.md`
@@ -554,9 +578,12 @@ below: a version carries `ready_at` (NULL until its copy lands) and a manifest o
 `{ fileId, name, label, extension, bytes, mime }` (`sha256` and `category` wait for phase 2's
 pipeline); an entitlement carries `delivery_terms_accepted_at` (ruling A8's acceptance) and leaves
 `updates_until` NULL and unread (an entitlement serves exactly its own version until the
-later-versions rule); `licence_tokens`, `deliveries`, `delivery_status` and the
+later-versions rule); `deliveries`, `delivery_status` and the
 `asset_purpose` / `variant_tier` members wait for the phases that write them, because a Zod-mirrored
 `variant_tier` member would make the image pipeline encode a fourth tier for every upload.
+**Migrated by phase 6 (#656):** `catalogue.licence_tokens` as sketched, with its hash checked at 32
+bytes and its label at 80 characters, and `ix_licence_tokens_entitlement`. The per-buyer archive's
+hash is not recorded yet: that waits for `deliveries` (phase 5).
 
 ```sql
 -- 00000004_enums_domains.sql, edited in place, not ALTER TYPE
@@ -641,7 +668,7 @@ CREATE INDEX ix_entitlements_holder ON catalogue.entitlements (holder_type, hold
 | `product_versions` | Read: the owner. Buyers read through a service DTO.                            | The publish definer                                           |
 | `entitlements`     | Read: the holder (`user`), or a member of the holding entity. No client write. | `finance.place_wallet_order`, the door every purchase reaches |
 | `deliveries`       | **None.** It carries the token. Buyers see status through a service DTO.       | `SECURITY DEFINER` doors called by the service                |
-| `licence_tokens`   | Read: the holder, without `token_hash`. Create and revoke through a service.   | The same doors                                                |
+| `licence_tokens`   | Read: the holder, without `token_hash` (column grants). **Built (#656).**          | `create_licence_token` · `revoke_licence_token` (definers)    |
 
 **Money path.** Every purchase reaches `finance.place_wallet_order`: it holds all the
 `finance.order_lines` inserts, and `finance.place_on_account_order` calls it. So one definer writes
@@ -669,10 +696,11 @@ All routes are thin: HTTP parsing, Zod, then a fat service returning `ServiceRes
 | `/api/downloads/[entitlement]/[fileId]/status`         | `GET`          | `{ status, progress, etaSeconds }`, from the delivery row. `no-store`.                                                              |
 | `/api/reader/[entitlement]/[fileId]/session`           | `POST`         | Opens a reader session: `{ sessionId, key, chunks, expiresAt }`. Counts as delivery (ruling A8).                                    |
 | `/api/reader/[entitlement]/[fileId]/chunks/[n]`        | `GET`          | One encrypted chunk. `entitled-preview` headers.                                                                                    |
-| `/api/entitlements/[entitlement]/tokens`               | `GET` · `POST` | List without hashes. Create and show once.                                                                                          |
-| `/api/entitlements/[entitlement]/tokens/[id]`          | `DELETE`       | Revoke.                                                                                                                             |
-| `/api/registry/[...path]`                              | `GET`          | npm-protocol packument and tarball. `Authorization: Bearer pjt_…`. Read-only. Every refusal is `404`.                               |
-| `/api/licences/verify`                                 | `POST`         | `{ token, product, version }` → `{ valid, statement, expiresAt }`. Rate-limited per token. Reveals nothing about any other product. |
+| `/api/entitlements/[entitlement]/tokens`               | `GET` · `POST` | **Built (#656).** List without hashes. Create and show once.                                                                                          |
+| `/api/entitlements/[entitlement]/tokens/[id]`          | `DELETE`       | **Built (#656).** Revoke.                                                                                                                             |
+| `/api/registry/[...path]`                              | `GET`          | **Built (#656).** npm-protocol packument and tarball. `Authorization: Bearer pjt_…`. Read-only. Every refusal is `404`.                               |
+| `/api/licences/keys`                                   | `GET`          | **Built (#656).** The gateway's Ed25519 public key and its key id. Public, briefly cacheable.                         |
+| `/api/licences/verify`                                 | `POST`         | **Built (#656).** `{ token, product, version }` → `{ valid, statement, expiresAt }`. Rate-limited per token. Reveals nothing about any other product. |
 | `/api/catalogue/files/upload-init` · `upload-complete` | `POST`         | §8.2 steps 1 to 7, with `?team=` as elsewhere under `/api/catalogue/*`.                                                             |
 | `/api/media/proxy/[fileId]`                            | `GET` · `HEAD` | **Changed:** refuses `originals` and `deliveries`.                                                                                  |
 | `/api/files/object/[id]`                               | `GET`          | **Retired (phase 1, #SC9P1):** a permanent `308` to `/api/media/proxy/[id]` with the same query. Reads and signs nothing.          |
@@ -705,6 +733,7 @@ export const DeliveryBackendService: {
 | `SUPABASE_PUBLIC_URL`              | Env, existing              | Must name the edge host before launch (§4.3).                       | n/a            |
 | `PROTECTION_BACKEND_LIVE`          | Env, **Proposed**          | Gates rendering and monitoring, like the other `*_BACKEND_LIVE`.    | `false`        |
 | `PROTECTION_WORKER_URL` · `_TOKEN` | Env, **Proposed**          | Private link to the protection worker.                              | Unset          |
+| `LICENCE_SIGNING_KEY`              | Env, **built (#656)**     | Ed25519 key of the licence files and verdicts. Unset: 503, kits continue. | Unset          |
 | `delivery_daily_limit`             | `security.platform_params` | Fresh downloads per entitlement per day.                            | 20             |
 | `delivery_ttl_hours`               | `security.platform_params` | Life of a rendered copy.                                            | 168            |
 | `preview_max_long_edge_px`         | `security.platform_params` | Default for the `preview` tier.                                     | 1600           |
@@ -744,7 +773,7 @@ The recommended answer is what this document assumes.
 | 3     | Edge host, `SUPABASE_PUBLIC_URL`, direct-link resolver, `clientKey` wiring      | Edge choice, A5            | Every row of §7.1 has a test. A signed URL's `token` never appears in a redirect.                                                              |
 | 4     | Sandbox origin, CDN, previews, then the §4.2 migration                          | A1, A4, phase 3            | A probe proves no `storage.objects` policy reaches `anon`, and `GET /object/authenticated/…` with the anon key is refused on all four buckets. |
 | 5     | Fingerprinting, by format                                                       | Engine rulings             | `ANTI_PIRACY_ENGINE.md` §14.                                                                                                                   |
-| 6     | Registry and licence gateway                                                    | Phase 0                    | A revoked token gets `404`. An unreachable gateway leaves a kit working.                                                                       |
+| 6     | Registry and licence gateway                                                    | Phase 0                    | A revoked token gets `404`. An unreachable gateway leaves a kit working. **Built (#656):** `licence_tokens.sql`, `registry.test.ts`, `registry-package.test.ts`, `licence-client.test.ts`; walked with npm 10 (an install, `npm ci` on the lockfile's integrity, a revoked token's E404, a kit's check against a stopped server). |
 | 7     | Leak monitoring and takedown packs                                              | Engine rulings, plan gates | `ANTI_PIRACY_ENGINE.md` §14.                                                                                                                   |
 
 Phases 1, 2 and 6 can run in parallel once phase 0 lands. Each SQL change passes

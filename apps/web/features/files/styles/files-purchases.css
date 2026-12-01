@@ -4,7 +4,10 @@
  * It sits in the hub's own body box (`.fh-hub`: its padding, its container) so the page reads as a
  * location of the files surface, not a second app. A purchase is a row of text, never a card: the
  * rows are separated by one hairline, and the only contained marks are the lifecycle status of a
- * refunded purchase and the per-file Download controls (§B.4, §B.11).
+ * refunded purchase and the per-file Download controls (§B.4, §B.11). A source-code purchase's
+ * "Install with npm" block (MARKETPLACE SC9 phase 6, Decision #656) follows the same rule: its tokens
+ * are text rows with a Revoke action, and the one tinted surface is the shown-once `.npmrc` snippet,
+ * a copyable control rather than static content.
  */
 
 /* #region Head */
@@ -126,6 +129,106 @@
 }
 /* #endregion */
 
+/* #region Registry — Install with npm (MARKETPLACE SC9 phase 6, Decision #656) */
+.fh-registry {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding-block-start: var(--space-2);
+}
+
+.fh-registry__title {
+	margin: 0;
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+	color: var(--on-surface);
+}
+
+.fh-registry__code {
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	overflow-wrap: anywhere;
+}
+
+.fh-registry__fresh {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.fh-registry__freshnote {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--on-surface);
+}
+
+.fh-registry__snippet {
+	margin: 0;
+	padding: var(--space-3);
+	background: var(--surface-2);
+	border-radius: var(--radius-sm);
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
+	color: var(--on-surface);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.fh-registry__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.fh-registry__tokens {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.fh-registry__token {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--space-1) var(--space-3);
+	align-items: center;
+	padding-block: var(--space-1);
+}
+
+.fh-registry__tokentext {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.fh-registry__tokenname {
+	font-size: var(--text-sm);
+	color: var(--on-surface);
+	overflow-wrap: anywhere;
+}
+
+.fh-registry__token .ui-meta-line {
+	font-variant-numeric: tabular-nums;
+}
+
+.fh-registry__form {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	align-items: center;
+}
+
+.fh-registry__field {
+	flex: 1 1 16rem;
+	min-inline-size: 0;
+	max-inline-size: 24rem;
+}
+/* #endregion */
+
 /* #region Empty */
 .fh-purchases__empty {
 	display: flex;
@@ -138,8 +241,14 @@
 
 /* #region Narrow */
 @container fh-hub (max-width: 30rem) {
-	.fh-purchases__file {
+	.fh-purchases__file,
+	.fh-registry__token {
 		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* A text action keeps to the start under its token, where the eye already is. */
+	.fh-registry__token > .ui-button {
+		justify-self: start;
 	}
 }
 /* #endregion */

@@ -3663,6 +3663,13 @@ The commerce rules every order follows (Decision #337, ruling M8):
     `finance.delivered_refund_refusal` flag after counsel signs off, a delivered line is refunded
     like any other; a line paid without the tick is never treated as downloaded. **Built behind the
     flag, off.**
+- **A source-code product installs from a private npm registry** (Decision #656). Its buyer, or
+  any member of the team or business that bought it, makes a named token on the purchase (shown
+  once; at most ten live; each lasts until revoked) and installs `@projective-kits/prd-…` at the
+  version they bought, through two `.npmrc` lines the purchases view gives them. The package carries
+  a signed licence file naming the purchase. A refunded or withdrawn purchase stops every token, and
+  revoking one stops it at once. A kit may check its licence with Projective, and keeps working
+  when Projective cannot be reached: the check only decides updates. **Built.**
 - **An order is refunded line by line.** When an escrow behind a line is refunded, the line records
   it; a line refunded in full before any delivery began (no sitting held, no work started) is
   **cancelled**, and one refunded in full after is **refunded** (Decision #469). The order is

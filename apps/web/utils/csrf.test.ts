@@ -104,8 +104,15 @@ Deno.test("webhooks and scheduler endpoints are exempt; a look-alike path is not
 		"/api/user/cron/erasures",
 		"/api/comms/cron/dispatch",
 		"/api/comms/dispatch",
+		"/api/licences/verify",
 	];
 	for (const path of exempt) assertEquals(refuseCrossSiteWrite(req(path, json())), null, path);
+	// The licence gateway is one exact path too; the holder's token routes keep the guard.
+	assertEquals(refuseCrossSiteWrite(req("/api/licences/verify/other", json()))?.status, 403);
+	assertEquals(
+		refuseCrossSiteWrite(req("/api/entitlements/ent-23456789ab/tokens", json()))?.status,
+		403,
+	);
 	assertEquals(refuseCrossSiteWrite(req("/api/cronjobs", json()))?.status, 403);
 	// The dispatcher's door is one exact path, not a prefix.
 	assertEquals(refuseCrossSiteWrite(req("/api/comms/dispatcher", json()))?.status, 403);

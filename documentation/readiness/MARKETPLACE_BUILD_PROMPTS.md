@@ -7,7 +7,8 @@
 > and #393 for the asset-delivery phases.
 >
 > **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 1 partly done, 22 done (§0 ledger).
-> Runnable now: SC9 (phase 6).
+> Runnable now: none. Each SC9 phase left waits on a ruling or a choice (§SC9's table), and MKZ
+> runs last.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -94,7 +95,7 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | MK-42 | ✅ · Normal · UAT  | **MKZ** (🧑 close #219 (d))                       | The note cites SA's sanctioned loosening                                                          |
 | MK-45 | ✅ · High · UAT    | SC6 ✅ (#537, #655)                                | Cleared: the ruled team-editing scope is built (#655)                                             |
 | MK-46 | 🟡 · Normal · PROD | ⚖️ counsel's licence, then the switch (SC7 ✅, #545) | Request to Sell, the client's grant and the royalty leg run                                       |
-| MK-47 | ❌ · High · PROD   | SC8 ✅ (#652); **SC9** × every #393 phase | 🟡 once ASSET phase 2 lands (phase 1 landed, #SC9P1; SC8 landed, #652); ✅ once every ASSET and ANTI_PIRACY phase lands |
+| MK-47 | ❌ · High · PROD   | SC8 ✅ (#652); **SC9** × every #393 phase | 🟡 once ASSET phase 2 lands (phases 1 and 6 landed, #SC9P1, #656; SC8 landed, #652); ✅ once every ASSET and ANTI_PIRACY phase lands |
 
 SC12 added MK-65 (#638), SC11 MK-63 (#541) and SC10 MK-64 (#642). Section scores live
 in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4),
@@ -123,7 +124,8 @@ finance SQL lane (FINANCE §0); FINANCE's order wins on a conflict.
 is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 
 1. SC6 — landed (#537, #655).
-2. **SC9** once per #393 phase (phase 1 landed, #SC9P1; phase 6 runs now). SC8 landed (#652).
+2. **SC9** once per #393 phase (phases 1 and 6 landed, #SC9P1, #656; the rest wait, §SC9). SC8
+   landed (#652).
 
 **App lane** (up to three at once, file-disjoint): **MKZ** last (SC13 landed, #639, #648).
 
@@ -339,9 +341,11 @@ runs are §0.4's.
 
 ### SC9 — One #393 phase (run once per phase)
 
-> **Status 2026-11-23:** partly done, once per phase. Phase 0 was CK1 (#488); phase 1 landed
+> **Status 2026-12-01:** partly done, once per phase. Phase 0 was CK1 (#488); phase 1 landed
 > (#SC9P1): no signed read URL reaches a browser, and `/api/files/object` is a `308` to the proxy.
-> Phase 6 waits for nothing; the others wait as the table says.
+> Phase 6 landed in `SC9P6_COMMIT` (#656): a source-code purchase installs from a private npm
+> registry with a revocable token, and a licence gateway signs verdicts a kit fails open on. The
+> others wait as the table says.
 
 The rest of MK-47.
 
@@ -372,7 +376,6 @@ routes; SYSTEM_ARCHITECTURE.md §Environment Variable Contract and .env.example 
 | 3     | The edge host, `SUPABASE_PUBLIC_URL`, the link resolver | Your edge choice; A5                        |
 | 4     | The sandbox origin, the CDN, previews, private buckets  | Phase 3; A1, A4                             |
 | 5     | Fingerprinting, by format                               | ANTI_PIRACY B-rulings                       |
-| 6     | The registry and licence gateway                        | —                                           |
 | 7     | Leak monitoring and takedown packs                      | ANTI_PIRACY B-rulings; plan gates (PRD-F14) |
 
 §1.2 rows: **MK-47** → ✅ once every ASSET and ANTI_PIRACY phase has landed (SC8 has, #652).

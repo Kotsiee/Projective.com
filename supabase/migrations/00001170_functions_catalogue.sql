@@ -1376,6 +1376,193 @@ while the seller''s library row exists. Returns first_delivered_at. Refusal: PB4
 the entitlement''s version. Service role only.';
 -- #endregion
 
+-- #region Registry and licence tokens (MARKETPLACE SC9 phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md §9.3)
+-- Who holds a purchase: the person who bought it, or an active member of the team, business or
+-- enterprise that did. The entitlements SELECT policy (00002020) and both token doors ask this one
+-- predicate, so "who holds it" has one answer, and the service adds that the acting context IS the
+-- holder, as the download gate does (ASSET §6 gate 4). INVOKER: it reads no table, and the org
+-- membership helpers it calls are definers granted to `authenticated`.
+CREATE OR REPLACE FUNCTION catalogue.fn_is_entitlement_holder(p_type files.owner_kind, p_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+    SELECT COALESCE(CASE p_type
+        WHEN 'user'::files.owner_kind THEN p_id = auth.uid ()
+        WHEN 'team'::files.owner_kind THEN org.is_active_team_member (p_id)
+        WHEN 'business'::files.owner_kind THEN org.is_active_business_member (p_id)
+        WHEN 'enterprise'::files.owner_kind THEN org.is_enterprise_member (p_id)
+    END, false);
+$$;
+
+COMMENT ON FUNCTION catalogue.fn_is_entitlement_holder(files.owner_kind, uuid) IS
+'Whether the caller holds a purchase held by (p_type, p_id): the person, or an active member of the holding team, business or enterprise. The entitlements SELECT policy and the licence-token doors (Decision #656) ask it. INVOKER.';
+
+-- Mint a registry token on a purchase the caller holds (Decision #656 (c): whoever may download it). The
+-- service generates the secret, shows it once and passes only its SHA-256. The purchase is locked, so
+-- two requests cannot both take the tenth place. Refusals, each in words: 42501 signed out · 22023 a
+-- hash that is not 32 bytes, a label over 80 characters or with a control character, a product that is
+-- not source code (DETAIL names which) · PB404 no such purchase the caller holds · 55000 a refunded or
+-- withdrawn purchase · 54000 ten live tokens already · 23505 a hash already stored.
+CREATE OR REPLACE FUNCTION catalogue.create_licence_token(p_entitlement uuid, p_label text, p_token_hash bytea)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_label text := btrim(COALESCE(p_label, ''));
+    v_ent record;
+    v_live integer;
+    v_row catalogue.licence_tokens;
+BEGIN
+    IF auth.uid () IS NULL THEN
+        RAISE EXCEPTION 'Sign in to create a token' USING ERRCODE = '42501';
+    END IF;
+    IF p_token_hash IS NULL OR octet_length(p_token_hash) <> 32 THEN
+        RAISE EXCEPTION 'A token is stored as its 32-byte SHA-256' USING ERRCODE = '22023', DETAIL = 'token_hash';
+    END IF;
+    IF char_length(v_label) > 80 THEN
+        RAISE EXCEPTION 'A token''s name is at most 80 characters' USING ERRCODE = '22023', DETAIL = 'label';
+    END IF;
+    IF v_label ~ '[[:cntrl:]]' THEN
+        RAISE EXCEPTION 'A token''s name cannot hold a control character' USING ERRCODE = '22023', DETAIL = 'label';
+    END IF;
+
+    SELECT e.id, e.status, p.format
+      INTO v_ent
+      FROM catalogue.entitlements e
+      LEFT JOIN catalogue.products p ON p.id = e.product_id
+     WHERE e.id = p_entitlement
+       AND catalogue.fn_is_entitlement_holder (e.holder_type, e.holder_id)
+       FOR UPDATE OF e;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No such purchase' USING ERRCODE = 'PB404';
+    END IF;
+    IF v_ent.status <> 'active'::catalogue.entitlement_status THEN
+        RAISE EXCEPTION 'This purchase is no longer active, so it cannot have a new token' USING ERRCODE = '55000';
+    END IF;
+    IF v_ent.format IS DISTINCT FROM 'source_code'::catalogue.product_format THEN
+        RAISE EXCEPTION 'Only a source code product installs from the registry' USING ERRCODE = '22023', DETAIL = 'format';
+    END IF;
+
+    SELECT count(*) INTO v_live
+      FROM catalogue.licence_tokens t
+     WHERE t.entitlement_id = p_entitlement AND t.revoked_at IS NULL;
+    IF v_live >= 10 THEN
+        RAISE EXCEPTION 'A purchase holds at most 10 live tokens. Revoke one first' USING ERRCODE = '54000';
+    END IF;
+
+    INSERT INTO catalogue.licence_tokens (entitlement_id, label, token_hash)
+    VALUES (p_entitlement, v_label, p_token_hash)
+    RETURNING * INTO v_row;
+    RETURN jsonb_build_object('id', v_row.id, 'label', v_row.label, 'created_at', v_row.created_at,
+                              'last_used_at', v_row.last_used_at, 'revoked_at', v_row.revoked_at);
+END;
+$$;
+
+COMMENT ON FUNCTION catalogue.create_licence_token(uuid, text, bytea) IS
+'Mint a registry token (Decision #656) on an active source-code purchase the caller holds: the SHA-256 only, at most 10 live per purchase. Returns { id, label, created_at, last_used_at, revoked_at }. 42501 · 22023 (DETAIL token_hash | label | format) · PB404 · 55000 · 54000 · 23505.';
+
+-- Revoke one of a purchase's tokens (idempotent: a revoked token answers as it is). The row stays, so
+-- the holder's list and an investigation can still see it; the resolver ignores it from now on, so the
+-- registry answers it 404 and the gateway `valid: false`. 42501 signed out · PB404 no such token on
+-- that purchase, or a purchase the caller does not hold. A refunded purchase's tokens are still the
+-- holder's to revoke.
+CREATE OR REPLACE FUNCTION catalogue.revoke_licence_token(p_entitlement uuid, p_token uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_row catalogue.licence_tokens;
+BEGIN
+    IF auth.uid () IS NULL THEN
+        RAISE EXCEPTION 'Sign in to revoke a token' USING ERRCODE = '42501';
+    END IF;
+    SELECT t.* INTO v_row
+      FROM catalogue.licence_tokens t
+      JOIN catalogue.entitlements e ON e.id = t.entitlement_id
+     WHERE t.id = p_token
+       AND t.entitlement_id = p_entitlement
+       AND catalogue.fn_is_entitlement_holder (e.holder_type, e.holder_id)
+       FOR UPDATE OF t;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No such token' USING ERRCODE = 'PB404';
+    END IF;
+    IF v_row.revoked_at IS NULL THEN
+        UPDATE catalogue.licence_tokens SET revoked_at = now() WHERE id = p_token RETURNING * INTO v_row;
+    END IF;
+    RETURN jsonb_build_object('id', v_row.id, 'label', v_row.label, 'created_at', v_row.created_at,
+                              'last_used_at', v_row.last_used_at, 'revoked_at', v_row.revoked_at);
+END;
+$$;
+
+COMMENT ON FUNCTION catalogue.revoke_licence_token(uuid, uuid) IS
+'Revoke a registry token (Decision #656) on a purchase the caller holds; idempotent, the row kept. Returns the token. 42501 · PB404.';
+
+-- The registry's and the gateway's one lookup (service role only): a token's SHA-256 to what it may
+-- install, or NULL. NULL for an unknown or revoked token, a refunded or withdrawn purchase, a product
+-- that is gone or not source code, or a purchase with no version. The version's manifest is returned
+-- for the service to pack; `ready` says whether its files have landed in `originals`. Stamps
+-- `last_used_at` at most every five minutes, so a busy CI does not write on every request.
+CREATE OR REPLACE FUNCTION catalogue.fn_resolve_licence_token(p_token_hash bytea)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_token uuid;
+    v_used timestamptz;
+    v_out jsonb;
+BEGIN
+    IF p_token_hash IS NULL OR octet_length(p_token_hash) <> 32 THEN
+        RETURN NULL;
+    END IF;
+    SELECT t.id, t.last_used_at,
+           jsonb_build_object(
+               'token_id', t.id,
+               'entitlement_id', e.id,
+               'entitlement_slug', e.slug,
+               'licence', e.licence,
+               'seats', e.seats,
+               'purchased_at', e.created_at,
+               'product_id', p.id,
+               'product_slug', p.slug,
+               'version_id', v.id,
+               'version', v.version,
+               'manifest', v.manifest,
+               'ready', v.ready_at IS NOT NULL)
+      INTO v_token, v_used, v_out
+      FROM catalogue.licence_tokens t
+      JOIN catalogue.entitlements e ON e.id = t.entitlement_id
+      JOIN catalogue.products p ON p.id = e.product_id
+      JOIN catalogue.product_versions v ON v.id = e.version_id
+     WHERE t.token_hash = p_token_hash
+       AND t.revoked_at IS NULL
+       AND e.status = 'active'::catalogue.entitlement_status
+       AND p.format = 'source_code'::catalogue.product_format;
+    IF v_token IS NULL THEN
+        RETURN NULL;
+    END IF;
+    IF v_used IS NULL OR v_used < now() - interval '5 minutes' THEN
+        UPDATE catalogue.licence_tokens SET last_used_at = now() WHERE id = v_token;
+    END IF;
+    RETURN v_out;
+END;
+$$;
+
+COMMENT ON FUNCTION catalogue.fn_resolve_licence_token(bytea) IS
+'Service role only (Decision #656): a registry token''s SHA-256 to { token_id, entitlement_id, entitlement_slug, licence, seats, purchased_at, product_id, product_slug, version_id, version, manifest, ready }, or NULL (unknown, revoked, inactive, not source code, no version). Stamps last_used_at at most every 5 minutes.';
+-- #endregion
+
 -- #region Status
 -- Move a listing through its lifecycle (draft · published · paused · archived — nothing is ever
 -- deleted). Publishing passes the gate the console shows — a title, a price, an image in showcase

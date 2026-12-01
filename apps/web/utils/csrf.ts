@@ -29,9 +29,10 @@
  *   `Content-Type`, no length) passes, since it carries nothing to forge.
  *
  * **Exempt doors, on `/api` only.** Webhooks (`/api/…/webhooks/…`), scheduler endpoints
- * (`/api/…/cron/…`) and the notification dispatcher (`/api/comms/dispatch`, posted to by the database)
- * are called server-to-server, never by a browser, and authenticate with a signature or a bearer
- * secret instead. The plain HTML forms (`/api/contact`, `/api/help/feedback`, and
+ * (`/api/…/cron/…`), the notification dispatcher (`/api/comms/dispatch`, posted to by the database)
+ * and the licence gateway (`/api/licences/verify`, posted to by a buyer's kit) are called
+ * server-to-server, never by a browser, and authenticate with a signature, a bearer secret or the token
+ * in the body instead. The plain HTML forms (`/api/contact`, `/api/help/feedback`, and
  * `/api/auth/confirm`, the email-confirmation page's one button) also accept a form body, but still
  * only from this site's own pages. A page route has no exemption. So do the newsletter link's two
  * buttons (`/api/newsletter/confirm`, `/api/newsletter/unsubscribe`); the second is also the RFC 8058
@@ -57,9 +58,11 @@ const SERVER_TO_SERVER = /^\/api\/(?:[^/]+\/)*(?:webhooks|cron)(?:\/|$)/;
 /**
  * Server-to-server doors outside those two segments, by exact path. `/api/comms/dispatch` is posted
  * to by the database itself (pg_net, from the `comms.notifications` trigger) with a Vault bearer, at
- * the path Decision #344 (a) fixed.
+ * the path Decision #344 (a) fixed. `/api/licences/verify` is posted to by a buyer's kit from their own
+ * server (MARKETPLACE SC9 phase 6, Decision #656): it reads no cookie and acts for no session, and the
+ * `pjt_` token in its body is the only credential, so there is nothing for a cross-site page to forge.
  */
-const MACHINE_ROUTES = new Set(["/api/comms/dispatch"]);
+const MACHINE_ROUTES = new Set(["/api/comms/dispatch", "/api/licences/verify"]);
 
 /** Whether `pathname` is a server-to-server door, which the browser-origin guard stands aside for. */
 function isServerToServer(pathname: string): boolean {

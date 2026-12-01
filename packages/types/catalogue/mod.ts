@@ -24,3 +24,5 @@ export * from "./promotion.ts";
 export * from "./entitlements.ts";
 export * from "./rows.ts";
 export * from "./sale-requests.ts";
+export * from "./registry.ts";
+export * from "./licence-client.ts";

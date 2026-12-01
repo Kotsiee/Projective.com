@@ -173,6 +173,16 @@ export const PurchaseFileSchema = z.object({
 });
 export type PurchaseFile = z.infer<typeof PurchaseFileSchema>;
 
+/**
+ * What a source-code purchase installs as from the private registry (MARKETPLACE SC9 phase 6, Decision
+ * #656): the package `@projective-kits/prd-…` at its frozen version `N.0.0` (`registry.ts`).
+ */
+export const PurchaseRegistrySchema = z.object({
+	name: z.string().max(214),
+	version: z.string().max(20),
+});
+export type PurchaseRegistry = z.infer<typeof PurchaseRegistrySchema>;
+
 /** One purchase, as the purchases view lists it. */
 export const PurchaseSchema = z.object({
 	slug: EntitlementSlug,
@@ -188,6 +198,8 @@ export const PurchaseSchema = z.object({
 	files: z.array(PurchaseFileSchema).max(24),
 	/** {@link purchaseReviewLink}: where its review is written, or `null` when none is offered. */
 	reviewHref: z.string().max(200).nullable(),
+	/** The npm package a source-code purchase installs as, or `null` for any other format. */
+	registry: PurchaseRegistrySchema.nullable(),
 });
 export type Purchase = z.infer<typeof PurchaseSchema>;
 

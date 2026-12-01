@@ -10,7 +10,10 @@ import {
 	type Purchase,
 	type PurchaseDelivery,
 	type PurchaseList,
+	type PurchaseRegistry,
 	purchaseReviewLink,
+	registryPackageName,
+	registryVersion,
 } from "@projective/types/catalogue";
 import { originalLocation } from "@projective/types/files";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
@@ -430,18 +433,22 @@ interface PurchaseRow {
 	created_at: string;
 	first_delivered_at: string | null;
 	order_line_id: string;
+	product_id?: string | null;
 	product_versions: VersionGateRow & { version: number } | null;
 }
 
 /**
  * Map one entitlement, its version and its receipt to what the purchases view draws. `holderType` is
- * who the list is read as: only a person's own delivered purchase offers its review link.
+ * who the list is read as: only a person's own delivered purchase offers its review link. `product` is
+ * the bought product's slug and format: a source-code product with a version installs from the private
+ * registry (MARKETPLACE SC9 phase 6, Decision #656).
  */
 export function purchaseOf(
 	row: PurchaseRow,
 	line: { title: string; order_id: string } | undefined,
 	reference: string | undefined,
 	holderType: EntitlementHolderType = "user",
+	product: { slug: string; format: string } | null = null,
 ): Purchase | null {
 	const slug = EntitlementSlug.safeParse(row.slug);
 	const status = EntitlementStatus.safeParse(row.status);
@@ -476,7 +483,17 @@ export function purchaseOf(
 			firstDeliveredAt: row.first_delivered_at,
 			holderType,
 		}),
+		registry: registryOf(product, version?.version ?? null),
 	};
+}
+
+/** What a purchase installs as from the registry, or `null` (not source code, or no files). */
+export function registryOf(
+	product: { slug: string; format: string } | null,
+	version: number | null,
+): PurchaseRegistry | null {
+	if (!product || product.format !== "source_code" || version === null) return null;
+	return { name: registryPackageName(product.slug), version: registryVersion(version) };
 }
 
 /**
@@ -491,7 +508,7 @@ export async function listPurchases(actor: ReadActor): Promise<ServiceResult<Pur
 		const db = getUserClient(actor.accessToken);
 		const ents = await db.schema("catalogue").from("entitlements")
 			.select(
-				"id, slug, status, licence, seats, created_at, first_delivered_at, order_line_id, " +
+				"id, slug, status, licence, seats, created_at, first_delivered_at, order_line_id, product_id, " +
 					"product_versions!entitlements_version_fkey(id, product_id, version, manifest, ready_at)",
 			)
 			.eq("holder_type", holder.type).eq("holder_id", holder.id)
@@ -514,6 +531,19 @@ export async function listPurchases(actor: ReadActor): Promise<ServiceResult<Pur
 		const refById = new Map(
 			((orders.data ?? []) as { id: string; reference: string }[]).map((o) => [o.id, o.reference]),
 		);
+		// Which purchases install from the registry (Decision #656): the products' slug and format, read
+		// as the service role only for products the holder's own read already returned — a product whose
+		// listing was archived is hidden from its buyers by RLS, and their access outlives that.
+		const productIds = [...new Set(rows.flatMap((r) => r.product_id ? [r.product_id] : []))];
+		const products = productIds.length
+			? await getServiceClient().schema("catalogue").from("products")
+				.select("id, slug, format").in("id", productIds)
+			: { data: [], error: null };
+		const productById = new Map(
+			((products.data ?? []) as { id: string; slug: string; format: string }[]).map((
+				p,
+			) => [p.id, p]),
+		);
 
 		const purchases = rows.flatMap((row) => {
 			const line = lineById.get(row.order_line_id);
@@ -522,6 +552,7 @@ export async function listPurchases(actor: ReadActor): Promise<ServiceResult<Pur
 				line,
 				line ? refById.get(line.order_id) : undefined,
 				holder.type,
+				row.product_id ? productById.get(row.product_id) ?? null : null,
 			);
 			return purchase ? [purchase] : [];
 		});

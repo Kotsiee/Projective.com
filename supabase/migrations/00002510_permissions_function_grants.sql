@@ -2650,6 +2650,16 @@ REVOKE ALL ON FUNCTION catalogue.mark_product_version_ready (uuid) FROM PUBLIC, 
 GRANT EXECUTE ON FUNCTION catalogue.mark_product_version_ready (uuid) TO service_role;
 REVOKE ALL ON FUNCTION catalogue.fn_record_delivery (uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION catalogue.fn_record_delivery (uuid, uuid, uuid) TO service_role;
+-- Registry and licence tokens (MARKETPLACE SC9 phase 6, Decision #656). The holder predicate is the
+-- entitlements policy's, so every role that reads a purchase runs it; the create and revoke doors are a
+-- signed-in caller's; the resolver is the registry's and the gateway's, the service role's alone.
+GRANT EXECUTE ON FUNCTION catalogue.fn_is_entitlement_holder (files.owner_kind, uuid) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION catalogue.create_licence_token (uuid, text, bytea) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION catalogue.create_licence_token (uuid, text, bytea) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION catalogue.revoke_licence_token (uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION catalogue.revoke_licence_token (uuid, uuid) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION catalogue.fn_resolve_licence_token (bytea) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION catalogue.fn_resolve_licence_token (bytea) TO service_role;
 -- Session plan versions (00001170, MARKETPLACE SC12, Decision #638): the freeze is reached only from
 -- set_listing_status, and the ready stamp is the session-files service's word alone.
 REVOKE ALL ON FUNCTION catalogue.fn_freeze_session_plan_version (uuid) FROM PUBLIC, anon, authenticated;

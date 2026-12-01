@@ -227,13 +227,23 @@ WITH
 -- or enterprise that bought. Deliberately not finance.fn_owner_visible, whose operator arm would let
 -- an admin's session read — and the download route then stream — any buyer's purchase. The route
 -- also checks that the acting context IS the holder (ASSET §6 gate 4), so a business member acting
--- personally does not download the business's purchase.
+-- personally does not download the business's purchase. The holder rule is one predicate,
+-- catalogue.fn_is_entitlement_holder (00001170), which the registry-token doors ask too (Decision #656).
 CREATE POLICY "Holders read their entitlements" ON catalogue.entitlements FOR
+SELECT TO authenticated USING (catalogue.fn_is_entitlement_holder (holder_type, holder_id));
+
+-- A registry token (MARKETPLACE SC9 phase 6, Decision #656) is read by whoever reads its purchase: the
+-- EXISTS runs under the policy above, so the holder rule is stated once. Never its hash: 00002520
+-- grants every column but `token_hash`. No write policy: catalogue.create_licence_token and
+-- catalogue.revoke_licence_token write.
+CREATE POLICY "Holders read their purchase's tokens" ON catalogue.licence_tokens FOR
 SELECT TO authenticated USING (
-        (holder_type = 'user'::files.owner_kind AND holder_id = auth.uid ())
-        OR (holder_type = 'team'::files.owner_kind AND org.is_active_team_member (holder_id))
-        OR (holder_type = 'business'::files.owner_kind AND org.is_active_business_member (holder_id))
-        OR (holder_type = 'enterprise'::files.owner_kind AND org.is_enterprise_member (holder_id))
+        EXISTS (
+            SELECT 1
+            FROM catalogue.entitlements e
+            WHERE
+                e.id = licence_tokens.entitlement_id
+        )
     );
 
 -- A version is readable by its product's seller (the creator, or an active member of the owning

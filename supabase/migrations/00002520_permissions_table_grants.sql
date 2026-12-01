@@ -1003,6 +1003,10 @@ REVOKE ALL ON catalogue.session_plan_versions FROM anon;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON catalogue.session_plan_versions FROM authenticated;
 -- A request to sell (MARKETPLACE SC7) is never a signed-out read, and its writes are definers.
 REVOKE ALL ON catalogue.sale_requests FROM anon;
+-- A registry token (MARKETPLACE SC9 phase 6, Decision #656) is never a signed-out read; its holder reads
+-- every column but the hash, and every write is one of the two doors (00001170).
+REVOKE ALL ON catalogue.licence_tokens FROM anon, authenticated;
+GRANT SELECT (id, entitlement_id, label, last_used_at, revoked_at, created_at) ON catalogue.licence_tokens TO authenticated;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON catalogue.sale_requests FROM authenticated;
 
 

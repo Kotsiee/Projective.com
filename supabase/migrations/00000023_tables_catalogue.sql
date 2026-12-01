@@ -499,6 +499,30 @@ CREATE TABLE catalogue.entitlements (
     CONSTRAINT entitlements_version_fkey FOREIGN KEY (version_id) REFERENCES catalogue.product_versions(id) ON DELETE SET NULL
 );
 
+-- A registry and licence token (MARKETPLACE SC9 phase 6, Decision #656; ASSET_DELIVERY_ARCHITECTURE.md
+-- §9.3): a `pjt_` secret scoped to ONE source-code purchase, which authenticates the private npm
+-- registry (`/api/registry/`) and the licence gateway (`/api/licences/verify`). The secret is shown
+-- once and stored as its SHA-256 only, the guest-link rule (Decision #391), so a copy of this table
+-- installs nothing. A token lives until it is revoked: `revoked_at` is the revocation and the row
+-- stays (nothing is hard-deleted), and a refunded or withdrawn purchase silences every token it has.
+-- At most ten are live per purchase (catalogue.create_licence_token). `last_used_at` is stamped by
+-- the resolver, at most every five minutes, so the holder can tell which machine still uses one.
+CREATE TABLE catalogue.licence_tokens (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    entitlement_id uuid NOT NULL,
+    label text NOT NULL DEFAULT ''::text,
+    token_hash bytea NOT NULL,
+    last_used_at timestamptz,
+    revoked_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT licence_tokens_pkey PRIMARY KEY (id),
+    CONSTRAINT licence_tokens_token_hash_key UNIQUE (token_hash),
+    CONSTRAINT ck_licence_tokens_label CHECK (char_length(label) <= 80),
+    CONSTRAINT ck_licence_tokens_token_hash CHECK (octet_length(token_hash) = 32),
+    CONSTRAINT licence_tokens_entitlement_fkey FOREIGN KEY (entitlement_id) REFERENCES catalogue.entitlements(id) ON DELETE CASCADE
+);
+
 -- What a session plan's files deliver (MARKETPLACE SC12, Decision #638 (1)): the files attached to a
 -- session listing's plan entries (`marketplace.service_blueprints.session_plan[k].attachments`) are the
 -- seller's draft; publishing FREEZES them into a numbered version (catalogue.fn_freeze_session_plan_version)

@@ -4952,7 +4952,11 @@ required disclosure (§B.11); no fill, no border. A confirmation download line o
 bundle is one outlined `cko-order__act` link per file plus "Open in Purchases" (`DownloadAction`).
 `/files?source=purchases` (`PurchasesView`) composes roster pieces only: `MetaLine` facts, a
 `Tag` for a refunded purchase's lifecycle status, `InlineNotice` while files are prepared, and
-outlined neutral Download links — rows separated by one hairline, never cards.
+outlined neutral Download links — rows separated by one hairline, never cards. A source-code purchase
+adds **Install with npm** (`RegistryAccess`, Decision #656): a `MetaLine` of the package and version,
+token rows (the name over a `MetaLine`, a danger text Revoke that a `ConfirmDialog` confirms), a
+one-line form (`InputText` and an outlined neutral **Make a token**), and the shown-once `.npmrc` lines
+in its one tinted surface, a copyable `<pre>` with **Copy the lines** and **Done**.
 `/files?source=shared` (`SharedWithMe`, Decision #570) is the same shape: per file one `MetaLine` (who,
 through what, level, date, size) and one outlined neutral **Open** link to the inspector, hairline rows.
 A tier drop that would stop share links (409 `links_would_stop`) is confirmed by a `ConfirmDialog`
