@@ -366,10 +366,24 @@ Deno.test("refusalLines: a gated refusal is said once — the map's headline, no
 	const personal = session();
 	const user = { ...personal, owner: { ...personal.owner, ownerType: "user" as const } };
 	assertEquals(refusalLines(refused, user).headline, raw.message);
-	assertEquals(refusalLines(refused, null).reasons.map((r) => r.sentence), [
-		raw.message,
-		"Add an email.",
-	]);
+	// The headline already says the first reason, so it is not read out again below it.
+	assertEquals(refusalLines(refused, null).reasons.map((r) => r.sentence), ["Add an email."]);
+	assertEquals(refusalLines(refused, user).reasons.map((r) => r.sentence), ["Add an email."]);
+});
+
+Deno.test("refusalLines: a personal checkout's single refusal is said once (MW-14's seller who can't be paid)", () => {
+	const seller: CheckoutBlocker = {
+		code: "seller_unavailable",
+		message:
+			"This seller can't take payments yet, so this can't be booked right now. It's still in your basket.",
+		itemId: null,
+	};
+	const lines = refusalLines(
+		{ status: "failed", message: seller.message, blockers: [seller] },
+		null,
+	);
+	assertEquals(lines.headline, seller.message);
+	assertEquals(lines.reasons, []);
 });
 
 Deno.test("gateTakesCommit: only a filled way forward takes Buy Now out of the region", () => {

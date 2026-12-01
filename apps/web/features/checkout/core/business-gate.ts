@@ -313,7 +313,9 @@ export interface RefusalLines {
  * The outcome panel's words for an attempt. When a business checkout's attempt was refused by a
  * business gate, the headline IS that refusal, worded from the map, and it leaves the reasons — the
  * server's raw sentence and the map's are never read out one after the other. Anything else keeps
- * the server's message, with every reason worded by {@link gatedSentence}.
+ * the server's message, with every reason worded by {@link gatedSentence} except one that only
+ * repeats it: a single refusal's message IS its blocker's sentence (a seller who can't be paid yet,
+ * say), and the panel would otherwise print it twice.
  */
 export function refusalLines(
 	result: Pick<CheckoutResult, "status" | "message" | "blockers">,
@@ -327,7 +329,10 @@ export function refusalLines(
 	if (
 		result.status !== "failed" || !first?.blocker.gate || session?.owner.ownerType !== "business"
 	) {
-		return { headline: result.message, reasons };
+		return {
+			headline: result.message,
+			reasons: reasons.filter((r) => r.sentence !== result.message),
+		};
 	}
 	return { headline: first.sentence, reasons: reasons.slice(1) };
 }

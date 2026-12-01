@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **92%** |            61 | 52 |   9 |  0 |               7 |
-| **UAT**          | **85%** |           194 | 138 |  54 |  2 |              13 |
-| **Production**   | **79%** |           257 | 159 |  81 | 17 |              21 |
+| **UAT**          | **85%** |           194 | 139 |  53 |  2 |              12 |
+| **Production**   | **80%** |           257 | 160 |  80 | 17 |              20 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -46,12 +46,12 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | ID — Identity, account, profile & public site    |    56 | 35 | 18 |  1 |  2 |   81% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 35 | 25 |  5 |  1 |   75% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 59 | 16 |  1 |  2 |   89% |
-| MW — Money, workspaces, legal & operator         |    64 | 30 | 22 | 10 |  2 |   69% |
+| MW — Money, workspaces, legal & operator         |    64 | 31 | 21 | 10 |  2 |   70% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
 - **MVP:** PJ-17, 49, 57 · MW-01, 15, 33, 38
-- **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-14, 59
+- **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-59
 - **PROD:** ID-11, 15, 24, 29 · MK-20, 41 · MW-19, 61 ❌
 
 ## What breaks the most flows
@@ -411,7 +411,7 @@ Notification preferences are ID-42.
 | :---- | :----------------------------------------------------- | :-------------------------------------- | :-------------------------------------------------------- | :----- | :------- | :--- | :------------------------------------------------------------------------------------------------------- |
 | MW-12 | Stripe Connect payout-account onboarding (Accounts v2) | Freelancer, Business member             | `/settings/verification`, `/api/finance/connect/*`        | ✅     | Critical | MVP  | No step-up on payout-account changes (IW-M12, PRD-C17)                                                   |
 | MW-13 | Identity verification (Stripe Identity)                | Freelancer                              | `/settings/verification`, `/api/finance/identity/session` | ✅     | Critical | MVP  | —                                                                                                        |
-| MW-14 | The payout-ready earning gate ("no forever-escrow")    | Freelancer, Team admin                  | gig and seat doors                                        | 🟡     | Critical | UAT  | Doors gated (DB15, `9329d713`); every refusal says who acts: a buyer reads `seller_unavailable` at checkout and a 403 at seat reservation, a seller "Verify to publish" (SV7); 🟡 until a seller-side checkout refusal is walked in a browser |
+| MW-14 | The payout-ready earning gate ("no forever-escrow")    | Freelancer, Team admin                  | gig and seat doors                                        | ✅     | Critical | UAT  | — (DB15, `9329d713`; SV7: every refusal says who acts — a buyer reads `seller_unavailable` at checkout and a 403 at seat reservation, a seller "Verify to publish". Walked 2026-12-01: @noor paid from her wallet for a Studio Fern session while one shareholder's payout set-up had lapsed, and Pay answered "This seller can't take payments yet, so this can't be booked right now. It's still in your basket." Nothing was charged, the line stayed, and the panel now says it once (`refusalLines`). A one-off bought from a seller who isn't ready goes through and binds nobody until a gated claim, as PRODUCT_SPEC §5 rules) |
 | MW-15 | Withdraw to a bank                                     | Freelancer, Team admin, Business member | wallet hero, job `/api/finance/cron/payouts`              | 🟡     | Critical | MVP  | No step-up (PRD-C17); nothing is priced in AED, INR or NGN (#423, FBP DB9 done), and a payout in each other currency needs that settlement currency enabled in the Stripe Dashboard (a human act); a short-balance Transfer is returned and alerts (DB9); the stale-payout sweep is an HTTP job     |
 | MW-16 | A failed or cancelled bank payout                      | Freelancer, Team admin, Business member | webhook `payout.failed`                                   | 🟡     | High     | UAT  | SV8 steps 1–2: a team's, business's or enterprise's owner and withdrawers are told, the notice links to the payout details; open: no wallet notice (SV8 step 3); money left in Stripe pending counsel (M9) |
 | MW-17 | Payout schedules (weekly, monthly, threshold)          | Freelancer, Team admin                  | wallet config, job `/api/finance/cron/payout-schedules`   | 🟡     | Normal   | UAT  | Built (DB4), awaiting re-verification; the HTTP job skips without the FINANCE cron secret                |
@@ -668,3 +668,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-01 | MARKETPLACE SC6 step 3 (#655, `247e4327`): no row flips; MK-45's note clears (a team's listing is edited, published, paused and copied by any `publish_listings` holder, whoever created it; a delete is its creator's while still a holder, or an admin's or owner's; its presets are the team schedule's; walked signed in) | 92% | 85% | 79% |
 | 2026-12-01 | MARKETPLACE SC9 phase 6 (#656, `71d4dfd6`): no row flips; MK-47 narrowed (a source-code purchase installs from a private npm registry with a revocable token, built per buyer with a signed licence; a revoked token gets 404; a licence gateway signs verdicts, and a kit keeps working when it cannot reach it) | 92% | 85% | 79% |
 | 2026-12-01 | #393 ruling A7 (#657): no row flips; MK-47's count corrected (17 of 21 rulings open: a sale original may be up to 2 GiB, built by SC9 phase 2, which runs now) | 92% | 85% | 79% |
+| 2026-12-01 | MW-14 walked (DB15, SV7): MW-14 🟡 → ✅ (a buyer paying for a session from a seller whose payout set-up had lapsed is refused at Pay with `seller_unavailable`, nothing charged and the line kept; the refusal panel now says it once, not twice) | 92% | 85% | 80% |
