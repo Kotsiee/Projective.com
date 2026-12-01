@@ -302,6 +302,43 @@ Deno.test("batch — an age-gated row says why, in the platform's own words", ()
 	assertEquals(outcomes, [{ id: "svc-x", ok: false, code: "PM403", message: RESTRICTED_REFUSAL }]);
 });
 
+Deno.test("batch — a teammate refused by the door reads who may, in the door's words (#500 (A))", () => {
+	const [edit, remove, bare] = batchOutcomes(
+		[
+			{
+				listing_id: "l1",
+				ok: false,
+				code: "42501",
+				detail: null,
+				message: "Only a team member who can publish listings can change this team's listings",
+			},
+			{
+				listing_id: "l2",
+				ok: false,
+				code: "42501",
+				detail: null,
+				message:
+					"Only the team member who created this listing, or a team admin or owner, can delete it",
+			},
+			{ listing_id: "l3", ok: false, code: "42501", detail: null, message: null },
+		],
+		[
+			{ slug: "svc-a", listingId: "l1" },
+			{ slug: "svc-b", listingId: "l2" },
+			{ slug: "svc-c", listingId: "l3" },
+		],
+	);
+	assertEquals(
+		edit.message,
+		"Only a team member who can publish listings can change this team's listings.",
+	);
+	assertEquals(
+		remove.message,
+		"Only the team member who created this listing, or a team admin or owner, can delete it.",
+	);
+	assertEquals(bare.message, "You can't change this listing.");
+});
+
 Deno.test("batch publish — a payout-not-ready row reads as the gate's sentence, never the raw prefix", () => {
 	const message =
 		"payout_not_ready: 1 member of this team with a share of its earnings still needs to verify";

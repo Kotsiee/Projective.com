@@ -154,7 +154,9 @@ function batchMessage(row: BatchRow): string {
 		case HAS_HISTORY:
 			return HISTORY_REFUSAL;
 		case NOT_ALLOWED:
-			return "You can't change this listing.";
+			// The door says who may (a team's publish_listings holders, the creator or an admin for a
+			// delete, Decision #500 (A)), so a teammate refused reads why, not a bare "can't".
+			return sentence(row.message ?? "", "You can't change this listing").replace(/\.?$/, ".");
 		case NOT_FOUND:
 			return "This listing no longer exists.";
 		default:

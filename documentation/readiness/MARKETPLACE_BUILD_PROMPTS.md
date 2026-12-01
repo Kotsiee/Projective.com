@@ -6,8 +6,8 @@
 > MK-12 and MK-16. The owner's rulings are Decisions #485–#506 (one per prompt), #525 for SC10–SC13
 > and #393 for the asset-delivery phases.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 2 partly done, 21 done (§0 ledger).
-> Runnable now: SC6, SC9 (phase 6).
+> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 1 partly done, 22 done (§0 ledger).
+> Runnable now: SC9 (phase 6).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -47,6 +47,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | SC3 | `projects.open_cohort` / `cancel_cohort`, the Cohorts block at `?cohort=`, one seeded cohort        | `322c4dc9`, `b87c276c` (#498)             | `f2e25929` |
 | SC4 | Only the definer door publishes; the post-publish locks on the tables; a product needs a file; the follower notice | `0cf50f7d`, `fb7d7276` (#535) | `0cf50f7d` |
 | SC5 | `ListingViewBeacon` writes deduped views; the rollup derives view and order counts; 91 days seeded  | `322c4dc9` (#506)                         | `f2e25929` |
+| SC6 | The Clients view links by slug and names every buyer (steps 1–2, #537); a team's listing answers to its `publish_listings` holders, whoever created it: every door, both freeze hooks and the child policies ask `fn_manages_listing`, creating for a team needs it, a hard delete is the creator's while still a holder or an admin's or owner's (`fn_may_delete_listing`), each refusal in words, and a team listing's presets are the team schedule's (step 3, #655) | `9329d713` (steps 1–2, #537); `e900af75` (step 4, #500); `SC6S3_COMMIT` (step 3, #655) | `1c31064f` |
 | SC7 | Request to Sell: `catalogue.sale_requests` and its doors, a grant mints a draft with provenance, the royalty leg in `place_wallet_order`, grants off for counsel | `7cd1cbfd` (#545) | `f2e25929` |
 | SC8 | Copyright notices: `ops.file_copyright_notice` and `/legal/notice` without an account, shut behind `copyright_notices_enabled` (off); the takedown hold on `catalogue.listings` (`PT423`), the operator's take-down and lift, the seller's counter-notice, the desk's two strike counts (#496 (b) ruled both) | `dfc4dc4e` (#652) | `d7e3eeb4` |
 | SC11 | Rolling weekly templates: `group_schedule_mode`, `session_template_rules.weekly`, `fn_open_template_cohorts` (job `cohort-template-chains`), `save_group_schedule`, the offer's `chains`, `/plan` Fixed · Rolling, `/view` Starts | `999615f0` (#541) | `SC11TEXTAT` |
@@ -91,12 +92,12 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | MK-40 | 🟡 · High · UAT    | SCH-WP7 step 5 ✅ (#575); SC3 ✅ (#498)            | ✅ once the seller's walk is recorded (§0.4)                                                      |
 | MK-41 | 🟡 · Crit · PROD   | T&S SN3 ✅ (#645) → a hosted node (PRD-D10)      | ✅ once a hosted environment's node screens before publish (PRD-D10; SN3 ✅, #645)                 |
 | MK-42 | ✅ · Normal · UAT  | **MKZ** (🧑 close #219 (d))                       | The note cites SA's sanctioned loosening                                                          |
-| MK-45 | ✅ · High · UAT    | **SC6** step 3 (ruled #500)                       | The ruled team-editing scope is built (note clears)                                               |
+| MK-45 | ✅ · High · UAT    | SC6 ✅ (#537, #655)                                | Cleared: the ruled team-editing scope is built (#655)                                             |
 | MK-46 | 🟡 · Normal · PROD | ⚖️ counsel's licence, then the switch (SC7 ✅, #545) | Request to Sell, the client's grant and the royalty leg run                                       |
 | MK-47 | ❌ · High · PROD   | SC8 ✅ (#652); **SC9** × every #393 phase | 🟡 once ASSET phase 2 lands (phase 1 landed, #SC9P1; SC8 landed, #652); ✅ once every ASSET and ANTI_PIRACY phase lands |
 
 SC12 added MK-65 (#638), SC11 MK-63 (#541) and SC10 MK-64 (#642). Section scores live
-in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4), SC6 step 3,
+in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4),
 CK6's device runs and SBP S4.
 
 ### 0.2 Run order
@@ -121,7 +122,7 @@ finance SQL lane (FINANCE §0); FINANCE's order wins on a conflict.
 **Queue C — everything else**, as the second SQL session whenever its files are disjoint from what
 is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 
-1. **SC6** step 3 — runs now (`00001170`, `00002020`): SC4 landed (#535); steps 1–2 landed (#537).
+1. SC6 — landed (#537, #655).
 2. **SC9** once per #393 phase (phase 1 landed, #SC9P1; phase 6 runs now). SC8 landed (#652).
 
 **App lane** (up to three at once, file-disjoint): **MKZ** last (SC13 landed, #639, #648).
@@ -132,7 +133,7 @@ is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 | :----------------------------------------------- | :-------------------- | :---------------------------------------------------------------- |
 | `00001210` (`place_wallet_order`, promo, orders) | —                     | FBP DB10, DB11, DB13, DB13b (done); SCH-WP6                       |
 | `00000017` (finance tables)                      | —                     | — (FBP MR8a done, #607)                                           |
-| `00001170` (catalogue doors, `save_listing`)     | SC6                   | —                                                                 |
+| `00001170` (catalogue doors, `save_listing`)     | —                     | —                                                                 |
 | `00001155` (sessions, cohorts)                   | —                     | every SCH package                                                 |
 | `00005060` (jobs)                                | —                     | —                                                                 |
 | `00002500` / `00002510` / `00002520` (grants)    | every SQL prompt here | one writer at a time across all tracks                            |
@@ -335,47 +336,6 @@ runs are §0.4's.
 ---
 
 ## 5. Seller catalogue — new prompts
-
-### SC6 — The Clients view links by slug and names every buyer; a team edits its listings
-
-> **Status 2026-11-23:** steps 1–2 landed in `SC6_COMMIT` (#537: no Clients href carries a uuid
-> but `?event=`, and a team's or a business's order names the entity and reaches its owner; MK-44's
-> note cleared) and step 4 in `e900af75` (#500). Step 3 below is open, and runnable: SC4 (#535) has
-> landed.
-
-Builds MK-45's ruled scope.
-
-```text
-PROMPT SC6: The seller's Clients view links by slug and names team and business buyers; a team's
-listings are editable by the team
-
-ROLE: Full-stack engineer. Queue C: 00001170.
-
-CONTEXT (verified at b7280787; 00001170 refs at f2e25929):
-  - #312 flag (a): every catalogue write door is creator-only (save_listing, apply_listing_media,
-    set_listing_status, duplicate, delete), so a teammate cannot edit a colleague's team listing;
-    CK1's freeze hook checks the creator too (#500 (a)). Flag (e): presets are not team-scoped.
-
-Who may edit a team's listing (ruled: Decision #500, 2026-11-18, A tightened): any active
-publish_listings holder edits, publishes, pauses and duplicates any team listing, and
-create_listing for a team needs it too; deleting is the creator while still a holder, or a
-member at the admin or owner rank; a team listing's presets live on the team's own schedule. SC4
-(#535) made set_listing_status a definer and holds status, published_at and promoted against a
-direct write, so the listings and products UPDATE policies (00002020) may now admit a holder
-without reopening #494 (A); #500 flags (a) (the freeze hook's creator check) and (c)
-(scheduling.fn_owner_manages for a team's presets) still apply.
-
-STEPS:
-  3. The ruling across the five doors and the presets; extend catalogue_publish_locks.sql.
-
-ACCEPTANCE: under the ruling, a teammate edits a colleague's listing (or is refused with copy that
-says why). Screenshots.
-
-SAME CHANGE: documentation/database/catalogue/*; PRODUCTION_READINESS PRD-C34; the decision row
-closing #312 (a), (e).
-```
-
-§1.2 rows: **MK-45**'s note cleared once the ruled scope is built; **PRD-C34** ❌ → ✅.
 
 ### SC9 — One #393 phase (run once per phase)
 

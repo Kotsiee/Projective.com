@@ -242,12 +242,15 @@ These need no ruling, because they follow existing rules:
   `role="status"` (Decision #309).
 - **Canvas.** `?view=listings|analytics|clients`.
 - **Footer band.** Zoom. While a selection exists it becomes the batch bar: Publish, Pause,
-  Archive, Delete (while any selected listing has no buyer history), Add to collection, Duplicate,
+  Archive, Delete (while any selected listing has no buyer history and is the viewer's to delete), Add to collection, Duplicate,
   and Clear. Archive and Delete confirm first (`ListingRemovalDialog`), each worded for what it does.
 - **Removal** (Decision #221). Archive is a status and always available; Delete is
   `DELETE /api/catalogue/item?id=` → `catalogue.delete_listing`, offered (card menu, batch bar,
-  workspace rig) only when `ListingSummary.deletable` — the viewer created it and
-  `catalogue.get_listing_engagement` counts no buyer history — and refused `409` otherwise.
+  workspace rig) only when `ListingSummary.deletable` — the viewer may delete it (`catalogue.fn_may_delete_listing`: a
+  personal listing's owner; a team listing's creator while still a `publish_listings` holder, or a team
+  admin or owner, Decision #500 (A)) and `catalogue.get_listing_engagement` counts no buyer history —
+  and refused otherwise (`409` with history, `403` in the door's words when it is not theirs). In a
+  team's console the delete dialog names both reasons a selected listing is skipped.
 - **Panel.** The client drawer (`?client=@handle`) on `view=clients`. Nothing on the other views.
 
 ### 3.2 `/catalogue/[id]`: item workspace

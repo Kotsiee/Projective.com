@@ -7,6 +7,7 @@ import {
 	batchState,
 	type BatchVerb,
 	clearSelection,
+	consoleUrl,
 	listingsPage,
 	selection,
 } from "../core/console-store.ts";
@@ -17,7 +18,8 @@ import { ListingRemovalDialog, type RemovalKind } from "./ListingRemovalDialog.t
 /**
  * BatchBar — the footer band while listings are selected: how many, then the actions that apply to
  * all of them. Publish is the workflow commit (filled primary); Pause and Archive are neutral
- * utilities; Delete appears while any selected listing has no buyer history, and both removals
+ * utilities; Delete appears while any selected listing has no buyer history and is the viewer's to
+ * delete (a team's: its creator, or an admin or owner, Decision #500 (A)), and both removals
  * confirm first, worded for what each does; Add to collection asks for the collection's name in a
  * popover; Duplicate and Clear are quiet. A run reports per listing above the canvas (`BatchReport`).
  */
@@ -175,6 +177,7 @@ export function BatchBar(): JSX.Element {
 					kind={removal.value}
 					subject={removal.value === "delete" ? countOf(deletable) : countOf(count)}
 					skipped={removal.value === "delete" ? count - deletable : 0}
+					team={Boolean(consoleUrl.value.team)}
 					onConfirm={runRemoval}
 					onCancel={() => (removal.value = null)}
 				/>

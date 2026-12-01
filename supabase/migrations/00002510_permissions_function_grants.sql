@@ -2616,6 +2616,9 @@ REVOKE ALL ON FUNCTION catalogue.fn_listing_engagements (uuid) FROM public, anon
 
 GRANT EXECUTE ON FUNCTION catalogue.fn_listing_engagements (uuid) TO service_role;
 
+-- Who may hard-delete a listing (Decision #500 (A)): internal to the same two definers.
+REVOKE ALL ON FUNCTION catalogue.fn_may_delete_listing (uuid) FROM public, anon, authenticated, service_role;
+
 REVOKE ALL ON FUNCTION catalogue.get_listing_engagement (uuid[]) FROM public, anon;
 
 GRANT EXECUTE ON FUNCTION catalogue.get_listing_engagement (uuid[]) TO authenticated, service_role;

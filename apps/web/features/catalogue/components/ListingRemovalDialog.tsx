@@ -11,8 +11,13 @@ export interface ListingRemovalDialogProps {
 	kind: RemovalKind;
 	/** What is being removed: a listing's title in quotes, or "3 listings". */
 	subject: string;
-	/** Selected listings a delete will skip because buyers have engaged with them. */
+	/** Selected listings a delete will skip: buyers have engaged with them, or the viewer may not delete them. */
 	skipped?: number;
+	/**
+	 * A team's catalogue: a skipped listing may also be a teammate's that only its creator or a team
+	 * admin or owner may delete (Decision #500 (A)), so the line names both reasons.
+	 */
+	team?: boolean;
 	onConfirm: () => void;
 	onCancel?: () => void;
 }
@@ -23,12 +28,19 @@ export interface ListingRemovalDialogProps {
  * undone; a delete removes it for good and is offered only for listings no buyer has engaged with.
  */
 export function ListingRemovalDialog(props: ListingRemovalDialogProps): JSX.Element {
-	const { visible, kind, subject, skipped = 0, onConfirm, onCancel } = props;
-	const skippedLine = skipped > 0
-		? ` ${skipped} other ${
-			skipped === 1 ? "listing has" : "listings have"
-		} buyer history and will be skipped. Archive ${skipped === 1 ? "it" : "them"} instead.`
-		: "";
+	const { visible, kind, subject, skipped = 0, team = false, onConfirm, onCancel } = props;
+	const one = skipped === 1;
+	const skippedLine = skipped === 0
+		? ""
+		: team
+		? ` ${skipped} other ${one ? "listing" : "listings"} will be skipped: ${
+			one ? "it has" : "they have"
+		} buyer history, or only ${
+			one ? "the teammate who created it" : "the teammates who created them"
+		} or a team admin can delete ${one ? "it" : "them"}. Archive ${one ? "it" : "them"} instead.`
+		: ` ${skipped} other ${
+			one ? "listing has" : "listings have"
+		} buyer history and will be skipped. Archive ${one ? "it" : "them"} instead.`;
 	return kind === "delete"
 		? (
 			<ConfirmDialog

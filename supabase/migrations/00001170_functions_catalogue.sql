@@ -57,7 +57,7 @@ END;
 $$;
 
 -- The body. INVOKER, run as the door's definer: every rule the INSERT policies held is checked inline
--- (the seller is the caller, a team listing only by an active member, a draft). Internal.
+-- (the seller is the caller, a team listing only by a member holding publish_listings, Decision #500 (A), a draft). Internal.
 CREATE OR REPLACE FUNCTION catalogue.fn_create_listing(
     p_kind text,
     p_title text,
@@ -89,8 +89,10 @@ BEGIN
     IF v_title = '' OR pg_catalog.length(v_title) > 200 THEN
         RAISE EXCEPTION 'Name your listing (up to 200 characters)' USING ERRCODE = '22023';
     END IF;
-    IF p_team IS NOT NULL AND NOT org.is_active_team_member (p_team) THEN
-        RAISE EXCEPTION 'Only an active member can list for this team' USING ERRCODE = '42501';
+    -- A team's listing answers to the team's publish_listings (Decision #500 (A)): only a member holding
+    -- it lists for the team, so nobody makes a team listing they could not then edit.
+    IF p_team IS NOT NULL AND NOT org.fn_member_can('team', p_team, 'publish_listings'::org.workspace_capability) THEN
+        RAISE EXCEPTION 'Only a team member who can publish listings can list for this team' USING ERRCODE = '42501';
     END IF;
 
     IF p_kind = 'service' THEN
@@ -134,7 +136,7 @@ COMMENT ON FUNCTION catalogue.fn_create_listing(text, text, text, uuid, text, te
 'The body of catalogue.create_listing (the service-role door, T&S SN4): create a DRAFT listing and its subject (a product, or a service blueprint for a freelancer) in one
 transaction, as the acting user, in p_currency (default: its owner''s currency, org.fn_entity_currency; only a currency Projective settles in, org.trg_settlement_currency) and, optionally, a CREATE category. Returns
 { listing_id, slug } — the slug is the listing''s console and public address. Refusals: 42501 not
-signed in / not a freelancer / not a member of the team · 22023 bad title, kind, delivery model or
+signed in / not a freelancer / not a team member holding publish_listings (Decision #500 (A)) · 22023 bad title, kind, delivery model or
 currency · 22P02 unknown CREATE category.';
 -- #endregion
 
@@ -331,8 +333,8 @@ BEGIN
 END;
 $$;
 
--- The body. INVOKER, run as the door's definer: the seller and, on a team listing, their active
--- membership are checked inline, as the UPDATE policies' WITH CHECK held them. Internal.
+-- The body. INVOKER, run as the door's definer: who may edit is checked inline (catalogue.fn_manages_listing:
+-- a personal listing's owner, or a team listing's publish_listings holders, Decision #500 (A)). Internal.
 CREATE OR REPLACE FUNCTION catalogue.fn_save_listing(p_listing uuid, p_patch jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -375,11 +377,11 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'That listing no longer exists' USING ERRCODE = 'PB404';
     END IF;
-    IF v_row.owner_user_id <> v_uid THEN
-        RAISE EXCEPTION 'Only the seller who created this listing can edit it' USING ERRCODE = '42501';
-    END IF;
-    IF v_row.owner_team_id IS NOT NULL AND NOT org.is_active_team_member (v_row.owner_team_id) THEN
-        RAISE EXCEPTION 'Only an active member can edit this team''s listing' USING ERRCODE = '42501';
+    -- A personal listing answers to its owner; a team's to any member holding publish_listings, whoever
+    -- created it (Decision #500 (A); catalogue.fn_manages_listing).
+    IF NOT catalogue.fn_manages_listing(p_listing) THEN
+        RAISE EXCEPTION '%', CASE WHEN v_row.owner_team_id IS NULL THEN 'Only the seller who owns this listing can edit it'
+                                  ELSE 'Only a team member who can publish listings can edit this team''s listings' END USING ERRCODE = '42501';
     END IF;
 
     -- #region Stale-write guard — compared to the millisecond, the precision a browser round-trips
@@ -854,8 +856,8 @@ END;
 $$;
 
 COMMENT ON FUNCTION catalogue.fn_save_listing(uuid, jsonb) IS
-'The body of catalogue.save_listing (the service-role door, T&S SN4). Apply an editor patch to a listing AND its product or service blueprint in one transaction, as the
-seller who created it. Only keys present in the patch change; children (skills, tags, collections) are
+'The body of catalogue.save_listing (the service-role door, T&S SN4). Apply an editor patch to a listing AND its product or service blueprint in one transaction, as someone who
+manages it (catalogue.fn_manages_listing: the owner, or a team''s publish_listings holders, Decision #500 (A)). Only keys present in the patch change; children (skills, tags, collections) are
 replaced whole when present; `offer` and `seo` envelopes are decoded onto the flat keys. Returns
 { listing_id, updated_at }. Refusals: 42501 not the seller / a file that is not theirs / the subject
 could not be updated · 22023 malformed patch, a changed currency or question id/kind/order after first
@@ -924,13 +926,17 @@ BEGIN
         RAISE EXCEPTION 'A showcase holds at most 6 items' USING ERRCODE = '22023', DETAIL = 'slots';
     END IF;
 
-    SELECT * INTO v_row FROM catalogue.listings WHERE id = p_listing FOR UPDATE;
+    -- Read first, then ask who manages it, then lock: under RLS a FOR UPDATE skips a row the caller may
+    -- read but not update, which would answer a team member "no longer exists" instead of why.
+    SELECT * INTO v_row FROM catalogue.listings WHERE id = p_listing;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'That listing no longer exists' USING ERRCODE = 'PB404';
     END IF;
-    IF v_row.owner_user_id <> v_uid THEN
-        RAISE EXCEPTION 'Only the seller who created this listing can edit it' USING ERRCODE = '42501';
+    IF NOT catalogue.fn_manages_listing(p_listing) THEN
+        RAISE EXCEPTION '%', CASE WHEN v_row.owner_team_id IS NULL THEN 'Only the seller who owns this listing can edit it'
+                                  ELSE 'Only a team member who can publish listings can edit this team''s listings' END USING ERRCODE = '42501';
     END IF;
+    SELECT * INTO v_row FROM catalogue.listings WHERE id = p_listing FOR UPDATE;
 
     FOR v_item, v_ord IN SELECT s.value, s.ordinality FROM pg_catalog.jsonb_array_elements(v_slots) WITH ORDINALITY AS s LOOP
         IF pg_catalog.jsonb_typeof(v_item) IS DISTINCT FROM 'object'
@@ -994,8 +1000,8 @@ END;
 $$;
 
 COMMENT ON FUNCTION catalogue.apply_listing_media(uuid, jsonb) IS
-'Replace a listing''s showcase (at most 6 slots, positions 1–6, slot 1 an image) as the seller who created
-it, and mirror slot 1 (rendition, else original) into service_blueprints.cover_file_id. Returns
+'Replace a listing''s showcase (at most 6 slots, positions 1–6, slot 1 an image) as someone who manages it
+(catalogue.fn_manages_listing, Decision #500 (A)), and mirror slot 1 (rendition, else original) into service_blueprints.cover_file_id. Returns
 { listing_id, slots, cover_file_id }. Refusals: 42501 not the seller / a file that is not theirs or not
 of its kind · 22023 malformed slots or two items in one position · 23514 a video in slot 1 ·
 PB404 no such listing · PG422 at commit, a published listing left without a cover (DETAIL a cover image).';
@@ -1016,8 +1022,8 @@ PB404 no such listing · PG422 at commit, a published listing left without a cov
 -- put on sale before that gate freezes nothing and answers NULL.
 --
 -- A definer, because no client writes a version. Reached only from set_listing_status (a definer too,
--- Decision #494 (B)); it still re-checks what that door checks — the caller created the listing, and
--- the listing is published.
+-- Decision #494 (B)); it still re-checks what that door checks — the caller manages the listing
+-- (catalogue.fn_manages_listing, Decision #500 (A)), and the listing is published.
 CREATE OR REPLACE FUNCTION catalogue.fn_freeze_product_version(p_listing uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1042,8 +1048,8 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'That listing no longer exists' USING ERRCODE = 'PB404';
     END IF;
-    IF v_listing.owner_user_id <> v_uid THEN
-        RAISE EXCEPTION 'Only the seller who created this listing can publish it' USING ERRCODE = '42501';
+    IF NOT catalogue.fn_manages_listing(p_listing) THEN
+        RAISE EXCEPTION 'Only someone who may publish this listing can freeze what it delivers' USING ERRCODE = '42501';
     END IF;
     IF v_listing.kind <> 'product'::catalogue.listing_kind OR v_listing.product_id IS NULL THEN
         RETURN NULL;
@@ -1140,7 +1146,7 @@ $$;
 
 COMMENT ON FUNCTION catalogue.fn_freeze_product_version(uuid) IS
 'Freeze a published product listing''s attached library files into the next catalogue.product_versions
-row (Decision #488, ruling A6), as the seller who created it; reached from set_listing_status''s publish
+row (Decision #488, ruling A6), as someone who may publish it (catalogue.fn_manages_listing, #500 (a)); reached from set_listing_status''s publish
 arm. Answers { version_id, version, created, ready }, the newest version unchanged when it already
 delivers exactly these files, or NULL when the listing is not a product or names no library file.
 Refusals: 42501 signed out / not the seller · PB404 no such listing · PG409 not published · PG422 an
@@ -1203,8 +1209,8 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'That listing no longer exists' USING ERRCODE = 'PB404';
     END IF;
-    IF v_listing.owner_user_id <> v_uid THEN
-        RAISE EXCEPTION 'Only the seller who created this listing can publish it' USING ERRCODE = '42501';
+    IF NOT catalogue.fn_manages_listing(p_listing) THEN
+        RAISE EXCEPTION 'Only someone who may publish this listing can freeze what it delivers' USING ERRCODE = '42501';
     END IF;
     IF v_listing.kind <> 'service'::catalogue.listing_kind OR v_listing.service_blueprint_id IS NULL THEN
         RETURN NULL;
@@ -1297,7 +1303,7 @@ $$;
 
 COMMENT ON FUNCTION catalogue.fn_freeze_session_plan_version(uuid) IS
 'Freeze a published session listing''s plan files into the next catalogue.session_plan_versions row
-(MARKETPLACE SC12, Decision #638 (1)), as the seller who created it; reached from set_listing_status''s
+(MARKETPLACE SC12, Decision #638 (1)), as someone who may publish it (catalogue.fn_manages_listing, #500 (a)); reached from set_listing_status''s
 publish arm. Answers { version_id, version, created, ready }, the newest version unchanged when it
 already holds exactly these files, or NULL when the listing is not a session listing or a first publish
 names no file. Refusals: 42501 signed out / not the seller · PB404 no such listing · PG409 not published ·
@@ -1449,8 +1455,9 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'That listing no longer exists' USING ERRCODE = 'PB404';
     END IF;
-    IF v_row.owner_user_id <> v_uid THEN
-        RAISE EXCEPTION 'Only the seller who created this listing can change it' USING ERRCODE = '42501';
+    IF NOT catalogue.fn_manages_listing(p_listing) THEN
+        RAISE EXCEPTION '%', CASE WHEN v_row.owner_team_id IS NULL THEN 'Only the seller who owns this listing can change it'
+                                  ELSE 'Only a team member who can publish listings can change this team''s listings' END USING ERRCODE = '42501';
     END IF;
     IF p_status = 'published' AND v_row.takedown_at IS NOT NULL THEN
         RAISE EXCEPTION 'This listing was taken down after a copyright claim, so it stays off sale until a reviewer lifts the hold'
@@ -1549,7 +1556,8 @@ END;
 $$;
 
 COMMENT ON FUNCTION catalogue.set_listing_status(uuid, text) IS
-'Move a listing to draft / published / paused / archived, as the seller who created it; a service''s
+'Move a listing to draft / published / paused / archived, as someone who manages it (its owner, or a team''s
+publish_listings holders, catalogue.fn_manages_listing, Decision #500 (A)); a service''s
 blueprint follows. The one door to status, published_at and is_published (Decision #494), hence a definer.
 Publishing needs a title, a price, a slot-1 cover image, (Pipeline) a stage and (product) a file to deliver;
 a published product freezes its attached files (catalogue.fn_freeze_product_version, Decision #488) and a
@@ -1881,8 +1889,8 @@ BEGIN
 END;
 $$;
 
--- The body. INVOKER, run as the door's definer: the seller and, on a team listing, their active
--- membership are checked inline, as the INSERT policies held them. Internal.
+-- The body. INVOKER, run as the door's definer: who may copy is checked inline (catalogue.fn_manages_listing,
+-- Decision #500 (A)), and the copy is made by the copier. Internal.
 CREATE OR REPLACE FUNCTION catalogue.fn_duplicate_listing(p_listing uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1909,11 +1917,14 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'That listing no longer exists' USING ERRCODE = 'PB404';
     END IF;
-    IF v_row.owner_user_id <> v_uid THEN
-        RAISE EXCEPTION 'Only the seller who created this listing can duplicate it' USING ERRCODE = '42501';
+    IF NOT catalogue.fn_manages_listing(p_listing) THEN
+        RAISE EXCEPTION '%', CASE WHEN v_row.owner_team_id IS NULL THEN 'Only the seller who owns this listing can copy it'
+                                  ELSE 'Only a team member who can publish listings can copy this team''s listings' END USING ERRCODE = '42501';
     END IF;
-    IF v_row.owner_team_id IS NOT NULL AND NOT org.is_active_team_member (v_row.owner_team_id) THEN
-        RAISE EXCEPTION 'Only an active member can duplicate this team''s listing' USING ERRCODE = '42501';
+    -- The copy is made by whoever copies it (Decision #500 (A)): a service is delivered by a freelancer,
+    -- as create_listing requires.
+    IF v_row.kind = 'service' AND NOT EXISTS (SELECT 1 FROM org.freelancer_profiles fp WHERE fp.user_id = v_uid) THEN
+        RAISE EXCEPTION 'Only a freelancer can sell a service' USING ERRCODE = '42501';
     END IF;
     -- A copy would put the claimed work back on sale past the hold (Decision #496 (B)).
     IF v_row.takedown_at IS NOT NULL THEN
@@ -1935,6 +1946,7 @@ BEGIN
         SELECT (pg_catalog.jsonb_populate_record(NULL::marketplace.service_blueprints,
             pg_catalog.to_jsonb(v_bp) || pg_catalog.jsonb_build_object(
                 'id', v_subject, 'slug', NULL, 'title', v_title, 'is_published', false,
+                'freelancer_profile_id', v_uid,
                 'availability_preset_id', v_preset,
                 'rating_average', 0, 'rating_count', 0,
                 'created_at', pg_catalog.now(), 'updated_at', pg_catalog.now()
@@ -1945,7 +1957,7 @@ BEGIN
         INSERT INTO catalogue.products
         SELECT (pg_catalog.jsonb_populate_record(NULL::catalogue.products,
             pg_catalog.to_jsonb(v_product) || pg_catalog.jsonb_build_object(
-                'id', v_subject, 'slug', NULL, 'title', v_title,
+                'id', v_subject, 'slug', NULL, 'title', v_title, 'owner_user_id', v_uid,
                 'rating_average', 0, 'rating_count', 0,
                 'created_at', pg_catalog.now(), 'updated_at', pg_catalog.now()
             ))).*
@@ -1955,7 +1967,7 @@ BEGIN
     INSERT INTO catalogue.listings
     SELECT (pg_catalog.jsonb_populate_record(NULL::catalogue.listings,
         pg_catalog.to_jsonb(v_row) || pg_catalog.jsonb_build_object(
-            'id', v_listing, 'title', v_title, 'status', 'draft', 'published_at', NULL, 'promoted', false,
+            'id', v_listing, 'owner_user_id', v_uid, 'title', v_title, 'status', 'draft', 'published_at', NULL, 'promoted', false,
             'service_blueprint_id', CASE WHEN v_row.kind = 'service' THEN v_subject END,
             'product_id', CASE WHEN v_row.kind = 'product' THEN v_subject END,
             'view_count', 0, 'order_count', 0, 'rating_average', 0, 'rating_count', 0,
@@ -1981,9 +1993,11 @@ $$;
 
 COMMENT ON FUNCTION catalogue.fn_duplicate_listing(uuid) IS
 'The body of catalogue.duplicate_listing (the service-role door, T&S SN4). Copy a listing, its subject (product or service blueprint), showcase (by file id), skills, tags and
-the seller''s collections as a new DRAFT with a freshly minted slug and "(copy)" title, as the seller who
-created it. Returns { listing_id, slug }. Refusals: 42501 not the seller · PB404 no such listing · PT423
-the listing is under a takedown hold (Decision #496 (B)).';
+the copier''s collections as a new DRAFT with a freshly minted slug and "(copy)" title, made by the copier: the
+owner of a personal listing, or any publish_listings holder of the owning team (Decision #500 (A)); a team
+listing''s copy is the team''s. Returns { listing_id, slug }. Refusals: 42501 not someone who manages the
+listing, or not a freelancer (a service) · PB404 no such listing · PT423 the listing is under a takedown hold
+(Decision #496 (B)).';
 -- #endregion
 
 -- #region Delete (Decision #221)
@@ -2049,9 +2063,40 @@ COMMENT ON FUNCTION catalogue.fn_listing_engagements(uuid) IS
 instantiated projects and their requests, waitlist places, basket and order lines, reviews, paid
 placements). Zero = deletable. Internal to catalogue.get_listing_engagement / delete_listing.';
 
+-- Who may hard-delete a listing (Decision #500 (A)): a personal listing's owner; on a team's, its creator
+-- while they still hold publish_listings, or a member at the admin or owner rank (a custom role ranks as
+-- its base preset, org.team_members.role). Everyone else who manages it archives it. The rule for
+-- delete_listing and for the console's read below. Internal.
+CREATE OR REPLACE FUNCTION catalogue.fn_may_delete_listing(p_listing uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT auth.uid () IS NOT NULL
+       AND EXISTS (
+           SELECT 1
+             FROM catalogue.listings l
+            WHERE l.id = p_listing
+              AND CASE
+                      WHEN l.owner_team_id IS NULL THEN l.owner_user_id = auth.uid ()
+                      ELSE (l.owner_user_id = auth.uid ()
+                            AND org.fn_member_can ('team', l.owner_team_id, 'publish_listings'::org.workspace_capability))
+                        OR EXISTS (
+                               SELECT 1 FROM org.team_members m
+                                WHERE m.team_id = l.owner_team_id AND m.user_id = auth.uid () AND m.status = 'active'
+                                  AND org.fn_preset_rank (m.role) >= org.fn_preset_rank ('admin'))
+                  END
+       );
+$$;
+
+COMMENT ON FUNCTION catalogue.fn_may_delete_listing(uuid) IS
+'Whether the caller may hard-delete the listing (Decision #500 (A)): a personal listing''s owner; a team listing''s creator while still a publish_listings holder, or a member at the admin or owner rank. Internal: delete_listing and get_listing_engagement.';
+
 -- The console's read of which listings may be deleted: the engagement count of each listing in
--- `p_listings` that the caller created (the same rule as the status and delete doors); listings they
--- did not create are left out, so an absent row means "archive only".
+-- `p_listings` the caller may delete (fn_may_delete_listing, the delete door's rule); the rest are left
+-- out, so an absent row means "archive only".
 CREATE OR REPLACE FUNCTION catalogue.get_listing_engagement(p_listings uuid[])
 RETURNS TABLE (listing_id uuid, engagements integer)
 LANGUAGE plpgsql
@@ -2070,15 +2115,16 @@ BEGIN
         SELECT l.id, catalogue.fn_listing_engagements (l.id)
           FROM catalogue.listings l
          WHERE l.id = ANY (p_listings)
-           AND l.owner_user_id = auth.uid ();
+           AND catalogue.fn_may_delete_listing (l.id);
 END;
 $$;
 
 COMMENT ON FUNCTION catalogue.get_listing_engagement(uuid[]) IS
-'Engagement counts for up to 200 listings the caller created ({ listing_id, engagements }); others are
-omitted. Refusals: 42501 signed out · 22023 more than 200 ids.';
+'Engagement counts for up to 200 listings the caller may delete (catalogue.fn_may_delete_listing;
+{ listing_id, engagements }); others are omitted. Refusals: 42501 signed out · 22023 more than 200 ids.';
 
--- Hard-delete a listing that has never been engaged with, as the seller who created it: its media,
+-- Hard-delete a listing that has never been engaged with (fn_may_delete_listing: a personal listing's
+-- owner; a team listing's creator while still a holder, or an admin or owner, Decision #500 (A)): its media,
 -- skills, tags and collection memberships go with it (FK cascade), and so does its subject — the
 -- product or service blueprint was minted for it alone (create_listing / duplicate_listing), so
 -- leaving it would orphan a slug, a search row and a rating. Saves and recent views of the subject are
@@ -2106,8 +2152,14 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'That listing no longer exists' USING ERRCODE = 'PB404';
     END IF;
-    IF v_row.owner_user_id <> v_uid THEN
-        RAISE EXCEPTION 'Only the seller who created this listing can delete it' USING ERRCODE = '42501';
+    -- A personal listing answers to its owner. A team's is deleted by its creator while they still hold
+    -- publish_listings, or by a member at the admin or owner rank (a custom role ranks as its base
+    -- preset, org.team_members.role); anyone else archives it (Decision #500 (A)).
+    IF NOT catalogue.fn_may_delete_listing(p_listing) THEN
+        RAISE EXCEPTION '%', CASE WHEN v_row.owner_team_id IS NULL
+                                  THEN 'Only the seller who owns this listing can delete it'
+                                  ELSE 'Only the team member who created this listing, or a team admin or owner, can delete it' END
+            USING ERRCODE = '42501';
     END IF;
     -- A held listing is the record of a copyright claim: archived, never deleted (Decision #496 (B)).
     IF v_row.takedown_at IS NOT NULL THEN
@@ -2154,8 +2206,9 @@ END;
 $$;
 
 COMMENT ON FUNCTION catalogue.delete_listing(uuid) IS
-'Hard-delete a listing with no buyer history, and its product or service blueprint, as the seller who
-created it (Decision #221). Returns { listing_id, kind }. Refusals: 42501 signed out / not the seller ·
+'Hard-delete a listing with no buyer history, and its product or service blueprint (Decision #221), as
+catalogue.fn_may_delete_listing allows (Decision #500 (A)). Returns { listing_id, kind }. Refusals: 42501
+signed out / not someone who may delete it ·
 PB404 no such listing · PE409 the listing has buyer history (DETAIL = the count) — archive it instead ·
 PT423 the listing is under a takedown hold (Decision #496 (B)).';
 -- #endregion

@@ -13,6 +13,13 @@
 -- the owner's followers once per first publish, in one daily group (#494 (C)); a product with no file
 -- to deliver does not publish (MK-60, #488 (a)).
 --
+-- Section 10 (Decision #500, MARKETPLACE SC6 step 3): a team's listing answers to the team's
+-- publish_listings, not its creator. A holder creates one; a colleague holding it edits, re-covers,
+-- publishes, pauses and copies it (the copy the team's, made by the copier); a plain member reads it and
+-- its draft service and is refused every write in words; deleting is the creator while still a holder,
+-- or an admin or owner; both freeze hooks ask the same rule (#500 (a)); a team listing binds the team
+-- schedule's presets, which stay the schedule's managers' (#500 (e), (c)).
+--
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     < supabase/probes/catalogue_publish_locks.sql
@@ -493,6 +500,278 @@ BEGIN
         'name', 'Bundle.zip', 'label', 'Bundle', 'extension', '.zip', 'bytes', 1, 'fileId', current_setting('probe.zip')))));
     PERFORM pg_temp.ok((catalogue.set_listing_status(v_listing, 'published') -> 'version' ->> 'version')::integer = 1,
         '9 with a library file attached it publishes and freezes version 1');
+END $$;
+RESET ROLE;
+-- #endregion
+
+-- #region 10. A team's listing answers to the team's publish_listings, not its creator (SC6, #500)
+-- Decision #500 (A), A tightened: any active publish_listings holder edits, publishes, pauses and
+-- duplicates any team listing, and creating one for the team needs it too; deleting is the creator while
+-- still a holder, or a member at the admin or owner rank; the doors' freeze hooks follow (#500 (a)); a
+-- team listing's presets are the team schedule's (#500 (e), (c)). Each refusal says why.
+CREATE FUNCTION pg_temp.duplicate_listing(p_listing uuid) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := catalogue.duplicate_listing(auth.uid(), p_listing);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.duplicate_listing(uuid) TO PUBLIC;
+
+-- The message a statement raises, or NULL when it runs.
+CREATE FUNCTION pg_temp.message_of(p_sql text) RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+    EXECUTE p_sql;
+    RETURN NULL;
+EXCEPTION WHEN OTHERS THEN
+    RETURN SQLERRM;
+END $$;
+GRANT EXECUTE ON FUNCTION pg_temp.message_of(text) TO PUBLIC;
+
+-- A listing's own columns, read past RLS.
+CREATE FUNCTION pg_temp.listing_row(p_id uuid) RETURNS catalogue.listings LANGUAGE sql SECURITY DEFINER AS $$
+    SELECT * FROM catalogue.listings WHERE id = p_id;
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.listing_row(uuid) TO PUBLIC;
+
+-- Whether a member holds bind_seat on a team (the schedule's gate, org.is_team_lead), read past grants.
+CREATE FUNCTION pg_temp.binds_seat(p_team uuid, p_user uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$
+    SELECT 'bind_seat'::org.workspace_capability = ANY (org.fn_member_capabilities('team', p_team, p_user));
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.binds_seat(uuid, uuid) TO PUBLIC;
+
+-- A blueprint's preset binding, read past RLS.
+CREATE FUNCTION pg_temp.bound_preset(p_listing uuid) RETURNS uuid LANGUAGE sql SECURITY DEFINER AS $$
+    SELECT b.availability_preset_id FROM marketplace.service_blueprints b
+      JOIN catalogue.listings l ON l.service_blueprint_id = b.id WHERE l.id = p_listing;
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.bound_preset(uuid) TO PUBLIC;
+
+RESET ROLE;
+DO $$
+DECLARE
+    v_team uuid;
+    v_owner uuid;
+    v_holder uuid;
+    v_member uuid;
+    v_schedule uuid;
+BEGIN
+    -- A team with an owner, a lead (below the admin rank, so the delete rule shows), and a plain member: all adults and
+    -- freelancers, so each can make a service.
+    SELECT t.id INTO v_team
+      FROM org.teams t
+     WHERE EXISTS (SELECT 1 FROM org.team_members m JOIN org.freelancer_profiles fp ON fp.user_id = m.user_id
+                    WHERE m.team_id = t.id AND m.status = 'active' AND m.role = 'owner' AND NOT org.fn_is_minor(m.user_id))
+       AND EXISTS (SELECT 1 FROM org.team_members m JOIN org.freelancer_profiles fp ON fp.user_id = m.user_id
+                    WHERE m.team_id = t.id AND m.status = 'active' AND m.role = 'lead' AND NOT org.fn_is_minor(m.user_id))
+       AND EXISTS (SELECT 1 FROM org.team_members m JOIN org.freelancer_profiles fp ON fp.user_id = m.user_id
+                    WHERE m.team_id = t.id AND m.status = 'active' AND m.role = 'member' AND NOT org.fn_is_minor(m.user_id))
+       AND EXISTS (SELECT 1 FROM scheduling.schedules s WHERE s.owner_type = 'team' AND s.owner_id = t.id)
+     ORDER BY t.id LIMIT 1;
+    IF v_team IS NULL THEN RAISE EXCEPTION 'PROBE FAIL: 10 fixture: no team with an owner, a lead and a member'; END IF;
+    SELECT m.user_id INTO v_owner FROM org.team_members m WHERE m.team_id = v_team AND m.status = 'active' AND m.role = 'owner';
+    SELECT m.user_id INTO v_holder FROM org.team_members m WHERE m.team_id = v_team AND m.status = 'active'
+       AND m.role = 'lead' AND NOT org.fn_is_minor(m.user_id) ORDER BY org.fn_preset_rank(m.role), m.user_id LIMIT 1;
+    SELECT m.user_id INTO v_member FROM org.team_members m JOIN org.freelancer_profiles fp ON fp.user_id = m.user_id
+     WHERE m.team_id = v_team AND m.status = 'active' AND m.role = 'member' AND NOT org.fn_is_minor(m.user_id) ORDER BY m.user_id LIMIT 1;
+    SELECT s.id INTO v_schedule FROM scheduling.schedules s WHERE s.owner_type = 'team' AND s.owner_id = v_team;
+    PERFORM set_config('probe.team', v_team::text, true);
+    PERFORM set_config('probe.team_owner', v_owner::text, true);
+    PERFORM set_config('probe.team_holder', v_holder::text, true);
+    PERFORM set_config('probe.team_member', v_member::text, true);
+    PERFORM set_config('probe.team_schedule', v_schedule::text, true);
+    PERFORM set_config('probe.holder_cover', pg_temp.library_file(v_holder, 'holder-cover.png', 'image/png')::text, true);
+    PERFORM set_config('probe.owner_cover', pg_temp.library_file(v_owner, 'owner-cover.png', 'image/png')::text, true);
+    RAISE NOTICE 'fixture team=% owner=% holder=% member=%', v_team, v_owner, v_holder, v_member;
+END $$;
+
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(current_setting('probe.team_member')::uuid);
+DO $$
+DECLARE
+    v_msg text;
+BEGIN
+    v_msg := pg_temp.message_of(format('SELECT pg_temp.create_listing(''service'', ''Probe member listing'', ''one_off'', %L, ''USD'')',
+        current_setting('probe.team')));
+    PERFORM pg_temp.ok(v_msg LIKE '%can publish listings%',
+        format('10 a member without publish_listings cannot list for the team, and is told why (%s)', v_msg));
+END $$;
+
+-- The holder (a lead, not the owner) creates a team One-Off and puts it together.
+SELECT pg_temp.act(current_setting('probe.team_holder')::uuid);
+DO $$
+DECLARE
+    v_listing uuid;
+BEGIN
+    v_listing := (pg_temp.create_listing('service', 'Probe team one-off', 'one_off', current_setting('probe.team')::uuid, 'USD')
+                  ->> 'listing_id')::uuid;
+    PERFORM set_config('probe.team_listing', v_listing::text, true);
+    PERFORM pg_temp.save_listing(v_listing, jsonb_build_object('amount_cents', 7000));
+    PERFORM catalogue.apply_listing_media(v_listing, jsonb_build_array(jsonb_build_object(
+        'position', 1, 'file_id', current_setting('probe.holder_cover'), 'kind', 'image')));
+    PERFORM set_config('probe.team_listing_2', (pg_temp.create_listing('service', 'Probe holder''s second', 'one_off',
+        current_setting('probe.team')::uuid, 'USD') ->> 'listing_id'), true);
+    PERFORM pg_temp.ok((pg_temp.listing_row(v_listing)).owner_user_id = auth.uid(),
+        '10 a publish_listings holder creates a team listing, as its creator');
+END $$;
+
+-- The owner, a holder who did not create it, edits, re-covers, publishes, pauses and copies it.
+SELECT pg_temp.act(current_setting('probe.team_owner')::uuid);
+DO $$
+DECLARE
+    v_listing uuid := current_setting('probe.team_listing')::uuid;
+    v_copy jsonb;
+BEGIN
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT pg_temp.save_listing(%L, jsonb_build_object(''title'', ''Probe team one-off, retitled by a colleague''))',
+        v_listing)) IS NULL,
+        '10 a colleague holding publish_listings edits a listing they did not create');
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT catalogue.apply_listing_media(%L, jsonb_build_array(jsonb_build_object(
+        ''position'', 1, ''file_id'', %L, ''kind'', ''image'')))', v_listing, current_setting('probe.owner_cover'))) IS NULL,
+        '10 and replaces its showcase with their own picture');
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT catalogue.set_listing_status(%L, ''published'')', v_listing)) IS NULL
+        AND (pg_temp.listing_row(v_listing)).status = 'published',
+        '10 and publishes it (the session-plan freeze asks the same rule, #500 (a))');
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT catalogue.set_listing_status(%L, ''paused'')', v_listing)) IS NULL,
+        '10 and pauses it');
+    v_copy := pg_temp.duplicate_listing(v_listing);
+    PERFORM pg_temp.ok((pg_temp.listing_row((v_copy ->> 'listing_id')::uuid)).owner_team_id = current_setting('probe.team')::uuid
+        AND (pg_temp.listing_row((v_copy ->> 'listing_id')::uuid)).owner_user_id = auth.uid(),
+        '10 and copies it: a team listing''s copy is the team''s, and its creator is whoever copied it');
+    PERFORM set_config('probe.owner_copy', v_copy ->> 'listing_id', true);
+    PERFORM pg_temp.ok(EXISTS (SELECT 1 FROM catalogue.get_listing_engagement(ARRAY[v_listing]) e WHERE e.listing_id = v_listing),
+        '10 the console''s engagement read answers for every listing they manage');
+END $$;
+
+-- A plain member reads the team's listing and its draft service, and is refused every write, in words.
+SELECT pg_temp.act(current_setting('probe.team_member')::uuid);
+DO $$
+DECLARE
+    v_listing uuid := current_setting('probe.team_listing_2')::uuid;
+    v_msg text;
+BEGIN
+    PERFORM pg_temp.ok(EXISTS (SELECT 1 FROM marketplace.service_blueprints b JOIN catalogue.listings l
+                                ON l.service_blueprint_id = b.id WHERE l.id = v_listing),
+        '10 a member reads the team''s draft service, as they read its listing');
+    v_msg := pg_temp.message_of(format('SELECT pg_temp.save_listing(%L, jsonb_build_object(''title'', ''Member edit''))', v_listing));
+    PERFORM pg_temp.ok(v_msg LIKE '%can publish listings%', format('10 a member cannot edit it, and is told why (%s)', v_msg));
+    v_msg := pg_temp.message_of(format('SELECT catalogue.set_listing_status(%L, ''archived'')', v_listing));
+    PERFORM pg_temp.ok(v_msg LIKE '%can publish listings%', format('10 nor change its status (%s)', v_msg));
+    v_msg := pg_temp.message_of(format('SELECT catalogue.apply_listing_media(%L, ''[]''::jsonb)', v_listing));
+    PERFORM pg_temp.ok(v_msg LIKE '%can publish listings%', format('10 nor its showcase (%s)', v_msg));
+    v_msg := pg_temp.message_of(format('SELECT pg_temp.duplicate_listing(%L)', v_listing));
+    PERFORM pg_temp.ok(v_msg LIKE '%can publish listings%', format('10 nor copy it (%s)', v_msg));
+    v_msg := pg_temp.message_of(format('SELECT catalogue.delete_listing(%L)', v_listing));
+    PERFORM pg_temp.ok(v_msg LIKE '%delete%', format('10 nor delete it (%s)', v_msg));
+END $$;
+
+-- Deleting: not a lead who did not create it; the owner (admin rank and up) may; the creator only while
+-- still a holder.
+SELECT pg_temp.act(current_setting('probe.team_holder')::uuid);
+DO $$
+BEGIN
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT catalogue.delete_listing(%L)', current_setting('probe.owner_copy'))) = '42501',
+        '10 a lead cannot delete a colleague''s team listing (below the admin rank)');
+END $$;
+SELECT pg_temp.act(current_setting('probe.team_owner')::uuid);
+DO $$
+BEGIN
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT catalogue.delete_listing(%L)', current_setting('probe.team_listing_2'))) IS NULL,
+        '10 the owner deletes a colleague''s team listing with no history');
+END $$;
+RESET ROLE;
+UPDATE org.team_members SET revoked_capabilities = ARRAY['publish_listings']::org.workspace_capability[]
+ WHERE team_id = current_setting('probe.team')::uuid AND user_id = current_setting('probe.team_holder')::uuid;
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(current_setting('probe.team_holder')::uuid);
+DO $$
+DECLARE
+    v_mine uuid := current_setting('probe.team_listing')::uuid;
+BEGIN
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT pg_temp.save_listing(%L, jsonb_build_object(''title'', ''Mine still?''))', v_mine)) = '42501',
+        '10 a creator who no longer holds publish_listings cannot edit their own team listing');
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT catalogue.delete_listing(%L)', v_mine)) = '42501',
+        '10 nor delete it');
+END $$;
+RESET ROLE;
+UPDATE org.team_members SET revoked_capabilities = '{}'
+ WHERE team_id = current_setting('probe.team')::uuid AND user_id = current_setting('probe.team_holder')::uuid;
+
+-- The product freeze asks the same rule (#500 (a)): a holder who did not create a published team
+-- product freezes it; a plain member does not.
+DO $$
+DECLARE
+    v_product uuid;
+BEGIN
+    SELECT l.id INTO v_product FROM catalogue.listings l
+     WHERE l.owner_team_id = current_setting('probe.team')::uuid AND l.kind = 'product' AND l.status = 'published'
+       AND l.owner_user_id <> current_setting('probe.team_holder')::uuid ORDER BY l.id LIMIT 1;
+    IF v_product IS NULL THEN
+        RAISE NOTICE 'skip 10 product freeze: the team sells no product a colleague created';
+        RETURN;
+    END IF;
+    PERFORM set_config('probe.team_product', v_product::text, true);
+END $$;
+SET LOCAL ROLE service_role;
+DO $$
+BEGIN
+    IF current_setting('probe.team_product', true) IS NULL OR current_setting('probe.team_product', true) = '' THEN RETURN; END IF;
+    PERFORM pg_temp.act(current_setting('probe.team_holder')::uuid);
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT catalogue.fn_freeze_product_version(%L)', current_setting('probe.team_product')))
+        IS DISTINCT FROM '42501',
+        '10 a holder''s publish freezes a colleague''s product (the freeze no longer asks for its creator)');
+    PERFORM pg_temp.act(current_setting('probe.team_member')::uuid);
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT catalogue.fn_freeze_product_version(%L)', current_setting('probe.team_product'))) = '42501',
+        '10 a plain member''s does not');
+END $$;
+RESET ROLE;
+
+-- Presets (#500 (e), (c)): a team listing binds presets on the team's own schedule. The team's presets
+-- are written by the schedule's managers (bind_seat: the owner, admin and lead presets, which all hold
+-- publish_listings too). A custom role that grants publish_listings alone edits the listing and binds it
+-- to one of the team's presets, but writes no preset.
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(current_setting('probe.team_owner')::uuid);
+DO $$
+BEGIN
+    PERFORM set_config('probe.team_preset', scheduling.save_availability_preset(current_setting('probe.team_schedule')::uuid,
+        jsonb_build_object('name', 'Probe team library', 'rules', '[]'::jsonb))::text, true);
+    PERFORM pg_temp.ok(current_setting('probe.team_preset') <> '', '10 fixture: the team''s schedule has a library preset');
+END $$;
+RESET ROLE;
+UPDATE org.team_members SET granted_capabilities = ARRAY['publish_listings']::org.workspace_capability[]
+ WHERE team_id = current_setting('probe.team')::uuid AND user_id = current_setting('probe.team_member')::uuid;
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(current_setting('probe.team_member')::uuid);
+DO $$
+DECLARE
+    v_listing uuid := current_setting('probe.team_listing')::uuid;
+    v_blueprint uuid := (pg_temp.listing_row(v_listing)).service_blueprint_id;
+BEGIN
+    PERFORM pg_temp.ok(NOT pg_temp.binds_seat(current_setting('probe.team')::uuid, auth.uid()),
+        '10 fixture: the member now holds publish_listings without bind_seat');
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT pg_temp.save_listing(%L, jsonb_build_object(''title'', ''Granted edit''))', v_listing)) IS NULL,
+        '10 a custom grant of publish_listings is enough to edit the team''s listing');
+    UPDATE marketplace.service_blueprints SET availability_preset_id = current_setting('probe.team_preset')::uuid WHERE id = v_blueprint;
+    PERFORM pg_temp.ok(pg_temp.bound_preset(v_listing) = current_setting('probe.team_preset')::uuid,
+        '10 and to bind it to one of the team''s presets (the blueprint answers to its listing''s managers)');
+    PERFORM pg_temp.ok(pg_temp.state_of(format('SELECT scheduling.save_availability_preset(%L, %L::jsonb)',
+        current_setting('probe.team_schedule'), jsonb_build_object('name', 'Probe team fork', 'scope', 'service',
+            'blueprint_id', v_blueprint, 'rules', '[]'::jsonb))) = '42501',
+        '10 but the team''s presets, a fork included, stay the schedule''s managers''');
+END $$;
+SELECT pg_temp.act(current_setting('probe.team_holder')::uuid);
+DO $$
+DECLARE
+    v_listing uuid := current_setting('probe.team_listing')::uuid;
+    v_blueprint uuid := (pg_temp.listing_row(v_listing)).service_blueprint_id;
+    v_fork uuid;
+BEGIN
+    v_fork := scheduling.save_availability_preset(current_setting('probe.team_schedule')::uuid, jsonb_build_object(
+        'name', 'Probe holder fork', 'scope', 'service', 'blueprint_id', v_blueprint, 'rules', '[]'::jsonb));
+    UPDATE marketplace.service_blueprints SET availability_preset_id = v_fork WHERE id = v_blueprint;
+    PERFORM pg_temp.ok(pg_temp.bound_preset(v_listing) = v_fork,
+        '10 a lead forks a colleague''s team listing on the team''s schedule and binds it');
 END $$;
 RESET ROLE;
 -- #endregion

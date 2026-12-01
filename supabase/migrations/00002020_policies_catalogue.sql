@@ -10,9 +10,10 @@
 --   * READ   — `anon` and `authenticated` see what is published; the owner (and, for a team-owned
 --              row, an active member of that team) additionally sees their own drafts, paused and
 --              archived rows. A buyer never sees a seller's draft.
---   * WRITE  — the owner only, and the owner is always the CALLER (`owner_user_id = auth.uid()` in
---              every WITH CHECK), so a row can never be created in, or moved into, somebody else's
---              name. There is deliberately no DELETE on the three subject tables: nothing on this
+--   * WRITE  — a listing and its children by whoever manages it (catalogue.fn_manages_listing: its
+--              owner, or a team listing's publish_listings holders, Decision #500 (A)), through
+--              columns that name no owner, so a row can never be moved into somebody else's name;
+--              a collection by its owner alone. There is deliberately no DELETE on the three subject tables: nothing on this
 --              platform is hard-deleted (root CLAUDE.md §5) — a listing is archived by its status.
 --              The one exception, a listing no buyer has engaged with, goes through the
 --              `catalogue.delete_listing` definer (00001170, Decision #221), never a policy.
@@ -45,18 +46,14 @@ SELECT TO authenticated USING (
 -- No INSERT policy since T&S SN4 (#621 (C)): catalogue.create_listing, the catalogue service's definer,
 -- creates a draft in the seller's own name and checks the team itself.
 
--- The WITH CHECK is what stops an owner handing a listing to somebody else in the same statement
--- that edits it (the `files.items` defect of Decision #67): the post-image must still be theirs.
+-- A client updates one column, `updated_at` (00002520), which catalogue.apply_listing_media touches; it
+-- does so for a listing it manages (catalogue.fn_manages_listing: the owner, or a team listing's
+-- publish_listings holders, Decision #500 (A)). No client column names an owner, so no update can hand a
+-- listing to somebody else.
 CREATE POLICY "Sellers update their own listings" ON catalogue.listings FOR
-UPDATE TO authenticated USING (owner_user_id = auth.uid ())
+UPDATE TO authenticated USING (catalogue.fn_manages_listing (id))
 WITH
-    CHECK (
-        owner_user_id = auth.uid ()
-        AND (
-            owner_team_id IS NULL
-            OR org.is_active_team_member (owner_team_id)
-        )
-    );
+    CHECK (catalogue.fn_manages_listing (id));
 
 -- #endregion
 
@@ -125,25 +122,20 @@ SELECT TO anon, authenticated USING (
         )
     );
 
--- The write check asks what apply_listing_media asks of every slot (Decision #494 (A) 4): each file is
--- live, of its kind and the seller's own, or their team's (catalogue.fn_listing_file_ok, 00001170).
+-- Whoever manages the listing writes its showcase (catalogue.fn_manages_listing, Decision #500 (A)). The
+-- write check asks what apply_listing_media asks of every slot (Decision #494 (A) 4): each file is live,
+-- of its kind and the writer's own, or the team's (catalogue.fn_listing_file_ok, 00001170).
 CREATE POLICY "Owners manage their listing media" ON catalogue.listing_media FOR ALL TO authenticated USING (
-    EXISTS (
-        SELECT 1
-        FROM catalogue.listings l
-        WHERE
-            l.id = listing_media.listing_id
-            AND l.owner_user_id = auth.uid ()
-    )
+    catalogue.fn_manages_listing (listing_media.listing_id)
 )
 WITH
     CHECK (
-        EXISTS (
+        catalogue.fn_manages_listing (listing_media.listing_id)
+        AND EXISTS (
             SELECT 1
             FROM catalogue.listings l
             WHERE
                 l.id = listing_media.listing_id
-                AND l.owner_user_id = auth.uid ()
                 AND catalogue.fn_listing_file_ok (listing_media.file_id, l.owner_team_id, listing_media.kind || '/')
                 AND (
                     listing_media.rendition_file_id IS NULL
@@ -166,25 +158,13 @@ SELECT TO anon, authenticated USING (
         )
     );
 
+-- Whoever manages the listing (catalogue.fn_manages_listing: its owner, or a team listing's
+-- publish_listings holders, Decision #500 (A)).
 CREATE POLICY "Owners manage their listing skills" ON catalogue.listing_skills FOR ALL TO authenticated USING (
-    EXISTS (
-        SELECT 1
-        FROM catalogue.listings l
-        WHERE
-            l.id = listing_skills.listing_id
-            AND l.owner_user_id = auth.uid ()
-    )
+    catalogue.fn_manages_listing (listing_skills.listing_id)
 )
 WITH
-    CHECK (
-        EXISTS (
-            SELECT 1
-            FROM catalogue.listings l
-            WHERE
-                l.id = listing_skills.listing_id
-                AND l.owner_user_id = auth.uid ()
-        )
-    );
+    CHECK (catalogue.fn_manages_listing (listing_skills.listing_id));
 
 CREATE POLICY "Listing tags follow their listing" ON catalogue.listing_tags FOR
 SELECT TO anon, authenticated USING (
@@ -196,25 +176,13 @@ SELECT TO anon, authenticated USING (
         )
     );
 
+-- Whoever manages the listing (catalogue.fn_manages_listing: its owner, or a team listing's
+-- publish_listings holders, Decision #500 (A)).
 CREATE POLICY "Owners manage their listing tags" ON catalogue.listing_tags FOR ALL TO authenticated USING (
-    EXISTS (
-        SELECT 1
-        FROM catalogue.listings l
-        WHERE
-            l.id = listing_tags.listing_id
-            AND l.owner_user_id = auth.uid ()
-    )
+    catalogue.fn_manages_listing (listing_tags.listing_id)
 )
 WITH
-    CHECK (
-        EXISTS (
-            SELECT 1
-            FROM catalogue.listings l
-            WHERE
-                l.id = listing_tags.listing_id
-                AND l.owner_user_id = auth.uid ()
-        )
-    );
+    CHECK (catalogue.fn_manages_listing (listing_tags.listing_id));
 
 -- #endregion
 

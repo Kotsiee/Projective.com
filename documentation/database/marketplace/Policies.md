@@ -17,9 +17,9 @@ Migration [`00002018_policies_reviews_marketplace.sql`](../../../supabase/migrat
 
 | Policy                              | Command | Roles         | Rule                                                                                      |
 | :---------------------------------- | :------ | :------------ | :---------------------------------------------------------------------------------------- |
-| Public can view published blueprints | SELECT | public        | `is_published` OR the caller is the freelancer.                                           |
-| Freelancers create own blueprints   | INSERT  | authenticated | `freelancer_profile_id = auth.uid()`, and a team-owned blueprint only as an active member of that team (`org.is_active_team_member`). |
-| Freelancers update own blueprints   | UPDATE  | authenticated | The same predicate on both the pre-image and the post-image.                             |
+| Public can view published blueprints | SELECT | public        | `is_published` OR the caller is the freelancer OR, for a team's blueprint, an active member of the team (as its listing, Decision #500 (A)). |
+| (none since T&S SN4)                | INSERT  | —             | `catalogue.create_listing`, a definer, mints the blueprint; no client role inserts one.   |
+| Freelancers update own blueprints   | UPDATE  | authenticated | A personal blueprint: `freelancer_profile_id = auth.uid()`; a team's: whoever manages its listing (`catalogue.fn_manages_listing`, Decision #500 (A)), on both images. The client's columns are `cover_file_id`, `availability_preset_id` and `updated_at` (`00002520`). |
 
 There is **no DELETE policy**: the previous single `FOR ALL` policy allowed a hard delete that
 cascaded into `catalogue.listings`, and named no team check at all. A blueprint is withdrawn by

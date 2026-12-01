@@ -7,10 +7,16 @@
 
 -- --- from 0215_marketplace.sql ---
 
+-- A team's draft is read by its active members, as its listing is (00002020 "Owners see their own
+-- listings"), so a colleague can open a team service they did not create (Decision #500 (A)).
 CREATE POLICY "Public can view published blueprints" ON marketplace.service_blueprints FOR
 SELECT TO public USING (
         is_published = true
         OR freelancer_profile_id = auth.uid ()
+        OR (
+            owner_team_id IS NOT NULL
+            AND org.is_active_team_member (owner_team_id)
+        )
     );
 
 -- The seller writes their own blueprint, in their own name, and a team-owned blueprint only as an
@@ -24,15 +30,30 @@ SELECT TO public USING (
 -- catalogue service's definer, which checks the freelancer and the team itself. The UPDATE policy below
 -- holds the two columns a client still writes (00002520).
 
+-- A personal blueprint answers to its freelancer; a team's to whoever manages its listing (a
+-- publish_listings holder, catalogue.fn_manages_listing, Decision #500 (A)), not to its creator. The
+-- client's columns name no owner, so no update can hand a blueprint to somebody else.
 CREATE POLICY "Freelancers update own blueprints" ON marketplace.service_blueprints FOR
-UPDATE TO authenticated USING (freelancer_profile_id = auth.uid ())
+UPDATE TO authenticated USING (
+    CASE
+        WHEN owner_team_id IS NULL THEN freelancer_profile_id = auth.uid ()
+        ELSE EXISTS (
+            SELECT 1 FROM catalogue.listings l
+             WHERE l.service_blueprint_id = service_blueprints.id
+               AND catalogue.fn_manages_listing (l.id)
+        )
+    END
+)
 WITH
     CHECK (
-        freelancer_profile_id = auth.uid ()
-        AND (
-            owner_team_id IS NULL
-            OR org.is_active_team_member (owner_team_id)
-        )
+        CASE
+            WHEN owner_team_id IS NULL THEN freelancer_profile_id = auth.uid ()
+            ELSE EXISTS (
+                SELECT 1 FROM catalogue.listings l
+                 WHERE l.service_blueprint_id = service_blueprints.id
+                   AND catalogue.fn_manages_listing (l.id)
+            )
+        END
     );
 
 

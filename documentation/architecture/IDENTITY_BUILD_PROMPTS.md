@@ -201,12 +201,11 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 - **Done:** C6, C7, C9, C10, C26, C28, C29 (SAC1; C6's other claimant,
   [`TRUST_SAFETY_BUILD_PROMPTS.md`](TRUST_SAFETY_BUILD_PROMPTS.md) P2d step 4, is done with it), C8
   (SAC2), C11 (SAC3), C12 (SAC4), C22 and C25 (SAC5), C27 (`18e51318`, #482), C23 (HK1, #614),
-  C18 (SSO1, #613), C19 (ERA1–ERA4, #616, #620, #623, #631).
+  C18 (SSO1, #613), C19 (ERA1–ERA4, #616, #620, #623, #631), C34
+  (MARKETPLACE SC6, #655).
 - **No work order yet** (no prompt in their Track cells at `f2e25929`): C31 and C32 (#478 (d), (e)),
-  C33 (#482 (b)), C35 and C36; C41 (the other audit logs' sweep, found by ERA2, #620). C34 is
-  [`MARKETPLACE_BUILD_PROMPTS.md`](../readiness/MARKETPLACE_BUILD_PROMPTS.md) SC6. C30 is ⏸ (#478
-  (a)).
-- **What UAT needs from §C:** the hosted runbook for C13 and C14; outside this file, C34 and C35.
+  C33 (#482 (b)), C35 and C36; C41 (the other audit logs' sweep, found by ERA2, #620). C30 is ⏸ (#478 (a)).
+- **What UAT needs from §C:** the hosted runbook for C13 and C14; outside this file, C35.
 - **Hosted rows (C13–C16)** need a hosted Supabase project (PRD-G8). Each goes to ✅ with that
   environment's parity output; C14's evidence also needs a dated live Google sign-in, and C15's a
   dated refused-token check.
