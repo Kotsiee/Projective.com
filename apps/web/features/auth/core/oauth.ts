@@ -1,14 +1,17 @@
 import type { AccessTokenClaims } from "@projective/types/auth";
 import { oauthAvatarFromMetadata, safeOAuthAvatarUrl } from "@projective/types/user";
+import { MOCK_OAUTH_AVATAR } from "@web/utils/mock-assets.ts";
 
 /**
- * OAuth pre-fill parsing.
+ * OAuth pre-fill resolution.
  *
  * MVP auth supports Google OAuth (SYSTEM_ARCHITECTURE.md §Authentication). When a Google sign-in
- * succeeds but no Projective profile exists yet, the OAuth callback bounces the user to `/join`
- * with their Google-provided identity as query params, which we parse here to pre-fill the join
- * form. Values are untrusted URL input, so names are length-clamped and the avatar URL is
- * host-allowlisted to avoid pre-filling an arbitrary/hostile image source.
+ * succeeds but no Projective profile exists yet, the OAuth callback sends the user to `/join?oauth=google`
+ * to finish onboarding. The address carries only that marker and the return path: the person's name,
+ * email and picture are personal data, which a URL leaks into history, logs and the `Referer`, so
+ * `/join` reads them on the server from the session the callback just signed in (IDENTITY LOW1 item 4).
+ * Names are length-clamped and the avatar URL is host-allowlisted, because a token this app decodes
+ * without verifying its signature is still untrusted input.
  */
 
 /** Supported identity providers (MVP: Google only; Microsoft/GitHub/Apple are post-MVP). */
@@ -30,19 +33,34 @@ function clampName(value: string | null): string | undefined {
 }
 
 /**
- * Parse OAuth pre-fill from a URL's search params. Returns `null` when the `oauth` marker is absent
- * or names an unsupported provider (so the join form renders in its normal, blank state).
+ * The sample Google identity the NON-LIVE OAuth simulation completes `/join` with: with
+ * `AUTH_BACKEND_LIVE` off there is no Google session to read, and the onboarding pre-fill still has to
+ * be exercisable.
  */
-export function parseOAuthPrefill(params: URLSearchParams): OAuthPrefill | null {
+export const SIMULATED_GOOGLE_PREFILL: OAuthPrefill = {
+	provider: "google",
+	firstName: "Ada",
+	lastName: "Lovelace",
+	email: "ada.lovelace@gmail.com",
+	avatar: safeOAuthAvatarUrl(MOCK_OAUTH_AVATAR),
+};
+
+/**
+ * The pre-fill `/join` renders, or `null` for the normal blank sign-up form.
+ *
+ * Only a `/join` address carrying the `oauth=google` marker asks for one. The identity comes from the
+ * signed-in session's claims ({@link oauthPrefillFromClaims}), never from the query string. With the
+ * auth backend not live (`simulated`) there is no session to read, so the sample identity stands in;
+ * live, a marker with no federated session behind it gets no pre-fill, so nobody can present a
+ * hand-typed identity as a Google one.
+ */
+export function resolveJoinPrefill(
+	params: URLSearchParams,
+	claims: AccessTokenClaims | null | undefined,
+	simulated: boolean,
+): OAuthPrefill | null {
 	if (params.get("oauth") !== "google") return null;
-	return {
-		provider: "google",
-		firstName: clampName(params.get("firstName")),
-		lastName: clampName(params.get("lastName")),
-		email: clampName(params.get("email")),
-		// The avatar is host-allowlisted by the shared rule (`@projective/types/user`).
-		avatar: safeOAuthAvatarUrl(params.get("avatar")),
-	};
+	return oauthPrefillFromClaims(claims) ?? (simulated ? SIMULATED_GOOGLE_PREFILL : null);
 }
 
 /**

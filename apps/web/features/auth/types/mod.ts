@@ -84,6 +84,11 @@ export interface JoinFormProps {
 	intent: UserIntent | "";
 	prefill: OAuthPrefill | null;
 	/**
+	 * True when this browser session carries the server's under-13 lock cookie (Decision #208): the page
+	 * renders the minimum-age message in place of the form, in every tab (IDENTITY LOW1 item 5).
+	 */
+	ageLocked?: boolean;
+	/**
 	 * `"owner"` on `/join?complete=owner`: a signed-in enterprise owner with no profile yet; `"terms"` on
 	 * `/join?complete=terms`: a signed-in person accepting a material new version (Decision #446).
 	 */

@@ -30,8 +30,9 @@ function redirect(location: string, cookies: string[] = []): Response {
  * `GET /api/auth/callback` — the OAuth return leg. Google → GoTrue redirect here with a `code`; the
  * fat {@link AuthBackendService} exchanges it (using the round-tripped PKCE verifier from cookies)
  * for a session. On success we mint the `sb-*` session cookies and route:
- *  - a **new** Google identity (no Projective profile yet) → `/join` pre-filled to finish onboarding
- *    (they're already authenticated, so `/join` completes via `complete_onboarding`);
+ *  - a **new** Google identity (no Projective profile yet) → `/join?oauth=google` to finish onboarding
+ *    (they're already authenticated, so `/join` pre-fills from the new session's claims and completes
+ *    via `complete_onboarding`; no name or email rides the URL);
  *  - an **existing** user → their captured return path.
  * The spent verifier cookie is always cleared. Failures land on `/login?notice=oauth_failed`.
  */
@@ -77,10 +78,7 @@ export const handler = define.handlers({
 			// Through the shared builder, because this is not the only place that address gets built:
 			// the dashboard guard sends the same identity back here if they abandon the form, and two
 			// hand-rolled copies of one URL is how the `oauth` marker goes missing from one of them.
-			return redirect(
-				joinCompletionTarget({ provider: "google", ...result.identity }, redirectTo),
-				cookies,
-			);
+			return redirect(joinCompletionTarget({ provider: "google" }, redirectTo), cookies);
 		}
 
 		return redirect(redirectTo, cookies);

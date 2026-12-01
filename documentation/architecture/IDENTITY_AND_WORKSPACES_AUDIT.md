@@ -76,6 +76,9 @@
 - **LOW1 items 1–3, 8, 9:** IW-L3 (`75b39a6d`), IW-L4 (`e8b563b8`), IW-L5 (`6b4cf32b`) and the
   `readActor` duplicate (`77b44320`) fixed; IW-L6's enterprise arm recorded as intended
   (`database/org/Functions.md`).
+- **LOW1 items 4–7 (`LOW1SHA`):** `/join` reads its OAuth pre-fill from the verified session (4)
+  and its under-13 lock from the server's cookie (5); `/register`, `/onboarding` and `/reset`
+  answer 308 (6); `safeRedirect` refuses every `/api` door but the two download doors (7).
 - **HK1 (Decision #614):** IW-M6's two dead tables dropped; K11 / IW-L7's seven split-table
   cascades and IW-M10's `enterprise_members.user_id` cascade are ON DELETE RESTRICT (#410 (c)
   ruled yes); probe `identity_restrict.sql`.
@@ -85,8 +88,8 @@
 - **Done (ERA4, #631, `ERA4SHA`):** F1 and the rest of K1. An account erasure keeps only a legal
   hold of the identity set in Vault, destroyed when its classes pass; a restore replays every erasure
   from a PII-free tombstone also kept off the database; probe `legal_hold_vault.sql`.
-- **Open:** ARC1; MFA2 → MFA3; MIN1; MIN2; RLS1 (last); LOW1 items 4–7; the roadmap prompts X1 and
-  X2; the Z1 docs sweep (§12).
+- **Open:** ARC1; MFA2 → MFA3; MIN1; MIN2; RLS1 (last); the roadmap prompts X1 and X2; the Z1
+  docs sweep (§12).
 
 ## 0. Premise corrections
 
@@ -185,7 +188,7 @@ Routes are `apps/web/routes/api/auth/*` unless noted. Service methods are in ABS
 | PII in URLs               | ⚠️ OAuth pre-fill puts email and name in the `/join` query string                                                                                                                                    | `features/auth/core/auth-routing.ts:95-101`      |
 
 Status: stub trust (IW-M1), join enumeration (IW-M3), rate limiting (IW-H3) and CSRF (IW-M2) Fixed
-(`12a80862`); the `/api/*` return target and the PII in URLs → LOW1; the SSO domain reveal Open (no
+(`12a80862`); the `/api/*` return target and the PII in URLs Fixed (LOW1, `LOW1SHA`); the SSO domain reveal Open (no
 prompt). Per row: §7.
 
 ---
@@ -255,7 +258,7 @@ prompt). Per row: §7.
 **Since (doc-derived):** the enterprise path now collects the owner's name and DoB on step 1.6, the
 under-13 lock covers it, and an owner under 18 is refused (OWN1, `96599cea`; OWN2, `aaaeab07`):
 IW-H2 Fixed. Step 1.6 fits the fixed frame unscrolled at 1440, 900 and 390 px (OWN2). The page lock
-cookie → LOW1 (5); the SSO bypass → X1 (a JIT seat must route through `/join` completion).
+cookie Fixed (LOW1 (5), `LOW1SHA`); the SSO bypass → X1 (a JIT seat must route through `/join` completion).
 
 ### 4.2 Restricted-surface masking (13–17)
 
@@ -340,7 +343,7 @@ match their route files. These conformance gaps remain (all Low, doc or dead-cod
 - Minor: restricted paths 303 to `/home`.
 - Non-freelancer on `/teams`: 303 to `/home?notice=teams-freelancer`.
 
-Status: items 1, 3, 4 and 5 Fixed in ROUTING.md (Wave 1.1, `94d22e84`; §13). Item 2 Open → LOW1 (6).
+Status: items 1, 3, 4 and 5 Fixed in ROUTING.md (Wave 1.1, `94d22e84`; §13). Item 2 Fixed (LOW1 (6), `LOW1SHA`: the three aliases answer 308).
 `ROUTING.md` cites this section as "IDG §4.5" (:136, :172, :699); IDG never had a §4.5.
 
 ### 4.6 Design-system defects (auth surfaces)
@@ -635,9 +638,9 @@ and should carry a probe in `supabase/probes/`. Their fixes:
 | IW-D4 | `.passport` and the never-imported `PassportCard.tsx` (IDG §3: delete `PassportCard`)                                         | §4.6           | Fixed (`e30b4111`)                                                                                               |
 | IW-D5 | Inline `style` in `JoinArt.tsx`                                                                                               | §4.6           | Fixed (`e30b4111`)                                                                                               |
 | —     | `/join` steps scroll internally                                                                                               | §4.1           | Partly fixed (Enterprise 1.6 fits the frame unscrolled; OWN2, `aaaeab07`); the other tall steps Open (no prompt) |
-| —     | The `/join` page ignores the server lock cookie                                                                               | §4.1           | Open → LOW1 (5)                                                                                                  |
-| —     | OAuth pre-fill PII sits in the query string                                                                                   | §2.2           | Open → LOW1 (4)                                                                                                  |
-| —     | `safeRedirect` accepts `/api/*` as a return target                                                                            | §2.2           | Open → LOW1 (7)                                                                                                  |
+| —     | The `/join` page ignores the server lock cookie                                                                               | §4.1           | Fixed (LOW1 (5), `LOW1SHA`)                                                                                      |
+| —     | OAuth pre-fill PII sits in the query string                                                                                   | §2.2           | Fixed (LOW1 (4), `LOW1SHA`)                                                                                      |
+| —     | `safeRedirect` accepts `/api/*` as a return target                                                                            | §2.2           | Fixed (LOW1 (7), `LOW1SHA`)                                                                                      |
 | —     | SSO reveals which domains are configured                                                                                      | §2.2           | Open (no prompt)                                                                                                 |
 | —     | `teams.visibility` has no CHECK                                                                                               | §6.1           | Fixed (`81a108f0`)                                                                                               |
 | —     | `enable_freelancer_profile` has a loose `search_path`                                                                         | §4.3           | Fixed (`81a108f0`)                                                                                               |
@@ -646,7 +649,7 @@ and should carry a probe in `supabase/probes/`. Their fixes:
 | —     | `live-detail.ts:357` recomputes `effectivePermissions` for display; the contract test does not pin the union/revoke semantics | §5.2           | Open (no prompt)                                                                                                 |
 | —     | Retention windows are hard-coded                                                                                              | §6.5           | Ruled → I1 (b); Fixed: dials (ERA2, #620)                                                                                    |
 | —     | No vault-rights reconciler exists                                                                                             | §5.3           | Open (no prompt)                                                                                                 |
-| —     | The `/register` and `/reset` dead aliases                                                                                     | §4.5           | Open → LOW1 (6)                                                                                                  |
+| —     | The `/register` and `/reset` dead aliases                                                                                     | §4.5           | Fixed (LOW1 (6), `LOW1SHA`)                                                                                      |
 | —     | The ROUTING.md and database-doc drift (§4.5, §6.1–6.2)                                                                        | §4.5, §6.1–6.2 | Fixed (`81a108f0`, `4c9482a2`, `94d22e84`; §13)                                                                  |
 
 ---
@@ -962,7 +965,7 @@ are the tree's on 2026-11-11.
 | ROUTING.md: route-table rows for `/join`, `/login`, `/verify`, `/forgot-password`, `/become-partner`; an `/api/auth/*` table | Fixed (`94d22e84`): ROUTING:136-139, 161, 694-716                                                                    |
 | ROUTING.md: correct the `(auth)` group's chrome and guard                                                                    | Fixed: ROUTING:14, 60                                                                                                |
 | ROUTING.md: complete the `(dashboard)` middleware bullet                                                                     | Fixed (`94d22e84`): ROUTING:47-59 (OWN2 added `?complete=owner`)                                                     |
-| ROUTING.md: remove or redirect `/register` and `/reset`                                                                      | Doc: ROUTING:76 lists `AUTH_PATHS` without them; the code half Open → LOW1 (6)                                       |
+| ROUTING.md: remove or redirect `/register` and `/reset`                                                                      | Doc: ROUTING:76 lists `AUTH_PATHS` without them; the code half Fixed (LOW1 (6), `LOW1SHA`)                                       |
 | ROUTING.md: fix the catalogue `[id]` segment                                                                                 | Fixed (`94d22e84`): ROUTING:172                                                                                      |
 | `database/*/Tables.md`: the missing columns and the second `session_context` FK                                              | Fixed (`4c9482a2`): `security/Tables.md:18`; `org/Tables.md` (e.g. :61, :93, :240, :722-724)                         |
 | `database/security/Tables.md`, `Policies.md`: mark the four RLS-off tables                                                   | Fixed (`81a108f0`; RLS now on): `security/Tables.md:55-57`, `security/Policies.md:13-19`                             |

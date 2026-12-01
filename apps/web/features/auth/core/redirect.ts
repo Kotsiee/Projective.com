@@ -28,12 +28,51 @@ const AUTH_PATHS = [
 	"/login",
 	"/join",
 	"/register",
+	"/onboarding",
 	"/verify",
 	"/forgot-password",
 	"/reset",
 	"/logout",
 	"/api/auth",
 ] as const;
+
+/**
+ * The retired auth addresses and the page each now answers with a `308` (IDENTITY LOW1 item 6):
+ * `/register` was renamed `/join` (2026-07-13), `/onboarding` is `/join`'s wizard, and `/reset` is the
+ * code step of `/forgot-password` (#448). Each keeps its query string, so a captured `redirectTo`
+ * survives the hop.
+ */
+export const LEGACY_AUTH_ALIASES = {
+	"/register": "/join",
+	"/onboarding": "/join",
+	"/reset": "/forgot-password",
+} as const;
+
+/** The address a retired auth alias answers with: its successor, carrying the request's own query. */
+export function legacyAuthAliasTarget(
+	alias: keyof typeof LEGACY_AUTH_ALIASES,
+	search: string,
+): string {
+	return `${LEGACY_AUTH_ALIASES[alias]}${search}`;
+}
+
+/**
+ * The API addresses a browser does land on: the two signed-in download doors, which send a signed-out
+ * navigation through `/login?redirectTo=` their own address and stream the file once the person is
+ * back (`/api/downloads/[entitlement]/[fileId]`, `/api/sessions/[slug]/files/[fileId]`). Every other
+ * `/api/*` path is a JSON door, never a post-auth destination (IDENTITY LOW1 item 7).
+ */
+const NAVIGABLE_API_PATHS: readonly RegExp[] = [
+	/^\/api\/downloads\/[^/]+\/[^/]+$/,
+	/^\/api\/sessions\/[^/]+\/files\/[^/]+$/,
+];
+
+/** True when a path is an `/api` door a browser should never be returned to after signing in. */
+export function isApiPath(path: string): boolean {
+	const pathname = path.split(/[?#]/)[0].toLowerCase().replace(/\/+$/, "") || "/";
+	if (pathname !== "/api" && !pathname.startsWith("/api/")) return false;
+	return !NAVIGABLE_API_PATHS.some((pattern) => pattern.test(pathname));
+}
 
 /** True if the string contains any C0 control character or DEL — never valid in a redirect path. */
 function hasControlChar(value: string): boolean {
@@ -57,9 +96,10 @@ export function isAuthPath(path: string): boolean {
  * Normalise an untrusted return path to a safe same-origin path, or fall back.
  *
  * Accepts only a string beginning with a single `/` (an in-app path). Rejects protocol-relative
- * (`//evil.com`), backslash tricks, absolute URLs, control characters, and any auth route (which
- * would bounce the user back into the flow they just completed). A fallback that is itself an auth
- * route degrades to {@link DEFAULT_REDIRECT} rather than being trusted by virtue of its position.
+ * (`//evil.com`), backslash tricks, absolute URLs, control characters, any auth route (which would
+ * bounce the user back into the flow they just completed) and any `/api` door but the two download
+ * doors ({@link isApiPath}). A fallback that is itself refused degrades to {@link DEFAULT_REDIRECT}
+ * rather than being trusted by virtue of its position.
  */
 export function safeRedirect(
 	raw: string | null | undefined,
@@ -76,6 +116,7 @@ function isSafePath(raw: string | null | undefined): raw is string {
 	if (raw.startsWith("//") || raw.startsWith("/\\")) return false; // protocol-relative
 	if (hasControlChar(raw)) return false;
 	if (isAuthPath(raw)) return false; // never land back inside the auth flow
+	if (isApiPath(raw)) return false; // a JSON door is not a page
 	return true;
 }
 

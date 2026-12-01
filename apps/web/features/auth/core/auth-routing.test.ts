@@ -1,10 +1,10 @@
 import { assertEquals } from "@std/assert";
 import {
 	isOwnerCompletion,
+	isTermsCompletion,
 	joinCompletionTarget,
 	oauthSimulationTarget,
 	ownerCompletionTarget,
-	isTermsCompletion,
 	resolveAuthScreenBounce,
 	resolveOnboardingBounce,
 	resolveTermsBounce,
@@ -78,15 +78,16 @@ Deno.test("a simulated sign-in refuses a hostile or self-referential return path
 	}
 });
 
-Deno.test("a simulated SIGN-UP still pre-fills /join and carries the return path onward", () => {
+Deno.test("a simulated SIGN-UP reaches /join's completion and carries the return path onward", () => {
 	const target = oauthSimulationTarget(
 		new URLSearchParams({ mode: "signup", redirectTo: "/explore" }),
 	);
 	const url = new URL(target, "https://projective.test");
 	assertEquals(url.pathname, "/join");
 	assertEquals(url.searchParams.get("oauth"), "google");
-	assertEquals(url.searchParams.get("email"), "ada.lovelace@gmail.com");
 	assertEquals(url.searchParams.get("redirectTo"), "/explore");
+	// The sample identity is the page's to supply (resolveJoinPrefill), never the URL's.
+	assertEquals([...url.searchParams.keys()].sort(), ["oauth", "redirectTo"]);
 });
 
 Deno.test("an absent mode keeps the historical sign-up behaviour", () => {
@@ -121,15 +122,28 @@ Deno.test("an identity /join cannot complete is left alone rather than sent to a
 	// account — so the OAuth form could not be submitted; and with no owner objective there is no other.
 	assertEquals(resolveOnboardingBounce({ onboarded: false }, null, at("/projects")), null);
 });
-Deno.test("a CONFIRMED absent profile is sent to /join with its pre-fill and its captured path", () => {
+Deno.test("a CONFIRMED absent profile is sent to /join's completion with its captured path", () => {
 	const url = new URL(
 		resolveOnboardingBounce({ onboarded: false }, ADA, at("/projects?create=1"))!,
 		"https://projective.test",
 	);
 	assertEquals(url.pathname, "/join");
 	assertEquals(url.searchParams.get("oauth"), "google");
-	assertEquals(url.searchParams.get("email"), "ada@x.com");
 	assertEquals(url.searchParams.get("redirectTo"), "/projects?create=1");
+});
+
+Deno.test("no name, email or picture rides a /join completion address (IDENTITY LOW1 item 4)", () => {
+	// /join reads the pre-fill from the session's claims; a URL leaks into history, logs and Referer.
+	for (
+		const target of [
+			joinCompletionTarget(ADA, "/projects"),
+			resolveOnboardingBounce({ onboarded: false }, ADA, at("/wallet"))!,
+			oauthSimulationTarget(new URLSearchParams({ mode: "signup" })),
+		]
+	) {
+		const url = new URL(target, "https://projective.test");
+		assertEquals([...url.searchParams.keys()].sort(), ["oauth", "redirectTo"], target);
+	}
 });
 
 Deno.test("the bounce destination is one the auth-screen guard lets render", () => {

@@ -11,21 +11,23 @@ import type { JoinFormProps } from "../types/mod.ts";
  * JoinExperience — the `/join` island. It owns the single wizard store and renders BOTH columns from
  * it: the live summary/passport panel (left) and the stepped form (right). Because both read the same
  * signals, typing on the right updates the passport on the left in real time. All server-parsed props
- * (return path, account type, initial intent, OAuth pre-fill) seed the store once on mount.
+ * (return path, account type, initial intent, OAuth pre-fill, the age lock) seed the store once on
+ * mount. The server's lock cookie locks the first paint; the tab's own session flag (set the moment
+ * this tab refuses a date of birth) is the client twin.
  */
 export default function JoinExperience(props: JoinFormProps) {
-	const store = useMemo(
-		() =>
-			createJoinStore({
-				redirectTo: props.redirectTo,
-				accountType: props.accountType,
-				intent: props.intent,
-				prefill: props.prefill,
-				complete: props.complete,
-				reaccept: props.reaccept,
-			}),
-		[],
-	);
+	const store = useMemo(() => {
+		const created = createJoinStore({
+			redirectTo: props.redirectTo,
+			accountType: props.accountType,
+			intent: props.intent,
+			prefill: props.prefill,
+			complete: props.complete,
+			reaccept: props.reaccept,
+		});
+		if (props.ageLocked) created.ageLocked.value = true;
+		return created;
+	}, []);
 
 	useEffect(() => {
 		if (isJoinAgeLocked()) store.ageLocked.value = true;

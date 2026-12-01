@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { oauthPrefillFromClaims } from "./oauth.ts";
+import { oauthPrefillFromClaims, resolveJoinPrefill, SIMULATED_GOOGLE_PREFILL } from "./oauth.ts";
 
 const google = (user: Record<string, unknown>) => ({
 	sub: "u1",
@@ -72,3 +72,46 @@ Deno.test("a non-string metadata value is ignored rather than coerced", () => {
 	assertEquals(prefill.email, undefined);
 	assertEquals(prefill.provider, "google");
 });
+
+// #region /join's pre-fill comes from the session, never the query string (IDENTITY LOW1 item 4)
+const marker = (extra: Record<string, string> = {}) =>
+	new URLSearchParams({ oauth: "google", redirectTo: "/projects", ...extra });
+
+Deno.test("/join without the oauth marker renders the blank sign-up form", () => {
+	assertEquals(resolveJoinPrefill(new URLSearchParams(), google({ name: "Ada" }), false), null);
+	assertEquals(resolveJoinPrefill(new URLSearchParams(), null, true), null);
+});
+
+Deno.test("the pre-fill is the signed-in session's identity", () => {
+	const prefill = resolveJoinPrefill(
+		marker(),
+		google({ full_name: "Ada King Lovelace", email: "ada@x.com" }),
+		false,
+	)!;
+	assertEquals(prefill.firstName, "Ada");
+	assertEquals(prefill.email, "ada@x.com");
+});
+
+Deno.test("a name or email typed into the query string is never pre-filled", () => {
+	// Live, with a federated session: the session wins and the hand-typed values are ignored.
+	const spoofed = marker({ firstName: "Mallory", email: "mallory@evil.example" });
+	const fromSession = resolveJoinPrefill(
+		spoofed,
+		google({ name: "Ada", email: "ada@x.com" }),
+		false,
+	)!;
+	assertEquals(fromSession.firstName, "Ada");
+	assertEquals(fromSession.email, "ada@x.com");
+	// Live, with no federated session behind the marker: no pre-fill at all.
+	assertEquals(resolveJoinPrefill(spoofed, null, false), null);
+	assertEquals(
+		resolveJoinPrefill(spoofed, { sub: "u1", app_metadata: { provider: "email" } }, false),
+		null,
+	);
+});
+
+Deno.test("the non-live simulation completes /join with the sample identity", () => {
+	assertEquals(resolveJoinPrefill(marker(), null, true), SIMULATED_GOOGLE_PREFILL);
+	assertEquals(SIMULATED_GOOGLE_PREFILL.email, "ada.lovelace@gmail.com");
+});
+// #endregion

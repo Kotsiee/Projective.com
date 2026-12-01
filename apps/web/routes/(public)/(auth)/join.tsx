@@ -2,18 +2,28 @@ import { page } from "fresh";
 import { define } from "@web/utils/state.ts";
 import JoinExperience from "@features/auth/islands/JoinExperience.island.tsx";
 import { readRedirect } from "@features/auth/core/redirect.ts";
-import { parseOAuthPrefill } from "@features/auth/core/oauth.ts";
+import { resolveJoinPageIdentity } from "@features/auth/core/join-page.ts";
 import { isOwnerCompletion, isTermsCompletion } from "@features/auth/core/auth-routing.ts";
 import { reacceptDocuments } from "@features/legal/core/reaccept.ts";
 import { isTermsDueRequest } from "@web/utils/terms-gate.ts";
 import { captchaSiteKeyFor } from "@features/auth/core/captcha.ts";
+import { readCookies } from "@web/utils/auth-cookies.ts";
+import { isAuthBackendLive } from "@projective/backend/core/supabase.ts";
 import type { AccountType, UserIntent } from "@features/auth/types/mod.ts";
 
 /**
  * `/join` — account creation (canonical signup route; supersedes `/register`). Thin controller: it
- * parses the return path, account type, initial intent, and any Google OAuth pre-fill off the URL
- * server-side, then hands them to the JoinForm island. The island owns the interactive flow
- * (individual quick form ⇄ enterprise wizard, age-gate, validation).
+ * parses the return path, account type and initial intent off the URL server-side, then hands them to
+ * the JoinForm island. The island owns the interactive flow (individual quick form ⇄ enterprise
+ * wizard, age-gate, validation).
+ *
+ * A federated sign-up arrives as `/join?oauth=google` and nothing more: its pre-fill (name, email,
+ * picture) is read from the signed-in session's claims here, never from the query string
+ * (`resolveJoinPrefill`, IDENTITY LOW1 item 4).
+ *
+ * The under-13 lock (Decision #208) is read from the `pj_join_age_lock` cookie `/api/auth/join` sets,
+ * so a new tab in the same browser session renders the minimum-age message rather than a form whose
+ * every submission the server would refuse (IDENTITY LOW1 item 5).
  *
  * `/join?complete=owner` is the completion state: a signed-in enterprise owner with no profile gives
  * the name and date of birth step 1.6 now asks for (Decision #336, ruling I2). Only that account
@@ -62,11 +72,18 @@ export const handler = define.handlers({
 			: intentParam === "client"
 			? "client"
 			: "";
+		const { prefill, ageLocked } = resolveJoinPageIdentity({
+			params,
+			cookies: readCookies(ctx.req),
+			isAuthenticated: !!ctx.state.isAuthenticated,
+			simulated: !isAuthBackendLive(),
+		});
 		return page({
 			redirectTo,
 			accountType,
 			intent,
-			prefill: parseOAuthPrefill(params),
+			prefill,
+			ageLocked,
 			complete,
 			reaccept: complete === "terms" ? reacceptDocuments() : undefined,
 			captchaSiteKey: complete ? null : captchaSiteKeyFor(ctx.req),

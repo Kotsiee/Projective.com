@@ -8,7 +8,6 @@
  */
 
 import { readRedirect, safeRedirect } from "./redirect.ts";
-import { MOCK_OAUTH_AVATAR } from "@web/utils/mock-assets.ts";
 
 /** Which screen a federated sign-in was started from. */
 export type OAuthMode = "signin" | "signup";
@@ -107,8 +106,9 @@ export function resolveTermsBounce(
  * screen the user started on rather than from a profile read:
  *  - `signin` → an existing user, so return them to their captured path. Sending a returning user to
  *    `/join` is the redirect bug this parameter exists to prevent.
- *  - `signup` (or absent) → a brand-new identity, so pre-fill `/join` with a sample Google profile so
- *    the onboarding pre-fill UX stays exercisable without a wired Google client.
+ *  - `signup` (or absent) → a brand-new identity, sent to `/join?oauth=google`, where the page
+ *    pre-fills the sample Google profile (`SIMULATED_GOOGLE_PREFILL`) so the onboarding pre-fill UX
+ *    stays exercisable without a wired Google client.
  *
  * The LIVE path never consults this: the callback resolves new-vs-returning from the database, which
  * outranks which button was pressed.
@@ -117,42 +117,29 @@ export function oauthSimulationTarget(params: URLSearchParams): string {
 	const redirectTo = safeRedirect(params.get("redirectTo"));
 	if (params.get("mode") === "signin") return redirectTo;
 
-	return joinCompletionTarget({
-		provider: "google",
-		firstName: "Ada",
-		lastName: "Lovelace",
-		email: "ada.lovelace@gmail.com",
-		avatar: MOCK_OAUTH_AVATAR,
-	}, redirectTo);
+	return joinCompletionTarget({ provider: "google" }, redirectTo);
 }
 
 /**
  * The `/join` URL that lets an ALREADY-AUTHENTICATED federated identity finish creating its profile.
  *
  * One builder, three callers — the OAuth callback, the non-live simulation, and the un-onboarded
- * bounce below — because they are all asking for the same address and had begun to drift: the
- * callback omits an absent name, the simulation always had all four, and a third hand-rolled copy is
- * how the `oauth` marker eventually goes missing from one of them. That marker is not decoration.
- * `/join` reads it to decide the account is federated and must be completed in place rather than
- * signed up from scratch, and {@link resolveAuthScreenBounce} reads it to let an authenticated
- * visitor through a screen it otherwise bounces them off. Without it the user is thrown back to
- * wherever they came from, or asked to choose a password for an account that already exists.
+ * bounce below — because they are all asking for the same address, and a hand-rolled copy is how the
+ * `oauth` marker eventually goes missing from one of them. That marker is not decoration. `/join`
+ * reads it to decide the account is federated and must be completed in place rather than signed up
+ * from scratch, and {@link resolveAuthScreenBounce} reads it to let an authenticated visitor through a
+ * screen it otherwise bounces them off. Without it the user is thrown back to wherever they came
+ * from, or asked to choose a password for an account that already exists.
+ *
+ * The address carries the marker and the return path and nothing else: the name, email and picture
+ * are personal data, and `/join` reads them from the session's own claims on the server
+ * (`resolveJoinPrefill`, IDENTITY LOW1 item 4).
  */
 export function joinCompletionTarget(
-	prefill: {
-		provider?: string;
-		firstName?: string;
-		lastName?: string;
-		email?: string;
-		avatar?: string;
-	} | null,
+	prefill: { provider?: string } | null,
 	redirectTo: string,
 ): string {
 	const params = new URLSearchParams({ oauth: prefill?.provider ?? "google" });
-	if (prefill?.firstName) params.set("firstName", prefill.firstName);
-	if (prefill?.lastName) params.set("lastName", prefill.lastName);
-	if (prefill?.email) params.set("email", prefill.email);
-	if (prefill?.avatar) params.set("avatar", prefill.avatar);
 	params.set("redirectTo", safeRedirect(redirectTo));
 	return `/join?${params.toString()}`;
 }
@@ -198,8 +185,9 @@ export function joinCompletionTarget(
  * A pre-fill wins when both are present, since only a federated identity carries one. Anything else
  * is left where it is, and the write path refuses it in words.
  *
- * The destination carries the pre-fill (when there is one) so the form is the one the callback would
- * have shown, and the captured path so finishing returns them to what they were trying to do. It is
+ * The destination carries the `oauth` marker (when there is a pre-fill), so `/join` renders the form
+ * the callback would have shown from the same session's claims, and the captured path so finishing
+ * returns them to what they were trying to do. It is
  * never `/join` itself — {@link safeRedirect} rejects an auth path, so the return trip cannot loop.
  */
 export function resolveOnboardingBounce(

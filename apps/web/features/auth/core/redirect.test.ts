@@ -1,7 +1,10 @@
 import { assertEquals } from "@std/assert";
 import {
 	DEFAULT_REDIRECT,
+	isApiPath,
 	isAuthPath,
+	LEGACY_AUTH_ALIASES,
+	legacyAuthAliasTarget,
 	readRedirect,
 	safeRedirect,
 	withRedirect,
@@ -88,5 +91,75 @@ Deno.test("withRedirect appends to a base path that already carries a query", ()
 		withRedirect("/api/auth/oauth/google?mode=signin", "/explore"),
 		"/api/auth/oauth/google?mode=signin&redirectTo=%2Fexplore",
 	);
+});
+// #endregion
+
+// #region An /api door is never a post-auth destination (IDENTITY LOW1 item 7)
+Deno.test("safeRedirect refuses an /api door", () => {
+	for (
+		const path of [
+			"/api",
+			"/api/",
+			"/api/wallet/overview",
+			"/API/projects/list?x=1",
+			"/api/user/me",
+		]
+	) {
+		assertEquals(safeRedirect(path), DEFAULT_REDIRECT, path);
+		assertEquals(isApiPath(path), true, path);
+	}
+	// A fallback that is an /api door is refused too.
+	assertEquals(safeRedirect(null, "/api/wallet/overview"), DEFAULT_REDIRECT);
+	// Ordinary pages that merely start with the letters are untouched.
+	for (const path of ["/apis", "/apiary", "/projects/api"]) {
+		assertEquals(safeRedirect(path), path, path);
+	}
+});
+
+Deno.test("the two download doors a signed-out navigation returns to stay honoured", () => {
+	// Both 303 a signed-out navigation to /login?redirectTo= their own address, then stream the file.
+	for (
+		const path of [
+			"/api/downloads/ent-123/fil-456",
+			"/api/sessions/ses-abc/files/fil-789?inline=1",
+		]
+	) {
+		assertEquals(isApiPath(path), false, path);
+		assertEquals(safeRedirect(path), path, path);
+	}
+	// Only those exact shapes: a deeper or shallower path is a JSON door like any other.
+	for (const path of ["/api/downloads/ent-123", "/api/downloads/a/b/c", "/api/sessions/s/files"]) {
+		assertEquals(safeRedirect(path), DEFAULT_REDIRECT, path);
+	}
+});
+// #endregion
+
+// #region The retired auth aliases (IDENTITY LOW1 item 6)
+Deno.test("each retired auth alias names its successor and keeps the query", () => {
+	assertEquals(
+		legacyAuthAliasTarget("/register", "?redirectTo=%2Fwallet"),
+		"/join?redirectTo=%2Fwallet",
+	);
+	assertEquals(legacyAuthAliasTarget("/onboarding", ""), "/join");
+	assertEquals(
+		legacyAuthAliasTarget("/reset", "?redirectTo=%2Fhome"),
+		"/forgot-password?redirectTo=%2Fhome",
+	);
+});
+
+Deno.test("a retired alias is still never a post-auth destination", () => {
+	for (const alias of Object.keys(LEGACY_AUTH_ALIASES)) {
+		assertEquals(isAuthPath(alias), true, alias);
+		assertEquals(safeRedirect(alias), DEFAULT_REDIRECT, alias);
+	}
+});
+
+Deno.test("each retired alias has its route file, answering with a 308", async () => {
+	for (const alias of Object.keys(LEGACY_AUTH_ALIASES)) {
+		const file = new URL(`../../../routes/(public)/(auth)${alias}.tsx`, import.meta.url);
+		const source = await Deno.readTextFile(file);
+		assertEquals(source.includes("status: 308"), true, alias);
+		assertEquals(source.includes(`legacyAuthAliasTarget("${alias}"`), true, alias);
+	}
 });
 // #endregion
