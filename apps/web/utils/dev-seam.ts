@@ -323,6 +323,15 @@ export type DevWorkloadReport =
 	| "lapsed";
 
 /**
+ * A claimed ticket's due-date proposal (PM-WP6; Decision #596), forced on the ticket open in the
+ * board's view: `none` clears it and the offer to make one; `proposed_by_viewer` shows one the viewer
+ * made, waiting on the other side; `proposed_to_viewer` one waiting on the viewer, with Accept and
+ * Decline. `auto` reads the server's `dueDateProposal`. Client-side only: the doors ask the database
+ * (`projects.propose_ticket_due_date`, `projects.answer_ticket_due_date`).
+ */
+export type DevDueDateProposal = "auto" | "none" | "proposed_by_viewer" | "proposed_to_viewer";
+
+/**
  * What a chat lets its authors do to their messages (PROJECTS CH1): `open` offers Edit and Delete as
  * in a live room; `archived` and `dispute` freeze the room as an archive or a live dispute on its stage
  * does. `auto` takes the server's rules (`comms.message_edit_rules`). Client-side only: the doors
@@ -952,6 +961,8 @@ export interface DevSeamState {
 	ticketHistory?: DevTicketHistory;
 	/** The forced workload report on the open ticket (PM-WP5a). Optional; absent reads as `auto`. */
 	workloadReport?: DevWorkloadReport;
+	/** The forced due-date proposal (PM-WP6). Optional; absent reads as `auto`. */
+	dueDateProposal?: DevDueDateProposal;
 	/** The simulated chat edit rules (PROJECTS CH1). Optional; absent reads as `auto`. */
 	chatEdits?: DevChatEdits;
 	/** The simulated notification inbox. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1214,6 +1225,12 @@ const FAIR_EXIT_WINDOWS: readonly DevFairExitWindow[] = [
 const STAGE_STARTS: readonly DevStageStart[] = ["auto", "open", "waiting", "opening_scheduled"];
 const CHAT_EDITS: readonly DevChatEdits[] = ["auto", "open", "archived", "dispute"];
 const TICKET_HISTORIES: readonly DevTicketHistory[] = ["auto", "untouched", "has_history"];
+const DUE_DATE_PROPOSALS: readonly DevDueDateProposal[] = [
+	"auto",
+	"none",
+	"proposed_by_viewer",
+	"proposed_to_viewer",
+];
 const WORKLOAD_REPORTS: readonly DevWorkloadReport[] = [
 	"auto",
 	"none",
@@ -1441,6 +1458,7 @@ export function readDevSeam(): DevSeamState | null {
 		stageStart: coerce(ds.devStageStart, STAGE_STARTS, "auto"),
 		ticketHistory: coerce(ds.devTicketHistory, TICKET_HISTORIES, "auto"),
 		workloadReport: coerce(ds.devWorkloadReport, WORKLOAD_REPORTS, "auto"),
+		dueDateProposal: coerce(ds.devDueDateProposal, DUE_DATE_PROPOSALS, "auto"),
 		chatEdits: coerce(ds.devChatEdits, CHAT_EDITS, "auto"),
 		notifications: coerce(ds.devNotifications, NOTIFICATION_SIMS, "auto"),
 		notificationDelivery: coerce(ds.devNotificationDelivery, NOTIFICATION_DELIVERIES, "auto"),

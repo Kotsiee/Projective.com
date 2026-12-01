@@ -42,7 +42,9 @@ import {
 	classifyMove,
 	columnTarget,
 	filterCards,
+	cardCanMove,
 	isClaimDrop,
+	moveRuleRefusal,
 	PRIORITY_OPTIONS,
 	sortCards,
 	viewerCanClaim,
@@ -421,21 +423,24 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	const sortActive = sortKey.value !== "manual";
 	const laneOf = (c: BoardCard) => boardCardColumn(c, grouping, boardKind);
 
+	/** The viewer as the move rule needs it, for {@link cardMoveTargets}. */
+	const moveViewer = () => ({
+		isClient: access.value.isClient,
+		isFreelancer: access.value.isFreelancer,
+		simulated: access.value.simulated,
+	});
+
 	/**
-	 * Whether the viewer may pick this card up.
-	 *
-	 * A frozen card never moves. The project pipeline is the client's to arrange, so only the client
-	 * drags there — into and out of New and Completed alike, in both the Stages and the Status view;
-	 * on a stage's Tasks board a provider progresses their own work through the status lanes. The
-	 * client's drag is LOCKED while a freelancer is actively working the ticket
-	 * ({@link ticketWorkLocked}). Before a claim the client moves a card wherever they like — paid or
-	 * not, and whether or not anybody has been onboarded yet: payment is a badge, not a barrier.
+	 * Whether the viewer may pick this card up — the server's `canMove` flag (PM-WP6 step 4), the rule
+	 * `projects.move_ticket` applies over the viewer's own authority: a claimed ticket moves for its
+	 * freelancer and the client's project managers (never while the freelancer is working it, #94), an
+	 * unclaimed one for the client. A frozen card never moves, and the project pipeline stays the client's
+	 * to arrange: a provider progresses their own work on a stage's Tasks board.
 	 */
 	const canDrag = (c: BoardCard): boolean => {
 		if (c.frozen) return false;
-		const a = access.value;
-		if (a.isClient) return !ticketWorkLocked(c);
-		return boardKind !== "project";
+		if (!access.value.isClient && boardKind === "project") return false;
+		return cardCanMove(c, moveViewer());
 	};
 
 	/**
@@ -449,7 +454,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 		return boardDropRefusal({ ...c, funding }, col, {
 			isClient: access.value.isClient,
 			boardKind,
-		});
+		}) ?? moveRuleRefusal(c, col, moveViewer());
 	};
 
 	const boardColumns = buildBoardColumns(stages.value, grouping, boardKind);

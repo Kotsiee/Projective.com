@@ -100,6 +100,7 @@ import {
 	type DevFairExitFloor,
 	type DevFairExitWindow,
 	type DevStageStart,
+	type DevDueDateProposal,
 	type DevTicketHistory,
 	type DevWorkloadReport,
 	type DevChatEdits,
@@ -584,6 +585,11 @@ export interface DevOverrides {
 	 * it; work paused) · `open_as_client` (a reviewer's countdown and Raise W_i) · `adjusted` · `lapsed`.
 	 */
 	workloadReport: DevWorkloadReport;
+	/**
+	 * The open ticket's due-date proposal (PM-WP6): `auto` · `none` · `proposed_by_viewer` (waiting on
+	 * the other side) · `proposed_to_viewer` (Accept and Decline). A proposal needs a claimed ticket.
+	 */
+	dueDateProposal: DevDueDateProposal;
 	/** A chat's edit rules (PROJECTS CH1): `auto` · `open` · `archived` · `dispute`. */
 	chatEdits: DevChatEdits;
 	/**
@@ -905,6 +911,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	stageStart: "auto",
 	ticketHistory: "auto",
 	workloadReport: "auto",
+	dueDateProposal: "auto",
 	chatEdits: "auto",
 	notifications: "auto",
 	notificationDelivery: "auto",
@@ -1522,6 +1529,14 @@ export const DEV_WORKLOAD_REPORTS: ReadonlyArray<DevOption<DevWorkloadReport>> =
 	{ value: "lapsed", label: "Lapsed" },
 ];
 
+/** Due-date proposal options (PM-WP6): the open ticket's proposal, as its proposer or its answerer sees it. */
+export const DEV_DUE_DATE_PROPOSALS: ReadonlyArray<DevOption<DevDueDateProposal>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "none", label: "None" },
+	{ value: "proposed_by_viewer", label: "Proposed · by me" },
+	{ value: "proposed_to_viewer", label: "Proposed · to me" },
+];
+
 /** Chat edit-rule options (PROJECTS CH1). */
 export const DEV_CHAT_EDITS: ReadonlyArray<DevOption<DevChatEdits>> = [
 	{ value: "auto", label: "Auto" },
@@ -1922,6 +1937,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devTicketHistory;
 		if (next.workloadReport !== "auto") root.dataset.devWorkloadReport = next.workloadReport;
 		else delete root.dataset.devWorkloadReport;
+		if (next.dueDateProposal !== "auto") root.dataset.devDueDateProposal = next.dueDateProposal;
+		else delete root.dataset.devDueDateProposal;
 		if (next.chatEdits !== "auto") root.dataset.devChatEdits = next.chatEdits;
 		else delete root.dataset.devChatEdits;
 		if (next.notifications !== "auto") root.dataset.devNotifications = next.notifications;
@@ -2073,6 +2090,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devStageStart;
 		delete root.dataset.devTicketHistory;
 		delete root.dataset.devWorkloadReport;
+		delete root.dataset.devDueDateProposal;
 		delete root.dataset.devChatEdits;
 		delete root.dataset.devNotifications;
 		delete root.dataset.devNotificationDelivery;

@@ -1042,6 +1042,335 @@ BEGIN
 END;
 $$;
 
+-- #region The due-date agreement (PM-WP6 step 6; Decision #338, ruling P5 (c); Decision #596 (b), (c))
+-- Once a ticket is claimed its dates are its terms, and neither side moves one alone: one side proposes,
+-- the other accepts or declines. A proposal moves ONE stage's date (`required_stages[].due_at`), so the
+-- ticket's own `due_date` stays derived from its stages (fn_enforce_ticket_due_date, #414); a ticket dated
+-- only as a whole (no stage dates) gets a proposal that names no stage and moves its `due_date`. The two
+-- sides are the ticket's assignee and the client side that manages the project: its owner or client
+-- person, or a member of the paying business holding `manage_projects` (projects.fn_business_actor_can,
+-- the same set that moves a claimed ticket, #596 (a), (c)); a plain member reads a proposal but neither
+-- makes nor answers one. One live proposal per ticket, while the ticket is claimed work (To do, Claimed, In
+-- progress or In review with an assignee); it lapses when the ticket leaves those states or changes hands (projects.fn_ticket_claim_before). An unclaimed ticket's date
+-- stays the client's to edit.
+
+-- The client side of a claimed ticket who may move it and answer its freelancer's date proposal: the
+-- owner or client person, and every active member of the paying business holding `manage_projects`, never
+-- the ticket's own assignee. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_client_movers(p_ticket_id uuid)
+RETURNS uuid[]
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT ARRAY(
+        SELECT DISTINCT x.uid
+          FROM (
+              SELECT COALESCE(p.client_user_id, p.owner_user_id) AS uid, t.current_assignee_id AS worker
+                FROM projects.tickets t
+                JOIN projects.projects p ON p.id = t.project_id
+               WHERE t.id = p_ticket_id
+              UNION
+              SELECT m.user_id, t.current_assignee_id
+                FROM projects.tickets t
+                JOIN projects.projects p ON p.id = t.project_id
+                JOIN org.business_members m ON m.business_id = p.client_business_id AND m.status = 'active'
+               WHERE t.id = p_ticket_id
+                 AND 'manage_projects'::org.workspace_capability
+                     = ANY (org.fn_member_capabilities('business', p.client_business_id, m.user_id))
+          ) x
+         WHERE x.uid IS NOT NULL AND x.uid IS DISTINCT FROM x.worker
+         ORDER BY x.uid);
+$$;
+
+-- Propose a new due date for a claimed ticket: `p_stage_id` names the stage whose date moves (NULL on a
+-- ticket dated only as a whole), `p_due_date` the date, `p_note` an optional reason (500 characters at
+-- most). Made by the assignee or the client side that manages the project, never by one person on both
+-- sides (they change the date directly). Refuses 42501 for anyone else, 55000 for a ticket nobody is
+-- working or a project without due dates, PS409 while a proposal waits, PD409 under a live dispute, 22023
+-- for a past date, a missing or foreign stage, or the date it already has. Tells the other side
+-- (`ticket.due_date_proposed`) and writes a `due_date_proposed` history row. Returns the proposal.
+CREATE OR REPLACE FUNCTION projects.propose_ticket_due_date(
+    p_ticket_id uuid,
+    p_stage_id uuid,
+    p_due_date date,
+    p_note text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    t record;
+    v_payee boolean;
+    v_client boolean;
+    v_staged boolean;
+    v_current date;
+    v_note text := NULLIF(pg_catalog.btrim(p_note), '');
+    v_href text;
+    v_recipients uuid[];
+    v_recipient uuid;
+    v_proposal jsonb;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sign in to propose a date.' USING ERRCODE = '42501';
+    END IF;
+    SELECT tk.id, tk.project_id, tk.title, tk.slug, tk.status, tk.current_assignee_id, tk.due_date,
+           tk.due_date_proposed_at,
+           CASE WHEN pg_catalog.jsonb_typeof(tk.required_stages) = 'array' THEN tk.required_stages
+                ELSE '[]'::jsonb END AS stages,
+           p.slug AS project_slug,
+           (p.allow_deadline_bonuses
+               OR (p.source_blueprint_id IS NOT NULL AND p.format = 'one_off'::public.project_format)) AS dates_allowed
+      INTO t
+      FROM projects.tickets tk
+      JOIN projects.projects p ON p.id = tk.project_id
+     WHERE tk.id = p_ticket_id
+       FOR UPDATE OF tk;
+    IF NOT FOUND OR NOT projects.has_project_access(t.project_id) THEN
+        RAISE EXCEPTION 'Ticket not found.' USING ERRCODE = 'no_data_found';
+    END IF;
+
+    v_payee := v_uid = t.current_assignee_id;
+    v_client := projects.fn_business_actor_can(t.project_id, 'manage_projects'::org.workspace_capability);
+    IF NOT v_payee AND NOT v_client THEN
+        RAISE EXCEPTION 'Only the freelancer working this ticket or the client''s project managers propose its date.'
+            USING ERRCODE = '42501';
+    END IF;
+    IF t.current_assignee_id IS NULL
+        OR t.status NOT IN ('todo'::public.ticket_status, 'claimed'::public.ticket_status,
+                            'in_progress'::public.ticket_status, 'in_review'::public.ticket_status) THEN
+        RAISE EXCEPTION 'A date is agreed while a freelancer works the ticket; before the claim the client sets it.'
+            USING ERRCODE = '55000';
+    END IF;
+    IF v_payee AND v_client THEN
+        RAISE EXCEPTION 'You are on both sides of this ticket; change its date directly.'
+            USING ERRCODE = '55000';
+    END IF;
+    IF NOT t.dates_allowed THEN
+        RAISE EXCEPTION 'This project''s finance settings carry no due dates.' USING ERRCODE = '55000';
+    END IF;
+    IF finance.fn_ticket_has_live_dispute(p_ticket_id) THEN
+        RAISE EXCEPTION 'This ticket is in a dispute; its date can change once the dispute settles.'
+            USING ERRCODE = 'PD409';
+    END IF;
+    IF t.due_date_proposed_at IS NOT NULL THEN
+        RAISE EXCEPTION 'A date proposal is already waiting for an answer on this ticket.'
+            USING ERRCODE = 'PS409';
+    END IF;
+    IF p_due_date IS NULL OR p_due_date < (pg_catalog.now() AT TIME ZONE 'UTC')::date THEN
+        RAISE EXCEPTION 'Propose a date from today on.' USING ERRCODE = '22023';
+    END IF;
+    IF v_note IS NOT NULL AND pg_catalog.char_length(v_note) > 500 THEN
+        RAISE EXCEPTION 'Keep the note to 500 characters.' USING ERRCODE = '22023';
+    END IF;
+
+    v_staged := EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(t.stages) e
+                         WHERE NULLIF(e->>'due_at', '') IS NOT NULL);
+    IF v_staged THEN
+        IF p_stage_id IS NULL OR NOT EXISTS (
+            SELECT 1 FROM pg_catalog.jsonb_array_elements(t.stages) e WHERE e->>'stage_id' = p_stage_id::text
+        ) THEN
+            RAISE EXCEPTION 'Name the stage of this ticket whose date moves.' USING ERRCODE = '22023';
+        END IF;
+        SELECT (NULLIF(e->>'due_at', ''))::date INTO v_current
+          FROM pg_catalog.jsonb_array_elements(t.stages) e
+         WHERE e->>'stage_id' = p_stage_id::text
+         LIMIT 1;
+    ELSE
+        IF p_stage_id IS NOT NULL THEN
+            RAISE EXCEPTION 'This ticket is dated as a whole; propose its date without a stage.'
+                USING ERRCODE = '22023';
+        END IF;
+        v_current := (t.due_date AT TIME ZONE 'UTC')::date;
+    END IF;
+    IF v_current IS NOT DISTINCT FROM p_due_date THEN
+        RAISE EXCEPTION 'That is already its date.' USING ERRCODE = '22023';
+    END IF;
+
+    UPDATE projects.tickets
+       SET due_date_proposed = p_due_date,
+           due_date_proposed_stage_id = CASE WHEN v_staged THEN p_stage_id END,
+           due_date_proposed_by = v_uid,
+           due_date_proposed_at = pg_catalog.now(),
+           due_date_proposed_note = v_note
+     WHERE id = p_ticket_id;
+
+    v_proposal := pg_catalog.jsonb_build_object(
+        'ticket_id', p_ticket_id, 'stage_id', CASE WHEN v_staged THEN p_stage_id END,
+        'from', v_current, 'to', p_due_date, 'note', v_note, 'proposed_by', v_uid,
+        'side', CASE WHEN v_payee THEN 'freelancer' ELSE 'client' END);
+    INSERT INTO projects.ticket_history (ticket_id, actor_id, action_type, previous_status, new_status, changes)
+    VALUES (p_ticket_id, v_uid, 'due_date_proposed', t.status, t.status, v_proposal);
+
+    v_href := '/projects/' || t.project_slug || '/board?tkv=' || t.slug;
+    v_recipients := CASE WHEN v_payee THEN projects.fn_ticket_client_movers(p_ticket_id)
+                         ELSE ARRAY[t.current_assignee_id] END;
+    FOREACH v_recipient IN ARRAY v_recipients LOOP
+        CONTINUE WHEN v_recipient IS NULL OR v_recipient = v_uid;
+        PERFORM comms.fn_notify(
+            v_recipient, 'ticket.due_date_proposed', 'New date proposed',
+            pg_catalog.format('%s proposes %s for "%s"%s. Accept or decline it from the ticket.',
+                CASE WHEN v_payee THEN 'The freelancer' ELSE 'The client' END,
+                pg_catalog.to_char(p_due_date, 'FMDD Mon YYYY'), t.title,
+                CASE WHEN v_current IS NULL THEN '' ELSE ' (now ' || pg_catalog.to_char(v_current, 'FMDD Mon YYYY') || ')' END),
+            'projects.tickets', p_ticket_id, v_proposal, v_uid,
+            'project', t.project_id, NULL, v_href);
+    END LOOP;
+
+    RETURN v_proposal;
+END;
+$$;
+
+-- Answer the date proposal waiting on a claimed ticket: accept writes the date (the stage's
+-- `required_stages[].due_at`, or the ticket's `due_date` when it is dated as a whole), declining leaves
+-- it as it was; either clears the proposal, writes a `due_date_agreed` or `due_date_declined` history
+-- row and tells the proposer (`ticket.due_date_answered`). Only the OTHER side answers: the client side
+-- that manages the project answers its freelancer, the freelancer answers the client. An accepted date
+-- re-stamps the deadline each held escrow on that stage (every one, on a ticket dated as a whole) is
+-- judged against (finance.fn_stamp_bonus_deadline; Decision #572 (c), #578 flag (b)). The date is written
+-- under the transaction-local `projects.due_date_agreement` setting, the one path the claimed-terms
+-- freeze in fn_ticket_immutability_guard admits. Refuses 42501 for anyone else, 55000 when nothing waits
+-- or the named stage left the ticket, PD409 under a live dispute. Returns the outcome.
+CREATE OR REPLACE FUNCTION projects.answer_ticket_due_date(p_ticket_id uuid, p_accept boolean)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    t record;
+    v_by_payee boolean;
+    v_payee boolean;
+    v_client boolean;
+    v_escrow uuid;
+    v_from date;
+    v_outcome jsonb;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sign in to answer a date proposal.' USING ERRCODE = '42501';
+    END IF;
+    IF p_accept IS NULL THEN
+        RAISE EXCEPTION 'Accept or decline the proposal.' USING ERRCODE = '22023';
+    END IF;
+    SELECT tk.id, tk.project_id, tk.title, tk.slug, tk.status, tk.current_assignee_id, tk.due_date,
+           tk.due_date_proposed, tk.due_date_proposed_stage_id, tk.due_date_proposed_by,
+           tk.due_date_proposed_at, tk.due_date_proposed_note,
+           CASE WHEN pg_catalog.jsonb_typeof(tk.required_stages) = 'array' THEN tk.required_stages
+                ELSE '[]'::jsonb END AS stages,
+           p.slug AS project_slug
+      INTO t
+      FROM projects.tickets tk
+      JOIN projects.projects p ON p.id = tk.project_id
+     WHERE tk.id = p_ticket_id
+       FOR UPDATE OF tk;
+    IF NOT FOUND OR NOT projects.has_project_access(t.project_id) THEN
+        RAISE EXCEPTION 'Ticket not found.' USING ERRCODE = 'no_data_found';
+    END IF;
+
+    v_payee := v_uid = t.current_assignee_id;
+    v_client := projects.fn_business_actor_can(t.project_id, 'manage_projects'::org.workspace_capability);
+    IF t.due_date_proposed_at IS NULL THEN
+        IF NOT v_payee AND NOT v_client THEN
+            RAISE EXCEPTION 'Only the other side of this ticket answers its date proposal.' USING ERRCODE = '42501';
+        END IF;
+        RAISE EXCEPTION 'There is no date proposal waiting on this ticket.' USING ERRCODE = '55000';
+    END IF;
+    v_by_payee := t.due_date_proposed_by IS NOT DISTINCT FROM t.current_assignee_id;
+    IF (v_by_payee AND (NOT v_client OR v_payee)) OR (NOT v_by_payee AND NOT v_payee)
+        OR v_uid IS NOT DISTINCT FROM t.due_date_proposed_by THEN
+        RAISE EXCEPTION '%', CASE WHEN v_by_payee
+                THEN 'The client''s project managers answer the freelancer''s date proposal.'
+                ELSE 'The freelancer working this ticket answers the client''s date proposal.' END
+            USING ERRCODE = '42501';
+    END IF;
+    IF finance.fn_ticket_has_live_dispute(p_ticket_id) THEN
+        RAISE EXCEPTION 'This ticket is in a dispute; its date can change once the dispute settles.'
+            USING ERRCODE = 'PD409';
+    END IF;
+
+    IF t.due_date_proposed_stage_id IS NOT NULL THEN
+        SELECT (NULLIF(e->>'due_at', ''))::date INTO v_from
+          FROM pg_catalog.jsonb_array_elements(t.stages) e
+         WHERE e->>'stage_id' = t.due_date_proposed_stage_id::text
+         LIMIT 1;
+        IF NOT EXISTS (SELECT 1 FROM pg_catalog.jsonb_array_elements(t.stages) e
+                        WHERE e->>'stage_id' = t.due_date_proposed_stage_id::text) THEN
+            RAISE EXCEPTION 'The proposal names a stage this ticket no longer runs through.' USING ERRCODE = '55000';
+        END IF;
+    ELSE
+        v_from := (t.due_date AT TIME ZONE 'UTC')::date;
+    END IF;
+    v_outcome := pg_catalog.jsonb_build_object(
+        'ticket_id', p_ticket_id, 'stage_id', t.due_date_proposed_stage_id, 'from', v_from,
+        'to', t.due_date_proposed, 'note', t.due_date_proposed_note, 'proposed_by', t.due_date_proposed_by,
+        'accepted', p_accept);
+
+    IF p_accept THEN
+        PERFORM pg_catalog.set_config('projects.due_date_agreement', p_ticket_id::text, true);
+        IF t.due_date_proposed_stage_id IS NOT NULL THEN
+            UPDATE projects.tickets
+               SET required_stages = (
+                       SELECT pg_catalog.jsonb_agg(
+                                  CASE WHEN x.e->>'stage_id' = t.due_date_proposed_stage_id::text
+                                       THEN x.e || pg_catalog.jsonb_build_object(
+                                                'due_at', pg_catalog.to_char(t.due_date_proposed, 'YYYY-MM-DD'))
+                                       ELSE x.e END
+                                  ORDER BY x.ord)
+                         FROM pg_catalog.jsonb_array_elements(t.stages) WITH ORDINALITY AS x(e, ord)),
+                   due_date_proposed = NULL, due_date_proposed_stage_id = NULL, due_date_proposed_by = NULL,
+                   due_date_proposed_at = NULL, due_date_proposed_note = NULL
+             WHERE id = p_ticket_id;
+        ELSE
+            UPDATE projects.tickets
+               SET due_date = t.due_date_proposed::timestamp AT TIME ZONE 'UTC',
+                   due_date_proposed = NULL, due_date_proposed_stage_id = NULL, due_date_proposed_by = NULL,
+                   due_date_proposed_at = NULL, due_date_proposed_note = NULL
+             WHERE id = p_ticket_id;
+        END IF;
+        PERFORM pg_catalog.set_config('projects.due_date_agreement', '', true);
+
+        FOR v_escrow IN
+            SELECT e.id FROM finance.escrows e
+             WHERE e.ticket_id = p_ticket_id AND e.status = 'held'
+               AND (t.due_date_proposed_stage_id IS NULL OR e.project_stage_id = t.due_date_proposed_stage_id)
+             ORDER BY e.id
+        LOOP
+            PERFORM finance.fn_stamp_bonus_deadline(v_escrow);
+        END LOOP;
+    ELSE
+        UPDATE projects.tickets
+           SET due_date_proposed = NULL, due_date_proposed_stage_id = NULL, due_date_proposed_by = NULL,
+               due_date_proposed_at = NULL, due_date_proposed_note = NULL
+         WHERE id = p_ticket_id;
+    END IF;
+
+    INSERT INTO projects.ticket_history (ticket_id, actor_id, action_type, previous_status, new_status, changes)
+    VALUES (p_ticket_id, v_uid, CASE WHEN p_accept THEN 'due_date_agreed' ELSE 'due_date_declined' END,
+            t.status, t.status, v_outcome);
+
+    IF t.due_date_proposed_by IS NOT NULL THEN
+        PERFORM comms.fn_notify(
+            t.due_date_proposed_by, 'ticket.due_date_answered',
+            CASE WHEN p_accept THEN 'Date agreed' ELSE 'Date declined' END,
+            CASE WHEN p_accept
+                 THEN pg_catalog.format('%s is now the date for "%s".',
+                          pg_catalog.to_char(t.due_date_proposed, 'FMDD Mon YYYY'), t.title)
+                 ELSE pg_catalog.format('Your proposed date for "%s" was declined; it stays %s.', t.title,
+                          COALESCE(pg_catalog.to_char(v_from, 'FMDD Mon YYYY'), 'undated')) END,
+            'projects.tickets', p_ticket_id, v_outcome, v_uid,
+            'project', t.project_id, NULL, '/projects/' || t.project_slug || '/board?tkv=' || t.slug);
+    END IF;
+
+    RETURN v_outcome;
+END;
+$$;
+-- #endregion
+
 -- Reworked self-claim (supersedes 0115): a freelancer may only self-claim when the stage is in
 -- 'open_pull' mode, or accept the ticket a manual stage's client pinned to them (Decision #547); every
 -- other mode routes work through the owner/system RPCs. Capacity is

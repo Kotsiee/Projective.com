@@ -117,10 +117,22 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SET search_path = '';
 
--- Who may move a claimed ticket between status columns (Decision #293; PRODUCT_SPEC §Ticket
--- Movement, §The Claim-and-Commit Protocol). Raises 42501, or returns when the move is allowed.
---   • Only the ticket's assignee or review authority moves it: another freelancer on the project
---     never moves someone else's work.
+-- Who may move a ticket between status columns and stages (Decision #293; Decision #338, rulings P5 (a),
+-- (b); Decision #596 (a); PRODUCT_SPEC §Ticket Movement, §Who Moves a Claimed Ticket, §The
+-- Claim-and-Commit Protocol). Raises 42501, or returns when the move is allowed.
+--   • A ticket nobody has claimed is the client's to arrange: review authority
+--     (projects.can_review_project) or a ticket manager the business client delegated
+--     (projects.is_ticket_manager) moves it, and nobody else (P5 (a)). A seated freelancer used to move
+--     a funded ticket into a stage it was not paid in, which hid it from everyone. Entering work still
+--     takes a claim: fn_ticket_escrow_sync's PF402 gate refuses an unclaimed ticket entering claimed,
+--     in progress or in review.
+--   • A claimed ticket is moved only by its assignee or the client side that manages the project: the
+--     owner or client person, or a member of the paying business holding `manage_projects`
+--     (projects.fn_business_actor_can, #596 (a)). Another freelancer on the project never moves
+--     someone else's work, and a business member with review authority alone answers reviews but does
+--     not move claimed work.
+-- The rule is status × role only, mirrored by `ticketMoveAllowed` (packages/types/projects/board.ts),
+-- whose parity test reads the truth table supabase/probes/ticket_move_matrix.sql asserts here.
 --   • Nobody moves it into `claimed`, `cancelled` or `reported_hidden`. The claim enters `claimed`
 --     (claim_ticket, the owner's routing), the stage's cancellation enters `cancelled`
 --     (cancel_stage_fair_exit) and a workload report enters `reported_hidden`; each settles or keeps
@@ -138,12 +150,12 @@ $$ LANGUAGE plpgsql SET search_path = '';
 --     lapses or is dismissed, or when the client settles the ticket through a money door, and each
 --     closes the report. A move used to lift the suspension and leave the report open. Checked first,
 --     so the payee and review-authority rules below keep their own shape.
--- A stage change is judged here only by the #94 lock; who may move a claimed ticket to another stage
--- at all is the stage rule in projects.fn_ticket_immutability_guard (#291). An unclaimed ticket, an
--- unchanged status and stage, one person on both sides (except out of Hidden), an admin and the
--- platform (no auth.uid()) are not gated. The reporting assignee of a suspended ticket is also answered
--- by the suspension guard (#290). Called by projects.move_ticket (a definer, so RLS never sees its
--- write) and by fn_ticket_immutability_guard for a statement PostgREST runs directly.
+-- A claimed ticket changes stage only for the client side that manages the project (#291, #596 (a));
+-- projects.fn_ticket_immutability_guard keeps the same stage rule for any write that skips this
+-- assertion. An unchanged status and stage, one person on both sides (except out of Hidden), an admin
+-- and the platform (no auth.uid()) are not gated. The reporting assignee of a suspended ticket is also answered by the suspension guard
+-- (#290). Called by projects.move_ticket (a definer, so RLS never sees its write) and by
+-- fn_ticket_immutability_guard for a statement PostgREST runs directly, claimed or not.
 CREATE OR REPLACE FUNCTION projects.fn_assert_ticket_move(
     p_project_id  uuid,
     p_assignee_id uuid,
@@ -156,13 +168,24 @@ RETURNS void AS $$
 DECLARE
     v_uid uuid := auth.uid();
     v_payee boolean;
-    v_reviewer boolean;
+    v_mover boolean;
 BEGIN
     IF v_uid IS NULL
-        OR p_assignee_id IS NULL
         OR (p_to_status IS NOT DISTINCT FROM p_from_status
             AND p_to_stage IS NOT DISTINCT FROM p_from_stage)
         OR security.is_admin() THEN
+        RETURN;
+    END IF;
+
+    IF p_assignee_id IS NULL THEN
+        IF NOT projects.can_review_project(p_project_id) AND NOT projects.is_ticket_manager(p_project_id) THEN
+            RAISE EXCEPTION 'Only the client moves a ticket nobody has claimed yet.'
+                USING ERRCODE = '42501';
+        END IF;
+        IF p_to_status = 'completed'::ticket_status AND p_from_status IS DISTINCT FROM p_to_status
+            AND NOT projects.can_review_project(p_project_id) THEN
+            RAISE EXCEPTION 'Only the client confirms a ticket Done.' USING ERRCODE = '42501';
+        END IF;
         RETURN;
     END IF;
 
@@ -172,13 +195,20 @@ BEGIN
     END IF;
 
     v_payee := v_uid = p_assignee_id;
-    v_reviewer := projects.can_review_project(p_project_id);
-    IF v_payee AND v_reviewer THEN
+    v_mover := projects.fn_business_actor_can(p_project_id, 'manage_projects'::org.workspace_capability);
+    IF v_payee AND v_mover THEN
         RETURN;
     END IF;
 
-    IF NOT v_payee AND NOT v_reviewer THEN
-        RAISE EXCEPTION 'Only the client or the freelancer working this ticket may move it.'
+    IF NOT v_payee AND NOT v_mover THEN
+        RAISE EXCEPTION 'Only the client''s project managers or the freelancer working this ticket may move it.'
+            USING ERRCODE = '42501';
+    END IF;
+
+    -- A claimed ticket's stage is part of its terms: only the client side that manages the project moves
+    -- it (Decision #291, #596 (a)); its hold and its next installment are reckoned against that stage.
+    IF p_to_stage IS DISTINCT FROM p_from_stage AND NOT v_mover THEN
+        RAISE EXCEPTION 'Only the client''s project managers move a claimed ticket to another stage.'
             USING ERRCODE = '42501';
     END IF;
 
@@ -248,12 +278,21 @@ $$ LANGUAGE plpgsql STABLE SET search_path = public, projects, security, auth;
 -- suspended until the client answers, so the reporting assignee may neither resume the ticket nor
 -- move the W_i it disputes, and raising W_i becomes the one edit the client may make
 -- (projects.fn_adjust_workload_report).
+--
+-- A claimed ticket's due date is one of its terms (Decision #338, ruling P5 (c); PM-WP6): a ticket
+-- dated by its stages already freezes with `required_stages`, and one dated only as a whole freezes its
+-- `due_date` here, for both sides. The one way either moves is an agreement:
+-- projects.answer_ticket_due_date writes the accepted date while it holds the transaction-local
+-- `projects.due_date_agreement` setting naming this ticket, which only a definer door can set, and
+-- this guard admits that write alone. The proposal columns are those doors' too: a statement never
+-- names, edits or clears one; it lapses only with the ticket leaving work (fn_ticket_claim_before).
 CREATE OR REPLACE FUNCTION projects.fn_ticket_immutability_guard()
 RETURNS TRIGGER AS $$
 DECLARE
     v_uid uuid := auth.uid();
     v_payee boolean;
     v_reviewer boolean;
+    v_agreed boolean;
     -- The columns the client's composer writes (ProjectBackendService.commitTicket), plus the stamp
     -- trg_ticket_touch_updated_at keeps; a ticket manager's statement may move these and no others.
     -- `pinned_assignee_id` rides along because a stage move clears it (below); naming one is refused
@@ -327,6 +366,24 @@ BEGIN
                 MESSAGE = 'A ticket''s expected delivery date is its freelancer''s, given when they '
                     || 'claim it; it can''t be written here.';
         END IF;
+        -- A due-date proposal is the agreement doors' (PM-WP6): a statement never names, edits or
+        -- clears one. It lapses only when the ticket leaves work or changes hands, which
+        -- fn_ticket_claim_before has already applied to NEW by now.
+        IF (TG_OP = 'INSERT' AND NEW.due_date_proposed_at IS NOT NULL)
+            OR (TG_OP = 'UPDATE'
+                AND ROW(NEW.due_date_proposed, NEW.due_date_proposed_stage_id, NEW.due_date_proposed_by,
+                        NEW.due_date_proposed_at, NEW.due_date_proposed_note)
+                    IS DISTINCT FROM ROW(OLD.due_date_proposed, OLD.due_date_proposed_stage_id,
+                        OLD.due_date_proposed_by, OLD.due_date_proposed_at, OLD.due_date_proposed_note)
+                AND NOT (NEW.due_date_proposed_at IS NULL
+                    AND (NEW.status NOT IN ('todo'::ticket_status, 'claimed'::ticket_status,
+                                            'in_progress'::ticket_status, 'in_review'::ticket_status)
+                        OR NEW.current_assignee_id IS DISTINCT FROM OLD.current_assignee_id))) THEN
+            RAISE EXCEPTION USING
+                ERRCODE = '42501',
+                MESSAGE = 'A ticket''s date is changed by proposing one, which the other side accepts '
+                    || 'or declines.';
+        END IF;
         -- The same for a pin: only projects.assign_ticket_manual names one, after the routing mode,
         -- the live seat and the caps. A statement may clear one, never name or move it.
         IF NEW.pinned_assignee_id IS NOT NULL
@@ -392,11 +449,19 @@ BEGIN
         RETURN NEW;
     END IF;
 
+    -- An unclaimed ticket moves on the table by the rule move_ticket applies (Decision #338, ruling P5
+    -- (a)): a statement PostgREST runs directly that changes its status or stage asks the same assertion.
     IF OLD.current_assignee_id IS NULL THEN
+        IF current_user IN ('anon', 'authenticated') AND NEW.current_assignee_id IS NULL THEN
+            PERFORM projects.fn_assert_ticket_move(OLD.project_id, NULL, OLD.status, NEW.status,
+                OLD.current_stage_id, NEW.current_stage_id);
+        END IF;
         RETURN NEW;
     END IF;
     v_payee := v_uid = OLD.current_assignee_id;
     v_reviewer := projects.can_review_project(OLD.project_id);
+    v_agreed := current_user NOT IN ('anon', 'authenticated')
+        AND pg_catalog.current_setting('projects.due_date_agreement', true) = OLD.id::text;
     IF v_payee AND v_reviewer THEN
         RETURN NEW;
     END IF;
@@ -419,8 +484,10 @@ BEGIN
             OLD.status, NEW.status, OLD.current_stage_id, NEW.current_stage_id);
     END IF;
 
-    IF NEW.current_stage_id IS DISTINCT FROM OLD.current_stage_id AND NOT v_reviewer THEN
-        RAISE EXCEPTION 'Only the client moves a claimed ticket to another stage.'
+    -- The client side of a claimed ticket's move is the project's managers (Decision #596 (a)).
+    IF NEW.current_stage_id IS DISTINCT FROM OLD.current_stage_id
+        AND NOT projects.fn_business_actor_can(OLD.project_id, 'manage_projects'::org.workspace_capability) THEN
+        RAISE EXCEPTION 'Only the client''s project managers move a claimed ticket to another stage.'
             USING ERRCODE = '42501';
     END IF;
 
@@ -428,7 +495,8 @@ BEGIN
         OR NEW.description IS DISTINCT FROM OLD.description
         OR NEW.text_description IS DISTINCT FROM OLD.text_description
         OR NEW.unit_price_cents IS DISTINCT FROM OLD.unit_price_cents
-        OR NEW.required_stages IS DISTINCT FROM OLD.required_stages
+        OR (NEW.required_stages IS DISTINCT FROM OLD.required_stages AND NOT v_agreed)
+        OR (NEW.due_date IS DISTINCT FROM OLD.due_date AND NOT v_agreed)
         OR (NEW.workload_intensity IS DISTINCT FROM OLD.workload_intensity
             AND NOT (NOT v_payee
                 AND OLD.status = 'reported_hidden'::ticket_status
@@ -437,10 +505,11 @@ BEGIN
             RAISE EXCEPTION USING
                 ERRCODE = '42501',
                 MESSAGE = 'You claimed this ticket on its client''s terms: its content, price, '
-                    || 'stages and workload stay as the client set them.';
+                    || 'stages, dates and workload stay as the client set them; propose a new date to '
+                    || 'move one.';
         END IF;
         RAISE EXCEPTION
-            'This ticket has been claimed by a freelancer; its content is locked to the client.';
+            'This ticket has been claimed by a freelancer; its content is locked to the client, and its dates move only by agreement.';
     END IF;
     RETURN NEW;
 END;
@@ -466,6 +535,19 @@ BEGIN
     IF OLD.current_assignee_id IS NOT NULL AND NEW.current_assignee_id IS NULL THEN
         NEW.status := 'backlog'::public.ticket_status;
         NEW.claimed_at := NULL;
+    END IF;
+
+    -- A due-date proposal is between a claimed ticket's two sides (PM-WP6): it lapses when the ticket
+    -- leaves To do, Claimed, In progress and In review, or changes hands.
+    IF OLD.due_date_proposed_at IS NOT NULL
+        AND (NEW.status NOT IN ('todo'::public.ticket_status, 'claimed'::public.ticket_status,
+                                'in_progress'::public.ticket_status, 'in_review'::public.ticket_status)
+            OR NEW.current_assignee_id IS DISTINCT FROM OLD.current_assignee_id) THEN
+        NEW.due_date_proposed := NULL;
+        NEW.due_date_proposed_stage_id := NULL;
+        NEW.due_date_proposed_by := NULL;
+        NEW.due_date_proposed_at := NULL;
+        NEW.due_date_proposed_note := NULL;
     END IF;
 
     RETURN NEW;

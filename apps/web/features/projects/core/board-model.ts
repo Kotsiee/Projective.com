@@ -1,9 +1,12 @@
 import {
 	type BoardCard,
 	type BoardColumn,
+	type BoardMoveTargets,
+	boardMoveTargets,
 	type BoardStageRef,
 	type BoardView,
 	cardColumnId,
+	moveTargetAllowed,
 	isSelfClaimable,
 	NEW_LANE_REFUSAL_MESSAGE,
 	type ProjectParty,
@@ -179,7 +182,53 @@ export const DROP_REFUSAL = {
 	claimStarts: UNCLAIMED_WORK_MESSAGE,
 	submitReviews: "Work reaches Review when its freelancer submits it.",
 	stageNotIncluded: STAGE_NOT_INCLUDED_MESSAGE,
+	/** The move rule refuses it (PM-WP6): see {@link cardMoveTargets}. */
+	notMover: "You can't move this ticket there: the freelancer working it and the client's project managers move a claimed ticket, the client an unclaimed one.",
 } as const;
+
+/** What the board knows of its viewer when it has to ask the move rule itself. */
+export interface BoardMoveViewer {
+	isClient: boolean;
+	isFreelancer: boolean;
+	/** The Dev Context Switcher's persona preview is on. */
+	simulated: boolean;
+}
+
+/**
+ * The statuses a card may enter for its viewer (PM-WP6 step 4). The server stamps them
+ * (`BoardCard.moveTargets`, from the rule `move_ticket` applies and the viewer's own authority), and
+ * the board drags and drops by them. Under the Dev Context Switcher's persona preview, or on an
+ * optimistic card the server has not stamped, the same rule is asked of the viewer the board knows: the
+ * client side as the project's manager, a provider as the card's assignee (the card names no id to
+ * compare, and a provider only ever sees the work it may hold).
+ */
+export function cardMoveTargets(card: BoardCard, viewer: BoardMoveViewer): BoardMoveTargets {
+	if (!viewer.simulated && card.moveTargets) return card.moveTargets;
+	return boardMoveTargets({ assigned: card.assignee !== null, status: card.status }, {
+		isAdmin: false,
+		isReviewer: viewer.isClient,
+		isTicketManager: false,
+		canManageProjects: viewer.isClient,
+		isAssignee: viewer.isFreelancer && card.assignee !== null,
+	});
+}
+
+/** Whether the card may be picked up at all: it can go somewhere other than where it is. */
+export function cardCanMove(card: BoardCard, viewer: BoardMoveViewer): boolean {
+	const targets = cardMoveTargets(card, viewer);
+	return targets.sameStage.length > 0 || targets.otherStage.length > 0;
+}
+
+/** The move rule's refusal of dropping `card` into `col`, or `null` ({@link cardMoveTargets}). */
+export function moveRuleRefusal(
+	card: BoardCard,
+	col: BoardColumn,
+	viewer: BoardMoveViewer,
+): string | null {
+	return moveTargetAllowed(card, cardMoveTargets(card, viewer), columnTarget(card, col))
+		? null
+		: DROP_REFUSAL.notMover;
+}
 
 /**
  * Why `to` refuses `card` for this viewer, or `null` when the drop is allowed (Decision #421).

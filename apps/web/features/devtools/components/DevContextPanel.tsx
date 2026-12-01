@@ -32,6 +32,7 @@ import {
 	DEV_FAIR_EXIT_FLOORS,
 	DEV_TICKET_HISTORIES,
 	DEV_WORKLOAD_REPORTS,
+	DEV_DUE_DATE_PROPOSALS,
 	DEV_FAIR_EXIT_WINDOWS,
 	DEV_STAGE_STARTS,
 	DEV_CHAT_EDITS,
@@ -1102,6 +1103,20 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.workloadReport}
 						disabled={!o.enabled}
 						onChange={(workloadReport) => patchDevContext({ workloadReport })}
+					/>
+				</Field>
+
+				{
+					/* A claimed ticket's due-date proposal (PM-WP6): show one the viewer made, or one waiting on
+				    them with Accept and Decline. The doors still ask the database. */
+				}
+				<Field label="Date proposal" hint="the open claimed ticket's proposed date">
+					<Segment
+						name="Date proposal"
+						options={DEV_DUE_DATE_PROPOSALS}
+						value={o.dueDateProposal}
+						disabled={!o.enabled}
+						onChange={(dueDateProposal) => patchDevContext({ dueDateProposal })}
 					/>
 				</Field>
 

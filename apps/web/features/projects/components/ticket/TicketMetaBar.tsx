@@ -290,7 +290,9 @@ export function TicketMetaBar(props: TicketMetaBarProps): JSX.Element {
 			{!props.dueDates && !card.dueDate ? null : (
 				<MetaItem icon="calendar" label="Due">
 					<MetaEditor
-						editable={canEdit && props.dueDates && props.dueMode !== "derived"}
+						// A claimed ticket's date is one of its terms: it moves only by agreement (PM-WP6), from
+						// the due-date line under this bar.
+						editable={canEdit && props.dueDates && props.dueMode !== "derived" && !card.claimed}
 						label={`Change the due date. Currently ${card.dueLabel ?? "not set"}.`}
 						openSelector=".ui-datepicker__entry"
 						display={props.dueMode === "derived"

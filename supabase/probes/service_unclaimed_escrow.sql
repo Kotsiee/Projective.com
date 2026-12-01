@@ -262,22 +262,20 @@ BEGIN
         END IF;
         RAISE NOTICE 'PASS 3 the client cannot move an unclaimed ticket into work (%)', SQLERRM;
     END;
-    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_member, 'role', 'authenticated')::text, true);
-    BEGIN
-        PERFORM projects.move_ticket(v_tb, 'in_progress'::ticket_status, v_s1);
-        RAISE EXCEPTION 'FAIL 3 a team member moved an unclaimed funded ticket into In progress';
-    EXCEPTION WHEN SQLSTATE 'PF402' THEN
-        GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
-        IF v_detail::jsonb->>'reason' <> 'unclaimed' THEN
-            RAISE EXCEPTION 'FAIL 3 the member''s refusal is not the unclaimed one: % (%)', SQLERRM, v_detail;
-        END IF;
-        RAISE NOTICE 'PASS 3 a seated team member cannot either';
-    END;
     BEGIN
         PERFORM projects.move_ticket(v_tb, 'in_review'::ticket_status, v_s1);
         RAISE EXCEPTION 'FAIL 3 an unclaimed funded ticket was moved into In review';
     EXCEPTION WHEN SQLSTATE 'PF402' THEN
         RAISE NOTICE 'PASS 3 nor into In review';
+    END;
+    -- A seated team member is on the provider side: a ticket nobody has claimed is the client's to move
+    -- at all (PM-WP6; Decision #338, ruling P5 (a)), so the move rule refuses before the funding gate.
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_member, 'role', 'authenticated')::text, true);
+    BEGIN
+        PERFORM projects.move_ticket(v_tb, 'in_progress'::ticket_status, v_s1);
+        RAISE EXCEPTION 'FAIL 3 a team member moved an unclaimed funded ticket into In progress';
+    EXCEPTION WHEN insufficient_privilege THEN
+        RAISE NOTICE 'PASS 3 a seated team member moves no unclaimed ticket at all (%)', SQLERRM;
     END;
     IF (SELECT status FROM projects.tickets WHERE id = v_tb) IN ('claimed', 'in_progress', 'in_review') THEN
         RAISE EXCEPTION 'FAIL 3 the refused moves left the ticket in work';

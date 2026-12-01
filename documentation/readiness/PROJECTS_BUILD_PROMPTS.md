@@ -106,12 +106,12 @@ PJ-74 are ⏸ (§0.4).
 | :---- | :---------------- | :------------------------ | :----------------------------------------------------------------------------------------------------------- |
 | PJ-22 | ✅ · Crit · MVP   | PM-P6 ✅ #598             | Note cleared: every hold is at its stage's own price; a ticket carries none                                   |
 | PJ-23 | ✅ · Crit · MVP   | TK1 ✅ #556, TK2 ✅ #557   | A payee sees which stages are prepaid; the funding line, basket and Buy now are driven by wallet and by card |
-| PJ-26 | 🟡 · Crit · MVP   | PM-WP6 (#596; ⏳ WP5a)    | Only the move matrix's roles move a ticket; `canMove` is a server flag                                       |
+| PJ-26 | ✅ · Crit · MVP   | PM-WP6 ✅ #596            | Flipped: only the move matrix's roles move a ticket; `canMove` is a server flag                              |
 | PJ-27 | ✅ · Crit · MVP   | PM-WP9 ✅ #604            | Flipped: drafts are private, in RLS and in realtime; inserts go through doors; draft + files are atomic      |
 | PJ-29 | ✅ · Crit · MVP   | PM-P6 ✅ #598, PM-D7a ✅ #593 | Flipped: each stage holds at its own price; the next stage is validated, and the assignee's capacity and seat are checked there |
 | PJ-30 | ✅ · Crit · MVP    | PM-S3 ✅ #603             | Flipped: a stage's status is derived from its work, and the stored status is the money doors' alone          |
 | PJ-31 | ✅ · Crit · UAT   | PM-GH1 ✅ #599            | A silent client's delivery auto-approves on its timer                                                        |
-| PJ-32 | ❌ · Normal · UAT | PM-WP6 step 6 (#596)      | A stage's date moves only by an accepted proposal                                                            |
+| PJ-32 | ✅ · Normal · UAT | PM-WP6 ✅ #596            | Flipped: a claimed ticket's date moves only by an accepted proposal                                          |
 | PJ-33 | ✅ · High · UAT   | PM-WP5a ✅ (#606)          | A freelancer files a report and the resolver job acts on it                                                  |
 | PJ-34 | ✅ · High · UAT   | PM-WP4b ✅ (#605)         | A touched ticket archives and settles; the SQL door enforces what the product's gate says                    |
 | PJ-35 | ✅ · Normal · UAT | PM-WP8 (#601, `52bbb3b3`)             | Flipped: Copy link and Open in a new tab give `?tkv=tkt-…`                                                   |
@@ -244,7 +244,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
    delivery carries its edits and deletes.
 8. **EX1** ✅ (#569, §0.0): PJ-40.
 9. **CH2** ✅ (#561): team and business rooms open with the seat and the stage.
-10. PM-WP5a ✅ (#606), then **PM-WP6**. **PM-D7b** ✅ (#617): PJ-10 → ✅.
+10. PM-WP5a ✅ (#606), then PM-WP6 ✅ (`WP6SHA`): PJ-26, PJ-32 → ✅. **PM-D7b** ✅ (#617): PJ-10 → ✅.
 11. CH3 ✅ (#560), CH4 ✅ (#559) and NO2 ✅ (#565); FL4 ✅ (#570); NO1 ✅ (#566) and NO4 ✅ (#571); FL1 ✅ (#564); FL3 ✅ (#563).
 12. **EX4** (T&S R3 ✅, #632; R4 ✅, #625; PM-WP5a ✅, #606; R1 landed).
 

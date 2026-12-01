@@ -441,6 +441,43 @@ Deno.test("fairExitFloor / fairExitWindow — an unknown attribute value reads a
 });
 // #endregion
 
+// #region dueDateProposal (PM-WP6)
+const DUE_DATE_PROPOSAL_ATTR = "data-dev-due-date-proposal";
+
+Deno.test("dueDateProposal — reflect writes it while it simulates, and deletes it on auto and off", async () => {
+	await withDocument((root) => {
+		assertEquals(ctx.DEV_DEFAULTS.dueDateProposal, "auto");
+		assertEquals(ctx.DEV_DUE_DATE_PROPOSALS.map((o) => o.value), [
+			"auto",
+			"none",
+			"proposed_by_viewer",
+			"proposed_to_viewer",
+		]);
+
+		ctx.patchDevContext({ enabled: true, dueDateProposal: "proposed_to_viewer" });
+		assertEquals(root.attributes.get(DUE_DATE_PROPOSAL_ATTR), "proposed_to_viewer");
+		assertEquals(seam.readDevSeam()?.dueDateProposal, "proposed_to_viewer");
+
+		ctx.patchDevContext({ dueDateProposal: "auto" });
+		assertFalse(root.attributes.has(DUE_DATE_PROPOSAL_ATTR));
+		assertEquals(seam.readDevSeam()?.dueDateProposal, "auto");
+
+		ctx.patchDevContext({ dueDateProposal: "none" });
+		assertEquals(seam.readDevSeam()?.dueDateProposal, "none");
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(DUE_DATE_PROPOSAL_ATTR));
+	});
+});
+
+Deno.test("dueDateProposal — an unknown attribute value reads as auto", async () => {
+	await withDocument((root) => {
+		root.dataset.devPersona = "client";
+		root.dataset.devDueDateProposal = "maybe";
+		assertEquals(seam.readDevSeam()?.dueDateProposal, "auto");
+	});
+});
+// #endregion
+
 // #region stageStart (PM-D7b, Decision #608)
 const STAGE_START_ATTR = "data-dev-stage-start";
 

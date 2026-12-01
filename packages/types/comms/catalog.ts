@@ -85,6 +85,8 @@ export const KNOWN_NOTIFICATION_TYPES = [
 	"ticket.fair_exit",
 	"ticket.claim_expired",
 	"ticket.chain_unassigned",
+	"ticket.due_date_proposed",
+	"ticket.due_date_answered",
 	"workload_report.filed",
 	"workload_report.answered",
 	"workload_report.lapsed",

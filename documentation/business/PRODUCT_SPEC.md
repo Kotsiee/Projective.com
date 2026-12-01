@@ -3249,8 +3249,8 @@ A claim whose escrow cannot be held is refused and the ticket moves to **Needs f
   permission (Decision #338, ruling P5 (b)): a member of the paying business holding Manage projects
   (`manage_projects`), which its Admin and Lead roles carry and any other member can be granted
   (Decision #596). The business's other members read and comment on the ticket, and move it before a
-  claim, but not after one. **Not built yet**: today any member of the paying business moves a
-  claimed ticket, every viewer can pick the card up, and the move is refused on drop. A business's
+  claim, but not after one. The board offers each card only the moves its viewer may make, and the
+  database refuses the rest on every path (PM-WP6). A business's
   project-manager freelancer, granted the same permission, is a persona that is **Planned** and not
   yet specified.
 - **Funding Scope & Freelancer Visibility:** A ticket is paid for either **in full** (every stage it
@@ -3288,8 +3288,9 @@ A claim whose escrow cannot be held is refused and the ticket moves to **Needs f
   (c)). A proposal moves one stage's date, and the ticket's own date stays the latest of its stages'
   (Decision #414); a ticket dated only as a whole moves that date. On the client's side a proposal
   is made and answered only by those who may move the claimed ticket: the project's owner or a
-  holder of Manage projects (Decision #596). **Not built yet:** today either party can change a
-  ticket's own date alone, and a date set per stage does not move at all.
+  holder of Manage projects (Decision #596). One proposal waits at a time, on a ticket that is
+  claimed work (To do, Claimed, In progress or In review); it lapses when the ticket leaves work or
+  changes hands, and an accepted date re-judges a held deadline bonus against itself (PM-WP6).
 - **Delegated ticket managers:** A ticket's content is the client's. The one exception is a project
   manager a **Business** client explicitly lets manage tickets on its behalf: a freelancer it made a
   project Admin or Manager, then granted "manage tickets" from the Members tab (the grant takes the

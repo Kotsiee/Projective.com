@@ -75,6 +75,14 @@ import {
 	viewerCanReport,
 	type WorkloadReportRow,
 } from "./live-workload-report.ts";
+import {
+	answersDueDateProposal,
+	canProposeDueDate,
+	cardMoveFlags,
+	fetchViewerMoveAuthority,
+	NO_MOVE_AUTHORITY,
+	type ViewerMoveAuthority,
+} from "./live-move-authority.ts";
 
 /**
  * live-board — the RLS-scoped Postgres read path for `ProjectBackendService.board`.
@@ -313,6 +321,11 @@ const TICKET_COLUMNS = [
 	"sort_order",
 	"claimed_at",
 	"estimated_delivery_at",
+	"due_date_proposed",
+	"due_date_proposed_stage_id",
+	"due_date_proposed_by",
+	"due_date_proposed_at",
+	"due_date_proposed_note",
 	"hidden_until",
 	"updated_at",
 ].join(", ");
@@ -382,6 +395,12 @@ interface TicketRow {
 	claimed_at: string | null;
 	/** The claimant's estimate (PM-WP5b); absent from rows read before it existed. */
 	estimated_delivery_at?: string | null;
+	/** The date proposal waiting on a claimed ticket (PM-WP6); all absent or null when none waits. */
+	due_date_proposed?: string | null;
+	due_date_proposed_stage_id?: string | null;
+	due_date_proposed_by?: string | null;
+	due_date_proposed_at?: string | null;
+	due_date_proposed_note?: string | null;
 	hidden_until: string | null;
 	updated_at: string;
 }
@@ -964,6 +983,9 @@ function toHistoryKind(raw: string | null | undefined): TicketHistoryKind {
 			return "priority";
 		case "due":
 		case "due_date":
+		case "due_date_proposed":
+		case "due_date_agreed":
+		case "due_date_declined":
 			return "due";
 		case "auto_funded":
 		case "auto_fund_queued":
@@ -1151,11 +1173,32 @@ function historySummary(
 		case "priority":
 			return "changed the priority";
 		case "due":
-			return "changed the due date";
+			return dueSummary(row.action_type, row.changes);
 		case "funding":
 			return fundingSummary(row.action_type, stageName, row.changes);
 		default:
 			return "updated the ticket";
+	}
+}
+
+/**
+ * A due-date entry in the log's words (PM-WP6): a proposal, its acceptance or its refusal names the
+ * date, read from the row's `changes.to`; anything else is a plain change of the date.
+ */
+function dueSummary(action: string | null, changes: unknown): string {
+	const to = changes && typeof changes === "object" ? (changes as Record<string, unknown>).to : null;
+	const m = typeof to === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(to) : null;
+	const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+	const date = m && months[Number(m[2]) - 1] ? `${Number(m[3])} ${months[Number(m[2]) - 1]} ${m[1]}` : null;
+	switch (action) {
+		case "due_date_proposed":
+			return date ? `proposed the date ${date}` : "proposed a new date";
+		case "due_date_agreed":
+			return date ? `agreed the date ${date}` : "agreed a new date";
+		case "due_date_declined":
+			return date ? `declined the date ${date}` : "declined a proposed date";
+		default:
+			return "changed the due date";
 	}
 }
 
@@ -1375,6 +1418,44 @@ interface CardContext {
 	workloadReports?: ReadonlyMap<string, WorkloadReportRow>;
 	/** `projects.can_review_project` for the viewer, asked only when a report is on the page. */
 	viewerReviews?: boolean;
+	/** The viewer's move authority on the project (PM-WP6): what each card's move flags are judged by. */
+	moveAuthority?: ViewerMoveAuthority;
+}
+
+/**
+ * The date proposal waiting on a claimed ticket, as its viewer reads it (PM-WP6 step 7), or `null`.
+ * `currentDate` is the proposed stage's `due_at`, or the ticket's own date when it is dated as a whole.
+ */
+function dueDateProposalOf(
+	ticket: TicketRow,
+	stages: readonly { stageId: string; dueAt?: string | null }[],
+	ctx: CardContext,
+): BoardCard["dueDateProposal"] {
+	if (!ticket.due_date_proposed_at || !ticket.due_date_proposed) return null;
+	const stageId = ticket.due_date_proposed_stage_id ?? null;
+	const current = stageId ? stages.find((s) => s.stageId === stageId)?.dueAt ?? null : ticket.due_date;
+	const day = (value: string | null | undefined) =>
+		value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null;
+	const date = day(ticket.due_date_proposed);
+	if (!date) return null;
+	const note = ticket.due_date_proposed_note ? clamp(ticket.due_date_proposed_note, 500).trim() : "";
+	return {
+		date,
+		stageId,
+		currentDate: day(current),
+		proposedBy: partyFor(ticket.due_date_proposed_by ?? null, ctx.parties),
+		proposedAt: ticket.due_date_proposed_at,
+		note: note.length > 0 ? note : null,
+		side: ticket.due_date_proposed_by !== null && ticket.due_date_proposed_by === ticket.current_assignee_id
+			? "freelancer"
+			: "client",
+		viewerAnswers: answersDueDateProposal(
+			{ proposedBy: ticket.due_date_proposed_by ?? null },
+			{ assigneeId: ticket.current_assignee_id },
+			ctx.viewerId,
+			ctx.moveAuthority ?? NO_MOVE_AUTHORITY,
+		),
+	};
 }
 
 /**
@@ -1453,6 +1534,23 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 			reviews: ctx.viewerReviews ?? false,
 		}),
 		canReportWorkload: viewerCanReport(ctx.workloadReports?.get(ticket.id), ticket, ctx.viewerId),
+		// Who may move it where, and whether a date may be proposed (PM-WP6): the pure rule over the
+		// viewer's own authority, which `move_ticket` and the agreement doors ask again.
+		...cardMoveFlags(
+			{ assigneeId: ticket.current_assignee_id, status: toTicketStatus(ticket.status) as TicketStatus },
+			ctx.viewerId,
+			ctx.moveAuthority ?? NO_MOVE_AUTHORITY,
+		),
+		canProposeDueDate: canProposeDueDate(
+			{
+				assigneeId: ticket.current_assignee_id,
+				status: toTicketStatus(ticket.status) as TicketStatus,
+				proposalWaiting: Boolean(ticket.due_date_proposed_at),
+			},
+			ctx.viewerId,
+			ctx.moveAuthority ?? NO_MOVE_AUTHORITY,
+		),
+		dueDateProposal: dueDateProposalOf(ticket, stages, ctx),
 		...fundingOf(ticket.payment_status, ticket.current_stage_id),
 		personal: ctx.personal,
 		funding: ctx.personal ? null : withBillingFacts(
@@ -1890,6 +1988,7 @@ export async function fetchBoardPage(
 		viewerSeats,
 		displays,
 		openings,
+		moveAuthority,
 	] = await Promise.all([
 		fetchProjectFacts(db, summary.id),
 		fetchStages(db, summary.id),
@@ -1897,6 +1996,7 @@ export async function fetchBoardPage(
 		viewerIsClient ? Promise.resolve<ViewerSeatRow[]>([]) : fetchViewerSeats(db, summary.id),
 		fetchStageDisplays(db, [summary.id]),
 		fetchStageOpenings(db, summary.id),
+		fetchViewerMoveAuthority(actor.accessToken, summary.id),
 	]);
 
 	const stageIds = stageRows.map((s) => s.id);
@@ -1943,6 +2043,7 @@ export async function fetchBoardPage(
 		...ticketRows.map((t) => t.current_assignee_id),
 		...ticketRows.map((t) => t.pinned_assignee_id),
 		...ticketRows.map((t) => t.owner_user_id),
+		...ticketRows.map((t) => t.due_date_proposed_by ?? null),
 		...ticketRows.flatMap((t) => taskCompleterIds(t.tasks)),
 		...historyRows.map((h) => h.actor_id),
 		...personParticipants.map((p) => p.profile_id),
@@ -2017,6 +2118,7 @@ export async function fetchBoardPage(
 		deletable,
 		workloadReports,
 		viewerReviews,
+		moveAuthority,
 	};
 
 	const allCards = ticketRows.map((ticket) => toCard(ticket, cardContext));

@@ -364,4 +364,28 @@ END $$;
 ROLLBACK TO ungated;
 -- #endregion
 
+-- #region 8. A ticket nobody has claimed is the client's to arrange (PM-WP6; Decision #338, ruling P5 (a))
+-- D12, reproduced before PM-WP6: a seated freelancer moved an unclaimed, funded ticket into another
+-- stage through move_ticket (it asked only has_project_access), which hid it from everyone. Now only
+-- review authority or a delegated ticket manager moves it, through the door or on the table.
+SAVEPOINT unclaimed_rule;
+SELECT set_config('request.jwt.claims', '', true);
+INSERT INTO projects.tickets (project_id, current_stage_id, title, text_description)
+VALUES (current_setting('probe.project')::uuid, current_setting('probe.stage')::uuid, 'probe unclaimed D12', 'x')
+RETURNING set_config('probe.ticket', id::text, true) IS NOT NULL AS d12_ticket;
+DO $$
+DECLARE
+    s text;
+BEGIN
+    FOREACH s IN ARRAY ARRAY['todo', 'in_review', 'completed'] LOOP
+        PERFORM pg_temp.refused('bystander', pg_temp.mv(s));
+    END LOOP;
+    PERFORM pg_temp.refused('bystander', pg_temp.mv('backlog', current_setting('probe.next_stage')));
+    PERFORM pg_temp.refused('assignee', pg_temp.mv('todo', current_setting('probe.next_stage')));
+END $$;
+SELECT pg_temp.moves('owner', pg_temp.mv('todo', current_setting('probe.next_stage')), 'todo');
+SELECT pg_temp.moves('owner', pg_temp.patch(format('current_stage_id = %L', current_setting('probe.stage'))), 'todo');
+ROLLBACK TO unclaimed_rule;
+-- #endregion
+
 ROLLBACK;

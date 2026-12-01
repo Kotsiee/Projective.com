@@ -84,6 +84,13 @@ import {
 	fileWorkloadReportRow,
 	WORKLOAD_REPORT_REFUSAL,
 } from "./live-workload-report.ts";
+import { answerDueDateRow, DUE_DATE_REFUSAL, proposeDueDateRow } from "./live-due-date.ts";
+import {
+	answersDueDateProposal,
+	canProposeDueDate,
+	cardMoveFlags,
+	type ViewerMoveAuthority,
+} from "./live-move-authority.ts";
 import {
 	type AnswerWorkloadReport,
 	canAnswerWorkloadReport,
@@ -247,10 +254,11 @@ import {
 	ticketIncludesStage,
 	ticketLeavesStage,
 	ticketTermsLocked,
-	ticketWorkLocked,
+	ticketMoveRefusal,
 	UNCLAIMED_WORK_MESSAGE,
 	type WorkspaceViewer,
 } from "@projective/types/projects";
+import type { DueDateAction } from "@projective/types/projects";
 
 import { resolveListing } from "../explore/listing-source.ts";
 import { type BlueprintRow, invalidateCatalog } from "../explore/live-catalog.ts";
@@ -839,11 +847,59 @@ function stubWorkloadFlags(card: BoardCard, viewerIsClient: boolean): BoardCard 
 	};
 }
 
-/** Every card of a stub board page stamped by {@link stubWorkloadFlags}. */
+/**
+ * The stub's stand-in for the viewer's move authority (PM-WP6): the fixture road has no database to ask,
+ * so the client side reads as the project's manager and a provider as nobody but the card's assignee —
+ * the same two personas the stub's other flags assume.
+ */
+function stubMoveAuthority(viewerIsClient: boolean): ViewerMoveAuthority {
+	return { isAdmin: false, isReviewer: viewerIsClient, isTicketManager: false, canManageProjects: viewerIsClient };
+}
+
+/** The stub ids against a card: a provider is taken to be its assignee, as elsewhere here. */
+function stubViewerId(card: BoardCard, viewerIsClient: boolean): string {
+	return !viewerIsClient && card.assignee ? "stub-assignee" : "stub-viewer";
+}
+
+/**
+ * A stub card's move and due-date flags, through the same pure rule the live read stamps them with
+ * ({@link cardMoveFlags}; stub parity).
+ */
+function stubMoveFlags(card: BoardCard, viewerIsClient: boolean): BoardCard {
+	const authority = stubMoveAuthority(viewerIsClient);
+	const viewerId = stubViewerId(card, viewerIsClient);
+	const assigneeId = card.assignee ? "stub-assignee" : null;
+	const proposal = card.dueDateProposal ?? null;
+	return {
+		...card,
+		...cardMoveFlags({ assigneeId, status: card.status }, viewerId, authority),
+		canProposeDueDate: canProposeDueDate(
+			{ assigneeId, status: card.status, proposalWaiting: proposal !== null },
+			viewerId,
+			authority,
+		),
+		dueDateProposal: proposal && {
+			...proposal,
+			viewerAnswers: answersDueDateProposal(
+				{ proposedBy: proposal.side === "freelancer" ? assigneeId : "stub-client" },
+				{ assigneeId },
+				viewerId,
+				authority,
+			),
+		},
+	};
+}
+
+/** Every card of a stub board page stamped by {@link stubWorkloadFlags} and {@link stubMoveFlags}. */
 function withStubWorkloadFlags<P extends { cards: BoardCard[]; viewerIsClient: boolean }>(
 	page: P,
 ): P {
-	return { ...page, cards: page.cards.map((card) => stubWorkloadFlags(card, page.viewerIsClient)) };
+	return {
+		...page,
+		cards: page.cards.map((card) =>
+			stubMoveFlags(stubWorkloadFlags(card, page.viewerIsClient), page.viewerIsClient)
+		),
+	};
 }
 // #endregion
 
@@ -3660,13 +3716,17 @@ export class ProjectBackendService {
 		) {
 			return fail(409, { message: STALE_MOVE_MESSAGE, errors: { ticket: "stale" } });
 		}
-		const relocates = input.status !== current.status || input.stageId !== current.stageId;
-		if (page.viewerIsClient && ticketWorkLocked(current) && relocates) {
-			return fail(403, {
-				message:
-					"A freelancer is working this ticket — it can be moved once the work is handed back.",
-				errors: { status: "not_permitted" },
-			});
+		// `projects.fn_assert_ticket_move`'s rule, through its pure mirror (PM-WP6; stub parity).
+		const moveRefusal = ticketMoveRefusal({
+			viewer: {
+				...stubMoveAuthority(page.viewerIsClient),
+				isAssignee: !page.viewerIsClient && current.assignee !== null,
+			},
+			ticket: { assigned: current.assignee !== null, status: current.status },
+			move: { toStatus: input.status, stageChange: input.stageId !== current.stageId },
+		});
+		if (moveRefusal) {
+			return fail(403, { message: moveRefusal, errors: { status: "not_permitted" } });
 		}
 		const unfunded = needsFunding<{ card: BoardCard }>(current.status, input.status, current.escrowHeld);
 		if (unfunded) return unfunded;
@@ -4147,6 +4207,139 @@ export class ProjectBackendService {
 				resolvedAt: new Date().toISOString(),
 				viewerCanAnswer: false,
 			},
+		};
+		putTicketCard(owner, input.projectId, card);
+		invalidateProjects(actor);
+		return ok({ card }, { message });
+	}
+
+	/**
+	 * Propose a new date for a claimed ticket (PM-WP6 step 6; Decision #338, ruling P5 (c); Decision #596
+	 * (b), (c)). Live, `projects.propose_ticket_due_date` under the caller's JWT: its assignee or the
+	 * client side that manages the project names one stage's date (or a whole-dated ticket's), and the
+	 * other side is told. Returns the re-read card, the proposal on it. The stub records the proposal on
+	 * the card behind the card's own `canProposeDueDate` flag.
+	 */
+	static async proposeDueDate(
+		input: Extract<DueDateAction, { action: "propose" }>,
+		actor: ReadActor,
+	): Promise<ServiceResult<{ card: BoardCard }>> {
+		const denied = requireIdentity<{ card: BoardCard }>(actor, "propose a date");
+		if (denied) return denied;
+		const message = "Date proposed. The other side accepts or declines it.";
+		const live = await liveWrite<{ card: BoardCard }>(
+			"proposeDueDate",
+			actor,
+			input.ticketId,
+			message,
+			async (a) => {
+				const outcome = await proposeDueDateRow(a, input);
+				if (outcome === null || "refusal" in outcome) return outcome;
+				invalidateProjects(a);
+				await touchProjects([input.projectId]);
+				const page = await fetchBoardPage(a, { projectId: input.projectId, view: "stages" });
+				const card = page?.cards.find((c) => c.id === input.ticketId);
+				if (!card) return { refusal: { status: 502, message: "Proposed, but the ticket is not readable." } };
+				return { data: { card } };
+			},
+			"ticket",
+			input.projectId,
+		);
+		if (live) return live;
+
+		const board = findBoardPage({ projectId: input.projectId, view: "stages" });
+		if (!board) return noSuchProject(input.projectId);
+		const owner = writeOwnerOf(actor);
+		const page = overlayBoardPage(board, actor);
+		const stored = storedTicketCard(owner, input.projectId, input.ticketId) ??
+			page.cards.find((card) => card.id === input.ticketId);
+		if (!stored) return fail(404, { message: "That ticket is no longer on this board." });
+		const current = stubMoveFlags(stored, page.viewerIsClient);
+		if (!current.canProposeDueDate) {
+			return refused(current.dueDateProposal ? DUE_DATE_REFUSAL.waiting : DUE_DATE_REFUSAL.notParty);
+		}
+		const stage = input.stageId === null ? null : current.stages.find((s) => s.stageId === input.stageId);
+		if (input.stageId !== null && !stage) {
+			return fail(422, { message: "Name a stage of this ticket.", errors: { stageId: "invalid" } });
+		}
+		const card: BoardCard = {
+			...current,
+			canProposeDueDate: false,
+			dueDateProposal: {
+				date: input.date,
+				stageId: input.stageId,
+				currentDate: (stage ? stage.dueAt : current.dueDate)?.slice(0, 10) ?? null,
+				proposedBy: null,
+				proposedAt: new Date().toISOString(),
+				note: input.note && input.note.length > 0 ? input.note : null,
+				side: page.viewerIsClient ? "client" : "freelancer",
+				viewerAnswers: false,
+			},
+		};
+		putTicketCard(owner, input.projectId, card);
+		invalidateProjects(actor);
+		return ok({ card }, { message });
+	}
+
+	/**
+	 * Answer the date proposal waiting on a claimed ticket (PM-WP6 step 6). Live,
+	 * `projects.answer_ticket_due_date` under the caller's JWT: only the other side answers; accepting
+	 * moves the stage's date (or the ticket's) and re-judges a held deadline bonus against it, declining
+	 * leaves it, and either tells the proposer. Returns the re-read card. The stub applies the answer to
+	 * the card behind its `viewerAnswers` flag.
+	 */
+	static async answerDueDate(
+		input: Extract<DueDateAction, { action: "answer" }>,
+		actor: ReadActor,
+	): Promise<ServiceResult<{ card: BoardCard }>> {
+		const denied = requireIdentity<{ card: BoardCard }>(actor, "answer a date proposal");
+		if (denied) return denied;
+		const message = input.accept ? "Date agreed." : "Proposal declined. The date stays as it was.";
+		const live = await liveWrite<{ card: BoardCard }>(
+			"answerDueDate",
+			actor,
+			input.ticketId,
+			message,
+			async (a) => {
+				const outcome = await answerDueDateRow(a, input);
+				if (outcome === null || "refusal" in outcome) return outcome;
+				invalidateProjects(a);
+				await touchProjects([input.projectId]);
+				const page = await fetchBoardPage(a, { projectId: input.projectId, view: "stages" });
+				const card = page?.cards.find((c) => c.id === input.ticketId);
+				if (!card) return { refusal: { status: 502, message: "Answered, but the ticket is not readable." } };
+				return { data: { card } };
+			},
+			"ticket",
+			input.projectId,
+		);
+		if (live) return live;
+
+		const board = findBoardPage({ projectId: input.projectId, view: "stages" });
+		if (!board) return noSuchProject(input.projectId);
+		const owner = writeOwnerOf(actor);
+		const page = overlayBoardPage(board, actor);
+		const stored = storedTicketCard(owner, input.projectId, input.ticketId) ??
+			page.cards.find((card) => card.id === input.ticketId);
+		if (!stored) return fail(404, { message: "That ticket is no longer on this board." });
+		const current = stubMoveFlags(stored, page.viewerIsClient);
+		const proposal = current.dueDateProposal ?? null;
+		if (!proposal) return refused(DUE_DATE_REFUSAL.nothingWaiting);
+		if (!proposal.viewerAnswers) return refused(DUE_DATE_REFUSAL.notParty);
+		const stages = input.accept && proposal.stageId !== null
+			? current.stages.map((s) => s.stageId === proposal.stageId ? { ...s, dueAt: proposal.date } : s)
+			: current.stages;
+		const dueDate = !input.accept
+			? current.dueDate
+			: proposal.stageId === null
+			? proposal.date
+			: ticketDueFromStages(stages);
+		const card: BoardCard = {
+			...current,
+			stages,
+			dueDate,
+			dueDateProposal: null,
+			canProposeDueDate: true,
 		};
 		putTicketCard(owner, input.projectId, card);
 		invalidateProjects(actor);

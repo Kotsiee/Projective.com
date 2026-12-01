@@ -1916,6 +1916,15 @@ REVOKE ALL ON FUNCTION projects.fn_flag_bad_faith_report (uuid) FROM PUBLIC, ano
 REVOKE ALL ON FUNCTION projects.fn_charge_workload_penalty (text, uuid, text, uuid, text, text, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_workload_reporter_subject (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_workload_report_answerers (uuid) FROM PUBLIC, anon, authenticated, service_role;
+
+-- The due-date agreement (PM-WP6; Decision #596 (b), (c)): either side of a claimed ticket proposes and
+-- the other answers. Both doors are definers that check the caller's side themselves; the recipient list
+-- is internal.
+REVOKE ALL ON FUNCTION projects.propose_ticket_due_date (uuid, uuid, date, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.propose_ticket_due_date (uuid, uuid, date, text) TO authenticated;
+REVOKE ALL ON FUNCTION projects.answer_ticket_due_date (uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.answer_ticket_due_date (uuid, boolean) TO authenticated;
+REVOKE ALL ON FUNCTION projects.fn_ticket_client_movers (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.fn_notify_workload_report (uuid, text) FROM PUBLIC, anon, authenticated, service_role;
 -- Trigger function: EXECUTE is checked at CREATE TRIGGER, so no role needs it.
 REVOKE ALL ON FUNCTION projects.fn_close_settled_report () FROM PUBLIC, anon, authenticated, service_role;

@@ -12,6 +12,7 @@ import type {
 	DeclineTicketPin,
 	DeleteTicket,
 	DeleteTicketResult,
+	DueDateAction,
 	MoveTicket,
 	SetStageAssignmentMode,
 	WorkloadReportAction,
@@ -131,5 +132,14 @@ export const BoardService = {
 	 */
 	workloadReport(payload: WorkloadReportAction): Promise<ProjectsResult<{ card: BoardCard }>> {
 		return postProjects<{ card: BoardCard }>("/api/projects/ticket/workload-report", payload);
+	},
+
+	/**
+	 * A claimed ticket's due-date agreement (PM-WP6): either side proposes a date (`action: "propose"`)
+	 * and the other accepts or declines it (`action: "answer"`). Answers with the card as the board now
+	 * reads it.
+	 */
+	dueDate(payload: DueDateAction): Promise<ProjectsResult<{ card: BoardCard }>> {
+		return postProjects<{ card: BoardCard }>("/api/projects/ticket/due-date", payload);
 	},
 };

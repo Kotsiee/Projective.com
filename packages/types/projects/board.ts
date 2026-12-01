@@ -425,6 +425,206 @@ export const HELD_TICKET_STATUSES: ReadonlySet<TicketStatus> = new Set([
 	"reported_hidden",
 ]);
 
+// #region The move matrix (PM-WP6; Decision #338, rulings P5 (a), (b), (e); Decision #596 (a))
+/** The statuses no move enters: a claim, a stage's cancellation and a workload report own them. */
+export const DOOR_ONLY_STATUSES: ReadonlySet<TicketStatus> = new Set([
+	"claimed",
+	"cancelled",
+	"reported_hidden",
+]);
+
+/** The columns a claimed ticket's assignee moves it between (Decision #293). */
+export const ASSIGNEE_MOVE_STATUSES: ReadonlySet<TicketStatus> = new Set([
+	"todo",
+	"claimed",
+	"in_progress",
+	"in_review",
+]);
+
+/** Who is asking, as the server knows it: each flag is the SQL predicate of the same name's answer. */
+export interface TicketMoveViewer {
+	/** `security.is_admin()`: the platform's operators, never gated. */
+	isAdmin: boolean;
+	/** `projects.can_review_project`: the client person or any active member of the paying business. */
+	isReviewer: boolean;
+	/** `projects.is_ticket_manager`: a delegate the business client let manage tickets (Decision #294). */
+	isTicketManager: boolean;
+	/** `projects.fn_business_actor_can(…, 'manage_projects')`: the client side that moves claimed work. */
+	canManageProjects: boolean;
+	/** The ticket's own assignee. */
+	isAssignee: boolean;
+}
+
+/** One move, judged by {@link ticketMoveAllowed}: status × stage × role, with no balances. */
+export interface TicketMoveInput {
+	viewer: TicketMoveViewer;
+	ticket: { assigned: boolean; status: TicketStatus };
+	move: { toStatus: TicketStatus; stageChange: boolean };
+}
+
+/**
+ * Whether this viewer may make this move — the pure mirror of `projects.fn_assert_ticket_move`, which
+ * `move_ticket` and a direct statement on the table both ask (Decision #338, ruling P5 (e): a pure
+ * rule is mirrored in TypeScript under a SQL parity test, ADC Q14 A). The truth table both sides are
+ * held to is `supabase/probes/ticket_move_matrix.sql`.
+ *
+ * - Staying where it is is never a move.
+ * - An operator moves anything.
+ * - A ticket nobody has claimed is the client's to arrange: review authority or a delegated ticket
+ *   manager moves it (P5 (a)), and only review authority confirms it Done. A seated freelancer moves
+ *   nothing. Entering work still takes a claim (the PF402 gate), which this rule does not repeat.
+ * - A claimed ticket moves for its assignee and for the client side that manages the project (P5 (b),
+ *   #596 (a)): never out of Hidden (a workload report holds it), never into a door-only status, its
+ *   stage only by the client side, the assignee only between {@link ASSIGNEE_MOVE_STATUSES}, and the
+ *   client side not while the freelancer is working it (#94). One person on both sides is not gated.
+ *
+ * Funding and the column lock are separate gates ({@link workColumnLocked}, `boardDropRefusal`).
+ */
+export function ticketMoveAllowed(input: TicketMoveInput): boolean {
+	return ticketMoveRefusal(input) === null;
+}
+
+/** The words `projects.fn_assert_ticket_move` refuses each move with, verbatim (42501). */
+export const TICKET_MOVE_REFUSAL = {
+	unclaimedClientOnly: "Only the client moves a ticket nobody has claimed yet.",
+	unclaimedDone: "Only the client confirms a ticket Done.",
+	hidden: "Answer the workload report (raise its W_i) or settle the ticket.",
+	notParty: "Only the client's project managers or the freelancer working this ticket may move it.",
+	doorOnly:
+		"A ticket enters that state by a claim, its stage's cancellation or a workload report, never by a move.",
+	stage: "Only the client's project managers move a claimed ticket to another stage.",
+	assigneeColumns:
+		"You move your ticket between To do, In progress and In review; any other move is the client's.",
+	workLocked: "A freelancer is working this ticket — it can be moved once the work is handed back.",
+} as const;
+
+/**
+ * Why `projects.fn_assert_ticket_move` refuses this move, in its own words, or `null` when it allows it.
+ * The same branches in the same order as the SQL, so {@link ticketMoveAllowed} is its truth table.
+ */
+export function ticketMoveRefusal({ viewer, ticket, move }: TicketMoveInput): string | null {
+	if (move.toStatus === ticket.status && !move.stageChange) return null;
+	if (viewer.isAdmin) return null;
+	if (!ticket.assigned) {
+		if (!viewer.isReviewer && !viewer.isTicketManager) return TICKET_MOVE_REFUSAL.unclaimedClientOnly;
+		if (move.toStatus === "completed" && ticket.status !== "completed" && !viewer.isReviewer) {
+			return TICKET_MOVE_REFUSAL.unclaimedDone;
+		}
+		return null;
+	}
+	if (ticket.status === "reported_hidden") return TICKET_MOVE_REFUSAL.hidden;
+	const payee = viewer.isAssignee;
+	const mover = viewer.canManageProjects;
+	if (payee && mover) return null;
+	if (!payee && !mover) return TICKET_MOVE_REFUSAL.notParty;
+	if (move.stageChange && !mover) return TICKET_MOVE_REFUSAL.stage;
+	if (move.toStatus !== ticket.status && DOOR_ONLY_STATUSES.has(move.toStatus)) {
+		return TICKET_MOVE_REFUSAL.doorOnly;
+	}
+	if (payee) {
+		return ASSIGNEE_MOVE_STATUSES.has(ticket.status) && ASSIGNEE_MOVE_STATUSES.has(move.toStatus)
+			? null
+			: TICKET_MOVE_REFUSAL.assigneeColumns;
+	}
+	return ticket.status === "claimed" || ticket.status === "in_progress"
+		? TICKET_MOVE_REFUSAL.workLocked
+		: null;
+}
+
+/**
+ * Where a card may go for its viewer (PM-WP6 step 4): the statuses it may enter staying in its stage,
+ * and the statuses it may enter in another stage (the New lane's stage-less backlog counts as
+ * another stage). The server stamps it on each card from {@link ticketMoveAllowed} and the viewer's
+ * own authority ({@link BoardCard.moveTargets}); the board drags and offers moves from it.
+ */
+export const BoardMoveTargetsSchema = z.object({
+	sameStage: z.array(TicketStatus).max(8),
+	otherStage: z.array(TicketStatus).max(8),
+});
+export type BoardMoveTargets = z.infer<typeof BoardMoveTargetsSchema>;
+
+/** {@link BoardMoveTargets} for one card and one viewer: the rule over every status, both ways. */
+export function boardMoveTargets(
+	ticket: { assigned: boolean; status: TicketStatus },
+	viewer: TicketMoveViewer,
+): BoardMoveTargets {
+	const statuses = TicketStatus.options;
+	return {
+		sameStage: statuses.filter((toStatus) =>
+			toStatus !== ticket.status &&
+			ticketMoveAllowed({ viewer, ticket, move: { toStatus, stageChange: false } })
+		),
+		otherStage: statuses.filter((toStatus) =>
+			ticketMoveAllowed({ viewer, ticket, move: { toStatus, stageChange: true } })
+		),
+	};
+}
+
+/**
+ * A due-date change both sides of a claimed ticket agree on (PM-WP6 step 6; Decision #338, ruling P5
+ * (c); Decision #596 (b), (c)): one side proposes, the other accepts or declines. It moves one stage's
+ * date (`stageId`), or the ticket's own date when it is dated as a whole (`stageId: null`).
+ */
+export const DueDateProposalSchema = z.object({
+	/** The proposed date, `YYYY-MM-DD`. */
+	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+	/** The stage whose date it moves, or `null` for a ticket dated as a whole. */
+	stageId: z.string().max(80).nullable(),
+	/** The date it would replace, `YYYY-MM-DD`, or `null` when there is none yet. */
+	currentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+	proposedBy: ProjectPartySchema.nullable(),
+	proposedAt: z.string().max(40),
+	note: z.string().max(500).nullable(),
+	/** Which side proposed it. */
+	side: z.enum(["client", "freelancer"]),
+	/** Whether the acting viewer is the side that answers it. */
+	viewerAnswers: z.boolean(),
+});
+export type DueDateProposal = z.infer<typeof DueDateProposalSchema>;
+
+/** The longest note a proposal carries (`ck_tickets_due_date_proposed_note`). */
+export const DUE_DATE_NOTE_MAX = 500;
+
+/** `POST /api/projects/ticket/due-date`: propose a date, or answer the one waiting. */
+export const DueDateActionSchema = z.discriminatedUnion("action", [
+	z.object({
+		action: z.literal("propose"),
+		projectId: z.string().min(1).max(120),
+		ticketId: z.string().min(1).max(120),
+		stageId: z.string().max(80).nullable(),
+		date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a YYYY-MM-DD date."),
+		note: z.string().trim().max(DUE_DATE_NOTE_MAX).optional(),
+	}),
+	z.object({
+		action: z.literal("answer"),
+		projectId: z.string().min(1).max(120),
+		ticketId: z.string().min(1).max(120),
+		accept: z.boolean(),
+	}),
+]);
+export type DueDateAction = z.infer<typeof DueDateActionSchema>;
+
+/**
+ * Whether a ticket is claimed work a date can be agreed on: someone holds it and it sits in To do,
+ * Claimed, In progress or In review (`projects.propose_ticket_due_date`'s precondition; a proposal
+ * lapses outside them).
+ */
+export function dueDateAgreementOpen(ticket: { assigned: boolean; status: TicketStatus }): boolean {
+	return ticket.assigned && ASSIGNEE_MOVE_STATUSES.has(ticket.status);
+}
+
+/** Whether `targets` lets the card at (status, stageId) land at `to` — staying put always does. */
+export function moveTargetAllowed(
+	card: { status: TicketStatus; stageId: string | null },
+	targets: BoardMoveTargets,
+	to: { status: TicketStatus; stageId: string | null },
+): boolean {
+	const stageChange = to.stageId !== card.stageId;
+	if (!stageChange && to.status === card.status) return true;
+	return (stageChange ? targets.otherStage : targets.sameStage).includes(to.status);
+}
+// #endregion
+
 /** Which ceiling a refused claim met: the person's global cap or the stage's hard cap. */
 export const CapacityScope = z.enum(["global", "stage"]);
 export type CapacityScope = z.infer<typeof CapacityScope>;
@@ -824,6 +1024,27 @@ export const BoardCardSchema = z.object({
 	 * flag; the door asks the database again. Absent reads as `false`.
 	 */
 	canReportWorkload: z.boolean().optional(),
+	/**
+	 * Whether the acting viewer may move this card at all (PM-WP6 step 4): the server's flag, from
+	 * {@link ticketMoveAllowed} and the viewer's own authority (review, ticket manager, `manage_projects`,
+	 * operator, assignee). The board drags only a card with it; `projects.move_ticket` asks the same rule
+	 * again. Absent on an optimistic card and under the Dev Context Switcher's persona preview, where the
+	 * board derives it from the same rule.
+	 */
+	canMove: z.boolean().optional(),
+	/** The statuses this card may enter, in its stage and in another ({@link boardMoveTargets}). */
+	moveTargets: BoardMoveTargetsSchema.optional(),
+	/**
+	 * The date proposal waiting on this claimed ticket (PM-WP6; Decision #596 (b)), or `null`. Shown to
+	 * both sides; `viewerAnswers` says whether the acting viewer is the side that accepts or declines it.
+	 */
+	dueDateProposal: z.lazy(() => DueDateProposalSchema).nullable().optional(),
+	/**
+	 * Whether the acting viewer may propose a new date for this ticket now: it is claimed work, they are
+	 * its assignee or the client side that manages the project (not both), and nothing waits. The
+	 * server's flag; `projects.propose_ticket_due_date` asks again. Absent reads as `false`.
+	 */
+	canProposeDueDate: z.boolean().optional(),
 	/**
 	 * How the client has paid for this ticket — see {@link TicketPaymentScope}. Whether it counts as
 	 * paid in the lane it currently sits in is DERIVED, by {@link ticketPaidHere}, never stored: a

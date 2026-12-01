@@ -1,0 +1,68 @@
+/*
+ * A claimed ticket's due-date agreement (PM-WP6; Decision #338, ruling P5 (c); Decision #596): the line
+ * under the ticket view's meta bar (TicketDueDateLine). A waiting proposal is a meta line, its note body
+ * text and the reader's sentence with Accept / Decline; the proposal form sits in place on the same
+ * ground. Meta text and controls, never a box (§3 gates 6, 7); every date is tabular.
+ */
+
+/* #region The line */
+.tkv-due {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding-block: var(--space-2);
+}
+
+.tkv-due__facts {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.tkv-due__note {
+	margin: 0;
+	max-inline-size: var(--measure);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+	overflow-wrap: anywhere;
+}
+
+.tkv-due__act {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0;
+}
+
+.tkv-due__sentence {
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+.tkv-due__error {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--danger);
+}
+/* #endregion */
+
+/* #region The proposal form */
+.tkv-due__fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	font-variant-numeric: tabular-nums;
+}
+
+.tkv-due__stage,
+.tkv-due__date {
+	min-inline-size: 12rem;
+}
+
+.tkv-due__notefield {
+	max-inline-size: var(--measure);
+}
+/* #endregion */

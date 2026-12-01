@@ -1092,17 +1092,19 @@ entering work with no held escrow `PF402` ("Needs funding — …", from the tri
 
 ### `projects.fn_assert_ticket_move(p_project_id uuid, p_assignee_id uuid, p_from_status ticket_status, p_to_status ticket_status, p_from_stage uuid, p_to_stage uuid) → void`
 
-`00001110`. Who may move a **claimed** ticket (`p_assignee_id` set), Decision #293. Returns when the
+`00001110`. Who may move a ticket, claimed or not (Decision #293; Decision #338, rulings P5 (a), (b); Decision #596 (a); PM-WP6). Returns when the
 move is allowed and raises `42501` otherwise. Called by `move_ticket`, which is a definer that RLS
 never sees, and by `fn_ticket_immutability_guard` for a statement PostgREST runs directly.
 
 | Caller | Allowed | Refusal |
 | :----- | :------ | :------ |
 | Anyone gated, first (PM-WP5a, DL §3 W6) | no move **out of** `reported_hidden`, to another column or stage, for the assignee and review authority alike: a suspended ticket leaves Hidden when the client answers its report (`answer_workload_report`), when the report lapses or is dismissed, or when the client settles it through a money door, and each closes the report | "Answer the workload report (raise its W_i) or settle the ticket." |
-| Neither the assignee nor review authority (another freelancer, a member or a delegate without `can_review_project`) | nothing | "Only the client or the freelancer working this ticket may move it." |
+| A ticket nobody has claimed (`p_assignee_id` NULL) | review authority (`can_review_project`) or a delegated ticket manager (`is_ticket_manager`) moves it anywhere, and only review authority into `completed`; entering work still takes a claim (the `PF402` gate) | "Only the client moves a ticket nobody has claimed yet." · "Only the client confirms a ticket Done." |
+| Neither the assignee nor the client side that manages the project (another freelancer, a business member without `manage_projects`, a ticket manager) | nothing | "Only the client's project managers or the freelancer working this ticket may move it." |
+| Anyone but the client side, on a claimed ticket | no stage change: the stage is part of its terms (#291, #596 (a)) | "Only the client's project managers move a claimed ticket to another stage." |
 | Anyone gated | never **into** `claimed`, `cancelled` or `reported_hidden`. A claim enters `claimed`, the stage's cancellation (`cancel_stage_fair_exit`) enters `cancelled` and a workload report enters `reported_hidden`. | "A ticket enters that state by a claim, its stage's cancellation or a workload report, never by a move." |
 | The assignee | from `todo` / `claimed` / `in_progress` / `in_review` to `todo` / `in_progress` / `in_review`. A stage change is then the stage rule's to refuse (#291). | "You move your ticket between To do, In progress and In review; any other move is the client's." |
-| Review authority | any move except from `claimed` / `in_progress`: status or stage (#94) | "A freelancer is working this ticket — it can be moved once the work is handed back." |
+| The client side that manages the project (`fn_business_actor_can(…, 'manage_projects')`: the owner or client person, or a member of the paying business holding `manage_projects`) | any move except from `claimed` / `in_progress`: status or stage (#94) | "A freelancer is working this ticket — it can be moved once the work is handed back." |
 
 Why `claimed` is closed: a move into it restamps `claimed_at` (`fn_ticket_claim_before`), and
 `fn_release_expired_claims` refunds an expired claim's escrow to the client in full when the claim
@@ -1110,14 +1112,52 @@ held it (a prepaid one is re-armed, Decision #516). Verified by execution
 against the earlier definitions: the client moved a ticket handed back for review to `claimed`, and the
 sweep refunded the whole 800,000 hold to the client, so the freelancer was paid nothing for delivered work.
 
-Not gated: an unclaimed ticket, an unchanged status and stage, one person on both sides (the assignee
-who also holds `can_review_project`) except out of Hidden, `security.is_admin()`, a `NULL`
-`auth.uid()`. The Hidden refusal runs before the payee and review-authority rules, so PM-WP6 can
-rebuild those branches without touching it. A move used to lift the suspension and leave the report
+Not gated: an unchanged status and stage, one person on both sides (the assignee who also holds
+`manage_projects`) except out of Hidden, `security.is_admin()`, a `NULL` `auth.uid()`. The Hidden
+refusal runs before the payee and client-side rules. The whole rule is status × stage × role: its truth
+table is `supabase/probes/ticket_move_matrix.sql` (1,536 cells), which `ticketMoveAllowed`
+(`packages/types/projects/board.ts`) is held to by `board.matrix.test.ts`, and the board stamps each
+card's `canMove` / `moveTargets` from it (PM-WP6). A move used to lift the suspension and leave the report
 open. The reporting assignee is also refused by the suspension guard (#290).
 `SECURITY INVOKER`, `STABLE`, `search_path = public, projects, security, auth`; `EXECUTE`:
 `authenticated`, because the INVOKER trigger calls it as that role. It writes nothing. Regression
-probe: `supabase/probes/ticket_move_authority.sql`.
+probes: `supabase/probes/ticket_move_authority.sql`, `ticket_move_matrix.sql`.
+
+### `projects.propose_ticket_due_date(p_ticket_id uuid, p_stage_id uuid, p_due_date date, p_note text DEFAULT NULL) → jsonb`
+
+`00001120`. A claimed ticket's date changes by agreement (Decision #338, ruling P5 (c); Decision #596
+(b), (c); PM-WP6): one side proposes. The caller is the assignee or the client side that manages the
+project (`fn_business_actor_can(…, 'manage_projects')`), never one person on both sides (they edit the
+date directly). The ticket is claimed work (To do, Claimed, In progress or In review with an assignee)
+with no proposal waiting, on a project whose finance settings carry due dates. `p_stage_id` names the
+stage whose `required_stages[].due_at` moves, and must be NULL on a ticket dated only as a whole (whose
+`due_date` moves). `p_due_date` is today or later (UTC) and not the date it already has; `p_note` at
+most 500 characters. Writes the `due_date_proposed*` columns, a `due_date_proposed` history row, and
+`ticket.due_date_proposed` to the other side (`projects.fn_ticket_client_movers`, or the assignee).
+Returns `{ticket_id, stage_id, from, to, note, proposed_by, side}`. Refuses `42501` (not a side),
+`55000` (not claimed work, both sides, no due dates), `PS409` (one waits), `PD409` (live dispute),
+`22023` (the date or the stage), `P0002` (unknown or unreadable ticket). `SECURITY DEFINER`,
+`search_path = ''`; `EXECUTE`: `authenticated`. Probe: `ticket_due_date_agreement.sql`.
+
+### `projects.answer_ticket_due_date(p_ticket_id uuid, p_accept boolean) → jsonb`
+
+`00001120`. The other side answers the waiting proposal: the client side that manages the project
+answers its freelancer, the freelancer answers the client; the proposer never does. Accepting writes
+the date — the proposed stage's `required_stages[].due_at`, or the ticket's `due_date` — under the
+transaction-local `projects.due_date_agreement` setting, the one write `fn_ticket_immutability_guard`'s
+claimed-terms freeze admits; the ticket's own date stays derived (`fn_enforce_ticket_due_date`), and each
+held escrow on that stage (every one, on a whole-dated ticket) is re-judged by
+`finance.fn_stamp_bonus_deadline` (#572 (c), #578 flag (b)). Declining moves nothing. Either clears the
+proposal, writes a `due_date_agreed` / `due_date_declined` history row and tells the proposer
+(`ticket.due_date_answered`). Refuses `42501` (not the other side), `55000` (nothing waits, or the
+stage left the ticket), `PD409`, `P0002`. `SECURITY DEFINER`, `search_path = ''`; `EXECUTE`:
+`authenticated`.
+
+### `projects.fn_ticket_client_movers(p_ticket_id uuid) → uuid[]`
+
+`00001120`. The client side that may move a claimed ticket and answer its freelancer's proposal: the
+owner or client person and every active member of the paying business holding `manage_projects`, never
+the assignee. Internal (no client role executes it).
 
 ### `projects.claim_ticket(p_ticket_id uuid, p_assignee_id uuid, p_legal jsonb DEFAULT NULL, p_estimated_delivery_at timestamptz DEFAULT NULL) → uuid`
 

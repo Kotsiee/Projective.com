@@ -99,6 +99,8 @@ import { TicketDisputeLine } from "./TicketDisputeLine.tsx";
 import { TicketFairExitDialog } from "./TicketFairExitDialog.tsx";
 import { TicketFairExitLine } from "./TicketFairExitLine.tsx";
 import { TicketWorkloadLine } from "./TicketWorkloadLine.tsx";
+import { TicketDueDateLine } from "./TicketDueDateLine.tsx";
+import { forceDueDateProposal } from "../../core/due-date-model.ts";
 import { WorkloadReportDialog } from "./WorkloadReportDialog.tsx";
 import { forceWorkloadReport } from "../../core/workload-report-model.ts";
 import { FairExitContestDialog } from "../FairExitContestDialog.tsx";
@@ -261,11 +263,14 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const prepaidPreview = useSignal(readDevSeam()?.prepaidStages);
 	/** The Dev Context Switcher's forced workload report on this ticket (PM-WP5a). */
 	const forcedReport = useSignal(readDevSeam()?.workloadReport);
+	/** The Dev Context Switcher's forced date proposal on this ticket (PM-WP6). */
+	const forcedProposal = useSignal(readDevSeam()?.dueDateProposal);
 	useEffect(() =>
 		subscribeDevSeam((seam) => {
 			forcedFunding.value = seam?.fundingState;
 			prepaidPreview.value = seam?.prepaidStages;
 			forcedReport.value = seam?.workloadReport;
+			forcedProposal.value = seam?.dueDateProposal;
 		}), []);
 	useFocusTrap({ active: true, containerRef: panelRef });
 	// The backdrop is the only outside-click channel (§B.10.6 #4), so a press there can only ever
@@ -404,6 +409,14 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 		? server
 		: forceWorkloadReport(server, forcedReport.value, Date.now());
 	const workloadReport = reportCard.workloadReport ?? null;
+	/*
+	 * The due-date agreement (PM-WP6): a claimed ticket's dates move only when both sides agree. The
+	 * card's `dueDateProposal` and `canProposeDueDate` are the server's answers for this viewer, under
+	 * the `dueDateProposal` dev axis when it is set; both doors re-read the card through `onSettled`.
+	 */
+	const dueCard = creating ? server : forceDueDateProposal(server, forcedProposal.value, isClient);
+	const dueOffered = !creating && Boolean(server.slug) && Boolean(props.onSettled) &&
+		(dueCard.dueDateProposal != null || dueCard.canProposeDueDate === true);
 	const reportOffered = !creating && Boolean(server.slug) && Boolean(props.onSettled) &&
 		reportCard.canReportWorkload === true;
 	const fileOpen = useSignal(false);
@@ -1009,6 +1022,15 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 									report={workloadReport}
 									workload={reportCard.workload}
 									onRaise={props.onSettled ? () => (answerOpen.value = true) : undefined}
+								/>
+							)
+							: null}
+						{dueOffered
+							? (
+								<TicketDueDateLine
+									projectId={props.projectId}
+									card={dueCard}
+									onDone={(next, message) => props.onSettled?.(next, message)}
 								/>
 							)
 							: null}

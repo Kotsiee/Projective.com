@@ -550,6 +550,21 @@ claimed_at timestamp with time zone,
 -- (projects.fn_ticket_claim_before). The Reliability Index's estimate accuracy compares it with the
 -- first sent submission (org.fn_refresh_delivery_inputs); a ticket claimed without one counts neither way.
 estimated_delivery_at timestamp with time zone,
+-- A due-date change the two sides of a claimed ticket agree on (Decision #338, ruling P5 (c); Decision
+-- #596 (b), (c); PM-WP6). Once claimed, a ticket's dates are its terms, so neither side moves one alone:
+-- one side proposes, the other accepts or declines. At most one live proposal per ticket, held here:
+-- the date, the stage whose date it moves (NULL on a ticket dated only as a whole, whose `due_date` it
+-- moves), who proposed it, when, and their note. Written only by projects.propose_ticket_due_date and
+-- cleared by projects.answer_ticket_due_date; it lapses (cleared by projects.fn_ticket_claim_before)
+-- when the ticket leaves To do, Claimed, In progress and In review or changes hands. An agreed date is written
+-- to the stage's `required_stages[].due_at` (or to `due_date`), so the ticket's own date stays derived.
+    due_date_proposed date,
+    due_date_proposed_stage_id uuid REFERENCES projects.project_stages(id) ON DELETE SET NULL,
+    due_date_proposed_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+    due_date_proposed_at timestamp with time zone,
+    due_date_proposed_note text
+        CONSTRAINT ck_tickets_due_date_proposed_note
+        CHECK (due_date_proposed_note IS NULL OR char_length(due_date_proposed_note) <= 500),
     hidden_until timestamp with time zone,
 -- The open workload report suspending this ticket. Its FOREIGN KEY is in the trailing
 -- `00000034_tables_fk_projects_workload.sql`: the report table references this one, so the pair is
@@ -572,6 +587,9 @@ estimated_delivery_at timestamp with time zone,
     -- necessarily archived, but an archived one is always one or the other.
     CONSTRAINT ck_tickets_archived_terminal
       CHECK (archived_at IS NULL OR status IN ('completed'::ticket_status, 'cancelled'::ticket_status)),
+    -- A proposal is whole or absent: its date and its time stand or fall together (PM-WP6).
+    CONSTRAINT ck_tickets_due_date_proposal_whole
+      CHECK ((due_date_proposed IS NULL) = (due_date_proposed_at IS NULL)),
     -- The minted shape and nothing else: prefix, hyphen, ten symbols of the confusable-free alphabet —
     -- same alphabet and the same cross-check as `ck_projects_slug_shape`. See the slug column above.
     CONSTRAINT ck_tickets_slug_shape

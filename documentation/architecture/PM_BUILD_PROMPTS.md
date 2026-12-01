@@ -9,8 +9,8 @@
 > owner's rulings on Decision #338 (#337 for the ghosting auto-approve). The USER_FLOWS PJ rows they
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 1 partly done, 18 done (§0 ledger).
-> Runnable now: PM-WP6 (PM-WP5a has landed, #606).
+> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 19 done (§0 ledger).
+> Runnable now: PM-Z1, the docs sweep (every other prompt has landed; PM-WP6, `WP6SHA`).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -53,6 +53,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-GH1  | The 14-day ghosting auto-approve: one Accept body, an hourly sweep, 7/13-day reminders, on `sent_at`   | `d40c108e` (#599)     | `35670a39` |
 | PM-P6   | Every stage holds escrow at its own price; a ticket carries no price of its own (Option B)             | `f8c334fe` (#598)     | `b3be553d` |
 | PM-D7b  | A waiting stage opens on its predecessor's completion plus its delay, funds under the Chain Reaction, and opens by hand; closed to work until then | `ad1fa620` (#617)     | `1bda944e` |
+| PM-WP6  | One move rule, status × stage × role (`fn_assert_ticket_move` = `ticketMoveAllowed`, the truth table `ticket_move_matrix.sql`): an unclaimed ticket is the client's to move, a claimed one its freelancer's and the client's project managers'; the board drags by the server's `canMove`; a claimed ticket's dates move only by an agreed proposal (`propose_ticket_due_date` / `answer_ticket_due_date`) | `WP6SHA` (#596) | `WP6SHA^` |
 
 ### 0.1 Readiness rows
 
@@ -68,18 +69,18 @@ the rows its session updates (§1's readiness duty).
 | **2 — Money exits (the money lane)**               | GH1 ✅ (#599) → WP4a ✅ (#602) → WP4b ✅ (#605) | They took turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that held `00001200` or `00001240`. All three have landed (#599, #602, #605; DB6 ran first, #532): WP4b settles a removal or a deletion through WP4a's ticket-level door. |
 | **3 — Workload & reliability**                     | WP5a ✅ (#606) → WP5b ✅ (#609)   | Both landed: a settlement closes its report and no move lifts a suspension (#606); the Reliability Index measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and the stage deadline, refreshed by a 15-minute Standing sweep (#609).                                                                                                                                                                                                                 |
 | **4 — Price, stage state & the dependency engine** | P6 ✅ (#598); S3 ✅ (#603) → D7b ✅ (#617) | All three landed: every stage holds escrow at its own price (#598), a stage's display status derives from its work (#603), and a waiting stage opens when its predecessor completes and funds under the Chain Reaction (#617).                                                                                                                                                                                 |
-| **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9 ✅ (#604); WP6 (partly) | WP8 and WP9 have landed (#601, #604): a view a type does not answer is a 303, and a submission's address is its stage, handle and number. WP6's wait on WP5a is met (#606, `00001110`); O·WP5b and O·WP6 follow WP6.                                                                                                               |
+| **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9 ✅ (#604); WP6 ✅ (#596) | WP8 and WP9 have landed (#601, #604): a view a type does not answer is a 303, and a submission's address is its stage, handle and number. WP6 has landed too (`WP6SHA`): O·WP5b and O·WP6, which followed it, may run.                                                                                                               |
 | **Last**                                           | Z1                               | The docs sweep and the audit's Status column.                                                                                                                                                                                                                                                                                                                                              |
 
 ### 0.3 Cross-track waits
 
 | Prompt                                      | Waits for                                | Why                                                                                                                                                                                                                                                                                                                                |
 | :------------------------------------------ | :--------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O·WP5b, O·WP6                               | WP6                                      | WP6 owns the move matrix end to end (RED L-03): the SQL rule, its TS mirror in `board.ts` with the parity test, and the board's `canMove` flag. O·WP5b (`fn_is_work_status`, `00001110` / `00001140`) and O·WP6 (claimable, the funding rollup, walletCovers) share its files and reuse its rule.                                  |
+| O·WP5b, O·WP6                               | WP6 ✅ (`WP6SHA`)                         | WP6 owns the move matrix end to end (RED L-03): the SQL rule, its TS mirror in `board.ts` with the parity test, and the board's `canMove` flag. O·WP5b (`fn_is_work_status`, `00001110` / `00001140`) and O·WP6 (claimable, the funding rollup, walletCovers) share its files and reuse its rule.                                  |
 | M·search (the load and reliability weights) | WP5b ✅ (#609)                            | finance-model §16.7's "Load and reliability" row reads `org.entity_standing.reliability_efficiency`, the one 0–1 composite at this track's Standing weights and baseline (#587); the wait is met                                                                                                                                  |
 | T·P2 hardening triggers                     | WP4b ✅ (#605)                            | they touch ticket text (B.3); WP4b has landed, so the wait is met                                                                                                                                                                                                                                                                  |
 | I·IW-M13                                    | every SQL prompt here                    | it touches the project readers (B.3)                                                                                                                                                                                                                                                                                               |
-| F·N4 (the deadline bonus, ruling M7)        | WP6                                      | the bonus keys on a ticket's due date, which after WP6 changes only by agreement. A Fair Exit already refunds a held bonus fee-free when its escrow settles (DB13's `finance.tg_escrow_bonus_exit`, #602 (f)).                                                                                                                     |
+| F·N4 (the deadline bonus, ruling M7)        | WP6 ✅ (`WP6SHA`)                         | the bonus keys on a ticket's due date, which after WP6 changes only by agreement. A Fair Exit already refunds a held bonus fee-free when its escrow settles (DB13's `finance.tg_escrow_bonus_exit`, #602 (f)).                                                                                                                     |
 
 ### 0.4 These cannot run in parallel (same files)
 
@@ -87,25 +88,25 @@ The §B.0 hot files:
 
 - `00001240` (finance money) and `00001200`: no open prompt here (WP4b landed, #605).
 - `00005060` (jobs): no open prompt here (D7b landed, #617).
-- `00002510` (grants): WP6. One writer at a time across every track.
-- `features/devtools` + `apps/web/utils/dev-seam.ts`: WP6,
+- `00002510` (grants): no open prompt here (WP6 landed). One writer at a time across every track.
+- `features/devtools` + `apps/web/utils/dev-seam.ts`: no open prompt here (WP6 landed);
   beside FBP SV4 and UI3, SBP S4 and S6, and IDG F6.
 - `00001155` (sessions), `00001020` (workspaces), `00001060` (erasure), `00001300` (comms),
   `stripe-webhook.ts` + `00001230`, and `live-wallet.ts` / `wallet-scope.ts`: no prompt here touches
   them. A session that finds it must stops and says so.
 
 Shared beyond §B.0: `00005010` notification catalogue
-(WP6; M's notify engine);
+(M's notify engine);
 `packages/backend/services/finance/funding-state.ts` (the finance track). PROJECTS §0.2's
 hot-file table lists that file's writers of the same files.
 
 Inside this track:
 
-- `00000015`, `00001120`, `00001110`: WP6.
+- `00000015`, `00001120`, `00001110`: no open prompt here (WP6 landed).
 - The board files (`packages/types/projects/board.ts`, `live-board.ts`, `ProjectBoard.island.tsx`,
-  `board-state.ts`): WP6; O·WP6 follows WP6. `00001110` and
+  `board-state.ts`): no open prompt here; O·WP6 may run (WP6 landed). `00001110` and
   `00001140` are also O·WP5b's, which follows WP6 too.
-- `ProjectBackendService.ts`: WP6.
+- `ProjectBackendService.ts`: no open prompt here (WP6 landed).
 
 ### 0.5 Open decisions (🧑)
 
@@ -307,141 +308,8 @@ open.
 
 ## 6. Phase 5 — Board & addresses
 
-### PM-WP6 — Board authority and the due-date agreement
-
-> **Status 2026-11-28:** step 2's second clause landed in MR1 (`47f493c6`, #474: a PF402 gate,
-> `00001110:414-425`, refuses an unclaimed ticket entering claimed, in_progress or in_review). Both
-> 🧑 stops are ruled (#596: Option A; a proposal moves one stage's date). Steps 1, 2's first clause
-> and 3–8 below are open. Its wait on PM-WP5a is met (#606): `fn_assert_ticket_move` now refuses every
-> move out of `reported_hidden` first, so the payee and review-authority branches below it are WP6's to rebuild.
-
-```text
-PROMPT PM-WP6: Only people who may move a ticket can drag it; a claimed ticket's due date changes
-by agreement
-
-ROLE: Full-stack engineer.
-
-CONTEXT: DL D12, D16-b; audit X11; RED L-03, SC-4; ADC Q14; #293 (b), (c), (d); #294 (b);
-#291 (c) (Decision #338, rulings P5 (a), (b), (c), (e); #341 (n)). Today any participant can move
-an unclaimed ticket: fn_assert_ticket_move (00001110:117) returns at once for a ticket with no
-assignee (:131-137), and move_ticket (00001120:542) asks only has_project_access (:577). That
-includes moving a paid ticket into an unpaid stage, which hides it from everyone. canDrag is true
-for every client-side viewer and for every provider on a stage board
-(ProjectBoard.island.tsx:328-333), and the board's context menu passes canMove: canDrag (:1009), so
-the board offers drops the database refuses (L-03). Since #414 a ticket's due date derives from its
-stages' dates, required_stages[].due_at (fn_enforce_ticket_due_date, 00001110:9-27), and
-required_stages freezes at claim (:342); a ticket with no stage dates keeps a due_date either side
-may still edit alone. This prompt owns the
-move matrix end to end (RED L-03, agreed with the O track): the SQL rule, its pure TS mirror in
-packages/types/projects/board.ts with the SQL-probe parity test, and the board's canMove flag
-replacing canDrag. O·WP5b (fn_is_work_status in 00001110 / 00001140) and O·WP6 (claimable, the
-funding rollup, walletCovers on the same board files) run after it merges and reuse it. PM-WP5a has
-landed (#606, 00001110): keep its refusal of a move out of reported_hidden ahead of the matrix.
-Answering a workload report is not a move: it stays with review authority (#606 flag (b), ruled
-2026-11-30), so leave projects.answer_workload_report's can_review_project check as it is.
-
-RULED (Decision #596 (a), PM §0.5 #8: Option A) — who on the client side moves a claimed ticket.
-PRODUCT_SPEC §Who Moves a Claimed Ticket (ruling P5 (b): "the project's owner or an admin with
-explicit permission") wins over PRODUCT_MANAGEMENT.md §3.6 rule (8) and fn_assert_ticket_move,
-which admit any review authority (can_review_project: ANY active member of the paying business).
-On a claimed ticket the client side is projects.fn_business_actor_can(p_project,
-'manage_projects'): the owner, or a member of the paying business holding manage_projects (the
-admin and lead presets, or a grant, less a revocation). Step 5 builds it, and rule (8) says so.
-Unclaimed moves stay with review authority plus granted ticket managers (ruling P5 (a)).
-
-RULED (Decision #596 (b), PM §0.5 #10) — a due-date proposal moves one stage's date, and the
-ticket's date stays derived (#414). A ticket dated only as a whole (no stage dates) gets a
-proposal that names no stage and moves that date. On the client's side a proposal is made and
-answered by the same set as a claimed move (#596 (c)). Step 6 builds it.
-
-FILES:
-  - supabase/migrations/00001110_functions_projects_ticket_guards.sql (fn_assert_ticket_move :117;
-    fn_ticket_immutability_guard :217, its claimed terms and its unclaimed early return :315)
-  - supabase/migrations/00001120_functions_projects_ticket_lifecycle.sql (propose_ticket_due_date
-    and answer_ticket_due_date new)
-  - supabase/migrations/00000015_tables_projects.sql (tickets.due_date_proposed,
-    due_date_proposed_by, due_date_proposed_at, and the stage the proposal names, per #596 (b))
-  - supabase/migrations/00002510_permissions_function_grants.sql;
-    00005010_seed_notification_catalog.sql (ticket.due_date_proposed, ticket.due_date_answered)
-  - packages/types/projects/{board.ts (ticketMoveAllowed and its parity test; BoardCard.canMove,
-    moveTargets), rows.ts}
-  - packages/backend/services/projects/{live-board.ts (viewerIsClientOf, :1464, stops gating
-    moves), ProjectBackendService.ts (the stub move, :3181)} + tests
-  - apps/web/routes/api/projects/ticket/due-date.ts (new)
-  - apps/web/features/projects/islands/ProjectBoard.island.tsx (canDrag :328-333; the menu's
-    canMove :1009);
-    components/ticket/TicketView.tsx and its Details tab
-  - apps/web/features/devtools/*, apps/web/utils/dev-seam.ts (dueDateProposal axis)
-  - supabase/probes/ticket_move_authority.sql (extend); ticket_due_date_agreement.sql (new);
-    ticket_move_matrix.sql (new: the matrix the parity test reads)
-
-STEPS:
-  1. Reproduce D12 (a seated freelancer moves an unclaimed, funded ticket to another stage through
-     move_ticket: it succeeds today) and L-03 (a viewer drags a card the database then refuses).
-  2. SQL: an unclaimed ticket moves only for review authority or projects.is_ticket_manager (ruling
-     P5 (a)), and no move carries an unclaimed ticket into claimed, in_progress or in_review (those
-     take a claim). The second clause is MR1's PF402 gate: reuse it and UNCLAIMED_WORK_MESSAGE
-     (board.ts:1398), and add no second refusal (#428 also refuses a stage the ticket does not
-     list, 00001120:625-633). The table path asks the same: fn_ticket_immutability_guard calls the
-     assertion for an anon or authenticated statement on an unclaimed ticket too.
-  3. The pure rule ticketMoveAllowed({viewer: {isReviewer, isTicketManager, isAssignee, isAdmin},
-     ticket: {assigned, status}, move: {toStatus, stageChange}}) is status × role only, with no
-     balances. The parity test runs the full truth table against fn_assert_ticket_move through
-     ticket_move_matrix.sql (ADC Q14 A).
-  4. The flag: BoardCard.canMove and moveTargets (the columns the card may enter), computed in
-     live-board.ts from the pure rule and the viewer's server-known authority. canDrag reads them,
-     and the stub move uses the same rule (stub parity).
-  5. (Ruled A, #596 (a).) Narrow the client side of a claimed ticket's move to
-     fn_business_actor_can(p_project, 'manage_projects') in the SQL, the pure rule (its viewer
-     gains the flag that predicate answers) and the canMove flag together, and amend
-     PRODUCT_MANAGEMENT §3.6 rule (8).
-  6. (Ruled, #596 (b): one stage's date.) The due date (ruling P5 (c)). A claimed
-     ticket's stage dates are already frozen with required_stages; a ticket with no stage dates
-     gets due_date added to the claimed terms fn_ticket_immutability_guard freezes, for both sides.
-     propose_ticket_due_date(p_ticket, p_stage, p_due_date, p_note) targets a (ticket, stage) pair
-     and is for the assignee or the client side below on a claimed, in_progress or in_review ticket,
-     with one live proposal per ticket. answer_ticket_due_date(p_ticket, p_accept) is for the
-     OTHER side only; accepting writes required_stages[i].due_at through a definer, the only path
-     the freeze guard admits, and the ticket's date stays derived. On a ticket with no stage dates
-     p_stage is null and accepting writes due_date itself. Either outcome writes a
-     ticket_history row (due_date_agreed or
-     due_date_declined) and a notice; a proposal lapses when the ticket leaves those states.
-     fn_enforce_ticket_due_date's deadline-bonus rule still applies, and an unclaimed ticket's date
-     stays the client's to edit. Accepting also re-stamps the held bonus (#572 (c); #578 flag (b)):
-     PERFORM finance.fn_stamp_bonus_deadline(e.id) for each held escrow of the ticket on that
-     stage (every one, on a ticket with no stage dates). The door exists and is internal, so no
-     finance file changes. The client side of propose and answer is the same set as a claimed
-     move, fn_business_actor_can(p_project, 'manage_projects'), not review authority (#596 (c)):
-     a plain member reads a proposal but neither makes nor answers one.
-  7. Service, route and island: proposeDueDate and answerDueDate (ServiceResult); POST
-     /api/projects/ticket/due-date {action: 'propose' | 'answer'}; the ticket's Details tab shows
-     the agreed date and a pending proposal as MetaLine text ("Proposed 12 Nov by <name>"), with
-     Accept (tier 3) and Decline (tier 5) for the other side.
-  8. Dev Context Switcher: dueDateProposal (auto · none · proposed_by_viewer ·
-     proposed_to_viewer). DevOverrides + DEV_DEFAULTS, DevOption list, DevContextPanel control,
-     reflect() set AND delete.
-
-SAME CHANGE: the proposal columns → rows.ts + Tables.md; Functions.md. PRODUCT_SPEC.md's P5 (a),
-P5 (b) (§Who Moves a Claimed Ticket, as ruled by #596 (a)) and P5 (c) (§Editing & Reordering
-Restrictions) lose their **Not built yet**.
-PRODUCT_MANAGEMENT.md §3.6 rules (10) and (11) (:541-546) lose theirs, and §3.5 gains a Due-date
-change row (proposed → agreed | declined | lapsed). DESIGN_SYSTEM.md §C.1 only if a packages/ui
-component changes.
-
-DB LANE: one local DB. At most 2 SQL sessions run at once, on disjoint migration files; announce
-each `deno task db:reset`. Run probes with `deno task test:probes` while you iterate, and finish
-with your own clean `deno task test:probes:fresh`.
-
-ACCEPTANCE: the parity test is green over the whole matrix. ticket_move_authority.sql: a seated
-freelancer's move of an unclaimed ticket → 42501; a ticket manager's → allowed. A direct UPDATE of
-a claimed ticket's due_date from either side is refused; propose then accept applies the date; the
-proposer cannot answer their own proposal. A board unit test: canMove false → the card is not
-draggable.
-
-READINESS: PJ-26 → ✅ (only the move matrix's roles move a ticket; canMove is a server flag); PJ-32
-→ ✅ (a stage's date moves only by an accepted proposal), and its "either side edits alone" text
-is corrected (true today only of a ticket with no stage dates).
-```
+PM-WP8 (#601), PM-WP9 (#604) and PM-WP6 (#596, `WP6SHA`) have landed (§0.0 ledger); nothing in this phase
+is open.
 
 ---
 

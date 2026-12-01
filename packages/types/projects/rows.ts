@@ -224,6 +224,18 @@ export const TicketRowSchema = z.object({
 	 * claim or the claimant's removal clears it.
 	 */
 	estimatedDeliveryAt: timestamp.nullable(),
+	/**
+	 * The date proposal waiting on a claimed ticket (PM-WP6; Decision #596 (b), (c)): the date, the stage
+	 * whose date it moves (`null` on a ticket dated as a whole), who proposed it, when, and their note
+	 * (500 characters at most). Written only by `projects.propose_ticket_due_date`, cleared by
+	 * `projects.answer_ticket_due_date` or when the ticket leaves work; whole or absent
+	 * (`ck_tickets_due_date_proposal_whole`).
+	 */
+	dueDateProposed: z.string().nullable(),
+	dueDateProposedStageId: uuid.nullable(),
+	dueDateProposedBy: uuid.nullable(),
+	dueDateProposedAt: timestamp.nullable(),
+	dueDateProposedNote: z.string().max(500).nullable(),
 	hiddenUntil: timestamp.nullable(),
 	/** The open workload report suspending this ticket. */
 	workloadReportId: uuid.nullable(),

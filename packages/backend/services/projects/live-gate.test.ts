@@ -202,6 +202,8 @@ const WRITES = new Set([
 	"deleteTicket",
 	"fileWorkloadReport",
 	"answerWorkloadReport",
+	"proposeDueDate",
+	"answerDueDate",
 	"sendMessage",
 	"createSubmission",
 	"reviewSubmission",
@@ -419,6 +421,16 @@ const WRITE_CASES: Record<string, (c: Corpus, a: ReadActor) => Promise<ServiceRe
 				reportId: "00000000-0000-4000-8000-000000000001",
 				newIntensity: 2,
 			},
+			a,
+		),
+	proposeDueDate: (c, a) =>
+		ProjectBackendService.proposeDueDate(
+			{ action: "propose", projectId: c.slug, ticketId: "t-1", stageId: null, date: "2030-06-20" },
+			a,
+		),
+	answerDueDate: (c, a) =>
+		ProjectBackendService.answerDueDate(
+			{ action: "answer", projectId: c.slug, ticketId: "t-1", accept: true },
 			a,
 		),
 	sendMessage: (c, a) =>

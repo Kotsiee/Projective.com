@@ -199,6 +199,7 @@ INSERT INTO era_fk (tbl, col, class) VALUES
     ('projects.ticket_history', 'actor_id', 'KEEP'),
     ('projects.ticket_workload_reports', 'reporter_user_id', 'KEEP'),
     ('projects.tickets', 'current_assignee_id', 'KEEP'),
+    ('projects.tickets', 'due_date_proposed_by', 'KEEP'),
     ('projects.tickets', 'owner_user_id', 'KEEP'),
     ('projects.tickets', 'pinned_assignee_id', 'KEEP'),
     ('projects.user_preferences', 'user_id', 'ERASE'),
