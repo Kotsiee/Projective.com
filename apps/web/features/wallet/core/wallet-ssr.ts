@@ -3,6 +3,8 @@ import { toDisplayCurrency, walletPageRedirect } from "@projective/types/finance
 import type { ReadActor } from "@server/services/read-actor.ts";
 import type { ServiceResult } from "@server/services/ServiceResult.ts";
 import { WalletBackendService } from "@server/services/finance/WalletBackendService.ts";
+import { FeeTaxBackendService } from "@server/services/finance/FeeTaxBackendService.ts";
+import { type FeeStatementLink, feeStatementLinks } from "./fee-statements.ts";
 import {
 	defaultPeriodFor,
 	type FlowPeriod,
@@ -54,6 +56,11 @@ export interface WalletHomeData {
 	methods: WalletRead<MethodsView> | null;
 	approvals: WalletRead<SpendApprovalView[]> | null;
 	invoices: WalletRead<InvoicesView> | null;
+	/**
+	 * The monthly platform fee statements of a personal or team wallet (LEGAL LG8, Decision #649): on the
+	 * invoices page, and only while `platform_fee_tax_enabled` is on; `null` otherwise.
+	 */
+	feeStatements: FeeStatementLink[] | null;
 	/** The `?w=` param of the wallet the server resolved. */
 	wallet: string;
 	/** The currency wallet the page is narrowed to (`?currency=`, Decision #435); `null` for all of them. */
@@ -105,7 +112,7 @@ export async function resolveWalletHome(
 	const aggregate = query.wallet === "aggregate";
 	const vault = vaultScope(query.wallet);
 
-	const [main, ledger, activity, funding, payouts, methods, access, invoices] = await Promise.all([
+	const [main, ledger, activity, funding, payouts, methods, access, invoices, feeTax] = await Promise.all([
 		WalletBackendService.overviewWithSwitcher(query, actor),
 		WalletBackendService.transactions(query, ledgerParams, actor),
 		WalletBackendService.activity(query, periodRange(period), actor),
@@ -114,6 +121,7 @@ export async function resolveWalletHome(
 		aggregate ? null : WalletBackendService.methods(query, actor),
 		vault ? WalletBackendService.access(query, actor) : null,
 		view === "invoices" && !aggregate ? WalletBackendService.invoices(query, actor) : null,
+		view === "invoices" && !aggregate ? FeeTaxBackendService.enabled(actor) : false,
 	]);
 
 	if (!main.ok || !main.data) return { ok: false, message: main.message ?? FALLBACK };
@@ -140,6 +148,7 @@ export async function resolveWalletHome(
 				? toRead(access, (d) => d.access.approvals)
 				: null,
 			invoices: invoices ? toRead(invoices, (d) => d.invoices) : null,
+			feeStatements: feeTax ? feeStatementLinks(walletParam(active.scope, active.id), new Date()) : null,
 			wallet: walletParam(active.scope, active.id),
 			currency,
 			display: active.available.currency ||

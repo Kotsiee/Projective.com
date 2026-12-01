@@ -160,6 +160,17 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'The finance.purchasable_item_kind values the platform collects tax on when tax_collection_enabled is on (Decision #490 (A)): digital products, where the platform is the supplier. Every other line says its seller is responsible for any tax on their work. Widening it needs counsel''s ruling, not a rebuild.')
 ON CONFLICT (key) DO NOTHING;
 
+-- The tax inside the platform's own fees (LEGAL LG8, Decisions #626, #649). OFF until counsel and an
+-- accountant confirm the place of supply, the registrations and the reverse charge (⚖️, E2.23): nothing
+-- in the code switches it on, and probes switch it on only inside rolled-back transactions. The tax code
+-- is a legal classification, so it is seeded unset; while it is unset the job claims nothing.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('platform_fee_tax_enabled', 'false'::jsonb,
+        'Whether the money doors request the tax inside the platform''s own fees (LEGAL LG8, Decision #626 (A), tax-inclusive): the 5% stage-completion fee and a product line''s commission stay the figures they are, and where tax is due the finance-fee-tax job records it inside them through Stripe Tax and moves it to tax_payable. Off until counsel and an accountant rule (E2.23).'),
+    ('platform_fee_tax_code', 'null'::jsonb,
+        'The Stripe product tax code the platform''s own fees are calculated under (a txcd_ code), chosen by the owner and an accountant; unset, the finance-fee-tax job claims nothing (LEGAL LG8).')
+ON CONFLICT (key) DO NOTHING;
+
 -- from 20260723092000
 INSERT INTO security.platform_params (key, value, description) VALUES
     ('instant_payout_fee_bp', 'null'::jsonb,

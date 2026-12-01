@@ -1452,6 +1452,26 @@ REVOKE ALL ON FUNCTION finance.record_tax_transaction (uuid, text, jsonb) FROM P
 GRANT EXECUTE ON FUNCTION finance.record_tax_transaction (uuid, text, jsonb) TO service_role;
 REVOKE ALL ON FUNCTION finance.record_tax_reversal (uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION finance.record_tax_reversal (uuid, text) TO service_role;
+-- The tax inside the platform's own fees (00001270, LEGAL LG8, Decision #649). The switch, the code,
+-- the customer and the money doors' two hooks are internal: only the doors call them. The claim,
+-- record, unlocated and fail doors are the finance-fee-tax job's, through the service role; an owner
+-- reads their own fee statement through finance.get_fee_statement (finance.fn_owner_visible, else 42501).
+REVOKE ALL ON FUNCTION finance.fn_fee_tax_on () FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_fee_tax_code () FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_fee_tax_customer (text, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_request_fee_tax (text, uuid, bigint, text, text, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_settle_fee_tax_reversal (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.fn_reverse_fee_tax (text, uuid, bigint) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION finance.claim_fee_taxes (integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.claim_fee_taxes (integer) TO service_role;
+REVOKE ALL ON FUNCTION finance.record_fee_tax (uuid, bigint, numeric, text, boolean, text, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.record_fee_tax (uuid, bigint, numeric, text, boolean, text, text, text, text) TO service_role;
+REVOKE ALL ON FUNCTION finance.mark_fee_tax_unlocated (uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.mark_fee_tax_unlocated (uuid) TO service_role;
+REVOKE ALL ON FUNCTION finance.fail_fee_tax (uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION finance.fail_fee_tax (uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION finance.get_fee_statement (text, uuid, date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.get_fee_statement (text, uuid, date) TO authenticated;
 REVOKE ALL ON FUNCTION finance.fn_carry_spend_cover (uuid, uuid, bigint) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_wallet_credit_fx (uuid, text, text, bigint, text, text, uuid, text, numeric, timestamptz) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fn_wallet_debit_fx (uuid, text, text, bigint, text, text, uuid, text, numeric, timestamptz) FROM PUBLIC, anon, authenticated;

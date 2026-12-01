@@ -134,7 +134,7 @@ Why this order:
 
 | Hot file                             | Finance prompts that write it                            | Other writers (never at the same time)                             |
 | :----------------------------------- | :------------------------------------------------------- | :----------------------------------------------------------------- |
-| `00001240` (finance money)           | — (MR8b done, #607)                                      | PM-WP4; LEGAL_COMPLIANCE LG4 landed (#643), LG8 next on `00000017` |
+| `00001240` (finance money)           | — (MR8b done, #607)                                      | PM-WP4; LEGAL_COMPLIANCE LG4 (#643) and LG8 (#649) landed |
 | `00005060` (jobs)                    | —                                                        | comms, PM, scheduling and security packages that add a job         |
 | `00001150` (stage funding)           | — (MR8b done, #607)                                      | every P-track SQL step on it                                       |
 | `00001155` (sessions)                | — (MR8b done, #607)                                      | every SCH work package                                             |

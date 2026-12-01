@@ -4219,6 +4219,16 @@ counsel's (#527 (A)); this section describes what is built, not that it meets th
   applies reverse charge to a business in another VAT jurisdiction, and the order records the VAT ID.
   Built with tax at checkout, **Not switched on** (Decision #490). The typed ID is passed to Stripe as
   given: Projective makes no VIES check of its own before the calculation.
+- **Tax on the platform's own fees (Decisions #626, #649). Built, Not switched on:** ⚖️
+  `platform_fee_tax_enabled` stays off until counsel and an accountant rule on the place of supply,
+  the registrations and the reverse charge (E2.23). The rule, once on: the fees are **tax-inclusive**.
+  The 5% stage-completion fee (charged to the payee) and the marketplace commission (charged to the
+  seller) stay the figures they are, and where Projective must charge tax on one, the tax sits inside
+  it. No payout, preview or claim changes; Projective keeps less. Each fee records the tax Stripe Tax
+  returns for its customer's billing address (a business's VAT ID gives a reverse charge), and a fee
+  given back gives its tax back. A payee or seller gets a monthly fee statement on Wallet's "Invoices &
+  statements" page, listing each fee and the tax inside it. Projective's supplier details are pending
+  (LG1 (b)), so the statement is not yet a VAT invoice. `finance-model.md` §9.2 is the mechanism.
 - **Tax Residence Certificates:** a seller uploads their certificate in Tax documents. It is private
   to them until they show it to the client of one of their projects, one client at a time, and they
   can make it private again whenever they like. It is content-checked and malware-scanned like

@@ -54,6 +54,8 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
 		"Service role: the recurring-deposit cron's claim. Not user-initiated; the run refuses while the switch is off.",
 	"DisputeBackendService.ts#mark_dispute_vault_ready":
 		"Service role: the dispute service's word that an Evidence Vault's files are copied (finance.dispute_vaults pending -> ready); moves no money. Reached from open, after the raise passed the switch, and from an operator's vault read (PROJECTS EX3, #558).",
+	"FeeTaxBackendService.ts#rpc":
+		"Service role: the finance-fee-tax cron's claim, record, unlocated and fail doors (LEGAL LG8, Decision #649). They record the tax inside a fee already earned and move it fee_revenue -> tax_payable, the platform's own revenue, never a person's money; no payout or balance changes. Only the FINANCE_CRON_SECRET cron reaches them, and nothing is requested while platform_fee_tax_enabled is off.",
 	"checkout-tax.ts#record_tax_calculation":
 		"Service role: records what Stripe Tax answered for a checkout preview (finance.tax_calculations) and moves no money; the order door that charges the tax is behind the switch (Decision #490, CK4).",
 	"checkout-tax.ts#record_tax_transaction":

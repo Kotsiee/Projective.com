@@ -250,6 +250,17 @@ WITH terms (currency, term, minor) AS (
       FROM finance.orders o
      WHERE o.platform_fee_minor > 0
     UNION ALL
+    -- The tax inside the platform's own fees (LEGAL LG8, Decision #649): a recorded fee tax is held to
+    -- remit, so it counts as tax payable and not as fee retained; a reversal gives it back to the fee.
+    SELECT t.currency, 'tax_payable', CASE WHEN t.kind = 'charge' THEN t.tax_minor ELSE -t.tax_minor END
+      FROM finance.fee_taxes t
+     WHERE t.state = 'recorded'
+    UNION ALL
+    SELECT t.currency, CASE t.source WHEN 'escrow' THEN 'fees_escrows' ELSE 'fees_orders' END,
+           CASE WHEN t.kind = 'charge' THEN -t.tax_minor ELSE t.tax_minor END
+      FROM finance.fee_taxes t
+     WHERE t.state = 'recorded'
+    UNION ALL
     SELECT c.from_currency::text, 'fees_fx', c.spread_minor
       FROM finance.fx_conversions c
      WHERE c.spread_minor > 0

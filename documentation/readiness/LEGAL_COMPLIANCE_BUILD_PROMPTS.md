@@ -6,9 +6,8 @@
 > PRD-A4. The rulings it builds on are the legal library's (#270), the AML posture (#336 I1) and
 > checkout tax (#490).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 8 done (§0 ledger).
-> Runnable now: LG8 (LG5 landed, #646) in the LG4/LG5 session (#626); it takes the finance SQL
-> lane's turn when it has a slot.
+> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 9 done (§0 ledger).
+> Runnable now: LG9 (last), once what it closes can land; LG8 landed (#649).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -44,6 +43,7 @@ A landed prompt gets its row here.
 | LG7 | AML monitoring signals at the money doors (a round trip at funding and release, rapid churn at withdrawal), read by operators on `/admin/ledger`; the 72-hour Safety Hold built, off (#529); the page check: an operator reads each kind at 1440 and 390 px, a member gets 404 | `9329d713`, `db47ac37` | `db47ac37^` |
 | LG4 | A signed transfer record once a ticket escrow's money has finally cleared (#530, #643): `projects.ip_transfer_deeds` requested in the clearing transaction (one PERFORM in each of `fn_mature_pending_releases` and the zero-day `fn_wallet_credit_pending`), the `legal-issue-deeds` job hashing the stored bytes and signing RFC 8785 JSON with Ed25519, a door that checks it against the database; `/legal/workspace`, `/transfers`, PDF, signed JSON, `/legal/verify`, `/api/legal/transfer-keys` | `8b7b3381` | `8b7b3381^` |
 | LG5 | A project's audit pack (#530 (B), #646): `projects.audit_packs` on the data export's pattern (a fresh sign-in, one open, one a day, never 13–17), each part decided by side in `projects.collect_audit_pack` (the client's whole project with every invoice carrying a line for it, whole; a payee's own records, acceptances, NDA and payouts), an operator's door for a dispute, audited; the `legal-audit-packs` job writing one ZIP with a manifest of every file's SHA-256 signed with LG4's key; `/legal/workspace/audit-packs` and its download | `89192d8f` | `89192d8f^` |
+| LG8 | The tax inside the platform's own fees, tax-inclusive (#626, #649): `finance.fee_taxes`, one hook in each of the five doors that earn a fee and the three that give one back, the `finance-fee-tax` job through CK4's `calculateTax` sent tax-inclusive, the tax moved `fee_revenue` → `tax_payable` and counted in the identity, a monthly fee statement on Wallet's statements page; behind `platform_fee_tax_enabled` (off), its tax code `platform_fee_tax_code` unset | `LG8SHA` | `LG8SHA^` |
 
 ### 0.1 Row → work order
 
@@ -56,7 +56,7 @@ A landed prompt gets its row here.
 | PRD-M5 | PROD | High     | CK4 (#544) + LG6 (landed, §0.0)     | 🟡 now: CK4 built with its switch off · ✅ when counsel confirms the obligations and its switch is on in the target environment                                       |
 | PRD-M6 | PROD | Normal   | LG7 (landed, §0.0) + X2 | ✅ (LG7's page check ran 2026-11-30: an operator reads the signals on `/admin/ledger` and a member gets 404); X2's dormant programme stays ⚖️ |
 | PRD-M9 | PROD | Normal   | — (🧑 #529 (d))                      | ✅ when a card and payout-bank fingerprint is captured and a second-account round trip records a signal; needs its own decision row first                                    |
-| PRD-M7 | PROD | High     | **LG8** (CK4 landed, #544)          | 🟡 when built behind `platform_fee_tax_enabled` (off) · ✅ when counsel confirms and the switch is on                                                                        |
+| PRD-M7 | PROD | High     | LG8 (landed, §0.0; CK4 #544)         | 🟡 now (built behind `platform_fee_tax_enabled`, off, #649) · ✅ when counsel confirms E2.23, the tax code is chosen and the switch is on                                                                                     |
 | PRD-A4 | UAT  | Normal   | LG0 (landed, §0.0)                   | ✅ when no placeholder is reachable. It stayed ✅: LG4 opened two (#643), LG5 the third (#646)                                                                                    |
 
 **USER_FLOWS rows that move:**
@@ -121,12 +121,12 @@ These facts shape the prompts. Each prompt re-verifies the ones it relies on.
 | 1    | — (LG1 landed, §0.0)                 | —                                                                                        | —                        | —                                                                  |
 | 2    | —                   | LG3, LG4, LG5 (landed, §0.0)                                                             | —                        | counsel rules text                                                                              |
 | 3    | —                   | LG7 (landed, §0.0)                                                                       | — (LG6 landed, §0.0)     | —                                                                                               |
-| 4    | —                   | **LG8**, in Queue M after CK4; in the LG4/LG5 session, now LG5 has landed (#626)          | —                        | CK4 (landed, #544)                                                                              |
+| 4    | —                   | LG8 (landed, §0.0, #649)                                                                 | —                        | CK4 (landed, #544)                                                                              |
 | Last | **LG9**             | —                                                                                        | —                        | Everything above that can land                                                                  |
 
-**Hot files.** LG4 and LG5 each edited `00002510` and `00005060` (landed, #643, #646); LG4 also added
-one enqueue line to each of two money doors in `00001240`. LG8 edits `00000017`, and takes the finance SQL
-lane (FINANCE_BUILD_PROMPTS.md §0).
+**Hot files.** LG4, LG5 and LG8 each edited `00002510` and `00005060` (landed, #643, #646, #649); LG4 added
+one enqueue line to each of two money doors in `00001240`, and LG8 one hook to each of eight (`00001155`,
+`00001200`, `00001210`, `00001240`, `00001260`) and `finance.fee_taxes` to `00000017`. LG9 edits no SQL.
 
 **§M score projection** (weights: Critical 3 · High 2 · Normal 1; total 14):
 
@@ -177,7 +177,8 @@ lane (FINANCE_BUILD_PROMPTS.md §0).
    captured and the second-account gap is PRD-M9. Landed, with its page check (§0.0).
 9. **LG8:** ruled A (owner, 2026-11-30, #626): the platform's own fees are tax-inclusive, so "flat
    5%" stays true and no payout, preview or claim changes. LG8 builds in the LG4/LG5 session, after
-   LG5. Counsel and an accountant still answer the place of supply, the registrations and the reverse
+   LG5. Landed (§0.0, #649): the fees' Stripe tax code is yours and an accountant's (`platform_fee_tax_code`,
+   unset), never guessed. Counsel and an accountant still answer the place of supply, the registrations and the reverse
    charge (E2.23); the statement's supplier details wait for decision 3 (LG1 (b)).
 10. **#531 (A) and (B), found by LG1, ruled 2026-11-23:** card processing costs are absorbed at
     launch, and PRODUCT_SPEC §Dispute Resolution marks stage-work disputes **Not built yet**
@@ -299,58 +300,6 @@ said nothing new, and X2's went to IDENTITY. Nothing is left here.
 ---
 
 ## 3. New prompts
-
-### LG8 — Tax on the platform's own fees
-
-> **Status 2026-11-30:** open and runnable; its stop is ruled A, tax-inclusive (#626). It builds in the
-> LG4/LG5 session now LG5 has landed (#646), once the finance SQL lane has a slot (MARKETPLACE CK4 has
-> landed, #544, switch off).
-
-PRD-M7 → 🟡.
-
-```text
-PROMPT LG8: The platform's own fees carry their tax: a tax line on each fee, and a monthly fee
-statement per payer, behind a switch that stays off
-
-ROLE: Payments engineer. Queue M (00000017, the fee lines), after CK4. MR8a/MR8b have landed
-(#607): a fee line that moves money posts its journal entry (finance-model.md §6).
-
-CONTEXT (verified at 197b0d0c; re-check every line):
-  - #490 (a): the 5% stage-completion fee (kept by transferring less), the marketplace
-    commission and a `buyer_added` fee are supplies Projective itself makes, and nothing
-    charges, records or invoices tax on them. CK4 taxes the buyer's order only.
-  - The fee is "a flat 5%; it never tapers, and no plan buys a lower one" (root CLAUDE.md,
-    finance-model.md). The landing's claims gate (#281) holds every figure on / and /features.
-  - CK4's Stripe Tax engine is the calculation to reuse: `calculateTax` in
-    `packages/backend/services/finance/checkout-tax.ts` (#544), the platform's one Stripe Tax call.
-    Stripe Tax is active on the test account since CK4's acceptance (#641: head office GB;
-    registrations GB, IE OSS non-Union, US WA).
-
-RULED (Decision #626, owner, A): the fee is tax-inclusive. The 5% stays 5%; where Projective
-must charge tax on it, the tax is inside it, so no payout, preview or claim changes and the
-statement shows the tax part. ⚖️ Counsel and an accountant still confirm Projective's place of
-supply, its registrations, and whether a business payer's reverse charge applies (E2.23). The
-statement's supplier details (legal name, VAT number) wait for LG1 (b), the owner's; until then
-it says they are pending.
-
-STEPS (for A):
-  1. Red: a unit test that, with the switch on, a GB consumer freelancer's 5% fee on a £100
-     release records a tax part inside the £5, and the payout is unchanged; with it off,
-     nothing changes.
-  2. Each fee ledger row gains its tax amount, rate and jurisdiction (integer minor units, in
-     place, through the money doors), computed through CK4's service function for a fee line.
-  3. A monthly fee statement per payer (PDF, under Wallet's statements), listing each fee and
-     its tax part, with Projective's details as the supplier (LG1 (b)).
-  4. Behind `platform_fee_tax_enabled` (a platform param, off).
-
-ACCEPTANCE: with the switch off, every money test and probe passes unchanged. With it on, in
-test mode, a GB consumer, an EU business with a VAT ID and a US freelancer each get the tax
-Stripe returns, recorded and shown. finance_invariants.sql passes.
-SAME CHANGE: finance-model.md (the fee's tax treatment, marked "Not switched on");
-PRODUCT_SPEC; documentation/database/finance/*; Zod; the decision row.
-```
-
-Readiness rows (§1.1): **PRD-M7** → 🟡 (✅ when counsel confirms and the switch is on).
 
 ### LG9 — Close §M (last)
 

@@ -1,6 +1,7 @@
 import { apiFetch } from "@web/utils/api-client.ts";
 import { getWallet, postWallet } from "./api.ts";
 import { buildWalletQuery, ledgerApiParams } from "./wallet-model.ts";
+import { FEE_STATEMENT_PATH } from "./fee-statements.ts";
 import type { WalletResult } from "../types/results.ts";
 import type { WalletCardHandoff } from "@projective/types/finance";
 import type {
@@ -142,7 +143,8 @@ export const WalletService = {
 	 * the raw JSON. Only the finance PDF doors are fetched.
 	 */
 	async document(href: string): Promise<WalletExport> {
-		if (!DOCUMENT_PATH.test(href)) {
+		// A monthly platform fee statement is a finance PDF door too (LEGAL LG8).
+		if (!DOCUMENT_PATH.test(href) && !FEE_STATEMENT_PATH.test(href)) {
 			return { ok: false, message: "That document isn't available to download." };
 		}
 		try {

@@ -1467,6 +1467,67 @@ CREATE TABLE finance.tax_calculations (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- The tax inside the platform's own fees (LEGAL_COMPLIANCE LG8, Decisions #626, #649). The 5%
+-- stage-completion fee (an escrow's `platform_fee_cents`, kept by transferring less) and a product
+-- line's commission (`finance.order_lines.platform_fee_minor`) are supplies Projective itself makes, and
+-- they are TAX-INCLUSIVE (#626 (A)): where tax is due on one, it sits inside the figure, so no payout,
+-- preview or claim changes and Projective keeps less. One row per fee charge, and one per giving a fee
+-- back. A charge is requested in the money door that earns the fee (finance.fn_request_fee_tax),
+-- only while `platform_fee_tax_enabled` is on; the `finance-fee-tax` job asks Stripe Tax for the tax
+-- inside it (tax-inclusive, CK4's one calculation) for the fee's customer (the payee, or the product's
+-- seller) at their billing address, and finance.record_fee_tax writes it and moves that much of the fee
+-- from `fee_revenue` to `tax_payable` in the journal. A door that gives a fee back writes a reversal
+-- (finance.fn_reverse_fee_tax): the charge's tax, pro rata, moved back. `unlocated`: the customer has no
+-- billing country, so nothing could be calculated. `not_due`: Stripe returned no tax (no registration,
+-- zero rated, or a reverse charge, `reverse_charge`). The conservation identity counts a recorded
+-- fee's tax as held to remit, not as fee retained. Written only by the 00001270 doors; RLS on with no
+-- client policy. Never deleted; final once recorded. ⚖️ Off until counsel and an accountant confirm the
+-- place of supply, the registrations and the reverse charge (E2.23); the statement's supplier details
+-- wait for LG1 (b).
+CREATE TABLE finance.fee_taxes (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    kind text NOT NULL CHECK (kind IN ('charge', 'reversal')),
+    -- A reversal's charge.
+    charge_id uuid REFERENCES finance.fee_taxes (id) ON DELETE RESTRICT,
+    source text NOT NULL CHECK (source IN ('escrow', 'order_line')),
+    escrow_id uuid REFERENCES finance.escrows (id) ON DELETE RESTRICT,
+    order_line_id uuid REFERENCES finance.order_lines (id) ON DELETE RESTRICT,
+    -- Who the fee is charged to: the payee (a person, or a team) or the product's seller.
+    customer_kind text NOT NULL CHECK (customer_kind IN ('person', 'team')),
+    customer_id uuid NOT NULL,
+    currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    -- The fee the tax sits inside (a reversal: the fee given back), in minor units.
+    fee_minor bigint NOT NULL CHECK (fee_minor > 0),
+    state text NOT NULL DEFAULT 'requested'
+        CHECK (state IN ('requested', 'recorded', 'not_due', 'unlocated')),
+    -- The tax inside `fee_minor`, once known (0 unless `recorded`).
+    tax_minor bigint NOT NULL DEFAULT 0,
+    -- The rate, as a percentage with up to four decimals (20, 10.55), and what the tax is.
+    rate_percent numeric(9, 4),
+    jurisdiction text CHECK (jurisdiction IS NULL OR length(jurisdiction) <= 160),
+    reverse_charge boolean NOT NULL DEFAULT false,
+    tax_code text CHECK (tax_code IS NULL OR tax_code ~ '^txcd_[0-9]{8}$'),
+    calculation_ref text CHECK (calculation_ref IS NULL OR calculation_ref ~ '^taxcalc_[A-Za-z0-9_]{1,250}$'),
+    -- Where the customer was located, as sent to Stripe Tax: the country and, for a business, its VAT ID.
+    customer_country char(2) CHECK (customer_country IS NULL OR customer_country ~ '^[A-Z]{2}$'),
+    customer_tax_id text CHECK (customer_tax_id IS NULL OR length(customer_tax_id) <= 60),
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    recorded_at timestamptz,
+    -- The job's bookkeeping while `requested`.
+    attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_attempt_at timestamptz NOT NULL DEFAULT now(),
+    last_error text,
+    CONSTRAINT ck_fee_taxes_source CHECK (
+        (source = 'escrow') = (escrow_id IS NOT NULL)
+        AND (source = 'order_line') = (order_line_id IS NOT NULL)
+    ),
+    CONSTRAINT ck_fee_taxes_reversal CHECK ((kind = 'reversal') = (charge_id IS NOT NULL)),
+    CONSTRAINT ck_fee_taxes_tax CHECK (
+        tax_minor >= 0 AND tax_minor <= fee_minor AND (state = 'recorded') = (tax_minor > 0)
+    ),
+    CONSTRAINT ck_fee_taxes_recorded CHECK ((state = 'requested') = (recorded_at IS NULL))
+);
+
 -- The buyer's saved delivery and billing record, per billing identity.
 --
 -- Keyed on `context_id` ('personal' or 'business:{id}') rather than on the user alone, because one

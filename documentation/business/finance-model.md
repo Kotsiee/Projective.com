@@ -561,11 +561,45 @@ office GB; registrations GB, IE OSS non-Union and US WA).
 - **Invoices.** `finance.fn_generate_consolidated_invoice` sums the period's stored order tax
   (`tax_cents`), one `tax` line per order, which the PDF prints.
 - **One calculation.** `calculateTax` (`checkout-tax.ts`) is the platform's one Stripe Tax call;
-  LEGAL LG8 calls it for a tax line on the platform's own fees (PRD-M7, #490 (a)).
-- **Open (#490 FLAGS).** (a) tax on the platform's own fees (PRD-M7); (b) a VAT-registered seller
+  LEGAL LG8 calls it tax-inclusive for each of the platform's own fees (§9.2).
+- **Open (#490 FLAGS).** (a) tax on the platform's own fees: built, not switched on (§9.2); (b) a VAT-registered seller
   cannot charge their own VAT; (c) ⚖️ the tax-exclusive display against UK drip-pricing rules; (d)
   `txcd_10000000` for US buyers; (e) a session kind needs its Educate / Advise category before it can be
   taxed.
+
+### 9.2 The tax inside the platform's own fees (Decisions #626, #649; LEGAL LG8) — built, **not switched on**
+
+⚖️ `platform_fee_tax_enabled` stays off until counsel and an accountant confirm the place of supply,
+the registrations and whether a business payer's reverse charge applies (FOUNDER_QUESTIONNAIRE E2.23),
+and the Stripe product tax code the fees take (`platform_fee_tax_code`) is theirs to choose: it is
+seeded unset, and while it is unset nothing is calculated.
+
+- **Tax-inclusive (#626 (A)).** The 5% stage-completion fee and a product line's commission are the
+  figures they always were. Where Projective must charge tax on one, the tax is a part of it, so no
+  payout, payout preview, checkout line or landing claim changes, and Projective keeps less (at a 20%
+  rate a £5 fee holds £0.83 of tax and nets £4.17).
+- **Whose fee.** The customer of a stage fee is the payee (the person, or the team), of a commission
+  the product's seller. `buyer_added` is declared on `finance.orders.platform_fee_mode` but no door
+  writes it, so every fee today is charged to the payee or seller.
+- **How it is recorded.** the money doors that earn a fee (`fn_release_ticket_escrow`, `fn_fair_exit_release`,
+`fn_release_seat_escrow`, `fn_split_seat_escrow`, `place_wallet_order` for each product line) call
+`finance.fn_request_fee_tax` once, and the three that give a fee back (`fn_settle_ticket_dispute`,
+`fn_refund_product_line`, `refund_session_forfeit`) call `finance.fn_reverse_fee_tax`; each is a no-op while the switch is off. The `finance-fee-tax`
+  job (`POST /api/finance/cron/fee-tax`, every 10 min) claims each requested charge, locates its
+  customer at their own billing record (`finance.buyer_details`, a business identity first, which
+  carries the VAT ID a reverse charge needs; else the profile's country), asks Stripe Tax through
+  `calculateTax` with `tax_behavior: inclusive`, and writes the tax inside the fee
+  (`finance.record_fee_tax`). That moves the tax from `fee_revenue` to `tax_payable` in the journal;
+  a fee given back moves its tax back, pro rata. A customer with no billing country is `unlocated`
+  (nothing calculated); Stripe returning no tax (no registration, zero rated, a reverse charge) is
+  `not_due`. The conservation identity counts a recorded fee's tax as held to remit, not as fee
+  retained, so neither it nor the journal ties move.
+- **The statement.** A personal or team wallet's "Invoices & statements" page lists a monthly fee
+  statement (PDF, `/api/finance/fee-statements/{month}/pdf`) while the switch is on: each fee with the
+  tax inside it, Projective as the supplier. Its legal name and VAT number wait for LG1 (b), so it says
+  they are pending and is not a VAT invoice.
+- **Not yet.** The fee taxes are not reported to Stripe Tax as transactions (CK4's `syncTaxRecords` does
+  that for orders); that is due before the switch is turned on.
 
 ---
 

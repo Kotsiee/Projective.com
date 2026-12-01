@@ -338,6 +338,7 @@ BEGIN
 
     UPDATE finance.escrows SET status = 'released', platform_fee_cents = v_fee, released_at = now() WHERE id = r.id;
     PERFORM finance.fn_journal_move('escrows', r.id, r.currency, 'escrow_liability', 'fee_revenue', v_fee);
+    PERFORM finance.fn_request_fee_tax('escrow', r.id, v_fee, r.currency, r.payee_type::text, r.payee_id);
     IF v_payout > 0 THEN
         IF r.payee_type = 'team'::assignment_type THEN
             PERFORM finance.fn_split_team_payout(r.id, r.payee_id, v_payout, r.currency, 'escrow_release');
@@ -1773,6 +1774,7 @@ BEGIN
             -- …and so does the fee given back, before the escrow refunds both to the payer.
             PERFORM finance.fn_journal_move('escrows', e.id, e.currency, 'fee_revenue', 'escrow_liability',
                 e.platform_fee_cents - v_fee_due);
+            PERFORM finance.fn_reverse_fee_tax('escrow', e.id, e.platform_fee_cents - v_fee_due);
             PERFORM finance.fn_refund_escrow_to_payer(e.id, v_recover + e.platform_fee_cents - v_fee_due, 'escrow_refund');
             v_payee := v_payee + v_due;
             v_fee := v_fee + v_fee_due;

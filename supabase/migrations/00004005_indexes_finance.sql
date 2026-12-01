@@ -118,6 +118,14 @@ CREATE INDEX IF NOT EXISTS idx_tax_calculations_cache ON finance.tax_calculation
     WHERE order_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_orders_tax_due ON finance.orders (placed_at)
     WHERE tax_calculation_ref IS NOT NULL AND tax_transaction_ref IS NULL;
+-- The tax inside the platform's own fees (LEGAL LG8): one charge per escrow and per product line, what the
+-- job still owes, a charge's reversals, and an owner's statement by month.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_fee_taxes_escrow_charge ON finance.fee_taxes (escrow_id) WHERE kind = 'charge';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_fee_taxes_line_charge ON finance.fee_taxes (order_line_id) WHERE kind = 'charge';
+CREATE INDEX IF NOT EXISTS idx_fee_taxes_due ON finance.fee_taxes (next_attempt_at)
+    WHERE kind = 'charge' AND state = 'requested';
+CREATE INDEX IF NOT EXISTS idx_fee_taxes_charge ON finance.fee_taxes (charge_id) WHERE charge_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_fee_taxes_customer ON finance.fee_taxes (customer_kind, customer_id, requested_at);
 CREATE INDEX IF NOT EXISTS idx_order_lines_tax_reversal_due ON finance.order_lines (order_id)
     WHERE tax_line_ref IS NOT NULL AND tax_reversal_ref IS NULL AND status <> 'confirmed';
 -- The rows a card dispute froze, which its close recovers from or returns (ruling M3).

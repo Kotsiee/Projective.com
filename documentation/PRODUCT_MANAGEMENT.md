@@ -1006,6 +1006,29 @@ Ready ──(7 days on, or an erasure, and the job has removed the archive) ─�
 
 Nothing is deleted. A 13–17 account files none and downloads none.
 
+### 3.14 Fee tax lifecycle (per platform fee)
+
+A finance domain lifecycle in the §3.5 sense (LEGAL LG8, Decisions #626, #649), stored as
+`finance.fee_taxes.state`; only while `platform_fee_tax_enabled` is on. Canonical text:
+`finance-model.md` §9.2.
+
+```text
+(a money door earns a fee while the switch is on) ───────────────────────────────► Requested
+Requested ──(Stripe Tax returns a tax inside the fee) ─────────────────────────────► Recorded
+Requested ──(Stripe returns none: no registration, zero rated, a reverse charge) ───► Not due
+Requested ──(the customer has no billing country) ─────────────────────────────────► Unlocated
+```
+
+| State | Meaning | Who can act | What unlocks the next state |
+| :-- | :-- | :-- | :-- |
+| **Requested** | The fee is earned; its tax is not yet known. | **The `finance-fee-tax` job.** | A calculation; a failure backs off and retries. |
+| **Recorded** | The tax inside the fee is held to remit (`tax_payable`). Terminal. | **The owner** reads it on their fee statement. | — |
+| **Not due** | No tax inside this fee. Terminal. | — | — |
+| **Unlocated** | Nothing could be calculated. Terminal. | — | — |
+
+A fee given back writes a reversal row through the same states, taking the charge's tax back pro
+rata. Nothing is deleted, and no payout or balance ever changes.
+
 ## 4. Estimation & Capacity (Workload Intensity)
 
 We estimate build work in the platform's own **Workload Intensity ($W_i$)** unit so the tracker and

@@ -830,6 +830,22 @@ for 90 days), `order_id` (UNIQUE, FK `finance.orders` SET NULL: the order that c
 door. Partial index `idx_tax_calculations_cache` (`basket_id, input_hash`, unconsumed). Zod
 `TaxCalculationSchema` (`packages/types/finance/checkout-tax.ts`).
 
+**`finance.fee_taxes` (LEGAL LG8, Decisions #626, #649).** The tax inside the platform's own fees,
+which are tax-inclusive: one row per fee `charge` (UNIQUE per escrow and per product line, partial
+`uq_fee_taxes_escrow_charge` / `uq_fee_taxes_line_charge`) and one per `reversal` (a fee given back,
+`charge_id` → its charge). `source` `escrow` | `order_line` with exactly that FK (`escrow_id` →
+`finance.escrows`, `order_line_id` → `finance.order_lines`, RESTRICT); `customer_kind` `person` |
+`team` · `customer_id` (the payee, or the product's seller; no FK, it is either); `currency`; `fee_minor`
+(> 0: the fee the tax sits in, or the fee given back); `state` `requested` · `recorded` (tax > 0) ·
+`not_due` · `unlocated`; `tax_minor` (0 ≤ tax ≤ fee, > 0 exactly when `recorded`); `rate_percent`
+(`numeric(9,4)`); `jurisdiction`; `reverse_charge`; `tax_code` (`txcd_…`); `calculation_ref`
+(`taxcalc_…`); `customer_country` · `customer_tax_id` (as sent to Stripe); `requested_at`,
+`recorded_at` (NULL exactly while `requested`); the job's `attempts`, `next_attempt_at`, `last_error`.
+RLS on with no policy; `GRANT ALL` to `service_role` only; written by the `00001270` doors, read by an
+owner only through `finance.get_fee_statement`. A recorded fee's tax is the `tax_payable` term, not a
+fee term, of `v_conservation_identity`. Indexes also `idx_fee_taxes_due`, `idx_fee_taxes_charge`,
+`idx_fee_taxes_customer` (`00004005`). Zod `FeeTaxRowSchema` (`packages/types/finance/fee-tax.ts`).
+
 **The fee on each line (Decision #337, ruling M1).** `finance.order_lines` records what was taken on
 a line when it was bought: `platform_fee_minor` (`bigint`, NOT NULL `DEFAULT 0`, `≥ 0`) and its rate
 `platform_fee_bp` (`integer`, NULL, `0..10000`), beside `promo_discount_minor` (`bigint`, NOT NULL

@@ -429,6 +429,7 @@ BEGIN
         PERFORM finance.fn_journal_post(v_journal, 'pending_liability', l.currency, v_row_wallet, v_row_minor, 0);
     END IF;
     PERFORM finance.fn_journal_post(v_journal, 'fee_revenue', l.currency, NULL, l.platform_fee_minor, 0);
+    PERFORM finance.fn_reverse_fee_tax('order_line', l.id, l.platform_fee_minor);
     PERFORM finance.fn_journal_post(v_journal, 'tax_payable', l.currency, NULL, l.tax_minor, 0);
     IF l.promo_funded_by = 'platform' THEN
         PERFORM finance.fn_journal_post(v_journal, 'platform_loss', l.currency, NULL, 0, l.promo_discount_minor);
@@ -648,6 +649,7 @@ BEGIN
     UPDATE finance.escrows SET status = 'refunded' WHERE id = e.id;
     -- …and so does the fee, since the attendee gets the whole price back.
     PERFORM finance.fn_journal_move('escrows', e.id, e.currency, 'fee_revenue', 'escrow_liability', e.platform_fee_cents);
+    PERFORM finance.fn_reverse_fee_tax('escrow', e.id, e.platform_fee_cents);
     v_back := finance.fn_refund_escrow_to_payer(e.id, e.amount_cents, 'escrow_refund');
     IF e.payer_user_id IS NOT NULL THEN
         PERFORM comms.fn_notify(

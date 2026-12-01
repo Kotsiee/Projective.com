@@ -674,6 +674,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 							error={invoices.value?.error ?? null}
 							onRetry={() => void loadInvoices()}
 							documents={documents}
+							feeStatements={data.feeStatements}
 						/>
 					</div>
 				)}

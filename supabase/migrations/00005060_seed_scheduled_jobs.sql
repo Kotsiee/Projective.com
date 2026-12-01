@@ -104,6 +104,16 @@ SELECT 'finance-tax-records', 'http', '*/10 * * * *', NULL, '/api/finance/cron/t
  WHERE pg_catalog.to_regprocedure('finance.tax_records_due(integer)') IS NOT NULL
 ON CONFLICT (name) DO NOTHING;
 
+-- The tax inside the platform's own fees (LEGAL LG8, Decision #649) calls Stripe Tax, so it is an http job on
+-- the same secret. Nothing is requested while platform_fee_tax_enabled is off, and nothing is claimed while
+-- platform_fee_tax_code is unset, so it runs and finds nothing.
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description)
+SELECT 'finance-fee-tax', 'http', '4,14,24,34,44,54 * * * *', NULL, '/api/finance/cron/fee-tax?limit=20',
+       'FINANCE_CRON_SECRET',
+       'Records the tax inside each platform fee requested while platform_fee_tax_enabled is on: the fee''s customer located at their billing address, Stripe Tax asked tax-inclusive, the tax moved from fee_revenue to tax_payable (FeeTaxBackendService.sweep).'
+ WHERE pg_catalog.to_regprocedure('finance.claim_fee_taxes(integer)') IS NOT NULL
+ON CONFLICT (name) DO NOTHING;
+
 -- The alert sweep (MR4, Decision #461) sends through the app (an incoming webhook and a Resend digest),
 -- so it is an http job on its own secret. Registered only where its claim function exists, so pg_cron
 -- is never pointed at a route that is not there.

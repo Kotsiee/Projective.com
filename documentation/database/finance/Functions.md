@@ -348,6 +348,38 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   PJ-… · United Kingdom VAT 20%"), and `total_cents` = subtotal + tax (Decision #490, CK4). 0 while
   `tax_collection_enabled` is off.
 
+### The tax inside the platform's own fees (`00001270`; Decisions #626, #649, LEGAL LG8) — built, not switched on
+
+Tax-inclusive (#626 (A)): the money doors that earn a fee (`fn_release_ticket_escrow`, `fn_fair_exit_release`,
+`fn_release_seat_escrow`, `fn_split_seat_escrow`, `place_wallet_order` for each product line) call
+`finance.fn_request_fee_tax` once, and the three that give a fee back (`fn_settle_ticket_dispute`,
+`fn_refund_product_line`, `refund_session_forfeit`) call `finance.fn_reverse_fee_tax`. No payout or balance changes, on or off.
+
+- **`finance.fn_fee_tax_on()` → boolean** (internal): `platform_fee_tax_enabled`, seeded `false`.
+- **`finance.fn_fee_tax_code()` → text** (internal): `platform_fee_tax_code` when it is a `txcd_` code,
+  else NULL (seeded unset).
+- **`finance.fn_fee_tax_customer(p_kind, p_id)` → jsonb** (internal): the customer's billing address and
+  VAT ID from `finance.buyer_details` (a team's own record, then a business identity, then a personal
+  one, newest first; a team falls back to its owner), else the profile's country; `{country: null}`
+  when nothing names one.
+- **`finance.fn_request_fee_tax(p_source, p_id, p_fee, p_currency, p_customer_kind, p_customer_id)`**
+  (internal): one `requested` charge per fee; a no-op while off, for a fee of 0, or when the charge exists.
+- **`finance.fn_reverse_fee_tax(p_source, p_id, p_fee_back)`** (internal): a reversal of the source's
+  charge, capped at what is not yet given back, settled now or when the charge is recorded
+  (`finance.fn_settle_fee_tax_reversal`: the charge's tax pro rata, the last part exactly what is left,
+  moved `tax_payable` → `fee_revenue`). A no-op for a fee earned while the switch was off.
+- **`finance.claim_fee_taxes(p_limit)` → jsonb** (service role only): `{tax_code, claims}`, each claim
+  leased 15 minutes with its customer's location; nothing while no tax code is set.
+- **`finance.record_fee_tax(p_id, p_tax_minor, p_rate_percent, p_jurisdiction, p_reverse_charge,
+  p_calculation_ref, p_country, p_tax_id, p_tax_code)` → jsonb** (service role only): writes Stripe's
+  answer once (`recorded` or `not_due`; `22023` for a tax above the fee), moves the tax `fee_revenue`
+  → `tax_payable` (journal source `fee_taxes`), then settles any reversal that waited.
+- **`finance.mark_fee_tax_unlocated(p_id)`**, **`finance.fail_fee_tax(p_id, p_error)`** (service role only):
+  no billing country; a failed attempt, backed off 5 minutes doubling, at most 12 hours.
+- **`finance.get_fee_statement(p_owner_type, p_owner_id, p_month)` → jsonb** (`authenticated`,
+  `fn_owner_visible` else `42501`): a wallet owner's fees for the month, each with its tax (a reversal
+  negative), totals per currency, and whether the switch is on.
+
 ### Tax at checkout (`00001200` §Tax at checkout; Decision #490, MARKETPLACE CK4) — built, not switched on
 
 - **`finance.fn_tax_collection_on()` → boolean** (internal): `security.platform_params.tax_collection_enabled`,

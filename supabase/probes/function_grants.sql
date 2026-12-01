@@ -167,6 +167,7 @@ INSERT INTO probe_actor_reviewed VALUES
     ('finance.fn_owner_capability(text,uuid,finance.vault_capability)', 'predicate: the caller''s own vault capability', NULL),
     ('finance.fn_owner_visible(text,uuid)',                  'predicate: admin, self or an active member', NULL),
     ('finance.fn_subject_standing_level(text,uuid)',         'public: a seller''s Standing rung', NULL),
+    ('finance.get_fee_statement(text,uuid,date)',           'authorised: fn_owner_visible or 42501 (LEGAL LG8)', NULL),
     ('finance.get_purchase_owner(text,uuid)',                'public: an active public or unlisted entity''s face; the rest to members (#481)', NULL),
     ('finance.get_seller_commission(text,uuid)',             'authorised: fn_owner_visible or 42501', NULL),
     ('finance.quote_fx_conversion(text,uuid,text,text,bigint,text,text,uuid)', 'authorised: the basket''s spender or the project''s payer', NULL),

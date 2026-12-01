@@ -60,6 +60,11 @@ export interface TaxCalculationInput {
 	currency: string;
 	lines: TaxLineInput[];
 	customer: TaxCustomer;
+	/**
+	 * Whether each line's amount has the tax added on top (`exclusive`, the checkout's, the default) or
+	 * already holds it (`inclusive`, the platform's own fees: LEGAL LG8, Decision #626 (A)).
+	 */
+	taxBehavior?: "exclusive" | "inclusive";
 }
 
 /** What Stripe Tax answered, in the shape the checkout and the order door use. */
@@ -75,6 +80,8 @@ export interface TaxQuote {
 	reverseCharge: boolean;
 	buyerTaxId: string | null;
 	expiresAt: string;
+	/** The first taxed line's rate as a percentage (20, 10.55), its parts summed; `null` when none was due. */
+	ratePercent?: number | null;
 }
 
 /** The checkout's tax: the quote (none while off, or with nothing to tax) and the summary's note. */
@@ -298,9 +305,19 @@ export function quoteOf(calc: Stripe.Tax.Calculation): TaxQuote {
 	const names = new Set<string>();
 	let reverseCharge = false;
 	let reverseWhere: string | null = null;
+	let rate: number | null = null;
 	for (const item of calc.line_items?.data ?? []) {
 		if (item.reference) lines[item.reference] = { amount: item.amount, tax: item.amount_tax };
 		const parts = item.tax_breakdown ?? [];
+		if (rate === null && item.amount_tax > 0) {
+			rate = parts.reduce(
+				(sum, part) =>
+					part.amount > 0 && part.tax_rate_details
+						? sum + Math.round(Number(part.tax_rate_details.percentage_decimal ?? "0") * 10_000)
+						: sum,
+				0,
+			);
+		}
 		for (const part of parts) {
 			if (part.taxability_reason !== "reverse_charge") continue;
 			reverseCharge = true;
@@ -317,7 +334,8 @@ export function quoteOf(calc: Stripe.Tax.Calculation): TaxQuote {
 	return {
 		calculationRef: calc.id ?? "",
 		currency: calc.currency.toUpperCase(),
-		taxMinor: calc.tax_amount_exclusive,
+		// One of the two is 0: a line's tax is added on top (exclusive) or sits inside it (inclusive).
+		taxMinor: calc.tax_amount_exclusive + (calc.tax_amount_inclusive ?? 0),
 		taxableMinor,
 		lines,
 		jurisdiction: jurisdiction ? jurisdiction.slice(0, 160) : null,
@@ -325,6 +343,7 @@ export function quoteOf(calc: Stripe.Tax.Calculation): TaxQuote {
 		buyerTaxId: calc.customer_details?.tax_ids?.[0]?.value ?? null,
 		expiresAt: new Date((calc.expires_at ?? Math.floor(Date.now() / 1000) + 86_400) * 1000)
 			.toISOString(),
+		ratePercent: rate && rate > 0 ? rate / 10_000 : null,
 	};
 }
 
@@ -345,8 +364,9 @@ function noteOf(...parts: (string | null)[]): string | null {
 // #region The one calculation
 /**
  * The ONE Stripe Tax calculation on this platform — a checkout preview's, and LEGAL LG8's fee line.
- * Tax-exclusive, the platform the liable party (its head office and registrations are the owner's, in
- * the Dashboard), the billing address the location. Throws on a Stripe failure; the caller decides.
+ * Tax-exclusive for a checkout, tax-inclusive for a platform fee (`input.taxBehavior`, Decision #626
+ * (A)), the platform the liable party (its head office and registrations are the owner's, in the
+ * Dashboard), the billing address the location. Throws on a Stripe failure; the caller decides.
  */
 export async function calculateTax(stripe: Stripe, input: TaxCalculationInput): Promise<TaxQuote> {
 	const { customer } = input;
@@ -356,7 +376,7 @@ export async function calculateTax(stripe: Stripe, input: TaxCalculationInput): 
 			amount: line.amountMinor,
 			reference: line.reference,
 			tax_code: line.taxCode,
-			tax_behavior: "exclusive",
+			tax_behavior: input.taxBehavior ?? "exclusive",
 		})),
 		customer_details: {
 			address: {

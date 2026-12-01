@@ -3188,6 +3188,15 @@ BEGIN
     PERFORM finance.fn_journal_post(v_journal, 'fee_revenue', v_currency, NULL, 0, v_fee_total);
     PERFORM finance.fn_journal_post(v_journal, 'tax_payable', v_currency, NULL, 0, v_tax);
     PERFORM finance.fn_journal_post(v_journal, 'platform_loss', v_currency, NULL, v_promo_platform, 0);
+    -- The tax inside each product line's commission (LEGAL LG8, Decision #649), requested for the line's
+    -- seller: a no-op while platform_fee_tax_enabled is off.
+    PERFORM finance.fn_request_fee_tax('order_line', fee_line.id, fee_line.platform_fee_minor, fee_line.currency,
+                CASE WHEN fee_product.owner_team_id IS NOT NULL THEN 'team' ELSE 'person' END,
+                COALESCE(fee_product.owner_team_id, fee_product.owner_user_id))
+       FROM finance.order_lines fee_line
+       JOIN catalogue.products fee_product ON fee_product.id = fee_line.item_id
+      WHERE fee_line.order_id = v_order_id AND fee_line.item_type = 'digital_product'
+        AND fee_line.platform_fee_minor > 0;
 
     RETURN pg_catalog.jsonb_build_object(
         'order_id', v_order_id, 'reference', v_reference, 'status', 'confirmed',

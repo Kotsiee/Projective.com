@@ -112,7 +112,7 @@ finance SQL lane (FINANCE §0); FINANCE's order wins on a conflict.
 2. SC10 — landed (#642).
 3. FBP MR3 — landed (#589).
 4. CK4 — landed (#544), accepted in test mode (#641), not switched on; ⚖️ counsel before the switch.
-   LEGAL LG8 is next: it calls `calculateTax` (`checkout-tax.ts`) for a fee line.
+   LEGAL LG8 has landed (#649): it calls `calculateTax` (`checkout-tax.ts`) tax-inclusive for each platform fee.
 5. **SC7** — landed (#545), grants off: ⚖️ counsel's licence wording, then the owner switches
    `sale_grants_enabled` on.
 

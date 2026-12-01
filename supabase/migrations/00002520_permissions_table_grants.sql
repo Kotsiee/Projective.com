@@ -901,6 +901,11 @@ TO service_role;
 -- reads or writes it; finance.place_wallet_order reads it as its definer.
 GRANT ALL ON TABLE finance.tax_calculations TO service_role;
 
+-- The tax inside the platform's own fees (LEGAL LG8, Decision #649): written and read only by the 00001270
+-- definers, so no client role holds any grant on it.
+REVOKE ALL ON TABLE finance.fee_taxes FROM anon, authenticated;
+GRANT ALL ON TABLE finance.fee_taxes TO service_role;
+
 -- The ledger is append-only (Decision #186): the service role reads and appends, never rewrites. The
 -- trigger in 00001830 is the guarantee; this keeps the grant from claiming otherwise.
 GRANT SELECT, INSERT ON TABLE finance.transactions TO service_role;

@@ -5,6 +5,7 @@ import { Button } from "@projective/ui/fields";
 import type { BillRow, InvoicesView, StatementRow } from "../types/wallet-types.ts";
 import type { DocumentDownload } from "../hooks/useDocumentDownload.ts";
 import { DocumentNotice } from "./DocumentNotice.tsx";
+import type { FeeStatementLink } from "../core/fee-statements.ts";
 
 /** Props for {@link InvoicesPanel}. */
 export interface InvoicesPanelProps {
@@ -17,6 +18,36 @@ export interface InvoicesPanelProps {
 	onRetry: () => void;
 	/** The page's document downloads: each issued statement's and each bill's PDF. */
 	documents: DocumentDownload;
+	/**
+	 * The monthly platform fee statements (LEGAL LG8), newest first, for a personal or team wallet while
+	 * the tax inside the platform's fees is switched on; `null` or absent hides the section.
+	 */
+	feeStatements?: readonly FeeStatementLink[] | null;
+}
+
+/**
+ * The platform's fees charged to this wallet, one statement a month, each fee with the tax inside it
+ * (LEGAL LG8, Decision #649). Plain rows with their one control, the PDF.
+ */
+function FeeStatements(
+	{ links, documents }: { links: readonly FeeStatementLink[]; documents: DocumentDownload },
+): JSX.Element {
+	return (
+		<section class="wlt-section" aria-labelledby="wlt-fee-statements-title">
+			<h2 id="wlt-fee-statements-title" class="wlt-section__title">Platform fee statements</h2>
+			<ul class="wlt-statements__list">
+				{links.map((link) => (
+					<li key={link.month} class="wlt-statement">
+						<span class="wlt-statement__text">
+							<span class="wlt-statement__title">{link.label}</span>
+							<span class="wlt-statement__meta">The platform's fees, with the tax inside each</span>
+						</span>
+						<PdfAction href={link.href} name={`the ${link.label} fee statement`} documents={documents} />
+					</li>
+				))}
+			</ul>
+		</section>
+	);
 }
 
 /**
@@ -92,15 +123,22 @@ function BillItem(
  */
 export function InvoicesPanel(props: InvoicesPanelProps): JSX.Element {
 	const v = props.view;
+	const fees = props.feeStatements && props.feeStatements.length > 0
+		? <FeeStatements links={props.feeStatements} documents={props.documents} />
+		: null;
 	if (!props.billed) {
 		return (
-			<section class="wlt-section" aria-labelledby="wlt-bills-title">
-				<h2 id="wlt-bills-title" class="wlt-section__title">Invoices & statements</h2>
-				<p class="wlt-empty">
-					Only a business vault is billed and receives monthly statements. Switch to one with the
-					wallet switcher above to see its invoices.
-				</p>
-			</section>
+			<div class="wlt-statements wlt-statements--page">
+				<section class="wlt-section" aria-labelledby="wlt-bills-title">
+					<h2 id="wlt-bills-title" class="wlt-section__title">Invoices & statements</h2>
+					<p class="wlt-empty">
+						Only a business vault is billed and receives monthly statements. Switch to one with the
+						wallet switcher above to see its invoices.
+					</p>
+				</section>
+				{fees}
+				{fees && <DocumentNotice download={props.documents} />}
+			</div>
 		);
 	}
 	return (
@@ -154,6 +192,7 @@ export function InvoicesPanel(props: InvoicesPanelProps): JSX.Element {
 							)
 							: <p class="wlt-empty">No earlier statements yet.</p>}
 					</section>
+					{fees}
 					<DocumentNotice download={props.documents} />
 				</>
 			)}

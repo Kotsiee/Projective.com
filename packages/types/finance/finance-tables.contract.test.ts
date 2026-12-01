@@ -66,6 +66,7 @@ import {
 import { VerificationCaseSchema } from "./verification.ts";
 import { AmlSignalSchema } from "./aml-signals.ts";
 import { TaxCalculationSchema } from "./checkout-tax.ts";
+import { FeeTaxRowSchema } from "./fee-tax.ts";
 import {
 	StripeBalanceSnapshotSchema,
 	StripeReconciliationItemSchema,
@@ -127,6 +128,7 @@ const ROWS: Readonly<Record<string, RowContract>> = {
 	"finance.inbound_payments": { schema: InboundPaymentSchema },
 	"finance.aml_signals": { schema: AmlSignalSchema },
 	"finance.tax_calculations": { schema: TaxCalculationSchema },
+	"finance.fee_taxes": { schema: FeeTaxRowSchema },
 	"finance.stripe_reconciliation_runs": { schema: StripeReconciliationRunSchema },
 	"finance.stripe_balance_snapshots": { schema: StripeBalanceSnapshotSchema },
 	"finance.stripe_reconciliation_items": { schema: StripeReconciliationItemSchema },

@@ -697,6 +697,10 @@ ALTER TABLE finance.order_lines ENABLE ROW LEVEL SECURITY;
 -- No client policy: written and read only by the service role's tax doors (Decision #490, CK4).
 ALTER TABLE finance.tax_calculations ENABLE ROW LEVEL SECURITY;
 
+-- No client policy: the tax inside the platform's own fees (LEGAL LG8, Decision #649) is written by
+-- the 00001270 doors and read by an owner only through finance.get_fee_statement.
+ALTER TABLE finance.fee_taxes ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE finance.invoices ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE finance.buyer_details ENABLE ROW LEVEL SECURITY;

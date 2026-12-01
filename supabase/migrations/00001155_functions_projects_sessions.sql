@@ -546,6 +546,7 @@ BEGIN
     v_payout := GREATEST(r.amount_cents - v_fee, 0);
     UPDATE finance.escrows SET status = 'released', platform_fee_cents = v_fee, released_at = now() WHERE id = r.id;
     PERFORM finance.fn_journal_move('escrows', r.id, r.currency, 'escrow_liability', 'fee_revenue', v_fee);
+    PERFORM finance.fn_request_fee_tax('escrow', r.id, v_fee, r.currency, r.payee_type::text, r.payee_id);
     IF r.payee_type = 'team'::assignment_type THEN
         PERFORM finance.fn_split_team_payout(r.id, r.payee_id, v_payout, r.currency, p_reason);
     ELSE
