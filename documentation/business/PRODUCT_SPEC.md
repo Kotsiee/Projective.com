@@ -3733,7 +3733,9 @@ are that decision's rulings A1 to A11 and B1 to B10.
   only through the platform, after it confirms the purchase. A sale original is a **third zone**
   (ruling A6): never elevated to Link only or Public by being attached to a product, and copied
   rather than shared (§Assets & Attachments). The bytes reach a buyer only after the purchase is
-  confirmed (**built**); the lesser preview is a later phase.
+  confirmed (**built**); the lesser preview is a later phase. A sale original may be up to
+  **2 GiB** (ruling A7, Decision #657); until the large-file upload path lands (SC9 phase 2), the
+  platform-wide upload limit applies to it as to every file.
 - **A copy sold can be traced.** A file delivered to a buyer may carry an invisible fingerprint that
   resolves to the purchase, and buyers are told before they pay.
 - **The creator decides how a file is marked.** Heavy, Subtle or Disabled, with adjustable parameters
