@@ -56,6 +56,7 @@ import {
 	DEV_NOTIFICATIONS,
 	DEV_OPERATOR_DESKS,
 	DEV_REPORTS_DESKS,
+	DEV_NOTICE_FORMS,
 	DEV_OPERATOR_MODES,
 	DEV_TERMS_ACCEPTANCES,
 	DEV_CAPTCHAS,
@@ -1517,6 +1518,21 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.reportsDesk}
 						disabled={!o.enabled}
 						onChange={(reportsDesk) => patchDevContext({ reportsDesk })}
+					/>
+				</Field>
+
+				{
+					/* The public copyright notice form (`/legal/notice`, MARKETPLACE SC8): shut while
+				    `copyright_notices_enabled` is off (⚖️ counsel). Server-side via `pj.dev.notice`; reload to
+				    apply. Grants nothing — a notice sent from it still meets the door's refusal. */
+				}
+				<Field label="Notice form" hint="/legal/notice">
+					<Segment
+						name="Notice form"
+						options={DEV_NOTICE_FORMS}
+						value={o.noticeForm}
+						disabled={!o.enabled}
+						onChange={(noticeForm) => patchDevContext({ noticeForm })}
 					/>
 				</Field>
 

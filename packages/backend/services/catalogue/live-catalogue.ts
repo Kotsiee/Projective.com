@@ -27,6 +27,7 @@ import type { MediaRef } from "@projective/types/files";
 import { CreateCategory, VerificationStampSchema } from "@projective/types/org";
 import { IntakeFieldSchema } from "@projective/types/services";
 import { PLATFORM_BASE_CURRENCY, toMajorUnits } from "@projective/types/finance";
+import { type ListingTakedown, ListingTakedownSchema } from "@projective/types/ops";
 import { getAnonClient, getUserClient } from "../../core/supabase.ts";
 import { publicObjectUrl } from "../../core/storage-url.ts";
 import { resolveSkill } from "../explore/skills.ts";
@@ -190,6 +191,43 @@ export interface DetailInputs {
 	tags?: string[];
 	collections?: string[];
 	binding?: ListingAvailabilityBinding | null;
+	/** The hold as `ops.get_listing_takedown` reads it; absent, it is read off the row alone. */
+	takedown?: ListingTakedown | null;
+}
+
+/**
+ * The listing's takedown hold (MARKETPLACE SC8, Decision #496 (B)) off its own row: when and why. The
+ * counter-notice's time and the claim's state come from `ops.get_listing_takedown`
+ * ({@link listingTakedown}); without them a held listing still reads as held.
+ */
+function takedownOf(l: CatalogueListingRow): ListingTakedown | null {
+	return l.takedown_at && l.takedown_reason
+		? {
+			takenDownAt: l.takedown_at,
+			reason: l.takedown_reason,
+			counterNoticedAt: null,
+			claimDecided: false,
+		}
+		: null;
+}
+
+/**
+ * The hold as the listing's managers read it (`ops.get_listing_takedown`, under their own JWT), or the
+ * row's own reading when that read fails or answers nothing.
+ */
+async function listingTakedown(
+	db: SupabaseClient,
+	l: CatalogueListingRow,
+): Promise<ListingTakedown | null> {
+	const fallback = takedownOf(l);
+	if (!fallback) return null;
+	const { data, error } = await db.schema("ops").rpc("get_listing_takedown", { p_listing: l.id });
+	if (error) {
+		console.error("[catalogue] takedown read failed", error.code);
+		return fallback;
+	}
+	const parsed = ListingTakedownSchema.safeParse(data);
+	return parsed.success ? parsed.data : fallback;
 }
 
 function pricingOf(l: CatalogueListingRow): ListingPricing {
@@ -273,6 +311,7 @@ export function projectDetail(input: DetailInputs): ListingDetail {
 		intake: l.kind === "service" && intake.success ? intake.data : [],
 		span: l.kind === "product" ? spanOf(input.product?.span) : 1,
 		publishedAt: l.published_at,
+		takedown: input.takedown === undefined ? takedownOf(l) : input.takedown,
 	};
 	const live = detail.status === "draft" || detail.status === "published";
 	return { ...detail, needsAttention: live && !publishReadiness(detail).ready };
@@ -517,7 +556,7 @@ function detailOf(
 	owner: ExploreOwner,
 	sales: readonly SalesRow[],
 	convert: (minor: number, from: string, to: string) => number,
-	children: Pick<DetailInputs, "skills" | "tags" | "collections"> = {},
+	children: Pick<DetailInputs, "skills" | "tags" | "collections" | "takedown"> = {},
 ): ListingDetail {
 	const blueprint = l.service_blueprint_id
 		? loaded.blueprints.get(l.service_blueprint_id)
@@ -832,7 +871,11 @@ export async function listingDetail(
 		throw new Error(`catalogue.collections read failed: ${collectionRows.error.message}`);
 	}
 
-	const [convert, free] = await Promise.all([converter([l], sales), deletableIds(db, [l.id])]);
+	const [convert, free, takedown] = await Promise.all([
+		converter([l], sales),
+		deletableIds(db, [l.id]),
+		listingTakedown(db, l),
+	]);
 	const labelById = new Map(
 		((skillRows.data ?? []) as Array<{ id: string; label: string }>).map((s) => [s.id, s.label]),
 	);
@@ -843,6 +886,7 @@ export async function listingDetail(
 		}),
 		tags: ((tags.data ?? []) as Array<{ tag: string }>).map((t) => t.tag),
 		collections: ((collectionRows.data ?? []) as Array<{ name: string }>).map((c) => c.name),
+		takedown,
 	});
 	return { ...detail, deletable: free.has(l.id) };
 }

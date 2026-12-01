@@ -1,0 +1,82 @@
+/* =============================================================================================
+   notice.css — the public copyright notice form (/legal/notice, MARKETPLACE SC8, Decision #496).
+   Inside the legal reading frame (.lgl-ws, legal.css): four groups separated by spacing alone, each
+   headed by the frame's section-header register, and one filled Send notice. Token-only.
+   ============================================================================================= */
+
+/* The page's two-paragraph introduction (the frame sets its paragraphs flush). */
+.lgl-ws__intro p + p {
+	margin-block-start: var(--space-3);
+}
+
+.lgl-notice {
+	display: grid;
+	gap: var(--space-7);
+	min-inline-size: 0;
+	font-family: var(--font-sans);
+}
+
+/* A group is spacing and a label, never a box (§B.4). */
+.lgl-notice__group {
+	display: grid;
+	gap: var(--space-4);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+/* A section-header label (§A.4): size, case and tracking move together, never weight alone. */
+.lgl-notice__heading {
+	margin: 0;
+	padding: 0;
+	font-family: var(--font-sans);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	line-height: var(--leading-snug);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
+.lgl-notice__error {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+	color: var(--danger);
+}
+
+.lgl-notice__actions {
+	display: flex;
+	justify-content: flex-start;
+}
+
+.lgl-notice__sent {
+	display: grid;
+	gap: var(--space-3);
+}
+
+.lgl-notice__lede {
+	margin: 0;
+	font-family: var(--font-reading);
+	font-size: var(--text-lg);
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+}
+
+.lgl-notice__meta {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+@media (max-width: 767.98px) {
+	.lgl-notice__actions {
+		justify-content: stretch;
+	}
+
+	.lgl-notice__actions > * {
+		inline-size: 100%;
+	}
+}

@@ -65,7 +65,7 @@ Deno.test("LegalDocSchema: keeps the shared anchor rule (duplicate and reserved 
 });
 
 Deno.test("isLegalSlug: documents yes, the reserved workspace segment never", () => {
-	assertEquals(LEGAL_RESERVED_SLUGS, ["workspace", "verify"]);
+	assertEquals(LEGAL_RESERVED_SLUGS, ["workspace", "verify", "notice"]);
 	assertFalse(isLegalSlug("workspace"));
 	assertFalse(isLegalSlug(""));
 	assertFalse(isLegalSlug("Terms"));

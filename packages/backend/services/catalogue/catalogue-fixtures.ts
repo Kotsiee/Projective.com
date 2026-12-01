@@ -228,6 +228,10 @@ function listingRow(
 		published_at: "2026-09-01T09:00:00Z",
 		created_at: "2026-08-28T09:00:00Z",
 		updated_at: STAMP,
+		takedown_at: null,
+		takedown_by: null,
+		takedown_reason: null,
+		takedown_report_id: null,
 		...fields,
 	};
 }

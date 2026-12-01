@@ -310,6 +310,84 @@ export function resolvedLine(item: ReportDeskItem, now: number): string | null {
 }
 // #endregion
 
+// #region Copyright claims (MARKETPLACE SC8, Decision #496)
+/** Whether a report is a copyright claim about something sold: the desk can take the listing down. */
+export function isListingClaim(item: Pick<ReportDeskItem, "reason" | "subjectType">): boolean {
+	return item.reason === "intellectual_property" &&
+		(item.subjectType === "listing" || item.subjectType === "service");
+}
+
+/** A stored block's text at a dotted path, or null. */
+function at(block: Record<string, unknown> | null, path: string): string | null {
+	let cur: unknown = block;
+	for (const key of path.split(".")) {
+		cur = cur && typeof cur === "object" ? (cur as Record<string, unknown>)[key] : undefined;
+	}
+	return typeof cur === "string" && cur.trim() ? cur : null;
+}
+
+/** A notice's block as the desk shows it: who sent it, how to reach them, the work and the claim. */
+export function noticeLines(
+	item: Pick<ReportDeskItem, "notice">,
+): { label: string; value: string }[] {
+	const n = item.notice;
+	if (!n) return [];
+	const role = at(n, "complainant.role") === "agent" ? " (for the owner)" : "";
+	const org = at(n, "complainant.organisation");
+	const lines = [
+		{ label: "From", value: [at(n, "complainant.name"), org].filter(Boolean).join(" · ") + role },
+		{ label: "Email", value: at(n, "complainant.email") },
+		{ label: "Address", value: at(n, "complainant.address") },
+		{ label: "The work", value: at(n, "work.description") },
+		{ label: "Seen at", value: at(n, "work.url") },
+		{ label: "The claim", value: at(n, "infringement.description") },
+		{ label: "Signed", value: at(n, "signature") },
+	];
+	return lines.filter((l): l is { label: string; value: string } => !!l.value);
+}
+
+/** A counter-notice as the desk shows it. */
+export function counterNoticeLines(
+	item: Pick<ReportDeskItem, "counterNotice" | "counterNoticedAt">,
+): { label: string; value: string }[] {
+	const c = item.counterNotice;
+	if (!c) return [];
+	const lines = [
+		{ label: "From", value: at(c, "name") },
+		{ label: "Address", value: at(c, "address") },
+		{ label: "Why", value: at(c, "explanation") },
+		{ label: "Signed", value: at(c, "signature") },
+		{ label: "Sent", value: item.counterNoticedAt ? stamp(item.counterNoticedAt) : null },
+	];
+	return lines.filter((l): l is { label: string; value: string } => !!l.value);
+}
+
+/**
+ * The repeat counts on a claim, as one meta line (#496 (b), ruled both): the person who created the
+ * listing, and the workspace that owns it. Counts only; nothing acts on them until counsel's rule.
+ */
+export function strikesLine(item: Pick<ReportDeskItem, "strikes" | "author">): string | null {
+	const s = item.strikes;
+	if (!s) return null;
+	const n = (k: number) => `${k} upheld ${k === 1 ? "claim" : "claims"}`;
+	const who = item.author?.handle ? `@${item.author.handle}` : "The listing's creator";
+	const parts = [`${who}: ${n(s.person)}`];
+	if (s.workspace) {
+		parts.push(
+			`${s.workspace.name ?? s.workspace.handle ?? "Their team"}: ${n(s.workspace.count)}`,
+		);
+	}
+	return parts.join(" · ");
+}
+
+/** The hold a claim took, as one line; null with none. */
+export function takedownLine(item: Pick<ReportDeskItem, "takedown">, now: number): string | null {
+	return item.takedown
+		? `Taken down ${ago(item.takedown.takenDownAt, now)} · the listing is ${item.takedown.status}`
+		: null;
+}
+// #endregion
+
 // #region Dev preview
 const SAMPLE_DEFAULTS = Object.fromEntries(
 	(Object.keys(REPORT_REASON_LABELS) as ReportReason[]).map((
@@ -356,6 +434,10 @@ export function previewReportQueue(override: ReportDeskOverride, now: number): R
 			refusals: [],
 			penalties: [],
 			standingPenalty: 0,
+			counterNotice: null,
+			counterNoticedAt: null,
+			takedown: null,
+			strikes: null,
 		},
 		{
 			id: "00000000-0000-4000-8000-000000000002",
@@ -394,6 +476,10 @@ export function previewReportQueue(override: ReportDeskOverride, now: number): R
 				expiresAt: at(-1900),
 			}],
 			standingPenalty: 2,
+			counterNotice: null,
+			counterNoticedAt: null,
+			takedown: null,
+			strikes: null,
 		},
 		{
 			id: "00000000-0000-4000-8000-000000000003",
@@ -421,6 +507,75 @@ export function previewReportQueue(override: ReportDeskOverride, now: number): R
 			refusals: [],
 			penalties: [],
 			standingPenalty: 0,
+			counterNotice: null,
+			counterNoticedAt: null,
+			takedown: null,
+			strikes: null,
+		},
+		{
+			id: "00000000-0000-4000-8000-000000000004",
+			source: "notice",
+			detector: null,
+			reason: "intellectual_property",
+			subjectType: "listing",
+			subjectId: "00000000-0000-4000-8000-000000000105",
+			status: "pending",
+			createdAt: at(52),
+			resolvedAt: null,
+			resolutionNotes: null,
+			snapshot: {
+				subjectType: "listing",
+				capturedAt: at(52),
+				row: {
+					title: "Sample illustration pack",
+					description_text: "Forty hand-drawn tide charts.",
+				},
+			},
+			notice: {
+				complainant: {
+					name: "Sample Rights Ltd",
+					email: "claims@example.com",
+					role: "owner",
+					organisation: null,
+					address: "1 Sample Street, London",
+				},
+				work: { description: "The illustration series “Tides”, first published 2021.", url: null },
+				infringement: { description: "The listing sells my illustrations as its own files." },
+				statements: { goodFaith: true, accurate: true, authorised: true },
+				signature: "Sample Rights Ltd",
+			},
+			author: {
+				userId: "00000000-0000-4000-8000-000000000205",
+				handle: "sample.seller",
+				displayName: "Sample Seller",
+			},
+			reporter: null,
+			refusals: [],
+			penalties: [],
+			standingPenalty: 0,
+			counterNotice: {
+				name: "Sample Seller",
+				address: "2 Sample Road, Leeds",
+				explanation: "I drew these myself; the files carry my working layers.",
+				statements: { mistake: true, consent: true },
+				signature: "Sample Seller",
+			},
+			counterNoticedAt: at(20),
+			takedown: {
+				listingId: "00000000-0000-4000-8000-000000000105",
+				takenDownAt: at(48),
+				reason: "A rights-holder's notice says these files are their illustrations.",
+				status: "paused",
+			},
+			strikes: {
+				person: 1,
+				workspace: {
+					teamId: "00000000-0000-4000-8000-000000000301",
+					handle: "samplestudio",
+					name: "Sample Studio",
+					count: 2,
+				},
+			},
 		},
 	];
 	return {

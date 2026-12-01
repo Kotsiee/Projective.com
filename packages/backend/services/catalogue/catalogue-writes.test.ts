@@ -132,6 +132,13 @@ Deno.test("refusals — each door code maps to its status and field", () => {
 	assertEquals([bad.status, bad.errors], [422, { "stageTemplate.2": "Stage 3 is malformed" }]);
 	assertEquals(refusalOf({ code: "PM403", message: "minor" }).status, 403);
 	assertEquals(refusalOf({ code: "PB404", message: "gone" }).status, 404);
+	const held = refusalOf({
+		code: "PT423",
+		message:
+			"This listing was taken down after a copyright claim, so it stays off sale until a reviewer lifts the hold",
+		details: "takedown",
+	});
+	assertEquals([held.status, held.message?.startsWith("This listing was taken down")], [423, true]);
 	let threw = false;
 	try {
 		refusalOf({ code: "08006", message: "connection lost" });

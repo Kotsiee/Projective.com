@@ -109,6 +109,17 @@ export const CatalogueListingRowSchema = z.object({
 	published_at: timestamptz.nullable(),
 	created_at: timestamptz,
 	updated_at: timestamptz,
+	/**
+	 * The takedown hold (MARKETPLACE SC8, Decision #496 (B)): when an operator took the listing down on
+	 * a copyright claim; `null` when no hold stands. A held listing is never published.
+	 */
+	takedown_at: timestamptz.nullable(),
+	/** The operator who set the hold (→ `auth.users`); `null` with no hold, or once they are erased. */
+	takedown_by: uuid.nullable(),
+	/** Why, in the operator's words: what the seller is shown. Set exactly with {@link takedown_at}. */
+	takedown_reason: z.string().min(1).max(2000).nullable(),
+	/** The `ops.reports` claim the hold answers. */
+	takedown_report_id: uuid.nullable(),
 });
 export type CatalogueListingRow = z.infer<typeof CatalogueListingRowSchema>;
 
@@ -121,13 +132,20 @@ export const LISTING_ROW_COLUMNS = Object.keys(CatalogueListingRowSchema.shape).
 /**
  * The listing columns the platform computes and a client may never write: `trg_listings_derived`
  * (`00001895`) refuses a client write to each, so the seller's own-row UPDATE policy cannot set its
- * own rating or counters. The contract test holds this list to the trigger's arguments.
+ * own rating or counters, publish past the status door (Decision #494) or lift an operator's takedown
+ * hold (Decision #496 (B)). The contract test holds this list to the trigger's arguments.
  */
 export const LISTING_DERIVED_COLUMNS = [
 	"rating_average",
 	"rating_count",
 	"view_count",
 	"order_count",
+	"published_at",
+	"promoted",
+	"takedown_at",
+	"takedown_by",
+	"takedown_reason",
+	"takedown_report_id",
 ] as const satisfies readonly (keyof CatalogueListingRow)[];
 // #endregion
 

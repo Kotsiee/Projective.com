@@ -15,15 +15,17 @@ import type {
 	UpdateListingInput,
 } from "@projective/types/catalogue";
 import type { EntityView, SkillRef } from "@projective/types/explore";
+import type { CounterNotice, CounterNoticeFiled } from "@projective/types/ops";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
-import { isMocksForced, MOCKS_FORCED_MESSAGE } from "../../core/supabase.ts";
+import { getUserClient, isMocksForced, MOCKS_FORCED_MESSAGE } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { invalidateCatalog, loadCatalog } from "../explore/live-catalog.ts";
 import { resolveListing } from "../explore/listing-source.ts";
 import { buildLiveViewPage } from "../explore/live-view.ts";
 import { resolveSkills } from "../explore/skills.ts";
 import { reembedInBackground } from "../search/embedding-sync.ts";
-import { listingDetail, listListings } from "./live-catalogue.ts";
+import { listingDetail, listListings, ownedListing } from "./live-catalogue.ts";
+import { CopyrightBackendService } from "../moderation/CopyrightBackendService.ts";
 import {
 	applyListingMedia,
 	batchListings,
@@ -254,6 +256,23 @@ export class CatalogueBackendService {
 			actor,
 			async (a) => afterWrite(await deleteListing(id, a), () => [], "a delete"),
 		);
+	}
+
+	/**
+	 * Answer a takedown with a counter-notice (MARKETPLACE SC8, Decision #496): the listing, addressed
+	 * by its slug, is found under the seller's own JWT; the door asks `catalogue.fn_manages_listing`
+	 * and records it once on the claim; the claimant is mailed a copy.
+	 */
+	static counterNotice(
+		id: string,
+		counter: CounterNotice,
+		actor: ReadActor,
+	): Promise<Result<CounterNoticeFiled>> {
+		return guarded("counter-notice", actor, async (a) => {
+			const listing = await ownedListing(getUserClient(a.accessToken), id, a);
+			if (!listing) return fail(404, { message: "No such listing." });
+			return CopyrightBackendService.fileCounterNotice(a, listing.id, counter);
+		});
 	}
 
 	/** Copy a listing as a new draft — every term, and its showcase by file id. */

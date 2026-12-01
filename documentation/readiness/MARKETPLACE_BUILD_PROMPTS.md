@@ -6,7 +6,7 @@
 > MK-12 and MK-16. The owner's rulings are Decisions #485–#506 (one per prompt), #525 for SC10–SC13
 > and #393 for the asset-delivery phases.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 2 partly done, 20 done (§0 ledger).
+> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 2 partly done, 21 done (§0 ledger).
 > Runnable now: SC6, SC9 (phase 6).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -48,6 +48,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | SC4 | Only the definer door publishes; the post-publish locks on the tables; a product needs a file; the follower notice | `0cf50f7d`, `fb7d7276` (#535) | `0cf50f7d` |
 | SC5 | `ListingViewBeacon` writes deduped views; the rollup derives view and order counts; 91 days seeded  | `322c4dc9` (#506)                         | `f2e25929` |
 | SC7 | Request to Sell: `catalogue.sale_requests` and its doors, a grant mints a draft with provenance, the royalty leg in `place_wallet_order`, grants off for counsel | `7cd1cbfd` (#545) | `f2e25929` |
+| SC8 | Copyright notices: `ops.file_copyright_notice` and `/legal/notice` without an account, shut behind `copyright_notices_enabled` (off); the takedown hold on `catalogue.listings` (`PT423`), the operator's take-down and lift, the seller's counter-notice, the desk's two strike counts (#496 (b) ruled both) | `SC8_COMMIT` (#652) | `SC8TEXTAT` |
 | SC11 | Rolling weekly templates: `group_schedule_mode`, `session_template_rules.weekly`, `fn_open_template_cohorts` (job `cohort-template-chains`), `save_group_schedule`, the offer's `chains`, `/plan` Fixed · Rolling, `/view` Starts | `999615f0` (#541) | `SC11TEXTAT` |
 | SC10 | Per-hour sessions charged as held: `place_wallet_order` prices a per-hour 1-1, block or seat line by `fn_sittings_price` (each sitting its own length, floored, summed; PS501 with no length); the workspace's seat price; `fn_sitting_lengths` on `fn_sitting_minutes`. The column, `save_listing`, the helpers, the hold, basket, slot grid, display and controls came in the sweep `9329d713` | `081ac691` (#642) | `ac18ed61` |
 | SC12 | Session plan files revealed by policy: plan attachments, `catalogue.session_plan_versions` frozen at publish into `originals`, `projects.fn_session_file_visible` and the file route, Reveal now with `session.files_revealed`, `/plan` files and the sidebar's Session files | `9d2b0b00` (#638) | `e2239a43` |
@@ -92,7 +93,7 @@ Two rows of the **Listing view** section are left to live runs of prompts that l
 | MK-42 | ✅ · Normal · UAT  | **MKZ** (🧑 close #219 (d))                       | The note cites SA's sanctioned loosening                                                          |
 | MK-45 | ✅ · High · UAT    | **SC6** step 3 (ruled #500)                       | The ruled team-editing scope is built (note clears)                                               |
 | MK-46 | 🟡 · Normal · PROD | ⚖️ counsel's licence, then the switch (SC7 ✅, #545) | Request to Sell, the client's grant and the royalty leg run                                       |
-| MK-47 | ❌ · High · PROD   | **SC8** (T&S R1, R2 landed); **SC9** × every #393 phase | 🟡 once SC8 and ASSET phase 2 land (phase 1 landed, #SC9P1); ✅ once every ASSET and ANTI_PIRACY phase lands |
+| MK-47 | ❌ · High · PROD   | SC8 ✅ (#652); **SC9** × every #393 phase | 🟡 once ASSET phase 2 lands (phase 1 landed, #SC9P1; SC8 landed, #652); ✅ once every ASSET and ANTI_PIRACY phase lands |
 
 SC12 added MK-65 (#638), SC11 MK-63 (#541) and SC10 MK-64 (#642). Section scores live
 in USER_FLOWS' Scoreboard. What UAT still needs from these sections: the live runs (§0.4), SC6 step 3,
@@ -121,7 +122,7 @@ finance SQL lane (FINANCE §0); FINANCE's order wins on a conflict.
 is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 
 1. **SC6** step 3 — runs now (`00001170`, `00002020`): SC4 landed (#535); steps 1–2 landed (#537).
-2. T&S **R2** (their track; R1 landed) → **SC8**; **SC9** once per #393 phase (phase 1 landed, #SC9P1; phase 6 runs now).
+2. **SC9** once per #393 phase (phase 1 landed, #SC9P1; phase 6 runs now). SC8 landed (#652).
 
 **App lane** (up to three at once, file-disjoint): **MKZ** last (SC13 landed, #639, #648).
 
@@ -147,7 +148,7 @@ their prompts with their decision numbers.
 
 | #  | Question                                                                                        | Prompt        | Recommendation                                           |
 | :- | :---------------------------------------------------------------------------------------------- | :------------ | :------------------------------------------------------- |
-| 3  | #496 (b): does a strike count against the person or the owning workspace                        | SC8           | Asked before step 4                                      |
+| 3  | #496 (b): does a strike count against the person or the owning workspace                        | SC8           | RULED #652 (2026-12-01): both; built                     |
 | 4  | #393 A1, A3–A5, A7, A9–A11 and B1–B10 (A2, A6 and A8 are ruled)                                 | SC9           | Per phase, as the spec recommends                        |
 | 9  | Close #219 (d) as sanctioned                                                                    | MKZ           | Yes: SA already names it the second sanctioned loosening |
 | —  | SBP S4's (f) (SCH-WP7 step 6's #344 (f) was ruled and built, #576)                              | their prompts | Their own                                                |
@@ -156,7 +157,7 @@ their prompts with their decision numbers.
 [FOUNDER_QUESTIONNAIRE.md](../architecture/FOUNDER_QUESTIONNAIRE.md) Part E.2, LEGAL LG2's brief
 (#528): the tax obligation and its tax-exclusive display (#490 (c); E2.20, E2.21), the nudge's
 consent basis (CK5, built off; E2.8), A8's refund refusal (`finance.delivered_refund_refusal`, #488;
-E2.11), SC7's licence wording (E2.14), SC8's notice regime (E2.10), and one money question: **may a
+E2.11), SC7's licence wording (E2.14), SC8's notice regime (E2.10; the mechanism built off, #652), and one money question: **may a
 buyer-started refund of a card-paid line land in the wallet?** (E2.13). UK consumer rules generally
 expect a refund to the original payment method unless the buyer agrees otherwise. DB21 credits the
 wallet and MR3 keeps card refunds operator-only.
@@ -376,57 +377,6 @@ closing #312 (a), (e).
 
 §1.2 rows: **MK-45**'s note cleared once the ruled scope is built; **PRD-C34** ❌ → ✅.
 
-### SC8 — A rights-holder reports a listing; an operator takes it down; the seller answers
-
-> **Status 2026-11-30:** open and runnable: T&S R2 has landed (`2e67a877`, #635: `POST /api/reports`
-> and a listing's Report entry). T&S R1 has landed (`00f8e1f9`, #533): `ops.reports`
-> carries the 'notice' source, its CHECKs and an empty strict `ReportNoticeSchema` for SC8 to fill.
-
-Part of MK-47 (with SC9; T&S R1 and R2 landed).
-
-```text
-PROMPT SC8: A rights-holder can report a listing, an operator can take it down, and the seller can
-answer
-
-ROLE: Full-stack engineer. Queue C. T&S R1 (the ops.reports sink) and R2 (the report route,
-#635) have landed.
-
-CONTEXT (verified at b7280787; R1 at 00f8e1f9): there is no inbound copyright path (#393 flag
-(n), ruling B8: "a separate track, finished before the marketplace opens"). T&S R1 built
-ops.reports (database/ops/Tables.md): source 'notice' with reporter_user_id NULL, a notice jsonb
-CHECKed present exactly on a notice row and only with reason intellectual_property (#533's
-vocabulary), and @projective/types/ops ReportNoticeSchema, an empty strict shell for counsel's
-fields. R2 built /api/reports and a listing's Report entry (#635). PRD-D9 is ✅.
-
-The intake and the takedown (ruled: Decision #496, 2026-11-18; ⚖️ the notice regime — the fields
-a valid notice needs, the counter-notice, the repeat-infringer rule — stays counsel's): build the
-mechanism behind a param that keeps the public form off until counsel's words are in.
-(A) A rights-holder needs no account: ops.reports.source takes 'notice' (reporter NULL), with
-an immutable, Zod-typed notice block that SC8 fills and files through its own rate-limited
-door, never ops.file_report. (B) The takedown is a hold on catalogue.listings that an operator
-door sets and lifts; setting it pauses the listing through set_listing_status's code path, and
-set_listing_status refuses 'published' while it stands. No new status. Re-verify R2 at HEAD and
-stop if it is missing (#496 (D)); R1 shipped the 'notice' source. 🧑 Ask #496 flag (b) (a strike against the person or the owning workspace) before
-step 4.
-
-STEPS:
-  1. Red first: a probe that a notice has nowhere to go.
-  2. A notice intake: a public form, rate-limited, on an existing legal segment (in ROUTING.md),
-     writing an ops.reports row of category intellectual_property with the notice's fields.
-  3. An operator door that takes the listing down (paused with a reason, through
-     set_listing_status's door, never a direct write) and tells the seller and the complainant.
-  4. The seller's counter-notice, and a per-seller repeat count the operator sees.
-
-ACCEPTANCE: the probe: a notice creates a report; a takedown pauses the listing and hides it from
-Explore and /view (404 for the public, visible to the seller with the reason); a counter-notice is
-recorded; nothing is hard-deleted.
-
-SAME CHANGE: PRODUCT_SPEC.md (the takedown rule); SYSTEM_ARCHITECTURE.md (ops.reports' subjects);
-ROUTING.md; documentation/database/ops/*; the decision row closing #393 (n).
-```
-
-§1.2 rows: none flip alone. **MK-47** → 🟡 once SC8, R1, R2 and ASSET phases 1–2 have landed.
-
 ### SC9 — One #393 phase (run once per phase)
 
 > **Status 2026-11-23:** partly done, once per phase. Phase 0 was CK1 (#488); phase 1 landed
@@ -465,7 +415,7 @@ routes; SYSTEM_ARCHITECTURE.md §Environment Variable Contract and .env.example 
 | 6     | The registry and licence gateway                        | —                                           |
 | 7     | Leak monitoring and takedown packs                      | ANTI_PIRACY B-rulings; plan gates (PRD-F14) |
 
-§1.2 rows: **MK-47** → ✅ once every ASSET and ANTI_PIRACY phase has landed, with SC8.
+§1.2 rows: **MK-47** → ✅ once every ASSET and ANTI_PIRACY phase has landed (SC8 has, #652).
 
 ### Added by Decision #525 — the editor items the owner deferred
 

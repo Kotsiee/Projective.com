@@ -697,6 +697,15 @@ export type DevOperatorDesk = "auto" | "queue" | "empty";
 export type DevReportsDesk = "auto" | "samples" | "empty";
 
 /**
+ * The public copyright notice form (`/legal/notice`, MARKETPLACE SC8, Decision #496 ⚖️): `auto` lets
+ * `copyright_notices_enabled` decide (off until counsel, so the page is a 404); `open` renders the form
+ * anyway. It grants nothing: a notice sent from it still meets the door, which refuses it while the
+ * switch is off. Reaches the server through the `pj.dev.notice` cookie, which only a development build
+ * reads; the page reloads to apply it.
+ */
+export type DevNoticeForm = "auto" | "open";
+
+/**
  * The catalogue's Analytics read (plan §10): `auto` answers the fixture's rich default, `empty` no
  * events at all, `sparse` a trickle under the sufficiency thresholds ("Not enough data yet"), `rich`
  * a full year. Honoured only by the fixture path (`CATALOGUE_BACKEND_LIVE` off), which reads it as the
@@ -1009,6 +1018,8 @@ export interface DevSeamState {
 	operatorDesk?: DevOperatorDesk;
 	/** The reviewer-desk preview. Optional like `walletAurora`; absent reads as `auto`. */
 	reportsDesk?: DevReportsDesk;
+	/** The notice-form preview. Optional like `walletAurora`; absent reads as `auto`. */
+	noticeForm?: DevNoticeForm;
 	/** The simulated catalogue analytics. Optional like `walletAurora`; absent reads as `auto`. */
 	catalogueAnalytics?: DevCatalogueAnalytics;
 	/** The simulated client pipeline. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1338,6 +1349,7 @@ const SSO_MODES: readonly DevSso[] = ["auto", "on", "off"];
 const AAL_MODES: readonly DevAal[] = ["auto", "aal1", "aal2"];
 const OPERATOR_DESKS: readonly DevOperatorDesk[] = ["auto", "queue", "empty"];
 const REPORTS_DESKS: readonly DevReportsDesk[] = ["auto", "samples", "empty"];
+const NOTICE_FORMS: readonly DevNoticeForm[] = ["auto", "open"];
 const CATALOGUE_ANALYTICS: readonly DevCatalogueAnalytics[] = ["auto", "empty", "sparse", "rich"];
 const CLIENT_PIPELINES: readonly DevClientPipeline[] = ["auto", "empty", "action_required", "busy"];
 const GROUP_SCHEDULES: readonly DevGroupSchedule[] = ["auto", "fixed_cohorts", "rolling_templates"];
@@ -1463,6 +1475,7 @@ export function readDevSeam(): DevSeamState | null {
 		aal: coerce(ds.devAal, AAL_MODES, "auto"),
 		operatorDesk: coerce(ds.devOperatorDesk, OPERATOR_DESKS, "auto"),
 		reportsDesk: coerce(ds.devReportsDesk, REPORTS_DESKS, "auto"),
+		noticeForm: coerce(ds.devNoticeForm, NOTICE_FORMS, "auto"),
 		catalogueAnalytics: coerce(ds.devCatalogueAnalytics, CATALOGUE_ANALYTICS, "auto"),
 		clientPipeline: coerce(ds.devClientPipeline, CLIENT_PIPELINES, "auto"),
 		groupSchedule: coerce(ds.devGroupSchedule, GROUP_SCHEDULES, "auto"),

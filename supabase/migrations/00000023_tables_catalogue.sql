@@ -301,6 +301,17 @@ CREATE TABLE catalogue.listings (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
 
+    -- The takedown hold (MARKETPLACE SC8, Decision #496 (B)): an operator took the listing down on a
+    -- copyright claim (ops.take_down_listing, 00001665), so it is off sale until an operator lifts the
+    -- hold (ops.lift_listing_takedown, or dismissing the claim). Who set it, when, the reason the seller
+    -- is shown, and the report it answers. No new status: the listing is paused, and the CHECK below
+    -- keeps every write path, a definer's included, from publishing it while held. Only the operator
+    -- doors write these (trg_listings_derived, 00001895).
+    takedown_at timestamptz,
+    takedown_by uuid,
+    takedown_reason text,
+    takedown_report_id uuid,
+
     CONSTRAINT listings_pkey PRIMARY KEY (id),
     CONSTRAINT listings_owner_user_fkey FOREIGN KEY (owner_user_id) REFERENCES org.users_public(user_id) ON DELETE CASCADE,
     CONSTRAINT listings_owner_team_fkey FOREIGN KEY (owner_team_id) REFERENCES org.teams(id) ON DELETE SET NULL,
@@ -315,6 +326,19 @@ CREATE TABLE catalogue.listings (
     -- claims to be live while being unable to say since when.
     CONSTRAINT listings_published_at_check CHECK (
         status <> 'published'::catalogue.listing_status OR published_at IS NOT NULL
+    ),
+    -- The operator is kept for the record and forgotten with their account; the report likewise.
+    CONSTRAINT listings_takedown_by_fkey FOREIGN KEY (takedown_by) REFERENCES auth.users(id) ON DELETE SET NULL,
+    CONSTRAINT listings_takedown_report_fkey FOREIGN KEY (takedown_report_id) REFERENCES ops.reports(id) ON DELETE SET NULL,
+    -- A hold is a time and a reason together; with no hold there is nothing else.
+    CONSTRAINT listings_takedown_check CHECK (
+        (takedown_at IS NULL) = (takedown_reason IS NULL)
+        AND (takedown_at IS NOT NULL OR (takedown_by IS NULL AND takedown_report_id IS NULL))
+        AND (takedown_reason IS NULL OR length(btrim(takedown_reason)) BETWEEN 1 AND 2000)
+    ),
+    -- A held listing is never on sale (Decision #496 (B)).
+    CONSTRAINT listings_takedown_off_sale CHECK (
+        takedown_at IS NULL OR status <> 'published'::catalogue.listing_status
     )
 );
 -- #endregion

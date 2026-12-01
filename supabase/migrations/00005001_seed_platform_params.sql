@@ -470,6 +470,18 @@ INSERT INTO security.platform_params (key, value, description) VALUES
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
+-- #region Copyright notices (MARKETPLACE SC8, Decision #496 ⚖️)
+-- A rights-holder's public notice form waits for counsel's notice regime (the fields a valid notice
+-- needs, the counter-notice, the repeat-infringer rule, the designated agent), so the switch stays off:
+-- /legal/notice answers 404 and ops.file_copyright_notice refuses 55000. An operator's takedown on a
+-- signed-in person's intellectual_property report, and the seller's counter-notice, work either way.
+-- Never switched on by a build: the owner turns it on per environment once counsel has signed off.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('copyright_notices_enabled', 'false'::jsonb,
+        'When true, a rights-holder may file a copyright notice about a listing without an account (/legal/notice, ops.file_copyright_notice). Off until counsel has written the notice regime (Decision #496 ⚖️); the owner switches it on per environment.')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
+
 -- #region Product delivery (Decision #488, ruling A8 ⚖️)
 -- The refund rule's consequence of a delivery, held OFF until counsel approves the A8 words. While
 -- off, a delivered product line is refunded exactly as an undelivered one; the facts it would read

@@ -100,8 +100,8 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 | ✅ R2    | M·MS3 (#591), M·MS5 (#595) landed                       | Landed (#635): Report message rides the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
 | SN4      | ✅ P2a (#634); owners of the public-copy write services | The text screen runs in the same doors.                                                                                                                                                                                                                   |
 
-**Others wait on T:** MARKETPLACE SC8 is runnable: R1 (the `notice` source) and R2 (#635) have
-landed (Decision #496: a `notice` row is filed only by SC8's door), and PROJECTS EX4 builds its
+**Others wait on T:** MARKETPLACE SC8 has landed (#652) on R1 (the `notice` source) and R2 (#635)
+(Decision #496: a `notice` row is filed only by SC8's door), and PROJECTS EX4 builds its
 workload-verdict appeal on R1's sink, R4's reversal and R3's desk (all landed: #533, #625, #632).
 
 ### 0.2 Hot files (Part B §B.0) and other shared files

@@ -18,6 +18,7 @@ import type {
 	SkillRef,
 } from "../types/catalogue-types.ts";
 import type { CatalogueResult } from "../types/results.ts";
+import type { CounterNoticeFiled, CounterNoticeInput } from "@projective/types/ops";
 
 /**
  * WorkspaceService — the THIN client for the item workspace's own endpoints: the showcase writes,
@@ -26,6 +27,11 @@ import type { CatalogueResult } from "../types/results.ts";
  * and saves stay on `CatalogueService`.
  */
 export const WorkspaceService = {
+	/** Answer a takedown with a counter-notice, once (MARKETPLACE SC8, Decision #496). */
+	counterNotice(input: CounterNoticeInput): Promise<CatalogueResult<CounterNoticeFiled>> {
+		return postCatalogue<CounterNoticeFiled>("/api/catalogue/counter-notice", input);
+	},
+
 	/** Cut library assets into showcase slots. */
 	applyMedia(input: ApplyListingMediaInput): Promise<CatalogueResult<ListingMediaSlot[]>> {
 		return postCatalogue<ListingMediaSlot[]>("/api/catalogue/media", input);

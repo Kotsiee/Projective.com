@@ -1319,9 +1319,49 @@ the entitlement''s version. Service role only.';
 -- let through. A service's blueprint follows the listing's publication, so discovery, booking and the
 -- listing never disagree about whether the service is on sale.
 --
+-- The write itself, shared by the seller's door below and the operator's takedown
+-- (ops.take_down_listing, MARKETPLACE SC8, Decision #496 (B)), so a takedown pauses a listing exactly
+-- as its seller would: the listing's status and first-publish stamp, and a service's blueprint with
+-- it. Every check is its callers'. Internal: no role may call it (00002510).
+CREATE OR REPLACE FUNCTION catalogue.fn_apply_listing_status(p_listing uuid, p_status text)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_row catalogue.listings;
+    v_rows integer;
+BEGIN
+    UPDATE catalogue.listings l SET
+        status = p_status::catalogue.listing_status,
+        published_at = CASE WHEN p_status = 'published' THEN COALESCE(l.published_at, pg_catalog.now()) ELSE l.published_at END,
+        updated_at = pg_catalog.now()
+    WHERE l.id = p_listing
+    RETURNING * INTO v_row;
+
+    IF v_row.kind = 'service' THEN
+        UPDATE marketplace.service_blueprints b
+           SET is_published = (p_status = 'published'), updated_at = pg_catalog.now()
+         WHERE b.id = v_row.service_blueprint_id;
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        IF v_rows <> 1 THEN
+            RAISE EXCEPTION 'This listing''s service could not be updated with it' USING ERRCODE = '42501';
+        END IF;
+    END IF;
+END;
+$$;
+
+COMMENT ON FUNCTION catalogue.fn_apply_listing_status(uuid, text) IS
+'Internal: write a listing''s status (and a service''s blueprint with it) for catalogue.set_listing_status
+and ops.take_down_listing, which make every check first. No role may call it.';
+
 -- The one door to `status`, `published_at` and `is_published` (Decision #494): a client write to them
 -- is refused (security.fn_guard_* in 00001895, the INSERT policies in 00002020), so this is a definer
 -- and keeps its own ownership check. A listing's first publish tells the owning party's followers.
+-- While an operator's takedown hold stands (Decision #496 (B)), `published` is refused PT423; draft,
+-- paused and archived stay the seller's.
 CREATE OR REPLACE FUNCTION catalogue.set_listing_status(p_listing uuid, p_status text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1333,7 +1373,6 @@ DECLARE
     v_uid uuid := auth.uid();
     v_row catalogue.listings;
     v_missing text[] := ARRAY[]::text[];
-    v_rows integer;
     v_version jsonb;
     v_party_type text;
     v_name text;
@@ -1353,6 +1392,10 @@ BEGIN
     END IF;
     IF v_row.owner_user_id <> v_uid THEN
         RAISE EXCEPTION 'Only the seller who created this listing can change it' USING ERRCODE = '42501';
+    END IF;
+    IF p_status = 'published' AND v_row.takedown_at IS NOT NULL THEN
+        RAISE EXCEPTION 'This listing was taken down after a copyright claim, so it stays off sale until a reviewer lifts the hold'
+            USING ERRCODE = 'PT423', DETAIL = 'takedown';
     END IF;
 
     IF p_status = 'published' THEN
@@ -1394,21 +1437,7 @@ BEGIN
         END IF;
     END IF;
 
-    UPDATE catalogue.listings l SET
-        status = p_status::catalogue.listing_status,
-        published_at = CASE WHEN p_status = 'published' THEN COALESCE(l.published_at, pg_catalog.now()) ELSE l.published_at END,
-        updated_at = pg_catalog.now()
-    WHERE l.id = p_listing;
-
-    IF v_row.kind = 'service' THEN
-        UPDATE marketplace.service_blueprints b
-           SET is_published = (p_status = 'published'), updated_at = pg_catalog.now()
-         WHERE b.id = v_row.service_blueprint_id;
-        GET DIAGNOSTICS v_rows = ROW_COUNT;
-        IF v_rows <> 1 THEN
-            RAISE EXCEPTION 'This listing''s service could not be updated with it' USING ERRCODE = '42501';
-        END IF;
-    END IF;
+    PERFORM catalogue.fn_apply_listing_status(p_listing, p_status);
 
     -- A product freezes what a buyer will receive (Decision #488, ruling A6): each publish, a first one
     -- or a re-publish, writes a new version only when the attached files changed.
@@ -1471,7 +1500,8 @@ Returns { listing_id, status, version } — version is that freeze''s answer, NU
 seller · 22023 unknown status · PB404 no such listing · PG422 the publish gate (DETAIL lists what is
 missing, separated by |), or an attached file gone from the seller''s library · PM403 the seller is
 under 18 (catalogue.trg_listings_publish_age_gate) · PK403 payout_not_ready, the seller of a product or
-session listing cannot be paid yet (catalogue.trg_listings_publish_payout_gate, Decision #337 ruling M4).';
+session listing cannot be paid yet (catalogue.trg_listings_publish_payout_gate, Decision #337 ruling M4) ·
+PT423 an operator''s takedown hold stands (Decision #496 (B)): only published is refused.';
 -- #endregion
 
 -- #region Sales
@@ -1800,6 +1830,11 @@ BEGIN
     IF v_row.owner_user_id <> v_uid THEN
         RAISE EXCEPTION 'Only the seller who created this listing can duplicate it' USING ERRCODE = '42501';
     END IF;
+    -- A copy would put the claimed work back on sale past the hold (Decision #496 (B)).
+    IF v_row.takedown_at IS NOT NULL THEN
+        RAISE EXCEPTION 'This listing was taken down after a copyright claim, so it can''t be copied'
+            USING ERRCODE = 'PT423', DETAIL = 'takedown';
+    END IF;
     v_title := pg_catalog.left(v_row.title, 193) || ' (copy)';
 
     IF v_row.kind = 'service' THEN
@@ -1862,7 +1897,8 @@ $$;
 COMMENT ON FUNCTION catalogue.duplicate_listing(uuid) IS
 'Copy a listing, its subject (product or service blueprint), showcase (by file id), skills, tags and
 the seller''s collections as a new DRAFT with a freshly minted slug and "(copy)" title, as the seller who
-created it. Returns { listing_id, slug }. Refusals: 42501 not the seller · PB404 no such listing.';
+created it. Returns { listing_id, slug }. Refusals: 42501 not the seller · PB404 no such listing · PT423
+the listing is under a takedown hold (Decision #496 (B)).';
 -- #endregion
 
 -- #region Delete (Decision #221)
@@ -1988,6 +2024,11 @@ BEGIN
     IF v_row.owner_user_id <> v_uid THEN
         RAISE EXCEPTION 'Only the seller who created this listing can delete it' USING ERRCODE = '42501';
     END IF;
+    -- A held listing is the record of a copyright claim: archived, never deleted (Decision #496 (B)).
+    IF v_row.takedown_at IS NOT NULL THEN
+        RAISE EXCEPTION 'This listing was taken down after a copyright claim, so it can only be archived'
+            USING ERRCODE = 'PT423', DETAIL = 'takedown';
+    END IF;
 
     -- #region Lock the subject, then count
     IF v_row.kind = 'service' THEN
@@ -2030,7 +2071,8 @@ $$;
 COMMENT ON FUNCTION catalogue.delete_listing(uuid) IS
 'Hard-delete a listing with no buyer history, and its product or service blueprint, as the seller who
 created it (Decision #221). Returns { listing_id, kind }. Refusals: 42501 signed out / not the seller ·
-PB404 no such listing · PE409 the listing has buyer history (DETAIL = the count) — archive it instead.';
+PB404 no such listing · PE409 the listing has buyer history (DETAIL = the count) — archive it instead ·
+PT423 the listing is under a takedown hold (Decision #496 (B)).';
 -- #endregion
 
 -- #region Client pipeline (Decision #217, C5)

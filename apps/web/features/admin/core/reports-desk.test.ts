@@ -2,9 +2,12 @@ import { assert, assertEquals } from "@std/assert";
 import {
 	authorLine,
 	confirmLine,
+	counterNoticeLines,
 	effectSentence,
 	evidenceLines,
+	isListingClaim,
 	isPreviewReport,
+	noticeLines,
 	penaltyStart,
 	previewReportQueue,
 	recordLine,
@@ -12,6 +15,8 @@ import {
 	reportOrigin,
 	reportTabCount,
 	resolveProblem,
+	strikesLine,
+	takedownLine,
 } from "./reports-desk.ts";
 
 /*
@@ -22,11 +27,11 @@ import {
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const queue = previewReportQueue("samples", NOW);
-const [childSafety, harassment, finding] = queue.items;
+const [childSafety, harassment, finding, claim] = queue.items;
 
 Deno.test("tabs: pending first, counts from the server", () => {
 	assertEquals([...REPORT_DESK_TABS], ["pending", "actioned", "dismissed"]);
-	assertEquals(reportTabCount("pending", queue.counts), 3);
+	assertEquals(reportTabCount("pending", queue.counts), 4);
 	assertEquals(queue.counts.childSafety, 1);
 });
 
@@ -106,3 +111,40 @@ Deno.test("the confirm step says what happens and who is told, never the reporte
 		"Dismiss: no violation. Nobody is told.",
 	);
 });
+
+// #region Copyright claims (MARKETPLACE SC8, Decision #496)
+Deno.test("a copyright claim about a listing can take it down; nothing else can", () => {
+	assert(isListingClaim(claim));
+	assert(isListingClaim({ reason: "intellectual_property", subjectType: "service" }));
+	assert(!isListingClaim({ reason: "intellectual_property", subjectType: "profile" }));
+	assert(!isListingClaim(harassment));
+});
+
+Deno.test("a notice reads as who sent it, how to reach them, the work and the claim", () => {
+	const lines = Object.fromEntries(noticeLines(claim).map((l) => [l.label, l.value]));
+	assertEquals(lines.From, "Sample Rights Ltd");
+	assertEquals(lines.Email, "claims@example.com");
+	assertEquals(lines["The claim"], "The listing sells my illustrations as its own files.");
+	assert(!("Seen at" in lines), "an empty field is left out");
+	assertEquals(noticeLines(harassment), []);
+});
+
+Deno.test("the counter-notice and the hold read in one line each", () => {
+	const lines = counterNoticeLines(claim).map((l) => l.label);
+	assertEquals(lines, ["From", "Address", "Why", "Signed", "Sent"]);
+	assertEquals(takedownLine(claim, NOW), "Taken down 2 days ago · the listing is paused");
+	assertEquals(takedownLine(harassment, NOW), null);
+});
+
+Deno.test("the repeat counts name the person and the workspace (#496 (b), both)", () => {
+	assertEquals(
+		strikesLine(claim),
+		"@sample.seller: 1 upheld claim · Sample Studio: 2 upheld claims",
+	);
+	assertEquals(
+		strikesLine({ ...claim, strikes: { person: 0, workspace: null } }),
+		"@sample.seller: 0 upheld claims",
+	);
+	assertEquals(strikesLine(harassment), null);
+});
+// #endregion

@@ -475,7 +475,7 @@ owner or subject). Columns not listed are not people.
 | `catalogue.articles` |  |  | `owner_user_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it) |
 | `catalogue.collections` |  |  | `owner_user_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it) |
 | `catalogue.entitlements` |  | `holder_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
-| `catalogue.listings` |  |  | `owner_user_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it) |
+| `catalogue.listings` |  | `takedown_by` | `owner_user_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it); the operator who set a copyright takedown hold is a moderation record (MARKETPLACE SC8) |
 | `catalogue.products` |  |  | `owner_user_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it) |
 | `catalogue.sale_requests` |  |  | `client_user_id`, `decided_by`, `requested_by` | a quote or sale others negotiated |
 | `comms.auto_responses` | `user_id` |  |  | the person's words (blanked outside a dispute hold) |
@@ -567,7 +567,7 @@ owner or subject). Columns not listed are not people.
 | `ops.contact_requests` |  | `user_id` |  | a sent /contact request (FL1 #564 legal record; ⚖️ period with counsel) |
 | `ops.log_entries` |  | `user_id` |  | security and audit log (12 months; no sweep yet, PRD-C41) |
 | `ops.refusal_counts` | `user_id` |  |  | the person's own Tier 1 refusal counts, no text (deleted; T&S P1d, ruling T4) |
-| `ops.reports` |  | `reported_user_id`, `reporter_user_id`, `resolved_by`, `reported_subject_id†` |  | moderation record (⚖️ period with counsel) |
+| `ops.reports` |  | `counter_notice_by`, `reported_user_id`, `reporter_user_id`, `resolved_by`, `reported_subject_id†` |  | moderation record, a seller's counter-notice included (MARKETPLACE SC8) (⚖️ period with counsel) |
 | `org.business_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; the seat is left when the erasure is scheduled, ERA3, #623) |
 | `org.business_profiles` |  |  | `owner_user_id` | a workspace's own record |
 | `org.certifications` | `user_id` |  |  | profile content (deleted) |

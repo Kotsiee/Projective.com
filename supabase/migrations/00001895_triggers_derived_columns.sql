@@ -99,11 +99,14 @@ CREATE TRIGGER trg_quote_events_kept
 -- is marketplace.promote_listing's, past its plan check. A member article has no publish door yet, so
 -- no client publishes one. Then the published listing's own locks (catalogue.trg_published_locks,
 -- catalogue.trg_listing_keeps_cover, 00001170), so a direct write meets what the editor refuses.
+-- The takedown hold is the operator doors' alone (ops.take_down_listing, ops.lift_listing_takedown;
+-- Decision #496 (B)), so no seller lifts it with a direct write.
 DROP TRIGGER IF EXISTS trg_listings_derived ON catalogue.listings;
 CREATE TRIGGER trg_listings_derived
     BEFORE INSERT OR UPDATE ON catalogue.listings
     FOR EACH ROW EXECUTE FUNCTION security.fn_guard_derived_columns(
-        'rating_average', 'rating_count', 'view_count', 'order_count', 'published_at', 'promoted'
+        'rating_average', 'rating_count', 'view_count', 'order_count', 'published_at', 'promoted',
+        'takedown_at', 'takedown_by', 'takedown_reason', 'takedown_report_id'
     );
 
 DROP TRIGGER IF EXISTS trg_listings_immutable ON catalogue.listings;

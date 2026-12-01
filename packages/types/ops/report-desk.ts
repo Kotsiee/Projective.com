@@ -16,6 +16,7 @@ import {
 	ReportStatus,
 	ReportSubjectType,
 } from "./reports.ts";
+import { ReportStrikesSchema, ReportTakedownSchema } from "./copyright.ts";
 import {
 	ModerationPenaltyDefaultsSchema,
 	ModerationPenaltyMaxSchema,
@@ -76,7 +77,15 @@ export const ReportDeskItemSchema = z.object({
 	resolvedAt: z.string().nullable(),
 	resolutionNotes: z.string().nullable(),
 	snapshot: z.record(z.string(), z.unknown()),
+	/** A copyright notice's block (`CopyrightNoticeSchema`), read loosely so one odd row never blanks the queue. */
 	notice: z.record(z.string(), z.unknown()).nullable(),
+	/** The seller's counter-notice on a copyright claim (`CounterNoticeSchema`, MARKETPLACE SC8), read loosely. */
+	counterNotice: z.record(z.string(), z.unknown()).nullable().default(null),
+	counterNoticedAt: z.string().nullable().default(null),
+	/** The takedown hold this claim took on a listing, while it stands. */
+	takedown: ReportTakedownSchema.nullable().default(null),
+	/** The repeat counts on a copyright claim about a listing or service (#496 (b)); null otherwise. */
+	strikes: ReportStrikesSchema.nullable().default(null),
 	author: ReportDeskPersonSchema.nullable(),
 	/** The reporter of a person's report, for the operator only; never shown to the author. */
 	reporter: ReportDeskPersonSchema.nullable(),
@@ -143,6 +152,8 @@ export const ReportResolvedSchema = z.object({
 	id,
 	status: z.enum(["dismissed", "actioned"]),
 	penaltyId: id.nullable(),
+	/** The listing a dismissed copyright claim's hold was lifted from (MARKETPLACE SC8); null otherwise. */
+	liftedListingId: id.nullable().default(null),
 });
 export type ReportResolved = z.infer<typeof ReportResolvedSchema>;
 // #endregion

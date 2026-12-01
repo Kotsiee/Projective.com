@@ -1396,6 +1396,21 @@ row. The subjects are the eight above plus `review` (#487 (d)) and `workload_rep
 all, the reported person reads none; no client role writes; one pending report per reporter and
 subject, 20 per reporter per day (`PR429`).
 
+**Copyright notices and the takedown hold** (MARKETPLACE SC8, Decision #496; [`database/ops/Functions.md`](../database/ops/Functions.md)
+§Copyright notices). A `notice` row's subject is always a `listing` (a `listing` or `service` report
+may carry a claim too), its `notice` block is `CopyrightNoticeSchema` and its snapshot the listing's row
+in a listing report's shape. It is filed only by `ops.file_copyright_notice` — service role, behind the
+public form's per-client limit and Turnstile check (`CopyrightBackendService`), and refused `55000`
+while `security.platform_params.copyright_notices_enabled` is off (⚖️ counsel; no build switches it on) —
+never by `ops.file_report`. An operator's `ops.take_down_listing` pauses the listing through
+`catalogue.fn_apply_listing_status` (the status door's own write) and sets the hold on
+`catalogue.listings` (`takedown_*`; a CHECK keeps a held listing off `published` for every writer,
+`set_listing_status` answers `PT423`); `ops.lift_listing_takedown` and a dismissed claim
+(`ops.resolve_report`) lift it. A listing's manager answers once with `ops.file_counter_notice`
+(recorded on the report). The service drops the public catalogue's cache when a hold is set or lifted,
+and mails the complainant through the no-account transport; the complainant's address is never
+answered to the seller.
+
 **Why this split.** Proactive screening is spent only where content meets strangers — a small,
 bounded volume of profile, showcase and listing media — so a CPU container covers it; the private
 zone, where volume is unbounded and false positives would block legitimate creative work, costs

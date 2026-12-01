@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ListingTakedownSchema } from "../ops/copyright.ts";
 import { ExploreOwnerSchema, ServiceType, SkillRefSchema } from "../explore/items.ts";
 import { EntityPricingSchema } from "../explore/view.ts";
 import { INTAKE_FIELDS_MAX, IntakeFieldSchema, intakeListRefusal } from "../services/intake.ts";
@@ -267,6 +268,11 @@ export const ListingDetailSchema = ListingSummarySchema.extend({
 	 * ({@link hasBeenPublished}).
 	 */
 	publishedAt: z.string().nullable().default(null),
+	/**
+	 * An operator's takedown hold on a copyright claim (MARKETPLACE SC8, Decision #496 (B)): the
+	 * listing is paused and cannot be published until a reviewer lifts it. `null` with no hold.
+	 */
+	takedown: ListingTakedownSchema.nullable().default(null),
 });
 export type ListingDetail = z.infer<typeof ListingDetailSchema>;
 // #endregion

@@ -1,9 +1,12 @@
 import type {
+	LiftTakedownInput,
 	ReportDeskQuery,
 	ReportDeskQueue,
 	ReportResolved,
 	ReportResolveInput,
 	ReportSubjectRead,
+	TakedownInput,
+	TakedownResult,
 } from "@projective/types/ops";
 import { apiFetch } from "@web/utils/api-client.ts";
 import type { DeskResult } from "./DisputeDeskService.ts";
@@ -51,6 +54,22 @@ export const ReportsDeskService = {
 	/** The rows a report names, read now (audited). */
 	subject(reportId: string): Promise<DeskResult<ReportSubjectRead>> {
 		return call<ReportSubjectRead>(`/api/admin/reports/${encodeURIComponent(reportId)}/subject`);
+	},
+
+	/** Take down the listing a pending copyright claim names (MARKETPLACE SC8). */
+	takeDown(reportId: string, input: TakedownInput): Promise<DeskResult<TakedownResult>> {
+		return call<TakedownResult>(`/api/admin/reports/${encodeURIComponent(reportId)}/takedown`, {
+			method: "POST",
+			body: JSON.stringify(input),
+		});
+	},
+
+	/** Lift the hold a copyright claim took on a listing (MARKETPLACE SC8). */
+	lift(reportId: string, input: LiftTakedownInput): Promise<DeskResult<TakedownResult>> {
+		return call<TakedownResult>(`/api/admin/reports/${encodeURIComponent(reportId)}/lift`, {
+			method: "POST",
+			body: JSON.stringify(input),
+		});
 	},
 
 	/** Resolve a pending report — final. */

@@ -310,6 +310,12 @@ CREATE TABLE ops.reports (
   -- A notice row's block (complainant, the work, where it infringes, the statements): set exactly
   -- when source = 'notice'. The fields are counsel's; SC8 fills the Zod shell (#496 (C)).
   notice jsonb,
+  -- The seller's answer to a takedown on a copyright claim (MARKETPLACE SC8, Decision #496): who
+  -- managed the listing and filed it, when, and its block (CounterNoticeSchema; the fields are
+  -- counsel's). Written once, while the claim is pending, by ops.file_counter_notice; never rewritten.
+  counter_notice jsonb,
+  counter_notice_by uuid,
+  counter_noticed_at timestamp with time zone,
   status text NOT NULL DEFAULT 'pending'::text,
   resolution_notes text,
   resolved_by uuid,
@@ -319,6 +325,15 @@ CREATE TABLE ops.reports (
   CONSTRAINT reports_reporter_fkey FOREIGN KEY (reporter_user_id) REFERENCES auth.users (id) ON DELETE SET NULL,
   CONSTRAINT reports_reported_user_fkey FOREIGN KEY (reported_user_id) REFERENCES auth.users (id) ON DELETE SET NULL,
   CONSTRAINT reports_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES auth.users (id) ON DELETE SET NULL,
+  CONSTRAINT reports_counter_notice_by_fkey FOREIGN KEY (counter_notice_by) REFERENCES auth.users (id) ON DELETE SET NULL,
+  -- A counter-notice answers a copyright claim, and is a time and a block together.
+  CONSTRAINT reports_counter_notice_check CHECK (
+    (counter_notice IS NULL) = (counter_noticed_at IS NULL)
+    AND (counter_notice IS NOT NULL OR counter_notice_by IS NULL)
+    AND (counter_notice IS NULL OR (
+      jsonb_typeof(counter_notice) = 'object' AND pg_column_size(counter_notice) <= 16384
+      AND reason = 'intellectual_property'))
+  ),
   CONSTRAINT reports_source_check CHECK (source = ANY (ARRAY['user'::text, 'automated'::text, 'notice'::text])),
   CONSTRAINT reports_detector_check CHECK (
     (source = 'automated') = (detector IS NOT NULL)

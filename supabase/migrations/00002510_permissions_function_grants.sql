@@ -3558,3 +3558,25 @@ GRANT EXECUTE ON FUNCTION ops.resolve_report (uuid, text, text, numeric, integer
 REVOKE ALL ON FUNCTION ops.fn_report_subject_source (text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION ops.fn_report_desk_person (uuid) FROM PUBLIC, anon, authenticated, service_role;
 -- #endregion
+
+-- #region [reports] Copyright notices, the takedown hold and the counter-notice (00001665 region 6, MARKETPLACE SC8)
+-- The notice door is the public form's service's alone (service role, behind its
+-- rate limit). The takedown and lift doors are operator doors: granted to authenticated and refused
+-- inside to anyone but security.is_admin(). The counter-notice door and the seller's read ask
+-- catalogue.fn_manages_listing inside. The status write and the hold's helpers are internal.
+REVOKE ALL ON FUNCTION catalogue.fn_apply_listing_status (uuid, text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION ops.file_copyright_notice (uuid, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION ops.file_copyright_notice (uuid, jsonb) TO service_role;
+REVOKE ALL ON FUNCTION ops.take_down_listing (uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION ops.take_down_listing (uuid, text) TO authenticated;
+REVOKE ALL ON FUNCTION ops.lift_listing_takedown (uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION ops.lift_listing_takedown (uuid, text) TO authenticated;
+REVOKE ALL ON FUNCTION ops.file_counter_notice (uuid, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION ops.file_counter_notice (uuid, jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION ops.get_listing_takedown (uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION ops.get_listing_takedown (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION ops.fn_listing_sellers (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION ops.fn_listing_console_url (uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION ops.fn_report_subject_team (text, uuid, jsonb) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION ops.fn_lift_takedown (uuid, uuid, text) FROM PUBLIC, anon, authenticated, service_role;
+-- #endregion

@@ -11,14 +11,19 @@ import { ReportsDeskService } from "../core/ReportsDeskService.ts";
 import {
 	authorLine,
 	confirmLine,
+	counterNoticeLines,
 	effectSentence,
 	evidenceLines,
+	isListingClaim,
+	noticeLines,
 	penaltyStart,
 	recordLine,
 	reportOrigin,
 	reportTitle,
 	resolvedLine,
 	resolveProblem,
+	strikesLine,
+	takedownLine,
 } from "../core/reports-desk.ts";
 
 /** Props for {@link ResolveReportDialog}. */
@@ -77,6 +82,8 @@ export function ResolveReportDialog(props: ResolveReportDialogProps): JSX.Elemen
 	const failure = useSignal<string | null>(null);
 	const opened = useSignal<ReportSubjectRead | null>(null);
 	const opening = useSignal(false);
+	const holdNotes = useSignal("");
+	const holding = useSignal(false);
 	const closeRef = useRef<HTMLDivElement>(null);
 
 	useSignalEffect(() => {
@@ -89,7 +96,29 @@ export function ResolveReportDialog(props: ResolveReportDialogProps): JSX.Elemen
 		confirming.value = false;
 		failure.value = null;
 		opened.value = null;
+		holdNotes.value = "";
+		holding.value = false;
 	});
+
+	/** Take the claimed listing down, or lift the hold it took (MARKETPLACE SC8, Decision #496 (B)). */
+	async function hold(kind: "takedown" | "lift"): Promise<void> {
+		if (!item || holding.value) return;
+		const words = holdNotes.value.trim();
+		holding.value = true;
+		failure.value = null;
+		const res = kind === "takedown"
+			? await ReportsDeskService.takeDown(item.id, { reason: words })
+			: await ReportsDeskService.lift(item.id, {
+				listingId: item.takedown?.listingId ?? "",
+				notes: words,
+			});
+		holding.value = false;
+		if (!res.ok) {
+			failure.value = res.message ?? "That couldn't be done just now.";
+			return;
+		}
+		props.onResolved(res.message ?? (kind === "takedown" ? "Listing taken down." : "Hold lifted."));
+	}
 
 	async function openSubject(): Promise<void> {
 		if (!item || opening.value) return;
@@ -231,6 +260,101 @@ export function ResolveReportDialog(props: ResolveReportDialogProps): JSX.Elemen
 								)
 								: null}
 						</section>
+
+						{isListingClaim(item)
+							? (
+								<section class="rdesk-dlg__section" aria-label="Copyright claim">
+									<h3 class="rdesk-dlg__heading">Copyright claim</h3>
+									{strikesLine(item)
+										? (
+											<p class="rdesk-dlg__meta">
+												{strikesLine(item)} — shown only; nothing acts on them yet.
+											</p>
+										)
+										: null}
+									{item.notice
+										? (
+											<dl class="rdesk-dlg__facts">
+												{noticeLines(item).map((l) => (
+													<div class="rdesk-dlg__fact" key={l.label}>
+														<dt class="rdesk-dlg__term">{l.label}</dt>
+														<dd class="rdesk-dlg__value">{l.value}</dd>
+													</div>
+												))}
+											</dl>
+										)
+										: null}
+									{item.takedown
+										? (
+											<>
+												<p class="rdesk-dlg__meta">{takedownLine(item, Date.now())}</p>
+												<p class="rdesk-dlg__text">{item.takedown.reason}</p>
+											</>
+										)
+										: null}
+									{item.counterNotice
+										? (
+											<>
+												<p class="rdesk-dlg__meta">The seller's counter-notice</p>
+												<dl class="rdesk-dlg__facts">
+													{counterNoticeLines(item).map((l) => (
+														<div class="rdesk-dlg__fact" key={l.label}>
+															<dt class="rdesk-dlg__term">{l.label}</dt>
+															<dd class="rdesk-dlg__value">{l.value}</dd>
+														</div>
+													))}
+												</dl>
+											</>
+										)
+										: null}
+									{item.takedown || item.status === "pending"
+										? (
+											<>
+												<div class="rdesk-dlg__field">
+													<label class="rdesk-dlg__label" for="rdesk-hold">
+														{item.takedown
+															? "Why the hold is lifted — kept in the audit log"
+															: "Why the listing is coming down — the seller is told this"}
+													</label>
+													<Textarea
+														id="rdesk-hold"
+														value={holdNotes}
+														rows={2}
+														autoResize
+														maxRows={8}
+														maxLength={2000}
+														fluid
+														disabled={holding.value}
+													/>
+												</div>
+												<div class="rdesk-dlg__actions">
+													{item.takedown
+														? (
+															<Button
+																label="Lift the hold"
+																severity="neutral"
+																variant="outlined"
+																loading={holding.value}
+																disabled={holding.value || holdNotes.value.trim().length === 0}
+																onClick={() => void hold("lift")}
+															/>
+														)
+														: (
+															<Button
+																label="Take the listing down"
+																severity="danger"
+																loading={holding.value}
+																disabled={holding.value || holdNotes.value.trim().length === 0}
+																onClick={() => void hold("takedown")}
+															/>
+														)}
+												</div>
+											</>
+										)
+										: null}
+								</section>
+							)
+							: null}
 
 						{item.status === "pending"
 							? (

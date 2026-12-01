@@ -18,6 +18,7 @@ import { PricingSection } from "./PricingSection.tsx";
 import { AvailabilitySection } from "./AvailabilitySection.tsx";
 import { IntakeSection } from "./IntakeSection.tsx";
 import { SeoSection } from "./SeoSection.tsx";
+import { TakedownNotice } from "./TakedownNotice.tsx";
 
 /** What every Edit section is rendered with. */
 export interface EditSectionProps {
@@ -126,6 +127,7 @@ export function EditCanvas(
 		<div class="cat-edit">
 			<EditSectionNav slug={listing.id} team={props.team} sections={sections} active={active} />
 			<div class="cat-sec-stack">
+				<TakedownNotice slug={listing.id} takedown={listing.takedown} />
 				{sections.map((section) => {
 					const View = SECTION_VIEWS[section];
 					return (

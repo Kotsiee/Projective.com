@@ -4093,6 +4093,32 @@ text **Report** in `ReviewReplyThread`'s actions row. Model: `core/report-form.t
 options, `canReport`, `canReportFile`, the refusal sentences); client: `core/ReportClient.ts`.
 Styles: `styles/report-dialog.css` (`rpt-dlg*`, `rpt-entry`, `rpt-entry--foot`).
 
+**Copyright claims: `CopyrightNoticeForm`, `TakedownNotice` + `CounterNoticeDialog`, and the desk's
+Copyright claim section (MARKETPLACE SC8, Decision #496).** `CopyrightNoticeForm` (`features/legal/
+islands/`, prop `listing`) is the public form at `/legal/notice`, inside the legal reading frame
+(`WorkspaceFrame`): four groups separated by spacing alone, each headed by the section-header register
+(The listing · You · The work · Statements; no box, §B.4) — `FormControl`-wrapped `InputText` /
+`Textarea` fields with inline hints, a `SelectButton` (I own the work · I act for the owner), three
+`Checkbox` statements and a typed signature — a danger `Message` for a refusal, each field's own
+sentence under it, the lazy Turnstile widget (action `notice`, armed on first focus as the newsletter's),
+and one filled **Send notice** (full width under `--bp-md`); sent, a `role="status"` heading, lede and
+meta line say what happens next. Model and client: `notice/core/notice-form.ts`; styles
+`styles/notice.css` (`lgl-notice*`). `TakedownNotice` (`features/catalogue/components/edit/`, props
+`slug`, `takedown`) heads a held listing's Edit canvas: a warning `Message` with the title, the
+reviewer's reason, a `--text-secondary` meta line (off sale since · it stays paused until a reviewer
+lifts the hold · counter-notice sent, tabular figures) and, while the claim is pending and unanswered,
+a neutral outlined `sm` **Send a counter-notice**. `CounterNoticeDialog` (`Dialog` 36rem, a bottom
+sheet on a phone; props `open`, `slug`, `onSent`): a lede saying the claimant gets a copy, a danger
+`Message` for a refusal, name, postal address, why (`Textarea`), two `Checkbox` statements, a typed
+signature; a text **Cancel** and the one filled **Send counter-notice**. Styles in
+`styles/edit-sections.css` (`cat-takedown*`, `cat-counter*`). In `ResolveReportDialog`, a copyright
+claim about a listing or service adds a **Copyright claim** section: the repeat counts as one meta line
+(the creator's and the workspace's upheld claims, "shown only"), the notice as a `dl`, the hold (when,
+the listing's status, the reason) and the seller's counter-notice as a `dl`, then a `Textarea` and one
+button — a filled danger **Take the listing down** while the claim is pending and no hold stands, or a
+neutral outlined **Lift the hold** while one does; the Decision section keeps its own filled control.
+The `reportsDesk` preview carries a claim sample with a hold, a counter-notice and both counts.
+
 **`CardRefundDialog` + the Unledgered payments section (`features/admin/`, FBP MR3, Decision #464).**
 The one money act on `/admin/ledger` (`LedgerHealth` island). The section is a `MetaLine` (how many
 payments await reconciliation · how many are refundable to card), a `DataTable` (the problem in words

@@ -8,6 +8,7 @@
  */
 
 import { z } from "zod";
+import { CopyrightNoticeSchema, CounterNoticeSchema } from "./copyright.ts";
 
 // #region Vocabulary
 /** Where a report came from: a person, a detector, or a rights-holder's notice (#496 (A)). */
@@ -245,11 +246,11 @@ export const AutomatedEvidenceSchema = z.object({
 export type AutomatedEvidence = z.infer<typeof AutomatedEvidenceSchema>;
 
 /**
- * `ops.reports.notice` — a copyright notice's block, as immutable as the snapshot (#496 (A)). The
- * shell only: the fields a valid notice needs are counsel's (#496 (C)), and MARKETPLACE SC8 fills
- * it. Strict and empty until then, so nothing can be filed into it by accident.
+ * `ops.reports.notice` — a copyright notice's block, as immutable as the snapshot (#496 (A)), filled
+ * by MARKETPLACE SC8: {@link CopyrightNoticeSchema}, an engineering draft of the usual elements until
+ * counsel words the regime (#496 (C)).
  */
-export const ReportNoticeSchema = z.object({}).strict();
+export const ReportNoticeSchema = CopyrightNoticeSchema;
 export type ReportNotice = z.infer<typeof ReportNoticeSchema>;
 // #endregion
 
@@ -265,6 +266,11 @@ const ReportRowBase = z.object({
 	resolvedBy: id.nullable(),
 	resolvedAt: z.string().nullable(),
 	createdAt: z.string(),
+	/** A copyright claim's counter-notice (MARKETPLACE SC8): set once, while the claim is pending. */
+	counterNotice: CounterNoticeSchema.nullable(),
+	/** Who filed it; null with none, or once their account is erased. */
+	counterNoticeBy: id.nullable(),
+	counterNoticedAt: z.string().nullable(),
 });
 
 /** One `ops.reports` row, by source. `reporterUserId` is NULL on a user row only after erasure. */
@@ -287,7 +293,8 @@ export const ReportRowSchema = z.discriminatedUnion("source", [
 		source: z.literal("notice"),
 		reporterUserId: z.null(),
 		detector: z.null(),
-		evidenceSnapshot: z.record(z.string(), z.unknown()),
+		/** The noticed listing's row, frozen by `ops.file_copyright_notice` in a listing report's shape. */
+		evidenceSnapshot: ReportSnapshotSchema,
 		notice: ReportNoticeSchema,
 	}),
 ]);

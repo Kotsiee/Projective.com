@@ -62,7 +62,7 @@ import {
 	PAYOUT_OVERRIDE_COOKIE,
 	PLAN_GATES_OVERRIDE_COOKIE,
 } from "@projective/types/finance";
-import { REPORT_DESK_OVERRIDE_COOKIE } from "@projective/types/ops";
+import { NOTICE_FORM_OVERRIDE_COOKIE, REPORT_DESK_OVERRIDE_COOKIE } from "@projective/types/ops";
 import { logger } from "@web/utils/logger.ts";
 import { readStored, removeStored, SessionKeys, writeStored } from "@web/utils/storage-keys.ts";
 import {
@@ -123,6 +123,7 @@ import {
 	type DevNotifications,
 	type DevOperatorDesk,
 	type DevReportsDesk,
+	type DevNoticeForm,
 	type DevOperatorMode,
 	type DevPayoutReadiness,
 	type DevTermsAcceptance,
@@ -230,6 +231,7 @@ export type {
 	DevNotifications,
 	DevOperatorDesk,
 	DevReportsDesk,
+	DevNoticeForm,
 	DevOperatorMode,
 	DevPayoutReadiness,
 	DevTermsAcceptance,
@@ -791,6 +793,12 @@ export interface DevOverrides {
 	 */
 	reportsDesk: DevReportsDesk;
 	/**
+	 * The public copyright notice form (`/legal/notice`, MARKETPLACE SC8): let
+	 * `copyright_notices_enabled` decide (off until counsel, a 404), or render the form (`open`). Grants
+	 * nothing — a notice sent from it still meets the door's refusal. Server-side, through `pj.dev.notice`.
+	 */
+	noticeForm: DevNoticeForm;
+	/**
 	 * The catalogue's Analytics fixture (plan §10): the fixture default, no events, a trickle under
 	 * the sufficiency thresholds, or a full year. Reaches the fixture path as the `?sim=` the
 	 * Analytics fetch appends; live reads ignore it.
@@ -930,6 +938,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	aal: "auto",
 	operatorDesk: "auto",
 	reportsDesk: "auto",
+	noticeForm: "auto",
 	catalogueAnalytics: "auto",
 	clientPipeline: "auto",
 	groupSchedule: "auto",
@@ -1702,6 +1711,12 @@ export const DEV_REPORTS_DESKS: ReadonlyArray<DevOption<DevReportsDesk>> = [
 	{ value: "empty", label: "Empty desk" },
 ];
 
+/** Notice-form previews (MARKETPLACE SC8). `Switch` lets `copyright_notices_enabled` decide. */
+export const DEV_NOTICE_FORMS: ReadonlyArray<DevOption<DevNoticeForm>> = [
+	{ value: "auto", label: "Switch" },
+	{ value: "open", label: "Open form" },
+];
+
 /** Catalogue Analytics fixture shapes (plan §10). `Fixture` keeps the fixture's rich default. */
 export const DEV_CATALOGUE_ANALYTICS: ReadonlyArray<DevOption<DevCatalogueAnalytics>> = [
 	{ value: "auto", label: "Fixture" },
@@ -1978,6 +1993,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devOperatorDesk;
 		if (next.reportsDesk !== "auto") root.dataset.devReportsDesk = next.reportsDesk;
 		else delete root.dataset.devReportsDesk;
+		if (next.noticeForm !== "auto") root.dataset.devNoticeForm = next.noticeForm;
+		else delete root.dataset.devNoticeForm;
 		if (next.catalogueAnalytics !== "auto") {
 			root.dataset.devCatalogueAnalytics = next.catalogueAnalytics;
 		} else delete root.dataset.devCatalogueAnalytics;
@@ -2089,6 +2106,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devAal;
 		delete root.dataset.devOperatorDesk;
 		delete root.dataset.devReportsDesk;
+		delete root.dataset.devNoticeForm;
 		delete root.dataset.devCatalogueAnalytics;
 		delete root.dataset.devClientPipeline;
 		delete root.dataset.devGroupSchedule;
@@ -2121,6 +2139,7 @@ function reflect(next: DevOverrides): void {
 	writeAalCookie(next);
 	writeOperatorDeskCookie(next);
 	writeReportsDeskCookie(next);
+	writeNoticeFormCookie(next);
 	writeCheckoutPaymentCookie(next);
 	writeFxCheckoutCookie(next);
 	writeNotificationDeliveryCookie(next);
@@ -2243,6 +2262,13 @@ function writeReportsDeskCookie(next: DevOverrides): void {
 	document.cookie = next.enabled && next.reportsDesk !== "auto"
 		? `${REPORT_DESK_OVERRIDE_COOKIE}=${next.reportsDesk}; path=/; samesite=lax`
 		: `${REPORT_DESK_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/** Mirror the notice-form axis into `pj.dev.notice` — the only channel `/legal/notice` reads. */
+function writeNoticeFormCookie(next: DevOverrides): void {
+	document.cookie = next.enabled && next.noticeForm !== "auto"
+		? `${NOTICE_FORM_OVERRIDE_COOKIE}=${next.noticeForm}; path=/; samesite=lax`
+		: `${NOTICE_FORM_OVERRIDE_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 /** Mirror the context-ranking axis into `pj.dev.context-ranking` — the only channel discovery reads. */

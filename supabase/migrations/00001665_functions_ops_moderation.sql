@@ -29,7 +29,26 @@ BEGIN
             RAISE EXCEPTION USING ERRCODE = '23514',
                 MESSAGE = 'reports: a user report names its reporter; an automated finding or a notice names none';
         END IF;
+        IF NEW.counter_notice IS NOT NULL OR NEW.counter_notice_by IS NOT NULL THEN
+            RAISE EXCEPTION USING ERRCODE = '23514',
+                MESSAGE = 'reports: a report is filed without a counter-notice; the seller answers it later';
+        END IF;
         RETURN NEW;
+    END IF;
+
+    -- A counter-notice (MARKETPLACE SC8, #496) is written once, while the claim is pending
+    -- (ops.file_counter_notice); afterwards only its filer's FK may go to NULL, on their erasure.
+    IF OLD.counter_notice IS NOT NULL AND (
+           NEW.counter_notice IS DISTINCT FROM OLD.counter_notice
+        OR NEW.counter_noticed_at IS DISTINCT FROM OLD.counter_noticed_at
+        OR (NEW.counter_notice_by IS DISTINCT FROM OLD.counter_notice_by AND NEW.counter_notice_by IS NOT NULL)
+    ) THEN
+        RAISE EXCEPTION USING ERRCODE = '42501',
+            MESSAGE = 'reports: a counter-notice is a record — it is never rewritten';
+    END IF;
+    IF OLD.counter_notice IS NULL AND NEW.counter_notice IS NOT NULL AND OLD.status <> 'pending' THEN
+        RAISE EXCEPTION USING ERRCODE = '23514',
+            MESSAGE = 'reports: a decided claim takes no counter-notice';
     END IF;
 
     IF NEW.id IS DISTINCT FROM OLD.id
@@ -61,7 +80,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION ops.fn_guard_report () IS
-'Keeps an ops.reports row a record: the reporter is checked on INSERT (#496 (d)); afterwards only pending → dismissed | actioned moves, and the erasure FKs may go to NULL (T&S R1).';
+'Keeps an ops.reports row a record: the reporter is checked on INSERT (#496 (d)); afterwards only pending → dismissed | actioned moves, a pending copyright claim takes one counter-notice (MARKETPLACE SC8), and the erasure FKs may go to NULL (T&S R1).';
 -- #endregion
 
 -- #region [reports] 2. A person's report
@@ -332,6 +351,40 @@ BEGIN
                            'resolutionNotes', r.resolution_notes,
                            'snapshot', r.evidence_snapshot,
                            'notice', r.notice,
+                           -- A copyright claim's seller answer, and the hold it took (MARKETPLACE SC8).
+                           'counterNotice', r.counter_notice,
+                           'counterNoticedAt', r.counter_noticed_at,
+                           'takedown', (
+                               SELECT pg_catalog.jsonb_build_object(
+                                          'listingId', l.id, 'takenDownAt', l.takedown_at,
+                                          'reason', l.takedown_reason, 'status', l.status)
+                                 FROM catalogue.listings l
+                                WHERE l.takedown_report_id = r.id
+                                LIMIT 1),
+                           -- The repeat counts (#496 (b), ruled both): actioned copyright claims on a
+                           -- listing or service against the person who created it, and against the
+                           -- workspace that owns it. Shown only; nothing acts on them (#496 (C)).
+                           'strikes', CASE WHEN r.reason = 'intellectual_property'
+                                            AND r.reported_subject_type IN ('listing', 'service') THEN
+                               pg_catalog.jsonb_build_object(
+                                   'person', CASE WHEN r.reported_user_id IS NULL THEN 0 ELSE (
+                                       SELECT pg_catalog.count(*) FROM ops.reports s
+                                        WHERE s.reason = 'intellectual_property' AND s.status = 'actioned'
+                                          AND s.reported_subject_type IN ('listing', 'service')
+                                          AND s.reported_user_id = r.reported_user_id) END,
+                                   'workspace', (
+                                       SELECT pg_catalog.jsonb_build_object(
+                                                  'teamId', t.id, 'handle', t.slug, 'name', t.name,
+                                                  'count', (
+                                                      SELECT pg_catalog.count(*) FROM ops.reports s
+                                                       WHERE s.reason = 'intellectual_property' AND s.status = 'actioned'
+                                                         AND s.reported_subject_type IN ('listing', 'service')
+                                                         AND ops.fn_report_subject_team(s.reported_subject_type,
+                                                                 s.reported_subject_id, s.evidence_snapshot) = t.id))
+                                         FROM org.teams t
+                                        WHERE t.id = ops.fn_report_subject_team(r.reported_subject_type,
+                                                         r.reported_subject_id, r.evidence_snapshot)))
+                           END,
                            'author', ops.fn_report_desk_person(r.reported_user_id),
                            'reporter', ops.fn_report_desk_person(r.reporter_user_id),
                            'refusals', COALESCE((
@@ -464,6 +517,7 @@ DECLARE
     v_what text;
     v_why text;
     v_effect text;
+    v_lifted uuid;
 BEGIN
     IF v_operator IS NULL OR NOT security.is_admin() THEN
         RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'reports: only a platform operator can resolve a report';
@@ -490,6 +544,15 @@ BEGIN
     UPDATE ops.reports r
        SET status = p_outcome, resolution_notes = v_notes, resolved_by = v_operator, resolved_at = pg_catalog.now()
      WHERE r.id = p_report;
+
+    -- A dismissed copyright claim lifts the hold it took (MARKETPLACE SC8, #496 (B)); an actioned one
+    -- keeps it, so the listing stays off sale until an operator lifts it.
+    IF p_outcome = 'dismissed' THEN
+        SELECT l.id INTO v_lifted FROM catalogue.listings l WHERE l.takedown_report_id = p_report LIMIT 1;
+        IF v_lifted IS NOT NULL THEN
+            PERFORM ops.fn_lift_takedown(v_lifted, v_operator, 'The claim was dismissed: ' || v_notes);
+        END IF;
+    END IF;
 
     IF p_outcome = 'actioned' THEN
         v_penalty := security.fn_issue_content_penalty(p_report, p_severity, p_days);
@@ -534,10 +597,459 @@ BEGIN
             NULL, NULL, '{}'::jsonb, NULL);
     END IF;
 
-    RETURN pg_catalog.jsonb_build_object('id', p_report, 'status', p_outcome, 'penaltyId', v_penalty);
+    RETURN pg_catalog.jsonb_build_object('id', p_report, 'status', p_outcome, 'penaltyId', v_penalty,
+                                         'liftedListingId', v_lifted);
 END;
 $$;
 
 COMMENT ON FUNCTION ops.resolve_report (uuid, text, text, numeric, integer) IS
 'An operator resolves a pending report, once: dismissed, or actioned with the author''s penalty and a mandatory notice; the reporter is told it was reviewed (T&S R3).';
+-- #endregion
+
+-- #region [reports] 6. Copyright notices, the takedown hold and the counter-notice (MARKETPLACE SC8)
+-- Decision #496: a rights-holder needs no account (A), and an operator's takedown holds a listing off
+-- sale until an operator lifts it (B). The notice regime itself — the fields a valid notice needs, the
+-- counter-notice and its waiting period, the repeat-infringer rule — is counsel's (C): these doors are
+-- the mechanism, behind `copyright_notices_enabled` (00005001), which no build switches on. A strike is
+-- an actioned intellectual_property report on a listing; the desk counts them against the person who
+-- created the listing and the workspace that owns it (#496 (b), ruled "both"), and nothing acts on the
+-- count until counsel sets the rule.
+
+-- Who is told about a listing's hold: the person who created it, and on a team's listing every active
+-- member holding publish_listings (Decision #500's managers), each once. Internal.
+CREATE OR REPLACE FUNCTION ops.fn_listing_sellers (p_listing uuid)
+RETURNS SETOF uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT DISTINCT x.user_id
+      FROM (
+        SELECT l.owner_user_id AS user_id
+          FROM catalogue.listings l
+         WHERE l.id = p_listing
+        UNION
+        SELECT m.user_id
+          FROM catalogue.listings l
+          JOIN org.team_members m ON m.team_id = l.owner_team_id AND m.status = 'active'
+         WHERE l.id = p_listing
+           AND 'publish_listings'::org.workspace_capability = ANY (org.fn_member_capabilities('team', m.team_id, m.user_id))
+      ) x
+     WHERE x.user_id IS NOT NULL;
+$$;
+
+-- Where a listing's seller manages it: the team's console for a team listing, the person's otherwise.
+CREATE OR REPLACE FUNCTION ops.fn_listing_console_url (p_listing uuid)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT CASE WHEN t.slug IS NULL THEN '/catalogue/' ELSE '/teams/' || t.slug || '/catalogue/' END
+           || COALESCE(b.slug, p.slug)
+      FROM catalogue.listings l
+      LEFT JOIN org.teams t ON t.id = l.owner_team_id
+      LEFT JOIN marketplace.service_blueprints b ON b.id = l.service_blueprint_id
+      LEFT JOIN catalogue.products p ON p.id = l.product_id
+     WHERE l.id = p_listing;
+$$;
+
+-- The workspace a report's listing or service belongs to: the team that owns it now, or, when the
+-- listing is gone, the team its frozen snapshot names. NULL for a person's own listing. Internal.
+CREATE OR REPLACE FUNCTION ops.fn_report_subject_team (p_subject_type text, p_subject_id uuid, p_snapshot jsonb)
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT CASE p_subject_type
+        WHEN 'listing' THEN COALESCE(
+            (SELECT l.owner_team_id FROM catalogue.listings l WHERE l.id = p_subject_id),
+            CASE WHEN NOT EXISTS (SELECT 1 FROM catalogue.listings l WHERE l.id = p_subject_id)
+                 THEN NULLIF(p_snapshot -> 'row' ->> 'owner_team_id', '')::uuid END)
+        WHEN 'service' THEN (SELECT b.owner_team_id FROM marketplace.service_blueprints b WHERE b.id = p_subject_id)
+    END;
+$$;
+
+-- A rights-holder's notice, filed by the public form's service AFTER its rate limit and its Turnstile
+-- check (CopyrightNoticeBackendService), never through ops.file_report (#496 (A)). Service role only.
+-- The notice names one listing on sale; the door freezes that listing's row as the evidence, in a listing
+-- report's shape, and files a pending `notice` report of reason intellectual_property against the
+-- person who created the listing, with no reporter. Re-checks the block's shape (the Zod schema is
+-- CopyrightNoticeSchema), one pending notice per address and listing (23505), and five notices per
+-- address per rolling 24 hours (PR429), serialised per address. Refusals: 55000 the switch is off ·
+-- 22023 'field: …' a malformed notice · P0002 no listing on sale there · 23505 · PR429.
+-- Returns {id, status, created_at}.
+CREATE OR REPLACE FUNCTION ops.file_copyright_notice (p_listing uuid, p_notice jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_cap constant integer := 5;
+    v_email text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_notice #>> '{complainant,email}', '')));
+    v_listing catalogue.listings%ROWTYPE;
+    v_row ops.reports%ROWTYPE;
+BEGIN
+    IF NOT COALESCE((SELECT pp.value = 'true'::jsonb FROM security.platform_params pp
+                      WHERE pp.key = 'copyright_notices_enabled'), false) THEN
+        RAISE EXCEPTION USING ERRCODE = '55000', MESSAGE = 'notices: copyright notices are not open yet';
+    END IF;
+    IF p_listing IS NULL OR p_notice IS NULL OR pg_catalog.jsonb_typeof(p_notice) <> 'object'
+       OR pg_catalog.pg_column_size(p_notice) > 16384 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'notice: a notice is one listing and its block, at most 16 KB';
+    END IF;
+    IF pg_catalog.length(pg_catalog.btrim(COALESCE(p_notice #>> '{complainant,name}', ''))) NOT BETWEEN 1 AND 200 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'name: give the name of the rights-holder or their agent';
+    END IF;
+    IF pg_catalog.length(v_email) > 254 OR v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'email: give an address we can reach you at';
+    END IF;
+    IF pg_catalog.length(pg_catalog.btrim(COALESCE(p_notice #>> '{complainant,address}', ''))) NOT BETWEEN 1 AND 500 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'address: give a postal address';
+    END IF;
+    IF pg_catalog.length(pg_catalog.btrim(COALESCE(p_notice #>> '{work,description}', ''))) NOT BETWEEN 1 AND 2000 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'work: describe the work you own';
+    END IF;
+    IF pg_catalog.length(pg_catalog.btrim(COALESCE(p_notice #>> '{infringement,description}', ''))) NOT BETWEEN 1 AND 4000 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'infringement: say how the listing uses it';
+    END IF;
+    IF (p_notice #> '{statements,goodFaith}') IS DISTINCT FROM 'true'::jsonb
+       OR (p_notice #> '{statements,accurate}') IS DISTINCT FROM 'true'::jsonb
+       OR (p_notice #> '{statements,authorised}') IS DISTINCT FROM 'true'::jsonb THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'statements: a notice needs every statement';
+    END IF;
+    IF pg_catalog.length(pg_catalog.btrim(COALESCE(p_notice ->> 'signature', ''))) NOT BETWEEN 1 AND 200 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'signature: sign the notice with your full name';
+    END IF;
+
+    SELECT * INTO v_listing FROM catalogue.listings l
+     WHERE l.id = p_listing AND l.status = 'published' AND l.takedown_at IS NULL;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'listing: no listing is on sale at that address';
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('ops.reports:notice:' || v_email, 0));
+    IF EXISTS (
+        SELECT 1 FROM ops.reports r
+         WHERE r.source = 'notice' AND r.status = 'pending'
+           AND r.reported_subject_type = 'listing' AND r.reported_subject_id = p_listing
+           AND r.notice #>> '{complainant,email}' = v_email
+    ) THEN
+        RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'notices: a notice from this address about this listing is already being reviewed';
+    END IF;
+    IF (
+        SELECT pg_catalog.count(*) FROM ops.reports r
+         WHERE r.source = 'notice' AND r.notice #>> '{complainant,email}' = v_email
+           AND r.created_at > pg_catalog.now() - interval '24 hours'
+    ) >= v_cap THEN
+        RAISE EXCEPTION USING ERRCODE = 'PR429', MESSAGE = 'notices: too many notices from this address today';
+    END IF;
+
+    INSERT INTO ops.reports (source, reported_subject_type, reported_subject_id, reported_user_id, reason,
+                             evidence_snapshot, notice)
+    VALUES (
+        'notice', 'listing', p_listing, v_listing.owner_user_id, 'intellectual_property',
+        pg_catalog.jsonb_build_object(
+            'subjectType', 'listing',
+            'capturedAt', pg_catalog.to_char(pg_catalog.now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+            'row', (SELECT pg_catalog.to_jsonb(x) FROM (
+                SELECT v_listing.id, v_listing.owner_user_id, v_listing.owner_team_id, v_listing.title,
+                       v_listing.description_text, v_listing.kind, v_listing.status,
+                       v_listing.created_at, v_listing.updated_at) x (id, owner_user_id, owner_team_id, title,
+                                                                      description_text, kind, status,
+                                                                      created_at, updated_at))),
+        pg_catalog.jsonb_set(p_notice, '{complainant,email}', pg_catalog.to_jsonb(v_email))
+    )
+    RETURNING * INTO v_row;
+
+    RETURN pg_catalog.jsonb_build_object('id', v_row.id, 'status', v_row.status, 'created_at', v_row.created_at);
+END;
+$$;
+
+COMMENT ON FUNCTION ops.file_copyright_notice (uuid, jsonb) IS
+'Service role only: file a rights-holder''s notice about one listing on sale as a pending `notice` report (MARKETPLACE SC8, Decision #496 (A)). Off while copyright_notices_enabled is false (55000); one pending notice per address and listing; 5 per address per 24 hours (PR429).';
+
+-- The operator takes a listing down on a pending copyright claim (#496 (B)): the hold is set and the
+-- listing paused through the status door's own write (catalogue.fn_apply_listing_status), its blueprint
+-- following, in this one transaction; never a bare status write beside it. The claim stays pending: the
+-- operator decides it later (ops.resolve_report), after any counter-notice. Tells the listing's sellers
+-- (moderation.action, mandatory) with the operator's reason; the complainant's address is answered to
+-- the operator's service, which mails them. Audited. Refusals: 42501 not an operator · 22023 'reason: …'
+-- or 'report: …' · P0002 no such report or listing · 55000 already decided, or already held.
+-- Returns {listingId, reportId, status, complainant: {name, email} | null}.
+CREATE OR REPLACE FUNCTION ops.take_down_listing (p_report uuid, p_reason text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_operator uuid := auth.uid();
+    v_reason text := pg_catalog.btrim(COALESCE(p_reason, ''));
+    v_report ops.reports%ROWTYPE;
+    v_listing_id uuid;
+    v_listing catalogue.listings%ROWTYPE;
+    v_seller uuid;
+    v_url text;
+BEGIN
+    IF v_operator IS NULL OR NOT security.is_admin() THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'reports: only a platform operator can take a listing down';
+    END IF;
+    IF pg_catalog.length(v_reason) NOT BETWEEN 1 AND 2000 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'reason: say why the listing is coming down, in at most 2000 characters';
+    END IF;
+
+    SELECT * INTO v_report FROM ops.reports r WHERE r.id = p_report FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'reports: no such report';
+    END IF;
+    IF v_report.status <> 'pending' THEN
+        RAISE EXCEPTION USING ERRCODE = '55000',
+            MESSAGE = pg_catalog.format('reports: this report was already %s', v_report.status);
+    END IF;
+    IF v_report.reason <> 'intellectual_property' THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'report: only a copyright claim takes a listing down';
+    END IF;
+    v_listing_id := CASE v_report.reported_subject_type
+        WHEN 'listing' THEN v_report.reported_subject_id
+        WHEN 'service' THEN (SELECT l.id FROM catalogue.listings l
+                              WHERE l.service_blueprint_id = v_report.reported_subject_id ORDER BY l.id LIMIT 1)
+    END;
+    IF v_listing_id IS NULL AND v_report.reported_subject_type NOT IN ('listing', 'service') THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'report: this report does not name a listing';
+    END IF;
+
+    SELECT * INTO v_listing FROM catalogue.listings l WHERE l.id = v_listing_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'listing: that listing no longer exists';
+    END IF;
+    IF v_listing.takedown_at IS NOT NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '55000', MESSAGE = 'listing: this listing is already taken down';
+    END IF;
+
+    -- Off sale first, through the status door's write; then the hold, which a published row refuses.
+    IF v_listing.status = 'published' THEN
+        PERFORM catalogue.fn_apply_listing_status(v_listing_id, 'paused');
+    END IF;
+    UPDATE catalogue.listings l
+       SET takedown_at = pg_catalog.now(), takedown_by = v_operator, takedown_reason = v_reason,
+           takedown_report_id = p_report, updated_at = pg_catalog.now()
+     WHERE l.id = v_listing_id;
+
+    v_url := ops.fn_listing_console_url(v_listing_id);
+    FOR v_seller IN SELECT s FROM ops.fn_listing_sellers(v_listing_id) s ORDER BY 1 LOOP
+        PERFORM comms.fn_notify(
+            v_seller, 'moderation.action', 'A listing was taken down',
+            pg_catalog.format('“%s” is off sale after a copyright claim. The reviewer''s reason: %s It stays off sale until a reviewer lifts the hold; you can answer the claim with a counter-notice from the listing.',
+                              v_listing.title, v_reason),
+            'catalogue.listings', v_listing_id, '{}'::jsonb, NULL, NULL, NULL, NULL, v_url);
+    END LOOP;
+
+    INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
+    VALUES (v_operator, 'listing.taken_down', 'catalogue.listings', v_listing_id,
+            pg_catalog.jsonb_build_object('reportId', p_report, 'source', v_report.source));
+
+    RETURN pg_catalog.jsonb_build_object(
+        'listingId', v_listing_id,
+        'reportId', p_report,
+        'status', (SELECT l.status FROM catalogue.listings l WHERE l.id = v_listing_id),
+        'complainant', CASE WHEN v_report.source = 'notice' THEN pg_catalog.jsonb_build_object(
+            'name', v_report.notice #>> '{complainant,name}',
+            'email', v_report.notice #>> '{complainant,email}') END);
+END;
+$$;
+
+COMMENT ON FUNCTION ops.take_down_listing (uuid, text) IS
+'An operator takes the listing a pending copyright claim names off sale and holds it there (MARKETPLACE SC8, Decision #496 (B)): paused through the status door''s write, held, its sellers told, audited.';
+
+-- Lift a hold (internal): the hold's columns go empty, the listing keeps its status (paused, for its
+-- seller to publish again), its sellers are told, and the lift is audited with the operator's words.
+-- Shared by the operator's lift door and a dismissed claim (ops.resolve_report).
+CREATE OR REPLACE FUNCTION ops.fn_lift_takedown (p_listing uuid, p_operator uuid, p_notes text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_listing catalogue.listings%ROWTYPE;
+    v_report ops.reports%ROWTYPE;
+    v_seller uuid;
+    v_url text;
+BEGIN
+    SELECT * INTO v_listing FROM catalogue.listings l WHERE l.id = p_listing FOR UPDATE;
+    SELECT * INTO v_report FROM ops.reports r WHERE r.id = v_listing.takedown_report_id;
+
+    UPDATE catalogue.listings l
+       SET takedown_at = NULL, takedown_by = NULL, takedown_reason = NULL, takedown_report_id = NULL,
+           updated_at = pg_catalog.now()
+     WHERE l.id = p_listing;
+
+    v_url := ops.fn_listing_console_url(p_listing);
+    FOR v_seller IN SELECT s FROM ops.fn_listing_sellers(p_listing) s ORDER BY 1 LOOP
+        PERFORM comms.fn_notify(
+            v_seller, 'moderation.action', 'A listing''s hold was lifted',
+            pg_catalog.format('The hold on “%s” has been lifted. It is %s: publish it again whenever you are ready.',
+                              v_listing.title, v_listing.status),
+            'catalogue.listings', p_listing, '{}'::jsonb, NULL, NULL, NULL, NULL, v_url);
+    END LOOP;
+
+    INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
+    VALUES (p_operator, 'listing.takedown_lifted', 'catalogue.listings', p_listing,
+            pg_catalog.jsonb_build_object('reportId', v_listing.takedown_report_id, 'notes', p_notes));
+
+    RETURN pg_catalog.jsonb_build_object(
+        'listingId', p_listing,
+        'reportId', v_listing.takedown_report_id,
+        'status', v_listing.status,
+        'complainant', CASE WHEN v_report.source = 'notice' THEN pg_catalog.jsonb_build_object(
+            'name', v_report.notice #>> '{complainant,name}',
+            'email', v_report.notice #>> '{complainant,email}') END);
+END;
+$$;
+
+-- The operator lifts a hold for a reason the claim's own resolution does not carry (a complainant's
+-- withdrawal after the claim was actioned; a counter-notice's waiting period ended with no word, as
+-- counsel words it). Refusals: 42501 not an operator · 22023 'notes: …' · P0002 no such listing ·
+-- 55000 not held. Returns what ops.fn_lift_takedown answers.
+CREATE OR REPLACE FUNCTION ops.lift_listing_takedown (p_listing uuid, p_notes text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_operator uuid := auth.uid();
+    v_notes text := pg_catalog.btrim(COALESCE(p_notes, ''));
+    v_held timestamptz;
+BEGIN
+    IF v_operator IS NULL OR NOT security.is_admin() THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'reports: only a platform operator can lift a takedown';
+    END IF;
+    IF pg_catalog.length(v_notes) NOT BETWEEN 1 AND 2000 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'notes: say why the hold is lifted, in at most 2000 characters';
+    END IF;
+    SELECT l.takedown_at INTO v_held FROM catalogue.listings l WHERE l.id = p_listing FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'listing: that listing no longer exists';
+    END IF;
+    IF v_held IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '55000', MESSAGE = 'listing: this listing is not taken down';
+    END IF;
+    RETURN ops.fn_lift_takedown(p_listing, v_operator, v_notes);
+END;
+$$;
+
+COMMENT ON FUNCTION ops.lift_listing_takedown (uuid, text) IS
+'An operator lifts a listing''s takedown hold, with notes (MARKETPLACE SC8, Decision #496 (B)): the listing stays paused for its seller, who is told; audited.';
+
+-- The seller answers a takedown: someone who manages the listing (catalogue.fn_manages_listing) files
+-- one counter-notice on the claim the hold answers, while it is pending. Its fields are counsel's
+-- (#496 (C)); the Zod schema is CounterNoticeSchema, re-checked here. The complainant is told by the
+-- seller's service, which reads the address as the service role (never answered to the seller).
+-- Refusals: 42501 signed out / not a manager · 22023 'field: …' · 55000 not held, or the claim is decided ·
+-- P0002 the hold names no claim · 23505 already answered. Returns {reportId, counterNoticedAt}.
+CREATE OR REPLACE FUNCTION ops.file_counter_notice (p_listing uuid, p_counter jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_listing catalogue.listings%ROWTYPE;
+    v_report ops.reports%ROWTYPE;
+    v_at timestamptz := pg_catalog.now();
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'Sign in to answer a takedown';
+    END IF;
+    IF NOT catalogue.fn_manages_listing(p_listing) THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'Only someone who manages this listing can answer its takedown';
+    END IF;
+    IF p_counter IS NULL OR pg_catalog.jsonb_typeof(p_counter) <> 'object'
+       OR pg_catalog.pg_column_size(p_counter) > 16384 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'counter: a counter-notice is one block, at most 16 KB';
+    END IF;
+    IF pg_catalog.length(pg_catalog.btrim(COALESCE(p_counter ->> 'name', ''))) NOT BETWEEN 1 AND 200 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'name: give your full name';
+    END IF;
+    IF pg_catalog.length(pg_catalog.btrim(COALESCE(p_counter ->> 'address', ''))) NOT BETWEEN 1 AND 500 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'address: give a postal address for the claimant to reach you';
+    END IF;
+    IF pg_catalog.length(pg_catalog.btrim(COALESCE(p_counter ->> 'explanation', ''))) NOT BETWEEN 1 AND 4000 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'explanation: say why the listing was taken down by mistake';
+    END IF;
+    IF (p_counter #> '{statements,mistake}') IS DISTINCT FROM 'true'::jsonb
+       OR (p_counter #> '{statements,consent}') IS DISTINCT FROM 'true'::jsonb THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'statements: a counter-notice needs every statement';
+    END IF;
+    IF pg_catalog.length(pg_catalog.btrim(COALESCE(p_counter ->> 'signature', ''))) NOT BETWEEN 1 AND 200 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'signature: sign with your full name';
+    END IF;
+
+    SELECT * INTO v_listing FROM catalogue.listings l WHERE l.id = p_listing FOR UPDATE;
+    IF v_listing.takedown_at IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '55000', MESSAGE = 'counter: this listing is not taken down';
+    END IF;
+    SELECT * INTO v_report FROM ops.reports r WHERE r.id = v_listing.takedown_report_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'counter: this hold names no claim to answer';
+    END IF;
+    IF v_report.counter_notice IS NOT NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'counter: this claim has already been answered';
+    END IF;
+    IF v_report.status <> 'pending' THEN
+        RAISE EXCEPTION USING ERRCODE = '55000', MESSAGE = 'counter: this claim has already been decided';
+    END IF;
+
+    UPDATE ops.reports r
+       SET counter_notice = p_counter, counter_notice_by = v_uid, counter_noticed_at = v_at
+     WHERE r.id = v_report.id;
+
+    INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
+    VALUES (v_uid, 'report.counter_notice', 'ops.reports', v_report.id,
+            pg_catalog.jsonb_build_object('listingId', p_listing));
+
+    RETURN pg_catalog.jsonb_build_object('reportId', v_report.id, 'counterNoticedAt', v_at);
+END;
+$$;
+
+COMMENT ON FUNCTION ops.file_counter_notice (uuid, jsonb) IS
+'Someone who manages a held listing answers the copyright claim behind the hold with one counter-notice, while it is pending (MARKETPLACE SC8, Decision #496); recorded on the report, audited.';
+
+-- What a listing's managers see of its hold: when, the operator's reason, and whether a counter-notice
+-- was sent. NULL when the listing is not held or the caller does not manage it; never the claim itself
+-- (how much of it a seller is shown is counsel's, #496 (A)).
+CREATE OR REPLACE FUNCTION ops.get_listing_takedown (p_listing uuid)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT pg_catalog.jsonb_build_object(
+               'takenDownAt', l.takedown_at,
+               'reason', l.takedown_reason,
+               'counterNoticedAt', r.counter_noticed_at,
+               'claimDecided', COALESCE(r.status <> 'pending', false))
+      FROM catalogue.listings l
+      LEFT JOIN ops.reports r ON r.id = l.takedown_report_id
+     WHERE l.id = p_listing
+       AND l.takedown_at IS NOT NULL
+       AND catalogue.fn_manages_listing(p_listing);
+$$;
+
+COMMENT ON FUNCTION ops.get_listing_takedown (uuid) IS
+'A held listing''s hold as its managers see it: {takenDownAt, reason, counterNoticedAt, claimDecided}; NULL otherwise (MARKETPLACE SC8).';
 -- #endregion

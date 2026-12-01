@@ -1587,6 +1587,23 @@ land in the same review queue as people's reports, marked with where they came f
 automated finding penalises anyone until a reviewer confirms it. A refusal is logged only as a count
 per person per day, never its text (Decision #340, ruling T4).
 
+**Copyright notices and takedowns (MARKETPLACE SC8, Decision #496).** A rights-holder reports a listing
+that uses their work without an account: a public notice form (`/legal/notice`) takes who they are and
+how to reach them, the work, how the listing uses it, three statements and a typed signature, and files
+it as a report like any other. A signed-in person may pick "using someone's work without permission" in
+the ordinary report dialog too. A reviewer may **take the listing down** on a pending claim: it is paused
+and held, its seller (the person who created it, and on a team listing every member who can publish its
+listings) is told the reviewer's reason, and the person who sent the notice is emailed. While the hold
+stands the seller cannot publish, copy or delete the listing; they may still edit it, archive it, or
+answer the claim **once** with a **counter-notice** (their name and address, why it was taken down by
+mistake, two statements and a signature), which is forwarded to the claimant. Only a reviewer lifts the
+hold: dismissing the claim lifts it, and so does a separate lift with notes; the listing then waits,
+paused, for its seller to publish again. An upheld claim keeps the hold and is a **strike**; the reviewer
+sees the strikes against the person who created the listing and against the workspace that owns it
+(#496 (b), ruled both), and nothing acts on them yet. ⚖️ The notice regime — the fields a valid notice
+needs, the counter-notice and its waiting period, the repeat-infringer rule, the designated agent and the
+public words — is counsel's (#496 (C)); the public form stays shut until the owner switches it on.
+
 **Consequences tie into Standing.** An actioned report issues a penalty against the author, sized
 to the severity of the violation. Active penalties are the `penalty` term of the Reliability Index
 ($R_i$) (§Reputation 5 "What moves a rung"), so a verified violation lowers the score and can

@@ -606,6 +606,32 @@ Deno.test("reportsDesk — auto is inert; samples and empty reach the server thr
 });
 // #endregion
 
+// #region noticeForm (the copyright notice form's preview, server-side through a cookie, SC8)
+const NOTICE_FORM_ATTR = "data-dev-notice-form";
+
+Deno.test("noticeForm — auto is inert; open reaches the server through pj.dev.notice", async () => {
+	assertEquals(ctx.DEV_DEFAULTS.noticeForm, "auto");
+	assertEquals(ctx.DEV_NOTICE_FORMS.map((o) => o.value), ["auto", "open"]);
+	const last = (writes: readonly string[]) =>
+		writes.filter((w) => w.startsWith("pj.dev.notice=")).at(-1);
+	await withCookieJar((root, writes) => {
+		ctx.patchDevContext({ enabled: true, noticeForm: "open" });
+		assertEquals(root.attributes.get(NOTICE_FORM_ATTR), "open");
+		assertEquals(seam.readDevSeam()?.noticeForm, "open");
+		assertEquals(last(writes), "pj.dev.notice=open; path=/; samesite=lax");
+
+		ctx.patchDevContext({ noticeForm: "auto" });
+		assertFalse(root.attributes.has(NOTICE_FORM_ATTR));
+		assertEquals(last(writes), "pj.dev.notice=; path=/; max-age=0; samesite=lax");
+
+		ctx.patchDevContext({ noticeForm: "open" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(NOTICE_FORM_ATTR));
+		assertEquals(last(writes), "pj.dev.notice=; path=/; max-age=0; samesite=lax");
+	});
+});
+// #endregion
+
 // #region sso (the Enterprise SSO entry, server-side through a cookie, Decision #336 S7 (b))
 const SSO_ATTR = "data-dev-sso";
 
