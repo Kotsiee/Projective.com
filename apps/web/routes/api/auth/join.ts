@@ -1,10 +1,10 @@
 import { define } from "@web/utils/state.ts";
 import { fieldErrors, JoinSchema } from "@features/auth/core/schema.ts";
 import { safeRedirect } from "@features/auth/core/redirect.ts";
-import { toAuthResponse } from "@features/auth/core/respond.ts";
+import { toAuthResponse, toReissuedAuthResponse } from "@features/auth/core/respond.ts";
 import { authSubject, refuseIfThrottled } from "@features/auth/core/throttle.ts";
 import { refuseIfCaptchaFails } from "@features/auth/core/captcha.ts";
-import { AuthBackendService } from "@server/services/auth/AuthBackendService.ts";
+import { AuthBackendService, type AuthPayload } from "@server/services/auth/AuthBackendService.ts";
 import { LegalAcceptanceBackendService } from "@server/services/legal/LegalAcceptanceBackendService.ts";
 import type { EmployeeScale } from "@projective/types/org";
 import {
@@ -35,6 +35,19 @@ function withAgeLock<T extends object>(req: Request, result: ServiceResult<T>): 
 	return res;
 }
 
+/**
+ * Answer a completion: a write by someone already signed in that changes their own token's claims
+ * (an OAuth sign-up's profile, a profile-less owner's, a re-acceptance of the terms). A success comes
+ * back with the session re-issued, so the next page is drawn as the persona just created rather than
+ * from the token minted before it (Decision #666); a refusal is answered as any join is.
+ */
+function answerCompletion<T extends object>(
+	req: Request,
+	result: ServiceResult<T>,
+): Response | Promise<Response> {
+	return result.ok ? toReissuedAuthResponse(req, result) : withAgeLock(req, result);
+}
+
 /** Pull the Supabase access token off the request cookies (present for an OAuth completion). */
 function readAccessToken(req: Request): string | undefined {
 	const cookie = req.headers.get("cookie");
@@ -51,7 +64,8 @@ function readAccessToken(req: Request): string | undefined {
  * profile-less owner's completion (`type: "owner"`, from `/join?complete=owner`) or a re-acceptance of
  * the Terms (`type: "terms"`, from `/join?complete=terms`, Decision #446), then delegate to the fat
  * {@link AuthBackendService} (or {@link LegalAcceptanceBackendService}), which enforces eligibility (age-gate, password rule) and provisions.
- * Islands are dumb: they POST here and act on the result.
+ * Islands are dumb: they POST here and act on the result. A completion by someone already signed in
+ * changes their token's claims, so its success re-issues the session ({@link answerCompletion}).
  */
 export const handler = define.handlers({
 	async POST(ctx) {
@@ -99,7 +113,7 @@ export const handler = define.handlers({
 		const redirectTo = safeRedirect(data.redirectTo);
 
 		if (data.type === "terms") {
-			return toAuthResponse(
+			return answerCompletion(
 				ctx.req,
 				await LegalAcceptanceBackendService.reaccept({
 					accessToken: ctx.state.isAuthenticated ? readAccessToken(ctx.req) : undefined,
@@ -111,7 +125,7 @@ export const handler = define.handlers({
 
 		if (data.type === "owner") {
 			// The owner is signed in: only a verified session's token is handed on.
-			return withAgeLock(
+			return answerCompletion(
 				ctx.req,
 				await AuthBackendService.completeOwnerProfile({
 					accessToken: ctx.state.isAuthenticated ? readAccessToken(ctx.req) : undefined,
@@ -141,7 +155,13 @@ export const handler = define.handlers({
 		}
 
 		if (data.type === "individual") {
-			return withAgeLock(
+			// An OAuth sign-up is signed in already: its profile is a completion. A password sign-up has
+			// no session until it confirms its email, and that confirmation mints one from the new profile.
+			const answer: (
+				req: Request,
+				result: ServiceResult<AuthPayload>,
+			) => Response | Promise<Response> = data.oauth ? answerCompletion : withAgeLock;
+			return answer(
 				ctx.req,
 				await AuthBackendService.provisionAccount({
 					type: "individual",

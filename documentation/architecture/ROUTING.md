@@ -973,7 +973,7 @@ are in `SYSTEM_ARCHITECTURE.md` §Authentication & Identity.
 | Route                           | Method | Purpose                                                                                      |
 | :------------------------------ | :----- | :------------------------------------------------------------------------------------------- |
 | `/api/auth/login`               | `POST` | Email-or-`@handle` password sign-in; one generic refusal for every failure but a bot check   |
-| `/api/auth/join`                | `POST` | Sign-up, or a signed-in owner's completion; an under-13 DoB locks this browser's `/join`     |
+| `/api/auth/join`                | `POST` | Sign-up, or a signed-in completion (re-issues the session, #666); under-13 DoB locks `/join` |
 | `/api/auth/verify`              | `POST` | The 6-digit email code                                                                       |
 | `/api/auth/resend`              | `POST` | Re-send the code; always reports success, except a failed bot check (#447)                   |
 | `/api/auth/captcha`             | `GET`  | The public Turnstile site key for the sign-in dialog (`no-store`, Decision #447)             |

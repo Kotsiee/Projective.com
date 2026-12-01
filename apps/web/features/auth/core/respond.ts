@@ -1,6 +1,7 @@
 import type { ServiceResult } from "@server/services/ServiceResult.ts";
 import { pendingVerificationSetCookie, sessionSetCookies } from "@web/utils/auth-cookies.ts";
 import { PENDING_VERIFICATION_TTL_SECONDS } from "@server/services/auth/AuthBackendService.ts";
+import { renewSession } from "@web/utils/session.ts";
 import type { AuthResult } from "../types/mod.ts";
 
 /**
@@ -40,5 +41,33 @@ export function toAuthResponse<T extends object>(
 			),
 		);
 	}
+	return res;
+}
+
+/**
+ * toReissuedAuthResponse — {@link toAuthResponse} for a write that changed the caller's OWN token
+ * claims: a `/join` completion by someone already signed in (an OAuth sign-up's profile, a
+ * profile-less owner's, a re-acceptance of the terms). The write turns `onboarded`, the persona and
+ * `termsDue` over in the database, while the token in the browser still carries what the access-token
+ * hook stamped before it: no persona at all, which the shell reads as a client's (Decision #666).
+ *
+ * A success is answered with the session re-issued server-side, as every claim-changing write is
+ * (Decision #193): {@link renewSession} spends the refresh cookie, GoTrue's refresh grant re-runs the
+ * hook, and the rotated cookies ride this response, so the first page after `/join` is drawn from the
+ * new claims wherever it is. A failed renewal keeps the old cookies and answers `claimsStale: true`;
+ * the dashboard guard's own renewal of a stale `onboarded: false` stays the backstop. A refusal, or a
+ * result that carries a session of its own, is answered exactly as {@link toAuthResponse} answers it.
+ */
+export async function toReissuedAuthResponse<T extends object>(
+	req: Request,
+	result: ServiceResult<T>,
+): Promise<Response> {
+	if (!result.ok || result.session) return toAuthResponse(req, result);
+	const renewed = await renewSession(req);
+	const res = toAuthResponse(req, {
+		...result,
+		data: { ...result.data, claimsStale: renewed === null } as T,
+	});
+	for (const cookie of renewed?.setCookies ?? []) res.headers.append("set-cookie", cookie);
 	return res;
 }

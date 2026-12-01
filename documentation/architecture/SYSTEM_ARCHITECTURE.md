@@ -2482,6 +2482,14 @@ is left to the command palette.
     stale answer and do not navigate; Settings says the old value may show for up to an hour (the
     access token's lifetime) and skips its reload. Any caller of these routes, not just the app's
     clients, leaves with fresh claims (Decision #193).
+  - **A `/join` completion is one of them (Decision #666).** A Google sign-up is signed in before
+    its profile exists, so its token carries `onboarded: false` and no persona, which the chrome
+    draws as a client's. `POST /api/auth/join` from someone already signed in (an OAuth sign-up's
+    `complete_onboarding`, a profile-less owner's completion, a terms re-acceptance) answers a
+    success through `toReissuedAuthResponse` (`features/auth/core/respond.ts`, over
+    `renewSession`), so the first page after `/join` is drawn from the new claims wherever it is,
+    not only behind the dashboard guard's renewal of a stale `onboarded: false` (#87 (C)). A
+    password sign-up never renews: it has no session until its confirmation mints one.
 
   See Decision #46.
 - **Access-token verification (Decision #205).** The `sb-access-token` cookie is never trusted by

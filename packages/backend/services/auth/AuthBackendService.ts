@@ -611,8 +611,9 @@ export class AuthBackendService {
 	 *   that already exists (a second tab) is a success. A private profile is outside
 	 *   `org.profiles_index`, so the catalogue is not invalidated.
 	 *
-	 * The token still says `onboarded: false` afterwards. The dashboard guard renews it before acting on
-	 * that, so the bounce ends (Decision #87 (C)). Stub: the age refusals hold; success touches nothing.
+	 * The token still says `onboarded: false` afterwards: `/api/auth/join` re-issues the session onto its
+	 * answer (Decision #666), and the dashboard guard renews a stale one before acting on it (Decision
+	 * #87 (C)). Stub: the age refusals hold; success touches nothing.
 	 */
 	static async completeOwnerProfile(
 		input: CompleteOwnerProfileInput,

@@ -18,6 +18,8 @@ import { handler as freelancerRoute } from "../routes/api/user/freelancer.ts";
 import { handler as preferencesRoute } from "../routes/api/user/preferences.ts";
 import { handler as handleRoute } from "../routes/api/user/handle.ts";
 import { handler as lifecycleRoute } from "../routes/api/user/lifecycle.ts";
+import { handler as joinRoute } from "../routes/api/auth/join.ts";
+import { LegalAcceptanceBackendService } from "@server/services/legal/LegalAcceptanceBackendService.ts";
 import dashboardGuard from "../routes/(dashboard)/_middleware.ts";
 import { ensureSession } from "./session.ts";
 import type { State } from "./state.ts";
@@ -205,6 +207,163 @@ Deno.test("context switch: a refused switch never touches the session", async ()
 		});
 	} finally {
 		service.restore();
+	}
+});
+// #endregion
+
+// #region /join completions (Decision #666)
+/**
+ * A Google sign-up is signed in before it has a profile, so the token it carries through `/join` was
+ * stamped with no persona at all (`onboarded: false`, `isFreelancer`/`isClient` null), which the shell
+ * draws as a client's. `complete_onboarding` makes the person a freelancer in the database; the answer
+ * must carry the re-issued session, or the first page after `/join` (anything outside the dashboard
+ * guard, such as `/` → `/explore`) is drawn as a client.
+ */
+function oauthCompletion(email: string) {
+	return {
+		type: "individual",
+		intent: "freelancer",
+		email,
+		oauth: true,
+		firstName: "Alice",
+		lastName: "Walker",
+		username: "alicewalker",
+		dob: "1990-04-02",
+		timeZone: "Europe/London",
+		acceptTerms: true,
+		redirectTo: "/home",
+	};
+}
+
+const COMPLETED: ServiceResult<AuthPayload> = ok({
+	requiresVerification: false,
+	redirectTo: "/home",
+});
+
+function stubProvision(result: ServiceResult<AuthPayload>) {
+	return stub(AuthBackendService, "provisionAccount", () => Promise.resolve(result));
+}
+
+Deno.test("join: an OAuth sign-up's completion re-issues the session with the new persona", async () => {
+	const service = stubProvision(COMPLETED);
+	try {
+		await withRefresh(RENEWED, async (refreshes) => {
+			const { status, body, cookies } = await call(
+				joinRoute,
+				"/api/auth/join",
+				oauthCompletion("alice.renewed@example.test"),
+			);
+			assertEquals(status, 200);
+			assertEquals(body?.ok, true);
+			assertEquals(body?.claimsStale, false);
+			assertEquals(refreshes(), 1);
+			assert(cookies.some((c) => c.startsWith("sb-access-token=new-access;")));
+			assert(cookies.some((c) => c.startsWith("sb-refresh-token=new-refresh;")));
+			// The rotated tokens ride the cookies only, never the body.
+			assertEquals(JSON.stringify(body).includes("new-access"), false);
+		});
+	} finally {
+		service.restore();
+	}
+});
+
+for (
+	const [label, outcome] of [["a refused", REJECTED], ["an unavailable", UNAVAILABLE]] as const
+) {
+	Deno.test(`join: ${label} re-issue after an OAuth completion keeps the cookies and flags claimsStale`, async () => {
+		const service = stubProvision(COMPLETED);
+		try {
+			await withRefresh(outcome, async () => {
+				const { body, cookies } = await call(
+					joinRoute,
+					"/api/auth/join",
+					oauthCompletion(`alice.${outcome.status}@example.test`),
+				);
+				assertEquals(body?.ok, true);
+				assertEquals(body?.claimsStale, true);
+				assertEquals(cookies, []);
+			});
+		} finally {
+			service.restore();
+		}
+	});
+}
+
+Deno.test("join: a refused OAuth completion never touches the session", async () => {
+	const service = stubProvision(
+		fail(422, { message: "We couldn't finish setting up your account." }),
+	);
+	try {
+		await withRefresh(RENEWED, async (refreshes) => {
+			const { status, body, cookies } = await call(
+				joinRoute,
+				"/api/auth/join",
+				oauthCompletion("alice.refused@example.test"),
+			);
+			assertEquals(status, 422);
+			assertEquals(body?.claimsStale, undefined);
+			assertEquals(refreshes(), 0);
+			assertEquals(cookies, []);
+		});
+	} finally {
+		service.restore();
+	}
+});
+
+Deno.test("join: a password sign-up has no session of its own, so nothing is renewed", async () => {
+	// The request still carries a session from whoever used this browser before; renewing it here would
+	// re-issue THEIR session, not create one for the new account.
+	const service = stubProvision(ok({ requiresVerification: true, redirectTo: "/home" }));
+	try {
+		await withRefresh(RENEWED, async (refreshes) => {
+			const { body, cookies } = await call(joinRoute, "/api/auth/join", {
+				...oauthCompletion("alice.password@example.test"),
+				oauth: false,
+				password: "Tq!correct-horse-battery-9",
+			});
+			assertEquals(body?.ok, true);
+			assertEquals(body?.requiresVerification, true);
+			assertEquals(body?.claimsStale, undefined);
+			assertEquals(refreshes(), 0);
+			assertEquals(cookies.filter((c) => c.startsWith("sb-")), []);
+		});
+	} finally {
+		service.restore();
+	}
+});
+
+Deno.test("join: an owner's and a terms completion re-issue the session too", async () => {
+	const owner = stub(AuthBackendService, "completeOwnerProfile", () => Promise.resolve(COMPLETED));
+	const terms = stub(
+		LegalAcceptanceBackendService,
+		"reaccept",
+		// deno-lint-ignore no-explicit-any
+		() => Promise.resolve(ok({ redirectTo: "/home" }) as any),
+	);
+	try {
+		await withRefresh(RENEWED, async (refreshes) => {
+			const completed = await call(joinRoute, "/api/auth/join", {
+				type: "owner",
+				firstName: "Alice",
+				lastName: "Walker",
+				dob: "1990-04-02",
+				timeZone: "Europe/London",
+				acceptTerms: true,
+				redirectTo: "/home",
+			});
+			assertEquals(completed.body?.claimsStale, false);
+			const accepted = await call(joinRoute, "/api/auth/join", {
+				type: "terms",
+				acceptTerms: true,
+				redirectTo: "/home",
+			});
+			assertEquals(accepted.body?.claimsStale, false);
+			assertEquals(refreshes(), 2);
+			assert(accepted.cookies.some((c) => c.startsWith("sb-access-token=new-access;")));
+		});
+	} finally {
+		owner.restore();
+		terms.restore();
 	}
 });
 // #endregion

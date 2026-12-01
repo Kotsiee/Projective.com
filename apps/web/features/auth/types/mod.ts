@@ -137,6 +137,12 @@ export interface AuthResult {
 	 */
 	signedIn?: boolean;
 	/**
+	 * Returned by a `/join` completion by someone already signed in (Decision #666): `false` when the
+	 * session was re-issued onto the answer with the new claims, `true` when it could not be and the
+	 * browser still holds the token minted before the profile (the dashboard guard renews it there).
+	 */
+	claimsStale?: boolean;
+	/**
 	 * An **external** identity-provider authorize URL (Enterprise SSO). Unlike `redirectTo` (a
 	 * sanitised same-origin path), this is a cross-origin GoTrue-generated URL the client navigates to
 	 * directly to begin the SAML/OIDC handshake.
