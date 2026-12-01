@@ -60,7 +60,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | WP4                    | F·UI2, F·UI3, F·UI5                                                           | Open: F·UI2 done (#584); F·UI3 and F·UI5 not started.                                 |
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open. S5 fixes `PlanBlock.tsx`; WP7 leaves it.                                        |
 | WP13                   | COMMS MS3 (the ETag long-poll)                                                | Met: MS3 landed (#591), the long-poll included.                                       |
-| WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`WP6SHA`), with L-03 (§0.3).                                   |
+| WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
 | WP10b (FxService step) | F·SV5, which edits `FxService.ts` (FBP DB17's feed landed there, #539) | Met: F·SV5 merged (#588; FxService reads one row per quote, cached only when whole).  |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open.                                                                                 |
 | WP8                    | F·UI1 (the wallet sheets, `wlt-account`)                                      | Met: F·UI1 landed (the sheets; `wlt-account` itself left with #438).                  |

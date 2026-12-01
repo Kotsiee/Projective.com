@@ -244,7 +244,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
    delivery carries its edits and deletes.
 8. **EX1** ✅ (#569, §0.0): PJ-40.
 9. **CH2** ✅ (#561): team and business rooms open with the seat and the stage.
-10. PM-WP5a ✅ (#606), then PM-WP6 ✅ (`WP6SHA`): PJ-26, PJ-32 → ✅. **PM-D7b** ✅ (#617): PJ-10 → ✅.
+10. PM-WP5a ✅ (#606), then PM-WP6 ✅ (`4be0dc3e`): PJ-26, PJ-32 → ✅. **PM-D7b** ✅ (#617): PJ-10 → ✅.
 11. CH3 ✅ (#560), CH4 ✅ (#559) and NO2 ✅ (#565); FL4 ✅ (#570); NO1 ✅ (#566) and NO4 ✅ (#571); FL1 ✅ (#564); FL3 ✅ (#563).
 12. **EX4** (T&S R3 ✅, #632; R4 ✅, #625; PM-WP5a ✅, #606; R1 landed).
 

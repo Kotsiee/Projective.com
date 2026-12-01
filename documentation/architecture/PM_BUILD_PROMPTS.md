@@ -10,7 +10,7 @@
 > move are mapped in [`PROJECTS_BUILD_PROMPTS.md`](../readiness/PROJECTS_BUILD_PROMPTS.md) §0.1.
 >
 > **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 19 done (§0 ledger).
-> Runnable now: PM-Z1, the docs sweep (every other prompt has landed; PM-WP6, `WP6SHA`).
+> Runnable now: PM-Z1, the docs sweep (every other prompt has landed; PM-WP6, `4be0dc3e`).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -53,7 +53,7 @@ The Wave 0 rows' text is a line each in `FOUNDER_QUESTIONNAIRE.md` Part A
 | PM-GH1  | The 14-day ghosting auto-approve: one Accept body, an hourly sweep, 7/13-day reminders, on `sent_at`   | `d40c108e` (#599)     | `35670a39` |
 | PM-P6   | Every stage holds escrow at its own price; a ticket carries no price of its own (Option B)             | `f8c334fe` (#598)     | `b3be553d` |
 | PM-D7b  | A waiting stage opens on its predecessor's completion plus its delay, funds under the Chain Reaction, and opens by hand; closed to work until then | `ad1fa620` (#617)     | `1bda944e` |
-| PM-WP6  | One move rule, status × stage × role (`fn_assert_ticket_move` = `ticketMoveAllowed`, the truth table `ticket_move_matrix.sql`): an unclaimed ticket is the client's to move, a claimed one its freelancer's and the client's project managers'; the board drags by the server's `canMove`; a claimed ticket's dates move only by an agreed proposal (`propose_ticket_due_date` / `answer_ticket_due_date`) | `WP6SHA` (#596) | `WP6SHA^` |
+| PM-WP6  | One move rule, status × stage × role (`fn_assert_ticket_move` = `ticketMoveAllowed`, the truth table `ticket_move_matrix.sql`): an unclaimed ticket is the client's to move, a claimed one its freelancer's and the client's project managers'; the board drags by the server's `canMove`; a claimed ticket's dates move only by an agreed proposal (`propose_ticket_due_date` / `answer_ticket_due_date`) | `4be0dc3e` (#596) | `4be0dc3e^` |
 
 ### 0.1 Readiness rows
 
@@ -69,18 +69,18 @@ the rows its session updates (§1's readiness duty).
 | **2 — Money exits (the money lane)**               | GH1 ✅ (#599) → WP4a ✅ (#602) → WP4b ✅ (#605) | They took turns in [`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) §0.1's serial SQL lane, never beside a prompt that held `00001200` or `00001240`. All three have landed (#599, #602, #605; DB6 ran first, #532): WP4b settles a removal or a deletion through WP4a's ticket-level door. |
 | **3 — Workload & reliability**                     | WP5a ✅ (#606) → WP5b ✅ (#609)   | Both landed: a settlement closes its report and no move lifts a suspension (#606); the Reliability Index measures delivery from `stage_submissions.sent_at` (DB13's column, GH1's clock) and the stage deadline, refreshed by a 15-minute Standing sweep (#609).                                                                                                                                                                                                                 |
 | **4 — Price, stage state & the dependency engine** | P6 ✅ (#598); S3 ✅ (#603) → D7b ✅ (#617) | All three landed: every stage holds escrow at its own price (#598), a stage's display status derives from its work (#603), and a waiting stage opens when its predecessor completes and funds under the Chain Reaction (#617).                                                                                                                                                                                 |
-| **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9 ✅ (#604); WP6 ✅ (#596) | WP8 and WP9 have landed (#601, #604): a view a type does not answer is a 303, and a submission's address is its stage, handle and number. WP6 has landed too (`WP6SHA`): O·WP5b and O·WP6, which followed it, may run.                                                                                                               |
+| **5 — Board & addresses**                          | WP8 ✅ (#601) → WP9 ✅ (#604); WP6 ✅ (#596) | WP8 and WP9 have landed (#601, #604): a view a type does not answer is a 303, and a submission's address is its stage, handle and number. WP6 has landed too (`4be0dc3e`): O·WP5b and O·WP6, which followed it, may run.                                                                                                               |
 | **Last**                                           | Z1                               | The docs sweep and the audit's Status column.                                                                                                                                                                                                                                                                                                                                              |
 
 ### 0.3 Cross-track waits
 
 | Prompt                                      | Waits for                                | Why                                                                                                                                                                                                                                                                                                                                |
 | :------------------------------------------ | :--------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O·WP5b, O·WP6                               | WP6 ✅ (`WP6SHA`)                         | WP6 owns the move matrix end to end (RED L-03): the SQL rule, its TS mirror in `board.ts` with the parity test, and the board's `canMove` flag. O·WP5b (`fn_is_work_status`, `00001110` / `00001140`) and O·WP6 (claimable, the funding rollup, walletCovers) share its files and reuse its rule.                                  |
+| O·WP5b, O·WP6                               | WP6 ✅ (`4be0dc3e`)                         | WP6 owns the move matrix end to end (RED L-03): the SQL rule, its TS mirror in `board.ts` with the parity test, and the board's `canMove` flag. O·WP5b (`fn_is_work_status`, `00001110` / `00001140`) and O·WP6 (claimable, the funding rollup, walletCovers) share its files and reuse its rule.                                  |
 | M·search (the load and reliability weights) | WP5b ✅ (#609)                            | finance-model §16.7's "Load and reliability" row reads `org.entity_standing.reliability_efficiency`, the one 0–1 composite at this track's Standing weights and baseline (#587); the wait is met                                                                                                                                  |
 | T·P2 hardening triggers                     | WP4b ✅ (#605)                            | they touch ticket text (B.3); WP4b has landed, so the wait is met                                                                                                                                                                                                                                                                  |
 | I·IW-M13                                    | every SQL prompt here                    | it touches the project readers (B.3)                                                                                                                                                                                                                                                                                               |
-| F·N4 (the deadline bonus, ruling M7)        | WP6 ✅ (`WP6SHA`)                         | the bonus keys on a ticket's due date, which after WP6 changes only by agreement. A Fair Exit already refunds a held bonus fee-free when its escrow settles (DB13's `finance.tg_escrow_bonus_exit`, #602 (f)).                                                                                                                     |
+| F·N4 (the deadline bonus, ruling M7)        | WP6 ✅ (`4be0dc3e`)                         | the bonus keys on a ticket's due date, which after WP6 changes only by agreement. A Fair Exit already refunds a held bonus fee-free when its escrow settles (DB13's `finance.tg_escrow_bonus_exit`, #602 (f)).                                                                                                                     |
 
 ### 0.4 These cannot run in parallel (same files)
 
@@ -308,7 +308,7 @@ open.
 
 ## 6. Phase 5 — Board & addresses
 
-PM-WP8 (#601), PM-WP9 (#604) and PM-WP6 (#596, `WP6SHA`) have landed (§0.0 ledger); nothing in this phase
+PM-WP8 (#601), PM-WP9 (#604) and PM-WP6 (#596, `4be0dc3e`) have landed (§0.0 ledger); nothing in this phase
 is open.
 
 ---
