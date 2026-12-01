@@ -298,6 +298,16 @@ BEGIN
     -- #endregion
 
     -- #region 6. The client cancels: settled (claimed work through its contest window), then Cancelled
+    -- AC6 (projects.fn_assignee_slot_conflict): the team's seats on this service's other stages book it
+    -- against stage 1 while the service runs. Its seats elsewhere step aside first, so only this
+    -- service's can answer.
+    UPDATE projects.stage_assignments sa SET status = 'released'
+     WHERE sa.team_id = v_team AND sa.status NOT IN ('released', 'cancelled', 'declined', 'completed')
+       AND NOT EXISTS (SELECT 1 FROM projects.project_stages ps
+                        WHERE ps.id = sa.project_stage_id AND ps.project_id = v_project);
+    IF NOT projects.fn_assignee_slot_conflict(v_s1, 'team', NULL, v_team) THEN
+        RAISE EXCEPTION 'FAIL 6 precondition: the running service''s seats do not book its team (AC6)';
+    END IF;
     SELECT balance_cents INTO v_before FROM finance.wallets
      WHERE owner_type = v_wallet_type AND owner_id = v_buyer AND currency = v_currency;
     v_imbalance := (SELECT COALESCE(jsonb_object_agg(c.currency, c.imbalance_minor), '{}'::jsonb) FROM finance.v_conservation_identity c);
@@ -310,6 +320,16 @@ BEGIN
         OR NOT EXISTS (SELECT 1 FROM projects.project_status_history h
                         WHERE h.project_id = v_project AND h.to_status = 'cancelled' AND h.reason = 'Changed my mind') THEN
         RAISE EXCEPTION 'FAIL 6 the service did not land cancelled: %', v_out;
+    END IF;
+    -- A cancelled stage books nobody: the seats stay (history and read access read them) but no longer
+    -- double-book the team against other work.
+    IF projects.fn_assignee_slot_conflict(v_s1, 'team', NULL, v_team) THEN
+        RAISE EXCEPTION 'FAIL 6 a cancelled service''s seats still book its team against other work (AC6)';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM projects.stage_assignments sa
+                     JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
+                    WHERE ps.project_id = v_project AND sa.team_id = v_team AND sa.status = 'accepted') THEN
+        RAISE EXCEPTION 'FAIL 6 the cancelled service''s seats were not kept as its record';
     END IF;
     -- The claimed ticket's escrow stays held, owned by its contest window (Decision #594); nothing else is
     -- held or reserved. The windows table has no client privilege; this block runs as postgres.

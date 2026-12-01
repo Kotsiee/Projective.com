@@ -951,7 +951,9 @@ caller check (moot for clients; it discloses a stage's dates to a caller holding
 `00001130` §4, the double-booking guard `assign_from_application` and `fn_apply_invitation_decision`
 use: true when the freelancer /
 team holds a live assignment (not `released` / `cancelled` / `declined` / `completed`) on a
-**different** stage whose `fn_stage_window` overlaps this one's. `STABLE`, `SECURITY DEFINER`,
+**different**, not `cancelled` stage whose `fn_stage_window` overlaps this one's. A cancelled stage
+books nobody: cancelling an engagement or ending a stage under Fair Exit keeps its seat as the record
+(read access and history read it) but frees its holder for other work. `STABLE`, `SECURITY DEFINER`,
 `search_path = public, projects`; `EXECUTE`: `service_role` only — no client grant; no caller check
 (moot for clients; an oracle on whether a named person is booked in a window).
 

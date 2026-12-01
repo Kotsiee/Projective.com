@@ -2997,7 +2997,8 @@ $W_i$ is a sum over **tickets held**, not seats. Accepting an application or an 
 freelancer on the stage's roster and hands them no ticket, so it adds nothing to their $W_i$ and is
 not capacity-checked; the caps bite at the claim or assignment that lands a ticket (Decision #214).
 A seat is still guarded against double-booking at acceptance (one live seat per stage,
-`fn_assignee_slot_conflict` for overlapping stages).
+`fn_assignee_slot_conflict` for overlapping stages). A cancelled engagement's stages book nobody:
+its seats stay as the record, but they never block their holder from other work.
 
 #### 4. Assignment Modes
 

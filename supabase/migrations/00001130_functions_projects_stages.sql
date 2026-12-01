@@ -1482,6 +1482,9 @@ $$;
 -- #region 4. fn_assignee_slot_conflict — AC6 double-booking guard
 -- TRUE when the candidate already holds a live assignment on a *different* stage whose scheduled
 -- window overlaps this stage's window. Same-stage duplication is caught separately by the unique index.
+-- A cancelled stage books nobody: cancelling an engagement (projects.cancel_project) or ending a stage
+-- under Fair Exit closes the stage and keeps its seat as the record of who held it, which read access
+-- and history still read, so the guard skips the stage rather than the seat.
 CREATE OR REPLACE FUNCTION projects.fn_assignee_slot_conflict(
     p_stage_id      uuid,
     p_assignee_type assignment_type,
@@ -1500,8 +1503,10 @@ BEGIN
     RETURN EXISTS (
         SELECT 1
         FROM projects.stage_assignments sa
+        JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
         WHERE sa.project_stage_id <> p_stage_id
             AND sa.status NOT IN ('released', 'cancelled', 'declined', 'completed')
+            AND ps.status <> 'cancelled'::stage_status
             AND sa.assignee_type = p_assignee_type
             AND (
                 (p_assignee_type = 'freelancer' AND sa.freelancer_profile_id = p_freelancer_id)
