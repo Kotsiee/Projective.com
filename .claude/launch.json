@@ -2,6 +2,50 @@
 	"version": "0.0.1",
 	"configurations": [
 		{
+			"name": "web-sc8",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14808'; deno task dev --port 14808 --strictPort"
+			],
+			"port": 14808,
+			"autoPort": false
+		},
+		{
+			"name": "web-low1",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14701'; deno task dev --port 14701 --strictPort"
+			],
+			"port": 14701,
+			"autoPort": false
+		},
+		{
+			"name": "web-sc12",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14638'; deno task dev --port 14638 --strictPort"
+			],
+			"port": 14638,
+			"autoPort": false
+		},
+		{
+			"name": "web-rv1",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14640'; deno task dev --port 14640 --strictPort"
+			],
+			"port": 14640,
+			"autoPort": false
+		},
+		{
 			"name": "web-r3",
 			"runtimeExecutable": "powershell",
 			"runtimeArgs": [
@@ -700,6 +744,16 @@
 				"$env:PORT = 14391; deno task dev --port 14391 --strictPort"
 			],
 			"port": 14391
+		},
+		{
+			"name": "web-sn5",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14905'; $env:MODERATION_BACKEND_LIVE = 'true'; $env:SAFETY_NODE_URL = 'http://127.0.0.1:8443'; $env:SAFETY_NODE_TOKEN = ((Get-Content '../Projective-Safety/.env' | Where-Object { $_ -match '^SAFETY_NODE_TOKEN=' }) -replace '^SAFETY_NODE_TOKEN=', '').Trim(); deno task dev --port 14905 --strictPort"
+			],
+			"port": 14905
 		}
 	]
 }

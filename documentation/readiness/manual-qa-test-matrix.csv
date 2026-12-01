@@ -1,0 +1,1385 @@
+"ID","Domain","Flow Name","Build Status","Persona & Preconditions","Route / Entry Point","Step-by-Step Action","Expected Behavior & Rules","Test Status","Behavior Assessment","Design / UX Assessment","Required Changes / Notes"
+"AUTH-01","Auth & Age Guardrails","Individual signup - Client intent","Built","Guest; adult DOB (18+); unused email; Turnstile test keys in .env.local","/join","1. Open /join; choose the hire (client) path
+2. Enter name, email, password, @handle, DOB (18+)
+3. Try Finish with the Terms box unticked; then tick it and Finish","* Finish blocked until the unticked Terms box is ticked
+* Client account created; Terms + AUP recorded at the server's versions in the same transaction
+* Redirects to /verify, then /home once confirmed
+Ref: ID-14, ID-15, ID-25 | gap: hosted Turnstile keys and password rule unset","","","",""
+"AUTH-02","Auth & Age Guardrails","Individual signup - Freelancer intent","Built","Guest; adult DOB; unused email","/join ('I want to work')","1. Open /join; choose 'I want to work'
+2. Complete details, DOB 18+, accept Terms
+3. Confirm the email; land on /home","* Freelancer persona created alongside the client one
+* Payout-ready gate still applies before publishing or creating a team (Verify prompt)
+* Ends on the /home command center
+Ref: ID-25, ID-33","","","",""
+"AUTH-03","Auth & Age Guardrails","Signup validation & bot check","Built","Guest","/join, /api/auth/join","1. Try a taken @handle, a reserved route word (e.g. 'settings'), a weak password
+2. Submit with the Turnstile widget unsolved
+3. Fix every field and submit","* Taken / reserved handles refused live with a plain sentence
+* No bot token: 400 'We couldn't complete the security check'
+* Errors inline per field; entered values kept
+Ref: ID-15 (#447)","","","",""
+"AUTH-04","Auth & Age Guardrails","Email verification - 6-digit code","Built","Fresh signup awaiting confirmation; local mail catcher (Supabase Inbucket/Mailpit)","/verify, /api/auth/{verify,resend,verification-status}","1. Enter the 6-digit code from the mail on /verify
+2. Enter a wrong code; press Resend
+3. Keep /verify open in tab A; confirm in tab B","* Right code verifies; wrong code shows an error
+* Resend is rate-limited and says when it can retry
+* Tab A's status poll flips to confirmed without a reload
+Ref: ID-16 | gap: hosted SMTP unproven (PRD-E6)","","","",""
+"AUTH-05","Auth & Age Guardrails","Email verification - link","Built","Fresh signup awaiting confirmation","Mail link -> /verify/confirm","1. Open the link from the mail
+2. Press Confirm on /verify/confirm
+3. Open the same link again","* The GET spends nothing (mail-scanner prefetch safe); only the POST confirms
+* Second use reads as already used / expired
+* Lands signed in
+Ref: ID-16 (#445)","","","",""
+"AUTH-06","Auth & Age Guardrails","Google OAuth signup with prefill","Built","Guest with a Google test account; Google provider configured locally","/join > Continue with Google (/api/auth/oauth/google -> /api/auth/callback)","1. Press Continue with Google; consent
+2. Back on /join check name and email are prefilled
+3. Add DOB + @handle; finish","* PKCE round trip; name and email prefilled
+* DOB still required (an under-13 DOB deletes the Google identity)
+* Google photo offered as the avatar
+Ref: ID-17 | gap: email/name ride the /join query string (LOW1-4); no live Google run","","","",""
+"AUTH-07","Auth & Age Guardrails","Enterprise multi-step signup","Partial","Guest; owner adult (18+); company details","/join (Enterprise)","1. Choose Enterprise on /join
+2. Complete the company steps and the owner's DOB
+3. Finish","* Owner under 18 refused; enterprise + owner created
+* Acting context lands on the enterprise
+* Missing: initial stakeholder invites step; no enterprise console; KYB deferred
+Ref: ID-26, MW-51","","","",""
+"AUTH-08","Auth & Age Guardrails","Enterprise owner completes profile (step 1.6)","Built","Enterprise owner with no personal profile","/join?complete=owner","1. Sign in as that owner
+2. Get bounced to /join?complete=owner; complete it
+3. Revisit the URL","* Every app route bounces here until done
+* After completion lands on /home
+* The URL redirects away once complete
+Ref: ID-27 (OWN1, OWN2)","","","",""
+"AUTH-09","Auth & Age Guardrails","Sign in (email or @handle, keep me signed in)","Built","Any seed persona (documentation/database/Seed.md, Sign-in)","/login, /api/auth/login","1. Sign in by email; sign out; sign in by @handle
+2. Enter a wrong password several times
+3. Tick Keep me signed in; restart the browser","* Both identifiers work; a wrong password gives one generic error
+* Repeated failures rate-limited; CSRF enforced
+* Keep me signed in survives a restart
+Ref: ID-18","","","",""
+"AUTH-10","Auth & Age Guardrails","Sign out & silent refresh","Built","Signed-in persona","Account menu > Sign out; /api/auth/{logout,refresh}","1. Stay idle past the token expiry; click around
+2. Sign out
+3. Press Back","* Session refreshes silently, no bounce to /login
+* Sign out clears the session; Back shows no private data
+* Known: a revoked session can act for up to 1h (jwt_expiry)
+Ref: ID-19","","","",""
+"AUTH-11","Auth & Age Guardrails","Forgot / reset password (6-digit code)","Built","Persona with a known email; local mail catcher","/forgot-password, /api/auth/{forgot-password,reset}","1. Request a reset
+2. Enter the 6-digit code and a new password
+3. Sign in with old, then new password","* No address in the reset link; an unknown email gets the same response
+* New password works; old one refused
+* Code is single-use and expires
+Ref: ID-20 (#448) | gap: hosted SMTP unproven","","","",""
+"AUTH-12","Auth & Age Guardrails","Return-path redirect (redirectTo)","Built","Guest","Any auth surface with ?redirectTo=","1. Open /wallet signed out; sign in
+2. Retry with redirectTo=https://evil.example and redirectTo=/api/x","* Returns to the original private URL
+* External URLs refused (stays on-site)
+* Known defect: safeRedirect accepts /api/* (LOW1-7)
+Ref: ID-21","","","",""
+"AUTH-13","Auth & Age Guardrails","Two-step verification (TOTP) setup","Built","Any adult persona; an authenticator app","Settings > Account (/settings/account)","1. Turn on two-step; scan the QR; enter a code
+2. Save the recovery code shown
+3. Sign out and back in","* Code verified before it turns on; recovery code shown once
+* At sign-in the code is asked before anything is served
+* Other aal1 sessions revoked at enrolment
+Ref: ID-24 (MFA1, #612)","","","",""
+"AUTH-14","Auth & Age Guardrails","Two-step removal & recovery code","Built","Persona with two-step on","Settings > Account; /login challenge","1. Remove the authenticator
+2. Separately sign in with the recovery code","* Removal asks for a current code first
+* Recovery code signs in once, then is spent
+* Wrong code errors; no bypass
+Ref: ID-24","","","",""
+"AUTH-15","Auth & Age Guardrails","Lost authenticator - operator reset","Built","Persona with two-step on; operator rosalindqvist","/login > lost authenticator; /admin/two-step","1. Ask for a reset (password + emailed code)
+2. As rosalindqvist re-verify and reset at /admin/two-step
+3. As the person sign in; enrol again","* Request filed only after password + email code
+* Operator re-verifies (a payout-verified person against their identity check) before turning two-step off
+* Person notified; can add an authenticator again
+Ref: ID-24 (#612 (A))","","","",""
+"AUTH-16","Auth & Age Guardrails","72h withdrawal hold after a two-step reset","Not Built / Planned","Persona just reset by an operator; available balance","Wallet hero > Withdraw","1. Complete an operator reset
+2. Withdraw at once","* Spec: withdrawals wait 72h after a reset, whatever the Safety Hold switch says
+* Today not built (MFA3): expect no hold
+Ref: ID-24 (MFA3, #612 (B))","","","",""
+"AUTH-17","Auth & Age Guardrails","Step-up before money & ownership moves","Not Built / Planned","Persona with two-step on","Withdraw, payout-account change, ownership transfer, role grants","1. Start a withdrawal or an ownership transfer","* Spec: a fresh code before each of the six sensitive actions
+* Today not built (MFA2): no step-up prompt
+Ref: ID-24, PRD-C17","","","",""
+"AUTH-18","Auth & Age Guardrails","Under-13 hard block","Built","Guest; DOB making the person 12 (e.g. 12y 364d)","/join","1. Fill /join with an under-13 DOB
+2. Submit","* Refused before anything is written: no profile, no email, no account
+* Only the minimum-age message shows
+* DOB, IP and contact details neither stored nor logged
+Ref: ID-28","","","",""
+"AUTH-19","Auth & Age Guardrails","Under-13 session lock (no retry)","Built","Same browser session after an under-13 attempt","/join (individual and enterprise)","1. Press Back; change the birth year to an adult one
+2. Try the Enterprise path
+3. Open /join in a new tab","* Join keeps showing only the minimum-age message
+* Server refuses every further signup from that session, individual or enterprise
+* Known gap: a new tab's page ignores pj_join_age_lock (the server lock holds)
+Ref: ID-28 (LOW1-5)","","","",""
+"AUTH-20","Auth & Age Guardrails","Under-13 via Google signup","Built","Guest with a Google test account","/join > Continue with Google","1. Sign up with Google
+2. Enter an under-13 DOB","* The Google identity is deleted with its email and sessions
+* Session locked as above; nothing retained
+Ref: ID-28","","","",""
+"AUTH-21","Auth & Age Guardrails","13-17 signup -> Restricted ('Limited account')","Built","Guest; DOB aged 13-17 (real signup; the Dev Context Switcher age override pj.dev.age=minor previews UI only)","/join","1. Sign up aged 15 choosing 'I want to work'
+2. Open Settings > Account","* Account starts as a client (no freelancer persona)
+* Settings > Account names it a 'Limited account'
+* Restriction derived server-side from DOB on every check, never a stored flag
+Ref: ID-29","","","",""
+"AUTH-22","Auth & Age Guardrails","Restricted: hidden surfaces & typed-URL bounce","Built","13-17 account","Nav, Create menu, switcher; typed /wallet, /catalogue, /teams, /businesses, /checkout, /legal/workspace, /invite/:token","1. Inspect nav, Create menu, Home and Settings
+2. Type each blocked URL and open an invite link","* Wallet, Businesses, basket/checkout, Catalogue, Teams, Analytics, Become a Freelancer, Billing, Verification, Scheduling absent (hidden, not refused)
+* Create menu offers Create Project only
+* Each typed URL / invite link goes to /home
+Ref: ID-29 (#633 (a))","","","",""
+"AUTH-23","Auth & Age Guardrails","Restricted: personal projects only","Built","13-17 account","/projects > New project","1. Create a project
+2. Look for Members, Preview, pricing, terms, visibility, Publish","* Labelled 'Personal' (never Draft); private and unlisted
+* No money anywhere; tickets move without a hold
+* No members, invites, links, seats, roles or applications
+Ref: ID-29","","","",""
+"AUTH-24","Auth & Age Guardrails","Restricted: DM follow-only shield","Built","13-17 account + an adult account","/messages; profile Follow","1. Adult (not followed back) tries to DM the minor
+2. Both follow each other; DM; then one unfollows","* DMs only between people who follow each other
+* An unfollow ends the conversation
+* A minor is never on anyone else's project
+Ref: ID-29","","","",""
+"AUTH-25","Auth & Age Guardrails","Restricted: commerce refused","Built","13-17 account","/view/:id (service, product, opening); /[handle] Hire","1. Open a product, a service, a project opening and a profile with Hire
+2. Attempt an adult-only Settings save if reachable","* Buy / Book / Hire / Apply replaced by one line: unlocks on the 18th birthday
+* No wallet, payout account, teams, businesses or enterprise
+* Adult-only Settings payloads refused server-side
+Ref: ID-29 (6b4cf32b)","","","",""
+"AUTH-26","Auth & Age Guardrails","Restricted: privacy defaults","Built","13-17 account; a second viewer account","/[handle], /[handle]/availability, /explore","1. View the minor's profile as someone else
+2. Search Explore as the minor","* Profile unlisted/private; no location or local time shown
+* No published hours, availability or discovery calls
+* No personalised discovery; searches logged anonymously
+Ref: ID-29 | gap: private names readable over PostgREST (IW-M13)","","","",""
+"AUTH-27","Auth & Age Guardrails","Age turnover (18th birthday)","Built","Local DB only: a minor whose DOB is set (SQL) to turn 18 today in their time zone","Any restricted surface","1. Before the person's local midnight check a Buy control
+2. After it, reload","* Restriction lifts at the person's own local date, on every layer at once
+* 29 Feb birthdays turn over on 1 Mar in common years
+* Earlier personal projects stay personal
+Ref: PRODUCT_SPEC Age tiers","","","",""
+"AUTH-28","Auth & Age Guardrails","Terms / AUP material re-acceptance","Built","Persona whose acceptance predates a material Terms/AUP version (publish one locally)","/join?complete=terms","1. Sign in
+2. Open any app route
+3. Tick and accept","* Every route bounces to /join?complete=terms until accepted
+* Unticked box blocks; acceptance recorded at the new version
+* Then continues to the original destination
+Ref: ID-14 (#446, PRD-M2)","","","",""
+"AUTH-29","Auth & Age Guardrails","Legacy auth aliases","Partial","Guest","/register, /reset, /onboarding","1. Open each legacy URL","* Expected: each redirects to its current home (/join, /forgot-password)
+* Known: /register and /reset answer 404 (LOW1-6)
+Ref: ID-22","","","",""
+"AUTH-30","Auth & Age Guardrails","Enterprise SSO","Built - Feature Flag Off","Guest; AUTH_SSO_ENABLED off (default)","/login SsoPanel, /api/auth/sso","1. Open /login; look for SSO
+2. Call /api/auth/sso","* SSO panel hidden while the flag is off
+* The API refuses while off; SAML is roadmap X1
+Ref: ID-23 (#613)","","","",""
+"PROF-01","Profiles & Onboarding","Features page (demo stage, FAQ)","Built","Guest","/features","1. Open /features at 1440, 900 and 390 px
+2. Play the demo stage; open FAQ items by keyboard","* Demo stage interactive; FAQ expands with correct ARIA
+* No layout shift while images load
+Ref: ID-02 | gap: landing launch gate #303 (a) compression, (b) head placement","","","",""
+"PROF-02","Profiles & Onboarding","About page live metrics","Built","Guest","/about, /api/public/metrics","1. Open /about
+2. Compare the figures with /api/public/metrics","* Figures match the API; tabular-nums
+* Founders band hidden until real founders are supplied (#277)
+Ref: ID-03 | gap: metrics count seed and test-mode money (#303 (c))","","","",""
+"PROF-03","Profiles & Onboarding","Public pricing","Built","Guest, then a signed-in team owner","/pricing","1. Read the plans as a guest; switch display currency
+2. Sign in and revisit","* Plans in the viewer's currency; the 5% stage fee is flat on every plan
+* Signed-in billers see Choose / Change plan (FIN plan rows)
+Ref: ID-04, MW-27","","","",""
+"PROF-04","Profiles & Onboarding","Help centre, search, 'Was this helpful?'","Built","Any","/help/[...path], /api/help/{search,feedback}","1. Search help for 'escrow'
+2. Open an article; answer 'Was this helpful?'","* Relevant results; article renders with headings
+* Feedback acknowledged inline
+Ref: ID-05","","","",""
+"PROF-05","Profiles & Onboarding","Articles, changelog & RSS","Built","Guest","/articles, /articles/[slug], /changelog, /changelog/[version], rss.xml","1. Open an article and a changelog version
+2. Load rss.xml","* art- slugs route; images load
+* RSS validates and lists versions
+Ref: ID-09, ID-10","","","",""
+"PROF-06","Profiles & Onboarding","Contact intake","Built","Guest or signed in","/contact, /api/contact, /api/contact/attachments/*","1. Pick Sales, Support, Dispute, Security in turn
+2. Attach a file; submit","* Form validates per topic; submission confirmed on screen
+* Operator rosalindqvist gets contact.received in-app
+Ref: ID-06 | gap: no acknowledgement mail; no triage UI (MW-60)","","","",""
+"PROF-07","Profiles & Onboarding","Feedback board: suggest, vote, follow","Partial","Any","/feedback, /api/feedback/ideas/*","1. Suggest an idea
+2. Vote on and follow a Planned idea","* Own idea visible to its author as 'Under review'
+* Votes and follows persist
+* Gap: status moves are operator-API only, so ideas stay 'Under review'
+Ref: ID-07","","","",""
+"PROF-08","Profiles & Onboarding","Newsletter subscribe (double opt-in)","Built","Guest","Footer / changelog form, /newsletter/confirm, /newsletter/unsubscribe","1. Subscribe with an email
+2. Open the confirmation link
+3. Use the one-click unsubscribe","* Nothing sent until confirmed; per-topic consent
+* Unsubscribe is one click with no sign-in
+Ref: ID-08 (#480, #502) | gap: no hosted send proved (CD2)","","","",""
+"PROF-09","Profiles & Onboarding","Individual onboarding wizard","Built","Fresh signup","/join wizard -> /home","1. Complete each step; go Back once
+2. Skip optional steps; finish","* Back keeps entered values
+* Ends on /home
+Ref: ID-25","","","",""
+"PROF-10","Profiles & Onboarding","Home command center","Built","Signed-in client, freelancer and business owner (e.g. noor, marisdelacroix, priyaraman)","/home, /home/activity, /home/analytics","1. Open /home as each persona
+2. Open the Activity and Analytics tabs","* Identity band, setup checklist, attention queue, active work, next 48 hours, basket
+* Every item links to an addressable URL
+* Analytics tab hidden for minors
+Ref: ID-31 (#633) | gap: signed-in live walk pending","","","",""
+"PROF-11","Profiles & Onboarding","Become a freelancer / partner","Built","Client-only persona (e.g. theo)","/become-partner, /api/user/freelancer","1. Open /become-partner; complete and submit","* Freelancer persona added and offered in the switcher
+* Payout-ready gate explained before publishing
+Ref: ID-33","","","",""
+"PROF-12","Profiles & Onboarding","Switch acting context","Built","Persona with teams/businesses (e.g. aikotanaka, priyaraman)","Account menu switcher, /api/context/{switch,enterprises}","1. Switch to a team, then a business
+2. Reload","* Context persists across reload
+* Nav, Create menu, wallet scope and basket follow the acting context
+Ref: ID-32","","","",""
+"PROF-13","Profiles & Onboarding","Public profile & tabs","Built","Guest; person, team and business profiles","/[handle], /[handle]/[tab]","1. Open a freelancer, a team and a business profile
+2. Switch Work, Experience, Reviews, Posts","* Every entity kind renders; each tab is an addressable URL
+* Guests see no private data
+Ref: ID-48","","","",""
+"PROF-14","Profiles & Onboarding","Inline in-place profile editing","Built","Profile owner (e.g. marisdelacroix)","/[handle], /api/profile/[handle]/save","1. As owner edit headline and bio in place
+2. Save; reload; view as a guest","* Edits happen in place (no separate form page) and survive reload
+* Non-owners see no edit affordances
+Ref: ID-49 (#439)","","","",""
+"PROF-15","Profiles & Onboarding","Photo upload, crop, OAuth picture","Built","Profile owner","File Picker, /api/media/*, /api/profile/[handle]/media","1. Upload a large photo; crop; save
+2. Switch to the Google picture","* Upload quarantined and re-encoded (metadata stripped); crop applied
+* Avatar updates on every surface
+Ref: ID-50","","","",""
+"PROF-16","Profiles & Onboarding","Showcase six-slot grid","Built","Profile owner","/[handle] hero pencil, /api/profile/[handle]/showcase","1. Enter manage mode; fill slots 1-6
+2. Try a video in slot 1 and in slot 3; remove one slot","* Empty slots dashed; filled ones offer replace / remove (remove confirmed)
+* Slot 1 is the profile's face and takes a still only
+* Videos refused until metadata stripping exists (#340)
+Ref: ID-51","","","",""
+"PROF-17","Profiles & Onboarding","Showcase tile aspect-ratio clamping","Built","Owner with a very tall (9:21) and a very wide (21:9) image","/[handle] showcase; Explore cards and rails","1. Upload both images to the showcase
+2. View them in the grid, cards and rails","* Tiles sized from the measured ratio, clamped to 4:5 (portrait) .. 16:9 (landscape)
+* In-band images drawn whole at their own shape
+Ref: PRODUCT_SPEC Media (measured at upload)","","","",""
+"PROF-18","Profiles & Onboarding","Portfolio: add, edit, archive","Built","Freelancer","/api/profile/[handle]/portfolio{,/archive}","1. Add a piece with a cover; edit it; archive it","* Piece shows in Work; archive hides it publicly (nothing hard-deleted)
+Ref: ID-52","","","",""
+"PROF-19","Profiles & Onboarding","Experience: roles, education, certifications","Built","Freelancer","/[handle] Experience","1. Add a role, an education entry and a certification
+2. Reorder or remove one","* Entries render with employer logos
+* Gap: nothing sets certifications.verified, so the verified badge never shows
+Ref: ID-53","","","",""
+"PROF-20","Profiles & Onboarding","Follow; follower & following lists","Built","Any two accounts","/api/profile/[handle]/{follow,connections}","1. Follow a profile; open its lists
+2. Unfollow","* Counts and lists update
+* Follow state drives the minor DM shield
+Ref: ID-54","","","",""
+"PROF-21","Profiles & Onboarding","Public availability calendar","Built","Guest; seller with a published schedule (e.g. saoirsebyrne)","/[handle]/availability","1. Open the page; change week","* Bookable windows shown in the viewer's zone
+* Hidden for minors
+Ref: ID-55","","","",""
+"PROF-22","Profiles & Onboarding","Standing ladder (L1-L5) display","Built","Any seller (seed: every seller reads L1 New)","/[handle], cards, /view, wallet","1. Open marisdelacroix's profile, a card, a listing and her wallet","* Rung needs score AND completed stages: L2 55/5, L3 70/20, L4 82/50, L5 92/120
+* Maris scores ~90 yet stays L1 (stage-floor case); same rung on every surface
+* Never purchasable
+Ref: MW-64, finance-model 16.3","","","",""
+"PROF-23","Profiles & Onboarding","Standing recompute (reviews, settlements)","Built","Seller receiving a review / settling a stage","org.fn_recompute_standing; 15-min sweep","1. Leave a review for a seller
+2. Settle a stage they delivered; wait one sweep","* A review moves its subject at once
+* Delivery inputs refresh within the 15-minute sweep
+* Active penalties subtract
+Ref: MW-64 (RV3, PM-WP5b)","","","",""
+"PROF-24","Profiles & Onboarding","CREATE mastery specialisation","Partial","Seller with completed categorised stages","Profile, discovery","1. Complete stages in one CREATE category
+2. Look for a 'Create specialist' style label","* Spec: an intensity-weighted share per category surfaces as e.g. 'Create specialist' and feeds matching
+* Today: mastery recorded (org.fn_record_settled_mastery); no specialist label in the UI
+Ref: PRODUCT_SPEC Standing 5","","","",""
+"PROF-25","Profiles & Onboarding","Client Trust Score warning & informed consent","Built","marisdelacroix (freelancer); Atlas Labs (danielokafor) is the warned client, score < 3.00","Atlas Labs opening /view/:id?intent=apply -> ClientTrustDialog","1. Open an Atlas Labs opening; Apply
+2. Press Cancel; Apply again and Acknowledge","* Modal shows the score and the client's history
+* Cancel applies nothing; Acknowledge logs consent once per freelancer + project
+* Proposal, invite-link and hire doors refuse without that consent
+Ref: MK-33 (#486) | gap: a person client's profile shows the raw rating","","","",""
+"PROF-26","Profiles & Onboarding","Reciprocal (blind) client review","Built","Provider and client on a completed anchor","/projects/:slug?review=","1. Provider reviews the client back
+2. Client then leaves their review","* Provider's review stays blind until the client's arrives
+* Reveal tells both; Client Trust Score recomputed
+Ref: MK-33 (RV2, #644)","","","",""
+"DISC-01","Discovery & Search","Guest Explore Home & rails","Built","Guest","/, /explore","1. Open / signed out
+2. Scroll the rails; open a card","* Guest Explore Home renders its rails
+* Cards carry Standing as inline meta text, not tags
+Ref: ID-01, MK-01","","","",""
+"DISC-02","Discovery & Search","Signed-in front page","Built","Any signed-in persona","/","1. Sign in; open /","* Redirects to /explore
+Ref: ID-01","","","",""
+"DISC-03","Discovery & Search","Keyword search - Best match","Built","Any","/explore?q=, /api/explore/search","1. Search an exact listing title
+2. Search two words in order, then reversed
+3. Search a word that only occurs inside another word","* Exact title first; words-first order blended with quality
+* Words in typed order count extra; inside-a-word hits gain nothing
+* Nothing paid moves the order
+Ref: MK-02 (#459)","","","",""
+"DISC-04","Discovery & Search","Sort options & paging consistency","Built","Any","/explore?q=&sort=","1. Browse with no words (Recommended)
+2. Switch Top rated, Price, Newest
+3. Page forward and back","* No words: Recommended (quality order); sort lives in the URL
+* Later pages are slices of page 1's order: no duplicates, no gaps
+Ref: MK-02 (SR3, #585)","","","",""
+"DISC-05","Discovery & Search","Category, facets & typeahead","Built","Any","/explore, /api/explore/suggest","1. Type 3 letters in search
+2. Pick a category; apply facets; clear them","* Typeahead suggests promptly and is keyboard navigable
+* Facets update results and the URL; clearing restores
+Ref: MK-02","","","",""
+"DISC-06","Discovery & Search","Semantic re-rank & 'Similar' rail","Built - Feature Flag Off","Any; EMBEDDINGS_ENABLED=false by default","/explore?q=, /view/:id Similar","1. Search a concept phrased unlike any title
+2. Open a listing; look for Similar","* When on: order blended by meaning; matches below the floor gain nothing; a few close extras join
+* If the meaning service fails the plain order returns
+* Off today: word order only
+Ref: MK-03","","","",""
+"DISC-07","Discovery & Search","Personalised rails & context affinity","Partial","Signed-in adult with browsing history","/explore 'Picked for you'","1. Open several openings in one topic
+2. Return to Explore Home","* Spec: topic affinity +1 per opening, 14-day half-life
+* Today: interest events stubbed and saves don't feed ranking, so the rail is thin
+* Minors get no personalisation
+Ref: MK-01 (#180 (c)), finance-model 16.7","","","",""
+"DISC-08","Discovery & Search","Standing & Reliability in discovery","Partial","Buyer","Cards, /view, /:handle","1. Compare two sellers' cards and profiles","* Standing rung consistent everywhere
+* Gap: the Reliability Index is unbuilt (#338 P4)
+Ref: MK-06","","","",""
+"DISC-09","Discovery & Search","Ranking not for sale; warned clients last","Built","Any; Atlas Labs is the warned client","/explore project openings","1. Browse openings
+2. Compare Pro and Free sellers' positions","* Warned client's openings rank last
+* No plan buys ranking (discovery_boost retired, #454)
+Ref: MK-06, MK-33","","","",""
+"DISC-10","Discovery & Search","Promoted placement","Built","Seller with a plan-allocated slot (seed has one 7-day placement)","/catalogue/:slug promote panel -> Explore slot","1. Find the seeded promoted listing in Explore
+2. As its seller open the promote panel","* Slot labelled as promoted; one plan-allocated 7-day slot (Home or results)
+* Organic ranking unchanged
+* Pro bought on /pricing
+Ref: MK-07 (#454) | gap: 20% commission tier open","","","",""
+"DISC-11","Discovery & Search","Card menus & ?intent=","Built","Any","Card kebab / right-click -> /view/:id?intent=book|contact|apply","1. Open a card menu on desktop and More on touch
+2. Choose Book, Contact, Apply","* Each lands on /view with the right dialog open
+* A team's or business's Message reaches its owner
+Ref: MK-05","","","",""
+"DISC-12","Discovery & Search","Guest view & search indexing","Built","Guest; crawler","/view/:id, /:handle/view/:id, sitemap index","1. Open both view routes of one listing
+2. Fetch the sitemap index","* Both declare /view/:id canonical
+* Sitemap lists public listings, posts and profiles; private ones absent
+Ref: MK-04 (#452)","","","",""
+"DISC-13","Discovery & Search","Team / business storefront","Built","Buyer","/:handle, /:handle/view/:id","1. Open North Loop's profile; open one of its listings","* Storefront lists the entity's listings; the handle-scoped view route works
+Ref: MK-15","","","",""
+"DISC-14","Discovery & Search","Save from Explore","Built","Signed-in adult","Card kebab Save / results drawer, /api/saved","1. Press Save on a card
+2. Open its submenu; file it into a list","* One Save per card; saved state shows on every surface
+* Filed into the chosen list
+Ref: MK-17","","","",""
+"DISC-15","Discovery & Search","Saved items & collections","Built","Signed-in adult","/saved, /api/saved/*","1. Create a collection; move an item; remove one","* Collections persist; the empty state leads back to Explore
+Ref: ID-56","","","",""
+"DISC-16","Discovery & Search","Share-link resolution","Built","Guest","/share/[slug]","1. Open a shared link; open an expired one","* Resolves to its target, or a clear expired state
+Ref: ID-12","","","",""
+"PROJ-01","Projects & Ticketing","Quick-Init project -> draft","Built","Client (e.g. noor)","/projects > New project modal (also /projects/create), /api/projects/create","1. Open New project
+2. Enter a title; pick Task, One-Off or Pipeline
+3. Create","* Draft created with an opaque prj- slug (no uuid in any URL)
+* Lands on /projects/prj-.../details for continuous config
+Ref: PJ-01","","","",""
+"PROJ-02","Projects & Ticketing","Structure: Task vs One-Off vs Pipeline","Built","Client","Quick-Init; /details","1. Create one of each
+2. Try a second ticket on the Task and the One-Off","* Task: one ticket, one stage
+* One-Off: one Master Ticket through milestone stages (DB holds exactly one ticket)
+* Pipeline: many tickets through stages, priced per ticket (Unit Price)
+Ref: PRODUCT_SPEC Stage formats","","","",""
+"PROJ-03","Projects & Ticketing","Continuous config (brief, IP, NDA, bonus, roles)","Built","Draft owner","/projects/:slug/details, /api/projects/setup","1. Edit brief, IP setting, NDA, deadline bonus, roles
+2. Leave and come back","* Autosaves; each save names its version
+* Everything restored on return
+Ref: PJ-02","","","",""
+"PROJ-04","Projects & Ticketing","Stale setup save refused (409)","Built","Same draft open in two tabs","/projects/:slug/details","1. Edit and save in tab A
+2. Edit and save in stale tab B","* Tab B refused 409, never merged, with a way to reload
+* Tab A's data intact
+Ref: PJ-02 (ST1, #551)","","","",""
+"PROJ-05","Projects & Ticketing","Preview before publishing","Built","Draft owner","/projects/:slug/preview","1. Open Preview","* Shows the opening as applicants will see it; no edit controls
+Ref: PJ-03","","","",""
+"PROJ-06","Projects & Ticketing","Publish a project","Built","Draft owner","/projects/:slug/details Publish","1. Publish with a required field empty
+2. Fill it; Publish","* Publish blocked, naming the missing field
+* Opening listed in Explore
+Ref: PJ-02","","","",""
+"PROJ-07","Projects & Ticketing","Create a stage (name, CREATE category, rate)","Built","Project owner","Board and timeline rigs","1. Add a stage; pick its category; set the rate","* Category is one of Create, Run, Educate, Advise, Test, Empower
+* Stage shows on board and timeline with its rate
+Ref: PJ-06","","","",""
+"PROJ-08","Projects & Ticketing","Edit a stage: scope, seats, roles, price, intensity","Built","Project owner","/details, [channelId]/details","1. Edit every field on an unstaffed stage","* All editable before staffing; W_i reads difficulty alone
+Ref: PJ-07","","","",""
+"PROJ-09","Projects & Ticketing","Reorder stages","Built","Project owner","/details","1. Drag a stage to a new position; reload","* Order persists; dependencies stay valid
+Ref: PJ-08","","","",""
+"PROJ-10","Projects & Ticketing","Stage dependencies & delays","Built","Owner of a multi-stage project","/details, /timeline","1. Make stage 2 open on stage 1's completion + 3 days
+2. Try a loop, and a link to another project's stage
+3. Complete stage 1","* Waiting stage refuses claims and work until it opens; owner can open it by hand
+* Opens at completion + delay (negative = before its deadline); Chain Reaction funds it at its own price
+* Loops and cross-project links refused
+Ref: PJ-10 (#617, #593)","","","",""
+"PROJ-11","Projects & Ticketing","W_i difficulty vs price scaling","Built","Owner of a Pipeline stage priced 100","Ticket composer","1. Create a ticket at Standard; note the quote
+2. Switch it to Low, then High","* Price: Low 0.75x = 75, Standard 100, High 1.5x = 150
+* Capacity W_i: Low 0.5, Standard 1.0, High 2.0
+* A W_i raised by a workload report moves bandwidth only, never price
+Ref: PJ-07 (#414)","","","",""
+"PROJ-12","Projects & Ticketing","Overview & lane activity marks","Built","Project participant","/projects/:slug, /api/projects/nav-seen","1. Create activity in a stage
+2. Open the Overview; visit the stage","* Lane shows an activity mark that clears once seen
+Ref: PJ-05","","","",""
+"PROJ-13","Projects & Ticketing","Create / edit a ticket","Built","Project owner","Board, /api/projects/board/ticket","1. Create a ticket with stages, per-stage intensity and dates
+2. Edit it","* Each hold is at its stage's own price (a ticket carries none)
+* Dates validated against the stage
+Ref: PJ-22 (#598)","","","",""
+"PROJ-14","Projects & Ticketing","No Hold, No Work (Needs funding, column locks)","Built","Seated freelancer; a ticket with no held escrow","Board / stage Tasks","1. As the freelancer claim it or drag it into In progress
+2. As the client fund it
+3. As the freelancer claim again","* Claim / start refused; ticket moves to Needs funding and leaves freelancer boards
+* Client told the reason and the amount
+* Freelancer told 'Funded - you can start'
+Ref: PRODUCT_SPEC #165","","","",""
+"PROJ-15","Projects & Ticketing","Project Hard Cap","Built","Stage with max_concurrent_intensity = 2.0; seated freelancer","Stage Tasks Claim","1. Claim Standard tickets until the cap
+2. Hover the next Claim","* Third Standard claim disabled with check_ticket_capacity's own sentence, before the click
+* Server refuses even when forced
+Ref: PJ-11","","","",""
+"PROJ-16","Projects & Ticketing","Global Soft Cap & workload gauge","Built","Freelancer near their global cap (Dev Context Switcher 'workload' axis previews)","/projects header gauge; Claim","1. Read the gauge on /projects
+2. Hover Claim on a High ticket","* Gauge reads your own capacity only (get_my_workload_capacity)
+* Claim reads e.g. 'This ticket adds 2.0 - you'd be at 4.5 of 5'; disabled past the cap
+* Accepting a seat adds no W_i
+Ref: PJ-11 (#550)","","","",""
+"PROJ-17","Projects & Ticketing","Open Pull self-claim","Built","Seated freelancer; funded Ready ticket","Stage Tasks Claim, /api/projects/ticket/claim","1. Claim a funded Ready ticket","* Seat, Ready, held escrow and capacity all checked
+* A first paid claim asks for the IP Transfer Deed (LEGAL)
+Ref: PJ-12, PJ-24","","","",""
+"PROJ-18","Projects & Ticketing","Manual assignment: pin, accept, decline","Built","marisdelacroix; Helia Finance wallet project's Discovery stage (Manual; teardown ticket pinned to Maris)","Stage inspector Routing; Assign to...","1. As client pin a Ready ticket to a seat holder
+2. As marisdelacroix accept it by claiming; repeat with a decline","* Nothing binds until accepted; a decline returns it
+* Gap: team-seat members not offered; an unfunded pin stays hidden until funded
+Ref: PJ-13 (#547)","","","",""
+"PROJ-19","Projects & Ticketing","Round Robin, Parallel Stream, Global Workload Kanban","Not Built / Planned","Client","Stage routing","1. Look for these routing modes","* Planned (#338 P3); not offered
+Ref: PJ-14","","","",""
+"PROJ-20","Projects & Ticketing","Move a ticket (drag, menus, drop refusals)","Partial","Client and freelancer on one board","/api/projects/ticket/move","1. Drag tickets across columns as each role
+2. Use the card's Move menu; drop on an illegal column","* Illegal drops refused with a reason, no flicker
+* Gap: any participant can move unclaimed tickets; canDrag is not a server rule (PM-WP6)
+Ref: PJ-26","","","",""
+"PROJ-21","Projects & Ticketing","Board views, filters & grouping","Built","Any participant","/projects/:slug/board, [channelId]/tasks","1. Change view, group, search, sort
+2. Paste the URL in a new tab","* ?view=&group=&q=&sort=&dir= is the board's state (no localStorage)
+* Non-canonical query 303s to the canonical one
+Ref: PJ-36","","","",""
+"PROJ-22","Projects & Ticketing","Ticket deep link & Copy link","Built","Any participant","?tkv=tkt-...","1. Copy link from a ticket; open it in a new tab","* Opens the ticket via ?tkv=tkt-...; no uuid in any link
+Ref: PJ-35","","","",""
+"PROJ-23","Projects & Ticketing","Timeline (Gantt)","Built","Any participant","/projects/:slug/timeline, /api/projects/timeline","1. Open the timeline on a One-Off, then on a Task","* Gantt shows stages and dependencies
+* Task: the API answers 404 view_absent
+Ref: PJ-37","","","",""
+"PROJ-24","Projects & Ticketing","Submit a deliverable or a draft","Built","Freelancer with a claimed ticket (e.g. samuelnkemelu)","Ticket view, /api/projects/submissions/create","1. Save a draft with files
+2. Submit for review","* Draft visible only to its submitter and their team
+* Submission numbered at insert; a draft and its files are one write
+Ref: PJ-27 (#604)","","","",""
+"PROJ-25","Projects & Ticketing","Submissions explorer","Built","Any participant","/projects/:slug/submissions/*","1. Browse the stg- / handle / number tree
+2. Try a uuid segment","* Tree addressed by stg-..., handle, number
+* A uuid or unknown segment is a 404
+Ref: PJ-38","","","",""
+"PROJ-26","Projects & Ticketing","Request a revision / paid revision","Built","Client reviewing a submission",".../submissions/:sid/review, paid-revision","1. Request a free revision
+2. Use up the allotment; request a paid round","* Free rounds counted against the allotment
+* A paid round funds its own escrow (Escrow Terms asked at first funding)
+Ref: PJ-28","","","",""
+"PROJ-27","Projects & Ticketing","Accept a submission -> release + Chain Reaction","Built","Client; next stage live in the same project","Ticket view Accept","1. Accept the submission
+2. Open the next stage","* Escrow released into the 7-day pending window
+* Next stage funded at its own price; unassigned and claimable if the freelancer has no seat or room there
+Ref: PJ-29 (#598, #593)","","","",""
+"PROJ-28","Projects & Ticketing","Approve a stage -> handover unlock","Built","Client",".../stages/:id/approve","1. Approve a stage whose tickets are done","* Stage reads Completed (status derived from its work)
+* The final release sets the Projective Unlock (COMM)
+Ref: PJ-30 (#603)","","","",""
+"PROJ-29","Projects & Ticketing","Deadline bonus","Built","Client with bonus terms on; freelancer submitting","/details bonus terms; ticket submit","1. Turn the bonus on; fund a milestone
+2. Submit on time; client accepts later
+3. Repeat with a late submission","* Each funded milestone holds 10% of its price with its escrow
+* Met if the approved submission was SENT by the end of its due date (00:00 UTC)
+* Missed bonus returns to the client; the 5% fee is on the amount only
+Ref: PRODUCT_SPEC #337 M7, #468","","","",""
+"PROJ-30","Projects & Ticketing","14-day ghosting auto-approve","Built","Client silent on a submission (backdate locally)","Job; ticket view","1. Leave a submission unreviewed
+2. Check the day-7 and day-13 notices, then day 14","* Reminders on days 7 and 13 (in-app)
+* Auto-approved on day 14 through the reviewer's own Accept
+* Counts against the client's Client Trust Score
+Ref: PJ-31 (PM-GH1, #599)","","","",""
+"PROJ-31","Projects & Ticketing","24h claim TTL expiry","Built","Freelancer claims and never starts (backdate 24h)","Job projects-release-expired-claims (every 15 min)","1. Claim; do not start
+2. Pass 24h (backdate) and one sweep","* Ticket back in the pool; claimant and client told; one history row
+* Escrow held at the claim refunded; a prepaid one re-armed (Ready, still funded)
+* Skipped if work is starting
+Ref: PJ-25 (PM-WP1, #516)","","","",""
+"PROJ-32","Projects & Ticketing","Workload Intensity Report (48h Hidden)","Built","Assignee of a claimed / in-progress ticket","Ticket menu > Report workload","1. File a report
+2. Try to resume work or change W_i yourself
+3. As any client reviewer raise the W_i","* Ticket Hidden 48h, work suspended; no money moves
+* Freelancer cannot resume or edit W_i while it is open
+* Raising W_i unhides it at the new W_i
+Ref: PJ-33 (PM-WP5a, #606)","","","",""
+"PROJ-33","Projects & Ticketing","Workload report lapse penalty","Built","Report left unanswered 48h (backdate)","Expiry sweep (15 min)","1. Let the window lapse","* Both parties penalised (Reliability inputs)
+* Ticket unhidden at the original W_i
+* Client could still approve, Fair Exit or remove meanwhile
+Ref: PJ-33 (#519)","","","",""
+"PROJ-34","Projects & Ticketing","Workload report: 'keep' answer & moderator verdict","Not Built / Planned","Client answering a report","Ticket view","1. Look for a 'keep W_i' answer","* Spec: a keep penalises nobody and refers the report to a moderator
+* Not built (EX4, #552); today an unanswered report lapses
+Ref: PRODUCT_SPEC Workload 4","","","",""
+"PROJ-35","Projects & Ticketing","Immutability: project type frozen","Built","Project whose first freelancer is onboarded","/details structure controls","1. Onboard a freelancer anywhere
+2. Try to change the delivery format or staged vs flat","* Type frozen project-wide after the first onboarding, with the reason shown
+* Scope, checklist and skills stay editable
+Ref: PRODUCT_SPEC Post-Onboarding Immutability","","","",""
+"PROJ-36","Projects & Ticketing","Immutability: stage price frozen","Built","Multi-stage project with stage 2 staffed","/details stage price","1. Edit stage 2's ticket price
+2. Edit unstaffed stage 4's price","* Staffed stage's price locked; unstaffed ones still priceable
+* A flat engagement or Direct Deliverable price freezes at the first onboarding
+Ref: PRODUCT_SPEC Post-Onboarding Immutability","","","",""
+"PROJ-37","Projects & Ticketing","Change a due date by agreement","Not Built / Planned","Client and freelancer","Ticket modal","1. Edit the due date as either side","* Spec: a change needs both sides
+* Today either side edits alone (PM-WP6)
+Ref: PJ-32","","","",""
+"PROJ-38","Projects & Ticketing","Delete vs archive a stage","Built","Project owner","/details Remove","1. Remove an untouched stage
+2. Remove a stage with history; confirm","* Untouched stage deleted for good
+* Touched stage archived; each ticket settled (refunded before work, Fair Exit floor after); no DELETE reaches history
+Ref: PJ-09 (#553, #605)","","","",""
+"PROJ-39","Projects & Ticketing","Delete vs archive a ticket","Built","Project owner","Board menu / ticket view, /api/projects/ticket/delete","1. Delete a ticket with no history
+2. Delete one with history","* No-history ticket deleted; others archived after their refund or Fair Exit split
+* History, submissions and reports kept; refunds read 'refunded'
+Ref: PJ-34","","","",""
+"PROJ-40","Projects & Ticketing","Complete a project","Built","Client (e.g. priyaraman)","Kebab / Overview band, POST /api/projects/:id/complete","1. Approve the last stage with every ticket ended
+2. On another project press Complete with unfunded open work","* Completes on the last approval; Complete closes unfunded work
+* Refused while money is held (PF409) or under dispute (PD409); review offer opens
+* A completed project takes no new escrow; reopen to extend
+Ref: PJ-40 (#569)","","","",""
+"PROJ-41","Projects & Ticketing","Cancel a project (settles first)","Built","Client with claimed and unclaimed funded work","Kebab / card, POST /api/projects/:id/cancel","1. Cancel; read the settlement preview
+2. Confirm","* Unclaimed escrow back whole; claimed work at max(client tier, floor) after a 48h contest window
+* Then Cancelled; refused under a dispute (PD409)
+Ref: PJ-41 (#479, #602)","","","",""
+"PROJ-42","Projects & Ticketing","Archive a project","Built","Client","Kebab, DELETE /api/projects/:id","1. Archive with escrow held
+2. Settle; archive","* Refused while escrow is held or reserved (PF409), with Cancel offered
+* Archives once settled; nothing hard-deleted
+Ref: PJ-42 (#479)","","","",""
+"HIRE-01","Hiring & Proposals","Apply to a seat (inbound application)","Built","Freelancer (e.g. marisdelacroix); a published opening","/view/:id?intent=apply, /api/projects/apply","1. Open an opening; Apply
+2. Pick stage(s); write the pitch; send","* Two-column dialog with stage pills
+* Lands in the client's Requests; client told in-app
+* A warned client shows the trust dialog first
+Ref: PJ-15, MK-14","","","",""
+"HIRE-02","Hiring & Proposals","Apply as a team","Built","Team member with the apply right","Apply dialog 'Apply as'","1. Pick the team under 'Apply as'
+2. Try with a draft team and a one-member team","* 'Apply as' only when there is a team to apply as
+* Team must be published with 2 ACTIVE members; spends the team pool
+Ref: MK-14, PRODUCT_SPEC Proposal allowances","","","",""
+"HIRE-03","Hiring & Proposals","Withdraw an application","Built","Applicant","/api/projects/applications/withdraw","1. Withdraw a pending application","* Withdrawn; client told
+* The allowance unit is refunded
+Ref: PJ-15","","","",""
+"HIRE-04","Hiring & Proposals","Weekly proposal allowance","Built - Feature Flag Off","Freelancer; proposal_allowance_enforced=false by default","Apply dialog; get_proposal_allowance","1. Read the allowance in the Apply dialog
+2. Switch enforcement on locally; exceed it","* Free 50/wk, Pro 150/wk, plus the rung bonus (up to +40)
+* Metered today, refuses nothing until switched on
+* When on: plain refusal naming when units return; never sold a la carte
+Ref: MW-28, finance-model 16.2","","","",""
+"HIRE-05","Hiring & Proposals","Rolling 10-hour buffer","Built - Feature Flag Off","Freelancer; enforcement on locally","Apply","1. Send proposals fast within one hour","* A send needs weekly headroom AND a buffer token: Free 3 / Pro 5 per 10h, capped
+* A week's allowance cannot be spent in one hour
+Ref: MW-28","","","",""
+"HIRE-06","Hiring & Proposals","Team proposal pools","Built - Feature Flag Off","Team admin; enforcement on locally","Apply as team","1. Apply as a Team Free, a Pro Team and an Agency team","* Team Free 50/wk shared, Pro Team 150/wk, Agency 300/wk with 18 per 10h
+* Spends the team's pool, never a member's; never seat-scaled
+Ref: MW-28 (#252)","","","",""
+"HIRE-07","Hiring & Proposals","Accept an application -> fund & confirm","Built","Client with unread applications (e.g. hannahcole)","/projects/:slug/members?view=requests","1. Accept an applicant
+2. Fund and confirm the seat","* Seat goes live; applicant told
+* One live seat per stage (no double-booking)
+Ref: PJ-16","","","",""
+"HIRE-08","Hiring & Proposals","Reject an application","Built","Client","/members?view=requests","1. Reject an applicant","* Applicant told; application closed (seed: lenamueller holds a rejected one)
+Ref: PJ-16","","","",""
+"HIRE-09","Hiring & Proposals","Outbound invitation to a project / stage","Built","Client; a freelancer found in Explore","Members > Invite, /api/projects/hire","1. Invite a freelancer to a stage
+2. Check their context panel and /projects","* Invitation shows in-app with the stage terms
+* No email unless project_invite_mail_enabled (off, pending counsel)
+Ref: PJ-17","","","",""
+"HIRE-10","Hiring & Proposals","Accept or decline an invitation","Built","Invitee (seed: renkoda from Theo; juno)","Context panel, /projects","1. Accept one invitation; decline another","* Accept seats them (adds no W_i)
+* Decline closes it and starts the cooldown
+Ref: PJ-18","","","",""
+"HIRE-11","Hiring & Proposals","48-day decline cooldown","Built","Client whose invitation was just declined","Members > Invite","1. Re-invite the same freelancer to the same project","* Control locked, naming the exact date it reopens
+* The server refuses the send on the same rule
+Ref: PRODUCT_SPEC Outbound Invitation","","","",""
+"HIRE-12","Hiring & Proposals","Invitation rate limit (10 per 10 minutes)","Built","Client","Members > Invite","1. Send 11 invitations inside 10 minutes across projects","* 11th refused: 'You've sent too many requests recently. Please wait a bit before sending more.'
+Ref: PRODUCT_SPEC Outbound Invitation","","","",""
+"HIRE-13","Hiring & Proposals","Email invitation to an address with no account","Built - Feature Flag Off","Client; project_invite_mail_enabled switched on locally","Members > Invite by email -> /join","1. Invite an unknown address
+2. Open the mail link; sign up","* Mailed once; after /join the person lands on the invitation
+* Off by default pending counsel's lawful basis
+Ref: PJ-17 (NO1, #566)","","","",""
+"HIRE-14","Hiring & Proposals","Stage invite link -> ask to join","Built","Freelancer with a stage invite link","/invite/:token","1. Open the link; ask to join
+2. As the client approve it","* Request lands in Requests; approval seats them
+* Minors: the link goes to /home
+Ref: PJ-19","","","",""
+"HIRE-15","Hiring & Proposals","Workspace invite link -> join request","Built","Team admin / business member; an outsider","Invite modal link, /api/workspace/{invite-link,join-request}","1. Create an ask-to-join link
+2. Outsider opens it and asks
+3. Admin approves; then revokes the link","* Request listed under Requests; approval adds the member
+* A revoked link refuses new requests
+Ref: MW-34 (#318, #405)","","","",""
+"HIRE-16","Hiring & Proposals","Manage invitations, roles, admins, ticket grants","Built","Project owner","/members?view=invitations, /api/projects/:id/members/:mid/role","1. Revoke an invitation; change a member's role
+2. Grant ticket rights","* Only definer doors write seats and participants
+* The member sees the change on next read
+Ref: PJ-20 (#554)","","","",""
+"HIRE-17","Hiring & Proposals","Contact seller: a question","Built","Buyer","/view Contact -> /api/services/contact-action","1. Ask a question from a listing","* Opens a DM with the seller (or the entity's owner), listing attached
+Ref: MK-16","","","",""
+"HIRE-18","Hiring & Proposals","Custom quote request -> seller offer","Built","Buyer + seller (e.g. saoirsebyrne)","/view Contact > custom quote, /api/services/quotes","1. Request a quote, answering the seller's questions
+2. As seller send an offer with an expiry from the drawer","* Quote card in the conversation; every move is one quote_events row
+* Offer terms frozen under a SHA-256 reference
+Ref: MK-16 (#458, #522)","","","",""
+"HIRE-19","Hiring & Proposals","Accept an offer -> basket line -> pay","Built","Buyer holding a live offer","Quote card Accept -> basket -> /checkout","1. Accept from the card
+2. Pay at checkout","* The line charges the OFFER, never the listing; it becomes a one-milestone One-Off
+* Checkout re-checks the terms hash; the paid line links the offer
+* A later dispute shows the agreed terms
+Ref: MK-16 (CK7, #491)","","","",""
+"HIRE-20","Hiring & Proposals","Lapsed offer refused at checkout","Built","Buyer whose offer expired in the basket (backdate)","/checkout/payment","1. Try to pay","* Refused; the buyer withdraws and asks again
+Ref: MK-16","","","",""
+"HIRE-21","Hiring & Proposals","Seller-initiated quote from a conversation","Built","Seller someone has written to","/messages drawer or /catalogue client drawer -> POST /api/services/quotes","1. Pick a published service (not a group session); send an offer","* Lands as a quote card; opens a host-issued request born answered
+* Runs the normal accept -> pay path
+Ref: MK-62","","","",""
+"HIRE-22","Hiring & Proposals","Remove a member (settlement preview)","Built","Project owner; a member holding tickets","/api/projects/members/removal-preview, /members/remove","1. Remove the member; read each ticket's outcome
+2. Confirm","* Each held ticket refunded before work started, or ends at its Fair Exit floor after; then back to New
+* A direct unassign over held escrow is refused
+Ref: PJ-21 (#605)","","","",""
+"TEAM-01","Teams & Micro-Agencies","Create a team (draft-first)","Built","Payout-ready freelancer (e.g. marisdelacroix)","/teams/create, /api/workspace/{create,handle}","1. Enter a name (2-80 chars) and an @handle
+2. Create","* Created instantly as Draft / Unverified; lands on its console
+* A non-payout-ready owner is refused with a Verify route (#196)
+Ref: MW-31","","","",""
+"TEAM-02","Teams & Micro-Agencies","Team handle rules","Built","Freelancer","/teams/create","1. Try 'ab', 'Bad_Handle', '-x-', a reserved route word, a taken handle","* Only 3-40 lowercase letters, numbers and inner hyphens; reserved and taken handles refused live
+Ref: MW-31 (TEAMS_AUDIT F2)","","","",""
+"TEAM-03","Teams & Micro-Agencies","Five-step setup band","Built","Owner of a draft team, then a plain member","/teams/:h Overview","1. Read the band as owner and as a plain member
+2. Complete the steps in order","* Steps: a 2nd ACTIVE member, the split, public profile (mark + one-liner), verify the owner (owner only), publish
+* Only the next open step carries the filled action; Publish only after the rest
+* Dismissible per member; the two-member rule still shows
+Ref: MW-32, PRODUCT_SPEC Teams","","","",""
+"TEAM-04","Teams & Micro-Agencies","Publish & visibility","Built","Team admin","/teams/:h/settings","1. Publish; change visibility","* Published team appears in Explore and at /:handle
+* The /teams roster card's '% set up' matches the band
+Ref: MW-32","","","",""
+"TEAM-05","Teams & Micro-Agencies","Invite by @handle or email","Built","Team admin (seed: saoirsebyrne -> chloewinters pending)","Invite modal, /api/workspace/invite*","1. Batch-invite two handles and an email
+2. Resend one; revoke one
+3. As chloewinters accept","* Invites listed with their state; revoke closes the link
+* Accept adds the member with the chosen role
+* Gap: email invitees get no mail (PRD-E5)
+Ref: MW-33","","","",""
+"TEAM-06","Teams & Micro-Agencies","Preset roles (Owner, Admin, Lead, Member)","Built","Team admin","/teams/:h members and roles","1. Give members each preset
+2. Sign in as each; inspect the controls","* Ranks Owner > Admin > Lead > Member; Member holds no capability
+* A control renders only for a holder of its right
+Ref: MW-35","","","",""
+"TEAM-07","Teams & Micro-Agencies","Custom roles & templates (Contributor, PM, Observer)","Built","Team admin","/api/workspace/{role,role-archive}","1. Create roles from the Project Manager and Observer templates
+2. Create a custom role with chosen capabilities","* PM and Observer are templates, not presets; Observer is view-only
+* A custom role grants exactly what is ticked
+* Gap: the Contributor grant is an open flag (#264 (a))
+Ref: MW-35","","","",""
+"TEAM-08","Teams & Micro-Agencies","Archive a role","Built","Team admin","/api/workspace/role-archive","1. Archive an unused role, then one in use","* Archived, never deleted; members keep a valid role
+Ref: MW-35","","","",""
+"TEAM-09","Teams & Micro-Agencies","Smart Split: Co-op (equal)","Built","Team admin with manage_finances; Team Free","/teams/:h/payouts, finance.save_split_rule","1. Save Co-op with a 10% vault
+2. Release a 1,000 stage to the team","* Fee 5% = 50; vault 10% of the net = 95; members share 855 equally
+* Rounding dust goes to the vault
+* Free on every team plan
+Ref: MW-38, finance-model 5","","","",""
+"TEAM-10","Teams & Micro-Agencies","Smart Split: Finder's Fee (Pro Team)","Built","Pro Team admin; a Team Free admin","/teams/:h/payouts","1. As Team Free try to save a Finder's Fee
+2. As Pro Team name an active member as finder; save; release","* Team Free refused 402
+* Finder gets the fixed cut, the rest is split; finder + vault <= 100% in whole basis points
+Ref: MW-38","","","",""
+"TEAM-11","Teams & Micro-Agencies","Smart Split: Benevolent Dictator (Pro Team)","Built","Pro Team admin","/teams/:h/payouts","1. Save Benevolent Dictator; release a stage
+2. Distribute from the vault by hand","* 100% to the Team Vault (vault cut 10000 bp)
+* The admin distributes manually
+Ref: MW-38","","","",""
+"TEAM-12","Teams & Micro-Agencies","Split after downgrade / departed finder","Built","A Pro team that drops to Free; a finder who has left","Stage release","1. Downgrade the team; release a stage
+2. Remove the finder; release another","* Below Pro: paid as Co-op with the template's vault cut; stored template kept
+* A departed finder gets 0; the cut joins the members' split; dust to the vault
+Ref: MW-38 (DB20, #579)","","","",""
+"TEAM-13","Teams & Micro-Agencies","Split template history","Built","Team admin","/teams/:h/payouts","1. Save templates twice with different cuts","* The new one retires the old (kept as history); exactly one active
+Ref: finance-model 5 (#228 (F))","","","",""
+"TEAM-14","Teams & Micro-Agencies","Team payouts & distribution","Built","Team admin (e.g. kwamemensah)","/teams/:h/payouts, /api/workspace/payout","1. Open payouts; distribute vault funds","* Lands in member wallets as pending, then available
+Ref: MW-38","","","",""
+"TEAM-15","Teams & Micro-Agencies","Team channels","Built","Team members","/teams/:h/channels/*","1. Post in the team channel; open its Files","* Members only; Files lists the attachments
+Ref: MW-37 (#306)","","","",""
+"TEAM-16","Teams & Micro-Agencies","Team catalogue","Built","Team member holding publish_listings, and one without","/teams/:h/catalogue/*","1. Create and edit a team listing as a holder
+2. Try as a member without the right","* Any holder edits any team listing; creating needs publish_listings
+* The non-holder is refused
+Ref: MK-45 (#500)","","","",""
+"TEAM-17","Teams & Micro-Agencies","Roster: change role, remove, leave","Built","Team admin; members","/api/workspace/{member,roster}","1. Change a member's role; remove one
+2. As a member leave","* A departure rebalances the stake by the split rule
+* Payout readiness shown on the roster
+Ref: MW-36","","","",""
+"TEAM-18","Teams & Micro-Agencies","Transfer ownership","Built","Team owner","/api/workspace/transfer-ownership","1. Transfer to an admin","* Atomic: the new owner holds owner rights, the old one steps down
+* Gap: no step-up (PRD-C17)
+Ref: MW-39","","","",""
+"TEAM-19","Teams & Micro-Agencies","Archive a team (blockers)","Built","Team admin; a team with held escrow or a live assignment","Settings > Archive, /api/workspace/update","1. Archive with held escrow
+2. Settle; archive","* Blockers named (held escrow, live assignments)
+* Gap: no wallet-balance blocker (ARC1)
+Ref: MW-40","","","",""
+"TEAM-20","Teams & Micro-Agencies","Restore a team","Built","Admin of an archived team","/teams/:h/settings Restore","1. Restore a team that was once published
+2. Restore one that never was","* Ever published -> active; never published -> draft
+Ref: PRODUCT_MANAGEMENT workspace lifecycle (#250 (c))","","","",""
+"TEAM-21","Teams & Micro-Agencies","Team verification, analytics & Standing modules","Not Built / Planned","Team admin","/teams/:h/{verification,analytics,standing}","1. Open each module","* Placeholder 'Not built yet' (PRD-A3)
+Ref: MW-41","","","",""
+"BIZ-01","Businesses & Enterprise","Create a business","Built","Adult persona","/businesses/create, /api/workspace/create","1. Enter a name and @handle; create","* Draft business created; owner lands on its console
+Ref: MW-42","","","",""
+"BIZ-02","Businesses & Enterprise","Business setup band & publish","Built","Business owner","/businesses/:h","1. Walk the setup steps; publish","* Each step offered only to members who may act on it
+* A Business Free entity never stalls at a step it cannot finish
+* With the band hidden it still says it can't buy, hire or pay yet
+Ref: MW-44 (#248)","","","",""
+"BIZ-03","Businesses & Enterprise","Business KYB (Connect onboarding, Level 3)","Built","Owners: priyaraman (Helia, verified) and danielokafor (Atlas, pending)","/businesses/:h/verification, /api/finance/verify/kyb","1. As danielokafor start KYB with Stripe test data
+2. As priyaraman view the verified state","* Stripe-hosted onboarding returns with a status
+* Invoices, pay on account and vault money unlock only once verified
+Ref: MW-43","","","",""
+"BIZ-04","Businesses & Enterprise","Business roles & per-member grants","Built","Owner; miguelsantos (Member + hire, manage_projects)","Members","1. Inspect miguelsantos's controls on Atlas Labs
+2. Grant then revoke a per-member right","* Business presets Owner, Admin, Member (no Lead), plus PM / Observer templates
+* A per-member grant adds exactly that right
+Ref: MW-35","","","",""
+"BIZ-05","Businesses & Enterprise","Co-owner & billing grants","Built","Business owner","Members","1. Make an admin a co-owner; grant billing to another member","* The grantee sees Billing; others don't
+Ref: MW-46 (#238, #249)","","","",""
+"BIZ-06","Businesses & Enterprise","Pooled wallet & finance head","Built","Business finance member (priyaraman)","/businesses/:h/finance","1. Open the finance head
+2. Spend from the pool at checkout","* Pooled vault balance per currency; spending respects caps
+Ref: MW-47","","","",""
+"BIZ-07","Businesses & Enterprise","Per-member spending caps (Business Pro)","Built","Helia Finance (hannahcole has a cap); a Business Free entity","/businesses/:h/spend","1. Set a cap for a member
+2. As a Business Free entity try the same","* Cap saved per member
+* Business Free refused by the plan gate
+Ref: MW-25","","","",""
+"BIZ-08","Businesses & Enterprise","Approval threshold -> spend request at checkout","Built","hannahcole (capped) buying for Helia","/checkout/payment -> /api/checkout/approval","1. Check out above the cap / threshold","* Pay becomes 'Waiting for approval' and a request is filed
+* Approvers told in-app
+Ref: MK-25, MW-24","","","",""
+"BIZ-09","Businesses & Enterprise","Decide a spend request","Built","priyaraman (approver); the seeded pending request","/api/workspace/spend-decide","1. Approve one request; decline another","* An approval can be redeemed once at checkout (single-use)
+* Review now follows the server's 'decidable'
+Ref: MW-24 (V6)","","","",""
+"BIZ-10","Businesses & Enterprise","Withdraw / expire a spend request","Built","Requester; a request older than 7 days (backdate)","/api/workspace/spend-withdraw; hourly sweep","1. Withdraw a pending request
+2. Let another pass 7 days","* Withdrawn request closes
+* The hourly sweep expires requests past 7 days
+Ref: MW-24, finance-model 14","","","",""
+"BIZ-11","Businesses & Enterprise","Auto-funding modes: off / add_to_basket / from_wallet","Built","Business billing member (Dev Context Switcher autoFundMode previews)","Billing module","1. Set each mode; create work needing funding","* off: nothing; add_to_basket: a line appears in the basket; from_wallet: held from the pool
+* Amount assert and born-in-work gate (DB14)
+* Gap: notices in-app only
+Ref: MW-22","","","",""
+"BIZ-12","Businesses & Enterprise","Low-balance warning & floor top-up","Built","Business with a floor and a saved card","Billing module; deposits job","1. Set a floor; spend below it","* wallet.low_balance shown in-app
+* A floor top-up runs from the saved card each time the balance crosses below
+* Gap: the job needs the FINANCE cron secret (PRD-G6)
+Ref: MW-23","","","",""
+"BIZ-13","Businesses & Enterprise","Consolidated monthly invoice","Built","KYB-verified Business Pro with escrows released in the period","Billing module; job finance-billing-cycle (02:20 UTC)","1. Set the invoicing day (1-28); run the cycle
+2. Open the invoice PDF","* One invoice per currency, Projective as issuer, escrows picked by released_at
+* Total = escrow + bonus + tax (the fee shown inside); due 14 days after issue
+* Idempotent per business, period and currency
+Ref: MW-20","","","",""
+"BIZ-14","Businesses & Enterprise","Pay on account (GBP 25,000 limit)","Built","KYB-verified Business Pro","/checkout/payment -> place_on_account_order","1. Pay a basket on account
+2. Push the owed total over GBP 25,000
+3. Try a currency missing from the limit map","* Credited on account and paid; due on the next invoice
+* Over the limit refused (USD 32,000, EUR 29,000 equivalents)
+* Unlisted currency: PF402 limit_not_configured
+Ref: MK-24 | gap: not walked live","","","",""
+"BIZ-15","Businesses & Enterprise","Pay an invoice from the wallet","Built","KYB-verified business member","/businesses/:h/billing, /api/finance/invoices/[id]/pay","1. Pay an issued invoice from the vault","* Invoice marked paid with a ledger entry; KYB required
+Ref: MW-21","","","",""
+"BIZ-16","Businesses & Enterprise","Overdue invoice withdraws pay on account","Built","Business with an overdue invoice (backdate)","/checkout/payment","1. Try to pay on account","* On account withdrawn until the invoice is paid
+Ref: finance-model 15 (#172)","","","",""
+"BIZ-17","Businesses & Enterprise","The Bench & re-hire","Built","Business member (Helia, Atlas)","/businesses/:h/talent, /api/workspace/bench","1. Open Talent; re-hire someone","* Every freelancer and team hired, with project counts
+* Re-hire opens an invitation; erased accounts leave the bench
+Ref: MW-48","","","",""
+"BIZ-18","Businesses & Enterprise","A business buys a One-Off or Task service","Not Built / Planned","Business member","/view/:id -> /checkout","1. Add a One-Off service as the business; go to Pay","* Ruled individuals-only for now (#457): checkout says so before Pay
+* place_wallet_order refuses a business basket PU422
+Ref: MK-56","","","",""
+"BIZ-19","Businesses & Enterprise","Business settings: visibility, archive, restore","Partial","Business owner","/businesses/:h/settings","1. Change visibility; archive; restore","* Spec: archive names its blockers; restore to active if ever published
+* Gap: settings unbuilt; a published business stays invite-only
+Ref: MW-45","","","",""
+"BIZ-20","Businesses & Enterprise","Business analytics, Standing & Projects modules","Not Built / Planned","Business member","/businesses/:h/{analytics,standing,projects}","1. Open each module","* Placeholders; Projects only links to /projects
+Ref: MW-49","","","",""
+"BIZ-21","Businesses & Enterprise","Departmental isolation & project Sets","Not Built / Planned","Business member, enterprise owner","Business / enterprise settings","1. Look for departments","* No departments model or access scoping
+Ref: MW-50","","","",""
+"BIZ-22","Businesses & Enterprise","Enterprise console & departmental controls","Not Built / Planned","Enterprise owner","/api/context/{enterprises,switch} only","1. Switch into the enterprise; look for a console","* No console route exists
+Ref: MW-52","","","",""
+"BIZ-23","Businesses & Enterprise","Enterprise KYB & vault money","Not Built / Planned","Enterprise owner","Enterprise vault","1. Try any enterprise vault move","* fn_kyb_missing refuses, and nothing can verify an enterprise yet
+Ref: MW-53","","","",""
+"BIZ-24","Businesses & Enterprise","Cross-department invoicing & negotiated rates","Not Built / Planned","Enterprise owner, operator","Enterprise billing","1. Look for negotiated-rate contracts","* Not built; nothing writes finance.negotiated_rates
+Ref: MW-54","","","",""
+"BIZ-25","Businesses & Enterprise","Adult proxy for minors in a business","Not Built / Planned","Business owner; a 13-17 account","Business members","1. Try to seat a minor","* Pending counsel; switch off; the DB refuses every minor seat
+Ref: ID-30 (#611)","","","",""
+"SESS-01","Sessions & Calendar","Calendar: events vs reminders","Built","Any","/calendar, /api/scheduling/{events,reminders}","1. Create an event (a time block) and a reminder (a moment)
+2. Switch day, week and month views","* An event occupies time; a reminder notifies at a moment (in-app)
+* Up to five alerts; default ten minutes before; one of twelve colours
+Ref: PJ-69","","","",""
+"SESS-02","Sessions & Calendar","Routines","Built","Any","/calendar, /api/scheduling/routines","1. Create a weekly routine; skip one occurrence; leave the routine","* Occurrences render; leaving gives passive entries their time back
+Ref: PJ-69","","","",""
+"SESS-03","Sessions & Calendar","Disruptive vs Passive entries","Built","Seller with public availability","/calendar entry setting; /[handle]/availability","1. Make an entry Disruptive; check availability
+2. Switch it to Passive","* Disruptive blocks bookings in its window; Passive does not
+* The owner's call per entry (#389)
+Ref: PRODUCT_SPEC Calendar (#389)","","","",""
+"SESS-04","Sessions & Calendar",".ics import & export","Built","Any","/calendar","1. Import an .ics file
+2. Export and open it in another calendar","* Import saves native entries
+* Export opens cleanly elsewhere in the right zones
+Ref: PJ-70 (#442)","","","",""
+"SESS-05","Sessions & Calendar","Entry invitations & RSVP (members)","Built","Host + invitee","/api/scheduling/{invites,rsvp}","1. Invite a member to an entry
+2. As the invitee accept, decline, tentative","* RSVP shows in the host's attendee panel
+* Gap: no push or email (in-app only)
+Ref: PJ-71","","","",""
+"SESS-06","Sessions & Calendar","External guest RSVP + emailed code","Built","External guest email; host","/rsvp/[token] (RsvpGate)","1. Host invites an outside email
+2. Guest opens /rsvp/[token]; enters the emailed code
+3. Guest joins the call","* The call link is revealed only after a good code
+* Guest mail honours bounces and suppression; the POST is origin-checked
+* Gap: hosted send (CD2)
+Ref: PJ-72 (NO4, #571)","","","",""
+"SESS-07","Sessions & Calendar","Reschedule handshake & vote (entries)","Built","Host + attendees","EventModal, /api/scheduling/{reschedule,calls}","1. Propose a new time; attendees vote
+2. Let the deadline pass","* Only the electorate's ballots count
+* A vote past its deadline settles on a timer (scheduling-settle-votes)
+Ref: PJ-73 (OPS2, #513)","","","",""
+"SESS-08","Sessions & Calendar","Connect / disconnect integrations","Built","Any; INTEGRATIONS_BACKEND_LIVE on","Settings > Integrations, /api/integrations/*","1. Connect Google; disconnect it","* OAuth round trip; tokens vaulted; disconnect revokes
+* Gap: no vault key rotation (PRD-H2)
+Ref: PJ-75","","","",""
+"SESS-09","Sessions & Calendar","Google Calendar two-way sync","Built","Connected Google account","Jobs integrations-calendar-sync, outbound-sync","1. Create a busy event in Google
+2. Create an entry in Projective","* Google busy time blocks Projective availability
+* The Projective entry is mirrored to Google
+Ref: PJ-76","","","",""
+"SESS-10","Sessions & Calendar","Outlook / Microsoft calendar sync","Built","Microsoft 365 test account","Same jobs","1. Connect Microsoft; repeat the two-way checks","* Same as Google
+* Gap: never run on a live Microsoft account (#386)
+Ref: PJ-76","","","",""
+"SESS-11","Sessions & Calendar","Project calendar (read & RSVP)","Built","Project participant","/projects/:slug/calendar","1. Open the project calendar; RSVP to an entry","* Read and RSVP only, by ruling (no create)
+Ref: PJ-74 (#343 C7 (a))","","","",""
+"SESS-12","Sessions & Calendar","Set availability & call offer","Built","Seller (e.g. saoirsebyrne)","/[handle] in place; /[handle]/edit/availability","1. Edit working hours, blackouts and the call offer (free and / or paid)","* Saved in the owner's zone; shown on /[handle]/availability
+Ref: MK-48","","","",""
+"SESS-13","Sessions & Calendar","Courtesy (free) discovery call","Built","Buyer; seller offering a free call","Profile Consultation modal, /view Contact","1. Request a free call at an offered time","* The host sees it on /calendar
+* An unanswered request expires after 72h (checked every 15 min)
+* 12-hour reschedule lockout and vote lead
+Ref: MK-49 | gap: rooms unproven on live Zoom / Microsoft","","","",""
+"SESS-14","Sessions & Calendar","Host answers a call","Built","Seller with call requests","/calendar CallActionBar","1. Confirm one, decline one, propose a new time for one
+2. Mark a no-show after its time","* The requester is told in-app each time
+* Gap: reminders in-app only
+Ref: MK-50","","","",""
+"SESS-15","Sessions & Calendar","Paid consultation","Built","Buyer; seller with a paid call","/[handle] Hire -> /checkout","1. Book and pay a paid call
+2. As host confirm","* Held on the host's Consultations engagement; on both calendars
+Ref: MK-51 (SCH-WP6)","","","",""
+"SESS-16","Sessions & Calendar","1-on-1 session listing (presets, RRULE, plan)","Built","Seller","/catalogue/:slug Availability; /catalogue/:slug/plan","1. Set presets and an RRULE; edit the session plan","* A block listing shows its sittings and plan (seed: Studio Fern's six-sitting mentorship)
+Ref: MK-39","","","",""
+"SESS-17","Sessions & Calendar","Book a single 1-on-1 session","Built","Buyer (e.g. chloewinters)","/view/:id or /:handle Hire -> /api/services/book-session","1. Pick a time; answer the intake questions; check out","* Escrow locked at checkout; on both calendars
+* Intake answers reach the order line
+Ref: MK-11","","","",""
+"SESS-18","Sessions & Calendar","Book a session block + 72h scheduling handshake","Built","Buyer + seller","/view/:id block -> checkout; session workspace","1. Book a 6-sitting block choosing only session 1
+2. Seller proposes times for the pencilled sittings; buyer approves or counters","* Line reads '1 of 6 sittings scheduled'; the rest pencilled a week apart
+* Each pencilled time agreed within 72h of payment (never later than 24h before it)
+* Past the deadline the pencilled time stands; seller reminded a day before
+Ref: MK-11 (#211, #411)","","","",""
+"SESS-19","Sessions & Calendar","Sell by the hour, sittings of their own length","Built","Seller; buyer","/catalogue/:slug Pricing Per hour; /plan lengths -> /view -> /checkout","1. Price per hour; give sittings different lengths
+2. Buy it as a block, then as a seat","* Each sitting = floor(rate x minutes / 60); a block = the sum; a seat = sittings x seats
+* Escrow holds exactly the charge; a per-hour listing with no length refused (PS501)
+Ref: MK-64 (#642)","","","",""
+"SESS-20","Sessions & Calendar","Open a cohort (manual)","Built","Seller","/catalogue/:slug Availability, /api/catalogue/cohorts","1. Open a cohort: seats, first sitting, cadence, enrolment close, minimum
+2. Add a sitting afterwards; rename one","* Cohort shows its start, cadence, close and minimum on /view
+* Seat-holders see the added sitting on their calendar
+Ref: MK-40 | gap: seller half not walked live","","","",""
+"SESS-21","Sessions & Calendar","Rolling weekly cohorts","Built","Seller; buyer","/catalogue/:slug/plan Rolling weekly; /view Starts picker","1. Give each session a weekday and time; save
+2. As a buyer open Starts","* Each week's session 1 opens a run four weeks ahead; a run that closes empty is cancelled quietly
+* The buyer lands on the earliest run with a seat and may pick a later one
+Ref: MK-63 (SC11)","","","",""
+"SESS-22","Sessions & Calendar","Reserve a cohort seat","Built","Buyer","/view/:id seat panel -> checkout","1. Ask for more seats than remain
+2. Ask for a valid count; pay","* Seat field capped at the REAL remaining seats; an over-count refused at submit
+* reserve_seat holds the line; the capacity line updates
+Ref: MK-12 | gap: live seat checkout not walked","","","",""
+"SESS-23","Sessions & Calendar","Waitlist (FIFO, 48h held seat)","Built","Two buyers on a full cohort's waitlist","/api/services/waitlist; seller Clients tab","1. Join the waitlist as both buyers
+2. Free a seat","* The first in line is invited with a seat held 48h
+* The hold converts on purchase or expires to the next
+* Gap: the invite is in-app only
+Ref: MK-13 (#455)","","","",""
+"SESS-24","Sessions & Calendar","Multi-seat share link & claim","Built","Buyer of several seats; other signed-in people","/view/:id lane Your seats -> /invite/:token (s-)","1. Open the share link from the lane
+2. Others claim seats; the buyer turns the link off","* First come first served until the first session; nothing charged (sponsored membership)
+* The buyer sees who claimed; shared seats end with the buyer's
+Ref: MK-61 | gap: the link is not emailed","","","",""
+"SESS-25","Sessions & Calendar","Join a cohort that has started (continuous enrolment)","Not Built / Planned","Seller; a late buyer","Offer section toggle","1. Turn on 'allow continuous enrollment'; join after the first sitting","* The toggle does nothing; enrolment closes by the first sitting (#498 (b))
+* Rolling listings give the next run instead
+Ref: MK-59","","","",""
+"SESS-26","Sessions & Calendar","Auto-room & join (Zoom, Meet, Teams, custom)","Built","Host with a conferencing integration","/meet/:roomSlug, /api/sessions/webhooks/:provider","1. Book a sitting; open /meet/:roomSlug at its start","* Room created for the provider; the join link shown only to participants
+* Presence recorded from provider webhooks
+Ref: PJ-77 | gap: unproven on live Microsoft and Zoom","","","",""
+"SESS-27","Sessions & Calendar","Digital Handshake: presence -> 24h review -> release","Built","Host + attendee in a sitting","Session workspace","1. Both join and stay over 80% of the sitting
+2. Wait out the 24h review window","* Released to the host as Pending after 24h (negative consent), Available after 7 days
+* No presence data at all: held for review, never auto-released
+* A host's own attestation is not evidence
+Ref: MK-52 (#343 C5, #383)","","","",""
+"SESS-28","Sessions & Calendar","No-show claim -> attendance audit","Built","Attendee claiming a no-show","/api/sessions/sittings/:id/no-show","1. Host absent the first 15 min while the attendee joined; claim
+2. Both present over 80%; claim
+3. Exactly 80%, or an email-only presence match; claim","* Host absent in the first 15 min: instant refund
+* Both in the room over 80% of time actually present: dismissed (exactly 80% is not enough)
+* Ambiguous: manual audit
+Ref: PJ-44 | gap: never run on live Zoom / Teams","","","",""
+"SESS-29","Sessions & Calendar","Session files (reveal policy)","Built","Seller with plan files; a booked buyer (walked: saoirsebyrne / theo)","/catalogue/:slug/plan files -> session sidebar Session files","1. Attach files On booking, At session start, After session, Manual reveal
+2. As the buyer fetch each; as host press Reveal now","* On booking: 200; Manual: 404 until Reveal now, then one notice and 200
+* Publishing freezes the files; a full refund closes them
+* Gap: no phone entry to the session sidebar (#638 (b))
+Ref: MK-65 (#638)","","","",""
+"SESS-30","Sessions & Calendar","Provider reads a booking's intake answers","Not Built / Planned","Seller","Session workspace","1. Look for the buyer's intake answers","* Stored on order lines, but no host read surfaces them
+Ref: MK-55","","","",""
+"SESS-31","Sessions & Calendar","Reschedule a 1-on-1 sitting","Built","Buyer + seller","Session workspace","1. Propose a move more than 24h ahead
+2. Try to move one inside 24h","* A move needs the other side's handshake
+* Moves lock at the 24h money window
+Ref: MK-54 (#575)","","","",""
+"SESS-32","Sessions & Calendar","Group sitting vote & dissent exit","Built","Seat-holders of a started cohort","Session workspace","1. Provider proposes a move; seat-holders vote
+2. A dissenter leaves","* The vote is decided at least 24h before both times
+* The dissenter leaves refunded for the sittings not yet held
+Ref: MK-54 (#344 (f), #576)","","","",""
+"SESS-33","Sessions & Calendar","Cancel more than 24h ahead -> full refund","Built","Buyer (Dev Context Switcher sessionCancelWindow previews)","Session sidebar, /api/sessions/memberships/:id/cancel","1. Press Cancel; read the preview; confirm","* Cancel says the outcome BEFORE the press (fn_cancel_preview)
+* Full refund to the buyer
+Ref: MK-53","","","",""
+"SESS-34","Sessions & Calendar","Cancel inside 24h -> forfeit","Built","Buyer inside 24h","Same","1. Press Cancel inside 24h","* Preview says the provider keeps the payment (time protection); escrow released to the provider
+Ref: MK-53","","","",""
+"SESS-35","Sessions & Calendar","60-minute late-booking grace","Built","Buyer who booked inside the 24h window","Same","1. Book a sitting under 24h away; cancel within 60 minutes
+2. Repeat, cancelling after 61 minutes","* Within 60 min and before the start: full refund
+* After 60 min: the forfeit rule
+* A group seat is judged against its cohort's first sitting
+Ref: MK-53, finance-model 4","","","",""
+"SESS-36","Sessions & Calendar","Provider cancels -> automatic full refund","Built","Seller","Session workspace","1. Cancel a booked sitting as the provider","* Full escrow back to the buyer at once; buyer told
+Ref: PRODUCT_SPEC 24-Hour Rule","","","",""
+"SESS-37","Sessions & Calendar","Seller cancels a cohort before it starts","Built","Seller with seats sold","/api/catalogue/cohorts","1. Cancel the cohort","* Every seat refunded; the waitlist kept in order
+Ref: MK-40 (#498)","","","",""
+"SESS-38","Sessions & Calendar","A group cohort completes after its last sitting","Not Built / Planned","System","Cohort status","1. Hold the last sitting; read the cohort's status","* No writer moves active -> completed; the seats still settle
+Ref: MK-58","","","",""
+"MKT-01","Digital Marketplace & Checkout","Create a listing (Quick-Init)","Built","Payout-ready seller (e.g. marisdelacroix)","/catalogue?create=..., /api/catalogue/create","1. Pick a type (a service model or a product); name it; create","* Draft created; lands in the item workspace
+Ref: MK-35","","","",""
+"MKT-02","Digital Marketplace & Checkout","Item workspace sections","Built","Seller","/catalogue/:slug","1. Walk Basics, Offer, Pricing, Availability, Media, Buyer questions, SEO","* Each section saves; the publish checklist updates live
+* An extra revision round costs at most half the price
+Ref: MK-36 (#525)","","","",""
+"MKT-03","Digital Marketplace & Checkout","Buyer questions & follow-up logic","Built","Seller","/catalogue/:slug/questions","1. Add yes/no, choice and number questions
+2. Make one follow a number above, below or between figures","* Follow-ups show / hide from earlier answers (an untouched number reads its starting value)
+* The builder refuses a follow-up with nothing above it
+* A priced guide quotes linearly
+Ref: MK-36 (SC13, #639)","","","",""
+"MKT-04","Digital Marketplace & Checkout","Pipeline service: fixed vs tiered intensity","Built","Seller; a client buying","/catalogue/:slug Offer, Pricing; /view","1. Sell one service Fixed and one Tiered with its own Low / High prices
+2. As the client add each to Projects; create tickets","* Fixed: the client reads intensity and price, cannot change them
+* Tiered: the client picks L/S/H at the seller's prices, else 0.75x / 1.5x
+* Instantiated stages carry the listing's CREATE category
+Ref: MK-38 (SC2)","","","",""
+"MKT-05","Digital Marketplace & Checkout","Digital product with files & licence","Built","Seller (e.g. renkoda)","/catalogue/:slug Offer > AttachmentList","1. Attach library files and a licence; publish
+2. Replace a file after publishing","* The version is frozen at publish into the private originals bucket
+* Existing purchases keep the version they bought
+Ref: MK-37 | gap: publish -> copy -> download not walked live","","","",""
+"MKT-06","Digital Marketplace & Checkout","Publish gates (file required, payout-ready)","Built","Seller with no file; juno (not payout-ready)","/catalogue/:slug Publish","1. Publish a product with no file
+2. As juno try to publish","* Refused PG422 'a file to deliver'; the checklist says Attach a file to deliver
+* juno sees 'Verify to publish'
+Ref: MK-60, MW-14","","","",""
+"MKT-07","Digital Marketplace & Checkout","Publish, pause, archive, duplicate, batch, delete","Built","Seller","Console, /api/catalogue/{status,batch,duplicate}","1. Publish; pause; duplicate; batch-archive; delete a draft","* Only the definer door moves status (a direct write gets 42501)
+* A first publish tells followers, one notice a day
+* Gap: published unscreened (PRD-D10)
+Ref: MK-41 (SC4)","","","",""
+"MKT-08","Digital Marketplace & Checkout","Edit a published listing within its locks","Built","Seller","/catalogue/:slug","1. Try to clear the cover or the stage; change the currency","* A published listing keeps its cover and stage (PG422)
+* Currency locked; 'promoted' is the plan check's alone
+Ref: MK-57","","","",""
+"MKT-09","Digital Marketplace & Checkout","Buyer simulation / preview","Built","Seller","/catalogue/:slug/simulate","1. Open the simulator","* Renders the buyer's view; purchase controls do not transact
+Ref: MK-42","","","",""
+"MKT-10","Digital Marketplace & Checkout","Listing analytics","Built","Seller","/catalogue?view=analytics","1. Open analytics; view your listing twice as a guest","* One view per viewer per listing per 30 min; the seller's own and crawlers excluded
+* Seed carries 91 days of traffic
+Ref: MK-43 (SC5)","","","",""
+"MKT-11","Digital Marketplace & Checkout","Clients pipeline","Built","Seller","/catalogue?view=clients, /api/catalogue/clients","1. Open Clients; open an inquiry and a quote","* An inquiry opens /messages/dm-<buyer>; quotes answered in the drawer; no uuid links
+Ref: MK-44 (SC6)","","","",""
+"MKT-12","Digital Marketplace & Checkout","Seller promo codes","Built","Seller (or a team's publish_listings holder)","/catalogue?view=promotions","1. Issue a code over chosen product listings; archive it
+2. Redeem it twice from one account","* Discounts only that seller's lines; the seller funds it
+* One redemption per account by default; 429 with Retry-After past 10 tries
+Ref: MK-26 (CK2, #536)","","","",""
+"MKT-13","Digital Marketplace & Checkout","Request to Sell & client royalty (0-50%)","Built - Feature Flag Off","Paid maker of a released stage + its client; sale_grants_enabled on locally","Project Overview ?sell=","1. Maker asks to sell named delivered files with a royalty
+2. Client grants some files and declines others","* Royalty 0-5000 bp of the seller's net, fixed at the grant; the client approves or declines, never counters
+* A grant mints a draft with provenance that delivers only granted files
+* Each sale: commission, then royalty; a refund takes it back
+Ref: MK-46 (SC7, #493)","","","",""
+"MKT-14","Digital Marketplace & Checkout","Product: Buy now or Add to basket","Built","Buyer","/view/:id","1. Add a product to the basket
+2. Buy now another","* The basket drawer updates; Buy now opens /checkout/payment for one line
+Ref: MK-08, MK-19","","","",""
+"MKT-15","Digital Marketplace & Checkout","Pipeline service: Add to Projects","Built","Client","/view/:id -> /api/services/instantiate-pipeline","1. Add a Pipeline service to Projects
+2. Cancel a funded one from the Overview band (also at 390 px)","* An engagement with the blueprint's stages is created
+* Cancel settles first; unclaimed escrow binds nobody until a claim
+Ref: MK-09, PJ-04","","","",""
+"MKT-16","Digital Marketplace & Checkout","One-Off / Single-Task service: scope -> basket -> pay","Built","Individual client","/view/:id -> /api/services/configure","1. Configure the scope; add to basket; pay","* Payment creates the seller-owned engagement with milestone 1 held (or every milestone under whole-project prepay)
+Ref: MK-10 (#457)","","","",""
+"MKT-17","Digital Marketplace & Checkout","Basket: remove, save for later, lists, owner switch","Built","Buyer (noor has a parked one-off)","Basket drawer, /basket, /api/basket/*","1. Remove a line; save one for later; move one to a list
+2. Switch the basket's owner to a business","* Totals update in tabular figures
+* Switching owner re-prices for the acting entity
+Ref: MK-18","","","",""
+"MKT-18","Digital Marketplace & Checkout","Platform promo codes","Built","theo (WELCOME10 already applied)","Basket promo field, /api/basket/promo","1. Apply STUDIO20, SPRING15, FOUNDERS50 and BETA5 in turn","* WELCOME10 (10%) and STUDIO20 ($20) redeem
+* SPRING15 expired, FOUNDERS50 fully redeemed, BETA5 withdrawn: each with a plain reason
+* A platform code's cost is the platform's
+Ref: MK-26, Seed.md Checkout states","","","",""
+"MKT-19","Digital Marketplace & Checkout","Checkout step 1: review","Built","Buyer with a basket","/checkout","1. Open /checkout","* Lines grouped by seller; the step rail reads Review > Details > Payment > Confirmation
+Ref: MK-18","","","",""
+"MKT-20","Digital Marketplace & Checkout","Checkout step 2: details","Built","theo (no saved details) vs noor (complete)","/checkout/details","1. As theo fill delivery and billing
+2. As noor confirm the prefilled details","* Required fields validated inline and saved for next time
+* No tax shown (tax switch off)
+Ref: MK-20","","","",""
+"MKT-21","Digital Marketplace & Checkout","Checkout step 3: pay from the wallet","Built","Buyer with a balance","/checkout/payment -> place_wallet_order","1. Pay from the wallet
+2. As noor try with the session line unparked","* Order placed; wallet debited; escrows / entitlements created
+* A line the wallet cannot settle blocks until parked
+* No wallet + card split (CO17 planned)
+Ref: MK-21","","","",""
+"MKT-22","Digital Marketplace & Checkout","Pay by card (saved or new, 3DS)","Built","Buyer; Stripe test mode","/checkout/payment -> Stripe","1. Pay with test card 4242 4242 4242 4242
+2. Pay with 3DS card 4000 0025 0000 3155; pass the challenge
+3. Pay with decline card 4000 0000 0000 0002","* Confirmed after the signed webhook; survives a reload
+* The 3DS challenge completes
+* A decline shows a plain error and charges nothing
+Ref: MK-22","","","",""
+"MKT-23","Digital Marketplace & Checkout","Express pay (Apple Pay, Google Pay, PayPal)","Built","Buyer on iOS Safari / Android Chrome; domains registered","/checkout/payment","1. Pay with each wallet","* A redirect wallet returns to its confirmation exactly once
+* Gap: needs 'deno task stripe:domains --apply' and live device runs
+Ref: MK-23 (CK6)","","","",""
+"MKT-24","Digital Marketplace & Checkout","Digital non-refundable download checkbox","Built","Buyer with a product line","/checkout/payment","1. Press Pay with the box unticked
+2. Tick it; pay","* Notice + unticked box whenever a line delivers files; Pay blocked until ticked
+* The tick is recorded with the purchase
+Ref: PRODUCT_SPEC (A8)","","","",""
+"MKT-25","Digital Marketplace & Checkout","Checkout step 4: confirmation, receipt, .ics","Built","Buyer after paying","/checkout/confirmation, /api/checkout/{order,calendar}","1. Read the confirmation; download the receipt; add sittings to a calendar","* A block's receipt lists every sitting
+* Gap: ?order= is a raw uuid (PRD-J6)
+Ref: MK-30","","","",""
+"MKT-26","Digital Marketplace & Checkout","Order history","Built","Buyer with many orders","/checkout/orders","1. Open orders; page through","* Every past order of the acting account, keyset-paged, each line linked home
+Ref: MK-30 (CK3)","","","",""
+"MKT-27","Digital Marketplace & Checkout","Receive & download a purchased product","Built","Buyer of a two-file bundle","/checkout/confirmation, /files?source=purchases, /api/downloads/[entitlement]/[fileId]","1. Download both files
+2. Open Purchases in Files","* Entitlement written in the purchase's own transaction; downloads stream after an RLS gate
+* The first full download is recorded as delivery
+Ref: MK-29 (CK1) | gap: live walk pending; no per-entitlement daily ceiling","","","",""
+"MKT-28","Digital Marketplace & Checkout","Download refused (refunded, revoked, foreign)","Built","A second buyer; a refunded purchase","/api/downloads/...","1. Open another buyer's download URL
+2. Refund a purchase; retry its download","* Both answer 404
+Ref: MK-29","","","",""
+"MKT-29","Digital Marketplace & Checkout","Pay in the buyer's own currency","Built - Feature Flag Off","Buyer; pay-in switched off","/checkout/payment?pay_in=","1. Add ?pay_in=EUR on a GBP basket","* Off: charged in the listing currency
+* When on: charged in the buyer's currency at a live rate
+Ref: MK-27 (#435)","","","",""
+"MKT-30","Digital Marketplace & Checkout","Cancel a digital product before download","Built","Buyer while the sale is clearing","/checkout/orders","1. Cancel the product line before downloading","* The page says what comes back first; the line reads cancelled / refunded
+Ref: MK-31 (DB21, #542)","","","",""
+"MKT-31","Digital Marketplace & Checkout","Post-download fault report","Built","Buyer after a full download; operator","/checkout/orders > report a problem (/api/checkout/orders/[entitlement]/problem)","1. Report a faulty or missing file
+2. As the operator rule on it","* After a full download Cancel gives way to the report
+* The operator's ruling refunds or rejects; the buyer is told
+Ref: MK-31 (#543)","","","",""
+"MKT-32","Digital Marketplace & Checkout","Leave a review; seller reply","Built","Buyer with a completed anchor; seller","/projects/:slug?review=, /view ReviewsPanel, /:handle/reviews","1. Review a downloaded product from Purchases
+2. As the seller reply on /view","* The average moves; the seller is told; the reply renders under the review
+* A withdrawn or hidden review leaves every average
+Ref: MK-32, MK-34","","","",""
+"MKT-33","Digital Marketplace & Checkout","Product review presentation","Partial","Buyer + seller of a product","/view/prd-... ReviewsPanel, ReviewDialog","1. Review a product; read it on /view and in the notices
+2. Open the dialog at 390 px","* Expected: it reads as a product review
+* Known: labelled 'Rated as helper' / 'Verified engagement'; the notice says 'rated you'; at 390 the dialog floats instead of a bottom sheet
+Ref: MK-66","","","",""
+"MKT-34","Digital Marketplace & Checkout","Asset protection, takedown & copyright report","Not Built / Planned","Seller, operator","Proposed /api/catalogue/files/*","1. Look for a takedown or copyright report path","* Phases 0-1 built (no signed URL reaches a browser); phases 2-7 and the inbound copyright path not built
+Ref: MK-47 (#393)","","","",""
+"FIN-01","Wallets, Escrow & Payouts","Stripe Connect Express onboarding (KYC Level 2)","Built","Freelancer: chloewinters (unverified) or juno (KYC pending)","/settings/verification, /api/finance/connect/*","1. Start payout-account onboarding with Stripe test data
+2. Return to Projective","* Accounts v2 onboarding returns with a status; the payout-ready gate opens
+* Gap: no step-up on payout-account changes
+Ref: MW-12","","","",""
+"FIN-02","Wallets, Escrow & Payouts","Identity verification (Stripe Identity)","Built","Freelancer","/settings/verification, /api/finance/identity/session","1. Start the identity check; finish with a Stripe test document","* Verified status shown; verification stamp on the profile
+Ref: MW-13","","","",""
+"FIN-03","Wallets, Escrow & Payouts","Payout-ready earning gate (no forever-escrow)","Built","Buyer of a non-payout-ready seller; juno","Checkout; seat reservation; publish","1. Buy from a seller who is not payout-ready
+2. Reserve a seat from one","* Checkout reads seller_unavailable; seat reservation answers 403
+* The seller sees 'Verify to publish'
+Ref: MW-14 (DB15) | gap: seller-side refusal not walked","","","",""
+"FIN-04","Wallets, Escrow & Payouts","Wallet overview & scope carousel","Built","Persona with personal + team wallets (e.g. kwamemensah)","/wallet?w=, /api/wallet/{overview,switcher,funding}","1. Switch scopes; reload on a ?w= URL","* Scope addressable by ?w=
+* Cross-currency total marked an estimate, naming what it excludes; tabular figures
+Ref: MW-01","","","",""
+"FIN-05","Wallets, Escrow & Payouts","Top up by card","Built","Adult persona; Stripe test mode","Wallet hero Top up, /api/wallet/action","1. Top up 50 with the 4242 card","* Balance credited after the signed webhook; a ledger row written
+Ref: MW-02","","","",""
+"FIN-06","Wallets, Escrow & Payouts","Saved cards","Built","Client / business member","/api/finance/cards/*","1. Add a card; make it default; remove another","* The default is used at checkout; a removed card is gone
+Ref: MW-03","","","",""
+"FIN-07","Wallets, Escrow & Payouts","Transfer between own wallets / into a vault","Built","Persona with two same-currency wallets","/api/wallet/action","1. Transfer between them
+2. Try a cross-currency transfer","* Same-currency moves at once
+* Cross-currency refused (Convert is off)
+Ref: MW-04","","","",""
+"FIN-08","Wallets, Escrow & Payouts","Vault access rights","Built","Team admin / business member","/api/wallet/access","1. Grant add, spend, withdraw and distribute separately; try each","* Each right gates only its own action
+Ref: MW-05","","","",""
+"FIN-09","Wallets, Escrow & Payouts","Fund a ticket stage (basket, wallet, Buy now, card)","Built","Client (e.g. hannahcole for Helia)","Ticket funding line -> basket or Buy now","1. Fund one stage through the basket from the business wallet
+2. Fund another by Buy now with a 3DS card","* Held after the signed webhook and still held after a reload
+* A short wallet and an already-paid stage are refused
+Ref: PJ-23 (TK2, #557)","","","",""
+"FIN-10","Wallets, Escrow & Payouts","Prepaid later-stage reservations","Built","Client funding ahead","Buy now on a later stage","1. Prepay two later stages in one Buy now
+2. View the ticket as the freelancer","* Debited into reserved escrows at each stage's own price
+* Everyone sees which stages are prepaid, never the amounts
+Ref: PJ-23 (TK1, #556)","","","",""
+"FIN-11","Wallets, Escrow & Payouts","Refund an unreached prepaid stage","Built","Payer of a reserved stage","Ticket Finances","1. Refund one prepaid stage before it is reached
+2. Send a ticket back to New","* The refund returns that reservation
+* Back to New gives every reservation back
+Ref: PJ-23 (TK1)","","","",""
+"FIN-12","Wallets, Escrow & Payouts","Unclaimed prepaid escrow TTL (5 d / 7 d)","Built","Payer of an unclaimed prepaid ticket (backdate)","15-minute sweep","1. Leave a service ticket unclaimed 120h and a project ticket 168h","* Each returns whole to the payer's wallet, no fee (a wallet credit)
+* Service 120h, client project 168h (prepaid_*_ttl_hours)
+Ref: finance-model 8 (#428)","","","",""
+"FIN-13","Wallets, Escrow & Payouts","Chain Reaction auto-funding","Built","Client with a next stage waiting","Accept submission","1. Accept with enough wallet balance
+2. Repeat with the client wallet short","* Next stage funded at its own price
+* Short wallet: the next stage waits as Needs funding; the approved one is still paid
+Ref: PJ-29, PRODUCT_SPEC #165","","","",""
+"FIN-14","Wallets, Escrow & Payouts","Fund states: locked -> pending (7 d) -> available","Built","Freelancer with a release","/wallet, /wallet/transactions","1. Get a stage approved
+2. Pass 7 days (backdate)","* locked while held; pending 7 days (available_at = released_at + 7 d); then available
+* on_hold only while disputed
+Ref: finance-model 7","","","",""
+"FIN-15","Wallets, Escrow & Payouts","5% stage-completion fee","Built","Freelancer; client","Release breakdown, invoice","1. Release a stage on a Free and on a Pro plan","* A flat 5% on every plan, never tapered; shown inside the total
+* The deadline bonus bears no fee (fee on the amount only)
+Ref: finance-model 1.1, 16.4","","","",""
+"FIN-16","Wallets, Escrow & Payouts","Standing-tapered marketplace commission","Built","Sellers at different rungs (seed: all L1)","place_wallet_order on product sales","1. Sell a product as an L1 seller; read the split","* L1 / L2 8%, L3 7.5%, L4 7%, L5 6.5%; no plan buys a lower rate
+Ref: MW-30 (DB11)","","","",""
+"FIN-17","Wallets, Escrow & Payouts","Withdraw to a bank","Built","Payout-ready freelancer with available balance (marisdelacroix)","Wallet hero Withdraw; job /api/finance/cron/payouts","1. Withdraw part of the available balance
+2. Try more than is available","* Paid in the wallet's own currency (that settlement currency enabled in Stripe)
+* Over-balance refused; a short-balance transfer is returned and alerts
+* Gap: no step-up
+Ref: MW-15","","","",""
+"FIN-18","Wallets, Escrow & Payouts","Payout schedules (weekly, monthly, threshold)","Built","marisdelacroix (monthly), kwamemensah (threshold)","Wallet config; job payout-schedules","1. Change the schedule; run the job","* The payout fires on the schedule
+* Gap: the HTTP job skips without the FINANCE cron secret
+Ref: MW-17 (DB4)","","","",""
+"FIN-19","Wallets, Escrow & Payouts","Failed or cancelled bank payout","Built","Owner of a team/business payout","Webhook payout.failed (Stripe test bank account 000111111116)","1. Trigger a failed test payout","* The owner and withdrawers are told; the notice links the payout's details
+* Gap: no wallet notice (SV8 step 3)
+Ref: MW-16","","","",""
+"FIN-20","Wallets, Escrow & Payouts","Instant payouts","Not Built / Planned","Freelancer","Wallet","1. Look for an instant payout","* Refused instant_payout_planned
+Ref: MW-18","","","",""
+"FIN-21","Wallets, Escrow & Payouts","AML Safety Hold (72h)","Built - Feature Flag Off","New account / high-risk move; aml_safety_hold_enabled on locally","Withdraw","1. Withdraw from a new account with the switch on","* The withdrawal waits 72h
+* Off by default, pending counsel
+Ref: PRODUCT_SPEC Safety Hold (#529)","","","",""
+"FIN-22","Wallets, Escrow & Payouts","Display currency switcher","Built","Any (noor displays AED)","Header currency switcher","1. Switch to AED, JPY, GBP","* Prices converted for display only; charged in the listing currency
+* JPY shown with no decimals
+* Gap: seeded rates; no staleness mark yet (UI5)
+Ref: MK-28","","","",""
+"FIN-23","Wallets, Escrow & Payouts","Nine settlement currencies","Built","Seller pricing a listing","/catalogue/:slug Pricing; wallets","1. Price in GBP, then try AED, INR, NGN","* Settles in GBP USD EUR CAD AUD JPY SGD CHF ZAR
+* AED, INR, NGN are display-only: pricing in them refused (22023)
+Ref: MW-11 (#423)","","","",""
+"FIN-24","Wallets, Escrow & Payouts","Convert between currencies (FX quote)","Built - Feature Flag Off","Persona with wallets in two currencies","Wallet Convert; fund_with_conversion","1. Look for Convert","* Built and switched off (DB18, #586)
+* When on: a quote with the rate before the commit
+Ref: MW-04","","","",""
+"FIN-25","Wallets, Escrow & Payouts","Transactions, CSV export & analytics","Built","Any","/wallet/transactions, /wallet/analytics","1. Filter transactions; export CSV; open analytics","* CSV matches the filtered list; tabular figures
+Ref: MW-09","","","",""
+"FIN-26","Wallets, Escrow & Payouts","Statements & bills (PDF)","Built","Any","/wallet/invoices, /api/finance/{statements,invoices}/[id]/pdf","1. Download a bill PDF and a statement PDF","* The PDF opens; a refused download says why in words
+Ref: MW-10 | gap: tax lines planned","","","",""
+"FIN-27","Wallets, Escrow & Payouts","Recurring deposits","Built","Client / business with a saved card","/api/wallet/action; deposits job","1. Set a weekly deposit; run the job","* The deposit runs and is ledgered
+* Gap: the job skips without the cron secret
+Ref: MW-07","","","",""
+"FIN-28","Wallets, Escrow & Payouts","Pots & reserves","Not Built / Planned","Freelancer / team admin","Wallet lane","1. Try to create a pot","* Locked (pots_not_running) until the UI3 dialogs exist
+Ref: MW-06","","","",""
+"FIN-29","Wallets, Escrow & Payouts","Income Smoother","Not Built / Planned","Freelancer (seed: marisdelacroix enrolled)","Wallet config","1. Configure the smoother","* Refused smoother_planned
+Ref: MW-08","","","",""
+"FIN-30","Wallets, Escrow & Payouts","See my plan","Built","Any adult","/settings/billing","1. Open Settings > Billing","* Current plan and price in the viewer's currency; hidden for minors
+Ref: MW-26","","","",""
+"FIN-31","Wallets, Escrow & Payouts","Buy, upgrade, downgrade or cancel a plan","Built","Team owner or billing admin","/pricing Choose / Change plan / Manage plan","1. Choose Pro (Stripe Billing Checkout, test card)
+2. Change plan (a downgrade at period end); Manage plan to cancel","* The webhook records each change; entitlements follow
+* Offered only to whoever may bill the account
+Ref: MW-27, MW-29","","","",""
+"DISP-01","Disputes & Fair Exit","Stage Fair Exit (end a stage early)","Built","Client; a stage with claimed tickets and a deadline","FairExitDialog, .../fair-exit","1. End the stage at about 40% of its duration
+2. Pick a client tier above the floor","* Floor: under 25% -> 0, 25-75% -> 50, over 75% or a submission awaiting review -> 100
+* Each ticket settles at max(client tier, floor); the client may only raise it
+* E.g. 1,000 at 40%: 500 / 500 once the 48h window closes
+Ref: PJ-39 (#602)","","","",""
+"DISP-02","Disputes & Fair Exit","Ticket Fair Exit (End this ticket)","Built","Client","Ticket view > End this ticket","1. End one ticket mid-work","* The same floor per ticket; other tickets untouched
+Ref: PJ-39","","","",""
+"DISP-03","Disputes & Fair Exit","Fair Exit without a deadline","Built","Client; a stage with no deadline","FairExitDialog","1. Exit with no submission, with one on file, with one accepted","* Floor 0% / 50% / 100%; a draft never counts
+Ref: finance-model 3","","","",""
+"DISP-04","Disputes & Fair Exit","Contest a Fair Exit (48h window)","Built","Payee freelancer","Ticket Finances > Contest","1. Contest inside 48h
+2. Try after 48h","* A contest opens a ticket dispute on that money
+* After the window no contest; uncontested settles at the tier and the client's refund arrives
+Ref: PJ-46 (#594, #602)","","","",""
+"DISP-05","Disputes & Fair Exit","Raise a ticket / stage dispute (Phase 1)","Built","Client or freelancer on held or clearing money","DisputeCaseDialog (ticket view)","1. Raise a dispute; propose a split","* Ticket frozen and tagged Disputed
+* 48h respondent deadline (Phase 1 cooling-off)
+* Earnings still clearing frozen (on_hold)
+Ref: PJ-43 (EX2)","","","",""
+"DISP-06","Disputes & Fair Exit","Mutual split offer accepted","Built","Both parties","DisputeCaseDialog","1. The other party accepts the split offer","* Split executes at once; the dispute closes; both told
+Ref: PJ-43","","","",""
+"DISP-07","Disputes & Fair Exit","Evidence Vault freeze","Built","Parties of a raised dispute","DisputeCaseDialog","1. Raise; read the vault hash
+2. Edit a message or submission afterwards","* Hashed snapshot: terms, escrows, history, submissions with file hashes, the stage's rooms
+* Later edits leave the frozen snapshot unchanged; files copied to a private store
+Ref: PJ-43 (EX3)","","","",""
+"DISP-08","Disputes & Fair Exit","Dispute Summary PDF","Built","Parties","DisputeCaseDialog download","1. Download the case summary PDF","* The PDF carries the agreed terms, the evidence and the vault hash
+Ref: PJ-43","","","",""
+"DISP-09","Disputes & Fair Exit","Respond with evidence; escalate (Phase 2)","Built","Respondent; either party","DisputeCaseDialog","1. Respond with a statement and files
+2. Escalate, or let the 48h deadline lapse","* A statement, an escalation or the deadline sends it to a Projective auditor
+* finance-dispute-sweep is registered
+Ref: PJ-45","","","",""
+"DISP-10","Disputes & Fair Exit","Auditor ruling (release / refund / split)","Built","Operator rosalindqvist","/admin/disputes, /api/finance/disputes/[id]/{resolve,escalate}","1. Rule release, refund and split on three cases","* Money moves per the ruling; release refuses an open dispute
+* Gap: no deadline on under_review; parties told in-app only
+Ref: MW-59","","","",""
+"DISP-11","Disputes & Fair Exit","Disputes block complete, cancel and archive","Built","Client of a disputed project","Kebab Complete / Cancel / Archive","1. Try each while a dispute is live","* Complete and Cancel refused PD409; Archive refused while held (PF409)
+Ref: PJ-40, PJ-41, PJ-42","","","",""
+"DISP-12","Disputes & Fair Exit","Stripe chargeback (charge.dispute.*)","Built","Card buyer; Stripe test mode + signed webhook","Pay with dispute card 4000 0000 0000 0259","1. Pay with the dispute test card
+2. Let the dispute open; run one won and one lost","* The payee's still-clearing money is frozen and recovered first
+* Ledgered in any event order; platform losses on /admin/ledger
+Ref: MW-19 (DB2, DB6) | gap: won / lost test run not recorded","","","",""
+"DISP-13","Disputes & Fair Exit","Contest a workload verdict","Not Built / Planned","Freelancer","Ticket view","1. Look for a contest on a workload outcome","* Not built (W8)
+Ref: PJ-46","","","",""
+"COMM-01","Messaging & Notifications","Stage room & Discussion chat","Built","Client + freelancer on a stage","/projects/:slug/discussion, [channelId]/chat","1. Send from A while B has the chat open
+2. Edit; delete for everyone","* Arrives in B's open chat by long-poll, no reload
+* Read marks update; edits and deletes reach readers live
+Ref: PJ-47 (MS3)","","","",""
+"COMM-02","Messaging & Notifications","Chat limits & archived room","Built","Sender","Any project room","1. Send an 8,001-character message
+2. Send 61 messages inside a minute
+3. Post in an archived room","* Over 8,000 characters refused
+* The 61st message in a minute refused
+* An archived room refuses the post at the database
+Ref: PJ-47 (T&S P2d, #630)","","","",""
+"COMM-03","Messaging & Notifications","Team & business private project rooms","Built","Team member on a live seat; business client side; an outsider","Stage tree","1. Open the stage tree as each","* A team's room opens when its seat goes live; a business's on every stage of a business-client project
+* Only that team, or the client side, can read
+Ref: PJ-48 (CH2)","","","",""
+"COMM-04","Messaging & Notifications","Team & business channels","Built","Team / business members","/teams/:h/channels/*, /businesses/:h/channels/*","1. Post in a channel; open its Files","* Members only; such channels cannot be deleted
+Ref: MW-37","","","",""
+"COMM-05","Messaging & Notifications","Direct messages & groups","Built","Any two adults","/messages/:id, /api/messaging/*","1. Start a DM; create a group; add a member; set a group photo","* Addressed by cht- refs through one send door
+* Gap: the group photo is unscreened
+Ref: PJ-49","","","",""
+"COMM-06","Messaging & Notifications","Inbox folders: Primary, Requests, Archived","Built","Any (noor has an unread DM)","/messages, /api/messaging/conversations/[id]/folder","1. Get a DM from a stranger
+2. Move it to Primary; archive another","* Strangers land in Requests
+* Folder moves hold on every device
+Ref: PJ-51","","","",""
+"COMM-07","Messaging & Notifications","Edit within 15 min; delete for everyone","Built","Message author","Message actions","1. Edit within 15 minutes; try again at 16
+2. Delete for everyone","* Edits only within 15 minutes; every revision kept for evidence
+* Delete removes it for all; archived or disputed rooms refuse changes
+Ref: PJ-47 (CH1)","","","",""
+"COMM-08","Messaging & Notifications","Reactions","Built","Any reader","Message actions","1. React with one of the six emoji; take it back","* The author is told; the change reaches open chats live
+Ref: PJ-47 (MS5)","","","",""
+"COMM-09","Messaging & Notifications","Project DMs inside the project","Built","Client + freelancer (noor, juno)","/projects/:slug/cht-...","1. Bring a DM into the project from Members 'Message'
+2. Read it in place; take it out","* Listed under Private Messages; reading in place marks it read in /messages
+* The other side is told when it is brought in
+Ref: PJ-50 (CH3)","","","",""
+"COMM-10","Messaging & Notifications","Context panel (accept, decline, fund & confirm)","Built","Invitee / client","/api/messaging/conversations/[id]/context","1. Open a conversation with a pending invitation; act from the panel","* Actions work in place and show in /projects
+Ref: PJ-53","","","",""
+"COMM-11","Messaging & Notifications","Link previews & the /exit interstitial","Built","Any","/api/links/preview, /exit?url=","1. Paste a link; open it","* 'safe' only after a clean Web Risk lookup, else 'not checked' and it opens through /exit
+* Locally the Web Risk key is refused, so links read 'not checked'
+Ref: PJ-54, ID-13 (LK1)","","","",""
+"COMM-12","Messaging & Notifications","Find in conversation","Built","Any","Ctrl/Cmd+F in a chat","1. Search a word in a long thread","* Matches highlighted, with next / previous
+Ref: PJ-55","","","",""
+"COMM-13","Messaging & Notifications","Attachments, voice memo, Go to message","Built","Client + freelancer","/api/messaging/files","1. Send a file and a voice memo
+2. Reload; use Go to message from Files","* A send and its files are one write: a refused file fails the send whole
+* The memo keeps its length and waveform after reload
+* Gap: hosted malware node (PRD-D3)
+Ref: PJ-56","","","",""
+"COMM-14","Messaging & Notifications","Mute or delete a conversation","Built","Any","/messages menus","1. Mute one conversation; delete another (confirm)
+2. Have the other person write again","* Muted sends no notice, on every device
+* A 1-1 returns on the other's next message; team / business channels can't be deleted
+Ref: PJ-52 (MS5)","","","",""
+"COMM-15","Messaging & Notifications","Protected-phase PII masking","Partial","Client + freelancer before the handover unlock","Composer send path","1. Type an email address or a phone number in a stage chat","* Tiers 1 and 2 refused in the composer (422) with a reason
+* Gap: Tier 3 unbuilt; counterparty masking open
+Ref: PJ-57 (T&S P1d, P2b)","","","",""
+"COMM-16","Messaging & Notifications","Projective Unlock (handover)","Built","Parties after the final escrow release","Project messaging","1. Release the final escrow; share contact details","* After handover_unlocked_at, contact details allowed in project messaging only
+Ref: PJ-57, PRODUCT_SPEC Projective Unlock","","","",""
+"COMM-17","Messaging & Notifications","Report a message or file","Partial","Any","Message and file menus; /admin/reports","1. Report a message and a file","* The report reaches the /admin/reports queue with its reason
+* In progress: the report entry points (T&S R2) are uncommitted work
+Ref: PJ-58","","","",""
+"COMM-18","Messaging & Notifications","Notifications drawer & /notifications","Built","Any","Bell drawer, /notifications, /api/notifications/*","1. Trigger a notice; open the drawer; mark read","* Arrives within about 30 s (ETag poll) and links to its target
+Ref: PJ-59","","","",""
+"COMM-19","Messaging & Notifications","Chat notifications & @mentions","Built","Any","Notifications","1. Message a conversation; @mention someone; mute it","* message.new per conversation, message.mention per person
+* Never to the sender or to anyone who muted it
+Ref: PJ-62 (MS4)","","","",""
+"COMM-20","Messaging & Notifications","Notification preferences & quiet hours","Built","Any","Settings > Notifications","1. Toggle categories; set quiet hours
+2. Trigger a notice inside quiet hours","* Quiet hours withhold push and SMS only; the in-app record still lands
+* Each channel says what it sends today
+Ref: ID-42","","","",""
+"COMM-21","Messaging & Notifications","Mandatory notifications","Built","Person subject to a moderation decision","Notifications","1. Turn every preference off and snooze; trigger a mandatory notice","* A mandatory notice ignores every preference, snooze included
+Ref: PRODUCT_SPEC Notifications","","","",""
+"COMM-22","Messaging & Notifications","Email notifications & digests","Built","Any; local Resend sandbox","Dispatcher; digest jobs","1. Enable the daily digest; generate activity
+2. Bounce an address (test)","* A digest is claimed once: counts, titles, links
+* A hard bounce blocks every category; Settings > Account offers Confirm again
+* Gap: hosted send (CD2)
+Ref: PJ-60 (NT2, NT3, NO2)","","","",""
+"COMM-23","Messaging & Notifications","Web push","Built","Chromium; Settings > Notifications > This device","Dispatcher","1. Turn on push for this device; trigger a notice","* A browser notification arrives
+* Dropped only after 5 failures over a day, a 'gone' answer or 180 idle days; Settings then says so
+Ref: PJ-61 (NT4, NO3)","","","",""
+"COMM-24","Messaging & Notifications","SMS notifications","Not Built / Planned","Any","Settings > Notifications","1. Look for SMS","* Not built (NT5)
+Ref: PJ-61","","","",""
+"FILE-01","Files & Inspector","Files hub: upload, folders, move","Built","Any","/files, /files/[...path], /api/files/*","1. Upload files; make folders; move items
+2. Upload a duplicate","* Uploads scanned before admission; duplicates deduped by hash
+* Folders addressable by path
+Ref: PJ-63","","","",""
+"FILE-02","Files & Inspector","Upload limits & unfinished uploads","Built","Any","/files","1. Start 21 uploads without finishing them
+2. Abandon one midway","* At most 20 waiting per person
+* Unfinished uploads swept hourly
+Ref: PJ-63 (SN2, #637)","","","",""
+"FILE-03","Files & Inspector","Soft delete, purge & history","Built","Any","/files","1. Delete a file; restore it; delete again
+2. Open its version history","* Soft delete; bytes purged after 30 days, the row kept
+* History lists versions
+Ref: PJ-63 (FL1, #564)","","","",""
+"FILE-04","Files & Inspector","Storage quota","Built - Feature Flag Off","Persona near its quota; quota enforcement off","/files","1. Upload past the plan's storage","* Off: metered but allowed (fails open)
+* When on: refused, naming the plan's storage
+Ref: PJ-63 (#58, #564)","","","",""
+"FILE-05","Files & Inspector","Link assets","Built","Any","/api/files/link","1. Add a URL as a file","* 'safe' only after Web Risk, else 'not checked' behind /exit; rescanned after 30 min
+Ref: PJ-64","","","",""
+"FILE-06","Files & Inspector","Access scopes: Private / Restricted / Link / Public","Built","File owner","File Inspector Access tab, /api/files/access","1. Set Restricted; grant a person
+2. Set Anyone with the link; copy the link
+3. Drop back below the link tier","* A person grant tells them and lists the file in Shared with me
+* Dropping below 'Anyone with the link' revokes its links after a confirm naming how many
+* Private stops every link share
+Ref: PJ-68 (FL4)","","","",""
+"FILE-07","Files & Inspector","Share links & Shared with me","Built","Any","/api/files/share-*, /files?source=shared","1. Create a share link; open it signed out
+2. Open Shared with me as the grantee","* The link opens per its tier; the grantee sees the file
+Ref: PJ-68","","","",""
+"FILE-08","Files & Inspector","File Inspector","Built","Anyone with access","/inspect/[fileSlug], /api/media/proxy/:id","1. Open a file by its fil- slug; try its uuid
+2. Open a raw PDF","* fil- routes; a uuid 404s
+* A raw PDF is a sandboxed attachment under the inspector's own CSP
+* Known: the Link settings dialog paints blurred under its scrim
+Ref: PJ-66 (FL3)","","","",""
+"FILE-09","Files & Inspector","Preview modal & project Files tab","Built","Client + freelancer","/projects/:slug/files","1. Preview a file from the project Files tab","* Opens in place; Esc closes and focus returns
+Ref: PJ-67","","","",""
+"FILE-10","Files & Inspector","Google Drive connector","Built","Connected Google account","Settings > Integrations; /api/integrations/{browse,import}","1. Browse Drive; search; add a file to the library","* Added as a reference; the tree pages; search is Drive's own
+* Gap: live round trip pending; no folder choice; a mounted file can't be removed
+Ref: PJ-65 (FL2)","","","",""
+"FILE-11","Files & Inspector","S3 connector","Built","S3 test bucket credentials","Settings > Integrations credential form","1. Connect with the credentials; browse; import","* Credentials validated; objects browsable
+Ref: PJ-65","","","",""
+"FILE-12","Files & Inspector","Dropbox, OneDrive, Frame.io connectors","Not Built / Planned","Any","Settings > Integrations","1. Look for them","* Planned (#568): shown as not available
+Ref: PJ-65","","","",""
+"FILE-13","Files & Inspector","File grants respect blocks","Not Built / Planned","Any","/api/files/access","1. Share with someone you would block","* The platform has no blocking yet (#402 (e))
+Ref: PJ-78","","","",""
+"LEGAL-01","Legal, Compliance & Privacy","Legal hub: documents, versions, compare, PDF","Built","Any","/legal, /legal/[slug], /legal/[slug]/pdf","1. Open the Terms; compare two versions; download the PDF","* Versions dated; the comparison readable; the PDF matches
+* Every version reads 'Draft - pending legal review' and is noindexed
+Ref: ID-11 (PRD-M1)","","","",""
+"LEGAL-02","Legal, Compliance & Privacy","IP Transfer Deed on the first paid claim","Built","marisdelacroix (has not accepted the deed); a Helia Finance board","Claim -> CommitAcceptanceDialog","1. Claim a funded ticket
+2. Cancel the dialog; claim again and tick","* The dialog names the deed version beside an unticked box; the claim goes ahead only once ticked
+* Recorded with the claim, once per version
+* Never asked on a personal project or of a minor
+Ref: Decision #534 (LG3)","","","",""
+"LEGAL-03","Legal, Compliance & Privacy","Escrow Terms on the first funding","Built","noor (has not accepted the Escrow Terms); her Site build","Fund a stage / ticket / paid revision -> CommitAcceptanceDialog","1. Fund a stage
+2. Tick and confirm","* Funding waits for the tick (otherwise 409 legal_acceptance_required)
+* Recorded once per version; checkout does not ask yet (#534 (a))
+Ref: Decision #534","","","",""
+"LEGAL-04","Legal, Compliance & Privacy","A new legal version asks again at the next commit","Built","Persona who accepted an older deed / terms version","Claim / fund","1. Publish a new version locally; claim or fund","* The dialog asks again for the new version
+Ref: Decision #534","","","",""
+"LEGAL-05","Legal, Compliance & Privacy","Transfer record on a cleared escrow","Built","Maker + payer after a ticket escrow finally clears","/legal/workspace, /legal/workspace/transfers","1. Clear an escrow (7-day window, backdate)
+2. Open the transfer record; download its PDF and signed JSON","* One Ed25519-signed record: files with SHA-256, parties, IP setting, deed version
+* No record for refunded, lost-dispute or split money
+* Minors never read one
+Ref: MW-55, MW-56 (LG4, #643)","","","",""
+"LEGAL-06","Legal, Compliance & Privacy","Public record check","Built","Guest","/legal/verify","1. Enter a record's address and hash","* Says only whether Projective issued it and when; names no party
+Ref: MW-56","","","",""
+"LEGAL-07","Legal, Compliance & Privacy","Audit packs","Not Built / Planned","Client / freelancer","/legal/workspace/audit-packs","1. Open audit packs","* Not built (LG5)
+Ref: MW-55","","","",""
+"LEGAL-08","Legal, Compliance & Privacy","Personal data export (GDPR)","Built","Any; recently signed in","Settings > Account; job account-data-exports","1. Request an export
+2. Request another the same day
+3. Download the ZIP","* Needs a recent sign-in; one a day
+* A ZIP of 15 domains, downloadable for 7 days
+* Gap: hosted dispatch (PRD-G6); the email (NT3)
+Ref: ID-47 (#450)","","","",""
+"LEGAL-09","Legal, Compliance & Privacy","Freelancer profile removal (90-day restore)","Built","Freelancer; a team owner","Settings > Account, /api/user/lifecycle","1. Give up the freelancer profile
+2. Restore it within 90 days
+3. As a team owner try first","* Back to client; restorable inside the 90-day window
+* Leaves team seats; a team owner hands the team over first
+* Erasing seller data is its own path, done within 30 days
+Ref: ID-34 (ERA2, ERA3)","","","",""
+"LEGAL-10","Legal, Compliance & Privacy","Delete account (30 days, cancellable)","Built","Any adult; one with money records","Settings > Account; job account-erasures","1. Schedule deletion
+2. Cancel inside 30 days; schedule again and let it run (backdate)","* Scheduling leaves every seat; cancellable within 30 days
+* Erasure reaches every personal row and the files' bytes
+* Money records leave only a legal hold
+Ref: ID-46 (ERA1, ERA3, ERA4)","","","",""
+"LEGAL-11","Legal, Compliance & Privacy","Tax at checkout (VAT, reverse charge, US sales tax)","Built - Feature Flag Off","GB consumer, EU business with a VAT ID, US (WA) buyer; tax_collection_enabled on locally","/checkout/details -> payment","1. Check out as each buyer with the switch on","* GB 20% VAT; EU business reverse charge; Washington sales tax, at checkout and on the order
+* A refund reverses the tax at Stripe
+* Off by default: no tax shown or charged
+Ref: MK-20 (CK4, #641)","","","",""
+"LEGAL-12","Legal, Compliance & Privacy","Seller tax documents","Partial","Seller, business member, operator","Payouts; operator reporting CSV","1. Add a residence certificate; show it to one client
+2. As the operator export the reporting CSV","* The certificate is shown to one client only; Stripe Express is pointed to
+* Gap: 1099 / W-9 not built
+Ref: MW-57 (LG6)","","","",""
+"LEGAL-13","Legal, Compliance & Privacy","No marketing email or non-essential cookies under 16","Not Built / Planned","A 13-15 account","Marketing, cookies","1. Sign up aged 15; check marketing mail and cookies","* The spec's under-16 rule is not built (MIN1)
+Ref: ID-29 (#336 I4)","","","",""
+"SET-01","Settings & Screen Sharing","Settings hub, search, attention, completeness","Built","Any (Dev Context Switcher settingsAttention previews)","/settings, ?settings= modal, /api/settings/attention","1. Search settings for 'password'
+2. Open an attention item; open a section as a modal via ?settings=","* Search jumps to the section; attention items clear once resolved
+* Modal and full page show the same section
+Ref: ID-35","","","",""
+"SET-02","Settings & Screen Sharing","Identity & @handle change","Built","Any","/settings/account, /api/user/handle","1. Change the handle twice; try a third time inside 3 days
+2. Visit the old handle","* Two changes per 3 days; the old handle held 90 days
+* Name and DOB corrections go through support
+Ref: ID-36","","","",""
+"SET-03","Settings & Screen Sharing","Email addresses","Built","Any","/api/user/emails/*","1. Add an email; verify it; make it primary (password re-auth)
+2. Remove the old one","* Sign-in moves to a confirmed address only after re-auth
+Ref: ID-37 (#451)","","","",""
+"SET-04","Settings & Screen Sharing","Password change","Built","Any","Settings > Account","1. Change the password; try with a wrong current password","* Changed; a wrong current password refused
+* Gap: hosted secure-change setting unset (PRD-C16)
+Ref: ID-38","","","",""
+"SET-05","Settings & Screen Sharing","Connected sign-in accounts","Built","Any","/api/user/identities/*","1. Link Google; unlink it","* Only Google enabled; the rest read 'Not available yet'
+Ref: ID-39","","","",""
+"SET-06","Settings & Screen Sharing","Profile privacy (visibility, local time, photo zoom)","Built","Any","Settings > Profile","1. Make the profile private; hide local time; disallow photo zoom
+2. View as a guest","* The guest sees the reduced profile
+* Gap: a private name and handle readable over PostgREST (IW-M13)
+Ref: ID-40","","","",""
+"SET-07","Settings & Screen Sharing","Language, region & appearance","Built","Any","Settings > Appearance, /api/user/preferences","1. Change language, region and theme (light / dark / system)","* Applied at first paint on reload (no flash)
+* All colour changes transition together
+Ref: ID-41","","","",""
+"SET-08","Settings & Screen Sharing","Accessibility overlays","Built","Any","Settings > Accessibility","1. Turn on reduced motion, the dyslexic font, colour-blind and high-contrast modes","* Each applies app-wide from first paint (pj.a11y cookie)
+* Reduced motion removes press scale and springs
+Ref: ID-41","","","",""
+"SET-09","Settings & Screen Sharing","Keyboard shortcuts","Built","Any","Settings > Shortcuts","1. Open the shortcut list; use two shortcuts; type in a field","* Listed shortcuts work; they don't fire while typing unless documented
+Ref: ID-41","","","",""
+"SET-10","Settings & Screen Sharing","Messaging preferences","Built","Any","Settings > Messaging","1. Turn off read receipts; set an away reply","* Receipts setting honoured; the away reply answers new messages
+Ref: ID-43","","","",""
+"SET-11","Settings & Screen Sharing","Scheduling & call terms","Built","Seller","Settings > Scheduling","1. Set notice period, buffers and call platforms","* Booking flows respect them
+Ref: ID-44","","","",""
+"SET-12","Settings & Screen Sharing","Screen sharing mode switch","Partial","Any","Settings > Privacy & screen sharing; account menu row; top-bar eye-off mark","1. Look for the switch in Settings and in the account menu","* Spec: one per-device switch; the top bar shows an eye-off mark while on
+* Today: engine built (carriers, pre-paint, cross-tab, tiers); no user switch yet (waits on the ST5 sweep)
+Ref: ID-45 (#297)","","","",""
+"SET-13","Settings & Screen Sharing","Screen sharing chord Ctrl/Cmd+Shift+S","Not Built / Planned","Any","Keyboard","1. Press Ctrl+Shift+S (Cmd+Shift+S on Mac), also inside a text field","* Spec: turns the mode on at once, even while typing
+* Today: ships with the switch (ST5)
+Ref: ID-45","","","",""
+"SET-14","Settings & Screen Sharing","Screen sharing obscure tiers (engine)","Built","Tester sets the cookie pj.screen_share=1 by hand","/wallet, /wallet/transactions, a profile, /files, a call","1. Set the cookie; reload each page
+2. Open a second tab","* A Mask: money becomes a fixed dot run, currency kept, same width; hold to Show
+* B Solid: emails, phones, KYC; C Blur: thumbnails; D Omit: client legal names, meeting links, keys (not rendered)
+* Applied from the first frame in every tab
+Ref: ID-45 (ST3, ST4)","","","",""
+"UI-01","Settings & Screen Sharing","Anti-card: no card-in-card","Built","Any page","Every surface (start with /wallet, /view/:id, /projects/:slug)","1. Scan each page for boxed static content and nested cards","* Static content never boxed; no card in a card or an elevated panel
+* Region backgrounds are solid ramp tones (--bg, --surface-1, --surface-2), never translucent
+Ref: Root CLAUDE.md 3.6","","","",""
+"UI-02","Settings & Screen Sharing","Anti-tagification","Built","Any page","Cards, profiles, listings","1. Look for pills or chips around metadata","* Non-actionable metadata is inline --text-secondary middot text
+* Containers only for controls, lifecycle statuses, required disclosures, counts
+Ref: Root CLAUDE.md 3.7","","","",""
+"UI-03","Settings & Screen Sharing","Monochrome conversion accent","Built","Any money or commit surface","/checkout/payment, funding dialogs, Publish","1. Find the terminal commit on each surface (Pay, Fund, Publish)","* Tier-1 commit is solid --accent / --on-accent, the monochrome inversion, as a filled pill
+* One terminal commit per surface; no coloured accent
+Ref: DESIGN_SYSTEM A.1.2 (#424)","","","",""
+"UI-04","Settings & Screen Sharing","Type hierarchy & tabular figures","Built","Any page","Headings, money, counts","1. Inspect heading weights and changing figures","* Four registers (display, section header, body, meta); headings never at or above --fw-bold
+* Changing figures use tabular-nums (no jitter)
+Ref: Root CLAUDE.md 3.8","","","",""
+"UI-05","Settings & Screen Sharing","Press feedback & reduced motion","Built","Any; OS reduced motion and the app overlay","Buttons, cards","1. Press controls; repeat under both reduced-motion channels","* Press feedback is transform: scale() only; nothing shifts layout
+* Removed under both reduced-motion channels
+Ref: Root CLAUDE.md 3.12","","","",""
+"UI-06","Settings & Screen Sharing","Responsive at 1440, 900 and 390 px","Built","Any page","Every route","1. Resize to desktop, tablet and phone widths","* No horizontal scroll, clipped controls or overlaps
+* Below --bp-md the lane's duty moves to one body block (moved, never duplicated)
+Ref: Root CLAUDE.md 3.3, 3.10","","","",""
+"UI-07","Settings & Screen Sharing","Contrast in all four modes","Built","Light, dark, high-contrast light and dark","Filled buttons, statuses","1. Check filled role / on-role pairs in each mode","* At least 4.5:1 everywhere (mode-adaptive at least 7:1 in dark)
+* Hover and active never lower label contrast
+Ref: Root CLAUDE.md 3.12","","","",""
+"UI-08","Settings & Screen Sharing","Conversion lane on entity views","Built","Buyer","/view/:id, /[handle]/view/:id","1. Scroll a listing past its lane on desktop","* The lane is the transaction; no third sticky column; no price or purchase control in the main stage
+* The sticky band may carry the primary + contact only once the lane has scrolled off
+Ref: Root CLAUDE.md 3.10 (#521)","","","",""
+"UI-09","Settings & Screen Sharing","backdrop-filter placement","Built","Any","Top bars, sheets, scrims","1. Look for blur on anything that is not pinned","* Only on viewport-pinned top bars, floating mobile sheets and scrims, marks on photos, always on a ::before underlay
+Ref: Root CLAUDE.md 3.9","","","",""
+"UI-10","Settings & Screen Sharing","Every rendered control acts","Built","Any","Every surface","1. Press every visible control on a page","* No dead controls; a control driving server-rendered DOM acts on the DOM
+* Log any no-op (e.g. the continuous-enrolment toggle, MK-59)
+Ref: Root CLAUDE.md 3.11","","","",""
+"UI-11","Settings & Screen Sharing","Accessibility: ARIA & keyboard","Built","Keyboard-only and screen-reader users","Dialogs, menus, forms","1. Tab through a dialog and a menu; read a form with a screen reader","* Focus held in dialogs and returned on close; menus arrow-navigable
+* Every control named; errors announced
+Ref: Root CLAUDE.md 3.2","","","",""
+"OPS-01","Operator / Admin","Operator-only routes","Built","A normal member vs rosalindqvist","/admin/disputes, /admin/ledger, /admin/reports, /admin/two-step","1. Open each as a member
+2. Open each as rosalindqvist","* A member gets 404 (no hint the route exists)
+* The operator sees each desk
+Ref: MW-58","","","",""
+"OPS-02","Operator / Admin","Ledger conservation & nightly checks","Built","rosalindqvist","/admin/ledger","1. Read the conservation identity per currency and the last 30 nightly checks","* The identity balances per currency; any open wallet drift listed
+Ref: MW-62 (#483)","","","",""
+"OPS-03","Operator / Admin","Double-entry shadow journal","Built","rosalindqvist; local DB","/admin/ledger","1. Run fund, release and refund flows; recheck the ledger","* Every move posts balanced journal lines
+* No unexplained drift afterwards
+Ref: MW-62","","","",""
+"OPS-04","Operator / Admin","Stripe balance vs ledger","Built","rosalindqvist; Stripe test mode","/admin/ledger Stripe section","1. Compare the Stripe balance per currency with the ledger
+2. Resolve an unexplained line with a note","* Each line no ledger fact explains can be resolved with a note
+Ref: MW-62 (MR5)","","","",""
+"OPS-05","Operator / Admin","Card refund / top-up return","Built","rosalindqvist","/admin/ledger Unledgered payments","1. Refund a card payment; return a top-up found by its payment id","* The wallet effect is shown before the commit; the refund reaches Stripe
+Ref: MK-31 (MR3, #589)","","","",""
+"OPS-06","Operator / Admin","Alerts","Built","rosalindqvist","/admin/ledger Alerts","1. Open Alerts after a short-balance payout","* Lists what was raised and what was sent
+Ref: MW-62 (#507)","","","",""
+"OPS-07","Operator / Admin","AML signals","Built","rosalindqvist","/admin/ledger AML signals","1. Read the seeded round-trip and rapid-churn signals at 1440 and 390 px","* Facts listed per signal; a member gets 404
+* The reporting programme stays dormant by ruling
+Ref: MW-58 (LG7)","","","",""
+"OPS-08","Operator / Admin","Report queue & resolution","Built","Reviewer (operator); reported content","/admin/reports","1. Open the queue; dismiss one report; action another","* Actioning penalises the author (Standing) and tells them, never who reported
+* Evidence laid out under its labels
+Ref: T&S R3 (#632)","","","",""
+"OPS-09","Operator / Admin","Penalty reversal & expiry","Built","Operator","/admin/reports","1. Reverse a penalty; let another expire (daily job)","* Standing recomputed on the reversal and on the expiry
+Ref: T&S R3","","","",""
+"OPS-10","Operator / Admin","Two-step reset desk","Built","rosalindqvist","/admin/two-step","1. Work a pending reset request","* Re-verification required before two-step is turned off; the person is told
+Ref: ID-24 (MFA1)","","","",""
+"OPS-11","Operator / Admin","Contact request triage","Not Built / Planned","Operator","Operator inbox","1. Look for an inbox of /contact submissions","* No inbox; nothing calls ops.set_contact_request_status
+Ref: MW-60","","","",""
+"OPS-12","Operator / Admin","Feedback board status moves","Partial","Operator","Operator API only","1. Move an idea's status","* The API works; no UI, so ideas stay 'Under review'
+Ref: ID-07","","","",""
+"OPS-13","Operator / Admin","Operator metrics & provisioning","Not Built / Planned","Operator","Operator dashboard","1. Look for a dashboard or a way to add operators","* None; ops.admin_users is filled by seed or SQL
+Ref: MW-63","","","",""
