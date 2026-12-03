@@ -135,6 +135,9 @@ DECLARE
     -- Provenance (Decision #678): the pipeline, and optionally its ticket, this project is spun off from.
     v_source_project uuid;
     v_source_ticket uuid;
+    -- Files carried from the source ticket (Decision #679).
+    v_carry text[];
+    v_carried integer := 0;
 BEGIN
     -- 1. Identity. Never taken from the payload: the whole point of a DEFINER function is that the
     -- caller cannot name themselves.
@@ -602,6 +605,45 @@ BEGIN
         END LOOP;
     END IF;
 
+    -- 10b. Files carried from the source ticket (Decision #679). The creator ticks which of the ticket's
+    -- files the new project starts with; each becomes one of its reference files, BY REFERENCE, marked
+    -- with the ticket it came from and who carried it. The mark is what lets the new project's team open
+    -- the file (the carried arm of files.fn_can_read), so it is checked here, where it is written: the
+    -- file is on the source ticket now, and the creator can read it. Nothing else travels: the ticket's
+    -- other files, its history and the ticket itself stay out of the new team's reach (roster isolation,
+    -- Decision #678 (C)), and the project keeps its own copy of the list, so a file later taken off the
+    -- ticket stays with the project.
+    v_carry := projects.fn_payload_text_array(payload->'carry_file_ids');
+    IF cardinality(v_carry) > 0 THEN
+        IF v_source_ticket IS NULL THEN
+            RAISE EXCEPTION 'Choose the ticket whose files the project starts with.'
+                USING ERRCODE = '23514', DETAIL = 'link_source';
+        END IF;
+        IF cardinality(v_carry) > 10 THEN
+            RAISE EXCEPTION 'A project starts with up to 10 files.'
+                USING ERRCODE = '23514', DETAIL = 'carry_files';
+        END IF;
+        FOREACH v_attachment_id IN ARRAY v_carry LOOP
+            IF v_attachment_id !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+               OR NOT EXISTS (
+                   SELECT 1 FROM projects.ticket_attachments ta
+                    WHERE ta.ticket_id = v_source_ticket AND ta.file_id = v_attachment_id::uuid
+               )
+               OR NOT files.fn_can_read(v_attachment_id::uuid) THEN
+                RAISE EXCEPTION 'One of those files is no longer on the ticket. Untick it and try again.'
+                    USING ERRCODE = '23514', DETAIL = 'carry_files';
+            END IF;
+            INSERT INTO projects.project_attachments (project_id, attachment_id, carried_from_ticket_id, carried_by)
+            VALUES (v_project_id, v_attachment_id::uuid, v_source_ticket, v_owner_id)
+            ON CONFLICT (project_id, attachment_id) DO UPDATE
+               SET carried_from_ticket_id = EXCLUDED.carried_from_ticket_id,
+                   carried_by = EXCLUDED.carried_by;
+        END LOOP;
+        SELECT count(*) INTO v_carried
+          FROM projects.project_attachments pa
+         WHERE pa.project_id = v_project_id AND pa.carried_by IS NOT NULL;
+    END IF;
+
     -- 11. The source ticket's audit row (Decision #678): "created a linked project", by whom and when.
     -- It names the new project by id and shape only, NEVER by title: the ticket's history is read by
     -- everyone on the pipeline (the "View ticket history" policy), and the linked project's roster is
@@ -616,7 +658,9 @@ BEGIN
             jsonb_build_object(
                 'project_id', v_project_id,
                 'format', v_format,
-                'structure_variation', v_structure
+                'structure_variation', v_structure,
+                -- How many of the ticket's files it started with (Decision #679), by count only.
+                'carried_files', v_carried
             )
         );
     END IF;
@@ -626,7 +670,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION projects.fn_create_project (jsonb) IS
-'The body of projects.create_project (the service-role door, T&S SN4): creates one engagement and everything it arrives with -- stages, staffing roles, the participant record and a readable unique slug -- in a single transaction, owned by auth.uid() and always at status draft/unlisted. A project that names no stage is given one implicit Delivery stage carrying the project''s own brief, price and IP terms, so every project leaves with a unit of delivery and a channel. A payload naming source_project_id (and optionally source_ticket_id) is born linked to that pipeline after projects.fn_assert_link_source, and the ticket gets a spawned_project history row (Decision #678). Returns jsonb {id, slug}.';
+'The body of projects.create_project (the service-role door, T&S SN4): creates one engagement and everything it arrives with -- stages, staffing roles, the participant record and a readable unique slug -- in a single transaction, owned by auth.uid() and always at status draft/unlisted. A project that names no stage is given one implicit Delivery stage carrying the project''s own brief, price and IP terms, so every project leaves with a unit of delivery and a channel. A payload naming source_project_id (and optionally source_ticket_id) is born linked to that pipeline after projects.fn_assert_link_source, and the ticket gets a spawned_project history row (Decision #678); carry_file_ids, with a ticket, starts it with those of the ticket''s files as carried reference files (Decision #679). Returns jsonb {id, slug}.';
 
 -- #region Linked projects (Decision #678)
 -- ---------------------------------------------------------------------------------------------

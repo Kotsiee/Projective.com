@@ -634,8 +634,9 @@ $$;
 
 -- A file whose bytes something must keep: whatever files.fn_item_bytes_held names (a submission, a
 -- dispute's evidence or vault, an order version or line, an invoice, a statement, a sent /contact
--- request), and at an erasure also a project's files (an attachment, its NDA, its custom contract
--- (projects.project_terms, Decision #671), a file shared into one of its rooms) and the attachments of
+-- request), and at an erasure also a project's files (an attachment, a ticket's file (Decision #679),
+-- its NDA, its custom contract (projects.project_terms, Decision #671), a file shared into one of its
+-- rooms) and the attachments of
 -- a message a dispute holds. plpgsql, because files.fn_item_bytes_held
 -- is created later in the chain (00001160).
 CREATE OR REPLACE FUNCTION org.fn_erasure_file_held(p_item_id uuid)
@@ -648,6 +649,7 @@ AS $$
 BEGIN
     RETURN files.fn_item_bytes_held(p_item_id)
         OR EXISTS (SELECT 1 FROM projects.project_attachments pa WHERE pa.attachment_id = p_item_id)
+        OR EXISTS (SELECT 1 FROM projects.ticket_attachments ta WHERE ta.file_id = p_item_id)
         OR EXISTS (SELECT 1 FROM projects.projects p WHERE p.nda_document_id = p_item_id)
         OR EXISTS (SELECT 1 FROM projects.project_terms t WHERE t.contract_document_id = p_item_id)
         OR EXISTS (SELECT 1 FROM comms.channel_files cf WHERE cf.attachment_id = p_item_id)

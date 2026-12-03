@@ -20,8 +20,12 @@ const PAYLOAD_KEYS = ["source_project_id", "source_ticket_id"] as const;
 Deno.test("projects.projects carries both provenance columns", () => {
 	const cols = tableColumns(TABLES_SQL, "projects.projects");
 	for (const c of PAYLOAD_KEYS) assert(cols.includes(c), `projects.projects has no ${c}`);
-	// The slug-addressed input names the same two facts the columns store.
-	assert(Object.keys(ProjectLinkSourceSchema.shape).map(snakeOf).every((k) => k.endsWith("_slug")));
+	// The slug-addressed input names the same two facts the columns store. `fileIds` is not a fact of
+	// the link: it is what the create door carries in with it (Decision #679), by files.items id.
+	assert(
+		Object.keys(ProjectLinkSourceSchema.shape).map(snakeOf).filter((k) => k !== "file_ids")
+			.every((k) => k.endsWith("_slug")),
+	);
 });
 
 Deno.test("both provenance FKs SET NULL, never CASCADE", () => {

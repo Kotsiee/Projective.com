@@ -37,7 +37,9 @@ export type BatchFunction =
 	| "reorder_stages"
 	| "sanitize_single_room_topology"
 	| "save_project_terms"
-	| "move_ticket";
+	| "move_ticket"
+	// A ticket's own files, saved with it (Decision #679).
+	| "change_ticket_attachments";
 
 /** One planned statement. `field` names the form section a failure is reported against. */
 export type BatchOp =

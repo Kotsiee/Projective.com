@@ -12,6 +12,7 @@ import { SubmissionTreeNodeSchema } from "./submissions.ts";
 import { StageDisplaySchema } from "./stage-status.ts";
 import { BoardWorkloadReportSchema } from "./workload.ts";
 import { LinkedProjectRefSchema } from "./linked.ts";
+import { MAX_TICKET_ATTACHMENTS, TicketAttachmentSchema } from "./ticket-files.ts";
 
 /**
  * projects.board — the Zod SSOT for the Kanban board read (`/projects/[projectId]/board`, the
@@ -1114,11 +1115,12 @@ export const BoardCardSchema = z.object({
 	/** The ticket-level task list (the stage-scoped ones live on each {@link TicketStageRef}). */
 	tasks: z.array(TicketTaskSchema).max(60).default([]),
 	/**
-	 * Files attached to the ticket. Reuses the discovery {@link FileItemSchema} verbatim rather than
-	 * forking a second file shape, so the detail modal mounts the SAME `/files` card + table
-	 * components the explorer does.
+	 * The ticket's own files (`projects.ticket_attachments`, Decision #679): the client's reference
+	 * files and any approved deliverables copied back from a linked project. The hub's own asset row
+	 * ({@link TicketAttachmentSchema}), so the inspector mounts the SAME `/files` card + table the
+	 * explorer does. Only files the viewer may open are listed; `attachmentCount` counts them all.
 	 */
-	attachments: z.array(FileItemSchema).default([]),
+	attachments: z.array(TicketAttachmentSchema).max(MAX_TICKET_ATTACHMENTS).default([]),
 	/** The chronological audit log (newest first), for the detail modal's History tab. */
 	history: z.array(TicketHistoryEntrySchema).default([]),
 	/**
@@ -1841,8 +1843,11 @@ export function buildBoardColumns(
  * ticket's cost is the sum of its stages at the multipliers the client chose, so a typed total would
  * be a second arithmetic path that can round differently from the one the card renders.
  *
- * `attachmentIds` are `files.items` ids, uploaded through the files handshake BEFORE this call. Bytes
- * never transit an application route, which is the whole reason `/api/files/upload-init` exists.
+ * `attachIds` and `detachIds` are the ticket's file CHANGE since the inspector read it
+ * ({@link ticketAttachmentChange}, Decision #679): `files.items` ids, uploaded through the files
+ * handshake BEFORE this call, so bytes never transit an application route. A diff and never the whole
+ * set, so a read that came back short can never detach what it did not show. Saved in the same
+ * transaction as the ticket (`projects.change_ticket_attachments` in the write batch).
  */
 export const CommitTicketSchema = z.object({
 	projectId: z.string().min(1).max(120),
@@ -1858,7 +1863,8 @@ export const CommitTicketSchema = z.object({
 	ownerId: z.string().max(80).nullable(),
 	tasks: z.array(TicketTaskSchema).max(100),
 	stages: z.array(TicketStageRefSchema).max(TICKET_MAX_STAGES),
-	attachmentIds: z.array(z.string().min(1).max(120)).max(50).default([]),
+	attachIds: z.array(z.string().uuid()).max(MAX_TICKET_ATTACHMENTS).default([]),
+	detachIds: z.array(z.string().uuid()).max(MAX_TICKET_ATTACHMENTS).default([]),
 });
 export type CommitTicket = z.infer<typeof CommitTicketSchema>;
 

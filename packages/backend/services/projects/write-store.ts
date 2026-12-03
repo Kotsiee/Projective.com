@@ -1953,12 +1953,19 @@ export function buildStubCard(
 		activity: previous?.activity ?? null,
 		frozen: previous?.frozen ?? false,
 		commentCount: previous?.commentCount ?? 0,
-		attachmentCount: input.attachmentIds.length || (previous?.attachmentCount ?? 0),
+		// The stub holds no file rows, so an attached id is counted and a detached one is dropped from the
+		// rows it already shows (Decision #679's diff, applied to what is here).
+		attachmentCount: Math.max(
+			0,
+			(previous?.attachmentCount ?? 0) + input.attachIds.length - input.detachIds.length,
+		),
 		checklistDone: tasks.filter((task) => task.done).length,
 		checklistTotal: tasks.length,
 		stages: refs,
 		tasks: [...tasks],
-		attachments: previous?.attachments ?? [],
+		attachments: (previous?.attachments ?? []).filter((f) =>
+			!input.detachIds.includes(f.assetId ?? f.id)
+		),
 		history: previous?.history ?? [],
 		submissions: previous?.submissions ?? [],
 		submissionFiles: previous?.submissionFiles ?? [],

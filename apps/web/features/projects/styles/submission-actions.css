@@ -307,6 +307,14 @@
 }
 /* #endregion */
 
+/* #region Copy-back notice (Decision #679) — the one action in the notice, so it reads as a link */
+.subm-copied__link {
+	color: inherit;
+	font-weight: var(--fw-medium);
+	text-decoration: underline;
+}
+/* #endregion */
+
 /* #region Pre-Submit modal primary-button icon (reuses `.subm-btn` from submission-review.css) */
 .subm-btn__icon {
 	display: inline-flex;

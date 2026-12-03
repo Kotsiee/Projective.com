@@ -9,6 +9,7 @@ import {
 	ReviewGlyph,
 	SendGlyph,
 	SubmissionStatusIcon,
+	TicketGlyph,
 	UploadGlyph,
 } from "./submission-glyphs.tsx";
 
@@ -18,6 +19,8 @@ import {
  *
  * - **Reviewer** viewing a submitted item → **Review Submission**; once the unit is accepted, also
  *   **Approve Stage** (releases any escrow still held on the stage and closes it, behind a confirmation).
+ * - **Reviewer** viewing an accepted item of a project spun off from a ticket → **Copy to ticket**,
+ *   which copies its files onto the source ticket (Decision #679) and moves no money.
  * - **Reviewer** anywhere inside a stage → **End Stage (Fair Exit)**, which opens the tier preview
  *   (Decision #198).
  * - **Freelancer** at the root → **Create New Submission**.
@@ -42,6 +45,12 @@ export interface SubmissionActionBarProps {
 	approveBusy?: boolean;
 	/** Open the Fair Exit confirmation (reviewer, a stage in scope). */
 	onEndStage: () => void;
+	/** Copy the accepted unit's files onto the source ticket (Decision #679). */
+	onCopyBack?: () => void;
+	/** A copy-back is in flight — the control is disabled and says so. */
+	copyBusy?: boolean;
+	/** The source ticket's title, so the control's accessible name says where the files go. */
+	copyTarget?: string | null;
 }
 
 /** The freelancer's post-submission badge label (root task §3.3 wording). */
@@ -73,6 +82,7 @@ function StatusBadge({ status }: { status: SubmissionStatus }): JSX.Element {
 export function SubmissionActionBar(props: SubmissionActionBarProps): JSX.Element | null {
 	const { actions, onReview, onCreate, onUpload, onSubmit, onApproveStage, onEndStage } = props;
 	const approveBusy = props.approveBusy === true;
+	const copyBusy = props.copyBusy === true;
 
 	if (actions.review || actions.approveStage || actions.endStage) {
 		return (
@@ -90,6 +100,23 @@ export function SubmissionActionBar(props: SubmissionActionBarProps): JSX.Elemen
 								<ReviewGlyph size={16} />
 							</span>
 							Review Submission
+						</button>
+					)
+					: null}
+				{actions.copyBack && props.onCopyBack
+					? (
+						<button
+							type="button"
+							class="subm-actions__btn subm-actions__btn--soft"
+							disabled={copyBusy}
+							aria-busy={copyBusy}
+							aria-label={props.copyTarget ? `Copy to ticket ${props.copyTarget}` : undefined}
+							onClick={props.onCopyBack}
+						>
+							<span class="subm-actions__icon" aria-hidden="true">
+								<TicketGlyph size={16} />
+							</span>
+							<span class="subm-actions__btnlabel">{copyBusy ? "Copying…" : "Copy to ticket"}</span>
 						</button>
 					)
 					: null}

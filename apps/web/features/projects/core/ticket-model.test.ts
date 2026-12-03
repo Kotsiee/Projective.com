@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { formatTicketMoney, TICKET_MAX_STAGES } from "@projective/types/projects";
-import type { BoardStageRef } from "@projective/types/projects";
+import type { BoardCard, BoardStageRef } from "@projective/types/projects";
 import {
 	applyTicketIntensity,
 	INTENSITY_OPTIONS,
@@ -155,8 +155,8 @@ Deno.test("stage dates derive the ticket's, and clearing the last clears it", ()
 	const a = patchStageDue(card, "stg-0", "2026-12-01", STAGES);
 	const b = patchStageDue(a, "stg-2", "2026-12-09", STAGES);
 	assertEquals(b.dueDate, "2026-12-09");
-	assertEquals(ticketCommitPayload("prj-x", b.id, b).dueDate, "2026-12-09");
-	assertEquals(ticketCommitPayload("prj-x", b.id, b).stages.map((s) => s.dueAt ?? null), [
+	assertEquals(ticketCommitPayload("prj-x", b.id, b, null).dueDate, "2026-12-09");
+	assertEquals(ticketCommitPayload("prj-x", b.id, b, null).stages.map((s) => s.dueAt ?? null), [
 		"2026-12-01",
 		null,
 		"2026-12-09",
@@ -166,5 +166,32 @@ Deno.test("stage dates derive the ticket's, and clearing the last clears it", ()
 	const d = patchStageDue(c, "stg-0", null, STAGES);
 	assertEquals(d.dueDate, null);
 	assertEquals(d.dueLabel, null);
+});
+// #endregion
+
+// #region Attachments (Decision #679)
+/** A ticket file as the board reads it; only the id fields matter to the save. */
+function fileOn(assetId: string): BoardCard["attachments"][number] {
+	return { id: assetId, assetId } as BoardCard["attachments"][number];
+}
+
+Deno.test("a save sends the files added and removed since the ticket was read, not the set", () => {
+	const read = {
+		...newTicketCard("stg-1", STAGES, "USD"),
+		attachments: [fileOn("f-a"), fileOn("f-b")],
+	};
+	const edited = { ...read, attachments: [fileOn("f-c"), fileOn("f-b")] };
+	const sent = ticketCommitPayload("prj-x", read.id, edited, read);
+	assertEquals(sent.attachIds, ["f-c"]);
+	assertEquals(sent.detachIds, ["f-a"]);
+});
+
+Deno.test("a new ticket attaches every staged file, and an untouched one sends no change", () => {
+	const fresh = { ...newTicketCard("stg-1", STAGES, "USD"), attachments: [fileOn("f-a")] };
+	const created = ticketCommitPayload("prj-x", fresh.id, fresh, null);
+	assertEquals(created.attachIds, ["f-a"]);
+	assertEquals(created.detachIds, []);
+	const same = ticketCommitPayload("prj-x", fresh.id, fresh, fresh);
+	assertEquals([same.attachIds, same.detachIds], [[], []]);
 });
 // #endregion

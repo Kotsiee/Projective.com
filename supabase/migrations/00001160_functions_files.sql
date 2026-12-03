@@ -446,6 +446,35 @@ BEGIN
         RETURN true;
     END IF;
 
+    -- A file hung on a ticket (Decision #679) is readable by the ticket's parties
+    -- (projects.fn_can_read_ticket_files: its assignee, its client side, anyone on the project), on the
+    -- same terms as a message attachment: the doors that link one (projects.change_ticket_attachments)
+    -- require the linker to read it already, and a deliverable is copied back only by the client who
+    -- approved it, whose work product it is by then (projects.copy_deliverables_to_source).
+    IF EXISTS (
+        SELECT 1
+        FROM projects.ticket_attachments ta
+        WHERE ta.file_id = p_item.id
+          AND projects.fn_can_read_ticket_files (ta.ticket_id)
+    ) THEN
+        RETURN true;
+    END IF;
+
+    -- A file carried into a linked project from its source ticket (Decision #679) is readable by that
+    -- project's people, and only those of its files that were carried: `carried_by` is written by
+    -- projects.create_project alone, after it checked the creator could read the file on the ticket, so a
+    -- client cannot mark an arbitrary file into their project (the guard on derived columns and the column
+    -- grants keep every client write off it). An ordinary reference file gains nothing here.
+    IF EXISTS (
+        SELECT 1
+        FROM projects.project_attachments pa
+        WHERE pa.attachment_id = p_item.id
+          AND pa.carried_by IS NOT NULL
+          AND (projects.has_project_access (pa.project_id) OR projects.can_review_project (pa.project_id))
+    ) THEN
+        RETURN true;
+    END IF;
+
     -- A person, team, business or project the owner granted it to (Decision #402), counted on the same
     -- terms as a link share: only while the file is not `private`.
     IF p_item.visibility <> 'private'::files.file_visibility THEN

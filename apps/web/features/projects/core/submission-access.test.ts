@@ -239,6 +239,25 @@ Deno.test("a reviewer at the root, or with no status, is offered nothing", () =>
 	assertEquals(active(REVIEWER, true, null).on, []);
 });
 
+Deno.test("a reviewer copies an accepted unit to the ticket only in a project spun off from one", () => {
+	const copy = (s: SubmissionStatus | null, spunOff: boolean, viewer = REVIEWER, unit = true) =>
+		resolveWorkflowActions({
+			viewer,
+			hasActiveUnit: unit,
+			effectiveStatus: s,
+			hasStage: true,
+			spunOff,
+		})
+			.copyBack;
+	assertEquals(copy("accepted", true), true);
+	assertEquals(copy("accepted", false), false);
+	for (const s of ["draft", "pending_review", "revision_requested", null] as const) {
+		assertEquals(copy(s, true), false, `${s}`);
+	}
+	assertEquals(copy("accepted", true, REVIEWER, false), false, "no unit in view");
+	assertEquals(copy("accepted", true, FREELANCER), false, "a freelancer never copies");
+});
+
 Deno.test("a reviewer never reviews a bare draft", () => {
 	assertEquals(active(REVIEWER, true, "draft").on, []);
 });

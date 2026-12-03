@@ -313,6 +313,24 @@ the timeline is read as evidence. Same discipline as `comms.notifications` (Deci
 Scoped to the ticket's **project** rather than to the actor: a timeline showing a reader only their
 own moves would misrepresent the history it is drawn as.
 
+### `projects.ticket_attachments` — read by the ticket's parties, written by two doors (Decision #679)
+
+| Policy                             | Command                       | Rule                                                   |
+| :--------------------------------- | :---------------------------- | :----------------------------------------------------- |
+| _Ticket parties view ticket files_ | `SELECT` (`TO authenticated`) | `projects.fn_can_read_ticket_files(ticket_id)`         |
+
+No `INSERT`, `UPDATE` or `DELETE` policy, and the table grant is `SELECT` only (`00002520`): the rows are
+written by `projects.change_ticket_attachments` and `projects.copy_deliverables_to_source`, which check
+the file, the caller's read of it and the ticket's state before they link anything. A client write could
+otherwise hang a file it cannot read on a ticket, and the ticket arm of `files.fn_can_read` would then
+open that file to the ticket's parties.
+
+The read is narrower than the ticket's own: the ticket's assignee, the project's owner or client, review
+authority, or anyone with project access while the ticket is not suspended in a workload-report window.
+There is **no public-listing arm**: a stranger who may read a public listing's tickets never reads their
+files. The same predicate opens the file behind the row (`files.fn_can_read`), so a reader who sees a link
+can open it, and one who cannot does not learn it exists.
+
 ### `projects.user_preferences`
 
 `FOR ALL` on `user_id = auth.uid()`, with **both** arms written out. `FOR ALL` applies a single
@@ -450,6 +468,12 @@ predicate (see Findings).
 | _View project attachments_          | `SELECT` (`TO authenticated`) | `projects.has_project_access(project_id) OR projects.can_review_project(project_id)` |
 | _Owner attaches project references_ | `INSERT` (`TO authenticated`) | `WITH CHECK` `projects.can_edit_project_details(project_id)` (Decision #427) |
 | _Owner detaches project references_ | `DELETE` (`TO authenticated`) | `projects.can_edit_project_details(project_id)` (Decision #427)              |
+
+**Carried files (Decision #679).** The client's `INSERT` grant covers `(project_id, attachment_id)` only,
+and `trg_project_attachments_derived` refuses a client write of `carried_from_ticket_id` or `carried_by`:
+those two marks open the file to the project's team (the carried arm of `files.fn_can_read`), so only
+`projects.create_project` (step 10b) sets them, after checking the file is on the source ticket and the
+creator can read it.
 
 Scoped to project access rather than to the uploader, because an attachment is project context — it
 is what the brief refers to — and a freelancer who cannot open the reference a stage description

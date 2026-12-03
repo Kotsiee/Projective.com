@@ -468,10 +468,23 @@ pointers are stored on the row; nothing on the pipeline is written, and its escr
 ticket, as the creator:
 
 - `action_type 'spawned_project'`;
-- `changes = {project_id, format, structure_variation}`.
+- `changes = {project_id, format, structure_variation, carried_files}`.
 
 The title is never stored there: a viewer of the ticket who may not read the linked project learns
 only that one exists. The minor guard (`trg_projects_personal_guard`) applies as on any create.
+
+**Files carried in** (Decision #679). With `source_ticket_id`, the payload may also carry
+`carry_file_ids`: the ticket's files the client ticked in the create modal (`ProjectLinkSource.fileIds`).
+Step 10b checks them all before it links any: no more than 10 (`23514`, DETAIL `carry_files`), each a
+uuid, each on the source ticket (`projects.ticket_attachments`), each readable by the creator
+(`files.fn_can_read`), not deleted and `uploaded`; any failure is `23514`, DETAIL `carry_files`, and the
+whole create rolls back. Each file becomes a `projects.project_attachments` row marked
+`carried_from_ticket_id` + `carried_by`, which is what opens it to the new project's team (the carried
+arm of `files.fn_can_read`): the team sees the ticked files and nothing else of the pipeline's. By
+reference, never copied. `carry_file_ids` without a ticket is refused (`carry_files`). The count lands in
+the `spawned_project` row as `carried_files`. An entity-owned file, or one stored in a project's own
+bucket, carries as a link but does not open for the new team: `files.fn_can_read` answers it before the
+carried arm (Decision #679 (E)(a)).
 
 ### `projects.fn_assert_link_source(p_source_project uuid, p_source_ticket uuid) → void`
 
@@ -1076,7 +1089,7 @@ not already do one request at a time; it only removes the gaps between them. `au
 | `update` | `{table, id, patch:{col:value}, field?, ref?}` — by `id`, columns from `jsonb_populate_record` | `projects`, `project_stages`, `stage_staffing_roles`, `tickets` |
 | `insert` | `{table, row:{col:value}, field?, ref?}` — stores the new `id` | `stage_staffing_roles`, `project_attachments`, `tickets`, `stage_submissions`, `submission_files` (a saved draft and its file links, PM-WP9) |
 | `delete` | `{table, match:{col:value}, expect?, field?}` | `stage_staffing_roles`, `project_attachments` |
-| `rpc` | `{fn, args:{…}, field?, ref?}` | `set_project_status`, `create_stage`, `delete_stage`, `reorder_stages`, `sanitize_single_room_topology`, `move_ticket` (with `p_expected_updated_at`), `save_project_terms` (the contract, Decision #671) |
+| `rpc` | `{fn, args:{…}, field?, ref?}` | `set_project_status`, `create_stage`, `delete_stage`, `reorder_stages`, `sanitize_single_room_topology`, `move_ticket` (with `p_expected_updated_at`), `save_project_terms` (the contract, Decision #671), `change_ticket_attachments` (a ticket's files, saved with the ticket, Decision #679) |
 | `version` | `{id, expected, field?}` — `id` is a project | `projects` only |
 
 `version` is a setup save's optimistic-concurrency check (ST1). It reads the project row
@@ -1458,6 +1471,20 @@ there. A personal project is skipped. `SECURITY DEFINER`,
 holds no escrow row of any kind, so its delete moves nothing. Nothing here pays anyone any more. The
 seeds load with `session_replication_role = replica`, where no trigger fires. `SECURITY DEFINER`,
 `search_path = ''`; the tickets policies carry no DELETE, so only a definer reaches it.
+
+### A ticket's files (`00001125`, Decision #679)
+
+`projects.ticket_attachments` holds a ticket's own files: the client side's references, and the approved
+deliverables of a linked project copied back. Two `SECURITY DEFINER` doors write it, one predicate reads
+it, and one trigger keeps the ticket's count. None of it touches escrow, stage status or
+`fn_open_due_stages`.
+
+| Function | Kind | Behaviour |
+| :------- | :--- | :-------- |
+| `projects.fn_can_read_ticket_files(p_ticket_id uuid) → boolean` | sql, `STABLE`, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE` `authenticated` | Whether `auth.uid()` is a party to the ticket: its assignee, the project's owner or client, review authority (`can_review_project`), or anyone with `has_project_access` while the ticket is not suspended in a workload-report window (`reported_hidden` with `hidden_until` ahead). The SELECT policy on `ticket_attachments` and the ticket arm of `files.fn_can_read` both call it, so a reader who sees a link can open its file. **No public-listing arm**: a stranger may read a public listing's tickets, never their files. |
+| `projects.fn_ticket_attachment_count() → trigger` | plpgsql, `SECURITY DEFINER`, `search_path = ''`; no client `EXECUTE` | `trg_ticket_attachment_count`, AFTER INSERT OR DELETE on `ticket_attachments`: recounts `tickets.attachment_count` from the rows (`LEAST(count, 32767)`), so a cascade from a purged file never leaves it drifting. |
+| `projects.change_ticket_attachments(p_ticket_id uuid, p_attach uuid[] DEFAULT '{}', p_detach uuid[] DEFAULT '{}') → integer` | plpgsql, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE` `authenticated`; a write-batch `rpc` op | The client side attaches and detaches reference files, saved with the ticket (the board's commit sends the diff, `ticketAttachmentChange`). An empty change is a no-op that checks nothing. Otherwise: `28000` signed out; `no_data_found` for a ticket that does not exist; `42501` DETAIL `ticket_files` unless the caller has review authority or is a ticket manager (`is_ticket_manager`) — a freelancer's files go through Submissions; `55000` DETAIL `ticket_files` on an archived ticket or project. Each file to attach must exist, be readable by the caller (`files.fn_can_read`), not deleted, and `uploaded`: else `23514` with a jsonb DETAIL `{code: file_unknown \| file_unsettled, …}`. More than 50 files after the change is `23514`. Detaching deletes the link only. Writes `attachment_added` / `attachment_removed` history rows (`{count, file_ids}`) for what actually changed; returns the ticket's new file count. Not locked by a claim: Decision #291 freezes the ticket's terms, not its reference files. |
+| `projects.copy_deliverables_to_source(p_submission_id uuid) → integer` | plpgsql, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE` `authenticated` | The client's explicit copy-back. `28000` signed out; `42501` DETAIL `copy_back` unless the caller reviews the submission's project; `23514` unless the submission is `accepted`; `23514` if the project has no `source_ticket_id` ("not spun off from a ticket"); `42501` unless the caller also reviews the pipeline; `55000` if the ticket or pipeline is archived; `23514` past 50 files. Links each of the submission's files to the source ticket as `origin = 'deliverable'` with `source_submission_id`, `added_by` = the caller, skipping files already there. One `deliverables_copied` history row (`{project_id, submission_id, count}`) when anything was copied; returns the number newly copied (0 on a second press, with no history row). Never called by the approval: approving a stage copies nothing, and copying releases nothing. |
 
 ### `projects.fn_ticket_review_submission() → trigger`
 

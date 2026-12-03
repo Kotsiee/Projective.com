@@ -210,6 +210,8 @@ const WRITES = new Set([
 	"createSubmission",
 	"reviewSubmission",
 	"requestPaidRevision",
+	// The client's copy-back of an accepted submission's files onto the source ticket (Decision #679).
+	"copyDeliverablesToTicket",
 	"approveStage",
 	"openStage",
 	"cancelStageFairExit",
@@ -453,6 +455,11 @@ const WRITE_CASES: Record<string, (c: Corpus, a: ReadActor) => Promise<ServiceRe
 	requestPaidRevision: (c, a) =>
 		ProjectBackendService.requestPaidRevision(
 			{ projectId: c.slug, submissionId: "s-1" } as never,
+			a,
+		),
+	copyDeliverablesToTicket: (c, a) =>
+		ProjectBackendService.copyDeliverablesToTicket(
+			{ projectId: c.slug, stageId: c.stageId, submissionId: crypto.randomUUID() },
 			a,
 		),
 	approveStage: (c, a) =>

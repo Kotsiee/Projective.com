@@ -132,8 +132,8 @@ scan.
 The central registry for all files uploaded to the platform. It tracks the relationship between the
 database entry and the actual Supabase Storage object. It is **the** primary asset registry —
 `org.attachments` never existed — and the engagement tables only link to its rows:
-`projects.project_attachments`, `comms.message_attachments`, `comms.channel_files` and
-`projects.submission_files`.
+`projects.project_attachments`, `projects.ticket_attachments` (Decision #679), `comms.message_attachments`,
+`comms.channel_files` and `projects.submission_files`.
 
 | Column                                                                              | Type                                   | Notes                                                                                                                                                                                                                                                              |
 | :---------------------------------------------------------------------------------- | :------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

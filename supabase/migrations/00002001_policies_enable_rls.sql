@@ -208,6 +208,8 @@ ALTER TABLE projects.submission_files ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE projects.tickets ENABLE ROW LEVEL SECURITY;
 
+ALTER TABLE projects.ticket_attachments ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE projects.ticket_workload_reports ENABLE ROW LEVEL SECURITY;
 
 -- A Fair Exit's contest windows (PM-WP4a, Decision #594): no client policy, so no client reads or writes

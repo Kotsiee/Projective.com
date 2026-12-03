@@ -1,5 +1,6 @@
 import { getProjects, postProjects } from "./api.ts";
 import type {
+	CopyDeliverablesResult,
 	FairExitContested,
 	FairExitPreview,
 	FairExitState,
@@ -119,6 +120,23 @@ export const SettlementService = {
 		const submission = encodeURIComponent(submissionId);
 		return getProjects<{ funding: FundingCharge }>(
 			`${stageBase(projectId, stageId)}/submissions/${submission}/paid-revision/quote?${query}`,
+		);
+	},
+
+	/**
+	 * Copy an accepted submission's files onto the ticket this project was spun off from (Decision #679).
+	 * The client's explicit act: it moves no money, and a second press copies nothing new.
+	 */
+	copyDeliverablesToTicket(
+		projectId: string,
+		stageId: string,
+		submissionId: string,
+	): Promise<ProjectsResult<CopyDeliverablesResult>> {
+		return postProjects<CopyDeliverablesResult>(
+			`${stageBase(projectId, stageId)}/submissions/${
+				encodeURIComponent(submissionId)
+			}/copy-to-ticket`,
+			{},
 		);
 	},
 

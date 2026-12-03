@@ -56,7 +56,8 @@ function commitOf(card: BoardCard, overrides: Partial<CommitTicket> = {}): Commi
 		ownerId: null,
 		tasks: card.tasks,
 		stages: card.stages,
-		attachmentIds: [],
+		attachIds: [],
+		detachIds: [],
 		...overrides,
 	};
 }

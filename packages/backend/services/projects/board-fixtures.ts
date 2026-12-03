@@ -961,7 +961,10 @@ function makeCard(c: CardSeed): BoardCard {
 		tasks,
 		attachments: Array.from(
 			{ length: attachmentCount },
-			(_, i) => makeFile(c.seed, i, `${c.id}-a${i}`, c.assignee ?? c.client, "ticket"),
+			(_, i) => ({
+				...makeFile(c.seed, i, `${c.id}-a${i}`, c.assignee ?? c.client, "ticket"),
+				origin: "attached" as const,
+			}),
 		),
 		history,
 		submissions: submissions.tree,

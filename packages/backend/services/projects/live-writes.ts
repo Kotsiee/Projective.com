@@ -2393,11 +2393,15 @@ export function createProjectPayload(
 	const columns = createFormatToColumns(input.format, input.hasStages);
 	const descriptionHtml = plainTextToHtml(input.description);
 	return {
-		// The pipeline (and ticket) it is born linked to (Decision #678); the door checks it again.
+		// The pipeline (and ticket) it is born linked to (Decision #678); the door checks it again. With a
+		// ticket, the files the creator ticked from it (Decision #679), checked again by step 10b.
 		...(link
 			? {
 				source_project_id: link.projectId,
 				...(link.ticketId ? { source_ticket_id: link.ticketId } : {}),
+				...(link.ticketId && input.source?.fileIds?.length
+					? { carry_file_ids: [...new Set(input.source.fileIds)] }
+					: {}),
 			}
 			: {}),
 		title: clamp(input.title.trim(), TITLE_MAX),
@@ -3066,6 +3070,17 @@ export async function commitTicketRow(
 		ticketId = input.clientId;
 	} else {
 		ticketId = batch.insert("tickets", { ...columns, project_id: project.id, status: "backlog" }, "title", true)!;
+	}
+
+	// The ticket's own files (Decision #679): only what changed since the inspector read it, in the same
+	// transaction as the row, so a new ticket and its files land together or not at all. The door checks
+	// the caller is the client side and can open each file; an empty change is never sent.
+	if (input.attachIds.length > 0 || input.detachIds.length > 0) {
+		batch.rpc("change_ticket_attachments", {
+			p_ticket_id: ticketId,
+			p_attach: input.attachIds,
+			p_detach: input.detachIds,
+		}, "attachments");
 	}
 
 	if (input.status !== "backlog" || editing) {

@@ -235,6 +235,12 @@ export const FORMAT_HINT: Record<ProjectCreateFormat, string> = {
 
 // #region Create payload
 /**
+ * How many of a source ticket's files a linked project may start with: the project's own reference
+ * file ceiling (`MAX_PROJECT_ATTACHMENTS`), which the create door enforces again (Decision #679).
+ */
+export const MAX_CARRIED_FILES = 10;
+
+/**
  * The pipeline (and, optionally, the ticket) a new project is born linked to (Decision #678;
  * PRODUCT_SPEC §Project Creation → Linked projects). Addressed by slug, never by uuid (Decision #88):
  * the service resolves both under the creator's own JWT, and `projects.fn_create_project` checks the
@@ -248,6 +254,20 @@ export const ProjectLinkSourceSchema = z.object({
 	projectSlug: z.string().regex(slugPattern("project"), "Choose a pipeline."),
 	/** Absent = linked at project level, to the pipeline alone. */
 	ticketSlug: z.string().regex(slugPattern("ticket"), "Choose a ticket.").optional(),
+	/**
+	 * The ticket's files the new project starts with (Decision #679): `files.items` ids the creator
+	 * ticked from the ticket's own files, carried BY REFERENCE into the project's reference files and
+	 * opened to its team. Only with a ticket; absent or empty = none. The create door checks each is on
+	 * the ticket and readable by the creator (`projects.fn_create_project` step 10b).
+	 */
+	fileIds: z.array(z.string().uuid()).max(
+		MAX_CARRIED_FILES,
+		`A project starts with up to ${MAX_CARRIED_FILES} files.`,
+	)
+		.optional(),
+}).refine((s) => !s.fileIds?.length || !!s.ticketSlug, {
+	message: "Choose the ticket whose files the project starts with.",
+	path: ["fileIds"],
 });
 export type ProjectLinkSource = z.infer<typeof ProjectLinkSourceSchema>;
 

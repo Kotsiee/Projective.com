@@ -838,7 +838,7 @@ The unit of work a client commissions and a freelancer claims. Its lifecycle col
 | `text_description`    | text                     | NOT NULL | `''`                     | Flattened rich text, for search.                                                                                             |
 | `status`              | ticket_status            | NOT NULL | `'backlog'`              | `backlog`, `todo`, `claimed`, `in_progress`, `in_review`, `completed`, `cancelled`, `reported_hidden`.                       |
 | `priority`            | projects.ticket_priority | NOT NULL | `'normal'`               | `low`, `normal`, `high`, `urgent`. Triage rank only — moves neither escrow nor $W_i$.                                        |
-| `attachment_count`    | smallint                 | NOT NULL | `0`                      | Counter on the ticket (no ticket↔file link table).                                                                           |
+| `attachment_count`    | smallint                 | NOT NULL | `0`                      | How many files the ticket holds: recounted from `projects.ticket_attachments` by `trg_ticket_attachment_count` (`projects.fn_ticket_attachment_count`, capped at 32767) whichever door or cascade moved a link, and never written by a client statement (`trg_tickets_derived`, Decision #679). A recount bumps `updated_at` through `trg_ticket_touch_updated_at`. |
 | `required_stages`     | jsonb                    | NOT NULL | `'[]'`                   | The stages this ticket must pass, in order: `[{"stage_id": "uuid", "order": 1, "intensity": "low"\|"standard"\|"high", "due_at": "YYYY-MM-DD"}]` (Decision #414). `intensity` (absent = `standard`) is what `fn_ticket_stage_price` prices the stage by — a stage with `intensity_locked` ignores it; `due_at` (absent = undated) is the ticket's due date in that stage, the latest of which derives `due_date`. Frozen with the other terms once claimed (`trg_ticket_immutability_guard`). |
 | `tasks`               | jsonb                    | NOT NULL | `'[]'`                   | The ticket's own checklist: `[{"id", "text", "done", "completed_by": [...]}]`, order-significant. Seeded from the stage's `default_tasks`; distinct from `stage_submissions.checked_item_ids`. |
 | `due_date`            | timestamptz              | null     | —                        | DERIVED as the latest `required_stages[].due_at` whenever any element carries one (midnight UTC), else the ticket's own date. A date that is set or moves is refused unless the project has `allow_deadline_bonuses = true` (`trg_enforce_ticket_due_date`, which also fires on `required_stages`). |
@@ -867,7 +867,8 @@ The unit of work a client commissions and a freelancer claims. Its lifecycle col
 unlike `ck_projects_archived_at`). Outbound FKs are the four above
 (inline, default-named except `tickets_owner_user_id_fkey`) plus `tickets_workload_report_id_fkey`
 (trailing, `00000034`). **Inbound FKs:**
-`ticket_history.ticket_id` and `ticket_workload_reports.ticket_id` (`ON DELETE CASCADE`);
+`ticket_history.ticket_id`, `ticket_workload_reports.ticket_id` and `ticket_attachments.ticket_id` (`ON DELETE CASCADE`);
+`project_attachments.carried_from_ticket_id` (`ON DELETE SET NULL`, Decision #679);
 `stage_submissions.ticket_id` and `stage_revision_requests.ticket_id` (no action); `finance.escrows.ticket_id`
 (`ON DELETE SET NULL`). None of them is reached any more: a ticket with any of these rows has history and
 is archived, never deleted (`trg_ticket_delete_protocol` refuses its DELETE for every role, Decision #605).
@@ -925,7 +926,7 @@ client — there is no write policy at all, deliberately. See [Policies.md](Poli
 | `id`                | uuid          | PK, `DEFAULT gen_random_uuid()`.                                       |
 | `ticket_id`         | uuid          | NOT NULL. FK → `projects.tickets.id`, `ON DELETE CASCADE`.             |
 | `actor_id`          | uuid          | NOT NULL. FK → `auth.users.id`, `ON DELETE RESTRICT`.                  |
-| `action_type`       | text          | NOT NULL, no CHECK (e.g. `created`, `stage_moved`, `status_changed`, `reassigned`, `metadata_updated`, `spawned_project` — a linked project was created from the ticket, `changes` = `{project_id, format, structure_variation}` and never its title, Decision #678). |
+| `action_type`       | text          | NOT NULL, no CHECK (e.g. `created`, `stage_moved`, `status_changed`, `reassigned`, `metadata_updated`, `spawned_project` — a linked project was created from the ticket, `changes` = `{project_id, format, structure_variation, carried_files}` and never its title, Decision #678; `carried_files` counts the ticket's files it started with, Decision #679; `attachment_added` / `attachment_removed` — `changes` = `{count, file_ids}`, written by `projects.change_ticket_attachments`; `deliverables_copied` — `changes` = `{project_id, submission_id, count}`, written by `projects.copy_deliverables_to_source`, Decision #679). |
 | `previous_stage_id` | uuid          | FK → `projects.project_stages.id`, `ON DELETE SET NULL`.               |
 | `new_stage_id`      | uuid          | FK → `projects.project_stages.id`, `ON DELETE SET NULL`.               |
 | `previous_status`   | ticket_status |                                                                        |
@@ -935,6 +936,44 @@ client — there is no write policy at all, deliberately. See [Policies.md](Poli
 
 **Indexes:** `idx_ticket_history_ticket` (`ticket_id`) · `idx_ticket_history_timeline` (`ticket_id,
 created_at DESC`). The board reads newest first by `created_at`, then `id` for an exact tie.
+
+### `projects.ticket_attachments`
+
+Zod row schema: `TicketAttachmentRowSchema` (`@projective/types/projects`, `ticket-files.ts`); the
+Inspector's card shape is `TicketAttachmentSchema` (the hub's `AssetItem` plus `sender` and `origin`).
+
+A ticket's own files (Decision #679): the briefs, references and source files its client side hangs on
+it, and the approved deliverables of a linked project copied back onto the ticket it was spun off from
+(Decision #678). Carried **by reference**, like `project_attachments`: one `files.items` row, one owner,
+and this row a second surface onto it. Detaching deletes the link, never the file. Written only by the
+two `SECURITY DEFINER` doors in `00001125` (`projects.change_ticket_attachments`,
+`projects.copy_deliverables_to_source`); there is no client write policy or grant. Read by the ticket's
+parties through `projects.fn_can_read_ticket_files`, which also opens the file behind the row (the ticket
+arm of `files.fn_can_read`). See [Policies.md](Policies.md).
+
+| Column                 | Type        | Null     | Default      | Meaning                                                                                                   |
+| :--------------------- | :---------- | :------- | :----------- | :-------------------------------------------------------------------------------------------------------- |
+| `ticket_id`            | uuid        | NOT NULL | —            | PK part. FK `ticket_attachments_ticket_fkey` → `projects.tickets.id`, `ON DELETE CASCADE`.                |
+| `file_id`              | uuid        | NOT NULL | —            | PK part. FK `ticket_attachments_file_fkey` → `files.items.id`, `ON DELETE CASCADE` (a purged file leaves). |
+| `added_by`             | uuid        | NOT NULL | —            | FK → `auth.users.id`. Who attached it, or the client who copied a deliverable back; shown as its sender, so a copied deliverable never names the linked project's freelancer. Erasure: KEEP (`account_erasure_scope.sql`). |
+| `origin`               | text        | NOT NULL | `'attached'` | CHECK `attached` · `deliverable`.                                                                          |
+| `source_submission_id` | uuid        | null     | —            | FK → `projects.stage_submissions.id`, `ON DELETE SET NULL`. The accepted submission a `deliverable` came from; `NULL` for an `attached` file (CHECK `ticket_attachments_source_check`). |
+| `created_at`           | timestamptz | NOT NULL | `now()`      | When it reached the ticket; the Inspector dates the file by it.                                           |
+
+**Constraints:** PK (`ticket_id`, `file_id`): a file attached twice is one attachment ·
+`ticket_attachments_origin_check` · `ticket_attachments_source_check`. A ticket holds at most 50 files,
+checked by both doors (`MAX_TICKET_ATTACHMENTS`).
+
+**Indexes:** the PK serves the board's per-ticket read · `idx_ticket_attachments_file` (`file_id`), for
+`files.fn_can_read`'s reverse question · `idx_ticket_attachments_submission` (`source_submission_id`,
+partial `WHERE source_submission_id IS NOT NULL`).
+
+**Trigger:** `trg_ticket_attachment_count` (`00001850`), AFTER INSERT OR DELETE, recounts
+`tickets.attachment_count`.
+
+⚠️ A ticket's links cascade with the ticket. A ticket whose only history is its files is still
+hard-deletable while pristine (`projects.fn_ticket_has_history` does not count attachment rows), so its
+links go with it; the files themselves stay in their owners' libraries.
 
 ### `projects.ticket_workload_reports`
 
@@ -1317,6 +1356,17 @@ reference is a `DELETE` and an `INSERT`.
 Carried **by reference**, never by copy: an asset on this platform is one `files.items` row with one
 owner and one privacy scope, and a project attachment is a second surface onto an asset that may
 also be a submission deliverable or a profile banner.
+
+**Carried files (Decision #679).** Two more columns mark a file carried in from the source ticket when a
+linked project was created: `carried_from_ticket_id` (FK `project_attachments_carried_from_fkey` →
+`projects.tickets.id`, `ON DELETE SET NULL`) and `carried_by` (FK `project_attachments_carried_by_fkey` →
+`auth.users.id`; erasure KEEP). CHECK `project_attachments_carried_check`: a ticket is named only beside
+the person who carried the file. Only `projects.create_project` (step 10b) writes them, after checking
+the file is on that ticket and the creator can read it: `trg_project_attachments_derived` refuses a
+client write, and the client's INSERT grant covers `(project_id, attachment_id)` only (`00002520`). A
+carried mark is what opens the file to the linked project's team (the carried arm of
+`files.fn_can_read`), so the new team sees only the files the client ticked. Index
+`idx_project_attachments_carried` (`attachment_id`, partial `WHERE carried_by IS NOT NULL`).
 
 ⚠️ This table had RLS enabled in `00002001` and **zero policies** for its whole life, which is
 default deny — and default deny on a `SELECT` is silent, returning `200 []` rather than an error.

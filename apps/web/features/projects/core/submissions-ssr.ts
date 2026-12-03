@@ -120,3 +120,19 @@ export async function assertSubmissionPage(
 	const { page } = await submissionPageAt(url, actor, projectId, channelId);
 	if (!page) throw new HttpError(404);
 }
+
+/**
+ * The title of the ticket this project was spun off from, when the viewer is its client and may read
+ * the pipeline (Decision #679): what offers "Copy to ticket" on an accepted submission. `null` for a
+ * project that is not ticket-linked, for a freelancer, and on any refusal. It only gates the control;
+ * `projects.copy_deliverables_to_source` decides.
+ */
+export async function copyBackTicketOf(
+	actor: ReadActor,
+	projectId: string,
+	page: SubmissionListPage | null,
+): Promise<string | null> {
+	if (!page?.viewerIsClient) return null;
+	const res = await ProjectBackendService.provenance(projectId, actor);
+	return res.ok ? res.data?.ticket?.title ?? null : null;
+}

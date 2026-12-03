@@ -192,6 +192,12 @@ export interface WorkflowActions {
 	 */
 	approveStage: boolean;
 	/**
+	 * Reviewer viewing an ACCEPTED item of a project spun off from a ticket → "Copy to ticket", which
+	 * copies the deliverable's files onto the source ticket (Decision #679). Never automatic, and never
+	 * tied to the escrow: approving the stage does not copy, and copying releases nothing.
+	 */
+	copyBack: boolean;
+	/**
 	 * Reviewer anywhere inside a stage → "End stage (Fair Exit)", which settles the stage's held escrow
 	 * at a chosen tier and closes it (Decision #198). Not tied to a unit: ending early is for a stage
 	 * that never reached an acceptance. Whether the stage can still be ended is the preview's answer.
@@ -212,6 +218,8 @@ export interface WorkflowContext {
 	effectiveStatus: SubmissionStatus | null;
 	/** A stage is in scope — a stage channel, or a stage node (or anything under one) in project scope. */
 	hasStage: boolean;
+	/** The project was spun off from a ticket the viewer may read (Decision #679). */
+	spunOff?: boolean;
 }
 
 /** Resolve the active action group (root task §3 state machine). */
@@ -220,6 +228,7 @@ export function resolveWorkflowActions(args: WorkflowContext): WorkflowActions {
 	const none: WorkflowActions = {
 		review: false,
 		approveStage: false,
+		copyBack: false,
 		endStage: false,
 		create: false,
 		draftEdit: false,
@@ -234,6 +243,7 @@ export function resolveWorkflowActions(args: WorkflowContext): WorkflowActions {
 			...none,
 			review: hasActiveUnit && !!effectiveStatus && effectiveStatus !== "draft",
 			approveStage: hasActiveUnit && effectiveStatus === "accepted",
+			copyBack: hasActiveUnit && effectiveStatus === "accepted" && args.spunOff === true,
 			endStage: hasStage,
 		};
 	}

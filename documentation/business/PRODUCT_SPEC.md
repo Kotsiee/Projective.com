@@ -3556,9 +3556,26 @@ a reader who cannot open the project learns only that one exists.
 A ticket deleted outright (only a pristine one can be) takes its pointer with it, and the project
 stands, still linked to the pipeline.
 
-**Not built yet.** Carrying a ticket's files into the new project, and copying a completed linked
-project's approved deliverables back onto the ticket, both need files attached to a ticket, which
-does not exist yet: a ticket counts its attachments but stores none (Decision #678).
+**Files move only when the client moves them** (Decision #679). A ticket holds its own files: the
+briefs, references and source files its client attaches in the ticket's **Attachments** tab, up to 50.
+A freelancer's files never go there; they go through Submissions, where they are versioned and
+reviewed. Files are shared by reference, never copied: removing one from a ticket removes the link,
+and the file stays in its owner's library.
+
+- **Into the new project.** When the client links a ticket in the create modal, a **Files to share**
+  list offers that ticket's files, none ticked. Only the files the client ticks (up to 10) start the
+  new project, as its reference files, and the new team can open those and nothing else of the
+  pipeline's. A file the client can no longer open, or that has left the ticket, stops the create with
+  a message under the list.
+- **Back onto the ticket.** Once a linked project's submission is approved, its client may press
+  **Copy to ticket** on that submission. The deliverable's files join the source ticket, marked as
+  copied from a linked project, and the ticket's history says so. It is never automatic: approving a
+  stage copies nothing, and copying releases, holds and opens nothing. Pressing it twice copies
+  nothing new. Only someone who reviews both projects may press it, and only for a project spun off
+  from a ticket.
+
+Who reads a ticket's files: its assignee, its client side, and anyone on the project while the ticket
+is not suspended under a workload report. A stranger reading a public listing never sees them.
 
 ---
 

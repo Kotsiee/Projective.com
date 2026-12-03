@@ -11,6 +11,7 @@ import {
 	TicketFairExitPreviewSchema,
 } from "@projective/types/projects";
 import {
+	copyDeliverablesRow,
 	fairExitMessage,
 	projectCancelledMessage,
 	projectCompletedMessage,
@@ -801,5 +802,15 @@ Deno.test("the completion doors are callable by a signed-in user, the completer 
 	}
 	assert(!/GRANT EXECUTE ON FUNCTION projects\.fn_complete_project/.test(grants));
 	assert(!/GRANT EXECUTE ON FUNCTION projects\.fn_project_complete_blocked/.test(grants));
+});
+// #endregion
+
+// #region Copy-back (Decision #679)
+Deno.test("a copy-back addressed by anything but a submission uuid is a 404, with no database call", async () => {
+	const actor = { userId: "u", contextId: "c", accessToken: "XXXX-XXXX" } as Parameters<
+		typeof copyDeliverablesRow
+	>[0];
+	const input = { projectId: "prj-p2pe33ne23", stageId: "stg-s2age23456", submissionId: "sub-1" };
+	assertEquals(await copyDeliverablesRow(actor, input), null);
 });
 // #endregion

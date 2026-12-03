@@ -78,6 +78,18 @@ REVOKE ALL ON FUNCTION projects.fn_projects_provenance () FROM PUBLIC, anon, aut
 REVOKE ALL ON FUNCTION projects.get_linkable_pipelines () FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.get_linkable_pipelines () TO authenticated;
 
+-- Ticket attachments (Decision #679). The read predicate is the SELECT policy on
+-- projects.ticket_attachments, which runs as the reader; it answers only about auth.uid(). The two
+-- doors resolve the caller from auth.uid() and check their own authority. The count trigger is internal.
+-- Not `anon`: a signed-out caller is no ticket's party.
+REVOKE ALL ON FUNCTION projects.fn_can_read_ticket_files (uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.fn_can_read_ticket_files (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.change_ticket_attachments (uuid, uuid[], uuid[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.change_ticket_attachments (uuid, uuid[], uuid[]) TO authenticated;
+REVOKE ALL ON FUNCTION projects.copy_deliverables_to_source (uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.copy_deliverables_to_source (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.fn_ticket_attachment_count () FROM PUBLIC, anon, authenticated;
+
 -- Granted beside their functions in 00001130 too, but those run before the region at the top of this
 -- file resets every grant, so they are restated here. Each is a door the app calls with the user's
 -- JWT, and each resolves the caller from auth.uid().

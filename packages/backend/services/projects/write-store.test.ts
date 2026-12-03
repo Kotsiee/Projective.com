@@ -84,7 +84,8 @@ function commitOf(overrides: Partial<CommitTicket> = {}): CommitTicket {
 			costCents: null,
 			unitPriceCents: null,
 		}],
-		attachmentIds: [],
+		attachIds: [],
+		detachIds: [],
 		...overrides,
 	};
 }

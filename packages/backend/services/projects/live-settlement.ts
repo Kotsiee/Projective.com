@@ -6,6 +6,8 @@ import type {
 	CancelTicketFairExit,
 	CompleteProject,
 	ContestFairExit,
+	CopyDeliverables,
+	CopyDeliverablesResult,
 	FairExitBlocked,
 	FairExitContested,
 	FairExitFloor,
@@ -44,6 +46,7 @@ import type {
 } from "@projective/types/projects";
 import { FAIR_EXIT_TIERS } from "@projective/types/projects";
 import { formatMoney } from "@projective/types/finance";
+import { isSlug } from "@projective/types/slugs";
 import type { ReadActor } from "../read-actor.ts";
 import { clampOr, projectsDb, toSubmissionStatus, UUID_RE } from "./live-support.ts";
 import { refusalFrom, type WriteOutcome, type WriteRefusal } from "./live-writes.ts";
@@ -320,6 +323,70 @@ export async function requestPaidRevisionRow(
 			title: clampOr(String(payload.title ?? ""), 200, "Paid revision"),
 		},
 	};
+}
+// #endregion
+
+// #region Copy-back (Decision #679)
+/**
+ * Copy an approved submission's files back onto the ticket its project was spun off from, through
+ * `projects.copy_deliverables_to_source`. Addressed like a verdict (the submission must belong to the
+ * URL's stage); the door checks the rest — the submission was approved, the caller reviews both this
+ * project and the pipeline, the project was born from a ticket, which is not archived. It moves no money:
+ * an explicit press by the client, never a side effect of the approval.
+ *
+ * Answers how many files were newly copied (0 on a second press) and the ticket they landed on, read
+ * under the caller's JWT — they review the pipeline, so they can — for the confirmation's link.
+ */
+export async function copyDeliverablesRow(
+	actor: ReadActor & { accessToken: string },
+	input: CopyDeliverables,
+): Promise<WriteOutcome<CopyDeliverablesResult>> {
+	if (!UUID_RE.test(input.submissionId)) return null;
+	const db = projectsDb(actor);
+	const target = await resolveTarget(db, input.projectId, input.stageId);
+	if (!target) return null;
+
+	const row = await db
+		.from("stage_submissions")
+		.select("id, project_stage_id")
+		.eq("id", input.submissionId)
+		.maybeSingle();
+	if (row.error) throw new Error(`projects.stage_submissions read failed: ${row.error.message}`);
+	if ((row.data as { project_stage_id?: string } | null)?.project_stage_id !== target.stageId) {
+		return null;
+	}
+
+	const { data, error } = await db.rpc("copy_deliverables_to_source", {
+		p_submission_id: input.submissionId,
+	});
+	if (error) return { refusal: settlementRefusal(error, "submission") };
+	const copied = typeof data === "number" && Number.isInteger(data) && data > 0 ? data : 0;
+
+	return { data: { copied, ticket: await fetchSourceTicket(db, target.projectId) } };
+}
+
+/** The ticket a project was spun off from, by its board address, or `null` when the caller cannot read it. */
+async function fetchSourceTicket(
+	db: SupabaseClient,
+	projectId: string,
+): Promise<CopyDeliverablesResult["ticket"]> {
+	const own = await db.from("projects").select("source_ticket_id").eq("id", projectId)
+		.maybeSingle();
+	if (own.error) throw new Error(`projects.projects read failed: ${own.error.message}`);
+	const ticketId = (own.data as { source_ticket_id?: string | null } | null)?.source_ticket_id;
+	if (!ticketId) return null;
+	const ticket = await db.from("tickets").select("slug, title, project_id").eq("id", ticketId)
+		.maybeSingle();
+	if (ticket.error) throw new Error(`projects.tickets read failed: ${ticket.error.message}`);
+	const t = ticket.data as
+		| { slug?: string | null; title?: string | null; project_id?: string }
+		| null;
+	if (!t?.slug || !t.project_id) return null;
+	const pipeline = await db.from("projects").select("slug").eq("id", t.project_id).maybeSingle();
+	if (pipeline.error) throw new Error(`projects.projects read failed: ${pipeline.error.message}`);
+	const projectSlug = (pipeline.data as { slug?: string | null } | null)?.slug;
+	if (!projectSlug || !isSlug(projectSlug, "project") || !isSlug(t.slug, "ticket")) return null;
+	return { projectSlug, ticketSlug: t.slug, title: clampOr(t.title ?? "", 200, "Untitled ticket") };
 }
 // #endregion
 

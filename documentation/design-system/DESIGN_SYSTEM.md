@@ -3924,6 +3924,23 @@ Initial focus lands on **Keep stage open**. On success the explorer states the s
 its bar and re-reads the page. Styles: `styles/fair-exit.css`. Not a conversion-lane surface
 (§3 gate 10 governs entity-view routes only).
 
+**Ticket files and the linked-project file flows (`features/projects/components/`, Decision #679).**
+`TicketAttachmentsTab` renders the ticket's real files (`TicketAttachment[]`, the hub's `AssetItem` plus
+`sender` and `origin`) in the same `FileCard` grid and `FileTable` list as before. A device upload goes
+through `useAttachmentUpload` and joins the card once it is an asset; a library pick joins as it is; the
+list view's row menu (`FileTable` `rowActions`) offers **Remove from ticket** (`danger`) to the client
+side. Progress, failures and the 50-file ceiling read as `.tkv-note` lines under the workspace; nothing
+new is boxed. `ProjectCreateLinkSection` takes `files`, `carried`, `filesError?` and `onCarryChange`,
+and under a linked ticket renders **Files to share**: a frameless `fieldset` (`.pjc__carry`) whose legend
+sits in the link label's register with an inline meta count, one `Checkbox` per file (none ticked) with
+its size as `tabular-nums` meta, unticked rows inert at the cap of 10, and the door's refusal under the
+list (`.pjc__carry-error`, `--danger`). `SubmissionActionBar` takes `onCopyBack?`, `copyBusy?` and
+`copyTarget?` and renders **Copy to ticket** (the `--soft` button with `TicketGlyph`; its accessible name
+adds the ticket's title) for `WorkflowActions.copyBack`: a reviewer on an accepted unit of a project
+spun off from a ticket. The explorer states the result as a success `Message` with one underlined
+**Open the ticket** link (`.subm-copied__link`). Styles: `styles/project-create-modal.css`,
+`styles/submission-actions.css`.
+
 **`CancelProjectDialog` (`features/projects/components/`, Decisions #456, #467).** The one Cancel
 confirmation for a client's brief and a bought service (it replaced `CancelServiceDialog`). Built on
 `Dialog` (`alertdialog`, 36rem), like `FairExitDialog`. Props: `open: Signal<boolean>`, `projectId`,

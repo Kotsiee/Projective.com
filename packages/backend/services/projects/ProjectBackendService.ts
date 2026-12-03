@@ -185,6 +185,7 @@ import {
 	cancelProjectRow,
 	completeProjectRow,
 	contestFairExitRow,
+	copyDeliverablesRow,
 	exitStageRow,
 	exitTicketRow,
 	fairExitMessage,
@@ -210,6 +211,8 @@ import type {
 	CancelTicketFairExit,
 	CompleteProject,
 	ContestFairExit,
+	CopyDeliverables,
+	CopyDeliverablesResult,
 	FairExitContested,
 	FairExitPreview,
 	FairExitState,
@@ -4510,6 +4513,37 @@ export class ProjectBackendService {
 			input.projectId,
 		);
 		return live ?? fail(503, { message: "Paid revisions need the live backend." });
+	}
+
+	/**
+	 * Copy an approved submission's files back onto the ticket this linked project was spun off from
+	 * (`projects.copy_deliverables_to_source`, Decision #679). The client's explicit press, never a side
+	 * effect of the approval, and it moves no money. Live only: the stub store has no ticket files to
+	 * copy onto, so it refuses rather than pretend.
+	 */
+	static async copyDeliverablesToTicket(
+		input: CopyDeliverables,
+		actor: ReadActor,
+	): Promise<ServiceResult<CopyDeliverablesResult>> {
+		const denied = requireIdentity<CopyDeliverablesResult>(actor, "copy deliverables to a ticket");
+		if (denied) return denied;
+		const live = await liveWrite<CopyDeliverablesResult>(
+			"copyDeliverablesToTicket",
+			actor,
+			input.submissionId,
+			(data) =>
+				data.copied === 0
+					? "Those files are already on the ticket."
+					: `Copied ${data.copied === 1 ? "1 file" : `${data.copied} files`} to the ticket.`,
+			(a) => copyDeliverablesRow(a, input),
+			"submission",
+			input.projectId,
+		);
+		// The files landed on the PIPELINE's ticket, so its board's next read must miss too.
+		if (live?.ok && live.data?.ticket && live.data.copied > 0) {
+			await touchProjects([live.data.ticket.projectSlug]);
+		}
+		return live ?? fail(503, { message: "Copying to a ticket needs the live backend." });
 	}
 
 	/**

@@ -3970,6 +3970,13 @@ BEGIN
                         (v_args ->> 'p_to_stage_id')::uuid,
                         (v_args ->> 'p_sort_order')::integer,
                         (v_args ->> 'p_expected_updated_at')::timestamptz);
+                -- A ticket's own files (Decision #679): saved with the ticket, so a new ticket and its
+                -- attachments are one transaction.
+                WHEN 'change_ticket_attachments' THEN
+                    v_value := to_jsonb(projects.change_ticket_attachments(
+                        (v_args ->> 'p_ticket_id')::uuid,
+                        ARRAY(SELECT x::uuid FROM jsonb_array_elements_text(COALESCE(v_args -> 'p_attach', '[]'::jsonb)) AS x),
+                        ARRAY(SELECT x::uuid FROM jsonb_array_elements_text(COALESCE(v_args -> 'p_detach', '[]'::jsonb)) AS x)));
                 ELSE
                     RAISE EXCEPTION 'Write batch: % is not a batchable function.', v_op ->> 'fn'
                         USING ERRCODE = 'insufficient_privilege';

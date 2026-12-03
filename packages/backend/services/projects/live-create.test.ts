@@ -445,3 +445,62 @@ Deno.test("both link keys are ones create_project reads", () => {
 	}
 });
 // #endregion
+
+// #region Files carried into a linked project (Decision #679)
+const FILE_A = "a1111111-1111-4111-8111-111111111111";
+const FILE_B = "b2222222-2222-4222-8222-222222222222";
+
+Deno.test("a ticket link carries the ticked files, each once, to the door", () => {
+	const sent = createProjectPayload(
+		payloadOf({ source: { ...LINK, fileIds: [FILE_A, FILE_B, FILE_A] } }),
+		{ projectId: PIPELINE_ID, ticketId: TICKET_ID },
+	);
+	assertEquals(sent.carry_file_ids, [FILE_A, FILE_B]);
+});
+
+Deno.test("no ticked file, or no ticket, carries nothing", () => {
+	const none = createProjectPayload(payloadOf({ source: LINK }), {
+		projectId: PIPELINE_ID,
+		ticketId: TICKET_ID,
+	});
+	assertEquals("carry_file_ids" in none, false);
+	// The schema refuses files without a ticket; the builder drops them too, should one get past it.
+	const input = payloadOf({ source: { projectSlug: LINK.projectSlug } });
+	const projectLevel = createProjectPayload(
+		{ ...input, source: { projectSlug: LINK.projectSlug, fileIds: [FILE_A] } },
+		{ projectId: PIPELINE_ID, ticketId: null },
+	);
+	assertEquals("carry_file_ids" in projectLevel, false);
+});
+
+Deno.test("carry_file_ids is a key create_project reads", () => {
+	assertStringIncludes(createProjectBody(), "payload->'carry_file_ids'");
+});
+
+Deno.test("the door's refusal of a carried file lands on the source field as a 422", async () => {
+	await withPostgrest({
+		"projects.projects": [{ id: PIPELINE_ID }],
+		"projects.tickets": [{ id: TICKET_ID }],
+		[RPC]: {
+			fail: true,
+			status: 400,
+			body: {
+				code: "23514",
+				message: "One of those files is no longer on the ticket.",
+				details: "carry_files",
+				hint: null,
+			},
+		},
+	}, async () => {
+		const outcome = await insertProject(
+			OWNER,
+			payloadOf({ source: { ...LINK, fileIds: [FILE_A] } }),
+			CLEAR,
+		);
+		assert(outcome && "refusal" in outcome);
+		assertEquals(outcome.refusal.status, 422);
+		assertEquals(outcome.refusal.errors, { source: "carry_files" });
+		assertStringIncludes(outcome.refusal.message, "no longer on the ticket");
+	});
+});
+// #endregion

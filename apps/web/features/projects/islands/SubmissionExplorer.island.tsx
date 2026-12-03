@@ -139,6 +139,11 @@ export interface SubmissionExplorerProps {
 	/** The channel id in channel scope; unused in project scope. */
 	channelId?: string;
 	initial: SubmissionListPage | null;
+	/**
+	 * The title of the ticket this project was spun off from, when the viewer is its client
+	 * (`copyBackTicketOf`, Decision #679): an accepted unit then offers "Copy to ticket". `null` hides it.
+	 */
+	sourceTicket?: string | null;
 }
 
 const GRID_GAP = 16;
@@ -421,6 +426,10 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 	const approveOpen = useSignal(false);
 	/** A stage approval is in flight. */
 	const approveBusy = useSignal(false);
+	/** A copy-back to the source ticket is in flight (Decision #679). */
+	const copyBusy = useSignal(false);
+	/** Where the last copy-back landed, stated with a link to the ticket until dismissed. */
+	const copied = useSignal<{ text: string; href: string | null } | null>(null);
 	/** The Fair Exit confirmation's visibility; the dialog owns its own read and write (Decision #198). */
 	const endStageOpen = useSignal(false);
 
@@ -444,6 +453,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 		hasActiveUnit,
 		effectiveStatus: effStatus,
 		hasStage: scopeStageId !== null,
+		spunOff: !!props.sourceTicket,
 	});
 
 	const rootCount = (tree.value ?? []).reduce((s, n) => s + n.fileCount, 0);
@@ -763,6 +773,35 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 		}
 		workflowNotice.value = res.message ?? "Stage approved.";
 		void reload(path.value);
+	}
+
+	/**
+	 * Copy the accepted unit's files onto the ticket this project was spun off from (Decision #679). The
+	 * client's explicit act, separate from the stage approval: it moves no money and changes nothing
+	 * here, so there is nothing to reload. The notice links to the ticket the files landed on.
+	 */
+	async function copyToTicket(): Promise<void> {
+		const unit = activeUnit.value;
+		const submissionId = unit ? submissionIdOf(unit) : null;
+		const stageId = unit?.stageId ?? null;
+		if (!submissionId || !stageId || copyBusy.value) return;
+		copyBusy.value = true;
+		workflowError.value = null;
+		copied.value = null;
+		const res = await SettlementService.copyDeliverablesToTicket(projectId, stageId, submissionId);
+		copyBusy.value = false;
+		if (!res.ok || !res.data) {
+			workflowError.value = res.message ??
+				"The files could not be copied to the ticket. Try again.";
+			return;
+		}
+		const ticket = res.data.ticket;
+		copied.value = {
+			text: res.message ?? "Copied to the ticket.",
+			href: ticket
+				? `/projects/${ticket.projectSlug}/board?tkv=${encodeURIComponent(ticket.ticketSlug)}`
+				: null,
+		};
 	}
 	// #endregion
 
@@ -1107,6 +1146,9 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 							onApproveStage={() => (approveOpen.value = true)}
 							approveBusy={approveBusy.value}
 							onEndStage={() => (endStageOpen.value = true)}
+							onCopyBack={() => void copyToTicket()}
+							copyBusy={copyBusy.value}
+							copyTarget={props.sourceTicket ?? null}
 						/>
 					</div>
 					{
@@ -1139,6 +1181,23 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 							onClose={() => (workflowNotice.value = null)}
 						>
 							{workflowNotice.value}
+						</Message>
+					)}
+					{!workflowError.value && copied.value && (
+						<Message
+							severity="success"
+							variant="subtle"
+							size="sm"
+							closable
+							onClose={() => (copied.value = null)}
+						>
+							{copied.value.text}
+							{copied.value.href && (
+								<>
+									{" "}
+									<a class="subm-copied__link" href={copied.value.href}>Open the ticket</a>
+								</>
+							)}
 						</Message>
 					)}
 				</div>

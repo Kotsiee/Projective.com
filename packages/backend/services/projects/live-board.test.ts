@@ -2,6 +2,7 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { BoardPageSchema } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import {
+	attachmentSummary,
 	chainSummary,
 	fetchBoardPage,
 	fetchTicketLocation,
@@ -1130,5 +1131,30 @@ Deno.test("chainSummary names the next stage, or says 'the next stage' when it c
 	assertEquals(chainSummary("chain_held", null), "held its escrow for the next stage on approval");
 	assertEquals(chainSummary("chain_off", "Build"), "moved it on to Build, to be funded there");
 	assertEquals(chainSummary("chain_needs_funding", null), "moved it on, where its escrow couldn't be held");
+});
+// #endregion
+
+// #region Attachment history (Decision #679)
+Deno.test("a ticket's file history reads as what was done, counted from the row", () => {
+	assertEquals(
+		attachmentSummary("attachment_added", { count: 1, file_ids: ["a"] }),
+		"attached a file",
+	);
+	assertEquals(attachmentSummary("attachment_added", { count: 3 }), "attached 3 files");
+	assertEquals(attachmentSummary("attachment_removed", { count: 2 }), "removed 2 files");
+	assertEquals(
+		attachmentSummary("deliverables_copied", { count: 1, project_id: "p", submission_id: "s" }),
+		"copied an approved deliverable from a linked project",
+	);
+	assertEquals(
+		attachmentSummary("deliverables_copied", { count: 4 }),
+		"copied 4 approved deliverables from a linked project",
+	);
+});
+
+Deno.test("a count that is missing or malformed reads as one file, never a wrong number", () => {
+	assertEquals(attachmentSummary("attachment_added", null), "attached a file");
+	assertEquals(attachmentSummary("attachment_removed", { count: "7" }), "removed a file");
+	assertEquals(attachmentSummary("attachment", { count: 0 }), "attached a file");
 });
 // #endregion

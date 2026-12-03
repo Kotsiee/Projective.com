@@ -39,6 +39,17 @@ CREATE INDEX IF NOT EXISTS idx_tickets_project_sort ON projects.tickets (project
 -- idx_stage_submissions_stage, whose leading column is project_stage_id.)
 CREATE INDEX IF NOT EXISTS idx_submission_files_submission ON projects.submission_files (submission_id);
 
+-- Ticket attachments (Decision #679). The primary key (ticket_id, file_id) serves the board's per-ticket
+-- read; files.fn_can_read asks the reverse for every file it judges ("is this file on a ticket the
+-- caller is a party to?"), and a copy-back finds its rows by submission.
+CREATE INDEX IF NOT EXISTS idx_ticket_attachments_file ON projects.ticket_attachments (file_id);
+CREATE INDEX IF NOT EXISTS idx_ticket_attachments_submission ON projects.ticket_attachments (source_submission_id)
+    WHERE source_submission_id IS NOT NULL;
+-- The carried arm of files.fn_can_read looks a file up among the projects it was carried into; the
+-- primary key leads with project_id.
+CREATE INDEX IF NOT EXISTS idx_project_attachments_carried ON projects.project_attachments (attachment_id)
+    WHERE carried_by IS NOT NULL;
+
 CREATE INDEX IF NOT EXISTS idx_stage_open_seat_skills_seat ON projects.stage_open_seat_skills (seat_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_stage_assignment_active_assignee
     ON projects.stage_assignments (

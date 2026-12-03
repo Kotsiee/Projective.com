@@ -239,6 +239,8 @@ the other (the `scheduling` refusal-function precedent).
 | `owner_type = 'enterprise'` and `org.is_enterprise_member(owner_entity_id)`, on the same terms |
 | `bucket_id = 'project'`, `source = 'supabase'` and `projects.has_project_access({project_id} path anchor)` (stored bytes only — a link or mount anchors nothing, SEC G9) |
 | attached (`comms.message_attachments`) to a message `comms.can_read_message()` admits — a `link`-mode row only while the item is not `private` (Decision #401) |
+| on a ticket (`projects.ticket_attachments`) the reader is a party to (`projects.fn_can_read_ticket_files`: its assignee, its client side, anyone on the project while the ticket is not suspended; no public-listing arm) — the doors that link one require the linker to read it already (Decision #679) |
+| carried into a linked project from its source ticket (`projects.project_attachments` with `carried_by` set, written only by `projects.create_project`) and the reader has `has_project_access` or `can_review_project` on that project — an ordinary reference file gains nothing here (Decision #679) |
 | a live `files.item_grants` row reaches the caller (`files.fn_item_grant_role`) while the item is not `private` (Decision #402) — the one arm entity and project rows share with personal ones |
 | filed as dispute evidence (`finance.dispute_evidence`) and the reader is a party (`finance.fn_dispute_party`) or `security.is_admin()` |
 | `purpose = 'contact'` (a `/contact` attachment, Decision #276), linked to a request (`ops.contact_request_attachments`), and the reader is `security.is_admin()` — a file its sender removed or never sent is not readable |
@@ -246,8 +248,8 @@ the other (the `scheduling` refusal-function precedent).
 **The arms run top to bottom, and two of them end the evaluation.** An entity-owned row (`team` /
 `business` / `enterprise`) answers with its membership (on the `member_access` terms above) or else a
 live grant, and a row in the `project` bucket answers with `has_project_access` or else a live grant —
-neither falls through to the message arm. So the message, dispute-evidence and contact arms only ever
-decide `owner_type = 'user'` rows outside the `project` bucket, and an entity's or a project's file
+neither falls through to the message arm. So the message, ticket, carried, dispute-evidence and contact
+arms only ever decide `owner_type = 'user'` rows outside the `project` bucket, and an entity's or a project's file
 reaches someone outside only through a grant (Decision #402): a project's people always keep it,
 because a project's files are the engagement's record.
 

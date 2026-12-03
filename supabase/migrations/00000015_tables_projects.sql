@@ -769,9 +769,23 @@ CREATE TABLE projects.stage_submissions (
 CREATE TABLE projects.project_attachments (
     project_id uuid NOT NULL,
     attachment_id uuid NOT NULL,
+    -- A file CARRIED into a linked project from its source ticket when the project was created (Decision
+    -- #679): which ticket it came from, and who carried it. Written only by projects.create_project
+    -- (step 10b), after it checked that the file is on that ticket and that the creator can read it; the
+    -- guard on derived columns (00001895) and the column grants (00002520) keep every client write off
+    -- both. `carried_by` is what opens the file to the linked project's team (the carried arm of
+    -- files.fn_can_read), so only that door may set it. The ticket pointer is SET NULL with the ticket,
+    -- and the file stays the project's: a peer's files are its own (Decision #678 (C)).
+    carried_from_ticket_id uuid,
+    carried_by uuid,
     CONSTRAINT project_attachments_pkey PRIMARY KEY (project_id, attachment_id),
     CONSTRAINT project_attachments_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects.projects (id),
-    CONSTRAINT project_attachments_file_fkey FOREIGN KEY (attachment_id) REFERENCES files.items (id) ON DELETE CASCADE
+    CONSTRAINT project_attachments_file_fkey FOREIGN KEY (attachment_id) REFERENCES files.items (id) ON DELETE CASCADE,
+    CONSTRAINT project_attachments_carried_from_fkey FOREIGN KEY (carried_from_ticket_id)
+        REFERENCES projects.tickets (id) ON DELETE SET NULL,
+    CONSTRAINT project_attachments_carried_by_fkey FOREIGN KEY (carried_by) REFERENCES auth.users (id),
+    -- A ticket is named only beside the person who carried the file from it.
+    CONSTRAINT project_attachments_carried_check CHECK (carried_from_ticket_id IS NULL OR carried_by IS NOT NULL)
 );
 
 -- #region Engagement terms
@@ -921,6 +935,45 @@ CREATE TABLE projects.submission_files (
     CONSTRAINT fk_sub_file_submission FOREIGN KEY (submission_id) REFERENCES projects.stage_submissions (id) ON DELETE CASCADE,
     CONSTRAINT fk_sub_file_item FOREIGN KEY (file_id) REFERENCES files.items (id) ON DELETE CASCADE
 );
+
+-- #region Ticket attachments (Decision #679)
+-- A ticket's files: the briefs, references and source files its client hangs on it, and the approved
+-- deliverables of a linked project copied back onto the ticket it was spun off from (Decision #678).
+-- Carried BY REFERENCE, like every engagement attachment table: an asset is one files.items row with
+-- one owner, and this row is a second surface onto it. Readable by the ticket's parties
+-- (projects.fn_can_read_ticket_files, 00001125), who then read the file through the ticket arm of
+-- files.fn_can_read (00001160); written only by the two definer doors in 00001125, with no client
+-- write policy (00002011) or grant (00002520).
+--
+-- One row per (ticket, file): a file attached twice is the same attachment. Detaching deletes the
+-- LINK, never the file, which stays in its owner's library (root CLAUDE.md §5); the ticket's history
+-- records both moves (`attachment_added` / `attachment_removed`). `projects.tickets.attachment_count`
+-- is recounted from these rows by projects.fn_ticket_attachment_count.
+CREATE TABLE projects.ticket_attachments (
+    ticket_id uuid NOT NULL,
+    file_id uuid NOT NULL,
+    -- Who attached it, or who copied the deliverable back. Shown as the attachment's sender, so a copied
+    -- deliverable names the client who copied it and never the linked project's freelancer.
+    added_by uuid NOT NULL,
+    -- `attached`: hung on the ticket by its client side (projects.change_ticket_attachments).
+    -- `deliverable`: copied from an approved submission of a linked project
+    -- (projects.copy_deliverables_to_source). Text + CHECK, like stage_submissions.status.
+    origin text NOT NULL DEFAULT 'attached',
+    -- The approved submission a `deliverable` came from. SET NULL only if that submission is ever
+    -- purged; the copy stays, as the ticket's own.
+    source_submission_id uuid,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT ticket_attachments_pkey PRIMARY KEY (ticket_id, file_id),
+    CONSTRAINT ticket_attachments_ticket_fkey FOREIGN KEY (ticket_id) REFERENCES projects.tickets (id) ON DELETE CASCADE,
+    CONSTRAINT ticket_attachments_file_fkey FOREIGN KEY (file_id) REFERENCES files.items (id) ON DELETE CASCADE,
+    CONSTRAINT ticket_attachments_added_by_fkey FOREIGN KEY (added_by) REFERENCES auth.users (id),
+    CONSTRAINT ticket_attachments_submission_fkey FOREIGN KEY (source_submission_id)
+        REFERENCES projects.stage_submissions (id) ON DELETE SET NULL,
+    CONSTRAINT ticket_attachments_origin_check CHECK (origin IN ('attached', 'deliverable')),
+    -- Only a copied deliverable names a submission.
+    CONSTRAINT ticket_attachments_source_check CHECK (origin = 'deliverable' OR source_submission_id IS NULL)
+);
+-- #endregion
 
 CREATE TABLE projects.stage_budget_rules (
     id uuid NOT NULL DEFAULT gen_random_uuid (),

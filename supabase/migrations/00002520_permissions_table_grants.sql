@@ -1113,6 +1113,20 @@ GRANT INSERT (project_id, contract_source, contract_document_id, contract_addend
 GRANT UPDATE (contract_source, contract_document_id, contract_addendum, updated_at)
     ON projects.project_terms TO authenticated;
 
+-- --- projects: a ticket's files (Decision #679) ---
+--
+-- Read under RLS by the ticket's parties; written only by projects.change_ticket_attachments and
+-- projects.copy_deliverables_to_source (definers), so the schema-wide grant (00002500) is taken back to
+-- SELECT. Never granted to anon.
+REVOKE ALL ON projects.ticket_attachments FROM anon, authenticated;
+GRANT SELECT ON projects.ticket_attachments TO authenticated;
+
+-- A project's reference files: a client inserts the link and nothing else. The two carried marks open
+-- the file to the project's team (files.fn_can_read), so only projects.create_project writes them. No
+-- UPDATE: every other column is part of the key, so re-pointing is a DELETE and an INSERT.
+REVOKE INSERT, UPDATE ON projects.project_attachments FROM anon, authenticated;
+GRANT INSERT (project_id, attachment_id) ON projects.project_attachments TO authenticated;
+
 -- --- marketplace: a service card's copy is public copy (T&S SN4, #621 (C)) ---
 --
 -- The schema-wide grant (00002500) is taken back for the blueprint: its copy is written by the

@@ -9,13 +9,16 @@ import type {
 	FileSortDir,
 	FileSortKey,
 	ProjectFileItem,
+	TicketAttachment,
 } from "@projective/types/projects";
 import {
 	DISCUSSION_REF,
 	isTaskProject,
 	MAX_PROJECT_ATTACHMENTS,
+	MAX_TICKET_ATTACHMENTS,
 	ProjectFormat,
 	SINGLE_ROOM_NAME,
+	TicketAttachmentOrigin,
 } from "@projective/types/projects";
 import type {
 	AssetOwnerType,
@@ -943,6 +946,101 @@ async function fetchProjectFiles(
 		}),
 		sender: client,
 	}));
+}
+
+/** The `projects.ticket_attachments` columns a ticket's file row needs. */
+const TICKET_ATTACHMENT_COLUMNS = "ticket_id, file_id, added_by, origin, created_at";
+
+interface TicketAttachmentLinkRow {
+	ticket_id: string;
+	file_id: string;
+	added_by: string;
+	origin: string | null;
+	created_at: string;
+}
+
+/** How many link rows one read takes at most: a full board page of tickets at their ceiling is far less. */
+const TICKET_ATTACHMENT_ROW_CAP = 2000;
+
+/**
+ * The files on each of these tickets (`projects.ticket_attachments`, Decision #679), newest first, as
+ * the Ticket Inspector's Attachments tab renders them — keyed by ticket id.
+ *
+ * Both hops run under the viewer's JWT, so the ticket's parties see its files and nobody else does:
+ * the link rows' policy and `files.fn_can_read` ask the same predicate
+ * (`projects.fn_can_read_ticket_files`). A link whose asset RLS withholds or that was soft-deleted is
+ * skipped, never half-rendered. `sender` is who put it on the ticket — for a copied deliverable the
+ * client who copied it — and `createdAt` is when it got there. Both hops THROW: an empty Attachments
+ * tab served because a read failed would read as a ticket with no files.
+ */
+export async function fetchTicketAttachments(
+	actor: ReadActor & { accessToken: string },
+	ticketIds: readonly string[],
+	now: number = Date.now(),
+): Promise<Map<string, TicketAttachment[]>> {
+	const out = new Map<string, TicketAttachment[]>();
+	if (ticketIds.length === 0) return out;
+
+	const linkRead = await projectsDb(actor)
+		.from("ticket_attachments")
+		.select(TICKET_ATTACHMENT_COLUMNS)
+		.in("ticket_id", ticketIds as string[])
+		.order("created_at", { ascending: false })
+		.limit(TICKET_ATTACHMENT_ROW_CAP);
+	if (linkRead.error) {
+		throw new Error(`projects.ticket_attachments read failed: ${linkRead.error.message}`);
+	}
+	const links = (linkRead.data ?? []) as unknown as TicketAttachmentLinkRow[];
+	if (links.length === 0) return out;
+
+	const files = filesDb(actor);
+	const itemRead = await files
+		.from("items")
+		.select(ASSET_ITEM_COLUMNS)
+		.in("id", [...new Set(links.map((l) => l.file_id))])
+		.is("deleted_at", null);
+	if (itemRead.error) throw new Error(`files.items read failed: ${itemRead.error.message}`);
+	const rows = new Map(
+		((itemRead.data ?? []) as unknown as AssetItemRow[]).map((row) => [row.id, row]),
+	);
+	if (rows.size === 0) return out;
+
+	const folderIds = [
+		...new Set([...rows.values()].map((row) => row.folder_id).filter((id): id is string => !!id)),
+	];
+	const [parties, folderPaths, downloaded] = await Promise.all([
+		fetchParties(actor, links.map((l) => l.added_by)),
+		fetchFolderPaths(files, folderIds),
+		fetchDownloadedItemIds(files, actor, [...rows.keys()]),
+	]);
+
+	for (const link of links) {
+		const row = rows.get(link.file_id);
+		if (!row) continue;
+		const list = out.get(link.ticket_id) ?? [];
+		if (list.length >= MAX_TICKET_ATTACHMENTS) continue;
+		const at = Date.parse(link.created_at);
+		const item = toAssetItem(row, {
+			viewerId: actor.userId,
+			folderPaths,
+			downloaded,
+			shareSlugs: new Map(),
+			now,
+		});
+		list.push({
+			...item,
+			...(Number.isNaN(at) ? {} : {
+				createdAt: new Date(at).toISOString(),
+				timeLabel: clamp(fmtTime(at), 20),
+				dayLabel: clamp(fmtDay(at, now), 24),
+				dateLabel: clamp(fmtDateTime(at), 28),
+			}),
+			sender: senderOf(link.added_by, parties.get(link.added_by)),
+			origin: TicketAttachmentOrigin.safeParse(link.origin).data ?? "attached",
+		});
+		out.set(link.ticket_id, list);
+	}
+	return out;
 }
 
 // #endregion

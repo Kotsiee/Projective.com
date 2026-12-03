@@ -207,3 +207,10 @@ CREATE OR REPLACE TRIGGER trg_ticket_stage_open_gate
     BEFORE INSERT OR UPDATE OF status, current_stage_id ON projects.tickets
     FOR EACH ROW
     EXECUTE FUNCTION projects.fn_guard_stage_open_work();
+
+-- A ticket's stored file count follows its link rows (Decision #679), whichever door or cascade moved
+-- them. Function in 00001125.
+CREATE OR REPLACE TRIGGER trg_ticket_attachment_count
+    AFTER INSERT OR DELETE ON projects.ticket_attachments
+    FOR EACH ROW
+    EXECUTE FUNCTION projects.fn_ticket_attachment_count();

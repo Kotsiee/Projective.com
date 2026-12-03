@@ -12,6 +12,7 @@ import {
 	TICKET_INTENSITY_LABEL,
 	TICKET_MAX_STAGES,
 	type TicketIntensity,
+	ticketAttachmentChange,
 	ticketDueFromStages,
 	type TicketStageRef,
 	type TicketTask,
@@ -593,12 +594,18 @@ export function patchStageDue(
  *
  * One builder for both surfaces, because the two open the same modal over the same card and a
  * second mapping would be a second place for a field to go missing on the way to the server.
+ *
+ * `previous` is the card as the server last returned it (`null` for a new ticket): its files are what
+ * the save's file CHANGE is measured from (Decision #679), so only what the inspector added and
+ * removed is sent, never the whole set.
  */
 export function ticketCommitPayload(
 	projectId: string,
 	clientId: string,
 	card: BoardCard,
+	previous: BoardCard | null,
 ): CommitTicket {
+	const files = ticketAttachmentChange(previous?.attachments ?? [], card.attachments);
 	return {
 		projectId,
 		clientId,
@@ -614,9 +621,9 @@ export function ticketCommitPayload(
 		ownerId: card.owner?.handle ?? null,
 		tasks: card.tasks,
 		stages: card.stages,
-		// The assets already linked to the ticket. The Attachments tab stages a pick as a COUNT and
-		// never writes a fabricated row into `attachments`, so every id here is a real `files.items` id.
-		attachmentIds: card.attachments.map((a) => a.id),
+		// Every id is a real `files.items` id: the Attachments tab adds a file only once the hub knows it.
+		attachIds: files.attach,
+		detachIds: files.detach,
 	};
 }
 // #endregion

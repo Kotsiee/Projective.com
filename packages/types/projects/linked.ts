@@ -3,6 +3,7 @@ import { slugPattern } from "../slugs/mod.ts";
 import { ProjectStatus } from "./summary.ts";
 import { ENGAGEMENT_ARCHETYPE_LABEL } from "./archetype.ts";
 import { ProjectLinkSourceSchema } from "./create.ts";
+import { LinkSourceFileSchema, MAX_TICKET_ATTACHMENTS } from "./ticket-files.ts";
 
 /**
  * projects.linked — a standalone engagement born linked to a pipeline, and optionally to one of its
@@ -72,6 +73,11 @@ export const LinkSourceTicketSchema = z.object({
 	title: z.string().min(1).max(200),
 	/** The ticket's brief as plain text, already cut to what a project brief holds. */
 	brief: z.string().max(2000),
+	/**
+	 * The ticket's files the creator can open, which the modal offers to tick into the new project
+	 * (Decision #679). Newest first.
+	 */
+	files: z.array(LinkSourceFileSchema).max(MAX_TICKET_ATTACHMENTS),
 });
 export type LinkSourceTicket = z.infer<typeof LinkSourceTicketSchema>;
 

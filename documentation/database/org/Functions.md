@@ -411,7 +411,7 @@ is deny-by-default). **Refusals** are the exception MESSAGE with `P0001`, one `A
 | `org.fn_erase_files(p_user)` | `void` | The person's own files (`owner_type = 'user'`) that nothing holds: soft-deleted, with display and original names set to `erased`, metadata, star and link facet cleared (the storage path stays: the sweep needs it, PRD-C39). Their folders are soft-deleted and renamed `erased`; every share link they made is revoked. |
 | `org.fn_erase_search_profile(p_user, p_types text[])` | `void` | Ruling I1 (d), SEC G16: the person's `search.profiles_index` rows of the types named leave discovery (`is_active` false) with no vectors, text or metadata; their `search.talent_signals` are deleted. |
 | `org.fn_erasure_message_held(p_table, p_message_id)` | `boolean` | A stage room's message once that stage has a dispute (the Evidence Vault freezes those rooms). A DM is never held. |
-| `org.fn_erasure_file_held(p_item_id)` | `boolean` | `files.fn_item_bytes_held` (FL1's list), or a project's file (`projects.project_attachments`, a project's NDA, a project's custom contract in `projects.project_terms` (Decision #671), `comms.channel_files`), or an attachment of a held message. |
+| `org.fn_erasure_file_held(p_item_id)` | `boolean` | `files.fn_item_bytes_held` (FL1's list), or a project's file (`projects.project_attachments`, a ticket's file in `projects.ticket_attachments` (Decision #679), a project's NDA, a project's custom contract in `projects.project_terms` (Decision #671), `comms.channel_files`), or an attachment of a held message. |
 | `org.fn_purge_due_deletions(p_limit = 100)` | `integer` | The sweep: every due `scheduled` request (`FOR UPDATE SKIP LOCKED`); one whose blockers came back is deferred (`metadata.deferred_by`), not forced. Each completed request writes its tombstone to `security.erasure_log` in the same transaction (ERA4, Decision #631). Reached by the service role through `security.purge_due_account_deletions`; the erased files' bytes through `security.claim_erased_objects` (`security/Functions.md`). |
 
 `org.enable_freelancer_profile` cancels an open `freelancer_profile` request (becoming a freelancer again
@@ -615,6 +615,7 @@ owner or subject). Columns not listed are not people.
 | `projects.maintenance_contracts` |  |  | `freelancer_profile_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.project_activity` |  |  | `actor_user_id`, `entity_id†` | the work other people did (projects, tickets, stages, history) |
 | `projects.project_applications` |  |  | `applicant_user_id`, `applicant_profile_id†` | the work other people did (projects, tickets, stages, history) |
+| `projects.project_attachments` |  |  | `carried_by` | the work other people did (projects, tickets, stages, history) |
 | `projects.project_invitations` |  |  | `inviter_user_id`, `target_user_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.project_participants` |  |  | `profile_id†` | the work other people did (projects, tickets, stages, history) |
 | `projects.project_status_history` |  |  | `actor_user_id` | the work other people did (projects, tickets, stages, history) |
@@ -626,6 +627,7 @@ owner or subject). Columns not listed are not people.
 | `projects.stage_invite_links` |  |  | `created_by`, `revoked_by` | the work other people did (projects, tickets, stages, history) |
 | `projects.stage_revision_requests` |  |  | `requested_by` | the work other people did (projects, tickets, stages, history) |
 | `projects.stage_submissions` |  |  | `reviewed_by`, `submitted_by` | the work other people did (projects, tickets, stages, history) |
+| `projects.ticket_attachments` |  |  | `added_by` | the work other people did (projects, tickets, stages, history) |
 | `projects.ticket_history` |  |  | `actor_id` | the work other people did (projects, tickets, stages, history) |
 | `projects.ticket_workload_reports` |  |  | `reporter_user_id` | reviews and Standing (#156 (a)) |
 | `projects.tickets` |  |  | `current_assignee_id`, `owner_user_id`, `pinned_assignee_id` | the work other people did (projects, tickets, stages, history) |

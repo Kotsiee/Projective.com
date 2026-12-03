@@ -1389,7 +1389,9 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			savingId.value = optimisticId;
 		}
 
-		const res = await BoardService.commit(ticketCommitPayload(props.projectId, clientId, card));
+		const res = await BoardService.commit(
+			ticketCommitPayload(props.projectId, clientId, card, existing),
+		);
 		if (savingId.peek() === optimisticId) savingId.value = null;
 		if (res.ok && res.data) {
 			const saved = res.data.card;

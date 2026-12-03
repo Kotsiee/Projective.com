@@ -156,7 +156,8 @@ Deno.test("dragging a per-stage ticket into an unpaid stage turns it Unpaid; dra
 					required: true,
 				}),
 			],
-			attachmentIds: [],
+			attachIds: [],
+			detachIds: [],
 		}, CLIENT);
 		assert(added.ok && added.data, added.message);
 		card = added.data.card;

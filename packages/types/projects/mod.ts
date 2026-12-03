@@ -23,6 +23,7 @@ export * from "./board.ts";
 export * from "./setup.ts";
 export * from "./archetype.ts";
 export * from "./linked.ts";
+export * from "./ticket-files.ts";
 export * from "./overview.ts";
 export * from "./access.ts";
 export * from "./workspace.ts";

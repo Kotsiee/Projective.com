@@ -228,6 +228,10 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 	const linkTickets = useSignal<LinkSourceTicket[]>([]);
 	const loadingTickets = useSignal(false);
 	const linkRequest = useRef(0);
+	// The linked ticket's files ticked to share (Decision #679), and the door's refusal of them. Any change
+	// of pipeline or ticket clears both: a tick belongs to the files it was made against.
+	const carried = useSignal<string[]>([]);
+	const carryError = useSignal<string | null>(null);
 	// #endregion
 
 	/** Read what a project may be linked to; `null` when a newer read has started or this one failed. */
@@ -264,6 +268,8 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		linkTicket.value = PROJECT_LEVEL;
 		linkTickets.value = [];
 		loadingTickets.value = false;
+		carried.value = [];
+		carryError.value = null;
 		void loadSources(presetTicket ? { ticket: presetTicket } : {}).then((data) => {
 			if (!data) return;
 			linkSources.value = data;
@@ -366,6 +372,8 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 			linkPipeline.value = "";
 			linkTicket.value = PROJECT_LEVEL;
 			linkTickets.value = [];
+			carried.value = [];
+			carryError.value = null;
 			clearFieldError("source");
 		}
 	};
@@ -374,6 +382,8 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		linkPipeline.value = slug;
 		linkTicket.value = PROJECT_LEVEL;
 		linkTickets.value = [];
+		carried.value = [];
+		carryError.value = null;
 		clearFieldError("source");
 		if (!slug) {
 			loadingTickets.value = false;
@@ -387,8 +397,17 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 	};
 
 	const onTicketChange = (slug: string) => {
+		if (slug !== linkTicket.value) {
+			carried.value = [];
+			carryError.value = null;
+		}
 		linkTicket.value = slug;
 		clearFieldError("source");
+	};
+
+	const onCarryChange = (ids: string[]) => {
+		carried.value = ids;
+		carryError.value = null;
 	};
 
 	const linkedTicket = linkTickets.value.find((t) => t.slug === linkTicket.value) ?? null;
@@ -443,7 +462,11 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 			hasStages,
 			description: brief.value.trim().slice(0, BRIEF_MAX),
 			source: linkPipeline.value
-				? { projectSlug: linkPipeline.value, ...(ticketSlug ? { ticketSlug } : {}) }
+				? {
+					projectSlug: linkPipeline.value,
+					...(ticketSlug ? { ticketSlug } : {}),
+					...(ticketSlug && carried.value.length > 0 ? { fileIds: [...carried.value] } : {}),
+				}
 				: undefined,
 			currency: currency.value,
 			baselineAmountCents: personal ? null : toMinorUnits(amount.value, currency.value),
@@ -468,6 +491,7 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		submitting.value = true;
 		formError.value = null;
 		fieldErrors.value = {};
+		carryError.value = null;
 		const res = await ProjectSidebarService.create(buildPayload(chosen));
 		submitting.value = false;
 		if (res.ok && res.data) {
@@ -488,6 +512,11 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		const seen = new Set<FieldKey>();
 		for (const [path, message] of Object.entries(res.errors ?? {})) {
 			const key = path.split(".")[0];
+			// A refusal of the shared files reads under the files, not under the pipeline.
+			if (path === "source.fileIds" || (path === "source" && message === "carry_files")) {
+				carryError.value = path === "source" && res.message ? res.message : message;
+				continue;
+			}
 			if (!FIELD_KEYS.has(key)) continue;
 			// A link refusal carries a code under `source`; the sentence is the refusal's message.
 			next[key as FieldKey] = key === "source" && res.message ? res.message : message;
@@ -643,6 +672,10 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 										loadingTickets={loadingTickets.value}
 										canPrefill={!!linkedTicket && canPrefillFromTicket(prefillFields, linkedTicket)}
 										error={fieldErrors.value.source}
+										files={linkedTicket?.files ?? []}
+										carried={carried.value}
+										filesError={carryError.value ?? undefined}
+										onCarryChange={onCarryChange}
 										onToggle={toggleLink}
 										onPipelineChange={(slug) => void onPipelineChange(slug)}
 										onTicketChange={onTicketChange}

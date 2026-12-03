@@ -5,6 +5,8 @@ import {
 	LinkedProjectRefSchema,
 	type LinkSourcePipeline,
 	LinkSourcePipelineSchema,
+	type LinkSourceFile,
+	LinkSourceFileSchema,
 	type LinkSources,
 	type LinkSourceTicket,
 	LinkSourceTicketSchema,
@@ -19,6 +21,7 @@ import { isSlug } from "@projective/types/slugs";
 import type { ReadActor } from "../read-actor.ts";
 import { clamp, clampOr, projectsDb, toProjectStructure } from "./live-support.ts";
 import type { WriteRefusal } from "./live-writes.ts";
+import { fetchTicketAttachments } from "./live-files.ts";
 
 /**
  * live-links — linked projects (Decision #678; PRODUCT_SPEC §Project Creation → Linked projects).
@@ -158,6 +161,7 @@ interface PipelineRow {
 }
 
 interface TicketOptionRow {
+	id: string;
 	slug: string | null;
 	title: string | null;
 	text_description: string | null;
@@ -175,11 +179,25 @@ function toPipeline(row: PipelineRow): (LinkSourcePipeline & { id: string }) | n
 	return parsed.success ? { ...parsed.data, id: row.id } : null;
 }
 
-function toTicketOption(row: TicketOptionRow): LinkSourceTicket | null {
+function toTicketOption(row: TicketOptionRow, files: LinkSourceFile[]): LinkSourceTicket | null {
 	const parsed = LinkSourceTicketSchema.safeParse({
 		slug: row.slug,
 		title: clampOr(row.title, 200, "Untitled ticket"),
 		brief: clamp(row.text_description, 2000).trim(),
+		files,
+	});
+	return parsed.success ? parsed.data : null;
+}
+
+/** A ticket's file as the modal offers it, or `null` for one with no registry asset behind it. */
+function toSourceFile(
+	item: { assetId?: string | null; name: string; kind: string; sizeLabel: string },
+): LinkSourceFile | null {
+	const parsed = LinkSourceFileSchema.safeParse({
+		id: item.assetId,
+		name: item.name,
+		kind: item.kind,
+		sizeLabel: item.sizeLabel,
 	});
 	return parsed.success ? parsed.data : null;
 }
@@ -228,13 +246,20 @@ export async function fetchLinkSources(
 	if (chosen) {
 		const rows = await db
 			.from("tickets")
-			.select("slug, title, text_description, project_id")
+			.select("id, slug, title, text_description, project_id")
 			.eq("project_id", chosen.id)
 			.is("archived_at", null)
 			.order("updated_at", { ascending: false })
 			.limit(TICKET_OPTION_CAP);
 		if (rows.error) throw new Error(`projects.tickets read failed: ${rows.error.message}`);
-		tickets = ((rows.data ?? []) as unknown as TicketOptionRow[]).map(toTicketOption)
+		const options = (rows.data ?? []) as unknown as TicketOptionRow[];
+		// Each ticket's files the creator can open (Decision #679): what the modal offers to tick into
+		// the new project, read under the same RLS the create door's check repeats.
+		const files = await fetchTicketAttachments(actor, options.map((o) => o.id));
+		tickets = options
+			.map((row) =>
+				toTicketOption(row, (files.get(row.id) ?? []).map(toSourceFile).filter((f) => f !== null))
+			)
 			.filter((t) => t !== null);
 	}
 	return {
@@ -291,14 +316,22 @@ export async function resolveLinkSource(
 }
 
 /**
- * A create door refusal of the link (DETAIL `link_source`, `projects.fn_assert_link_source`) onto a
- * refusal on the `source` field, or `null` for any other failure. A caller who does not manage the
- * pipeline is a 403; every other refusal is a rule the creator can act on, a 422.
+ * A create door refusal of the link (DETAIL `link_source`, `projects.fn_assert_link_source`) or of the
+ * files it carries (DETAIL `carry_files`, step 10b, Decision #679) onto a refusal on the `source`
+ * field, or `null` for any other failure. A caller who does not manage the pipeline is a 403; every
+ * other refusal is a rule the creator can act on, a 422.
  */
 export function linkSourceRefusal(
 	message: string,
 	detail: string | null | undefined,
 ): WriteRefusal | null {
+	if (detail === "carry_files") {
+		return {
+			status: 422,
+			message: clampOr(message, 200, "One of those files is no longer on the ticket."),
+			errors: { source: "carry_files" },
+		};
+	}
 	if (detail !== "link_source") return null;
 	const denied = message.includes("pipeline you manage");
 	return {

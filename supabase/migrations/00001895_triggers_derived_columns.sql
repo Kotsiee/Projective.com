@@ -59,6 +59,20 @@ CREATE TRIGGER trg_projects_derived
         'handover_unlocked_at', 'client_user_id', 'source_project_id', 'source_ticket_id'
     );
 
+-- A ticket's file count is its link rows' (Decision #679): projects.fn_ticket_attachment_count recounts
+-- it, and no client statement writes it, so a card cannot claim files a ticket does not hold.
+DROP TRIGGER IF EXISTS trg_tickets_derived ON projects.tickets;
+CREATE TRIGGER trg_tickets_derived
+    BEFORE INSERT OR UPDATE ON projects.tickets
+    FOR EACH ROW EXECUTE FUNCTION security.fn_guard_derived_columns('attachment_count');
+
+-- A carried file's two marks (Decision #679) open it to the linked project's team, so only
+-- projects.create_project writes them, after its own checks. A client's reference file starts unmarked.
+DROP TRIGGER IF EXISTS trg_project_attachments_derived ON projects.project_attachments;
+CREATE TRIGGER trg_project_attachments_derived
+    BEFORE INSERT OR UPDATE ON projects.project_attachments
+    FOR EACH ROW EXECUTE FUNCTION security.fn_guard_derived_columns('carried_from_ticket_id', 'carried_by');
+
 DROP TRIGGER IF EXISTS trg_projects_immutable ON projects.projects;
 CREATE TRIGGER trg_projects_immutable
     BEFORE UPDATE ON projects.projects

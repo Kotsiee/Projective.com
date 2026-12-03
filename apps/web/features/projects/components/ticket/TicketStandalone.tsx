@@ -86,7 +86,9 @@ export function TicketStandalone(props: TicketStandaloneProps): JSX.Element {
 
 	async function commit(next: BoardCard): Promise<void> {
 		const working = reconcileCard({ ...next, updatedAt: new Date().toISOString() }, page.stages);
-		const res = await BoardService.commit(ticketCommitPayload(page.projectId, card.id, working));
+		const res = await BoardService.commit(
+			ticketCommitPayload(page.projectId, card.id, working, card),
+		);
 		if (res.ok && res.data) {
 			const saved = res.data.card;
 			onSaved(

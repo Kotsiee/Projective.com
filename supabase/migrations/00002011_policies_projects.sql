@@ -1280,6 +1280,26 @@ CREATE POLICY "Owner detaches project references" ON projects.project_attachment
 );
 
 -- =============================================================================
+-- TICKET ATTACHMENTS — projects.ticket_attachments (Decision #679)
+--
+-- Read by the ticket's parties: its assignee, its client side, and anyone on the
+-- project while the ticket is not suspended in a workload-report window. One
+-- predicate, projects.fn_can_read_ticket_files, decides this row AND the file
+-- behind it (the ticket arm of files.fn_can_read), so a reader who sees the link
+-- can open the file. No public-listing arm: a stranger may read a public listing's
+-- tickets but never its files.
+--
+-- No INSERT, UPDATE or DELETE policy, and no client write grant (00002520): the
+-- rows are written by projects.change_ticket_attachments and
+-- projects.copy_deliverables_to_source alone, which check the file, the caller's
+-- read of it and the ticket's state before they link anything.
+-- =============================================================================
+CREATE POLICY "Ticket parties view ticket files" ON projects.ticket_attachments FOR
+SELECT TO authenticated USING (
+        projects.fn_can_read_ticket_files (ticket_id)
+    );
+
+-- =============================================================================
 -- ENGAGEMENT TERMS — projects.project_terms (Decision #671)
 --
 -- Which agreement governs the work, and any additional terms the client wrote. Kept off

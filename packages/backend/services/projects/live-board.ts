@@ -25,6 +25,7 @@ import {
 	type StageAssignmentMode,
 	stageCostCents,
 	TICKET_COLUMN_LABEL,
+	type TicketAttachment,
 	ticketColumnStatus,
 	type TicketHistoryEntry,
 	type TicketHistoryKind,
@@ -53,6 +54,7 @@ import {
 } from "./live-support.ts";
 import { fetchProjectBySlug } from "./live-queries.ts";
 import { fetchLinkedProjects } from "./live-links.ts";
+import { fetchTicketAttachments } from "./live-files.ts";
 import { STAGE_TERM_COLUMNS, type StageTermRow, stageTermsOf } from "./stage-terms.ts";
 import { fetchStageDisplays, type StageDisplayFact, stageDisplayFor } from "./stage-display.ts";
 import { fetchStageOpenings, type StageOpening, stageOpeningFor } from "./stage-openings.ts";
@@ -136,9 +138,10 @@ import {
  *
  * Several fields on this projection have no storage anywhere in the exposed schemas. None is
  * synthesised from something adjacent, because a plausible number is worse than an absent one on a
- * surface whose whole job is to price work: {@link NO_PAYMENT_TRAIL}, {@link NO_TICKET_ATTACHMENTS}, {@link NO_SUBMISSION_TREE},
+ * surface whose whole job is to price work: {@link NO_PAYMENT_TRAIL}, {@link NO_SUBMISSION_TREE},
  * {@link NO_ACTIVITY_SIGNAL} and {@link NO_COMMENT_COUNT} each carry their evidence at the point of
- * use. A ticket's intensity and due date per stage ARE stored, on its `required_stages` elements.
+ * use. A ticket's intensity and due date per stage ARE stored, on its `required_stages` elements, and
+ * its files on `projects.ticket_attachments` (Decision #679).
  */
 
 // #region Caps
@@ -218,15 +221,10 @@ function ticketIntensityOf(stages: readonly TicketStageRef[]): TicketIntensity {
 const NO_PAYMENT_TRAIL: BoardCard["payments"] = [];
 
 /**
- * Why {@link BoardCard.attachments} is always empty while `attachmentCount` is real.
- *
- * `projects.tickets.attachment_count` is a smallint counter on the ticket, and there is **no
- * ticket-to-file join table at all**: `projects.project_attachments` is keyed on the PROJECT and
- * `projects.submission_files` on a submission. So the count exists and the rows do not, and a card
- * can honestly say "3 attachments" while listing none.
- *
- * The count is reported because it is stored and true. Materialising three placeholder file items
- * to match it would put three cards in the Attachments tab that open nothing.
+ * A card with no files the viewer may open. `attachmentCount` is the stored count of every link row
+ * (`projects.fn_ticket_attachment_count`), and the list is what the viewer's own RLS returns
+ * ({@link fetchTicketAttachments}, Decision #679), so a party sees both agree and nobody else is
+ * listed a file they could not open.
  */
 const NO_TICKET_ATTACHMENTS: BoardCard["attachments"] = [];
 
@@ -973,6 +971,8 @@ function toHistoryKind(raw: string | null | undefined): TicketHistoryKind {
 			return "assigned";
 		case "attachment":
 		case "attachment_added":
+		case "attachment_removed":
+		case "deliverables_copied":
 			return "attachment";
 		case "submission":
 		case "submitted":
@@ -1171,7 +1171,7 @@ function historySummary(
 				? autoApprovedSummary(row.changes)
 				: "submitted work for review";
 		case "attachment":
-			return "attached a file";
+			return attachmentSummary(row.action_type, row.changes);
 		case "intensity":
 			return "changed the workload intensity";
 		case "priority":
@@ -1186,6 +1186,30 @@ function historySummary(
 			return "created a linked project";
 		default:
 			return "updated the ticket";
+	}
+}
+
+/**
+ * A ticket-file entry in the log's words (Decision #679): how many files were attached or removed, or
+ * how many approved deliverables were copied back from a linked project. By count only, never a file
+ * name or the linked project's title: the whole project reads this log, and the linked project's
+ * people and work are not theirs to see (roster isolation, Decision #678).
+ */
+export function attachmentSummary(action: string | null, changes: unknown): string {
+	const raw = changes && typeof changes === "object"
+		? (changes as Record<string, unknown>).count
+		: null;
+	const n = typeof raw === "number" && Number.isInteger(raw) && raw > 0 ? raw : null;
+	const files = (one: string, many: string) => (n === null || n === 1 ? one : `${n} ${many}`);
+	switch (action) {
+		case "attachment_removed":
+			return `removed ${files("a file", "files")}`;
+		case "deliverables_copied":
+			return `copied ${
+				files("an approved deliverable", "approved deliverables")
+			} from a linked project`;
+		default:
+			return `attached ${files("a file", "files")}`;
 	}
 }
 
@@ -1430,6 +1454,8 @@ interface CardContext {
 	moveAuthority?: ViewerMoveAuthority;
 	/** The linked projects the viewer may read, by source ticket (Decision #678) — {@link BoardCard.linkedProjects}. */
 	linked?: ReadonlyMap<string, LinkedProjectRef[]>;
+	/** The files on each ticket the viewer may open (Decision #679) — {@link BoardCard.attachments}. */
+	attachments?: ReadonlyMap<string, TicketAttachment[]>;
 }
 
 /**
@@ -1603,7 +1629,7 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 		checklistTotal: tasks.length,
 		stages,
 		tasks,
-		attachments: NO_TICKET_ATTACHMENTS,
+		attachments: ctx.attachments?.get(ticket.id) ?? NO_TICKET_ATTACHMENTS,
 		history,
 		submissions: NO_SUBMISSION_TREE.tree,
 		submissionFiles: NO_SUBMISSION_TREE.files,
@@ -2024,6 +2050,7 @@ export async function fetchBoardPage(
 		deletable,
 		workloadReports,
 		linked,
+		attachments,
 	] = await Promise.all([
 		fetchHistoryRows(db, ticketIds),
 		fetchParticipants(db, summary.id),
@@ -2041,6 +2068,8 @@ export async function fetchBoardPage(
 		fetchLatestWorkloadReports(db, ticketIds),
 		// Under the viewer's JWT: each linked project's own RLS decides, so a freelancer seated here sees none.
 		fetchLinkedProjects(db, ticketIds),
+		// Under the viewer's JWT too: the ticket's parties read its files, nobody else (Decision #679).
+		fetchTicketAttachments(actor, ticketIds, nowMs),
 	]);
 	// Review authority decides who is offered the answer to a report, and it reaches a paying business's
 	// other members, whom the viewer's role does not name: so the database is asked, once a report exists.
@@ -2134,6 +2163,7 @@ export async function fetchBoardPage(
 		viewerReviews,
 		moveAuthority,
 		linked,
+		attachments,
 	};
 
 	const allCards = ticketRows.map((ticket) => toCard(ticket, cardContext));

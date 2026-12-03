@@ -3,6 +3,7 @@ import { define } from "@web/utils/state.ts";
 import { typeAbsentViewRedirect } from "@web/features/projects/core/task-view-guard.ts";
 import {
 	assertSubmissionPage,
+	copyBackTicketOf,
 	submissionPageAt,
 } from "@web/features/projects/core/submissions-ssr.ts";
 import SubmissionExplorer from "@web/features/projects/islands/SubmissionExplorer.island.tsx";
@@ -38,6 +39,15 @@ export const handler = define.handlers({
 
 export default define.page<typeof handler>(async function ProjectSubmissionsPage(ctx) {
 	const { projectSlug: projectId } = ctx.params;
-	const { page } = await submissionPageAt(ctx.url, readActor(ctx), projectId, null);
-	return <SubmissionExplorer scope="project" projectId={projectId} initial={page} />;
+	const actor = readActor(ctx);
+	const { page } = await submissionPageAt(ctx.url, actor, projectId, null);
+	const sourceTicket = await copyBackTicketOf(actor, projectId, page);
+	return (
+		<SubmissionExplorer
+			scope="project"
+			projectId={projectId}
+			initial={page}
+			sourceTicket={sourceTicket}
+		/>
+	);
 });
