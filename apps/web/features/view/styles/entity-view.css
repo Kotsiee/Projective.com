@@ -49,9 +49,11 @@
 	* THE TWO-TRACK FRAME: the editorial column · the purchase card (Decision #424).
 	*
 	* The lane is no longer a shell slot, so its width is stated HERE rather than passed to a
-	* splitter — one number for both shells, which is the point of moving it into the page.
+	* splitter — one number for both shells, which is the point of moving it into the page. 360px since
+	* the media stage sits beside it (Decision #673): the card's widest row is its two-column ledger,
+	* which reads at 360, and the 20px goes to the stage.
 	*/
-	--evp-lane-w: 23.75rem;
+	--evp-lane-w: 22.5rem;
 	--evp-frame-gap: var(--space-5);
 	--evp-frame-col-gap: var(--space-7);
 	/*
@@ -65,13 +67,30 @@
 	--evp-main-lead: var(--space-5);
 
 	/*
-	* The thumbnail rail. `--evp-rail-min` is the CARD FLOOR the island measures against to decide the
-	* slot count — it is read off the rendered element (`getComputedStyle`), so this declaration is
-	* the single authority and the JS carries no duplicate number. `--evp-rail-h` reserves the rail's
-	* height at SSR so a late-decoding thumbnail cannot shift the display above it.
+	* THE MEDIA STAGE (§D.8.0, Decision #673). A bounded 16:10 frame: it never grows past 800 × 480,
+	* so it stands BESIDE the purchase card above the fold instead of filling the column and pushing
+	* everything under it, and it never shrinks below 280px tall, so a phone still shows the picture
+	* rather than a strip of it.
+	*
+	* The thumbnails are FIXED 88 × 66 (4:3) and the strip scrolls when they outnumber the width — a
+	* thumbnail is a navigation aid whose shape must not follow the column's width, which is what turned
+	* four of them into 234 × 68 slivers. The active one carries a 2px ink ring, drawn from the field
+	* border token so a heavier-border mode thickens it too.
 	*/
-	--evp-rail-min: 4.5rem;
-	--evp-rail-h: 4.25rem;
+	--evp-stage-max-w: 50rem;
+	--evp-stage-min-h: 17.5rem;
+	--evp-stage-max-h: 30rem;
+	--evp-thumb-w: 5.5rem;
+	--evp-thumb-ring: calc(var(--fld-bw) * 2);
+
+	/*
+	* THE PAGE'S WIDTH — derived, never chosen: the widest stage, one column gap and the card. At that
+	* width the editorial column IS the stage's width, so the stage sits directly beside the card with
+	* exactly one gutter between them; any wider and the difference becomes a void between the work and
+	* its price (Decision #673). On `:root` because the guest header band, which is outside `.evp`,
+	* reserves the card's track from the same number.
+	*/
+	--evp-page-max-w: calc(var(--evp-stage-max-w) + var(--evp-frame-col-gap) + var(--evp-lane-w));
 
 	/*
 	* THE ACTION RIG (§D.7.7). The numbers below are measured, not chosen.
@@ -284,12 +303,14 @@
  * duty transfers to `EntityBuyBar`), so the phone layout is the base case and the card track is the
  * addition.
  *
- * FULL WIDTH (Decision #524). The frame spends the whole content box the shell hands it: the editorial
- * column is the `1fr` track and the card the fixed one, so nothing is stranded either side of a
- * centred composition. It used to cap the column at an 820px "wide measure" and centre the pair, which
- * left ~150px of dead page each side at 1600px. Line length is still held where it matters — every
- * prose block keeps its own `--evp-measure` cap — so going wide moves the media, ledgers and rails
- * out to the edges without making a paragraph harder to read.
+ * BOUNDED AND CENTRED (Decision #673, amending #524). The frame, the rails row and the reviews row share
+ * one width, `--evp-page-max-w` — the widest stage + one gutter + the card — and centre in whatever the
+ * shell hands the page. #524 had made the frame full width because a capped 820px column left ~150px
+ * of dead page each side at 1600px; but once the media stage is bounded at 800px (so it can stand
+ * beside the card above the fold), a full-width column only moves that dead space INSIDE the
+ * composition, between the work and its price — 158px at 1366, 658px at 1920. Dead space at the
+ * page's edges is margin; dead space between the two things a buyer compares is a broken layout.
+ * Below the cap nothing changes: the column is the `1fr` track and the card the fixed one.
  * ========================================================================== */
 .evp-frame {
 	display: grid;
@@ -304,10 +325,32 @@
 	min-inline-size: 0;
 }
 
-.evp-frame > .evp__back {
+/*
+ * The top line: the way out and the listing's category / format breadcrumb on ONE row (Decision #673).
+ *
+ * They used to be two rows — the back link alone, then the meta line as the hero's first child — which
+ * spent ~48px of the fold on a control and a line of metadata that read fine side by side. The meta
+ * wraps under the link where the row runs out (a phone), never squeezes it. A simulation banner or the
+ * owner's preview notice takes the link's place, and the meta wraps beneath a full-width banner.
+ */
+.evp-topline {
 	grid-area: back;
-	/* A grid item is stretched by default — the link's hit area is its content, not the whole row. */
-	justify-self: start;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--space-5);
+	row-gap: var(--space-2);
+	min-inline-size: 0;
+}
+
+.evp-topline > .evp__back {
+	/* A flex item would stretch to the row — the link's hit area is its content, not the whole row. */
+	flex: none;
+}
+
+.evp-topline > .evp-simbanner,
+.evp-topline > .evp-previewnote {
+	flex: 1 1 100%;
 }
 
 .evp-hero {
@@ -344,6 +387,15 @@
 }
 
 /*
+ * The page's three rows share one bounded width and centre in the content box (see the frame note).
+ * `margin-inline: auto` on a flex item of the column absorbs the free inline space on both sides.
+ */
+.evp > :is(.evp-frame, .evp-railsrow, .evp-reviewsrow) {
+	max-inline-size: var(--evp-page-max-w);
+	margin-inline: auto;
+}
+
+/*
  * Jump-to-final on both reduced-motion channels. `transition: none`, not a zeroed duration: the token
  * layer already zeroes `--dur-*` under the media query, and a surface that relies on that alone still
  * animates for a reader who set the preference through `[data-motion="reduced"]` instead (§B.12).
@@ -358,12 +410,24 @@
 	transition: none;
 }
 
+/*
+ * ---- THE HEADER SPANS; THE STAGE AND THE CARD SHARE A ROW (Decision #673) ----
+ *
+ * The top line and the hero run across BOTH tracks, and the two columns begin under them: the media
+ * stage at the editorial column's top, the purchase card at the same line beside it. Before, the card
+ * started level with the back link while the stage started under a ~240px hero, so the two things a
+ * reader compares — the work and its price — sat 330px apart and the stage alone was taller than the
+ * fold. Spanning the header also gives the title and the byline the full width they read best at.
+ *
+ * A project keeps the card beside its hero: it has no stage, so its hero IS where the evaluation
+ * starts, and the card belongs level with it.
+ */
 @container evp-body (min-width: 1024px) {
 	.evp-frame {
 		grid-template-columns: minmax(0, 1fr) var(--evp-lane-w);
 		grid-template-areas:
-			"back  lane"
-			"hero  lane"
+			"back  back"
+			"hero  hero"
 			"media lane"
 			"main  lane";
 		column-gap: var(--evp-frame-col-gap);
@@ -375,6 +439,15 @@
 			"back lane"
 			"hero lane"
 			"main lane";
+	}
+
+	/*
+	 * The guest lift exists to pull a card that starts at the frame's TOP up to the header band's line.
+	 * A card that starts at the media row is already well below that line at rest, and lifting it would
+	 * put its top 24px above the stage it is meant to align with.
+	 */
+	.evp-frame:not(.evp-frame--nomedia) > .evp-laneslot {
+		margin-block-start: 0;
 	}
 
 	/*
@@ -432,60 +505,56 @@
 }
 
 /*
- * The media canvas. The display is the FLEXIBLE child and the thumbnail rail below it is fixed,
- * because `aspect-ratio` supplies only a PREFERRED size and loses to a sibling growing into the same
- * space (the /explore fold finding, Decision #76). Switching artefact type (image / audio / video /
- * 3D) fills the same box, so no reflow.
- */
-/*
- * The media canvas. No height of its own: the display declares a fixed 4:3 and the thumbnail rail
- * below it is a fixed strip, so the column is exactly as tall as those two plus the gap. It used to be
- * `block-size: 100%` against a viewport-locked column, which is what made the artefact's shape depend
- * on the reader's window.
+ * ============================================================================
+ * THE MEDIA SHOWCASE (§D.8.0, Decision #673)
+ * ============================================================================
+ *
+ * A bounded stage with a fixed thumbnail strip under it. The canvas is capped at the stage's own
+ * maximum width so the strip lines up with the stage edge rather than running on under the card.
  */
 .evp-canvas {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
+	inline-size: 100%;
+	max-inline-size: var(--evp-stage-max-w);
 	min-inline-size: 0;
 }
 
 /*
- * The display box — ONE ratio at every width, and it is 4:3.
+ * THE STAGE — a 16:10 frame bounded on every side.
  *
- * It previously took 16:10 at narrow widths and RELEASED the ratio entirely on the wide layout, where
- * it flexed into whatever a viewport-height column left over. So the artefact's shape depended on the
- * reader's window height, and the two presentations of one listing did not agree with each other.
+ * Width is the column's, up to 800px; height follows at 16:10 and is clamped to 280–480px. The clamp
+ * wins over the ratio at the extremes (a phone is taller than 16:10, the widest desktop stage a touch
+ * shorter), which is the point: the box exists to frame a picture at a size a reader can judge, not
+ * to hold a ratio at any cost.
  *
- * 4:3 is also the corpus's own crop, so the common case now fills the box exactly rather than being
- * letterboxed against a ratio nothing was authored to.
+ * It is the one boxed region of the editorial column, and it earns the hairline because it is an
+ * interactive surface — it scrubs, steps and opens the lightbox (root CLAUDE.md §3 gate 1). The ground
+ * is `--surface-2`, the step a `contain`ed picture letterboxes against.
+ *
+ * `min-block-size` is stated, never `auto`: a flex item's automatic minimum is its min-content size,
+ * and the picture inside transfers its own intrinsic ratio, which would out-rank `aspect-ratio`.
  */
 .evp-canvas__stage {
 	position: relative;
 	flex: none;
-	aspect-ratio: 16 / 10;
 	inline-size: 100%;
-	/*
-	* `0`, not `auto`. A flex item's automatic minimum is its min-content size, and the image inside
-	* transfers its own intrinsic ratio — which OUT-RANKS `aspect-ratio` and would silently re-shape
-	* the box to whatever was uploaded.
-	*/
-	min-block-size: 0;
-	padding: 0;
-	border: none;
+	aspect-ratio: 16 / 10;
+	min-block-size: var(--evp-stage-min-h);
+	max-block-size: var(--evp-stage-max-h);
 	overflow: clip;
-	/*
-	* The primary canvas takes the CONTAINER curvature, not a card corner: it is the one boxed region
-	* the page has, and `--radius-container-xl` is the fluid ramp the nav shell already curves its
-	* panels on, so the artefact's frame and the frame the page sits in read as one geometry.
-	*/
-	border-radius: var(--radius-container-xl);
-	background: var(--surface-1);
+	border: var(--hairline);
+	border-radius: var(--card-radius);
+	background: var(--surface-2);
 	view-transition-name: ex-hero-media;
 }
 
+/* The scrub track fills the stage; every gallery item is one snap point in it. */
 .evp-canvas__track {
 	display: flex;
+	inline-size: 100%;
+	block-size: 100%;
 	overflow-x: auto;
 	overflow-y: hidden;
 	overscroll-behavior-x: contain;
@@ -541,20 +610,37 @@
 }
 
 /*
- * `contain`, never `cover`.
+ * ---- THE FIT IS THE PICTURE'S, NOT THE BOX'S ----
  *
- * `cover` crops whatever does not fit the box, and on this surface the box is a FIXED 4:3 while the
- * artefact is arbitrary uploaded work — a wide banner, a tall poster, a square mark. Cropping the
- * thing being sold in order to fill a rectangle is the one thing this display must not do: the buyer
- * is looking at it to decide, and a silently trimmed edge changes what they are deciding about.
+ * The island measures each picture's natural ratio on load (`stageFitFor`): a standard landscape
+ * (1.35–1.95) fills the stage edge to edge, which trims at most a thin band off two edges; anything
+ * else — a square mark, a portrait poster, a text-heavy infographic, a very wide banner — is
+ * contained inside a `--space-4` inset against the stage ground, so no edge and no headline is cut.
+ * Until it is measured a picture is contained: the one answer that can never crop.
  *
- * The cost is letterboxing on an off-ratio asset, which the stage's own `--surface-1` ground absorbs.
+ * Three classes deep so it out-ranks the image component's own `.ui-pimg--contain .ui-pimg__img`.
  */
 .evp-canvas__img {
+	display: block;
 	inline-size: 100%;
 	block-size: 100%;
+	box-sizing: border-box;
 	object-fit: contain;
-	display: block;
+}
+
+.evp-canvas__slide[data-fit="contain"] .evp-canvas__img {
+	padding: var(--space-4);
+	object-fit: contain;
+}
+
+.evp-canvas__slide[data-fit="cover"] .evp-canvas__img {
+	padding: 0;
+	object-fit: cover;
+}
+
+/* The image component's blur ground stays inside the inset too, so a letterbox is the stage's tone. */
+.evp-canvas__slide[data-fit="contain"] .ui-pimg {
+	--pimg-ground: var(--surface-2);
 }
 
 .evp-canvas__player {
@@ -585,53 +671,142 @@
 	font-size: var(--text-sm);
 	line-height: var(--leading-normal);
 	color: var(--on-surface);
-	background: var(--surface-1);
+	background: var(--surface-2);
 	tab-size: 2;
 }
 
 /*
- * THE RAIL. A grid of exactly N equal columns — which is what makes a partially-cut-off card
- * unrepresentable rather than merely avoided.
+ * ---- STAGE CONTROLS: previous · next · the position count ----
  *
- * A flex row with `overflow-x` (what this was) can only ever clip the card at the edge, and no
- * measurement fixes that: the last visible card is always sliced by however much of it did not fit.
- * Dividing the width into N `1fr` slots inverts the problem — the cards resize to the rail instead of
- * the rail truncating the cards — so the only thing measurement has to get right is N, and getting it
- * wrong shows a different NUMBER of whole cards rather than a broken one.
+ * Solid `--surface-1` marks with a hairline, never glass: they sit over an arbitrary photograph, and a
+ * translucent control's contrast depends on a picture nobody has seen (§B.4.2, the `--card-media-chip`
+ * finding). The steps reveal on hover and whenever focus is inside the stage, so a keyboard reader
+ * meets them as they tab in; on a touch screen (no hover) they stay hidden and the swipe is the
+ * gesture. The count is always shown — it is a count, one of the four things a container may hold
+ * (§B.11), and it is the only place the reader learns how many pictures there are.
+ */
+.evp-canvas__step {
+	position: absolute;
+	inset-block-start: 50%;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--evp-cta-h);
+	block-size: var(--evp-cta-h);
+	padding: 0;
+	border: var(--hairline);
+	border-radius: var(--radius-full);
+	background: var(--surface-1);
+	color: var(--on-surface);
+	cursor: pointer;
+	opacity: 0;
+	translate: 0 -50%;
+	transition: opacity var(--dur-fast) var(--ease-standard),
+		background-color var(--dur-fast) var(--ease-standard);
+}
+
+.evp-canvas__step--prev {
+	inset-inline-start: var(--space-3);
+}
+
+.evp-canvas__step--next {
+	inset-inline-end: var(--space-3);
+}
+
+/* The glyph follows the reading direction: under `dir="rtl"` "previous" sits on the right and points there. */
+[dir="rtl"] .evp-canvas__step .ui-icon {
+	scale: -1 1;
+}
+
+.evp-canvas__step:hover {
+	background: var(--surface-2);
+}
+
+.evp-canvas__step:active {
+	transform: scale(0.94);
+}
+
+.evp-canvas__step:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+
+@media (hover: hover) {
+	.evp-canvas__stage:hover .evp-canvas__step {
+		opacity: 1;
+	}
+}
+
+.evp-canvas__stage:focus-within .evp-canvas__step {
+	opacity: 1;
+}
+
+.evp-canvas__count {
+	position: absolute;
+	inset-block-end: var(--space-3);
+	inset-inline-end: var(--space-3);
+	z-index: 1;
+	padding-block: var(--space-1);
+	padding-inline: var(--space-2);
+	border: var(--hairline);
+	border-radius: var(--radius-full);
+	background: var(--surface-1);
+	color: var(--on-surface);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-tight);
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.evp-canvas__step {
+		transition: none;
+	}
+
+	.evp-canvas__step:active {
+		transform: none;
+	}
+}
+
+[data-motion="reduced"] .evp-canvas__step {
+	transition: none;
+}
+
+[data-motion="reduced"] .evp-canvas__step:active {
+	transform: none;
+}
+
+/*
+ * ---- THE THUMBNAIL STRIP ----
  *
- * `--evp-rail-n` is written inline by the island from its own measurement; the `4` fallback is what
- * SSR and a browser with no `ResizeObserver` paint. It must stay a fallback rather than a bare
- * `var()`: an unresolvable custom property invalidates the whole declaration at computed-value time,
- * which would collapse the rail to a single stacked column inside a fixed-height box.
- *
- * The height is reserved so a late-decoding thumbnail cannot shift the display above it — and the ROW
- * is pinned to it (`grid-template-rows`), because a reserved container height does not constrain an
- * `auto` grid row: the row sizes to its content, and a thumbnail's content is a photograph whose
- * height follows its width. With five or more images the slots are narrow enough that no photograph
- * outgrew the rail; with two, each slot is half the column wide, the row grew to the photograph's
- * height and the rail spilled over the stage flow beneath it.
+ * A left-aligned row of FIXED 88 × 66 (4:3) thumbnails, never `1fr` cells stretched across the column:
+ * a thumbnail's job is to be recognised and pressed, and its shape must not depend on how wide the
+ * column happens to be. When they outnumber the width the strip scrolls; the vertical padding is room
+ * for nothing to clip, since the ring is drawn INSIDE each thumbnail.
  */
 .evp-canvas__strip {
-	flex: none;
-	display: grid;
-	grid-template-columns: repeat(var(--evp-rail-n, 4), minmax(0, 1fr));
-	grid-template-rows: minmax(0, 1fr);
+	display: flex;
 	gap: var(--space-2);
-	block-size: var(--evp-rail-h);
+	min-inline-size: 0;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scrollbar-width: thin;
 }
 
 .evp-canvas__thumb {
 	position: relative;
-	inline-size: 100%;
-	block-size: 100%;
-	min-inline-size: 0;
+	flex: none;
+	inline-size: var(--evp-thumb-w);
+	aspect-ratio: 4 / 3;
 	padding: 0;
 	overflow: clip;
 	border: none;
-	border-radius: var(--radius-base);
-	background: var(--surface-1);
+	border-radius: var(--card-radius);
+	background: var(--surface-2);
 	cursor: pointer;
-	opacity: 0.62;
+	opacity: 0.72;
 	transition: opacity var(--dur-fast) var(--ease-standard);
 }
 
@@ -640,32 +815,31 @@
 	opacity: 1;
 }
 
+/*
+ * The active ring — `--on-surface`, so it is the page's own ink in either theme and needs no
+ * high-contrast carve-out. A pseudo-element ON TOP of the picture rather than an outline, because the
+ * strip scrolls and an outline outside the first and last thumbnails would be clipped by it.
+ */
+.evp-canvas__thumb::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border: var(--evp-thumb-ring) solid transparent;
+	border-radius: inherit;
+	pointer-events: none;
+}
+
+.evp-canvas__thumb[aria-current="true"]::after {
+	border-color: var(--on-surface);
+}
+
+.evp-canvas__thumb:active {
+	transform: scale(0.96);
+}
+
 .evp-canvas__thumb:focus-visible {
 	outline: none;
 	box-shadow: none;
-}
-
-/* The overflow card. Full opacity at rest: it is a control, not a de-emphasised thumbnail. */
-.evp-canvas__thumb--more {
-	opacity: 1;
-}
-
-/*
- * The `+N` count. A solid scrim rather than a tint, for the same reason the zoom mark uses one — the
- * ink is fixed white and the ground is an arbitrary photograph, so contrast can only be won by
- * darkening. Measured against a blown-out white thumbnail this is the worst case the rail has.
- */
-.evp-canvas__more {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	color: var(--on-scrim);
-	background: color-mix(in srgb, var(--scrim) 62%, transparent);
-	font-size: var(--text-sm);
-	font-weight: var(--fw-medium);
-	font-variant-numeric: tabular-nums;
 }
 
 .evp-canvas__thumbimg {
@@ -675,11 +849,33 @@
 	display: block;
 }
 
+@media (prefers-reduced-motion: reduce) {
+	.evp-canvas__thumb {
+		transition: none;
+	}
+
+	.evp-canvas__thumb:active {
+		transform: none;
+	}
+}
+
+[data-motion="reduced"] .evp-canvas__thumb {
+	transition: none;
+}
+
+[data-motion="reduced"] .evp-canvas__thumb:active {
+	transform: none;
+}
+
 /* ---- Overview column -------------------------------------------------- */
+/*
+ * Title · byline · summary, `--space-3` apart: three registers of ONE header, which the type ramp
+ * already separates — the tier-1 step (`--evp-gap-section`) is spent below it, where the stage begins.
+ */
 .evp-overview {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-4);
+	gap: var(--space-3);
 	min-inline-size: 0;
 }
 
@@ -706,13 +902,17 @@
 	color: var(--text-secondary);
 }
 
-/* Seller line — avatar, name, one compact rating, then earned signals as TEXT (§B.11.4). */
+/*
+ * Seller line — avatar, name, one compact rating, earned signals as TEXT (§B.11.4), then the identity
+ * meta: ONE middot-separated line (Decision #673). The gap is `--space-2` because a middot now sits
+ * between every group and carries the separation the old 12px gap did on its own.
+ */
 .evp-seller {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: var(--space-3);
-	padding-block: var(--space-2);
+	column-gap: var(--space-2);
+	row-gap: var(--space-1);
 }
 
 .evp-seller__link {
@@ -780,7 +980,6 @@
 	flex-wrap: wrap;
 	align-items: baseline;
 	gap: var(--space-2);
-	flex-basis: 100%;
 	margin: 0;
 	font-size: var(--text-sm);
 	line-height: var(--leading-snug);
@@ -2517,10 +2716,14 @@ a.evp-cta__btn--accent:hover {
  */
 @media (min-width: 1060px) {
 	.guest-shell:has(.evp-laneslot) .guest-shell__subheader {
-		/* The frame is full width (Decision #524), so the band starts at the page gutter and stops one
-		   column gap short of the card — exactly the editorial column's edges. */
-		inset-inline-start: var(--space-5);
-		inset-inline-end: calc(var(--space-5) + var(--evp-lane-w) + var(--evp-frame-col-gap));
+		/* The frame centres at `--evp-page-max-w` (Decision #673), so the band starts where the frame
+		   does — the page gutter, or half the space the cap leaves — and stops one column gap short of
+		   the card: exactly the editorial column's edges. `100vw` counts a classic scrollbar, which
+		   shifts the band ~half its width inboard, the safe direction (see the bias note above). */
+		--evp-band-edge: max(var(--space-5), calc((100vw - var(--evp-page-max-w)) / 2));
+
+		inset-inline-start: var(--evp-band-edge);
+		inset-inline-end: calc(var(--evp-band-edge) + var(--evp-lane-w) + var(--evp-frame-col-gap));
 	}
 }
 

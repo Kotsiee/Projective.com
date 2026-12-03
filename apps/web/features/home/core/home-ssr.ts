@@ -9,6 +9,7 @@ import {
 	type HomeAttention,
 	type HomeChecklist,
 	type HomeContext,
+	type HomeDiscovery,
 	type HomeHeader,
 	type HomeIdentity,
 	type HomeOverview,
@@ -21,7 +22,11 @@ import {
 	rankAttention,
 	resolveHomeContext,
 } from "@projective/types/home";
-import type { ProjectFeedParams, ProjectSummary } from "@projective/types/projects";
+import type {
+	ProjectFeedParams,
+	ProjectSummary,
+	WorkloadCapacity,
+} from "@projective/types/projects";
 import type { AccountSetup, CurrentUser } from "@projective/types/user";
 import {
 	type ActingEnterprise,
@@ -50,10 +55,12 @@ import {
 } from "@server/services/projects/ProjectHomeService.ts";
 import { ScheduleBackendService } from "@server/services/scheduling/ScheduleBackendService.ts";
 import { CatalogueBackendService } from "@server/services/catalogue/CatalogueBackendService.ts";
+import { ExploreBackendService } from "@server/services/explore/ExploreBackendService.ts";
 import { readActor, readUserSession } from "@web/utils/api-session.ts";
 import { isRestrictedRequest } from "@web/utils/age-gate.ts";
 import type { State } from "@web/utils/state.ts";
 import { DEFAULT_PROJECT_PARAMS } from "@features/projects/core/projects-state.ts";
+import { readOwnScore } from "@features/discovery/core/score-ssr.ts";
 import {
 	defaultWalletParam,
 	walletHref,
@@ -65,13 +72,17 @@ import {
 	activityCategoryFrom,
 	allowanceView,
 	basketRail,
+	briefsOf,
 	buyerAnalytics,
 	byRecent,
 	categorySources,
+	draftsOf,
 	entityChecklist,
 	entityIdentity,
+	GRID_LIST_LIMIT,
 	headerLinks,
 	homeCreateActions,
+	homePulse,
 	isActiveRow,
 	ledgerEvent,
 	memberEvent,
@@ -79,11 +90,13 @@ import {
 	personIdentity,
 	principalRows,
 	projectRefs,
+	proposalsView,
 	publicEvent,
 	sellerAnalytics,
 	type StreamEvent,
 	submissionEvent,
 	switcherEntries,
+	teamsOf,
 	upcomingItems,
 	walletSummary,
 	workspaceAttention,
@@ -185,6 +198,8 @@ interface HeaderSources {
 	enterprises: Promise<ServiceResult<{ enterprises: ActingEnterprise[] }>>;
 	detail: Promise<WorkspaceDetail | null>;
 	wallet: Promise<ServiceResult<{ overview: WalletOverview }>> | null;
+	/** A person who sells: their held Workload Intensity (the band's fact, the snapshot's figure). */
+	workload: Promise<ServiceResult<WorkloadCapacity> | null>;
 }
 
 function startHeaderReads(
@@ -220,6 +235,9 @@ function startHeaderReads(
 			: safely(() =>
 				WalletBackendService.overview(walletQueryFrom(new URLSearchParams(), context), actor)
 			),
+		workload: home.kind === "personal" && home.persona === "freelancer"
+			? safely(() => ProjectWorkloadService.mine(actor))
+			: Promise.resolve(null),
 	};
 }
 
@@ -248,7 +266,11 @@ async function buildHeader(
 			: null;
 		identity = entityIdentity({ home, detail, profile });
 	} else {
-		identity = personIdentity({ home, context, user, setup, now });
+		const held = dataOf(await sources.workload);
+		identity = {
+			...personIdentity({ home, context, user, setup, now }),
+			workload: held ? { currentWi: held.current, maxWi: held.cap } : null,
+		};
 	}
 
 	const rosterFailed = [teams, businesses, enterprises].find((r) => !r.ok);
@@ -454,15 +476,145 @@ async function overviewOf(
 		checklistFor(home, context, actor, sources, feed.ok && feed.data ? feed.data : null)
 	);
 
-	const [checklist, attention, projects, allowance, upcoming, basket] = await Promise.all([
+	// The seller's own Discovery Score (Decision #675): a freelancer at their personal home, the team
+	// at its home. The door refuses a member who may not edit the team's profile (no card).
+	const discoveryPromise: Promise<HomeDiscovery | null> = (() => {
+		if (!seller) return Promise.resolve(null);
+		const subjectType = home.kind === "team" ? "team" : "freelancer";
+		const handle = (home.principal.handle ?? "").replace(/^@+/, "");
+		return readOwnScore(
+			actor,
+			subjectType === "team" ? { type: "team", teamId: home.principal.id } : { type: "freelancer" },
+		).then((r) => ({ subjectType, handle, score: r.score, note: r.note }));
+	})();
+
+	// The grid's reads start now, beside the sections above, not after them.
+	const gridPromise = gridOf(home, context, actor, sources, feedPromise, seller);
+	const reads = await Promise.all([
 		checklistPromise,
 		attentionPromise,
 		projectsPromise,
 		allowancePromise,
 		upcomingPromise,
 		basketPromise,
+		discoveryPromise,
 	]);
-	return { checklist, attention, activeWork: { projects, allowance }, upcoming, basket };
+	const [checklist, attention, projects, allowance, upcoming, basket, discovery] = reads;
+	const grid = await gridPromise;
+	return {
+		checklist,
+		attention,
+		activeWork: { projects, allowance },
+		upcoming,
+		basket,
+		discovery,
+		...grid,
+	};
+}
+
+/** The engagement count under which a seller's Home offers matched open briefs. */
+export const BRIEFS_BELOW_ENGAGEMENTS = 2;
+
+/**
+ * The command center grid's own reads (Decision #676): the side column's four figures, a seller's
+ * pending proposals, the principal's drafts, matched open briefs for a seller with little live work,
+ * and a person's teams. Each fails alone, and none is made where it has nothing to show.
+ */
+async function gridOf(
+	home: HomeContext,
+	context: UserContext,
+	actor: ReadActor,
+	sources: HeaderSources,
+	feedPromise: Promise<ServiceResult<ProjectSummary[]>>,
+	seller: boolean,
+): Promise<Pick<HomeOverview, "pulse" | "proposals" | "drafts" | "briefs" | "teams">> {
+	const restricted = home.kind === "restricted";
+	const entity = home.kind === "team" || home.kind === "business";
+
+	const pulsePromise = (async (): Promise<HomeOverview["pulse"]> => {
+		if (!sources.wallet) return null;
+		const [wallet, feed, detail, workload] = await Promise.all([
+			sources.wallet,
+			feedPromise,
+			sources.detail,
+			sources.workload,
+		]);
+		const overview = dataOf(wallet)?.overview;
+		if (!overview) {
+			return { ok: false, message: wallet.message ?? "Your wallet couldn't be read just now." };
+		}
+		const activeEngagements = feed.ok && feed.data ? feed.data.filter(isActiveRow).length : null;
+		return {
+			ok: true,
+			data: homePulse({ home, overview, workload: dataOf(workload), detail, activeEngagements }),
+		};
+	})();
+
+	// One read of the proposals sent: the pending ones are listed, and every one marks its brief taken.
+	const sentPromise = seller
+		? safely(() =>
+			ProjectBackendService.sentApplications(
+				home.kind === "team" ? { team: home.principal.id } : {},
+				actor,
+			)
+		)
+		: Promise.resolve(null);
+
+	const proposalsPromise: Promise<HomeOverview["proposals"]> = sentPromise.then((r) =>
+		r ? readOf(r, proposalsView) : null
+	);
+
+	const draftsPromise = (async (): Promise<HomeOverview["drafts"]> => {
+		if (restricted) return null;
+		const [feed, listings] = await Promise.all([
+			feedPromise,
+			seller
+				? safely(() =>
+					CatalogueBackendService.list(
+						{ status: ["draft"], sort: "recent", limit: GRID_LIST_LIMIT },
+						actor,
+						context.displayCurrency,
+					)
+				)
+				: Promise.resolve(null),
+		]);
+		if (!feed.ok || !feed.data) return { ok: false, message: feed.message ?? UNAVAILABLE };
+		return { ok: true, data: draftsOf(feed.data, dataOf(listings)?.page.items ?? null) };
+	})();
+
+	const briefsPromise = (async (): Promise<HomeOverview["briefs"]> => {
+		if (!seller || entity) return null;
+		const [feed, sent] = await Promise.all([feedPromise, sentPromise]);
+		const rows = feed.ok && feed.data ? feed.data : null;
+		const live = rows ? rows.filter(isActiveRow).length : null;
+		if (!rows || live === null || live >= BRIEFS_BELOW_ENGAGEMENTS) return null;
+		// A brief the person already works on or has a proposal on is not a lead; ask for enough extra
+		// matches that leaving those out still fills the list.
+		const taken = new Set<string>([
+			...rows.map((r) => r.slug),
+			...(dataOf(sent) ?? []).map((a) => a.projectSlug),
+		]);
+		const read = await safely(() =>
+			ExploreBackendService.matchedBriefs({ actor, limit: GRID_LIST_LIMIT + taken.size })
+		);
+		return readOf(read, (d) => briefsOf(d.items, taken));
+	})();
+
+	const teamsPromise = (async (): Promise<HomeOverview["teams"]> => {
+		if (!seller || home.kind !== "personal") return null;
+		const roster = await sources.teams;
+		const create = homeCreateActions(context).find((a) => a.key === "team")?.href ?? null;
+		return readOf(roster, (d) => teamsOf(d.items, create));
+	})();
+
+	const [pulse, proposals, drafts, briefs, teams] = await Promise.all([
+		pulsePromise,
+		proposalsPromise,
+		draftsPromise,
+		briefsPromise,
+		teamsPromise,
+	]);
+	return { pulse, proposals, drafts, briefs, teams };
 }
 // #endregion
 
@@ -479,9 +631,7 @@ async function analyticsOf(
 	const [wallet, activity, workload, detail] = await Promise.all([
 		sources.wallet,
 		safely(() => WalletBackendService.activity(query, "30d", actor)),
-		seller && home.kind === "personal"
-			? safely(() => ProjectWorkloadService.mine(actor))
-			: Promise.resolve(null),
+		sources.workload,
 		sources.detail,
 	]);
 	const overview = dataOf(wallet)?.overview;

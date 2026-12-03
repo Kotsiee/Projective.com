@@ -3,12 +3,19 @@ import "../styles/project-showcase.css";
 import "../styles/project-setup.css";
 import { ProgressRing, Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
-import { TabStrip, type TabStripLinkItem } from "@projective/ui/navigation";
+import { TabStrip, type TabStripLinkItem, useMediaQuery } from "@projective/ui/navigation";
 import { outstandingSteps } from "../types/projects-types.ts";
 import type { ProjectSetup } from "../types/projects-types.ts";
 import { previewAllowed, pricedStages } from "@projective/types/projects";
 import { currentSetup, setupDraft } from "../core/setup-state.ts";
 import { jumpToStep, nextSetupStep, remainingSteps, stepHref } from "../core/setup-progress.ts";
+import { LIVE_PANEL_ID } from "../core/escrow-preview-model.ts";
+import {
+	CONTEXT_PANEL_INFLOW_QUERY,
+	contextDrawerOpen,
+	contextPanelDocked,
+	toggleContextPanel,
+} from "@web/features/shell/core/context-panel-state.ts";
 
 /**
  * ProjectSetupHeader — the owner's middle-nav header band on `/projects/[slug]/details` and its
@@ -39,6 +46,11 @@ import { jumpToStep, nextSetupStep, remainingSteps, stepHref } from "../core/set
  * disabled control is unfocusable and, in most engines, suppresses the pointer events its own tooltip
  * needs — so the one explanation of why it cannot be used would be unreachable by exactly the people
  * who need it most. Activation is refused in the handler instead.
+ *
+ * **On Details, the band ends with the live preview's toggle** (`SetupLivePanel`, the frame's right
+ * panel). From 1280px it docks and undocks the panel and the choice is remembered (the shell's one
+ * docked state); below that it opens the same preview in a drawer. Preview stays a tab: it is the
+ * listing as applicants read it, which the money panel does not replace.
  */
 export interface ProjectSetupHeaderProps {
 	/** The engagement slug — both toggle hrefs hang off `/projects/[slug]`. */
@@ -96,6 +108,11 @@ export default function ProjectSetupHeader(
 		globalThis.location.assign(stepHref(detailsHref, next, live));
 	};
 
+	// The live preview exists on Details only, and never on a personal project (nothing to preview).
+	const docks = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
+	const hasPanel = active === "details" && !live.personal;
+	const panelOpen = docks ? contextPanelDocked.value : contextDrawerOpen.value;
+
 	const onFixPress = () => {
 		const first = outstanding[0];
 		if (!first) return;
@@ -132,56 +149,76 @@ export default function ProjectSetupHeader(
 
 			<TabStrip label="Project view" activeKey={active} items={tabs} />
 
-			{published
-				? (
-					/*
-					 * A live engagement is not "86% complete" — it is running, with a stage or two still to
-					 * finish. So the ring gives way to the fixes in words, as a control that jumps to the
-					 * first of them; with nothing outstanding the band says nothing at all.
-					 */
-					fixes.length > 0 && (
-						<div class="psu-progress">
-							<button type="button" class="psu-fixes" onClick={onFixPress}>
-								<span class="psu-fixes__icon" aria-hidden="true">
-									<Icon name="warning" size="sm" />
-								</span>
-								<span class="psu-fixes__label">{fixes.join(" · ")}</span>
-							</button>
-						</div>
+			<div class="psu-band-end">
+				{published
+					? (
+						/*
+						 * A live engagement is not "86% complete" — it is running, with a stage or two still to
+						 * finish. So the ring gives way to the fixes in words, as a control that jumps to the
+						 * first of them; with nothing outstanding the band says nothing at all.
+						 */
+						fixes.length > 0 && (
+							<div class="psu-progress">
+								<button type="button" class="psu-fixes" onClick={onFixPress}>
+									<span class="psu-fixes__icon" aria-hidden="true">
+										<Icon name="warning" size="sm" />
+									</span>
+									<span class="psu-fixes__label">{fixes.join(" · ")}</span>
+								</button>
+							</div>
+						)
 					)
-				)
-				: (
-					<div class="psu-progress">
-						<Tooltip content={tip} placement="bottom-end" class="psu-progress-tip__panel">
-							<button
-								type="button"
-								class="psu-progress__button"
-								data-complete={complete ? "true" : undefined}
-								aria-disabled={complete ? "true" : undefined}
-								aria-label={`Project setup ${pct}% complete`}
-								aria-describedby={REMAINING_ID}
-								onClick={onProgressPress}
-							>
-								{
-									/*
-									 * The ring's own `progressbar` role is presentational inside a button, so the
-									 * button's label carries the figure and the hidden summary carries the list.
-									 */
-								}
-								<ProgressRing
-									class="psu-progress__ring"
-									value={pct}
-									size={20}
-									strokeWidth={3}
-									severity={complete ? "success" : "primary"}
-									aria-label="Project setup progress"
-								/>
-								<span class="psu-progress__value" aria-hidden="true">{pct}%</span>
-							</button>
-						</Tooltip>
-						<span id={REMAINING_ID} class="psu-visually-hidden">{remainingText}</span>
-					</div>
+					: (
+						<div class="psu-progress">
+							<Tooltip content={tip} placement="bottom-end" class="psu-progress-tip__panel">
+								<button
+									type="button"
+									class="psu-progress__button"
+									data-complete={complete ? "true" : undefined}
+									aria-disabled={complete ? "true" : undefined}
+									aria-label={`Project setup ${pct}% complete`}
+									aria-describedby={REMAINING_ID}
+									onClick={onProgressPress}
+								>
+									{
+										/*
+										 * The ring's own `progressbar` role is presentational inside a button, so the
+										 * button's label carries the figure and the hidden summary carries the list.
+										 */
+									}
+									<ProgressRing
+										class="psu-progress__ring"
+										value={pct}
+										size={20}
+										strokeWidth={3}
+										severity={complete ? "success" : "primary"}
+										aria-label="Project setup progress"
+									/>
+									<span class="psu-progress__value" aria-hidden="true">{pct}%</span>
+								</button>
+							</Tooltip>
+							<span id={REMAINING_ID} class="psu-visually-hidden">{remainingText}</span>
+						</div>
+					)}
+				{hasPanel && (
+					<Tooltip
+						content={panelOpen ? "Hide live preview" : "Show live preview"}
+						placement="bottom-end"
+					>
+						<button
+							type="button"
+							class="psu-panel-toggle"
+							data-on={panelOpen ? "true" : undefined}
+							aria-label="Live preview"
+							aria-expanded={panelOpen}
+							aria-controls={docks ? LIVE_PANEL_ID : undefined}
+							onClick={toggleContextPanel}
+						>
+							<Icon name="panel-right" />
+						</button>
+					</Tooltip>
 				)}
+			</div>
 		</header>
 	);
 }

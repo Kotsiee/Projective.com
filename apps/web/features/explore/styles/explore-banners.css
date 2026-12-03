@@ -1,0 +1,577 @@
+/*
+ * Explore Home — the three conversion banners (Decision #669): `proof` (buyers, after Services),
+ * `photo` (would-be sellers, after Freelancers) and `split` (the fork before the footer, after
+ * Articles). Pure CSS + strict BEM, token-only. Carried by the `PromoGate` island, which hosts every
+ * banner (`ConversionBanner.tsx` is a server component and so cannot carry a sheet itself).
+ *
+ * THE CONTRACT EVERY BANNER KEEPS:
+ *
+ * 1. **Contained.** A banner is a region with its own ground, clipped to `--card-radius` with
+ *    `overflow: hidden`, so its gradient, its lattice and its photograph's mask all end at its edge.
+ * 2. **Opaque.** Every ground is a solid tone or a gradient between solid tones, so the region is
+ *    measurable at every point (§B.4.2). Translucency is spent only on marks — the lattice's strokes —
+ *    and on the photograph's mask, never on a fill.
+ * 3. **One device per boundary (§B.9.3).** The ground IS the boundary: no banner adds a hairline or a
+ *    shadow to it. A `data-contrast="high"` reader gets a `--hairline-strong` contour in its place.
+ * 4. **One fill.** The banner's tier-1 pill (§B.8.1) is the only filled control in it. On a charcoal
+ *    ground it is re-pointed to that ground's inversion (light pill, charcoal label) — the monochrome
+ *    inversion of its own region, so it holds in both modes.
+ *
+ * THE CHARCOAL GROUND is mode-invariant in role, not in value: `--on-surface` (near-black) in light,
+ * `--surface-3` (the dark ramp's top step) in dark, each with a breath of `--primary` mixed in, and
+ * lit from one corner by a stronger `--primary` mix. Its inks are absolute — `--on-scrim` (tone 100)
+ * and opaque mixes of it into the ground — so they read identically on either.
+ */
+
+/* #region Shell */
+.ex-banner {
+	--ex-banner-pad: clamp(var(--space-5), 0.75rem + 2.6vw, var(--space-7));
+	--ex-banner-ground: var(--surface-1);
+
+	position: relative;
+	isolation: isolate;
+	display: grid;
+	min-inline-size: 0;
+	overflow: hidden;
+	border-radius: var(--card-radius);
+	background: var(--ex-banner-ground);
+	color: var(--on-surface);
+}
+
+.ex-banner__copy {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-3);
+	min-inline-size: 0;
+}
+
+/* The section-header register (§A.4): `--text-xs` · uppercase · `--tracking-wide`. */
+.ex-banner__eyebrow {
+	margin: 0;
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	line-height: var(--leading-snug);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
+/*
+ * The banner headline: an h2 like the rails' headings, one size step above them (a banner is a
+ * region of its own, where a rail heading labels a row), at `--fw-medium` so it differs from the
+ * rail title by size and never by weight alone (§3 gate 8).
+ */
+.ex-banner__title {
+	margin: 0;
+	max-inline-size: 24ch;
+	font-size: clamp(var(--text-xl), 1rem + 1.2vw, var(--text-2xl));
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-tight);
+	letter-spacing: var(--tracking-tight);
+	text-wrap: balance;
+	color: inherit;
+}
+
+/* A track's heading is an h3 under the fork's (visually hidden) h2: one step smaller. */
+.ex-banner__title--track {
+	font-size: clamp(var(--text-lg), 0.95rem + 0.7vw, var(--text-xl));
+}
+
+.ex-banner__text {
+	margin: 0;
+	max-inline-size: 46ch;
+	font-size: var(--text-base);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+/* The value points: a `MetaLine` (§B.11), never pills. */
+.ex-banner__points {
+	max-inline-size: 52ch;
+}
+
+.ex-banner__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3) var(--space-5);
+	margin-block-start: var(--space-2);
+}
+
+/*
+ * The secondary road: a link, not a button (it goes somewhere, §B.8.1 `link`). Its arrow is the hover
+ * cue, moved by `transform` alone so nothing around it reflows (§3 gate 12).
+ */
+.ex-banner__link {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	font-size: var(--text-md);
+	font-weight: var(--fw-semibold);
+	color: inherit;
+	text-decoration: none;
+	text-underline-offset: 0.25em;
+}
+
+.ex-banner__link svg {
+	transition: transform var(--dur-fast) var(--spring-standard);
+}
+
+.ex-banner__link:hover {
+	text-decoration: underline;
+}
+
+.ex-banner__link:hover svg {
+	transform: translateX(var(--space-1));
+}
+
+[dir="rtl"] .ex-banner__link:hover svg {
+	transform: translateX(calc(var(--space-1) * -1));
+}
+
+/* The khatam lattice (`KhatamField`), wherever a banner draws it: strokes only, in `color`. */
+.ex-banner__khatam {
+	position: absolute;
+	z-index: -1;
+	display: block;
+	pointer-events: none;
+}
+/* #endregion */
+
+/* #region Charcoal ground — `proof` and the fork's `ink` track */
+.ex-banner--ink {
+	--ex-ink-base: var(--on-surface);
+	--ex-banner-ground: color-mix(in oklab, var(--ex-ink-base) 93%, var(--primary));
+	/* The lit corner: the brand teal, opaque, fading into the ground. */
+	--ex-ink-glow: color-mix(in oklab, var(--primary) 46%, var(--ex-banner-ground));
+	/* The far corner, one step deeper, so the light has somewhere to fall off to. */
+	--ex-ink-deep: color-mix(in oklab, var(--scrim) 30%, var(--ex-banner-ground));
+	--ex-ink-text: var(--on-scrim);
+	--ex-ink-muted: color-mix(in oklab, var(--on-scrim) 76%, var(--ex-banner-ground));
+	--ex-ink-accent: color-mix(in oklab, var(--primary) 42%, var(--on-scrim));
+	/* One solid step off the ground — the escrow picture's panel. */
+	--ex-ink-raised: color-mix(in oklab, var(--on-scrim) 7%, var(--ex-banner-ground));
+	--ex-ink-line: color-mix(in oklab, var(--on-scrim) 22%, var(--ex-banner-ground));
+
+	color: var(--ex-ink-text);
+	background: radial-gradient(
+		130% 125% at 96% 0%,
+		var(--ex-ink-glow) 0%,
+		var(--ex-banner-ground) 52%,
+		var(--ex-ink-deep) 100%
+	);
+}
+
+:root[data-theme="dark"] .ex-banner--ink {
+	--ex-ink-base: var(--surface-3);
+	--ex-ink-glow: color-mix(in oklab, var(--primary) 34%, var(--ex-banner-ground));
+	--ex-ink-deep: color-mix(in oklab, var(--scrim) 18%, var(--ex-banner-ground));
+}
+
+.ex-banner--ink .ex-banner__eyebrow {
+	color: var(--ex-ink-accent);
+}
+
+.ex-banner--ink :is(.ex-banner__text, .ex-banner__points) {
+	color: var(--ex-ink-muted);
+}
+
+/* The tier-1 pill on charcoal: the ground's own inversion (§B.8.1, gate 12 — hover never dims it). */
+.ex-banner--ink .ui-button--accent {
+	--btn-accent: var(--ex-ink-text);
+	--btn-on: var(--ex-banner-ground);
+}
+
+:root[data-contrast="high"] .ex-banner--ink {
+	--ex-ink-muted: var(--ex-ink-text);
+	--ex-ink-accent: var(--ex-ink-text);
+	--ex-ink-glow: color-mix(in oklab, var(--primary) 22%, var(--ex-banner-ground));
+}
+/* #endregion */
+
+/* #region proof — copy beside a picture of a stage held in escrow */
+.ex-banner--proof {
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-6);
+	align-items: center;
+	padding: var(--ex-banner-pad);
+}
+
+/* The lattice across the right half, at the hero's own faintness, fading in from the middle. */
+.ex-banner--proof .ex-banner__khatam {
+	inset-block: 0;
+	inset-inline: 45% 0;
+	inline-size: auto;
+	block-size: 100%;
+	color: var(--ex-ink-text);
+	opacity: 0.07;
+	-webkit-mask-image: linear-gradient(to right, transparent, var(--ex-fade-ink) 45%);
+	mask-image: linear-gradient(to right, transparent, var(--ex-fade-ink) 45%);
+}
+
+[dir="rtl"] .ex-banner--proof .ex-banner__khatam {
+	-webkit-mask-image: linear-gradient(to left, transparent, var(--ex-fade-ink) 45%);
+	mask-image: linear-gradient(to left, transparent, var(--ex-fade-ink) 45%);
+}
+
+@container expromo (min-width: 52rem) {
+	.ex-banner--proof {
+		grid-template-columns: minmax(0, 1.15fr) minmax(18rem, 1fr);
+		gap: var(--space-7);
+	}
+}
+
+/*
+ * The escrow picture. An illustration of the client's stage rail, not a card on the page: one solid
+ * tonal step off the banner's ground, no border, no shadow, no pointer (§B.9.2 — a picture of a card).
+ */
+.ex-proof {
+	--ex-proof-node: 1.75rem;
+
+	position: relative;
+	display: grid;
+	gap: var(--space-4);
+	inline-size: 100%;
+	max-inline-size: 26rem;
+	margin: 0;
+	justify-self: end;
+	padding: var(--space-5);
+	border-radius: var(--card-radius);
+	background: var(--ex-ink-raised);
+	color: var(--ex-ink-text);
+	pointer-events: none;
+}
+
+.ex-proof__caption {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+	line-height: var(--leading-snug);
+	color: var(--ex-ink-muted);
+}
+
+.ex-proof__stages {
+	display: grid;
+	gap: var(--space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ex-proof__stage {
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--ex-proof-node) minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: var(--space-3);
+}
+
+/* The rail between two stages: a hairline from one node's foot to the next node's head. */
+.ex-proof__stage:not(:last-child)::after {
+	content: "";
+	position: absolute;
+	inset-inline-start: calc(var(--ex-proof-node) / 2 - 0.5px);
+	inset-block-start: calc(50% + var(--ex-proof-node) / 2 + var(--space-1));
+	inline-size: 1px;
+	block-size: calc(100% + var(--space-4) - var(--ex-proof-node) - var(--space-2));
+	background: var(--ex-ink-line);
+}
+
+.ex-proof__node {
+	display: grid;
+	place-items: center;
+	inline-size: var(--ex-proof-node);
+	block-size: var(--ex-proof-node);
+	border-radius: var(--radius-full);
+	box-shadow: inset 0 0 0 1.5px var(--ex-ink-line);
+	color: var(--ex-banner-ground);
+}
+
+.ex-proof__stage[data-state="held"] .ex-proof__node {
+	background: var(--ex-ink-accent);
+	box-shadow: none;
+}
+
+.ex-proof__stage[data-state="next"] .ex-proof__node {
+	box-shadow: inset 0 0 0 1.5px var(--ex-ink-accent);
+}
+
+.ex-proof__what {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.ex-proof__label {
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
+	color: var(--ex-ink-muted);
+}
+
+.ex-proof__name {
+	font-size: var(--text-md);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+}
+
+.ex-proof__stage[data-state="later"] .ex-proof__name {
+	color: var(--ex-ink-muted);
+}
+
+.ex-proof__note {
+	font-size: var(--text-xs);
+	font-weight: var(--fw-medium);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	color: var(--ex-ink-muted);
+}
+
+/* "Held in escrow" is a lifecycle status — the one container §B.11 allows here. */
+.ex-proof__note--held {
+	padding: var(--space-1) var(--space-2);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--primary) 34%, var(--ex-ink-raised));
+	color: var(--ex-ink-text);
+}
+
+@container expromo (max-width: 30rem) {
+	.ex-proof {
+		justify-self: stretch;
+		max-inline-size: none;
+		padding: var(--space-4);
+	}
+
+	.ex-proof__stage {
+		grid-template-columns: var(--ex-proof-node) minmax(0, 1fr);
+		row-gap: var(--space-1);
+	}
+
+	.ex-proof__note {
+		grid-column: 2;
+		justify-self: start;
+	}
+}
+/* #endregion */
+
+/* #region photo — copy on `--surface-1`, a photograph masked into it */
+.ex-banner--photo {
+	--ex-banner-ground: var(--surface-1);
+	--ex-photo-share: 45%;
+
+	grid-template-columns: minmax(0, 1fr);
+	min-block-size: clamp(16rem, 22vw, 20rem);
+}
+
+.ex-banner--photo .ex-banner__copy {
+	align-self: center;
+	padding: var(--ex-banner-pad);
+}
+
+/*
+ * The photograph's frame. Stacked, it is a band across the top that fades DOWN into the ground; side
+ * by side it is the right ~45% and fades LEFT into it. Either way the fade is a mask on the picture,
+ * so the edge between photograph and copy is the picture dissolving into `--surface-1`, never a line,
+ * and the copy always sits on the solid ground.
+ */
+.ex-banner__media {
+	position: relative;
+	block-size: clamp(9rem, 28vw, 12rem);
+	-webkit-mask-image: linear-gradient(to bottom, var(--ex-fade-ink) 45%, transparent);
+	mask-image: linear-gradient(to bottom, var(--ex-fade-ink) 45%, transparent);
+}
+
+.ex-banner__media .ui-pimg {
+	position: absolute;
+	inset: 0;
+}
+
+/*
+ * No photograph (or one that failed, through `ProgressiveImage`'s fallback slot): the khatam lattice
+ * on a solid breath of teal holds the place, under the same mask, so the panel is designed rather than
+ * broken.
+ */
+.ex-banner__media[data-has-photo="false"],
+.ex-banner__media .ui-pimg__fallback {
+	background: color-mix(in oklab, var(--primary) 9%, var(--ex-banner-ground));
+}
+
+.ex-banner__media .ex-banner__khatam {
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	color: var(--primary);
+	opacity: 0.24;
+}
+
+@container expromo (min-width: 44rem) {
+	.ex-banner--photo {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.ex-banner--photo .ex-banner__copy {
+		max-inline-size: calc(100% - var(--ex-photo-share) + var(--space-6));
+	}
+
+	.ex-banner__media {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 0;
+		inline-size: var(--ex-photo-share);
+		block-size: auto;
+		-webkit-mask-image: linear-gradient(to right, transparent, var(--ex-fade-ink) 42%);
+		mask-image: linear-gradient(to right, transparent, var(--ex-fade-ink) 42%);
+	}
+
+	[dir="rtl"] .ex-banner__media {
+		-webkit-mask-image: linear-gradient(to left, transparent, var(--ex-fade-ink) 42%);
+		mask-image: linear-gradient(to left, transparent, var(--ex-fade-ink) 42%);
+	}
+}
+/* #endregion */
+
+/* #region split — the fork before the footer */
+.ex-banner-split {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-5);
+}
+
+@container expromo (min-width: 48rem) {
+	.ex-banner-split {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+/*
+ * A track is a column whose pill is pushed to its foot, so both tracks end on their pill at the same
+ * line whatever their copy's length (the fork's grid stretches them to one height).
+ */
+.ex-banner--track {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-3);
+	padding: var(--ex-banner-pad);
+}
+
+.ex-banner--track .ex-banner__actions {
+	margin-block-start: auto;
+	padding-block-start: var(--space-3);
+}
+
+/* The micro-agency track: one solid step, `--surface-2`, off the page. */
+.ex-banner--tonal {
+	--ex-banner-ground: var(--surface-2);
+}
+
+/* The pipeline track: the charcoal ground, lit from its trailing edge rather than its corner. */
+.ex-banner--track.ex-banner--ink {
+	background: radial-gradient(
+		90% 80% at 100% 100%,
+		var(--ex-ink-glow) 0%,
+		var(--ex-banner-ground) 62%,
+		var(--ex-ink-deep) 100%
+	);
+}
+
+.ex-banner__roster {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	margin-block-end: var(--space-2);
+}
+/* #endregion */
+
+/* #region Dismiss — PromoGate's `close` control, pinned in the banner's top-right corner */
+.ex-promo-gate {
+	position: relative;
+}
+
+.ex-promo-gate__dismiss {
+	position: absolute;
+	z-index: 1;
+	inset-block-start: var(--space-3);
+	inset-inline-end: var(--space-3);
+}
+
+/* Copy that runs to the banner's trailing edge keeps clear of the control. */
+.ex-promo-gate--dismissible .ex-banner--proof .ex-banner__copy,
+.ex-promo-gate--dismissible .ex-banner--track:first-of-type > :is(.ex-banner__roster, .ex-banner__eyebrow) {
+	padding-inline-end: var(--space-6);
+}
+
+/*
+ * On charcoal: a muted light ink at rest, full light ink and a light wash under the pointer. The
+ * control is the banner's sibling, so it cannot read the banner's own `--ex-ink-*` layer; the mix is
+ * restated against `--on-surface`, which is the charcoal's base in light and lighter still in dark.
+ */
+.ex-promo-gate--proof .ex-promo-gate__dismiss {
+	--btn-accent: var(--on-scrim);
+	--btn-ink: color-mix(in oklab, var(--on-scrim) 78%, var(--on-surface));
+}
+
+.ex-promo-gate--proof .ex-promo-gate__dismiss:hover {
+	--btn-ink: var(--on-scrim);
+}
+
+/* Over a photograph: a solid `--surface` disc, so the mark reads whatever the picture holds. */
+.ex-promo-gate--photo .ex-promo-gate__dismiss {
+	background: var(--surface);
+}
+
+/* The fork side by side puts the control over the charcoal track; stacked, over the tonal one. */
+@container expromo (min-width: 48rem) {
+	.ex-promo-gate--split .ex-promo-gate__dismiss {
+		--btn-accent: var(--on-scrim);
+		--btn-ink: color-mix(in oklab, var(--on-scrim) 78%, var(--on-surface));
+	}
+
+	.ex-promo-gate--split .ex-promo-gate__dismiss:hover {
+		--btn-ink: var(--on-scrim);
+	}
+
+	.ex-promo-gate--dismissible .ex-banner--track:first-of-type > :is(.ex-banner__roster, .ex-banner__eyebrow) {
+		padding-inline-end: 0;
+	}
+}
+/* #endregion */
+
+/* #region Contrast, forced colours, motion */
+/* High contrast: the ground keeps its tone and gains a firm contour in place of any subtlety. */
+:root[data-contrast="high"] .ex-banner {
+	box-shadow: inset 0 0 0 1px var(--hairline-strong-color);
+}
+
+@media (forced-colors: active) {
+	.ex-banner {
+		border: 1px solid CanvasText;
+		background: Canvas;
+		color: CanvasText;
+	}
+
+	.ex-banner__khatam,
+	.ex-banner__media {
+		display: none;
+	}
+
+	.ex-proof {
+		border: 1px solid CanvasText;
+		background: Canvas;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ex-banner__link svg,
+	.ex-banner__link:hover svg {
+		transition: none;
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .ex-banner__link svg,
+:root[data-motion="reduced"] .ex-banner__link:hover svg {
+	transition: none;
+	transform: none;
+}
+/* #endregion */

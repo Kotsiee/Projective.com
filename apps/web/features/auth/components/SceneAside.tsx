@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { HeroScene } from "./JoinArt.tsx";
 import { Logo } from "@web/components/Logo.tsx";
+import { Wordmark } from "@web/components/Wordmark.tsx";
 import type { StepId } from "../core/wizardStore.ts";
 
 /**
@@ -69,7 +70,7 @@ export function SceneAside({ variant }: { variant: SceneVariant }): JSX.Element 
 		<div class="join-aside">
 			<a class="join-aside__brand" href="/" aria-label="Projective — home">
 				<Logo class="join-aside__mark" />
-				<span>Projective</span>
+				<Wordmark class="join-aside__word" />
 			</a>
 
 			<div class="join-aside__scene">

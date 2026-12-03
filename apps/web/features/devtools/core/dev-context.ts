@@ -38,6 +38,7 @@ import {
 	PLAN_CHECKOUT_SIM_COOKIE,
 	PRICING_SIM_COOKIE,
 } from "@features/pricing/core/pricing-sim.ts";
+import { GEO_SIM_COOKIE } from "@web/utils/preference-cookies.ts";
 import {
 	CONTEXT_RANKING_OVERRIDE_COOKIE,
 	EMBEDDINGS_OVERRIDE_COOKIE,
@@ -93,6 +94,7 @@ import {
 	type DevDiscoveryViewer,
 	type DevPricingViewer,
 	type DevPlanCheckout,
+	type DevRequestCountry,
 	type DevDisputeState,
 	type DevSessionCancelWindow,
 	type DevSessionFiles,
@@ -130,6 +132,7 @@ import {
 	type DevTermsAcceptance,
 	type DevPersona,
 	type DevProfileSetup,
+	type DevDiscoveryScore,
 	type DevProjectOnboarding,
 	type DevProjectType,
 	type DevPromoDismissal,
@@ -210,6 +213,7 @@ export type {
 	DevDiscoveryViewer,
 	DevPricingViewer,
 	DevPlanCheckout,
+	DevRequestCountry,
 	DevDisputeState,
 	DevSessionCancelWindow,
 	DevSessionFiles,
@@ -237,6 +241,7 @@ export type {
 	DevPayoutReadiness,
 	DevTermsAcceptance,
 	DevProfileSetup,
+	DevDiscoveryScore,
 	DevProjectType,
 	DevProposalAllowance,
 	DevWorkload,
@@ -422,6 +427,13 @@ export interface DevOverrides {
 	 * answer (Decision #155); `auto` defers to the real `GET /api/user/setup`.
 	 */
 	profileSetup: DevProfileSetup;
+	/**
+	 * Simulated Discovery Score of the viewer's own seller profile or team — the score card on Home,
+	 * the owner's profile and the team console's Overview, and the account popover's score row.
+	 * Substitutes what `search.get_discovery_readiness` would answer (Decision #675); `auto` shows the
+	 * real read.
+	 */
+	discoveryScore: DevDiscoveryScore;
 	/**
 	 * How the `/wallet` hero's live aurora is chosen: `auto` runs the shipping gates and watchdog,
 	 * `static` keeps the resting CSS gradient, `animated` forces the shader past the hardware gates and
@@ -702,6 +714,13 @@ export interface DevOverrides {
 	 */
 	planCheckout: DevPlanCheckout;
 	/**
+	 * The country the edge says the request comes from (Decision #674): the real geo header, or GB, US,
+	 * DE, CA, AU, IN or BR forced at the geo step of the GBP-first currency order. A currency chosen on
+	 * this device or saved to the account still wins. Server-side, mirrored into `pj.dev.geo`; any page
+	 * reloads, because every figure on it was drawn in the resolved currency.
+	 */
+	requestCountry: DevRequestCountry;
+	/**
 	 * Discovery's voyage-4 ranking (Decision #179): follow `EMBEDDINGS_ENABLED`, or force it on or off
 	 * for this browser — search re-ranking and the `/view` "Similar" rail. Server-side, through the
 	 * `pj.dev.embeddings` cookie; otherwise flipping it means editing the environment and restarting.
@@ -879,6 +898,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	micPermission: "auto",
 	layoutDirection: "ltr",
 	profileSetup: "auto",
+	discoveryScore: "auto",
 	walletAurora: "auto",
 	settingsAttention: "auto",
 	accountLifecycle: "auto",
@@ -930,6 +950,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	discoveryActivity: "auto",
 	pricingViewer: "auto",
 	planCheckout: "auto",
+	requestCountry: "auto",
 	embeddings: "auto",
 	contextRanking: "auto",
 	emailConfirmation: "auto",
@@ -1150,6 +1171,20 @@ export const DEV_PROFILE_SETUPS: ReadonlyArray<DevOption<DevProfileSetup>> = [
 	{ value: "new", label: "New" },
 	{ value: "live", label: "Live" },
 	{ value: "complete", label: "Complete" },
+];
+
+/**
+ * Discovery Score options in display order (Decision #675). `Auto` shows the real read; `Gated` is
+ * Getting Started with the eligibility gate shut; `Setup` is one setup step from done; `Emerging`,
+ * `Established` and `Top tier` are growth-phase scores in each tier.
+ */
+export const DEV_DISCOVERY_SCORES: ReadonlyArray<DevOption<DevDiscoveryScore>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "gated", label: "Gated" },
+	{ value: "setup", label: "Setup" },
+	{ value: "emerging", label: "Emerging" },
+	{ value: "established", label: "Established" },
+	{ value: "top_tier", label: "Top tier" },
 ];
 
 /**
@@ -1615,6 +1650,18 @@ export const DEV_PLAN_CHECKOUTS: ReadonlyArray<DevOption<DevPlanCheckout>> = [
 	{ value: "payment_failed", label: "Payment failed" },
 ];
 
+/** Request country options (Decision #674): the edge geo header the currency order reads. */
+export const DEV_REQUEST_COUNTRIES: ReadonlyArray<DevOption<DevRequestCountry>> = [
+	{ value: "auto", label: "Auto (edge header)" },
+	{ value: "GB", label: "United Kingdom" },
+	{ value: "US", label: "United States" },
+	{ value: "DE", label: "Germany" },
+	{ value: "CA", label: "Canada" },
+	{ value: "AU", label: "Australia" },
+	{ value: "IN", label: "India" },
+	{ value: "BR", label: "Brazil" },
+];
+
 /** Discovery embeddings options (Decision #179). `Follow env` defers to `EMBEDDINGS_ENABLED`. */
 export const DEV_EMBEDDINGS: ReadonlyArray<DevOption<DevEmbeddings>> = [
 	{ value: "auto", label: "Follow env" },
@@ -1866,6 +1913,9 @@ function reflect(next: DevOverrides): void {
 		// Absent = `auto` on the seam, like `projectOnboarding` above.
 		if (next.profileSetup !== "auto") root.dataset.devProfileSetup = next.profileSetup;
 		else delete root.dataset.devProfileSetup;
+		if (next.discoveryScore !== "auto") {
+			root.dataset.devDiscoveryScore = next.discoveryScore;
+		} else delete root.dataset.devDiscoveryScore;
 		if (next.walletAurora !== "auto") root.dataset.devWalletAurora = next.walletAurora;
 		else delete root.dataset.devWalletAurora;
 		if (next.settingsAttention !== "auto") {
@@ -1980,6 +2030,8 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devPricingViewer;
 		if (next.planCheckout !== "auto") root.dataset.devPlanCheckout = next.planCheckout;
 		else delete root.dataset.devPlanCheckout;
+		if (next.requestCountry !== "auto") root.dataset.devRequestCountry = next.requestCountry;
+		else delete root.dataset.devRequestCountry;
 		if (next.embeddings !== "auto") root.dataset.devEmbeddings = next.embeddings;
 		else delete root.dataset.devEmbeddings;
 		if (next.contextRanking !== "auto") root.dataset.devContextRanking = next.contextRanking;
@@ -2062,6 +2114,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devMessagingRole;
 		delete root.dataset.devMicPermission;
 		delete root.dataset.devProfileSetup;
+		delete root.dataset.devDiscoveryScore;
 		delete root.dataset.devWalletAurora;
 		delete root.dataset.devSettingsAttention;
 		delete root.dataset.devAccountLifecycle;
@@ -2111,6 +2164,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devDiscoveryActivity;
 		delete root.dataset.devPricingViewer;
 		delete root.dataset.devPlanCheckout;
+		delete root.dataset.devRequestCountry;
 		delete root.dataset.devEmbeddings;
 		delete root.dataset.devContextRanking;
 		delete root.dataset.devEmailConfirmation;
@@ -2145,6 +2199,7 @@ function reflect(next: DevOverrides): void {
 	writeDiscoveryCookie(next);
 	writePricingCookie(next);
 	writePlanCheckoutCookie(next);
+	writeGeoCookie(next);
 	writeEmbeddingsCookie(next);
 	writeContextRankingCookie(next);
 	writeAgeCookie(next);
@@ -2340,6 +2395,18 @@ function writePlanCheckoutCookie(next: DevOverrides): void {
 	document.cookie = value
 		? `${PLAN_CHECKOUT_SIM_COOKIE}=${value}; path=/; samesite=lax`
 		: `${PLAN_CHECKOUT_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/**
+ * Mirror the request country into the `pj.dev.geo` cookie (Decision #674): the currency is resolved on
+ * the SERVER, before the first figure is drawn. Written while simulation is on and the axis is not
+ * `auto`; removed otherwise. The server reads it only in development (`utils/currency-context.ts`).
+ */
+function writeGeoCookie(next: DevOverrides): void {
+	const value = next.enabled && next.requestCountry !== "auto" ? next.requestCountry : null;
+	document.cookie = value
+		? `${GEO_SIM_COOKIE}=${value}; path=/; samesite=lax`
+		: `${GEO_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 /**

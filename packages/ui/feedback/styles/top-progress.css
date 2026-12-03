@@ -1,0 +1,155 @@
+/*
+ * TopNavigationProgress (ui-top-progress) — the 2px brand bar pinned to the very top edge of the
+ * viewport while a page navigation (or a tracked async transition) is in flight. One solid
+ * `--primary` fill with a soft glow at its leading edge; no gradient, no spinner, no track.
+ *
+ * Geometry. The bar is a FULL-WIDTH fill translated back along the inline axis, so its leading edge
+ * sits at `--top-progress` (0–1). Translating rather than `scaleX()`-ing keeps the glow unscaled:
+ * a scaled box-shadow collapses to a sliver at 12%. The root clips the overhang at its own inline
+ * edges and lets the glow bleed downward only.
+ *
+ * Phases ride `[data-phase]` (`idle` · `loading` · `finishing`), set by the `topLoader` controller.
+ * The trickle eases between controller steps on `--dur-ambient` (the bar is a state the page is
+ * IN, not an event); completion snaps to 100% over `--tp-finish` and fades on `--dur-fast` after
+ * it. The idle bar carries no transform transition, so it resets invisibly.
+ *
+ * It sits at `--z-progress`: above the site header and the shell top bar (`--z-nav`), below every
+ * backdrop, modal and toast. `pointer-events: none` — it never takes a click from the bar beneath.
+ * Token-only.
+ */
+
+.ui-top-progress {
+	--tp-height: 0.125rem;
+	--tp-glow: 0 0 0.5rem color-mix(in srgb, var(--primary) 45%, transparent);
+	/* The completion snap: 1.2 × --dur-fast (180ms). Derived HERE, on the element, so both
+	   reduced-motion channels zero it along with the token it is built from. */
+	--tp-finish: calc(var(--dur-fast) * 1.2);
+	/* +1 pushes the leading edge toward inline-end in LTR; RTL mirrors it. */
+	--tp-dir: 1;
+
+	position: fixed;
+	inset-block-start: 0;
+	inset-inline: 0;
+	z-index: var(--z-progress);
+	block-size: var(--tp-height);
+	pointer-events: none;
+	/* Clip the translated overhang at the viewport's inline edges; let the glow fall below. */
+	clip-path: inset(0 0 -1rem 0);
+	opacity: 0;
+	transition: opacity var(--dur-fast) var(--ease-exit);
+}
+
+.ui-top-progress:dir(rtl) {
+	--tp-dir: -1;
+}
+
+.ui-top-progress__bar {
+	position: absolute;
+	inset: 0;
+	background: var(--primary);
+	box-shadow: var(--tp-glow);
+	transform: translateX(calc((var(--top-progress, 0) - 1) * 100% * var(--tp-dir)));
+	/* No transform transition at rest: the reset to the first step must never be seen. The colour
+	   pair stays on the theme's one clock (§B.5). */
+	transition:
+		background-color var(--dur-slow) var(--ease-standard),
+		box-shadow var(--dur-slow) var(--ease-standard);
+}
+
+/* #region Phases */
+.ui-top-progress[data-phase="loading"] {
+	opacity: 1;
+	transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.ui-top-progress[data-phase="loading"] .ui-top-progress__bar {
+	transition:
+		transform var(--dur-ambient) var(--ease-standard),
+		background-color var(--dur-slow) var(--ease-standard),
+		box-shadow var(--dur-slow) var(--ease-standard);
+}
+
+/* Snap to 100%, THEN fade: the opacity transition waits out the snap. */
+.ui-top-progress[data-phase="finishing"] {
+	opacity: 0;
+	transition: opacity var(--dur-fast) var(--ease-exit) var(--tp-finish);
+}
+
+.ui-top-progress[data-phase="finishing"] .ui-top-progress__bar {
+	transition:
+		transform var(--tp-finish) var(--ease-standard),
+		background-color var(--dur-slow) var(--ease-standard),
+		box-shadow var(--dur-slow) var(--ease-standard);
+}
+/* #endregion */
+
+/* #region Hand-off
+ * A full-page navigation unloads the page whose bar was trickling, so the snap to 100% belongs to
+ * the page that ARRIVES. A pre-paint script in the document head reads the outgoing bar's last step
+ * from session storage and writes `data-top-progress="handoff"` plus `--top-progress-from` on the
+ * root; the idle bar then finishes from there with no JavaScript. The bridge island clears both
+ * once the sweep is over, and the moment a new navigation starts.
+ */
+:root[data-top-progress="handoff"] .ui-top-progress[data-phase="idle"] {
+	animation: ui-top-progress-handoff-fade calc(var(--tp-finish) + var(--dur-fast)) linear forwards;
+}
+
+:root[data-top-progress="handoff"] .ui-top-progress[data-phase="idle"] .ui-top-progress__bar {
+	animation: ui-top-progress-handoff-sweep var(--tp-finish) var(--ease-standard) forwards;
+}
+
+@keyframes ui-top-progress-handoff-sweep {
+	from {
+		transform: translateX(calc((var(--top-progress-from, 0.72) - 1) * 100% * var(--tp-dir)));
+	}
+	to {
+		transform: translateX(0);
+	}
+}
+
+@keyframes ui-top-progress-handoff-fade {
+	0%,
+	55% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+/* #endregion */
+
+/* #region High contrast — a thicker bar, no glow (a halo is a contrast loss, not a cue) */
+@media (prefers-contrast: more) {
+	:root:not([data-contrast="normal"]) .ui-top-progress {
+		--tp-height: 0.1875rem;
+		--tp-glow: none;
+	}
+}
+
+:root[data-contrast="high"] .ui-top-progress {
+	--tp-height: 0.1875rem;
+	--tp-glow: none;
+}
+
+@media (forced-colors: active) {
+	.ui-top-progress__bar {
+		background: Highlight;
+		forced-color-adjust: none;
+	}
+}
+/* #endregion */
+
+/* #region Reduced motion — a static full-width bar that appears and leaves, no trickle.
+ * The global rule in `styles/index.css` already zeroes every transition and animation under both
+ * channels (so the bar cuts in and out, and the hand-off sweep never runs); this block only drops
+ * the geometry, so the stepped trickle cannot read as a bar jumping forward in bursts. */
+@media (prefers-reduced-motion: reduce) {
+	.ui-top-progress__bar {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .ui-top-progress__bar {
+	transform: none;
+}
+/* #endregion */

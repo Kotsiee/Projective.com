@@ -52,3 +52,12 @@ select naming one of them — or `*` — is refused with `42501`. `profiles_inde
 left out of the grant too (G15, T&S R5, Decision #629): only the platform's ranking reads it, with the
 service role (`live-catalog.ts`). `service_role` keeps `ALL`. There is no write policy:
 the sync triggers and `search.fn_set_embedding` are definers.
+
+## `search.discovery_readiness` and `search.discovery_score_history` (Decisions #670, #675)
+
+RLS on, **no policy**, and `00002520` revokes every privilege from `PUBLIC`, `anon` and
+`authenticated` (`service_role` keeps `ALL`), so no client reads or writes a row of either. A
+seller's Discovery Score is private to them: the owner reads it through
+`search.get_discovery_readiness` (`EXECUTE` to `authenticated` only, `00002510`), which computes the
+caller's own score, or a team's when the caller may `edit_profile` on it. Writes are the definer
+refresh functions'. Probe: `supabase/probes/discovery_score.sql`.

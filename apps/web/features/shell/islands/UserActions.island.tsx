@@ -46,6 +46,9 @@ import { AccountService } from "@web/features/shell/core/AccountService.ts";
 import { presenceAt, setupStepHref, simulatedSetup } from "@web/features/shell/core/account-setup.ts";
 import { accountSetupSnapshot, celebrating } from "@web/features/shell/core/milestones.ts";
 import { AccountSetupNudge } from "@web/features/shell/components/AccountSetupNudge.tsx";
+import { DiscoveryScoreMenuRow } from "@web/features/shell/components/DiscoveryScoreMenuRow.tsx";
+import { DISCOVERY_SETUP_POINTS, discoveryScoreSummaryOf } from "@projective/types/explore";
+import { simulatedScore } from "@features/discovery/core/score-model.ts";
 import { useEffectiveContext } from "@web/features/shell/core/effective-context.ts";
 import { AuthService } from "@web/features/auth/core/AuthService.ts";
 import { onAvatarChanged } from "@web/utils/avatar-sync.ts";
@@ -228,6 +231,7 @@ export default function UserActions(
 	const devOverride = effective.value.overridden;
 	const devSetup = effective.value.profileSetup;
 	const devStamp = effective.value.verificationStamp;
+	const devScore = effective.value.discoveryScore;
 
 	const createOptions = createMenuOptions(effCtx);
 	const links = profileLinks(effCtx);
@@ -277,7 +281,28 @@ export default function UserActions(
 		seller: sellerNow,
 		standing: realSetup?.standing ?? null,
 	});
-	const percent = activeSetup?.progress.score ?? null;
+	// A seller's one setup-and-discovery figure is the acting principal's Discovery Score (Decision
+	// #675): the real read, or the dev axis's position for the acting kind of seller.
+	const scoreSubject = effCtx.contextType === "team"
+		? "team"
+		: sellerNow && effCtx.contextType === "personal"
+		? "freelancer"
+		: null;
+	const simulatedDiscovery = scoreSubject
+		? simulatedScore(devScore, scoreSubject, effCtx.handle ?? personalHandle ?? "you")
+		: null;
+	const discovery = simulatedDiscovery
+		? discoveryScoreSummaryOf(simulatedDiscovery)
+		: scoreSubject
+		? realSetup?.discovery ?? null
+		: null;
+	// The ring: a seller's runs to Phase 1's 400 points and is complete from then on; a buyer's is
+	// the profile-setup percentage (Decision #155).
+	const percent = discovery
+		? (discovery.phase === "setup"
+			? Math.min(99, Math.round((discovery.score / DISCOVERY_SETUP_POINTS) * 100))
+			: 100)
+		: activeSetup?.progress.score ?? null;
 	const stamp = activeSetup?.verificationStamp ?? "none";
 	const presence = activeSetup ? presenceAt(activeSetup.hours, now.value) : null;
 	const setupHandle = activeSetup?.handle ?? personalHandle;
@@ -312,7 +337,11 @@ export default function UserActions(
 	// The trigger's spoken name carries what its ring and pip draw, so neither is sight-only.
 	const triggerLabel = [
 		"Your account",
-		percent !== null && percent < 100 ? `profile ${percent}% set up` : null,
+		discovery
+			? `Discovery Score ${discovery.score} of 1000`
+			: percent !== null && percent < 100
+			? `profile ${percent}% set up`
+			: null,
 		stamp !== "none" ? VERIFICATION_STAMP_META[stamp].label.toLowerCase() : null,
 		presence ? presence.label.toLowerCase() : null,
 	].filter(Boolean).join(", ");
@@ -701,7 +730,14 @@ export default function UserActions(
 				<span class="shell-menu__label">Feedback &amp; roadmap</span>
 			</a>
 
-			{activeSetup && setupHandle
+			{discovery
+				? (
+					<>
+						<div class="ui-menu-separator" role="separator" />
+						<DiscoveryScoreMenuRow summary={discovery} onNavigate={onNavigate} />
+					</>
+				)
+				: activeSetup && setupHandle
 				? (
 					<>
 						<div class="ui-menu-separator" role="separator" />

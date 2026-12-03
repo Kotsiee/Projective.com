@@ -2,7 +2,8 @@
  * home.css — the signed-in `/home` command center (PRD-A1, Decision #633).
  *
  * BEM, token-only (DESIGN_SYSTEM Part E): the page is a column of unboxed regions on the canvas,
- * separated by asymmetric space (`--space-7` above a section header, `--space-3` below it, §B.4.1),
+ * separated by asymmetric space (`--space-7` above a section header, `--space-6` on a phone, and
+ * `--space-3` below it, §B.4.1),
  * solid tonal steps and single hairlines. Four-sided contours belong to controls alone (§B.4); the one
  * contained object is a project card, which is a control (a link to the engagement). Metadata is
  * MetaLine text, never a pill (§B.11). Press feedback is the primitives' own `transform` scale; this
@@ -13,22 +14,25 @@
  * whatever the shell beside it takes.
  */
 
-/* #region Page */
+/* #region Page — one centred editorial spine */
 .home {
+	/* The spine's measure (Decision #677): 820px, centred on the canvas beside the rail. */
+	--home-max: 51.25rem;
 	container: home / inline-size;
 	display: flex;
 	flex-direction: column;
 	inline-size: 100%;
-	max-inline-size: var(--container-xl);
+	max-inline-size: var(--home-max);
 	margin-inline: auto;
 	padding-inline: var(--space-4);
-	padding-block: var(--space-5) var(--space-8);
+	padding-block: var(--space-2) var(--space-8);
 	color: var(--on-surface);
 }
 
-@container home (min-width: 48rem) {
+/* `.home` is its own container, so its own gutter answers the viewport, not a container query. */
+@media (min-width: 40rem) {
 	.home {
-		padding-inline: var(--space-6);
+		padding-inline: var(--space-5);
 	}
 }
 
@@ -37,16 +41,17 @@
 }
 /* #endregion */
 
-/* #region Band — identity, controls, tabs */
+/* #region Band — sparse corners, the centred identity, the tabs */
+/* The corners and the identity share one grid cell: the corners sit in the identity's top space, so
+   the breathing room above the avatar is the corners' own row, not a second one. */
 .home-band {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-5);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 }
 
-.home-band__bar {
-	display: flex;
-	align-items: center;
+.home-band > .home-acts,
+.home-band__identity {
+	grid-area: 1 / 1;
 }
 
 .home-band__identity {
@@ -54,17 +59,27 @@
 	flex-direction: column;
 	align-items: center;
 	gap: var(--space-2);
+	padding-block: var(--space-7) var(--space-5);
 	text-align: center;
+	min-inline-size: 0;
+}
+
+.home-band__avatar {
+	display: inline-flex;
+	flex-shrink: 0;
+	margin-block-end: var(--space-1);
+	border-radius: var(--radius-full);
+	text-decoration: none;
 }
 
 .home-band__name {
-	display: inline-flex;
+	display: flex;
 	align-items: center;
-	flex-wrap: wrap;
 	justify-content: center;
+	flex-wrap: wrap;
 	gap: var(--space-2);
 	margin: 0;
-	font-size: var(--text-3xl);
+	font-size: var(--text-2xl);
 	font-weight: var(--fw-medium);
 	line-height: var(--leading-tight);
 	letter-spacing: var(--tracking-tight);
@@ -72,20 +87,49 @@
 	overflow-wrap: anywhere;
 }
 
+@container home (min-width: 40rem) {
+	.home-band__name {
+		font-size: var(--text-3xl);
+	}
+}
+
+.home-band__name-link {
+	color: inherit;
+	text-decoration: none;
+}
+
+.home-band__name-link:hover {
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+
 .home-band__meta {
 	justify-content: center;
 }
 
-.home-band__tabs {
+/* The tabs centre under the identity, on the band's one hairline. */
+.home-band__tabs.ui-tabstrip--header {
 	align-self: stretch;
+	justify-content: safe center;
+	border-block-end: var(--hairline);
 }
 
+/* The corners: the switcher at the inline start, + Create at the inline end — nothing between. They
+   are raised over the identity's top space so they stay pressable. */
 .home-acts {
+	position: relative;
+	z-index: 1;
+	align-self: start;
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--space-2);
-	inline-size: 100%;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-inline-size: 0;
+	pointer-events: none;
+}
+
+.home-acts > * {
+	pointer-events: auto;
 }
 
 .home-acts__switch {
@@ -114,7 +158,7 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	max-inline-size: 16rem;
+	max-inline-size: 12rem;
 }
 
 .home-acts__error {
@@ -126,12 +170,123 @@
 .home-acts__end {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
 	margin-inline-start: auto;
 }
+/* #endregion */
 
-.home-acts__balance {
+/* #region Readiness strip and the spine's shared parts */
+.home-readiness {
+	margin-block-start: var(--space-5);
+}
+
+/* A calm empty region: one line of reassurance and the ways onward. */
+.home-calm {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding-block: var(--space-2);
+}
+
+.home-calm__title {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
+}
+
+.home-calm__links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1) var(--space-3);
+}
+
+/* A sub-heading inside a section: body size, one step of weight, its count or link beside it. */
+.home-sub {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-1) var(--space-3);
+	margin: 0;
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
+}
+
+.home-props {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.home-props + .home-props {
+	margin-block-start: var(--space-5);
+}
+
+.home-brief__budget {
 	font-variant-numeric: tabular-nums;
+	text-align: end;
+}
+
+/* Narrow: a converted budget's origin note sits under the amount, so the brief's title keeps its room. */
+@container home (width < 34rem) {
+	.home-brief__budget .ui-money {
+		flex-direction: column;
+		align-items: flex-end;
+	}
+}
+
+/* At a glance: four figures on one row, parted by the row's own hairlines; two by two when narrow. */
+.home-glance.ui-stats {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-5) var(--space-4);
+}
+
+/*
+ * Two by two on a phone: the primitive's stacked rhythm below `--bp-sm` (a rule above each tile) is
+ * undone, and the second tile of each pair keeps the row's one inline hairline.
+ */
+.home-glance.ui-stats > .ui-stat + .ui-stat {
+	padding-block-start: 0;
+	border-block-start-style: none;
+	padding-inline-start: var(--space-4);
+	border-inline-start: var(--hairline);
+}
+
+.home-glance.ui-stats > .ui-stat:nth-child(odd) {
+	padding-inline-start: 0;
+	border-inline-start-style: none;
+}
+
+@container home (min-width: 40rem) {
+	.home-glance.ui-stats {
+		grid-template-columns: none;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+	}
+
+	.home-glance.ui-stats > .ui-stat + .ui-stat {
+		padding-inline-start: var(--space-4);
+		border-inline-start-style: solid;
+	}
+}
+
+.home-glance .ui-stat {
+	--ui-stat-value-size: var(--text-xl);
+}
+
+.home-glance__team {
+	color: inherit;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.home-glance__team:hover {
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
 }
 /* #endregion */
 
@@ -140,8 +295,15 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
-	margin-block-start: var(--space-7);
+	margin-block-start: var(--space-6);
 	min-inline-size: 0;
+}
+
+/* A phone keeps a tighter rhythm, so active work stays in the first screen. */
+@container home (min-width: 40rem) {
+	.home-sec {
+		margin-block-start: var(--space-7);
+	}
 }
 
 .home-sec__head {
@@ -254,52 +416,30 @@
 }
 /* #endregion */
 
-/* #region Setup checklist */
+/* #region Setup checklist — the setup strip's drawer */
+.home-setup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.home-setup__title {
+	margin: 0;
+	font-size: var(--text-xl);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-tight);
+	color: var(--on-surface);
+}
+
 .home-setup__progress {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
 	max-inline-size: var(--measure);
 }
-
-.home-setup__step[data-done="true"] .home-row__glyph {
-	color: var(--on-surface);
-}
-
-.home-setup__step[data-done="true"] .home-row__title {
-	color: var(--text-secondary);
-	font-weight: var(--fw-normal);
-}
-
-.home-setup__chevron {
-	color: var(--text-secondary);
-}
 /* #endregion */
 
 /* #region Needs attention */
-.home-inbox {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	padding: var(--space-3) var(--space-4);
-	border-radius: var(--radius-md);
-	background: var(--surface-1);
-	color: var(--on-surface);
-	text-decoration: none;
-	transition: background-color var(--dur-fast) var(--ease-standard);
-}
-
-.home-inbox:hover {
-	background: var(--surface-2);
-}
-
-.home-inbox__text {
-	flex: 1 1 auto;
-	min-inline-size: 0;
-	font-size: var(--text-sm);
-	font-variant-numeric: tabular-nums;
-}
-
 .home-attn__due[data-urgency="overdue"] {
 	color: var(--danger);
 }
@@ -320,15 +460,10 @@
 	list-style: none;
 }
 
-@container home (min-width: 40rem) {
+/* Two abreast once the spine has room for them. */
+@container home (min-width: 34rem) {
 	.home-work__grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-}
-
-@container home (min-width: 72rem) {
-	.home-work__grid {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
 	}
 }
 
@@ -436,23 +571,138 @@
 	margin: 0;
 }
 
+/* The money-in area washes a little deeper than the default, still from the line down and still
+   inside the chart's own frame. The £0 baseline is dashed, so the wash reads as rising off a
+   reference line rather than a floor; an empty window keeps it under its sentence. */
 .home-chart {
+	--ui-chart-wash-1: calc(var(--chart-wash) * 1.75);
 	min-inline-size: 0;
+}
+
+.home-chart .ui-chart__gridline[data-zero="true"] {
+	border-block-start-style: dashed;
+}
+
+/* Standing: the pillars beside the commission they earn down, stacked when narrow. */
+.home-standing {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-6);
+	align-items: start;
+}
+
+@container home (min-width: 56rem) {
+	.home-standing {
+		grid-template-columns: minmax(0, 1.3fr) minmax(18rem, 1fr);
+	}
 }
 
 .home-pillars {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--space-4);
+	gap: var(--space-5);
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-@container home (min-width: 48rem) {
-	.home-pillars {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
+/* A segmented gauge: ten segments, one per ten points, lit in brand teal up to the score. */
+.home-gauge {
+	display: grid;
+	grid-template-columns: repeat(10, minmax(0, 1fr));
+	gap: var(--space-1);
+}
+
+.home-gauge__seg {
+	block-size: var(--space-2);
+	border-radius: var(--radius-xs);
+	background: var(--surface-2);
+}
+
+.home-gauge__seg[data-on="true"] {
+	background: var(--primary);
+}
+
+.home-commission {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-5);
+	border-radius: var(--radius-lg);
+	background: var(--surface-1);
+}
+
+.home-commission__now {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.home-commission__label {
+	margin: 0;
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
+.home-commission__rate {
+	margin: 0;
+	font-size: var(--text-3xl);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-tight);
+	font-variant-numeric: tabular-nums;
+	color: var(--on-surface);
+}
+
+.home-ladder {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: var(--space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.home-ladder__rung {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-inline-size: 0;
+}
+
+/* Each rung's bar: teal up to and including the current rung, the next tonal step after it. */
+.home-ladder__rung::before {
+	content: "";
+	block-size: var(--space-1);
+	border-radius: var(--radius-full);
+	background: var(--surface-2);
+}
+
+.home-ladder__rung[data-state="passed"]::before,
+.home-ladder__rung[data-state="current"]::before {
+	background: var(--primary);
+}
+
+.home-ladder__name {
+	overflow: hidden;
+	font-size: var(--text-xs);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-secondary);
+}
+
+.home-ladder__rate {
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+	color: var(--text-secondary);
+}
+
+.home-ladder__rung[data-state="current"] .home-ladder__name,
+.home-ladder__rung[data-state="current"] .home-ladder__rate {
+	color: var(--on-surface);
+	font-weight: var(--fw-medium);
 }
 
 .home-pillar {
@@ -495,16 +745,31 @@
 	justify-content: center;
 	padding-block-start: var(--space-5);
 }
-/* #endregion */
 
-/* #region Motion */
-@media (prefers-reduced-motion: reduce) {
-	.home-inbox {
-		transition: none;
-	}
+/* An empty stream: a glyph on a tonal disc, what will appear here, and that it appears by itself. */
+.home-feed__empty {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2);
+	padding-block: var(--space-5);
+	max-inline-size: var(--measure);
 }
 
-:root[data-motion="reduced"] .home-inbox {
-	transition: none;
+.home-feed__empty-glyph {
+	display: inline-grid;
+	place-items: center;
+	inline-size: var(--space-8);
+	block-size: var(--space-8);
+	border-radius: var(--radius-full);
+	background: var(--surface-1);
+	color: var(--text-secondary);
+}
+
+.home-feed__empty-title {
+	margin: 0;
+	font-size: var(--text-md);
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
 }
 /* #endregion */

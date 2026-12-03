@@ -1,14 +1,15 @@
-import {
-	DEFAULT_LOCALE,
-	type FxRateTable,
-	PLATFORM_BASE_CURRENCY,
-	toDisplayCurrency,
-} from "@projective/types/finance";
+import { type FxRateTable, PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
 import type { UserContext } from "@projective/types/auth";
-import { acceptLanguageTags, preferenceHints } from "@projective/types/org";
 import { setAmbientCurrencyResolver } from "@projective/ui/display/money";
 import { FxService } from "@server/services/finance/FxService.ts";
 import { readCookies } from "@web/utils/auth-cookies.ts";
+import { IS_DEV } from "@web/utils/dev.ts";
+import {
+	type CurrencySource,
+	GEO_SIM_COOKIE,
+	parseGeoSim,
+	resolveDisplayPreferences,
+} from "@web/utils/currency-resolution.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 /**
@@ -25,33 +26,31 @@ import { AsyncLocalStorage } from "node:async_hooks";
  *
  * ## Resolution order, and why it is this way
  *
- * 1. **The JWT claim** (`app_metadata.active_context.displayCurrency`, stamped by
- *    `custom_access_token_hook` from `org.user_preferences`) — the authoritative stored preference,
- *    already on the request, costing no read.
- * 2. **The `pj.currency` cookie** — a guest has no JWT and no preferences row, but a guest still
- *    picks a currency, and it must survive a navigation. Written by the switcher alongside the PATCH.
- * 3. **The `Accept-Language` region** — a first-visit guest with no cookie is priced in the
- *    currency of the first tag that names a region (`en-US` → USD); a bare language never picks
- *    one (Decision #207). Sign-up seeds the same hint into `org.user_preferences`.
- * 4. **The platform base.**
+ * GBP-first (Decision #674; the order and its reasons live in `currency-resolution.ts`, which is
+ * pure): the account's claim → the device's `pj.currency` choice → the edge's country → this
+ * browser's earlier time-zone hint (`pj.region`) → the `Accept-Language` region → GBP. The locale:
+ * the account's → the device's `pj.locale` choice → `en-GB`.
  *
  * The claim is checked FIRST on purpose. A signed-in user's stored preference is the truth; letting a
  * stale cookie win would mean signing in on a new device silently ignored the currency that user has
  * been using everywhere else.
  *
- * Every step is total — `toDisplayCurrency` narrows anything unrecognised to a currency the rate
- * table can actually price, so a tampered cookie or a legacy claim can never produce a symbol with no
- * rate behind it.
+ * Every step is total: a step whose value is not an offerable currency answers nothing, so a tampered
+ * cookie or a legacy claim can never produce a symbol with no rate behind it.
  */
 
-/** The cookie the currency switcher writes so a guest's choice survives navigation. Not HttpOnly. */
-export const CURRENCY_COOKIE = "pj.currency";
+export { CURRENCY_COOKIE } from "@web/utils/currency-resolution.ts";
 
 /** The resolved presentation context handed to `ctx.state.currency`. */
 export interface CurrencyContext {
 	displayCurrency: string;
 	locale: string;
 	table: FxRateTable;
+	/**
+	 * Which step answered the currency. `CurrencyBridge` reads it: only a `language` or `default`
+	 * answer leaves room for the browser's own time-zone hint.
+	 */
+	source: CurrencySource;
 }
 
 // #region Request-scoped ambient currency (SSR)
@@ -101,14 +100,15 @@ export async function resolveCurrencyContext(
 	const cookies = readCookies(req);
 
 	// A signed-in viewer's stored preference (via the JWT claim) outranks any cookie on this device.
-	const claimed = context?.userId ? context.displayCurrency : undefined;
-	const displayCurrency = toDisplayCurrency(
-		claimed ??
-			cookies[CURRENCY_COOKIE] ??
-			preferenceHints(acceptLanguageTags(req.headers.get("accept-language"))).displayCurrency ??
-			PLATFORM_BASE_CURRENCY,
-	);
-	const locale = (context?.userId ? context.locale : undefined) ?? DEFAULT_LOCALE;
+	const { displayCurrency, locale, source } = resolveDisplayPreferences({
+		account: context?.userId
+			? { displayCurrency: context.displayCurrency, locale: context.locale }
+			: undefined,
+		cookies,
+		headers: req.headers,
+		// The Dev Context Switcher's `requestCountry` stands in for the edge, in development only.
+		simulatedCountry: IS_DEV ? parseGeoSim(cookies[GEO_SIM_COOKIE]) : undefined,
+	});
 
 	// Always quoted against the PLATFORM base, not the viewer's currency: one table serves every
 	// viewer, so it is cached once and shared, and `resolveRate` triangulates any pair through it.
@@ -116,5 +116,5 @@ export async function resolveCurrencyContext(
 	// precision.
 	const table = await FxService.rates(PLATFORM_BASE_CURRENCY);
 
-	return { displayCurrency, locale, table };
+	return { displayCurrency, locale, table, source };
 }

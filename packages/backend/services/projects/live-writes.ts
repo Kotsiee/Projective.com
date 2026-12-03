@@ -2,6 +2,8 @@ import {
 	type ArchiveProject,
 	type ChatMessage,
 	type CommitTicket,
+	CONTRACT_ADDENDUM_MAX,
+	contractPublishBlocker,
 	countsAsOnboarded,
 	type CreatedProject,
 	CreatedProjectSchema,
@@ -88,6 +90,7 @@ import { clearPublicCopyWrite, type PublicCopyWriteDeps } from "../moderation/pu
 import { AutoFundMode, PrepaidStageRowSchema } from "@projective/types/finance";
 import { resolveChannelRef, UUID_RE } from "./live-support.ts";
 import { fetchMessageAttachments } from "./message-attachments.ts";
+import { linkSourceRefusal, type ResolvedLink, resolveLinkSource } from "./live-links.ts";
 import { prepareLinkShares } from "../files/link-shares.ts";
 import { batchFieldOf, type BatchId, type BatchRef, WriteBatch } from "./write-batch.ts";
 import {
@@ -549,8 +552,9 @@ function toRoleSetup(row: StaffingRoleRow): ProjectRoleSetup {
  * meaningful only under `custom` — so the document is masked by the source here rather than reported
  * verbatim, and a projection can never name an instrument the engagement is not offered under.
  */
-function toRules(row: SetupProjectRow): ProjectRules {
+function toRules(row: SetupProjectRow, terms: ProjectTermsRow | null = null): ProjectRules {
 	return {
+		...termsToRules(terms),
 		// The INTENT column, not the live one. A missing value reads as the LIVE state rather than as
 		// the column default: on a row written before this column existed, what the project is doing
 		// today is the only evidence of what its owner asked for, and defaulting to `public` there
@@ -591,6 +595,8 @@ function toSetup(
 	onboarded: OnboardedCounts,
 	autoFundInherited: AutoFundMode | null = null,
 	removable: ReadonlySet<string> = new Set(),
+	terms: ProjectTermsRow | null = null,
+	contractDocument: ProjectAttachment | null = null,
 ): ProjectSetup {
 	const rolesByStage = groupRolesByStage(roles);
 	return reconcileSetup({
@@ -622,7 +628,7 @@ function toSetup(
 			amountCents: row.budget_amount_cents,
 			currency: clampOr(row.currency, 8, "USD"),
 		},
-		rules: toRules(row),
+		rules: toRules(row, terms),
 		stages: [...stages]
 			.sort((a, b) => a.sort_order - b.sort_order)
 			.map((stage) =>
@@ -646,6 +652,7 @@ function toSetup(
 		kind: row.source_blueprint_id ? "service" : "project",
 		autoFundInherited,
 		personal: row.is_personal === true,
+		contractDocument,
 	});
 }
 // #endregion
@@ -890,7 +897,7 @@ async function composeSetup(
 	// Sequential because the role and assignment reads are keyed on the stage ids the previous read
 	// returned; the attachment read is independent, so it runs alongside them rather than after.
 	const stageIds = stages.map((s) => s.id);
-	const [roles, attachments, onboarded, viewerCanConfigure, autoFundInherited, removable] =
+	const [roles, attachments, onboarded, viewerCanConfigure, autoFundInherited, removable, terms] =
 		await Promise.all([
 			fetchStaffingRoles(actor, stageIds),
 			fetchProjectAttachments(actor, row.id),
@@ -903,7 +910,14 @@ async function composeSetup(
 			),
 			inheritedAutoFund(actor, row.client_business_id),
 			fetchRemovableStages(actor, row.id),
+			fetchProjectTerms(actor, row.id),
 		]);
+	// Named only once the terms say a custom contract is in force: a document the source masks out is
+	// not this engagement's contract, so there is nothing to name.
+	const contractDocument = await fetchContractDocument(
+		actor,
+		termsToRules(terms).contractDocumentId ?? null,
+	);
 	return toSetup(
 		row,
 		stages,
@@ -913,8 +927,107 @@ async function composeSetup(
 		onboarded,
 		autoFundInherited,
 		removable,
+		terms,
+		contractDocument,
 	);
 }
+
+// #region Contract terms (Decision #671)
+/**
+ * The contract row an engagement runs under — `projects.project_terms`, at most one per project,
+ * written by `projects.save_project_terms` on the first save that touches the contract. Kept off
+ * `projects.projects` because that row is readable by anyone for an active public project; this one
+ * is the parties' (participants, the configuring side and pending applicants, by RLS).
+ */
+export interface ProjectTermsRow {
+	contract_source: string | null;
+	contract_document_id: string | null;
+	contract_addendum: string | null;
+}
+
+/**
+ * The terms row, or `null` when there is none yet (no save has touched the contract), when the
+ * database is a schema behind the migrations, or when RLS withholds it from the caller. `null` reads
+ * as Projective's standard terms with no addendum, which is what applies when nobody has chosen
+ * otherwise.
+ */
+async function fetchProjectTerms(
+	actor: ReadActor & { accessToken: string },
+	projectRowId: string,
+): Promise<ProjectTermsRow | null> {
+	const { data, error } = await projectsDb(actor)
+		.from("project_terms")
+		.select("contract_source, contract_document_id, contract_addendum")
+		.eq("project_id", projectRowId)
+		.maybeSingle();
+	if (error || !data) return null;
+	return data as unknown as ProjectTermsRow;
+}
+
+/**
+ * The custom contract's name and size, or `null` when there is no id, the id is malformed, or the
+ * viewer cannot read the file (`files.items` RLS). Like an attachment row, a file that did not come
+ * back is not named at all rather than shown as an unnamed entry.
+ */
+async function fetchContractDocument(
+	actor: ReadActor & { accessToken: string },
+	documentId: string | null,
+): Promise<ProjectAttachment | null> {
+	if (!documentId || !UUID_RE.test(documentId)) return null;
+	const { data, error } = await filesDb(actor)
+		.from("items")
+		.select(ATTACHMENT_FILE_COLUMNS)
+		.eq("id", documentId)
+		.maybeSingle();
+	if (error || !data) return null;
+	const file = data as unknown as FileRow;
+	return {
+		id: file.id,
+		name: clampOr(file.display_name, 240, "Contract"),
+		sizeBytes: typeof file.size_bytes === "number" ? file.size_bytes : null,
+	};
+}
+
+/**
+ * The terms as the setup's rules carry them. As with the NDA, the document is masked by the source, so
+ * a projection can never name a contract the engagement is not offered under, and anything that is not
+ * literally `custom` reads as the standard.
+ */
+export function termsToRules(
+	terms: ProjectTermsRow | null,
+): Pick<ProjectRules, "contractSource" | "contractDocumentId" | "contractAddendum"> {
+	const custom = terms?.contract_source === "custom";
+	const addendum = terms?.contract_addendum?.trim() ? terms.contract_addendum : null;
+	return {
+		contractSource: custom ? "custom" : "platform",
+		contractDocumentId: custom ? terms?.contract_document_id ?? null : null,
+		contractAddendum: addendum === null ? null : clamp(addendum, CONTRACT_ADDENDUM_MAX),
+	};
+}
+
+/**
+ * The terms patch a save sends to `projects.save_project_terms`, or `{}` when the payload touches
+ * none. Only the keys present change. Switching back to the standard clears the document in the same
+ * statement (`ck_project_terms_document`), and a blank addendum is stored as `null`: "no additional
+ * terms" has one spelling.
+ */
+export function termsColumnPatch(rules: UpdateProject["rules"]): Record<string, unknown> {
+	const patch: Record<string, unknown> = {};
+	if (!rules) return patch;
+	if (rules.contractSource !== undefined) {
+		patch.contract_source = rules.contractSource;
+		if (rules.contractSource === "platform") patch.contract_document_id = null;
+	}
+	if (rules.contractDocumentId !== undefined && rules.contractSource !== "platform") {
+		patch.contract_document_id = rules.contractDocumentId;
+	}
+	if (rules.contractAddendum !== undefined) {
+		const text = rules.contractAddendum?.trim() ? rules.contractAddendum : null;
+		patch.contract_addendum = text === null ? null : clamp(text, CONTRACT_ADDENDUM_MAX);
+	}
+	return patch;
+}
+// #endregion
 
 /**
  * The project's stages that Remove may delete — `projects.stage_removability`, which answers
@@ -2019,6 +2132,14 @@ function validateUpdate(input: UpdateProject): WriteRefusal | null {
 	// missing: a non-uuid id raises `22P02` in the middle of a save. It is refused instead of being
 	// filtered out, because dropping it silently would report "Saved" over a file the owner can see
 	// listed in the form and that is not attached to anything.
+	const contractDocument = input.rules?.contractDocumentId;
+	if (contractDocument && !UUID_RE.test(contractDocument)) {
+		return {
+			status: 422,
+			message: "That contract is not a stored file.",
+			errors: { contract: "unknown_file" },
+		};
+	}
 	if (input.attachments?.some((attachment) => !UUID_RE.test(attachment.id))) {
 		return {
 			status: 422,
@@ -2265,10 +2386,20 @@ const ROOT_STAGE_NAME: Record<ProjectCreateFormat, string> = {
  * "Delivery" and copies the project's brief. A pipeline's baseline is a per-ticket rate, so it prices
  * the stage only; a one-off's is the whole escrow figure, so it is also the project budget.
  */
-export function createProjectPayload(input: CreateProject): Record<string, unknown> {
+export function createProjectPayload(
+	input: CreateProject,
+	link: ResolvedLink | null = null,
+): Record<string, unknown> {
 	const columns = createFormatToColumns(input.format, input.hasStages);
 	const descriptionHtml = plainTextToHtml(input.description);
 	return {
+		// The pipeline (and ticket) it is born linked to (Decision #678); the door checks it again.
+		...(link
+			? {
+				source_project_id: link.projectId,
+				...(link.ticketId ? { source_ticket_id: link.ticketId } : {}),
+			}
+			: {}),
 		title: clamp(input.title.trim(), TITLE_MAX),
 		format: columns.format,
 		structure_variation: columns.structure,
@@ -2307,7 +2438,15 @@ export async function insertProject(
 ): Promise<WriteOutcome<CreatedProject>> {
 	// Every brief is public copy (T&S SN4; Decisions #621 (C), #650 (C)): screened, then the door is
 	// called as `service_role` for the verified owner.
-	const payload = createProjectPayload(input);
+	// A link is resolved under the creator's own JWT first: a pipeline or ticket they cannot read is
+	// refused before anything is screened or written (Decision #678).
+	let link: ResolvedLink | null = null;
+	if (input.source) {
+		const resolved = await resolveLinkSource(actor, input.source);
+		if ("refusal" in resolved) return { refusal: resolved.refusal };
+		link = resolved.link;
+	}
+	const payload = createProjectPayload(input, link);
 	const cleared = await clearPublicCopyWrite(actor, "project_brief", {
 		title: payload.title as string,
 		description: (payload.description_text as string | undefined) ?? null,
@@ -2317,7 +2456,12 @@ export async function insertProject(
 		p_actor: cleared.actorId,
 		payload,
 	});
-	if (error) return { refusal: refusalFrom(error.message, "title", error.details) };
+	if (error) {
+		return {
+			refusal: linkSourceRefusal(error.message, error.details) ??
+				refusalFrom(error.message, "title", error.details),
+		};
+	}
 	const created = CreatedProjectSchema.safeParse(data);
 	if (!created.success) {
 		return { refusal: refusalFrom("create_project returned no project", "title") };
@@ -2400,6 +2544,31 @@ export async function applyProjectUpdate(
 	// refuses that as `not_written`, so a caller who may READ the row but not write it is never told
 	// "Saved" over a row that never changed.
 	if (Object.keys(patch).length > 0) batch.update("projects", row.id, patch);
+
+	// The contract row (Decision #671), upserted by its own door: a project has no terms row until the
+	// first save that touches its contract. Before the status transition, so a contract attached in the
+	// same save as Publish is the one the publish guard below sees.
+	const termsPatch = termsColumnPatch(input.rules);
+	if (Object.keys(termsPatch).length > 0) {
+		batch.rpc("save_project_terms", { p_project_id: row.id, p_patch: termsPatch }, "contract");
+	}
+
+	// A project that chose its own contract publishes only with it attached — the same rule and the
+	// same sentence as the client's `publishSetup`, re-checked here because the button is not the door.
+	if (input.status === "active" && row.status === "draft") {
+		const stored = termsToRules(await fetchProjectTerms(actor, row.id));
+		const blocker = contractPublishBlocker({
+			contractSource: input.rules?.contractSource ?? stored.contractSource,
+			contractDocumentId: input.rules?.contractDocumentId !== undefined
+				? input.rules.contractDocumentId
+				: stored.contractDocumentId,
+		});
+		if (blocker) {
+			return {
+				refusal: { status: 422, message: blocker, errors: { contract: "contract_missing" } },
+			};
+		}
+	}
 
 	if (input.status !== undefined && input.status !== row.status) {
 		batch.rpc("set_project_status", {

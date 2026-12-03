@@ -1,0 +1,162 @@
+import { assert, assertEquals } from "@std/assert";
+import {
+	DISCOVERY_FACTORS,
+	DISCOVERY_RAIL_MIN_SCORE_DEFAULT,
+	DISCOVERY_SCORE_MAX,
+	DISCOVERY_SETUP_POINTS,
+	DISCOVERY_TIER_FLOOR,
+	discoveryTierOf,
+	FREELANCER_SETUP_STEPS,
+	growthActions,
+	TEAM_SETUP_STEPS,
+} from "./discovery-score.ts";
+
+/**
+ * The Discovery Score's contract (Decisions #670, #675): every step, factor, signal, weight and tier
+ * cut-off in `discovery-score.ts` is the SQL's (00001400), the phases sum to 400 and 600, and the
+ * engine reads no plan, entitlement, subscription, promotion, billing or wallet — the score is earned
+ * only (zero pay-to-win). A drift on either side fails here.
+ */
+
+// #region The SQL
+const SQL = Deno.readTextFileSync(
+	new URL("../../../supabase/migrations/00001400_functions_search.sql", import.meta.url),
+).replace(/\r\n/g, "\n");
+
+/** The Discovery Score region, comments stripped (they may name what the code must never read). */
+const REGION = (() => {
+	const start = SQL.indexOf("-- #region Discovery Score");
+	const end = SQL.indexOf("-- #endregion", start);
+	assert(start >= 0 && end > start, "00001400 holds the Discovery Score region");
+	return SQL.slice(start, end).replace(/--[^\n]*/g, "");
+})();
+
+/** One function's body. */
+function body(fn: string): string {
+	const start = REGION.indexOf(`CREATE OR REPLACE FUNCTION search.${fn}(`);
+	assert(start >= 0, `search.${fn} is defined`);
+	return REGION.slice(start, REGION.indexOf("\n$$;", start));
+}
+
+/** A function's steps, in order: `[id, points]`. */
+function steps(fn: string): [string, number][] {
+	return [
+		...body(fn).matchAll(/fn_discovery_step\('([a-z_]+)', '(?:[^']|'')+',[\s\S]*?END,\s*(\d+),/g),
+	]
+		.map((m) => [m[1], Number(m[2])]);
+}
+
+/** Every signal and factor the region defines: `[id, points]`, per function body. */
+function signals(text: string): [string, number][] {
+	return [...text.matchAll(/fn_discovery_signal\('([a-z_]+)', '(?:[^']|'')+', (\d+),/g)]
+		.map((m) => [m[1], Number(m[2])]);
+}
+
+function factors(text: string): [string, number][] {
+	return [...text.matchAll(/fn_discovery_factor\('([a-z]+)', '(?:[^']|'')+', (\d+),/g)]
+		.map((m) => [m[1], Number(m[2])]);
+}
+// #endregion
+
+// #region Weights
+Deno.test("the setup steps are the SQL's, in order, and each subject's sum to 400", () => {
+	assertEquals(
+		steps("fn_compute_freelancer_discovery_score"),
+		FREELANCER_SETUP_STEPS.map((s) => [s.id, s.points]),
+	);
+	assertEquals(
+		steps("fn_compute_team_discovery_score"),
+		TEAM_SETUP_STEPS.map((s) => [s.id, s.points]),
+	);
+	for (const list of [FREELANCER_SETUP_STEPS, TEAM_SETUP_STEPS]) {
+		assertEquals(list.reduce((sum, s) => sum + s.points, 0), DISCOVERY_SETUP_POINTS);
+	}
+});
+
+Deno.test("the growth factors and their signals are the SQL's, and sum to 600", () => {
+	const shared = [
+		body("fn_discovery_catalog_factor"),
+		body("fn_discovery_ratings_factor"),
+		body("fn_discovery_standing_factor"),
+	].join("\n");
+	for (const fn of ["fn_compute_freelancer_discovery_score", "fn_compute_team_discovery_score"]) {
+		const text = shared + "\n" + body(fn);
+		assertEquals(factors(text), DISCOVERY_FACTORS.map((f) => [f.id, f.points]), fn);
+		assertEquals(
+			signals(text),
+			DISCOVERY_FACTORS.flatMap((f) => f.signals.map((s) => [s.id, s.points])),
+			fn,
+		);
+	}
+	for (const f of DISCOVERY_FACTORS) {
+		assertEquals(f.signals.reduce((sum, s) => sum + s.points, 0), f.points, f.id);
+	}
+	assertEquals(
+		DISCOVERY_FACTORS.reduce((sum, f) => sum + f.points, 0),
+		DISCOVERY_SCORE_MAX - DISCOVERY_SETUP_POINTS,
+	);
+});
+
+Deno.test("the tier cut-offs are fn_discovery_tier's", () => {
+	const cuts = [...body("fn_discovery_tier").matchAll(/WHEN p_score >= (\d+) THEN '([a-z_]+)'/g)]
+		.map((m) => [m[2], Number(m[1])]);
+	assertEquals(
+		cuts,
+		[
+			["top_tier", DISCOVERY_TIER_FLOOR.top_tier],
+			["established", DISCOVERY_TIER_FLOOR.established],
+			["emerging", DISCOVERY_TIER_FLOOR.emerging],
+		],
+	);
+	assertEquals(discoveryTierOf(0), "getting_started");
+	assertEquals(discoveryTierOf(399), "getting_started");
+	assertEquals(discoveryTierOf(400), "emerging");
+	assertEquals(discoveryTierOf(799), "established");
+	assertEquals(discoveryTierOf(1000), "top_tier");
+});
+
+Deno.test("the rail bar's default is the seeded platform param and Phase 1's points", () => {
+	const seed = Deno.readTextFileSync(
+		new URL("../../../supabase/migrations/00005001_seed_platform_params.sql", import.meta.url),
+	);
+	assert(
+		/'discovery_rail_min_score',\s*'400'/.test(seed),
+		"discovery_rail_min_score is seeded 400",
+	);
+	assertEquals(DISCOVERY_RAIL_MIN_SCORE_DEFAULT, DISCOVERY_SETUP_POINTS);
+	assert(body("fn_discovery_rail_min_score").includes("400"));
+});
+// #endregion
+
+// #region Earned only
+Deno.test("the engine reads no plan, entitlement, subscription, promotion, billing or wallet", () => {
+	const forbidden =
+		/\b(billing\.|subscriptions?\b|entitlements?\b|plan_|_plan\b|plans\b|promotions?\b|boosts?\b|finance\.wallets|wallet_)/i;
+	const hit = REGION.match(forbidden);
+	assertEquals(hit?.[0] ?? null, null, "the Discovery Score is earned only (Decision #675)");
+});
+
+Deno.test("growthActions — the open signals the owner can act on, the most points first", () => {
+	const factorsDoc = DISCOVERY_FACTORS.map((f) => ({
+		id: f.id,
+		title: f.id,
+		points: f.points,
+		earned: 0,
+		signals: f.signals.map((s) => ({
+			id: s.id,
+			title: s.id,
+			points: s.points,
+			earned: s.id === "catalog_listings" ? 60 : 0,
+			href: s.id === "catalog_rated" || /^(ratings|standing)_/.test(s.id) ? null : "/x",
+		})),
+	}));
+	const actions = growthActions(factorsDoc);
+	assertEquals(actions.map((a) => [a.id, a.gain]), [
+		["catalog_portfolio", 50],
+		["catalog_media", 40],
+		["search_skills", 30],
+	]);
+	assert(actions.every((a) => a.href === "/x"), "a signal with no href is never offered");
+	assertEquals(growthActions(factorsDoc, 0), []);
+});
+// #endregion

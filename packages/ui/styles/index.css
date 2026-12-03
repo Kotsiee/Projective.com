@@ -108,7 +108,7 @@
 
 	The scale encodes a STRICT class hierarchy, lowest to highest:
 
-	page content  <  middle-nav lane  <  sticky bands  <  site header
+	page content  <  middle-nav lane  <  sticky bands  <  site header  <  navigation progress
 	< backdrop  <  popovers/dropdowns  <  modals/drawers  <  draggable windows
 	< toasts     <  tooltips
 
@@ -120,6 +120,9 @@
 	--z-raised: 10;
 	--z-sticky: 100;
 	--z-nav: 200;
+	/* The top-edge navigation progress line: over every header and top bar, under every scrim. Static,
+	because it never nests an overlay, never takes a pointer and never owns Escape. */
+	--z-progress: 900;
 	--z-backdrop: 1000;
 	/* Class bases for the managed overlay stack — keep 200 apart so a class has room to step. */
 	--z-overlay: 1100;

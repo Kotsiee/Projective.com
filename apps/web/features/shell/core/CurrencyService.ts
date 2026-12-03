@@ -46,6 +46,24 @@ export const CurrencyService = {
 	},
 
 	/**
+	 * Persist the viewer's formatting locale (the footer's language control, Decision #674). `true` when
+	 * the account took it. Plain `fetch` for the reason {@link setDisplayCurrency} gives: a refusal is a
+	 * device-only choice, never a trip to `/login`.
+	 */
+	async setLocale(locale: string): Promise<boolean> {
+		try {
+			const res = await fetch("/api/user/preferences", {
+				method: "PATCH",
+				headers: { "content-type": "application/json", accept: "application/json" },
+				body: JSON.stringify({ locale }),
+			});
+			return res.ok;
+		} catch {
+			return false;
+		}
+	},
+
+	/**
 	 * Fetch the FX rate table for a base. Only needed when the SSR-embedded table cannot price a pair
 	 * the viewer has just asked for — the common path never calls this at all.
 	 */

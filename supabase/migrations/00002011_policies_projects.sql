@@ -1279,6 +1279,51 @@ CREATE POLICY "Owner detaches project references" ON projects.project_attachment
     projects.can_edit_project_details (project_attachments.project_id)
 );
 
+-- =============================================================================
+-- ENGAGEMENT TERMS — projects.project_terms (Decision #671)
+--
+-- Which agreement governs the work, and any additional terms the client wrote. Kept off
+-- projects.projects because that row is readable by anyone for an active public listing; these
+-- policies are the reason the table exists. No `TO public` policy, and no anon grant (00002520).
+-- =============================================================================
+
+-- The parties, and the people deciding whether to become one. Anyone involved in the engagement
+-- (projects.has_project_access) or with review authority over it, the configuring side, and a person
+-- with a pending application: someone applying is agreeing to work under these terms, so they read
+-- them before they are accepted. A withdrawn or rejected applicant no longer can.
+CREATE POLICY "Parties and applicants view engagement terms" ON projects.project_terms FOR
+SELECT TO authenticated USING (
+        projects.has_project_access (project_id)
+        OR projects.can_review_project (project_id)
+        OR projects.can_edit_project_details (project_id)
+        OR EXISTS (
+            SELECT 1
+              FROM projects.project_applications a
+             WHERE a.project_id = project_terms.project_id
+               AND a.applicant_user_id = auth.uid ()
+               AND a.status = 'pending'::projects.application_status
+        )
+    );
+
+-- Written by the configuring side only, through projects.save_project_terms (an INVOKER upsert, so it
+-- needs both arms). No DELETE policy: a project's terms are never removed, only changed.
+CREATE POLICY "Owner sets engagement terms" ON projects.project_terms FOR
+INSERT
+    TO authenticated
+WITH
+    CHECK (
+        projects.can_edit_project_details (project_terms.project_id)
+    );
+
+CREATE POLICY "Owner changes engagement terms" ON projects.project_terms FOR
+UPDATE TO authenticated USING (
+    projects.can_edit_project_details (project_terms.project_id)
+)
+WITH
+    CHECK (
+        projects.can_edit_project_details (project_terms.project_id)
+    );
+
 -- --- project_required_skills: the public half ---
 --
 -- A PUBLIC, ACTIVE project advertises the skills it is recruiting for — that list is the whole point

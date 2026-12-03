@@ -11,6 +11,7 @@ import { signInHref } from "../core/view-model.ts";
 import { type EntityArchetype, offerFor, seatCapacityFor } from "../core/entity-archetype.ts";
 import { offerSummaryFor } from "../core/offer-summary.ts";
 import { cohortTermsSentence } from "../core/cohort-terms.ts";
+import { protectionFor } from "../core/lane-terms.ts";
 import { browserZone } from "../core/sitting-time.ts";
 import type { HeadlinePrice } from "../core/view-pricing.ts";
 import BuyNowModal from "@web/features/checkout/islands/BuyNowModal.island.tsx";
@@ -73,6 +74,11 @@ export default function EntityBuyBar(
 	// The reader's zone once the browser says it; the first byte prints a cohort's times in UTC.
 	const zone = useSignal<string | null>(null);
 	const cohortTerms = archetype === "cohort" ? cohortTermsSentence(offer.cohort, zone.value) : null;
+	// The format's own protection, in the card's words (`core/lane-terms.ts`); a format the card states
+	// no terms for keeps the general line.
+	const protection = archetypeOffer.escrows
+		? protectionFor(archetype)?.sentence ?? "Funds held in escrow until you accept."
+		: null;
 
 	// A simulation never reads the owner's own basket: what a buyer sees is an empty one.
 	useEffect(() => {
@@ -137,9 +143,9 @@ export default function EntityBuyBar(
 			{capacity && <SeatSummary capacity={capacity} />}
 			{cohortTerms && <p class="evp-buybar__terms">{cohortTerms}</p>}
 
-			{archetypeOffer.escrows && (
+			{protection && (
 				<p class="evp-buybar__note">
-					<Icon name="shield" size="sm" aria-hidden /> Funds held in escrow until you accept.
+					<Icon name="shield" size="sm" aria-hidden /> {protection}
 				</p>
 			)}
 

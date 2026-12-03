@@ -285,6 +285,29 @@ function pickedForYou(
 	weights: RankingWeights,
 	context: ViewerContext,
 ): DiscoveryRail | null {
+	const match = topicCandidates(catalog, viewer, viewer.seller ? SELLER_PICKS : BUYER_PICKS);
+	if (!match || match.candidates.length < RAIL_MIN) return null;
+	return {
+		kind: "for_you",
+		basis: match.basis,
+		items: ranked(match.candidates, catalog, weights, context),
+	};
+}
+
+/**
+ * The items of the given types that match the viewer's topics — their decayed affinity, or with
+ * none their stated interests and skills — each with its relevance (the share of the topic weight it
+ * matches). Excludes what the viewer already opened and anything of their own. `null` when the
+ * viewer has no topic to match on.
+ */
+function topicCandidates(
+	catalog: RailCatalog,
+	viewer: ViewerSignals,
+	types: ReadonlySet<ExploreItem["type"]>,
+): {
+	basis: "activity" | "interests";
+	candidates: Array<{ item: ExploreItem; relevance: number }>;
+} | null {
 	const fromActivity = [...viewer.affinity].filter(([, weight]) => weight > 0);
 	const basis = fromActivity.length > 0 ? "activity" : "interests";
 	const topics = basis === "activity"
@@ -294,9 +317,8 @@ function pickedForYou(
 	if (total <= 0) return null;
 
 	const opened = new Set(viewer.viewed);
-	const picks = viewer.seller ? SELLER_PICKS : BUYER_PICKS;
 	const candidates = catalog.items
-		.filter((it) => picks.has(it.type) && !opened.has(it.id) && !isOwn(it, viewer))
+		.filter((it) => types.has(it.type) && !opened.has(it.id) && !isOwn(it, viewer))
 		.map((item) => {
 			const own = topicsOf(item);
 			const matched = topics.reduce(
@@ -306,8 +328,28 @@ function pickedForYou(
 			return { item, relevance: matched / total };
 		})
 		.filter((c) => c.relevance > 0);
-	if (candidates.length < RAIL_MIN) return null;
-	return { kind: "for_you", basis, items: ranked(candidates, catalog, weights, context) };
+	return { basis, candidates };
+}
+
+/**
+ * Open briefs that match a seller's skills and recent topics, best first — the signed-in Home's
+ * "Matched open briefs" (Decision #676). The same candidates and order "Picked for you" shows a
+ * seller, without the rail's three-item floor: Home shows a short list or none. Only briefs with an
+ * escrow budget are offered, since a seller weighing work needs the money stated.
+ */
+export function matchedBriefs(
+	catalog: RailCatalog,
+	viewer: ViewerSignals,
+	weights: RankingWeights,
+	context: ViewerContext,
+	limit: number,
+): ExploreItem[] {
+	const match = topicCandidates(catalog, viewer, SELLER_PICKS);
+	if (!match) return [];
+	const funded = match.candidates.filter((c) =>
+		c.item.type === "projects" && typeof c.item.budgetMinor === "number" && c.item.budgetMinor > 0
+	);
+	return ranked(funded, catalog, weights, context).slice(0, Math.max(0, limit));
 }
 
 /** What the viewer saved, newest first — whatever is still published and not their own. */

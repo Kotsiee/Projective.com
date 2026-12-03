@@ -11,10 +11,10 @@ import type {
  * (DESIGN_SYSTEM §B.8.2 — one fill per region), which tier that fill takes (§B.8.1), and what text a
  * screen-share omit treatment hides (§B.14 tier D).
  *
- * The regions are the band (identity, switcher, menu, Create) and the page body. The body is ONE
- * decision region, as the workspace Overview's is ("the hero keeps the page's one fill"): the setup
- * checklist's next step is its only fill, every row action is a text button, and the basket's way to
- * the checkout is a link.
+ * The regions are the band (switcher, identity, Create) and the page body. The body is ONE decision
+ * region: every row action is a text button and the basket's way to the checkout is a link. Since
+ * Decision #677 the setup checklist sits behind a strip, in a drawer that is its own region, so its
+ * next step's fill (counted here as the body's, where it was) is the only fill a reader meets there.
  */
 
 // #region Regions
@@ -74,6 +74,16 @@ export function setupCtaTone(
 	return cta.money
 		? { severity: "accent", rounded: true }
 		: { severity: "primary", rounded: false };
+}
+
+/**
+ * The one step a buyer's setup strip offers (Decision #677): the checklist's own next step, else the
+ * first open step the viewer can act on; `null` when none is left.
+ */
+export function setupNext(list: HomeChecklist): { label: string; href: string } | null {
+	if (list.primaryCta) return { label: list.primaryCta.label, href: list.primaryCta.href };
+	const step = list.steps.find((s) => !s.done && s.actionable);
+	return step ? { label: step.label, href: step.href } : null;
 }
 
 /** Whether a sitting's Join is offered now — only while the room's window is open. */

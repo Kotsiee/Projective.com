@@ -284,6 +284,27 @@ project is refused (`55000`); a given `p_expected_updated_at` must match the row
 `projects.apply_write_batch` at that version, and calls it again with the old brief if the batch is
 refused; the batch itself holds no UPDATE on the four columns (00002520).
 
+### `projects.save_project_terms(p_project_id uuid, p_patch jsonb) → void`
+
+**`SECURITY INVOKER`**, `SET search_path = ''`, `EXECUTE`: `authenticated` (`00002510`); Decision #671.
+The one writer of [`projects.project_terms`](Tables.md): which agreement governs the work and any
+additional terms. Called as an `rpc` op of `projects.apply_write_batch` when a setup save changes the
+contract, so its `INSERT` and `UPDATE` meet the table's own policies and column grants. It checks what
+RLS cannot state:
+
+- `p_patch` is a non-empty object naming only `contract_source`, `contract_document_id` and
+  `contract_addendum` (else `22023`);
+- the caller passes `projects.can_edit_project_details` (else `PW403` `not_written`, the batch's own);
+- the project is not archived (`55000`);
+- a document is one the caller may read (`files.fn_can_read`, else `42501` "Attach a contract from your
+  own files.", so nobody points an engagement at another person's file by its id) and is
+  `application/pdf` (else `22023` "Attach your contract as a PDF.").
+
+An upsert, since a project has no row until its first contract save: only the keys present change,
+`platform` clears the document in the same statement, a blank addendum is stored NULL, and an addendum
+over 4,000 characters is refused `23514` by the table's CHECK. `updated_at` is stamped on every save. Probe:
+`supabase/probes/project_terms_contract.sql`.
+
 ### `projects.create_project(p_actor uuid, payload jsonb) → jsonb {id, slug}`
 
 **The door since T&S SN4** (#621 (C)): `SECURITY DEFINER`, `service_role` only. The project service
@@ -437,6 +458,53 @@ than refusals, and neither is visible from reading the happy path.
 
 `SECURITY DEFINER`, `search_path = public, projects, org, comms, auth`. Refuses a `NULL` `auth.uid()`
 first with `28000` (`Not authenticated`), and a blank title with `23514`.
+
+**A linked project** (Decision #678). The payload may carry `source_project_id`, and with it
+`source_ticket_id`: the pipeline, and optionally one of its tickets, the new project is born linked
+to. The service resolves both from slugs under the creator's JWT before it calls. Step 2b checks the
+link with `projects.fn_assert_link_source` after the workspace checks and before the insert. Both
+pointers are stored on the row; nothing on the pipeline is written, and its escrow, stages and
+`fn_open_due_stages` are untouched. Step 11 writes one `projects.ticket_history` row on the source
+ticket, as the creator:
+
+- `action_type 'spawned_project'`;
+- `changes = {project_id, format, structure_variation}`.
+
+The title is never stored there: a viewer of the ticket who may not read the linked project learns
+only that one exists. The minor guard (`trg_projects_personal_guard`) applies as on any create.
+
+### `projects.fn_assert_link_source(p_source_project uuid, p_source_ticket uuid) → void`
+
+The link's rules, for `fn_create_project` only (Decision #678). `plpgsql`, `STABLE`,
+`search_path = ''`; no client grant. A `NULL` pipeline and ticket pass. Each refusal carries DETAIL
+`link_source`, which the project service maps onto the `source` field:
+
+| Refused when                                                         | SQLSTATE | Words                                                                     |
+| :------------------------------------------------------------------- | :------- | :------------------------------------------------------------------------ |
+| A ticket is named without its pipeline                               | `23514`  | "Choose the pipeline this ticket belongs to."                             |
+| The pipeline does not exist, or `can_review_project` is false for it | `42501`  | "You can only link a project to a pipeline you manage."                   |
+| It is not a pipeline, or is a session                                | `23514`  | "Only a pipeline can have linked projects."                               |
+| It is `cancelled` or `archived`                                      | `23514`  | "That pipeline has ended. Link to one that is still running."             |
+| The ticket does not exist, or belongs to another project             | `23514`  | "That ticket is not part of this pipeline."                               |
+| The ticket is archived                                               | `23514`  | "That ticket was archived. Choose another, or link to the pipeline alone." |
+
+A missing row and one the caller may not review get the same words, so the door cannot be used to
+find out which pipelines exist.
+
+### `projects.get_linkable_pipelines() → TABLE (id uuid, slug text, title text, status text, currency text, is_personal boolean, business_name text)`
+
+The pipelines the caller may link a new project to (Decision #678): `format = 'pipeline'`, not a
+session, neither `cancelled` nor `archived`, and reviewed by the caller as their own client (a
+personal pipeline included) or as an active member of its paying business. Newest activity first,
+at most 100. `LANGUAGE sql`, `STABLE`, `SECURITY DEFINER`, `search_path = ''`; `EXECUTE`:
+`authenticated`. The create modal's link section reads it through `GET /api/projects/link-sources`,
+and the door checks the link again.
+
+### `projects.fn_projects_provenance() → trigger`
+
+`trg_projects_provenance` (BEFORE UPDATE OF `source_project_id`, Decision #678). A cleared pipeline
+pointer clears the ticket pointer with it. That keeps `ck_projects_source_ticket_project` true when
+the pipeline FK's `SET NULL` fires, so a linked project survives its pipeline row. No client grant.
 
 ### `projects.fn_payload_text_array(p_value jsonb) → text[]`
 
@@ -1008,7 +1076,7 @@ not already do one request at a time; it only removes the gaps between them. `au
 | `update` | `{table, id, patch:{col:value}, field?, ref?}` — by `id`, columns from `jsonb_populate_record` | `projects`, `project_stages`, `stage_staffing_roles`, `tickets` |
 | `insert` | `{table, row:{col:value}, field?, ref?}` — stores the new `id` | `stage_staffing_roles`, `project_attachments`, `tickets`, `stage_submissions`, `submission_files` (a saved draft and its file links, PM-WP9) |
 | `delete` | `{table, match:{col:value}, expect?, field?}` | `stage_staffing_roles`, `project_attachments` |
-| `rpc` | `{fn, args:{…}, field?, ref?}` | `set_project_status`, `create_stage`, `delete_stage`, `reorder_stages`, `sanitize_single_room_topology`, `move_ticket` (with `p_expected_updated_at`) |
+| `rpc` | `{fn, args:{…}, field?, ref?}` | `set_project_status`, `create_stage`, `delete_stage`, `reorder_stages`, `sanitize_single_room_topology`, `move_ticket` (with `p_expected_updated_at`), `save_project_terms` (the contract, Decision #671) |
 | `version` | `{id, expected, field?}` — `id` is a project | `projects` only |
 
 `version` is a setup save's optimistic-concurrency check (ST1). It reads the project row

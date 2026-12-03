@@ -11,10 +11,12 @@ import { formatDate } from "../core/home-view.ts";
 import { HomeNotice, HomeSection } from "./HomeSection.tsx";
 
 /**
- * HomeAnalyticsView — `/home/analytics` (Decision #633): an unboxed row of stat tiles parted by
- * hairlines (`StatTileRow`), then the last 30 days on an `AreaChart`, what is expected next, Standing's
- * pillars as progress bars and, for a business, the bench's re-hire rate. Every figure is a
- * `MoneyView`; a metric with no source is absent, never faked. The page adds no fill (§B.8.2).
+ * HomeAnalyticsView — `/home/analytics` (Decisions #633, #676): an unboxed row of stat tiles parted
+ * by hairlines (`StatTileRow`), then the last 30 days on an `AreaChart` (a `--primary` wash over a dashed
+ * £0 baseline; a sentence when nothing came in), what is expected next, Standing's pillars as
+ * segmented gauges beside the commission ladder they earn down and, for a business, the bench's
+ * re-hire rate. Every figure is a `MoneyView`; a metric with no source is absent, never faked. The
+ * page adds no fill (§B.8.2).
  */
 
 type Analytics = Extract<HomeViewModel, { tab: "analytics" }>;
@@ -25,27 +27,110 @@ function money(cents: number, currency: string) {
 }
 
 // #region Seller
+/** How many segments a Standing gauge is drawn in: one per ten points. */
+const GAUGE_SEGMENTS = 10;
+
+/**
+ * One Standing pillar as a segmented gauge (Decision #676): ten segments, one per ten points, lit up
+ * to the score. A pillar with no stored term reads "Not measured yet" over an unlit gauge, never a
+ * guess (#633 (c)).
+ */
 function Pillar({ label, term }: { label: string; term: HomeStandingTerm | null }) {
+	const score = term ? Math.round(term.score) : null;
+	const lit = score === null ? 0 : Math.round(score / (100 / GAUGE_SEGMENTS));
 	return (
 		<li class="home-pillar">
 			<div class="home-pillar__head">
 				<span>{label}</span>
 				<span class="home-pillar__score" data-missing={term ? undefined : "true"}>
-					{term ? `${Math.round(term.score)} / 100` : "Not measured yet"}
+					{score !== null ? `${score} / 100` : "Not measured yet"}
 				</span>
 			</div>
-			{term
-				? (
-					<ProgressBar
-						value={Math.round(term.score)}
-						aria-label={`${label}: ${Math.round(term.score)} of 100`}
-					/>
-				)
-				: null}
+			<div
+				class="home-gauge"
+				role={score !== null ? "meter" : undefined}
+				aria-valuemin={score !== null ? 0 : undefined}
+				aria-valuemax={score !== null ? 100 : undefined}
+				aria-valuenow={score ?? undefined}
+				aria-label={score !== null ? `${label}: ${score} of 100` : undefined}
+				aria-hidden={score === null ? "true" : undefined}
+				data-missing={score === null ? "true" : undefined}
+			>
+				{Array.from(
+					{ length: GAUGE_SEGMENTS },
+					(_, i) => <span key={i} class="home-gauge__seg" data-on={i < lit ? "true" : undefined} />,
+				)}
+			</div>
 			{term?.baseline
 				? <MetaLine size="xs" items={["The platform baseline, until you have more history"]} />
 				: null}
 		</li>
+	);
+}
+
+type Commission = NonNullable<NonNullable<HomeSellerAnalytics["standing"]>["commission"]>;
+
+/** A basis-point rate as the page prints it: one decimal place ("8.0%", "6.5%"). */
+export function rateText(bp: number): string {
+	return `${(bp / 100).toFixed(1)}%`;
+}
+
+/** What the next rung still needs, in words — "15 more Reliability points and 12 more completed stages". */
+export function nextRungNeeds(c: Pick<Commission, "scoreToNext" | "stagesToNext">): string | null {
+	const points = Math.ceil(c.scoreToNext);
+	const parts = [
+		points > 0 ? `${points} more Reliability ${points === 1 ? "point" : "points"}` : null,
+		c.stagesToNext > 0
+			? `${c.stagesToNext} more completed ${c.stagesToNext === 1 ? "stage" : "stages"}`
+			: null,
+	].filter((p): p is string => p !== null);
+	return parts.length > 0 ? parts.join(" and ") : null;
+}
+
+/**
+ * The marketplace commission Standing earns down (finance-model.md §16.3): the current rate in the
+ * figure register, the five-rung ladder with the current rung marked, what the next rung needs, and
+ * the two rules that frame it — no plan buys a lower rate, and the flat project fee never tapers.
+ */
+function CommissionTier({ commission, level }: { commission: Commission; level: number }) {
+	const needs = nextRungNeeds(commission);
+	return (
+		<div class="home-commission" aria-labelledby="home-commission-title">
+			<div class="home-commission__now">
+				<p id="home-commission-title" class="home-commission__label">Your commission</p>
+				<p class="home-commission__rate">{rateText(commission.currentBp)}</p>
+				<p class="home-row__note">On product sales in the marketplace.</p>
+			</div>
+			<ol class="home-ladder" aria-label="Commission by Standing">
+				{commission.ladder.map((rung) => (
+					<li
+						key={rung.level}
+						class="home-ladder__rung"
+						data-state={rung.level < level ? "passed" : rung.level === level ? "current" : "ahead"}
+						aria-current={rung.level === level ? "step" : undefined}
+					>
+						<span class="home-ladder__name">{rung.label}</span>
+						<span class="home-ladder__rate">{rateText(rung.commissionBp)}</span>
+					</li>
+				))}
+			</ol>
+			<MetaLine
+				items={[
+					commission.nextLabel && commission.nextBp !== null
+						? `${commission.nextLabel} takes it to ${rateText(commission.nextBp)}${
+							needs ? `: ${needs}` : ""
+						}`
+						: commission.nextLabel
+						? `Next rung: ${commission.nextLabel}${needs ? `, with ${needs}` : ""}`
+						: "You are on the top rung",
+				]}
+			/>
+			<p class="home-row__note">
+				Standing is earned from delivered work (completed stages, on-time delivery, reviews), and no
+				plan buys a lower rate. The {rateText(commission.platformFeeBp)}{" "}
+				project fee on each stage never tapers.
+			</p>
+		</div>
 	);
 }
 
@@ -64,8 +149,11 @@ function SellerAnalytics(
 						? (
 							<StatTile
 								label="Workload"
-								value={`${data.workload.currentWi.toFixed(1)} of ${data.workload.maxWi.toFixed(1)}`}
-								caption={standing ? `${standing.label} standing` : undefined}
+								value={`${data.workload.currentWi.toFixed(1)} / ${data.workload.maxWi.toFixed(1)}`}
+								srValue={`${data.workload.currentWi.toFixed(1)} of ${
+									data.workload.maxWi.toFixed(1)
+								}`}
+								caption="Live capacity"
 							/>
 						)
 						: standing
@@ -88,7 +176,7 @@ function SellerAnalytics(
 					values={data.earnings30d.map((p) => p.cents)}
 					currency={data.currency}
 					locale={locale}
-					empty="Nothing came in over the last 30 days."
+					empty="Nothing came in over the last 30 days. Stage payouts released from escrow and product sales chart here as they clear."
 				/>
 			</HomeSection>
 
@@ -140,22 +228,27 @@ function SellerAnalytics(
 				? (
 					<HomeSection
 						id="home-standing"
-						title="Standing"
+						title="Standing and commission"
 						aside={
 							<MetaLine
 								as="span"
 								items={[
-									standing.label,
+									`${standing.label} standing`,
 									{ text: `Reliability ${Math.round(standing.score)} / 100`, tabular: true },
 								]}
 							/>
 						}
 					>
-						<ul class="home-pillars">
-							<Pillar label="Velocity" term={standing.pillars.velocity} />
-							<Pillar label="Accuracy" term={standing.pillars.accuracy} />
-							<Pillar label="Deadline adherence" term={standing.pillars.deadlineAdherence} />
-						</ul>
+						<div class="home-standing">
+							<ul class="home-pillars">
+								<Pillar label="Velocity" term={standing.pillars.velocity} />
+								<Pillar label="Accuracy" term={standing.pillars.accuracy} />
+								<Pillar label="Deadline adherence" term={standing.pillars.deadlineAdherence} />
+							</ul>
+							{standing.commission
+								? <CommissionTier commission={standing.commission} level={standing.level} />
+								: null}
+						</div>
 					</HomeSection>
 				)
 				: null}

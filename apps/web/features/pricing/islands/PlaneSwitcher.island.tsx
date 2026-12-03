@@ -1,11 +1,12 @@
 import type { JSX } from "preact";
-import { useComputed, useSignal } from "@preact/signals";
-import { useEffect } from "preact/hooks";
+import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
+import { useEffect, useRef } from "preact/hooks";
 import "../styles/pricing.css";
 import { TabMenu } from "@projective/ui/navigation";
 import { SelectButton } from "@projective/ui/fields";
+import { displayCurrency } from "@projective/ui/display/money";
 import type { PricingCycle, PricingPlane } from "@projective/types/finance";
-import { type PricingBand, pricingSearch } from "../core/pricing-view.ts";
+import { annualLabel, type PricingBand, pricingSearch } from "../core/pricing-view.ts";
 import {
 	PLANE_LABELS,
 	PLANE_ORDER,
@@ -25,7 +26,12 @@ import {
  * they name), names the active tab on the one tab panel, and keeps the address in step with
  * `history.replaceState` (§3.11: a control that drives server-rendered DOM acts on the DOM). The tabs
  * are the `TabMenu` tablist (arrow keys, Home/End; every tab names the panel in `aria-controls`). The
- * cycle segments are links before hydration, so the switch works without script too.
+ * cycle segments are links before hydration, so the switch works without script too. The Annual
+ * segment names what the year saves on the shown plane ("Annual · save 36%", "save up to 19%"), from
+ * the plans' own prices, rounded down (`planeAnnualSaving`, Decision #674).
+ *
+ * It also keeps the root's `data-currency` in step with the display currency store, so a currency picked
+ * in the footer hides or shows the "Billed at £X GBP" line with the figures it qualifies, no reload.
  *
  * Carries `pricing.css` for the whole page: it is the one island every `/pricing` render mounts.
  */
@@ -58,6 +64,19 @@ export default function PlaneSwitcher(props: PlaneSwitcherProps): JSX.Element {
 	useEffect(() => {
 		if (globalThis.location.search !== props.search) replaceSearch(props.search);
 	}, []);
+
+	// The server wrote the request's currency on the root; from then on the store answers. The first
+	// run only subscribes, so hydration never rewrites what the server drew.
+	const seen = useRef(false);
+	useSignalEffect(() => {
+		const code = displayCurrency.value.toUpperCase();
+		if (!seen.current) {
+			seen.current = true;
+			return;
+		}
+		const root = document.getElementById(PRICING_ROOT_ID);
+		if (root) root.dataset.currency = code;
+	});
 
 	/** Show `next` on the server-rendered page and keep the address in step. */
 	function apply(next: PricingPlane, nextCycle: PricingCycle): void {
@@ -92,7 +111,7 @@ export default function PlaneSwitcher(props: PlaneSwitcherProps): JSX.Element {
 						aria-label="Billing cycle"
 						options={[
 							{ label: "Monthly", value: "monthly" },
-							{ label: "Annual", value: "annual" },
+							{ label: annualLabel(props.annualSaving[plane.value]), value: "annual" },
 						]}
 						value={cycle}
 						hrefFor={(value) => `/pricing${searchFor(props, plane.value, value as PricingCycle)}`}

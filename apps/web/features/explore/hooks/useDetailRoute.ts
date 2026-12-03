@@ -1,5 +1,6 @@
 import { type Signal, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import { topLoader } from "@ui/feedback/core/top-loader.ts";
 import { ExploreService } from "../core/ExploreService.ts";
 import { opensInDrawer, readItemParam, withItemParam } from "../core/detail-nav.ts";
 import type { ExploreItem } from "../types/explore-types.ts";
@@ -95,9 +96,14 @@ export function useDetailRoute({ initial, resolve, onView }: DetailRouteOptions)
 		visible.value = true;
 	}
 
+	/**
+	 * Resolve an id the page does not hold (a Back/Forward onto `?item=`, or a deep link the server
+	 * could not resolve). The reader is waiting on the server with no page load in flight, so the
+	 * fetch drives the top progress line itself (`topLoader.track`, Decision #672).
+	 */
 	async function fetchAndShow(id: string): Promise<void> {
 		pendingRef.current = id;
-		const res = await ExploreService.item(id);
+		const res = await topLoader.track(ExploreService.item(id));
 		if (pendingRef.current !== id || readItemParam(location.search) !== id) return;
 		pendingRef.current = null;
 		if (res.ok && res.data && opensInDrawer(res.data.item)) present(res.data.item);

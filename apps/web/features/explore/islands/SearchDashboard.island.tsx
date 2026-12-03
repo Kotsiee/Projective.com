@@ -3,7 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { ComponentChildren, VNode } from "preact";
 import { Grid } from "@projective/ui/layout";
 import { Button } from "@projective/ui/fields";
-import { Drawer, ErrorBoundary, InlineNotice } from "@projective/ui/feedback";
+import { Drawer, ErrorBoundary, InlineNotice, topLoader } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { EmptyState } from "@projective/ui/utils";
 import { useMediaQuery } from "@projective/ui/hooks";
@@ -36,6 +36,7 @@ import {
 	withQuery,
 	withSort,
 } from "../core/explore-state.ts";
+import { pushInPlaceEntry } from "../core/history-entry.ts";
 import type { HrefContext } from "../core/routing.ts";
 import { recordSearch } from "../core/search-history.ts";
 import { useDetailRoute } from "../hooks/useDetailRoute.ts";
@@ -177,11 +178,18 @@ function SearchDashboardView(
 	 * Fetch a fresh result set for `next` params, optionally pushing a shareable URL. A newer call
 	 * aborts this one, and an answer that lands after a newer call started is dropped, so a slow
 	 * response can never repaint results for a query the reader has already left.
+	 *
+	 * The fetch drives the app's top progress line (`topLoader.track`, Decision #672). A refinement is
+	 * a same-document `pushState`, so the navigation bridge never sees it and this island reports it
+	 * itself. Every refinement path lands here: the results header, the guest column, the signed-in
+	 * lane through `bridgeCommit`, Back/Forward and Retry. A superseded call's job ends when its
+	 * aborted fetch settles, after the newer call's job is already open, so the line runs on.
 	 */
 	async function runSearch(next: ExploreParams, push: boolean) {
 		params.value = next;
+		// Marked so Back onto the page's own first entry swaps results in place, not reloads it.
 		if (push && typeof globalThis.history !== "undefined") {
-			globalThis.history.pushState(null, "", serializeExploreParams(next));
+			pushInPlaceEntry(serializeExploreParams(next));
 		}
 		const id = ++searchSeq.current;
 		searchAbort.current?.abort();
@@ -191,7 +199,7 @@ function SearchDashboardView(
 		setTimeout(() => {
 			if (id === searchSeq.current && searching.value) showSkeleton.value = true;
 		}, SKELETON_DELAY_MS);
-		const res = await ExploreService.search(next, undefined, ac.signal);
+		const res = await topLoader.track(ExploreService.search(next, undefined, ac.signal));
 		if (id !== searchSeq.current || ac.signal.aborted) return;
 		searchAbort.current = null;
 		batch(() => {
@@ -322,7 +330,7 @@ function SearchDashboardView(
 			if (params.peek() !== next || searchError.peek()) return null;
 			const first = resultOrder(payload.peek(), items.peek())[0];
 			if (first) {
-				globalThis.history.pushState(null, "", serializeExploreParams(next));
+				pushInPlaceEntry(serializeExploreParams(next));
 				detail.open(first);
 				return first;
 			}
@@ -336,7 +344,8 @@ function SearchDashboardView(
 	/**
 	 * Append the next feed page from `/api/explore/search`. Flips `loadingMore` for the duration so the
 	 * spinner is mounted ONLY while a page is genuinely in flight. Guards against overlapping loads and
-	 * stops when the fat service reports no more pages.
+	 * stops when the fat service reports no more pages. It does not drive the top progress line: an
+	 * append is not a navigation, and its spinner sits at the feed's tail, where the reader is looking.
 	 */
 	async function loadMore() {
 		const pl = payload.value;

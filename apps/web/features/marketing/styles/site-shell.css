@@ -169,13 +169,11 @@
 	box-shadow: var(--elevation-low);
 }
 
+/* The 7:2 lockup (Decision #668): mark + outlined wordmark at one height with no gap between them,
+   because the wordmark's viewBox carries the lockup's own gap. The word inks in `--on-surface`. */
 .site-header__brand {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--space-2);
-	font-weight: 700;
-	font-size: 1.05rem;
-	letter-spacing: -0.01em;
 	color: var(--on-surface);
 	text-decoration: none;
 	flex: 0 0 auto;
@@ -191,7 +189,14 @@
 	transition: block-size var(--dur-medium) var(--spring-standard);
 }
 
-.site-header--scrolled .site-header__mark {
+/* The wordmark rides the mark's height and its step, on the same clock, so the lockup never drifts. */
+.site-header__wordmark {
+	block-size: 22px;
+	inline-size: auto;
+	transition: block-size var(--dur-medium) var(--spring-standard);
+}
+
+.site-header--scrolled :is(.site-header__mark, .site-header__wordmark) {
 	block-size: 20px;
 }
 
@@ -511,11 +516,30 @@
 	flex: 0 1 auto;
 	min-inline-size: var(--site-ctl-h);
 	margin-inline-start: auto;
+	transition:
+		opacity var(--dur-medium) var(--ease-standard),
+		transform var(--dur-medium) var(--spring-standard),
+		visibility 0s linear 0s;
 }
 
-/* At rest: a command-palette pill — a faint tint, one hairline, muted ink, the shortcut docked at
-   the trailing end. Focused or holding a query: it widens and lifts onto the solid surface with a
-   firmer hairline and a soft shadow (the app draws no focus ring, so the lift is the focus). */
+/* Away (the Explore gateway, while its hero pill is on screen): faded and lifted a few px, its slot
+   held so nothing in the row moves, and `inert` from the island so it is out of the tab order. It
+   returns once the hero's pill passes under the bar. `visibility` flips after the fade on the way
+   out and at once on the way back. Reduced motion zeroes both durations through the tokens. */
+.site-header--search-away .site-header__search {
+	opacity: 0;
+	transform: translateY(-4px);
+	visibility: hidden;
+	pointer-events: none;
+	transition:
+		opacity var(--dur-medium) var(--ease-standard),
+		transform var(--dur-medium) var(--spring-standard),
+		visibility 0s linear var(--dur-medium);
+}
+
+/* At rest: a command-palette pill — a faint tint, one hairline, muted ink. Focused or holding a
+   query: it widens and lifts onto the solid surface with a firmer hairline and a soft shadow (the
+   app draws no focus ring, so the lift is the focus). */
 .site-header__search-field {
 	display: flex;
 	align-items: center;
@@ -578,17 +602,6 @@
 /* The native clear glyph would sit in a field this small with no room for the text it clears. */
 .site-header__search-input::-webkit-search-cancel-button {
 	appearance: none;
-}
-
-/* The shortcut hint: shown at rest only — in use, the field's width is the query's. */
-.site-header__search-hint {
-	display: inline-flex;
-	flex: 0 0 auto;
-}
-
-.site-header__search-field:focus-within .site-header__search-hint,
-.site-header__search-field:has(.site-header__search-input:not(:placeholder-shown)) .site-header__search-hint {
-	display: none;
 }
 /* #endregion */
 
@@ -1013,10 +1026,6 @@
 	.site-header__search-field:has(.site-header__search-input:not(:placeholder-shown)) {
 		padding-inline: var(--space-3);
 	}
-
-	.site-header__search-hint {
-		display: none;
-	}
 }
 
 /* A touch-first device zooms the page into any field set under 16px; this one is set at 16px. */
@@ -1062,12 +1071,8 @@
 
 /* Below --bp-md the mark stands alone (the link keeps its name). */
 @media (max-width: 767.98px) {
-	.site-header__brand-text {
+	.site-header__wordmark {
 		display: none;
-	}
-
-	.site-header__brand {
-		gap: 0;
 	}
 
 	.site-header__bar {

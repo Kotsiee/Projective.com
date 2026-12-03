@@ -1,0 +1,116 @@
+import { assertEquals } from "@std/assert";
+import { contractPublishBlocker, DEFAULT_PROJECT_RULES } from "@projective/types/projects";
+import { blankStage } from "../types/projects-types.ts";
+import type { ProjectSetup } from "../types/projects-types.ts";
+import {
+	contractFileNames,
+	contractFileOf,
+	contractLabelOf,
+	contractSummaryOf,
+	fileSizeLabel,
+	governingDocuments,
+	rememberContractFile,
+} from "./contract-terms.ts";
+
+/**
+ * The agreement an engagement is offered under (Decision #671): what the panel and the preview call
+ * it, which file is named, and which platform documents are cited, by version.
+ */
+
+// #region Fixtures
+function setupOf(
+	rules: Partial<ProjectSetup["rules"]> = {},
+	over: Partial<ProjectSetup> = {},
+): ProjectSetup {
+	return {
+		title: "Brand refresh",
+		format: "pipeline",
+		structure: "standard",
+		status: "draft",
+		budget: { budgetType: "fixed_price", amountCents: null, currency: "GBP" },
+		rules: { ...DEFAULT_PROJECT_RULES, ...rules },
+		liveVisibility: "unlisted",
+		stages: [{ ...blankStage("1", "Discovery", 0), unitPriceCents: 30_000 }],
+		contractDocument: null,
+		...over,
+	} as unknown as ProjectSetup;
+}
+// #endregion
+
+Deno.test("the standard agreement is the default, and an addendum is flagged", () => {
+	assertEquals(contractLabelOf(setupOf().rules), {
+		label: "Standard Projective Agreement",
+		addendum: false,
+	});
+	assertEquals(
+		contractLabelOf(
+			setupOf({ contractSource: "custom", contractAddendum: " Weekly calls " }).rules,
+		),
+		{ label: "Custom PDF + Escrow Protection", addendum: true },
+	);
+	assertEquals(contractLabelOf(setupOf({ contractAddendum: "   " }).rules).addendum, false);
+});
+
+Deno.test("a custom contract without its PDF blocks publishing", () => {
+	assertEquals(contractPublishBlocker(setupOf().rules), null);
+	assertEquals(
+		typeof contractPublishBlocker(setupOf({ contractSource: "custom" }).rules),
+		"string",
+	);
+	assertEquals(
+		contractPublishBlocker(setupOf({ contractSource: "custom", contractDocumentId: "f1" }).rules),
+		null,
+	);
+});
+
+Deno.test("the contract file is named from this session, then the server, then generically", () => {
+	contractFileNames.value = {};
+	const custom = { contractSource: "custom" as const, contractDocumentId: "f1" };
+	assertEquals(contractFileOf(setupOf(custom))?.name, "Your contract (PDF)");
+	assertEquals(
+		contractFileOf(setupOf(custom, {
+			contractDocument: { id: "f1", name: "msa.pdf", sizeBytes: 2048 },
+		}))?.name,
+		"msa.pdf",
+	);
+	rememberContractFile({ id: "f1", name: "signed-msa.pdf", sizeBytes: 4096 });
+	assertEquals(contractFileOf(setupOf(custom))?.name, "signed-msa.pdf");
+	// The standard terms name no file, whatever id is lying around.
+	assertEquals(contractFileOf(setupOf({ contractDocumentId: "f1" })), null);
+	contractFileNames.value = {};
+});
+
+Deno.test("the preview cites the platform documents by the version in force", () => {
+	const docs = governingDocuments("2026-12-02");
+	assertEquals(docs.map((d) => `${d.slug}@${d.version}`), [
+		"terms@2.0",
+		"escrow-terms@2.0",
+		"ip-transfer-deed@1.0",
+	]);
+	assertEquals(docs.map((d) => d.href), [
+		"/legal/terms",
+		"/legal/escrow-terms",
+		"/legal/ip-transfer-deed",
+	]);
+});
+
+Deno.test("the summary reads the configuration it previews", () => {
+	const summary = contractSummaryOf(
+		setupOf({ ndaRequired: true, ndaSource: "platform", contractAddendum: "  Figma files  " }),
+		"2026-12-02",
+	);
+	assertEquals(summary.source, "platform");
+	assertEquals(summary.feeLabel, "5%");
+	assertEquals(summary.money.totalCents, 30_000);
+	assertEquals(summary.nda, "Projective's standard mutual NDA, signed before work begins");
+	assertEquals(summary.addendum, "Figma files");
+	assertEquals(summary.customFile, null);
+	assertEquals(summary.autoApproveDays, 14);
+});
+
+Deno.test("file sizes read in KB or MB", () => {
+	assertEquals(fileSizeLabel(null), null);
+	assertEquals(fileSizeLabel(200), "1 KB");
+	assertEquals(fileSizeLabel(830 * 1024), "830 KB");
+	assertEquals(fileSizeLabel(Math.round(2.4 * 1024 * 1024)), "2.4 MB");
+});

@@ -1,0 +1,273 @@
+-- =============================================================================================
+-- Probe: the Discovery Score (Decisions #670, #675) — search.discovery_readiness and
+-- search.discovery_score_history, the two compute functions, the triggers that keep the cache
+-- current, the week's change, the owner's door, the privacy walls, and the earned-only rule.
+--
+-- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded
+-- local DB (from PowerShell):
+--   Get-Content -Encoding UTF8 supabase/probes/discovery_score.sql |
+--     docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1
+--
+-- Reads the seeded world by name — `renkoda` (a ready freelancer), the `northloop` team, and the two
+-- Pro subscribers `marisdelacroix` (individual_pro) and `ateliernova` (team_pro) — so it carries no
+-- ids. A clean run prints only PASS.
+-- =============================================================================================
+
+BEGIN;
+
+DO $$
+DECLARE
+    v_ren uuid;
+    v_team uuid;
+    v_owner uuid;
+    v_outsider uuid;
+    v_maris uuid;
+    v_atelier uuid;
+    v_row search.discovery_readiness%ROWTYPE;
+    v_doc jsonb;
+    v_before jsonb;
+    v_score integer;
+    v_today date := (now() AT TIME ZONE 'UTC')::date;
+BEGIN
+    -- #region Fixture
+    SELECT u.user_id INTO v_ren FROM org.users_public u WHERE u.username = 'renkoda';
+    SELECT u.user_id INTO v_maris FROM org.users_public u WHERE u.username = 'marisdelacroix';
+    SELECT t.id, t.owner_user_id INTO v_team, v_owner FROM org.teams t WHERE t.slug = 'northloop';
+    SELECT t.id INTO v_atelier FROM org.teams t WHERE t.slug = 'ateliernova';
+    IF v_ren IS NULL OR v_team IS NULL OR v_maris IS NULL OR v_atelier IS NULL THEN
+        RAISE EXCEPTION 'FAIL fixture: renkoda / northloop / marisdelacroix / ateliernova missing (deno task db:reset)';
+    END IF;
+    SELECT u.user_id INTO v_outsider
+    FROM org.users_public u
+    WHERE u.is_freelancer AND u.user_id <> v_owner
+        AND NOT EXISTS (
+            SELECT 1 FROM org.team_members m
+            WHERE m.team_id = v_team AND m.user_id = u.user_id AND m.status = 'active'
+        )
+    ORDER BY u.username
+    LIMIT 1;
+    -- #endregion
+
+    -- #region 1. Privacy walls
+    IF has_table_privilege('anon', 'search.discovery_readiness', 'SELECT')
+        OR has_table_privilege('authenticated', 'search.discovery_readiness', 'SELECT')
+        OR has_table_privilege('anon', 'search.discovery_score_history', 'SELECT')
+        OR has_table_privilege('authenticated', 'search.discovery_score_history', 'SELECT') THEN
+        RAISE EXCEPTION 'FAIL a client role may SELECT the score cache or its history';
+    END IF;
+    IF NOT (SELECT c.relrowsecurity FROM pg_class c WHERE c.oid = 'search.discovery_readiness'::regclass)
+        OR NOT (SELECT c.relrowsecurity FROM pg_class c WHERE c.oid = 'search.discovery_score_history'::regclass) THEN
+        RAISE EXCEPTION 'FAIL RLS is off on the score cache or its history';
+    END IF;
+    RAISE NOTICE 'PASS no client role reads the score cache or its history, and RLS is on for both';
+
+    IF has_function_privilege('anon', 'search.get_discovery_readiness(text,uuid)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL anon may call search.get_discovery_readiness';
+    END IF;
+    IF NOT has_function_privilege('authenticated', 'search.get_discovery_readiness(text,uuid)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL authenticated may not call search.get_discovery_readiness';
+    END IF;
+    IF has_function_privilege('authenticated', 'search.fn_compute_freelancer_discovery_score(uuid)', 'EXECUTE')
+        OR has_function_privilege('authenticated', 'search.fn_compute_team_discovery_score(uuid)', 'EXECUTE')
+        OR has_function_privilege('authenticated', 'search.fn_refresh_discovery_readiness(search.profile_entity_type,uuid)', 'EXECUTE')
+        OR has_function_privilege('authenticated', 'search.fn_discovery_week_delta(search.profile_entity_type,uuid,integer)', 'EXECUTE')
+        OR has_function_privilege('authenticated', 'search.fn_sweep_discovery_readiness()', 'EXECUTE')
+        OR has_function_privilege('authenticated', 'search.fn_discovery_ratings_factor(text,uuid)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL a compute, refresh, history or sweep function is a client door';
+    END IF;
+    RAISE NOTICE 'PASS only the owner''s door is executable by a signed-in client, and never by a guest';
+    -- #endregion
+
+    -- #region 2. The seeded cache: shape, phases, tiers
+    IF NOT EXISTS (SELECT 1 FROM search.discovery_readiness r WHERE r.subject_type = 'freelancer' AND r.subject_id = v_ren)
+        OR NOT EXISTS (SELECT 1 FROM search.discovery_readiness r WHERE r.subject_type = 'team' AND r.subject_id = v_team) THEN
+        RAISE EXCEPTION 'FAIL the seed left renkoda or northloop without a score row (14_discovery_readiness.sql)';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM search.discovery_readiness r
+        WHERE (SELECT sum((i ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'checklist') i) <> 400
+            OR (SELECT sum((f ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'factors') f) <> 600
+            OR jsonb_array_length(r.discovery_breakdown -> 'checklist') <> 4
+            OR jsonb_array_length(r.discovery_breakdown -> 'factors') <> 4
+    ) THEN
+        RAISE EXCEPTION 'FAIL a seller''s setup does not total 400 in four steps, or growth 600 in four factors';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM search.discovery_readiness r
+        WHERE r.discovery_score <> (r.discovery_breakdown ->> 'score')::integer
+            OR (r.discovery_breakdown ->> 'setup_points')::integer <> (
+                SELECT sum((i ->> 'earned')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'checklist') i)
+            OR r.discovery_score <> LEAST(1000, (r.discovery_breakdown ->> 'setup_points')::integer
+                + CASE WHEN r.discovery_breakdown ->> 'phase' = 'growth'
+                    THEN (r.discovery_breakdown ->> 'growth_points')::integer ELSE 0 END)
+            OR (r.discovery_breakdown ->> 'phase' = 'growth') IS DISTINCT FROM (NOT EXISTS (
+                SELECT 1 FROM jsonb_array_elements(r.discovery_breakdown -> 'checklist') i
+                WHERE NOT (i ->> 'completed')::boolean))
+            OR r.discovery_breakdown ->> 'tier' <> search.fn_discovery_tier(r.discovery_score)
+    ) THEN
+        RAISE EXCEPTION 'FAIL a stored score is not setup + (growth once setup is complete), or its phase or tier is wrong';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM search.discovery_readiness r
+        WHERE r.discovery_breakdown ->> 'phase' = 'setup' AND r.discovery_score >= 400
+    ) THEN
+        RAISE EXCEPTION 'FAIL a seller still in setup scores 400 or more';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM search.discovery_readiness r
+        WHERE r.rail_eligible AND (NOT r.is_marketplace_eligible OR r.discovery_score < search.fn_discovery_rail_min_score())
+    ) THEN
+        RAISE EXCEPTION 'FAIL a rail-eligible row is below the bar or fails the gate';
+    END IF;
+    IF search.fn_discovery_rail_min_score() <> 400 THEN
+        RAISE EXCEPTION 'FAIL the rail bar is not Phase 1''s 400 (discovery_rail_min_score)';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM search.discovery_readiness r
+        WHERE NOT EXISTS (
+            SELECT 1 FROM search.discovery_score_history h
+            WHERE h.subject_type = r.subject_type AND h.subject_id = r.subject_id
+                AND h.day = (r.computed_at AT TIME ZONE 'UTC')::date AND h.score = r.discovery_score)
+    ) THEN
+        RAISE EXCEPTION 'FAIL a cached score has no matching history row for the day it was computed';
+    END IF;
+    SELECT * INTO v_row FROM search.discovery_readiness r
+    WHERE r.subject_type = 'freelancer' AND r.subject_id = v_ren;
+    IF v_row.discovery_breakdown ->> 'phase' <> 'growth' OR NOT v_row.rail_eligible THEN
+        RAISE EXCEPTION 'FAIL renkoda (seeded ready) is not in growth on the rails: %', v_row.discovery_score;
+    END IF;
+    RAISE NOTICE 'PASS every seller: 400 + 600 points, score = setup + growth once setup is done, tier and phase agree, the day is in the history';
+    -- #endregion
+
+    -- #region 3. The owner's door
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_ren, 'role', 'authenticated')::text, true);
+    EXECUTE 'SET LOCAL ROLE authenticated';
+    v_doc := search.get_discovery_readiness('freelancer', v_team);
+    EXECUTE 'RESET ROLE';
+    IF (v_doc ->> 'subject_id')::uuid IS DISTINCT FROM v_ren OR (v_doc ->> 'score')::integer <> v_row.discovery_score
+        OR (v_doc ->> 'rail_min_score')::integer <> 400 OR NOT (v_doc ->> 'rail_eligible')::boolean
+        OR NOT (v_doc ? 'week_delta') OR NOT (v_doc ? 'checklist') OR NOT (v_doc ? 'factors') THEN
+        RAISE EXCEPTION 'FAIL the freelancer door did not answer the caller''s own score: %', v_doc;
+    END IF;
+    RAISE NOTICE 'PASS a freelancer reads their own score (with the rail bar and the week''s change), and the door takes no one else''s id';
+
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_outsider, 'role', 'authenticated')::text, true);
+    EXECUTE 'SET LOCAL ROLE authenticated';
+    BEGIN
+        v_doc := search.get_discovery_readiness('team', v_team);
+        RAISE EXCEPTION 'FAIL a non-member read a team''s score';
+    EXCEPTION WHEN SQLSTATE '42501' THEN
+        NULL;
+    END;
+    BEGIN
+        v_doc := search.get_discovery_readiness('team', gen_random_uuid());
+        RAISE EXCEPTION 'FAIL a team that does not exist answered differently from a refusal';
+    EXCEPTION WHEN SQLSTATE '42501' THEN
+        NULL;
+    END;
+    EXECUTE 'RESET ROLE';
+    RAISE NOTICE 'PASS a non-member is refused a team''s score (42501), worded as for a team that does not exist';
+
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+    EXECUTE 'SET LOCAL ROLE authenticated';
+    v_doc := search.get_discovery_readiness('team', v_team);
+    EXECUTE 'RESET ROLE';
+    IF (v_doc ->> 'subject_id')::uuid IS DISTINCT FROM v_team OR v_doc ->> 'handle' <> 'northloop' THEN
+        RAISE EXCEPTION 'FAIL the team owner could not read the team''s score: %', v_doc;
+    END IF;
+    RAISE NOTICE 'PASS the team''s owner reads the team''s score';
+    -- #endregion
+
+    -- #region 4. History and the week's change
+    INSERT INTO search.discovery_score_history (subject_type, subject_id, day, score)
+    VALUES ('freelancer', v_ren, v_today - 8, 300), ('freelancer', v_ren, v_today - 40, 100);
+    IF search.fn_discovery_week_delta('freelancer', v_ren, v_row.discovery_score) <> v_row.discovery_score - 300 THEN
+        RAISE EXCEPTION 'FAIL the week''s change is not measured against the latest score a week or more old';
+    END IF;
+    IF search.fn_discovery_week_delta('freelancer', gen_random_uuid(), 500) IS NOT NULL THEN
+        RAISE EXCEPTION 'FAIL a subject with no history has a week''s change';
+    END IF;
+    PERFORM search.fn_sweep_discovery_readiness();
+    IF EXISTS (
+        SELECT 1 FROM search.discovery_score_history h
+        WHERE h.subject_type = 'freelancer' AND h.subject_id = v_ren AND h.day = v_today - 40
+    ) OR NOT EXISTS (
+        SELECT 1 FROM search.discovery_score_history h
+        WHERE h.subject_type = 'freelancer' AND h.subject_id = v_ren AND h.day = v_today - 8
+    ) THEN
+        RAISE EXCEPTION 'FAIL the sweep did not prune history past 35 days, or pruned a recent day';
+    END IF;
+    RAISE NOTICE 'PASS the week''s change reads the history, and the sweep keeps 35 days of it';
+    -- #endregion
+
+    -- #region 5. Triggers keep the cache current; Phase 2 waits for Phase 1
+    UPDATE org.users_public SET headline = '' WHERE user_id = v_ren;
+    SELECT * INTO v_row FROM search.discovery_readiness r
+    WHERE r.subject_type = 'freelancer' AND r.subject_id = v_ren;
+    IF v_row.discovery_breakdown ->> 'phase' <> 'setup' OR v_row.discovery_score <> 380
+        OR v_row.rail_eligible THEN
+        RAISE EXCEPTION 'FAIL clearing the headline did not drop renkoda back to setup at 380: % (%)',
+            v_row.discovery_score, v_row.discovery_breakdown ->> 'phase';
+    END IF;
+    RAISE NOTICE 'PASS a profile edit refreshes the cache in the same transaction, and an unfinished setup holds growth back';
+
+    UPDATE org.freelancer_profiles SET availability_status = 'unavailable' WHERE user_id = v_ren;
+    SELECT * INTO v_row FROM search.discovery_readiness r
+    WHERE r.subject_type = 'freelancer' AND r.subject_id = v_ren;
+    IF v_row.is_marketplace_eligible OR v_row.rail_eligible
+        OR v_row.discovery_breakdown -> 'blockers' <> '["availability"]'::jsonb THEN
+        RAISE EXCEPTION 'FAIL switching availability off did not close the gate: %', row_to_json(v_row);
+    END IF;
+    RAISE NOTICE 'PASS availability off closes the gate (ruling (c)) and takes the person off the rails';
+
+    UPDATE org.teams SET visibility = 'invite_only' WHERE id = v_team;
+    SELECT * INTO v_row FROM search.discovery_readiness r WHERE r.subject_type = 'team' AND r.subject_id = v_team;
+    IF v_row.rail_eligible OR NOT (v_row.discovery_breakdown -> 'blockers' ? 'visibility')
+        OR v_row.discovery_breakdown ->> 'phase' <> 'setup' THEN
+        RAISE EXCEPTION 'FAIL an invite-only team stayed on the rails or in growth: %', row_to_json(v_row);
+    END IF;
+    UPDATE finance.split_rules SET active = false WHERE team_id = v_team;
+    SELECT * INTO v_row FROM search.discovery_readiness r WHERE r.subject_type = 'team' AND r.subject_id = v_team;
+    IF (
+        SELECT (i ->> 'earned')::integer FROM jsonb_array_elements(v_row.discovery_breakdown -> 'checklist') i
+        WHERE i ->> 'id' = 'setup_team_identity'
+    ) > 60 THEN
+        RAISE EXCEPTION 'FAIL retiring the split rule left its 40 points';
+    END IF;
+    RAISE NOTICE 'PASS team visibility and the split rule refresh the team''s row';
+    -- #endregion
+
+    -- #region 6. Earned only: Free vs Pro moves nothing
+    v_before := search.fn_compute_freelancer_discovery_score(v_maris);
+    v_doc := search.fn_compute_team_discovery_score(v_atelier);
+    UPDATE finance.subscriptions SET state = 'cancelled', plan = 'free'
+    WHERE subject_id IN (v_maris, v_atelier);
+    UPDATE org.teams SET subscription_tier = 'free' WHERE id = v_atelier;
+    IF search.fn_compute_freelancer_discovery_score(v_maris) IS DISTINCT FROM v_before
+        OR search.fn_compute_team_discovery_score(v_atelier) IS DISTINCT FROM v_doc THEN
+        RAISE EXCEPTION 'FAIL ending a Pro subscription changed a score';
+    END IF;
+    INSERT INTO finance.subscriptions (profile_id, plan, subject_type, subject_id)
+    VALUES (v_ren, 'individual_pro', 'user', v_ren);
+    v_before := search.fn_compute_freelancer_discovery_score(v_ren);
+    UPDATE org.teams SET subscription_tier = 'pro' WHERE id = v_team;
+    IF search.fn_compute_freelancer_discovery_score(v_ren) IS DISTINCT FROM v_before THEN
+        RAISE EXCEPTION 'FAIL a plan changed a freelancer''s score';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'search'
+            AND (p.proname LIKE 'fn\_discovery\_%' OR p.proname LIKE 'fn\_compute\_%discovery%'
+                OR p.proname IN ('fn_refresh_discovery_readiness', 'fn_median_first_response_hours',
+                    'get_discovery_readiness', 'fn_sweep_discovery_readiness'))
+            AND regexp_replace(pg_get_functiondef(p.oid), '--[^\n]*', '', 'g')
+                ~* '(subscription|entitlement|billing|promot|boost|finance\.wallets|finance\.plans)'
+    ) THEN
+        RAISE EXCEPTION 'FAIL a Discovery Score function reads a plan, billing, a wallet or a promotion';
+    END IF;
+    RAISE NOTICE 'PASS the score reads no plan, entitlement, billing, wallet or promotion, and Free vs Pro moves nothing';
+    -- #endregion
+END $$;
+
+ROLLBACK;

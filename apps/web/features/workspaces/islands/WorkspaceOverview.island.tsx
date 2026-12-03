@@ -31,6 +31,9 @@ import { NeedsAttention } from "../components/overview/NeedsAttention.tsx";
 import { CashFlowPanel } from "../components/overview/CashFlowPanel.tsx";
 import { OverviewRegion } from "../components/overview/OverviewRegion.tsx";
 import InviteModal from "./InviteModal.island.tsx";
+import DiscoveryScoreCard from "@features/discovery/islands/DiscoveryScoreCard.island.tsx";
+import type { OwnScore } from "@features/discovery/core/score-ssr.ts";
+import { DISCOVERY_SCORE_ANCHOR } from "@features/discovery/core/score-model.ts";
 
 /**
  * WorkspaceOverview — the console's home, for both kinds, and permissionless (Decision #61 (A)): every
@@ -72,6 +75,12 @@ import InviteModal from "./InviteModal.island.tsx";
 
 export interface WorkspaceOverviewProps {
 	workspace: WorkspaceDetail;
+	/**
+	 * A team's Discovery Score (Decision #675), read server-side for a member who may edit the team's
+	 * profile; `null` for a business or anyone else. Its step control is a text button: the hero holds
+	 * this page's one fill.
+	 */
+	discovery?: OwnScore | null;
 }
 
 /** The first band after `from` that is on screen, or `null`. */
@@ -340,6 +349,25 @@ export default function WorkspaceOverview(props: WorkspaceOverviewProps): JSX.El
 						<TelemetryDeck tiles={view.deck} name={ws.name} />
 					</div>
 				</section>
+				{/* #endregion */}
+
+				{/* #region Discovery Score — the team's own, for a member who edits its profile */}
+				{ws.kind === "team" && props.discovery &&
+					(props.discovery.score || props.discovery.note) && (
+					<div class="wsp-band wsp-band--readiness" data-i={next()}>
+						<div class="wsp-band__inner">
+							<DiscoveryScoreCard
+								score={props.discovery.score}
+								note={props.discovery.note}
+								subjectType="team"
+								handle={ws.handle.replace(/^@+/, "")}
+								id={DISCOVERY_SCORE_ANCHOR}
+								titleId="wsp-overview-discovery-score"
+								emphasis="quiet"
+							/>
+						</div>
+					</div>
+				)}
 				{/* #endregion */}
 
 				{/* #region Command center — attention, cash flow, projects, activity */}

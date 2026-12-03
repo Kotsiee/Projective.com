@@ -1,6 +1,9 @@
 import type { JSX } from "preact";
 import { Icon } from "@projective/ui/icons";
+import { MetaLine } from "@projective/ui/display";
 import { projectDetailsHref, projectHref } from "../../core/project-access.ts";
+import { provenanceHref, provenanceItems } from "../../types/projects-types.ts";
+import type { ProjectProvenance } from "../../types/projects-types.ts";
 
 /**
  * The Overview's middle-nav HEADER band (Decision #144): the engagement's name, and — for the owner —
@@ -20,6 +23,11 @@ import { projectDetailsHref, projectHref } from "../../core/project-access.ts";
  * too, and the shell does not render the lane below `--bp-md`, so below it Cancel MOVES into this band
  * (never both at once, Decision #467): a plain button the lane island — still mounted, only hidden —
  * answers by opening its one Cancel confirmation (`data-project-cancel`, ProjectSidebar).
+ *
+ * A linked project (Decision #678) carries its origin beside its name — "Spawned from {Pipeline} ·
+ * {Ticket}" or "Linked to {Pipeline}" — as a meta-register back-link, never a tag. It is drawn only for
+ * a viewer who may read the pipeline (`ProjectBackendService.provenance`), so the linked project's
+ * own freelancers learn nothing about it.
  *
  * A server component (links only). Its styles ride the page's style anchor, which every route that
  * mounts this band also mounts.
@@ -46,6 +54,8 @@ export interface ProjectOverviewHeaderProps {
 	 */
 	completeLabel?: string | null;
 	reopenLabel?: string | null;
+	/** Where a linked project came from, when the viewer may read it (Decision #678); else absent. */
+	provenance?: ProjectProvenance | null;
 }
 
 export function ProjectOverviewHeader(props: ProjectOverviewHeaderProps): JSX.Element {
@@ -57,11 +67,18 @@ export function ProjectOverviewHeader(props: ProjectOverviewHeaderProps): JSX.El
 		cancelLabel = null,
 		completeLabel = null,
 		reopenLabel = null,
+		provenance = null,
 	} = props;
 	return (
 		<header class="pjd-head">
 			<div class="pjd-head__id">
 				<span class="pjd-head__title">{title || "Untitled project"}</span>
+				{provenance && (
+					<a class="pjd-head__origin" href={provenanceHref(provenance)}>
+						<Icon name="link" size="2xs" />
+						<MetaLine as="span" size="xs" items={provenanceItems(provenance)} />
+					</a>
+				)}
 			</div>
 			<div class="pjd-head__end">
 				{completeLabel && (

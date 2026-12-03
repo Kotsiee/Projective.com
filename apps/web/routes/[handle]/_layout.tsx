@@ -12,6 +12,9 @@ import ProfileTabs from "@features/profile/islands/ProfileTabs.island.tsx";
 import ProfileStyleAnchor from "@features/profile/islands/ProfileStyleAnchor.island.tsx";
 import OwnerBar from "@features/profile/islands/OwnerBar.island.tsx";
 import OwnerContextBar from "@features/profile/islands/OwnerContextBar.island.tsx";
+import DiscoveryScoreCard from "@features/discovery/islands/DiscoveryScoreCard.island.tsx";
+import { type OwnScore, readOwnScore } from "@features/discovery/core/score-ssr.ts";
+import { DISCOVERY_SCORE_ANCHOR } from "@features/discovery/core/score-model.ts";
 import ReportButton from "@features/reports/islands/ReportButton.island.tsx";
 import { canReport } from "@features/reports/core/report-form.ts";
 import { ProfileContextBar } from "@features/profile/components/ProfileContextBar.tsx";
@@ -237,16 +240,21 @@ export default define.page(async function ProfileLayout(ctx) {
 	// call offer feeds the Hire popover's consultation row (and the owner's preview shows the row
 	// their visitors see); a buyer entity takes none. Only a signed-in VISITOR of a seller can add
 	// them to a project, so only that viewer pays for the hire-projects read.
-	const [services, products, consultation, hireProjects]: [
+	// A freelancer reads their own Discovery Score above their page (Decision #675) — the owner only;
+	// no visitor's page and no public card ever carries it.
+	const ownSellerPage = owner && profile.kind === "freelancer" && profile.owner?.type === "user";
+	const [services, products, consultation, hireProjects, ownScore]: [
 		ServiceItem[],
 		ProductItem[],
 		Awaited<ReturnType<typeof resolveConsultationOffer>> | null,
 		Awaited<ReturnType<typeof resolveHireProjects>>,
+		OwnScore | null,
 	] = await Promise.all([
 		business ? [] : resolveProfileServices(profile.handle),
 		business ? [] : resolveProfileProducts(profile.handle),
 		seller ? resolveConsultationOffer(profile, actor) : null,
 		authed && !owner && seller && !restricted ? resolveHireProjects(actor, profile.handle) : [],
+		ownSellerPage ? readOwnScore(actor, { type: "freelancer" }) : null,
 	]);
 	// The migrated sticky header — resolved HERE, from the same reads the hero takes, so the band's
 	// rig and the hero's rig are hydrated from one answer and cannot offer different controls.
@@ -271,6 +279,19 @@ export default define.page(async function ProfileLayout(ctx) {
 					personal={profile.owner?.type === "user"}
 					consoleSettingsHref={profile.workspace?.settingsHref ?? null}
 				/>
+			)}
+			{ownScore && (ownScore.score || ownScore.note) && (
+				<div class="discovery-score-host--profile">
+					<DiscoveryScoreCard
+						score={ownScore.score}
+						note={ownScore.note}
+						subjectType="freelancer"
+						handle={profile.handle.replace(/^@+/, "")}
+						id={DISCOVERY_SCORE_ANCHOR}
+						titleId="pf-discovery-score-title"
+						emphasis="fill"
+					/>
+				</div>
 			)}
 			<ProfileMemberNotice profile={profile} />
 			<div class="pf">

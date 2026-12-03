@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import SearchBar from "@features/marketing/islands/SearchBar.island.tsx";
+import { SEARCH_HANDOFF_ATTR } from "@features/landing/core/header.ts";
 import HeroPatternGlow from "../islands/HeroPatternGlow.island.tsx";
 import HeroWeave from "../islands/HeroWeave.island.tsx";
 
@@ -17,13 +18,17 @@ import HeroWeave from "../islands/HeroWeave.island.tsx";
  *      the negative space;
  *   3. the content — the h1 (display register, `--fw-medium`, its last words a tonal italic accent),
  *      on the gateway one sentence of positioning, then the shared `SearchBar`, an elevated command
- *      pill whose own prompt row ("Try") runs a search for a real query in one press.
+ *      pill whose own prompt row ("Try") runs a search for a real query in one press — four at a
+ *      time from `prompts`, the catalogue's own skills and categories (`HomeFeed.prompts`), cycling.
  *
- * `gateway` (the guest's front page `/`) makes it the fold: the full width, `78svh` tall, with the
- * sentence. Without it (the signed-in hub) the hero keeps its content height and says nothing a
- * member already knows, but carries the same pattern and light.
+ * `gateway` (the guest's front page `/`) makes it the fold: the full width, `68svh` tall, with the
+ * sentence, and its pill is the header's search-hand-off anchor (`SEARCH_HANDOFF_ATTR`). Without it
+ * (the signed-in hub) the hero keeps its content height and says nothing a member already knows, but
+ * carries the same pattern and light.
  */
-export function ExploreHomeHeader({ gateway = false }: { gateway?: boolean }): JSX.Element {
+export function ExploreHomeHeader(
+	{ gateway = false, prompts }: { gateway?: boolean; prompts?: readonly string[] },
+): JSX.Element {
 	return (
 		<section class={`ex-hero${gateway ? " ex-hero--gateway" : ""}`}>
 			<HeroPatternGlow />
@@ -39,8 +44,12 @@ export function ExploreHomeHeader({ gateway = false }: { gateway?: boolean }): J
 						The marketplace for collaborative talent and modular teams.
 					</p>
 				)}
-				<div class="ex-hero__search">
-					<SearchBar variant="hero" slashFocus />
+				{/* On the gateway the header's pill search steps aside while this one is on screen. */}
+				<div
+					class="ex-hero__search"
+					{...(gateway ? { [SEARCH_HANDOFF_ATTR]: "" } : {})}
+				>
+					<SearchBar variant="hero" slashFocus prompts={prompts} />
 				</div>
 			</div>
 		</section>

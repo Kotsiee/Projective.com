@@ -15,6 +15,7 @@ import {
 	HELD_TICKET_STATUSES,
 	isDiscussionRef,
 	isTaskProject,
+	type LinkedProjectRef,
 	type PinCandidate,
 	type ProjectFormat,
 	type ProjectParty,
@@ -51,6 +52,7 @@ import {
 	toTicketStatus,
 } from "./live-support.ts";
 import { fetchProjectBySlug } from "./live-queries.ts";
+import { fetchLinkedProjects } from "./live-links.ts";
 import { STAGE_TERM_COLUMNS, type StageTermRow, stageTermsOf } from "./stage-terms.ts";
 import { fetchStageDisplays, type StageDisplayFact, stageDisplayFor } from "./stage-display.ts";
 import { fetchStageOpenings, type StageOpening, stageOpeningFor } from "./stage-openings.ts";
@@ -1002,6 +1004,8 @@ function toHistoryKind(raw: string | null | undefined): TicketHistoryKind {
 		case "prepaid_stage_held":
 		case "prepaid_stage_refunded":
 			return "funding";
+		case "spawned_project":
+			return "linked_project";
 		default:
 			return "edited";
 	}
@@ -1176,6 +1180,10 @@ function historySummary(
 			return dueSummary(row.action_type, row.changes);
 		case "funding":
 			return fundingSummary(row.action_type, stageName, row.changes);
+		case "linked_project":
+			// By shape, never by name: the row keeps no title, so a viewer who may not read the linked
+			// project (roster isolation, Decision #678) learns only that one exists.
+			return "created a linked project";
 		default:
 			return "updated the ticket";
 	}
@@ -1420,6 +1428,8 @@ interface CardContext {
 	viewerReviews?: boolean;
 	/** The viewer's move authority on the project (PM-WP6): what each card's move flags are judged by. */
 	moveAuthority?: ViewerMoveAuthority;
+	/** The linked projects the viewer may read, by source ticket (Decision #678) — {@link BoardCard.linkedProjects}. */
+	linked?: ReadonlyMap<string, LinkedProjectRef[]>;
 }
 
 /**
@@ -1586,6 +1596,7 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 		activity: NO_ACTIVITY_SIGNAL,
 		frozen: isFrozen(ticket, ctx.nowMs),
 		disputed: ctx.disputed?.has(ticket.id) ?? false,
+		linkedProjects: ctx.linked?.get(ticket.id) ?? [],
 		commentCount: NO_COMMENT_COUNT,
 		attachmentCount: intAtLeastZero(ticket.attachment_count) ?? 0,
 		checklistDone: tasks.filter((t) => t.done).length,
@@ -2012,6 +2023,7 @@ export async function fetchBoardPage(
 		disputed,
 		deletable,
 		workloadReports,
+		linked,
 	] = await Promise.all([
 		fetchHistoryRows(db, ticketIds),
 		fetchParticipants(db, summary.id),
@@ -2027,6 +2039,8 @@ export async function fetchBoardPage(
 		liveDisputedTicketIds(actor.accessToken, ticketIds),
 		viewerIsClient ? fetchDeletableTickets(db, summary.id) : Promise.resolve(new Set<string>()),
 		fetchLatestWorkloadReports(db, ticketIds),
+		// Under the viewer's JWT: each linked project's own RLS decides, so a freelancer seated here sees none.
+		fetchLinkedProjects(db, ticketIds),
 	]);
 	// Review authority decides who is offered the answer to a report, and it reaches a paying business's
 	// other members, whom the viewer's role does not name: so the database is asked, once a report exists.
@@ -2119,6 +2133,7 @@ export async function fetchBoardPage(
 		workloadReports,
 		viewerReviews,
 		moveAuthority,
+		linked,
 	};
 
 	const allCards = ticketRows.map((ticket) => toCard(ticket, cardContext));

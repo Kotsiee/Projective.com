@@ -264,6 +264,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 			"discovery search, the home feed and the landing showcase",
 			"/view/[entity] pages, item and related reads, testimonials, platform stats, the sitemap",
 			"the project preview and the viewing history",
+			"a seller's own Discovery Readiness and the curated rails' readiness gate (Decision #670)",
 		],
 		modules: [],
 		schemas: ["search", "marketplace", "catalogue", "org", "projects", "reviews", "files"],

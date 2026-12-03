@@ -5,6 +5,7 @@ import { OwnerBadge } from "../OwnerBadge.tsx";
 import CardActions from "../../islands/CardActions.island.tsx";
 import { publishedLabel } from "../../core/card-signals.ts";
 import { cardMenuFacts } from "../../core/card-menu.ts";
+import { distinctExcerpt } from "../../core/excerpt.ts";
 import type { HrefContext } from "../../core/routing.ts";
 import type { ArticleItem, ExploreItem } from "../../types/explore-types.ts";
 
@@ -38,6 +39,8 @@ export function ArticleCard(
 ): JSX.Element {
 	const published = publishedLabel(item.createdAt);
 	const meta = [item.topic, `${item.readMinutes} min read`, published].filter(Boolean);
+	// The summary minus any leading repeat of the title one line above it (Decision #669).
+	const excerpt = distinctExcerpt(item.title, item.summary);
 
 	return (
 		<article
@@ -63,7 +66,7 @@ export function ArticleCard(
 							</span>
 						))}
 					</p>
-					<p class="ex-art__desc">{item.summary}</p>
+					{excerpt && <p class="ex-art__desc">{excerpt}</p>}
 					<div class="ex-card__byline">
 						<OwnerBadge owner={item.owner} variant="mini" />
 					</div>

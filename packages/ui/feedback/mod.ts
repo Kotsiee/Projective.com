@@ -102,6 +102,25 @@ export { Skeleton } from "./components/Skeleton.tsx";
 export type { SkeletonAnimation, SkeletonProps, SkeletonShape } from "./components/Skeleton.tsx";
 // #endregion
 
+// #region Navigation progress
+/**
+ * {@link TopNavigationProgress} — the 2px brand line at the top of the viewport while a page loads,
+ * rendering the shared {@link topLoader} (reveal after 120ms, decelerating trickle, snap + fade,
+ * 12s safety). Mount once; drive it from anywhere with `topLoader.start()` / `.done()` / `.track()`
+ * or {@link useTopLoader}.
+ */
+export { TopNavigationProgress } from "./components/TopNavigationProgress.tsx";
+export type { TopNavigationProgressProps } from "./components/TopNavigationProgress.tsx";
+export {
+	createTopLoader,
+	TOP_LOADER_TIMING,
+	TOP_LOADER_TRICKLE,
+	topLoader,
+} from "./core/top-loader.ts";
+export type { TopLoader, TopLoaderPhase, TopLoaderTiming, TrickleStep } from "./core/top-loader.ts";
+export { useTopLoader } from "./hooks/useTopLoader.ts";
+// #endregion
+
 // #region Shared types
 export type { MessageItem, ToastMessage } from "./types/mod.ts";
 export { DEFAULT_TOAST_POSITION, resolveToastAnchor } from "./core/toast-position.ts";

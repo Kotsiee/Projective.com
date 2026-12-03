@@ -1,0 +1,221 @@
+/*
+ * ProgressStrip — a one-line progress summary that opens its full breakdown (DESIGN_SYSTEM §C.1,
+ * Decision #677).
+ *
+ * An interactive surface, so it may carry a full hairline border (§B.4), the same contour and lift as
+ * `ChecklistRow`: the border and the tonal step on hover are what say "this whole row is a control".
+ * The open button stretches over the row with `::after`; the next-step link sits above that overlay
+ * (`z-index: 1`). Hover and keyboard focus lift the row the same way (no focus ring is drawn
+ * app-wide; the lift is the focus cue). The press moves `transform` only (§B.12.3), and both
+ * reduced-motion channels remove it. The strip is its own inline-size container, so it wraps by the
+ * width it is given rather than the viewport's.
+ */
+
+/* #region Row */
+.ui-progress-strip {
+	container: ui-progress-strip / inline-size;
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+	padding: var(--space-3) var(--space-4);
+	border: var(--hairline);
+	border-radius: var(--card-radius);
+	background: var(--surface-1);
+	color: var(--on-surface);
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		border-color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--ease-standard);
+}
+
+.ui-progress-strip:hover,
+.ui-progress-strip:has(.ui-progress-strip__open:focus-visible) {
+	background: var(--surface-2);
+	border-color: var(--hairline-strong-color);
+}
+
+.ui-progress-strip:has(.ui-progress-strip__open:active) {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+/* Nothing to open: static content, unboxed on the region's own tone. */
+.ui-progress-strip--static,
+.ui-progress-strip--static:hover {
+	border-color: transparent;
+	background: transparent;
+}
+/* #endregion */
+
+/* #region Ring — its track one step above the row, so it survives the hover lift */
+.ui-progress-strip__ring {
+	flex: none;
+	display: inline-flex;
+}
+
+.ui-progress-strip__ring .ui-progress-ring__track {
+	stroke: var(--surface-3);
+}
+/* #endregion */
+
+/* #region Measure */
+.ui-progress-strip__head {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-1) var(--space-3);
+}
+
+.ui-progress-strip__open,
+.ui-progress-strip__label {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: start;
+	outline: none;
+}
+
+.ui-progress-strip__open {
+	cursor: pointer;
+}
+
+.ui-progress-strip__open::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+.ui-progress-strip__title {
+	font-size: var(--text-base);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+}
+
+.ui-progress-strip__figure {
+	font-size: var(--text-base);
+	line-height: var(--leading-snug);
+	font-variant-numeric: tabular-nums;
+	color: var(--on-surface);
+}
+
+.ui-progress-strip__meta {
+	min-inline-size: 0;
+}
+/* #endregion */
+
+/*
+ * #region Next step — a link raised above the row's open control. It takes what the line leaves
+ * (a zero flex basis, so it never forces a wrap), ends flush right, and truncates its label rather
+ * than its worth: the step's full words are its accessible name and are in the breakdown. Only its
+ * text and arrow take the pointer; the empty stretch before them still opens the breakdown.
+ */
+.ui-progress-strip__next {
+	position: relative;
+	z-index: 1;
+	flex: 1 1 0;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-2);
+	min-inline-size: 0;
+	color: var(--primary-ink);
+	text-decoration: none;
+	pointer-events: none;
+}
+
+.ui-progress-strip__next > * {
+	pointer-events: auto;
+}
+
+.ui-progress-strip__next-text {
+	display: flex;
+	align-items: baseline;
+	min-inline-size: 0;
+	white-space: nowrap;
+}
+
+.ui-progress-strip__next-text > .ui-meta-line__item:first-child {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ui-progress-strip__next-text > :not(:first-child) {
+	flex: none;
+}
+
+.ui-progress-strip__next-label {
+	color: var(--primary-ink);
+	font-weight: var(--fw-medium);
+}
+
+.ui-progress-strip__next-lead {
+	color: var(--text-secondary);
+	font-weight: var(--fw-normal);
+}
+
+.ui-progress-strip__next:hover .ui-progress-strip__next-label,
+.ui-progress-strip__next:focus-visible .ui-progress-strip__next-label {
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.ui-progress-strip__arrow {
+	flex: none;
+	transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.ui-progress-strip__next:hover .ui-progress-strip__arrow {
+	transform: translateX(2px);
+}
+
+.ui-progress-strip__end {
+	margin-inline-start: auto;
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/*
+ * #region Narrow — the measure stays beside the ring (wrapping its facts under the title), and the
+ * next step wraps under it, aligned with the title
+ */
+@container ui-progress-strip (max-width: 34rem) {
+	.ui-progress-strip__head {
+		flex: 1 1 0;
+	}
+
+	.ui-progress-strip__next,
+	.ui-progress-strip__end {
+		flex-basis: 100%;
+		justify-content: flex-start;
+		margin-inline-start: calc(28px + var(--space-3));
+	}
+}
+/* #endregion */
+
+/* #region Reduced motion — both channels */
+@media (prefers-reduced-motion: reduce) {
+	.ui-progress-strip,
+	.ui-progress-strip:has(.ui-progress-strip__open:active),
+	.ui-progress-strip__next:hover .ui-progress-strip__arrow {
+		transform: none !important;
+	}
+}
+:root[data-motion="reduced"] .ui-progress-strip,
+:root[data-motion="reduced"] .ui-progress-strip:has(.ui-progress-strip__open:active),
+:root[data-motion="reduced"] .ui-progress-strip__next:hover .ui-progress-strip__arrow {
+	transform: none !important;
+}
+/* #endregion */

@@ -2,6 +2,7 @@ import { type ReadonlySignal, useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import type { ContextRole, ContextType, UserContext } from "@projective/types/auth";
 import {
+	type DevDiscoveryScore,
 	type DevProfileSetup,
 	type DevSeamState,
 	type DevVerificationStamp,
@@ -39,6 +40,11 @@ export interface EffectiveContext {
 	profileSetup: DevProfileSetup;
 	/** The simulated verification stamp of the viewer's own profile; `"auto"` without an override. */
 	verificationStamp: DevVerificationStamp;
+	/**
+	 * The simulated Discovery Score of the acting seller (the popover's score row, Decision #675);
+	 * `"auto"` without an override.
+	 */
+	discoveryScore: DevDiscoveryScore;
 }
 
 /**
@@ -87,6 +93,7 @@ export function useEffectiveContext(base: UserContext): ReadonlySignal<Effective
 		overridden: false,
 		profileSetup: "auto",
 		verificationStamp: "auto",
+		discoveryScore: "auto",
 	});
 	useEffect(() => {
 		const apply = (seam: DevSeamState | null): void => {
@@ -95,6 +102,7 @@ export function useEffectiveContext(base: UserContext): ReadonlySignal<Effective
 				overridden: seam !== null,
 				profileSetup: seam?.profileSetup ?? "auto",
 				verificationStamp: seam?.verificationStamp ?? "auto",
+				discoveryScore: seam?.discoveryScore ?? "auto",
 			};
 		};
 		apply(readDevSeam());

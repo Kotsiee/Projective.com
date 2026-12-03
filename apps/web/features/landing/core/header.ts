@@ -65,3 +65,27 @@ export function isCurrentNavLink(link: LandingNavLink, page: string): boolean {
  */
 export const HEADER_TOP_BAND_PX = 20;
 // #endregion
+
+// #region Search hand-off
+/**
+ * The attribute a page's own fold search carries when the header's pill search steps aside for it.
+ * The Explore gateway hero puts it on its command pill (`ExploreHomeHeader`).
+ */
+export const SEARCH_HANDOFF_ATTR = "data-site-search-handoff";
+
+/**
+ * Whether `page` (path + query) opens on a fold whose centre IS the search: the guest Explore
+ * gateway, `/` (Decision #349), and `/explore` with no query and no scope, which renders the same
+ * Home. There the header's pill search starts hidden, so the first fold never stacks two search
+ * fields. It returns once the hero's pill has passed under the bar. Decided from the address, so the
+ * server paints the right state on the first byte.
+ */
+export function pageOwnsFoldSearch(page: string): boolean {
+	const path = pathOf(page);
+	if (path === "/") return true;
+	if (path !== "/explore") return false;
+	const params = new URLSearchParams(page.split("?", 2)[1]?.split("#", 1)[0] ?? "");
+	const category = params.get("category") ?? "all";
+	return (params.get("q") ?? "").trim() === "" && (category === "" || category === "all");
+}
+// #endregion

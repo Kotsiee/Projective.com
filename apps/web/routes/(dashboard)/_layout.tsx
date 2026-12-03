@@ -34,6 +34,7 @@ import { catalogueLaneFor } from "@web/features/catalogue/core/catalogue-lane-sl
 import { catalogueFooterFor } from "@web/features/catalogue/core/catalogue-footer-slot.tsx";
 import { catalogueHeaderFor } from "@web/features/catalogue/core/catalogue-header-slot.tsx";
 import { cataloguePanelFor } from "@web/features/catalogue/core/catalogue-panel-slot.tsx";
+import { projectPanelFor } from "@web/features/projects/core/project-panel-slot.tsx";
 import { catalogueChromeFor } from "@web/features/catalogue/core/simulate-path.ts";
 import { workspaceLaneFor } from "@web/features/workspaces/core/workspace-lane-slot.tsx";
 import { workspaceHeaderFor } from "@web/features/workspaces/core/workspace-header-slot.tsx";
@@ -184,7 +185,7 @@ async function middleNavHeaderFor(
 
 /**
  * Resolve the middle-nav frame's right panel: a one-to-one conversation's context panel on its Chat
- * tab, a project channel's details (Task · Stage · Channel) on its Chat view, a catalogue listing's
+ * tab, the owner's live escrow preview on a project's `/details`, a project channel's details (Task · Stage · Channel) on its Chat view, a catalogue listing's
  * live card and readiness (or its chosen buyer) in the item workspace, or a team's or business's
  * channel details on its Chat view (Decision #308), the member inspector on a team's or business's
  * Members module (Decision #322), the month navigator and inspector on a team's or business's Calendar
@@ -197,8 +198,10 @@ async function middleNavPanelFor(
 	url: URL,
 	context: UserContext,
 	actor: ReadActor,
+	state: State,
 ): Promise<ComponentChildren> {
 	return await conversationPanelFor(url, context, actor) ??
+		(await projectPanelFor(url, context, actor, state)) ??
 		(await channelPanelFor(url, context, actor)) ??
 		(await cataloguePanelFor(url, context, actor)) ??
 		(await workspaceChannelPanelFor(url, actor)) ??
@@ -269,6 +272,9 @@ async function laneFor(
 
 	const savedLane = savedLaneFor(url);
 	if (savedLane) return savedLane;
+
+	// `/home` is a single-rail command center: the canvas sits beside the global rail with no lane.
+	if (url.pathname === "/home" || url.pathname.startsWith("/home/")) return null;
 
 	if (!url.pathname.startsWith("/projects")) return sectionLane();
 
@@ -346,7 +352,7 @@ export default define.page(async function DashboardLayout(ctx) {
 			focus ? null : laneFor(ctx.url, context, actor, ctx.state, ctx.req),
 			middleNavHeaderFor(ctx.url, context, actor, ctx.state),
 			middleNavFooterFor(ctx.url, context, actor, ctx.state),
-			focus ? null : middleNavPanelFor(ctx.url, context, actor),
+			focus ? null : middleNavPanelFor(ctx.url, context, actor, ctx.state),
 		]);
 
 	return (

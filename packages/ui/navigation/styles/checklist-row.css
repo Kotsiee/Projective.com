@@ -1,0 +1,188 @@
+/*
+ * ChecklistRow — one checklist step as a full-surface link (DESIGN_SYSTEM §C.1, Decision #675).
+ *
+ * An interactive surface, so it may carry a full hairline border (§B.4): the border and the tonal
+ * lift on hover are what say "this whole row is a control". The title's anchor stretches over the
+ * row with `::after`; an `action` sits above that overlay (`z-index: 1`). Hover and keyboard focus
+ * lift the row the same way (no focus ring is drawn app-wide; the lift is the focus cue). The press
+ * moves `transform` only (§B.12.3), and both reduced-motion channels remove it.
+ */
+
+/* #region The list — an `<ol>`/`<ul>` of rows, spaced, never boxed */
+/* The list is the rows' size container, so their narrow layout follows the width they are given
+   (a drawer, a lane, a phone) without a host having to declare one. */
+.ui-checklist {
+	container-type: inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+/* #endregion */
+
+/* #region Row */
+.ui-checklist-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-4);
+	border: var(--hairline);
+	border-radius: var(--card-radius);
+	background: var(--surface-1);
+	color: var(--on-surface);
+	list-style: none;
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		border-color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--ease-standard);
+}
+
+.ui-checklist-row:hover,
+.ui-checklist-row:has(.ui-checklist-row__link:focus-visible) {
+	background: var(--surface-2);
+	border-color: var(--hairline-strong-color);
+}
+
+.ui-checklist-row:has(.ui-checklist-row__link:active) {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+/* A step with nothing to open is static content: unboxed, on the region's own tone. The border stays
+   transparent so its text lines up with the boxed rows around it. */
+.ui-checklist-row--static,
+.ui-checklist-row--static:hover {
+	border-color: transparent;
+	background: transparent;
+}
+/* #endregion */
+
+/* #region Check ring */
+.ui-checklist-row__check {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	inline-size: 20px;
+	block-size: 20px;
+	border: 1.5px solid var(--hairline-strong-color);
+	border-radius: var(--radius-full);
+	color: var(--on-primary);
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		border-color var(--dur-fast) var(--ease-standard);
+}
+
+.ui-checklist-row[data-done="true"] .ui-checklist-row__check {
+	background: var(--primary);
+	border-color: var(--primary);
+}
+/* #endregion */
+
+/* #region Text */
+.ui-checklist-row__text {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.ui-checklist-row__link,
+.ui-checklist-row__label {
+	font-size: var(--text-base);
+	line-height: var(--leading-snug);
+	font-weight: var(--fw-medium);
+	color: inherit;
+	text-decoration: none;
+	outline: none;
+}
+
+.ui-checklist-row__link::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+/* A finished step steps back so the open ones stand out. */
+.ui-checklist-row[data-done="true"] .ui-checklist-row__link,
+.ui-checklist-row[data-done="true"] .ui-checklist-row__label {
+	font-weight: var(--fw-normal);
+	color: var(--text-secondary);
+}
+
+.ui-checklist-row__subtitle {
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region End: meta, action, chevron */
+.ui-checklist-row__end {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+
+.ui-checklist-row__meta {
+	font-variant-numeric: tabular-nums;
+}
+
+.ui-checklist-row__action {
+	position: relative;
+	z-index: 1;
+}
+
+.ui-checklist-row__chevron {
+	flex: none;
+	color: var(--text-secondary);
+	transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.ui-checklist-row:hover .ui-checklist-row__chevron,
+.ui-checklist-row:has(.ui-checklist-row__link:focus-visible) .ui-checklist-row__chevron {
+	transform: translateX(2px);
+	color: var(--on-surface);
+}
+/* #endregion */
+
+/* #region Narrow: the meta and action wrap under the text */
+/* The ring, the text and the chevron keep the first line: a wrapping row breaks lines on each item's
+   content width, so the text bases at 0 and grows into the space, or a long title would push the
+   chevron onto a line of its own. */
+@container (max-width: 30rem) {
+	.ui-checklist-row {
+		flex-wrap: wrap;
+	}
+	.ui-checklist-row__text {
+		flex-basis: 0;
+	}
+	.ui-checklist-row__end {
+		order: 3;
+		flex-basis: 100%;
+		padding-inline-start: calc(20px + var(--space-3));
+	}
+}
+/* #endregion */
+
+/* #region Reduced motion — both channels */
+@media (prefers-reduced-motion: reduce) {
+	.ui-checklist-row,
+	.ui-checklist-row:has(.ui-checklist-row__link:active),
+	.ui-checklist-row:hover .ui-checklist-row__chevron,
+	.ui-checklist-row:has(.ui-checklist-row__link:focus-visible) .ui-checklist-row__chevron {
+		transform: none !important;
+	}
+}
+:root[data-motion="reduced"] .ui-checklist-row,
+:root[data-motion="reduced"] .ui-checklist-row:has(.ui-checklist-row__link:active),
+:root[data-motion="reduced"] .ui-checklist-row:hover .ui-checklist-row__chevron,
+:root[data-motion="reduced"] .ui-checklist-row:has(.ui-checklist-row__link:focus-visible) .ui-checklist-row__chevron {
+	transform: none !important;
+}
+/* #endregion */

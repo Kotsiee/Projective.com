@@ -22,3 +22,9 @@ CREATE INDEX IF NOT EXISTS idx_interest_events_views
     ON search.interest_events (entity_id, created_at)
     WHERE event_type = 'view';
 CREATE INDEX IF NOT EXISTS idx_query_logs_created ON search.query_logs (created_at DESC);
+
+-- #region Discovery Readiness (Decision #670)
+-- The catalogue's one read of the cache: who may stand on a curated people rail.
+CREATE INDEX IF NOT EXISTS idx_discovery_readiness_rail
+    ON search.discovery_readiness (subject_type, subject_id) WHERE rail_eligible;
+-- #endregion

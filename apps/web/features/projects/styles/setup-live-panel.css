@@ -1,0 +1,288 @@
+/*
+ * setup-live-panel.css — the owner's live escrow preview on `/projects/[slug]/details`
+ * (`SetupLivePanel.island.tsx`), docked in the middle-nav frame's right panel from 1280px and in a
+ * drawer below.
+ *
+ * Pure CSS + strict BEM, token-only. The panel sits on the frame's own panel surface, so nothing in it
+ * is boxed (§B.4 anti-card): regions are separated by spacing, the stage rail by its own connector,
+ * and the protection list and the start line by one hairline each. Figures are tabular so a price
+ * changing under the owner's typing never shifts its neighbours.
+ */
+
+/* #region Panel */
+.psu-live-panel {
+	display: block;
+	block-size: 100%;
+	overflow-y: auto;
+	padding: var(--space-5) var(--space-4);
+}
+
+.psu-live {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+}
+
+.psu-live__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+.psu-live__caption {
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-medium);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+/* #endregion */
+
+/* #region Snapshot */
+.psu-live__snapshot {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.psu-live__title {
+	margin: 0;
+	color: var(--on-surface);
+	font-size: var(--text-lg);
+	font-weight: var(--fw-semibold);
+	line-height: var(--leading-tight);
+	overflow-wrap: anywhere;
+}
+
+.psu-live__title[data-empty],
+.psu-live-step__name[data-empty] {
+	color: var(--text-secondary);
+}
+
+.psu-live__meta {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+.psu-live__total {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin-block-start: var(--space-3);
+	font-variant-numeric: tabular-nums;
+}
+
+.psu-live__label {
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
+}
+
+.psu-live__prompt {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+.psu-live__unpriced {
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	white-space: nowrap;
+}
+/* #endregion */
+
+/* #region Stage rail */
+.psu-live__section {
+	margin: 0 0 var(--space-3);
+	color: var(--on-surface);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-semibold);
+	line-height: var(--leading-tight);
+}
+
+.psu-live-rail {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.psu-live-step {
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--space-6) minmax(0, 1fr);
+	column-gap: var(--space-3);
+	padding-block-end: var(--space-4);
+}
+
+/* The connector from one marker to the next: one hairline, drawn by the step it leaves. */
+.psu-live-step::before {
+	content: "";
+	position: absolute;
+	inset-block: var(--space-6) 0;
+	inset-inline-start: calc(var(--space-6) / 2);
+	border-inline-start: var(--hairline);
+}
+
+.psu-live-step:last-child::before {
+	display: none;
+}
+
+.psu-live-step__marker {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--space-6);
+	block-size: var(--space-6);
+	border-radius: var(--radius-full);
+	background: var(--surface-2);
+	color: var(--on-surface);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-medium);
+	font-variant-numeric: tabular-nums;
+}
+
+/* The stages held before work starts: the one place the panel spends the brand fill. */
+.psu-live-step[data-funding="before_start"] .psu-live-step__marker {
+	background: var(--primary);
+	color: var(--on-primary);
+}
+
+.psu-live-step__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-inline-size: 0;
+}
+
+.psu-live-step__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-block-size: var(--space-6);
+}
+
+.psu-live-step__name {
+	min-inline-size: 0;
+	color: var(--on-surface);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+	overflow-wrap: anywhere;
+}
+
+.psu-live-step__figure {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.psu-live-step__meta,
+.psu-live__note {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
+}
+
+.psu-live-step__breakdown {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-1);
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.psu-live__start {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding-block-start: var(--space-3);
+	border-block-start: var(--hairline);
+}
+
+.psu-live__start-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
+	font-variant-numeric: tabular-nums;
+}
+/* #endregion */
+
+/* #region Protections */
+.psu-live__protections {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-block-start: var(--hairline);
+}
+
+.psu-live-guard {
+	display: flex;
+	gap: var(--space-2);
+	padding-block: var(--space-3);
+}
+
+.psu-live-guard__icon {
+	flex: none;
+	display: inline-flex;
+	color: var(--text-secondary);
+	font-size: var(--icon-sm);
+}
+
+.psu-live-guard__text {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
+}
+
+.psu-live-guard__name {
+	color: var(--on-surface);
+	font-weight: var(--fw-medium);
+}
+
+.psu-live-guard__action {
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--on-surface);
+	font: inherit;
+	font-weight: var(--fw-medium);
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+	cursor: pointer;
+}
+
+.psu-live-guard__action:active {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+/* #endregion */
+
+/* #region Motion */
+@media (prefers-reduced-motion: reduce) {
+	.psu-live-guard__action,
+	.psu-live-guard__action:active {
+		transform: none;
+		transition: none;
+	}
+}
+
+:root[data-motion="reduced"] .psu-live-guard__action,
+:root[data-motion="reduced"] .psu-live-guard__action:active {
+	transform: none;
+	transition: none;
+}
+/* #endregion */

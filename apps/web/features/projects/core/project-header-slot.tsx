@@ -8,6 +8,7 @@ import { projectCompleteCopy } from "./project-complete-model.ts";
 import { storedProjectAccess } from "./project-access.ts";
 import { resolveProjectSetup } from "./setup-ssr.ts";
 import type { ReadActor } from "@server/services/read-actor.ts";
+import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
 
 /**
  * project-header-slot — the SSR-idiomatic resolver for the middle-nav header band on the engagement's
@@ -87,6 +88,9 @@ export async function projectHeaderFor(
 		const reopenLabel = resolved.access === "owner" && resolved.status === "completed"
 			? copy.reopen
 			: null;
+		// A linked project's origin (Decision #678), read under the viewer's JWT: absent unless they may
+		// read the pipeline, and on any refusal.
+		const provenance = (await ProjectBackendService.provenance(slug, actor)).data ?? null;
 		return (
 			<ProjectOverviewHeader
 				slug={slug}
@@ -96,6 +100,7 @@ export async function projectHeaderFor(
 				cancelLabel={cancelLabel}
 				completeLabel={completeLabel}
 				reopenLabel={reopenLabel}
+				provenance={provenance}
 			/>
 		);
 	}

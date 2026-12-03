@@ -10,7 +10,10 @@ import {
 	checklistIcon,
 	dayLabel,
 	formatTime,
+	greetingAt,
+	greetingName,
 	homeTabs,
+	localHour,
 	spanLabel,
 	timeRemaining,
 } from "./home-view.ts";
@@ -83,5 +86,29 @@ Deno.test("times are the viewer's: their zone decides the clock and the day", ()
 	assertEquals(formatTime("2026-11-30T15:30:00.000Z", "en-GB", "Asia/Tokyo"), "00:30");
 	assertEquals(dayLabel("2026-11-30T15:30:00.000Z", NOW, "en-GB", "Europe/London"), "Today");
 	assertEquals(dayLabel("2026-11-30T15:30:00.000Z", NOW, "en-GB", "Asia/Tokyo"), "Tomorrow");
+});
+// #endregion
+
+// #region Greeting (Decision #676)
+Deno.test("the band's greeting follows the hour on the viewer's clock", () => {
+	assertEquals(localHour("2026-11-30T18:30:00.000Z", "Europe/London"), 18);
+	assertEquals(localHour("2026-11-30T18:30:00.000Z", "Asia/Tokyo"), 3);
+	assertEquals(greetingAt("2026-11-30T07:00:00.000Z", "Europe/London"), "Good morning");
+	assertEquals(greetingAt("2026-11-30T12:00:00.000Z", "Europe/London"), "Good afternoon");
+	assertEquals(greetingAt("2026-11-30T18:00:00.000Z", "Europe/London"), "Good evening");
+	assertEquals(greetingAt("2026-11-30T18:00:00.000Z", "Asia/Tokyo"), "Welcome back", "03:00 there");
+});
+
+Deno.test("an unreadable zone or instant greets without guessing the hour", () => {
+	assertEquals(localHour("2026-11-30T18:00:00.000Z", "Not/AZone"), null);
+	assertEquals(localHour("not a date", "Europe/London"), null);
+	assertEquals(greetingAt("2026-11-30T18:00:00.000Z", "Not/AZone"), "Welcome back");
+});
+
+Deno.test("a person is greeted by first name; a handle or an entity by the whole of it", () => {
+	assertEquals(greetingName("Ahmed Kotwal", true), "Ahmed");
+	assertEquals(greetingName("  Maris  ", true), "Maris");
+	assertEquals(greetingName("@maris", true), "@maris");
+	assertEquals(greetingName("Loom Studio", false), "Loom Studio");
 });
 // #endregion

@@ -47,4 +47,20 @@ export const setupCommitEpoch = signal<number>(0);
 export function markSetupCommitted(): void {
 	setupCommitEpoch.value = setupCommitEpoch.value + 1;
 }
+
+/**
+ * How many times the stage list has been reshaped from OUTSIDE its own fields — a one-press preset or
+ * an even split (`SetupStagePresets`) — monotonically.
+ *
+ * A field primitive seeds its value once and then owns it (`useControllable`), so a price rewritten
+ * by a preset would leave an open stage's price box showing the old figure beside a panel showing the
+ * new one. The stage price fields key on this counter, so a reshape remounts them from the draft,
+ * while ordinary typing (which never moves it) keeps focus and caret where they are.
+ */
+export const stageReshapeEpoch = signal<number>(0);
+
+/** Record that a preset or split rewrote the stage list. */
+export function markStagesReshaped(): void {
+	stageReshapeEpoch.value = stageReshapeEpoch.value + 1;
+}
 // #endregion

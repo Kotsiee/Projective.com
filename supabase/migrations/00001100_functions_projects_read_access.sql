@@ -132,6 +132,9 @@ DECLARE
     v_budget_type budget_type;
     v_budget_cents bigint;
     v_nda_mode projects.nda_mode;
+    -- Provenance (Decision #678): the pipeline, and optionally its ticket, this project is spun off from.
+    v_source_project uuid;
+    v_source_ticket uuid;
 BEGIN
     -- 1. Identity. Never taken from the payload: the whole point of a DEFINER function is that the
     -- caller cannot name themselves.
@@ -205,6 +208,16 @@ BEGIN
             RAISE EXCEPTION 'You are not an active member of this enterprise' USING ERRCODE = '42501';
         END IF;
     END IF;
+
+    -- 2b. Provenance (Decision #678). Checked here, before anything is written, because this function
+    -- bypasses RLS: an unchecked id would let any signed-in caller hang a project off a stranger's
+    -- pipeline and write into that pipeline's ticket history. The link is a pointer and nothing more —
+    -- the new project is a peer with its own roster, money and rooms, and its workspace is decided
+    -- above exactly as for any other project, never inherited from the pipeline (a personal pipeline
+    -- may spin off a paid project; a minor's is personal whatever is sent, trg_projects_personal_guard).
+    v_source_project := NULLIF(payload->>'source_project_id', '')::uuid;
+    v_source_ticket := NULLIF(payload->>'source_ticket_id', '')::uuid;
+    PERFORM projects.fn_assert_link_source(v_source_project, v_source_ticket);
 
     -- 3. The address. Minted, never derived — from the title or from anything else. The whole point of
     -- an opaque slug is that no input exists which could change it, so a project stays reachable at the
@@ -280,7 +293,8 @@ BEGIN
                 timeline_preset, target_project_start_date,
                 ip_ownership_mode, nda_required, nda_source, nda_document_id,
                 portfolio_display_rights, allow_deadline_bonuses,
-                location_restriction, language_requirement, screening_questions, is_personal
+                location_restriction, language_requirement, screening_questions, is_personal,
+                source_project_id, source_ticket_id
             ) VALUES (
                 v_project_id, v_owner_id, v_business_id, v_team_id, v_enterprise_id,
                 v_title, v_slug,
@@ -331,7 +345,9 @@ BEGIN
                 COALESCE(payload->'screening_questions', '[]'::jsonb),
                 -- Anyone may choose a personal project (Decision #208); a minor's always is one, which
                 -- projects.trg_projects_personal_guard decides whatever is sent here.
-                COALESCE(NULLIF(payload->>'is_personal', '')::boolean, false)
+                COALESCE(NULLIF(payload->>'is_personal', '')::boolean, false),
+                v_source_project,
+                v_source_ticket
             );
             EXIT;
         EXCEPTION WHEN unique_violation THEN
@@ -586,12 +602,181 @@ BEGIN
         END LOOP;
     END IF;
 
+    -- 11. The source ticket's audit row (Decision #678): "created a linked project", by whom and when.
+    -- It names the new project by id and shape only, NEVER by title: the ticket's history is read by
+    -- everyone on the pipeline (the "View ticket history" policy), and the linked project's roster is
+    -- its own (roster isolation). A reader resolves the title under the linked project's own RLS, so
+    -- someone who cannot open the project learns only that one exists.
+    IF v_source_ticket IS NOT NULL THEN
+        INSERT INTO projects.ticket_history (ticket_id, actor_id, action_type, changes)
+        VALUES (
+            v_source_ticket,
+            v_owner_id,
+            'spawned_project',
+            jsonb_build_object(
+                'project_id', v_project_id,
+                'format', v_format,
+                'structure_variation', v_structure
+            )
+        );
+    END IF;
+
     RETURN jsonb_build_object('id', v_project_id, 'slug', v_slug);
 END;
 $$;
 
 COMMENT ON FUNCTION projects.fn_create_project (jsonb) IS
-'The body of projects.create_project (the service-role door, T&S SN4): creates one engagement and everything it arrives with -- stages, staffing roles, the participant record and a readable unique slug -- in a single transaction, owned by auth.uid() and always at status draft/unlisted. A project that names no stage is given one implicit Delivery stage carrying the project''s own brief, price and IP terms, so every project leaves with a unit of delivery and a channel. Returns jsonb {id, slug}.';
+'The body of projects.create_project (the service-role door, T&S SN4): creates one engagement and everything it arrives with -- stages, staffing roles, the participant record and a readable unique slug -- in a single transaction, owned by auth.uid() and always at status draft/unlisted. A project that names no stage is given one implicit Delivery stage carrying the project''s own brief, price and IP terms, so every project leaves with a unit of delivery and a channel. A payload naming source_project_id (and optionally source_ticket_id) is born linked to that pipeline after projects.fn_assert_link_source, and the ticket gets a spawned_project history row (Decision #678). Returns jsonb {id, slug}.';
+
+-- #region Linked projects (Decision #678)
+-- ---------------------------------------------------------------------------------------------
+-- projects.fn_assert_link_source(source project, source ticket) -> void
+--
+-- Whether a project about to be created may be born linked to this pipeline (and this ticket of it).
+-- Raises, with DETAIL `link_source` and a sentence written for the creator, or returns. Both NULL is
+-- "not linked", which is always fine.
+--
+-- The rules, each a guardrail rather than a preference:
+--  * The creator REVIEWS the pipeline (projects.can_review_project: its client person, or an active
+--    member of the business that pays for it). A freelancer on the pipeline, a ticket manager or a
+--    stranger may not hang work off a client's pipeline. Not found and not reviewed share one
+--    answer, so the refusal confirms nothing about a pipeline the caller cannot see.
+--  * The source is a PIPELINE (the archetype whose tickets are units of work a project can grow out
+--    of) and not a session, and it has not ended (archived or cancelled).
+--  * A ticket belongs to that pipeline and is not archived (its soft delete, PM-WP4b).
+--
+-- Run inside projects.fn_create_project, so auth.uid() is the creator (security.fn_assume_actor).
+-- Internal: no client role executes it (00002510).
+-- ---------------------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION projects.fn_assert_link_source(p_source_project uuid, p_source_ticket uuid)
+RETURNS void
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_format public.project_format;
+    v_session_kind text;
+    v_status public.project_status;
+    v_ticket_project uuid;
+    v_ticket_archived timestamptz;
+BEGIN
+    IF p_source_project IS NULL THEN
+        IF p_source_ticket IS NOT NULL THEN
+            RAISE EXCEPTION 'Choose the pipeline this ticket belongs to.'
+                USING ERRCODE = '23514', DETAIL = 'link_source';
+        END IF;
+        RETURN;
+    END IF;
+
+    SELECT p.format, p.session_kind, p.status
+      INTO v_format, v_session_kind, v_status
+      FROM projects.projects p
+     WHERE p.id = p_source_project;
+
+    IF NOT FOUND OR NOT projects.can_review_project(p_source_project) THEN
+        RAISE EXCEPTION 'You can only link a project to a pipeline you manage.'
+            USING ERRCODE = '42501', DETAIL = 'link_source';
+    END IF;
+
+    IF v_format <> 'pipeline'::public.project_format OR v_session_kind <> 'none' THEN
+        RAISE EXCEPTION 'Only a pipeline can have linked projects.'
+            USING ERRCODE = '23514', DETAIL = 'link_source';
+    END IF;
+
+    IF v_status IN ('archived'::public.project_status, 'cancelled'::public.project_status) THEN
+        RAISE EXCEPTION 'That pipeline has ended. Link to one that is still running.'
+            USING ERRCODE = '23514', DETAIL = 'link_source';
+    END IF;
+
+    IF p_source_ticket IS NOT NULL THEN
+        SELECT t.project_id, t.archived_at
+          INTO v_ticket_project, v_ticket_archived
+          FROM projects.tickets t
+         WHERE t.id = p_source_ticket;
+
+        IF NOT FOUND OR v_ticket_project IS DISTINCT FROM p_source_project THEN
+            RAISE EXCEPTION 'That ticket is not part of this pipeline.'
+                USING ERRCODE = '23514', DETAIL = 'link_source';
+        END IF;
+
+        IF v_ticket_archived IS NOT NULL THEN
+            RAISE EXCEPTION 'That ticket was archived. Choose another, or link to the pipeline alone.'
+                USING ERRCODE = '23514', DETAIL = 'link_source';
+        END IF;
+    END IF;
+END;
+$$;
+
+COMMENT ON FUNCTION projects.fn_assert_link_source (uuid, uuid) IS
+'Decision #678: raises (DETAIL link_source) unless the caller reviews the source pipeline (projects.can_review_project), it is a pipeline that has not been archived or cancelled, and the ticket, when named, belongs to it and is not archived. Both NULL passes. Internal to projects.fn_create_project.';
+
+-- ---------------------------------------------------------------------------------------------
+-- projects.get_linkable_pipelines() -> the pipelines the caller may link a new project to
+--
+-- What the create modal's "Link to a pipeline" section lists, and whether it renders at all: the
+-- pipelines the caller REVIEWS (the same predicate as projects.can_review_project, spelled out so the
+-- query starts from the caller's own rows instead of testing every project they can read, which
+-- includes every public listing) that have not been archived or cancelled, most recently active
+-- first. A definer for that reason; it returns only the caller's own pipelines and the name of the
+-- business paying for each, which they are a member of.
+-- ---------------------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION projects.get_linkable_pipelines()
+RETURNS TABLE (
+    id uuid,
+    slug text,
+    title text,
+    status text,
+    currency text,
+    is_personal boolean,
+    business_name text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT p.id, p.slug, p.title, p.status::text, p.currency, p.is_personal, bp.name
+      FROM projects.projects p
+      LEFT JOIN org.business_profiles bp ON bp.id = p.client_business_id
+     WHERE p.format = 'pipeline'::public.project_format
+       AND p.session_kind = 'none'
+       AND p.status NOT IN ('archived'::public.project_status, 'cancelled'::public.project_status)
+       AND (
+            COALESCE(p.client_user_id, p.owner_user_id) = auth.uid()
+            OR (p.client_business_id IS NOT NULL AND org.is_active_business_member(p.client_business_id))
+       )
+     ORDER BY p.last_activity_at DESC, p.id
+     LIMIT 100;
+$$;
+
+COMMENT ON FUNCTION projects.get_linkable_pipelines () IS
+'Decision #678: the caller''s pipelines a new project may be linked to (they review it; not archived or cancelled), most recently active first, at most 100, with the paying business''s name. Read by the create modal''s link section.';
+
+-- ---------------------------------------------------------------------------------------------
+-- projects.fn_projects_provenance() — BEFORE UPDATE OF source_project_id trigger
+--
+-- Keeps `ck_projects_source_ticket_project` true through a cascade: when the source pipeline's row is
+-- removed, its FOREIGN KEY sets `source_project_id` NULL on the linked project, and the ticket pointer
+-- (whose own SET NULL fires later, after the pipeline's tickets cascade) must go in the same breath
+-- or the CHECK refuses the delete. Only the pointer is cleared; the linked project lives on.
+-- ---------------------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION projects.fn_projects_provenance()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    IF NEW.source_project_id IS NULL THEN
+        NEW.source_ticket_id := NULL;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION projects.fn_projects_provenance () IS
+'Decision #678: BEFORE UPDATE OF source_project_id on projects.projects — clears source_ticket_id with its pipeline, so the source FK''s SET NULL never violates ck_projects_source_ticket_project.';
+-- #endregion
 
 CREATE OR REPLACE FUNCTION projects.get_dashboard_projects(
   p_category text,

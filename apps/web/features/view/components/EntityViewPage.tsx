@@ -21,6 +21,7 @@ import ListingViewBeacon from "../islands/ListingViewBeacon.island.tsx";
 import { honouredIntent, type ViewIntent } from "../core/view-intent.ts";
 import { RelatedSection } from "./RelatedRail.tsx";
 import { offerSummaryFor } from "../core/offer-summary.ts";
+import { sessionShapeRow } from "../core/lane-terms.ts";
 import { ArticleViewScreen } from "./ArticleViewScreen.tsx";
 import { StageProgressLedger } from "./StageProgressLedger.tsx";
 import { SessionPlanTrack } from "./SessionPlanTrack.tsx";
@@ -69,14 +70,15 @@ import {
  * has no media and its card is `ProjectLane`; a Session or Group Session wears the Pipeline / One-Off
  * body with one track node per sitting (Decision #411), and books in the dialog its card opens.
  *
- * # One editorial column (Decision #424)
+ * # A spanning header, then two columns (Decisions #424, #673)
  *
- * The listing reads as one column that fills the frame beside the card (Decision #524): the category
- * and format line, the display-register title and the byline — the ONLY place the creator is named —
- * then the full-width 16:10 media with its thumbnail strip, then the body sections (What you get ·
- * Stages & scope · the reviews and rails), each prose block still capped at the reading measure. The
- * old media-beside-hero split squeezed the text into a ~450px column on a 1440px screen; stacking
- * gives both the full width.
+ * The top line (back link · category and format) and the hero (display-register title · the one-line
+ * byline — the ONLY place the creator is named · the summary) run across the whole frame. Under them
+ * the frame splits: the bounded 16:10 media stage and its fixed thumbnail strip start the editorial
+ * column level with the top of the purchase card beside it, so the work and its price are on screen
+ * together above the fold; the body sections (What you get · Stages & scope) follow in the column, each
+ * prose block capped at the reading measure. The page — frame, rails and reviews — is bounded at the
+ * stage + gutter + card width and centred, so the stage always sits one gutter from the card.
  *
  * # The purchase card is IN the page
  *
@@ -231,17 +233,27 @@ export function EntityViewPage(
 				  one control that can drift.
 				*/
 				}
-				{simulation
-					? <SimulationBanner />
-					: preview
-					? <PreviewNotice editHref={editHref} />
-					: <BackLink ctx={ctx} placement="page" />}
+				{
+					/*
+				  The top line carries the listing's category and format beside the way out (Decision #673):
+				  one row instead of two, so the stage and the card start higher. A project's hero states its
+				  own meta under its banner, so its top line is the link alone.
+				*/
+				}
+				<div class="evp-topline">
+					{simulation
+						? <SimulationBanner />
+						: preview
+						? <PreviewNotice editHref={editHref} />
+						: <BackLink ctx={ctx} placement="page" />}
+					{!project && <MetaLine items={meta} />}
+				</div>
 
 				{
 					/*
 				  ---- The HERO: the structured overview ----
 
-				  It leads the editorial column in the DOM and on screen: Meta line, title, byline, summary.
+				  It spans the frame above both columns, in the DOM and on screen: title, byline, summary.
 				*/
 				}
 				<div class="evp-hero">
@@ -257,14 +269,13 @@ export function EntityViewPage(
 							<div class="evp-overview">
 								{
 									/*
-								  The editorial header (Decision #424): the category and format as ONE muted
-								  middot line above the title (§B.11.2 — never pills), the title in the
-								  display register, then the byline — the ONLY place on the page the creator
-								  is named, so the purchase card never repeats it.
+								  The editorial header (Decisions #424, #673): the title in the display
+								  register, then the byline on ONE line — the ONLY place on the page the
+								  creator is named, so the purchase card never repeats it — then the summary.
+								  The category and format line moved up beside the back link (§B.11.2 —
+								  still one muted middot line, never pills). The header spans both tracks.
 								*/
 								}
-								<MetaLine items={meta} />
-
 								<h1 class="evp-overview__title">{item.title}</h1>
 
 								<SellerLine
@@ -285,10 +296,10 @@ export function EntityViewPage(
 
 				{
 					/*
-				  ---- The MEDIA stage — full width under the header ----
+				  ---- The MEDIA stage — the editorial column's first block, level with the card ----
 
 				  Every commerce archetype has one. A project has none: `--nomedia` collapses the track
-				  and the hero takes the width.
+				  and its card stands beside the hero instead.
 				*/
 				}
 				{!noMedia && (
@@ -424,7 +435,7 @@ export function EntityViewPage(
 						title={`More by ${item.owner.name}`}
 						subtitle={isProject
 							? `Other projects ${ownerName} is staffing, and the stage each is on`
-							: `More work from ${ownerName}, grouped by type`}
+							: `More work from ${ownerName}`}
 						items={moreByOwner}
 						ctx={ctx}
 						authed={authed}
@@ -547,9 +558,13 @@ function ArchetypeBody(
 	if (showsScheduler(archetype)) {
 		const service = view.service;
 		const capacity = seatCapacityFor(view, archetype, offer);
-		const rows = [];
-		if (service?.bookingSummary) rows.push({ label: "Format", value: service.bookingSummary });
-		if (view.item.type === "services" && view.item.delivery !== service?.bookingSummary) {
+		// One fact, one row — the card's own shape row (`core/lane-terms.ts`), never a free-text Delivery
+		// line restating a composed Format line in different words.
+		const shape = sessionShapeRow(service);
+		const rows: { label: string; value: string }[] = [];
+		if (shape) rows.push({ label: shape.label, value: shape.value });
+		else if (service?.bookingSummary) rows.push({ label: "Format", value: service.bookingSummary });
+		else if (view.item.type === "services" && view.item.delivery) {
 			rows.push({ label: "Delivery", value: view.item.delivery });
 		}
 		if (capacity) rows.push({ label: "Capacity", value: capacity.sentence });

@@ -1,13 +1,17 @@
 import { compareRecommended, inCategory } from "./query.ts";
-import type {
-	ExploreCategory,
-	ExploreEntity,
-	ExploreItem,
-	SuggestHandle,
-	SuggestHit,
-	Suggestions,
-	SuggestQuery,
-	SuggestTerm,
+import {
+	DISCOVERY_PROMPT_LABEL_MAX,
+	DISCOVERY_PROMPTS_FALLBACK,
+	DISCOVERY_PROMPTS_MAX,
+	DISCOVERY_PROMPTS_MIN,
+	type ExploreCategory,
+	type ExploreEntity,
+	type ExploreItem,
+	type SuggestHandle,
+	type SuggestHit,
+	type Suggestions,
+	type SuggestQuery,
+	type SuggestTerm,
 } from "@projective/types/explore";
 
 /**
@@ -217,6 +221,39 @@ export function trendingTerms(
 		seen.add(key);
 		out.push(t.label);
 		if (out.length >= limit) break;
+	}
+	return out;
+}
+
+/** A prompt needs at least this many listings behind it, so a press lands on a page with choices. */
+const PROMPT_MIN_LISTINGS = 2;
+
+/**
+ * The hero search's "Try" pool: the skills and listing categories the corpus answers best, the
+ * most-listed first (ties alphabetical, so the order is deterministic and the server's first batch
+ * matches what hydrates). A term qualifies with {@link PROMPT_MIN_LISTINGS} or more listings and a
+ * label of at most `DISCOVERY_PROMPT_LABEL_MAX` characters. Deduplicated case-insensitively, capped
+ * at `DISCOVERY_PROMPTS_MAX`, and topped up from `DISCOVERY_PROMPTS_FALLBACK` until it holds
+ * `DISCOVERY_PROMPTS_MIN`. Profiles are not counted: a prompt opens a search, and listings answer one.
+ */
+export function discoveryPrompts(corpus: readonly ExploreItem[]): string[] {
+	const listings = corpus.filter((it) => !PROFILE_TYPES.has(it.type));
+	const ranked = [...tally(listings).values()]
+		.filter((t) => t.count >= PROMPT_MIN_LISTINGS && t.label.length <= DISCOVERY_PROMPT_LABEL_MAX)
+		.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+		.map((t) => t.label);
+	const out: string[] = [];
+	const seen = new Set<string>();
+	const add = (label: string) => {
+		const key = label.toLowerCase();
+		if (seen.has(key) || out.length >= DISCOVERY_PROMPTS_MAX) return;
+		seen.add(key);
+		out.push(label);
+	};
+	ranked.forEach(add);
+	for (const label of DISCOVERY_PROMPTS_FALLBACK) {
+		if (out.length >= DISCOVERY_PROMPTS_MIN) break;
+		add(label);
 	}
 	return out;
 }

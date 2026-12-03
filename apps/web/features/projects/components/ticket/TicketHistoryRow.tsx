@@ -41,6 +41,7 @@ export const HISTORY_ICON: Record<TicketHistoryKind, IconName> = {
 	priority: "flag",
 	due: "calendar",
 	funding: "wallet",
+	linked_project: "link",
 };
 
 export function TicketHistoryRow(props: TicketHistoryRowProps): JSX.Element {

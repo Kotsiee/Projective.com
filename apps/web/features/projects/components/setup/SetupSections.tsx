@@ -6,6 +6,7 @@ import { FlatDetailsSection, StageListSection } from "./SetupStagesSection.tsx";
 import { RoleListSection } from "./SetupRolesSection.tsx";
 import { AttachmentsSection } from "./SetupAttachmentsSection.tsx";
 import { RulesSection } from "./SetupLegalSection.tsx";
+import { ContractSection } from "./SetupContractSection.tsx";
 
 /**
  * SetupSections — the Stage-2 workspace's form body: every section of the owner's configuration, and
@@ -73,6 +74,7 @@ export {
 export { RoleListSection } from "./SetupRolesSection.tsx";
 export { AttachmentsSection } from "./SetupAttachmentsSection.tsx";
 export { RulesSection } from "./SetupLegalSection.tsx";
+export { ContractSection } from "./SetupContractSection.tsx";
 // #endregion
 
 // #region Dispatch
@@ -112,6 +114,8 @@ export function SetupSection(
 			return <RoleListSection setup={setup} hint={hintFor(setup, "roles")} />;
 		case "attachments":
 			return <AttachmentsSection setup={setup} />;
+		case "contract":
+			return <ContractSection setup={setup} />;
 		case "rules":
 			return <RulesSection setup={setup} hint={hintFor(setup, "rules")} />;
 	}

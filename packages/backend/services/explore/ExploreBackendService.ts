@@ -3,6 +3,7 @@ import {
 	type Catalog,
 	entityKey,
 	loadCatalog,
+	onCuratedPeopleRail,
 	readProjectPreview,
 	stampOf,
 } from "./live-catalog.ts";
@@ -41,9 +42,10 @@ import {
 	similarityCacheKey,
 	similarityDeps,
 } from "./similarity-cache.ts";
-import { suggestFrom } from "./suggest.ts";
+import { discoveryPrompts, suggestFrom } from "./suggest.ts";
 import {
 	blendContext,
+	matchedBriefs,
 	NO_CONTEXT,
 	NO_PERSONAL_RAILS,
 	personaliseHome,
@@ -55,6 +57,7 @@ import {
 import { HOME_CONTEXT_KINDS, viewerContext } from "./context-ranking.ts";
 import { ownHandlesOf, readViewerSignals } from "./viewer-signals.ts";
 import { helpStripFrom } from "./help-strip.ts";
+import { CTA_BUSINESS, CTA_FORK, CTA_FREELANCER } from "./conversion-banners.ts";
 import { HelpBackendService } from "../editorial/HelpBackendService.ts";
 import type { HelpCentreLibrary } from "../editorial/help-library.ts";
 import {
@@ -65,7 +68,6 @@ import {
 } from "@projective/types/explore";
 import type {
 	ArticleItem,
-	CtaPromo,
 	EditorialPromo,
 	EntityView,
 	ExploreItem,
@@ -104,36 +106,8 @@ const FEED_PAGE = 18;
 /** The most a single isolated-feed page may ask for. */
 const FEED_MAX = 60;
 
-/**
- * The two conversion slots Home places between sections — product COPY, not data: what the platform
- * invites a visitor to do is decided by the platform, not derived from any row.
- */
-const CTA_FREELANCER: CtaPromo = {
-	variant: "cta",
-	id: "cta-freelancer",
-	after: "freelancers",
-	eyebrow: "Offer your skills",
-	title: "Become a Freelancer",
-	body:
-		"Turn your craft into income. Set up services, get hired, and get paid safely at each step.",
-	href: "/join?intent=freelancer",
-	cta: "Start freelancing",
-	audience: "non_freelancers",
-	dismissible: true,
-};
-
-const CTA_TEAM: CtaPromo = {
-	variant: "cta",
-	id: "cta-team",
-	after: "articles",
-	eyebrow: "Build together",
-	title: "Launch a Team",
-	body: "Assemble a micro-agency, take on bigger projects, and share the work — and the reward.",
-	href: "/join?intent=team",
-	cta: "Launch a team",
-	audience: "everyone",
-	dismissible: true,
-};
+// The three conversion banners Home places between sections live in `./conversion-banners.ts`
+// (Decision #669): product copy, checked there against the finance model.
 // #endregion
 
 // #region Composition
@@ -249,9 +223,10 @@ function homePromos(
 ): PromoSlot[] {
 	return [
 		...(showPromoted ? homePromotedSlots(catalog, now) : []),
+		CTA_BUSINESS,
 		CTA_FREELANCER,
 		...(help ? [help] : []),
-		CTA_TEAM,
+		CTA_FORK,
 	];
 }
 
@@ -279,8 +254,11 @@ function homeFeedFrom(
 	const services = ofType(catalog, "services") as ServiceItem[];
 	const products = ofType(catalog, "products") as ProductItem[];
 	const projects = ofType(catalog, "projects") as ProjectItem[];
-	const freelancers = ofType(catalog, "freelancers") as ProfileItem[];
-	const teams = ofType(catalog, "teams") as ProfileItem[];
+	// The curated people rails show only sellers past Discovery Readiness's gate and threshold
+	// (Decision #670); the order is untouched, and browse, search and the personal rails never filter.
+	const onRail = (item: ProfileItem) => onCuratedPeopleRail(catalog, item);
+	const freelancers = (ofType(catalog, "freelancers") as ProfileItem[]).filter(onRail);
+	const teams = (ofType(catalog, "teams") as ProfileItem[]).filter(onRail);
 	return {
 		users: ofType(catalog, "users") as ProfileItem[],
 		freelancers,
@@ -299,6 +277,7 @@ function homeFeedFrom(
 		},
 		personal: NO_PERSONAL_RAILS,
 		trending: trendingRail(catalog, Date.now(), sim.activity === "quiet"),
+		prompts: discoveryPrompts(catalog.items),
 	};
 }
 
@@ -518,6 +497,34 @@ export class ExploreBackendService {
 		} catch (error) {
 			console.error("[explore] the viewer pass failed; serving the shared Home feed", error);
 			return ok(feed);
+		}
+	}
+
+	/**
+	 * Open briefs that match a signed-in seller's skills and recent topics, best first, each with an
+	 * escrow budget: the signed-in Home's "Matched open briefs" (Decision #676). The candidates and
+	 * order are the ones Explore's "Picked for you" shows a seller ({@link matchedBriefs}), read from
+	 * the anon-cached catalogue and the viewer's own signals under their token. A guest, a failed read
+	 * or a viewer with no topic gets an empty list: the section is a fallback, never worth an error.
+	 */
+	static async matchedBriefs(
+		input: { actor: ReadActor; limit: number },
+	): Promise<ServiceResult<{ items: Extract<ExploreItem, { type: "projects" }>[] }>> {
+		if (!canReadLive(input.actor)) return ok({ items: [] });
+		try {
+			const catalog = await loadCatalog();
+			const signals = await readViewerSignals(
+				input.actor,
+				catalog,
+				NO_DISCOVERY_SIM.viewer,
+				Date.now(),
+			);
+			const items = matchedBriefs(catalog, signals, catalog.weights, NO_CONTEXT, input.limit)
+				.filter((it): it is Extract<ExploreItem, { type: "projects" }> => it.type === "projects");
+			return ok({ items });
+		} catch (error) {
+			console.error("[explore] matched briefs could not be read", error);
+			return ok({ items: [] });
 		}
 	}
 

@@ -235,6 +235,23 @@ export const FORMAT_HINT: Record<ProjectCreateFormat, string> = {
 
 // #region Create payload
 /**
+ * The pipeline (and, optionally, the ticket) a new project is born linked to (Decision #678;
+ * PRODUCT_SPEC §Project Creation → Linked projects). Addressed by slug, never by uuid (Decision #88):
+ * the service resolves both under the creator's own JWT, and `projects.fn_create_project` checks the
+ * link again — the creator reviews the pipeline, it is still running, the ticket is one of its own and
+ * is not archived.
+ *
+ * Declared here rather than in `./linked.ts` because `create.ts` is the domain's leaf and the payload
+ * below carries it.
+ */
+export const ProjectLinkSourceSchema = z.object({
+	projectSlug: z.string().regex(slugPattern("project"), "Choose a pipeline."),
+	/** Absent = linked at project level, to the pipeline alone. */
+	ticketSlug: z.string().regex(slugPattern("ticket"), "Choose a ticket.").optional(),
+});
+export type ProjectLinkSource = z.infer<typeof ProjectLinkSourceSchema>;
+
+/**
  * The Quick-Init payload.
  *
  * `currency` is TOP-LEVEL rather than nested under a budget, for three reasons that are each a real
@@ -303,6 +320,12 @@ export const CreateProjectSchema = z.object({
 	 * Absent reads as `false`.
 	 */
 	personal: z.boolean().optional(),
+	/**
+	 * The pipeline, and optionally its ticket, this project is linked to (Decision #678). A peer, not a
+	 * child: the new project keeps its own status, escrow, roster and channels, and nothing on the
+	 * pipeline changes. Absent = not linked. Written once, here; no later door re-points it.
+	 */
+	source: ProjectLinkSourceSchema.optional(),
 });
 export type CreateProject = z.infer<typeof CreateProjectSchema>;
 

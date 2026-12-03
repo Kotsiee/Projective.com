@@ -9,6 +9,7 @@ import {
 	formatMoney,
 	fxTable,
 	type MoneyValue,
+	originText,
 	projectMoney,
 	resolveRate as uiResolveRate,
 	setDisplayCurrency,
@@ -193,5 +194,18 @@ Deno.test("drift — the exponent tables agree for every offerable display curre
 			`currencyExponent(${code}) diverged between packages/ui and @projective/types`,
 		);
 	}
+});
+// #endregion
+
+// #region Origin note
+Deno.test("originText — the estimate note names the origin's code once, whatever the locale", () => {
+	const usd = (locale: string) => ({
+		display: formatMoney(5_400_000, "USD", locale),
+		currency: "usd",
+	});
+	assertEquals(originText(usd("en-GB")), `${formatMoney(5_400_000, "USD", "en-GB")} USD`);
+	const fr = originText(usd("fr-FR"));
+	assertEquals(fr.split("USD").length - 1, 1, `${fr} names USD once`);
+	assertEquals(originText({ display: "€90.00", currency: "EUR" }), "€90.00 EUR");
 });
 // #endregion

@@ -624,3 +624,15 @@ SELECT 'penalty-expiry', 'sql', '14 2 * * *', 'SELECT security.fn_expire_penalti
  WHERE pg_catalog.to_regproc('security.fn_expire_penalties') IS NOT NULL
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
+
+-- #region [search] Discovery Score sweep (Decisions #670, #675)
+-- Daily at 03:41, a minute no job's schedule names. Triggers keep most facts current; this run moves
+-- the ones no trigger watches (the median first response, repeat buyers, listing covers and ratings,
+-- published hours' rules), writes each seller's history row for the day, prunes history older than
+-- 35 days and drops the rows of anyone no longer a seller (search.fn_sweep_discovery_readiness).
+INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
+    ('discovery-readiness-sweep', 'sql', '41 3 * * *',
+        'SELECT search.fn_sweep_discovery_readiness();', NULL, NULL,
+        'Recomputes every freelancer''s and team''s Discovery Score (search.discovery_readiness) and its day''s history row (search.discovery_score_history): the response-time, repeat-buyer and listing facts move without a write, history past 35 days is pruned, and a subject that stopped selling loses its rows.')
+ON CONFLICT (name) DO NOTHING;
+-- #endregion

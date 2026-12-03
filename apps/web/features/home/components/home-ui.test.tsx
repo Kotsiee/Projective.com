@@ -1,12 +1,19 @@
 /// <reference lib="dom" />
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import type { JSX } from "preact";
 import {
+	type HomeChecklist,
 	type HomeViewModel,
 	HomeViewModelSchema,
 	resolveHomeContext,
 } from "@projective/types/home";
-import { loadHomePage, loadScreenShare } from "./home-render.testing.ts";
+import {
+	type ScoreCardModel,
+	scoreCardModel,
+	simulatedScore,
+} from "@features/discovery/core/score-model.ts";
+import { loadDrawerContent, loadHomePage, loadScreenShare } from "./home-render.testing.ts";
 
 /**
  * The `/home` interface, rendered (Decision #633) — the merge gates held on the real markup:
@@ -14,13 +21,21 @@ import { loadHomePage, loadScreenShare } from "./home-render.testing.ts";
  * - every figure is a `MoneyView`, never the server's display string printed by hand;
  * - screen sharing masks every figure (wallet, basket, attention, analytics, activity) and omits a
  *   meeting's room address and a client's name, while Join keeps working (DESIGN_SYSTEM §B.14);
- * - one fill per decision region — the band's `+ Create`, the body's one next step (§B.8.2);
+ * - one fill per decision region — the band's `+ Create`; the body none, since its readiness is a
+ *   strip whose breakdown (and that breakdown's one fill) opens in a drawer (§B.8.2, Decision #677);
  * - no metadata in a pill (§B.11): facts are `MetaLine` text;
  * - a 13–17 account's home has no wallet, no basket and no Analytics tab (Decision #192).
  */
 
 const HomePage = await loadHomePage();
 const { ScreenShareContext } = await loadScreenShare();
+/** What the readiness strips' drawers hold — closed on the server, so read on their own. */
+const HomeSetupChecklist = await loadDrawerContent<
+	(props: { list: HomeChecklist; titleId: string }) => JSX.Element
+>("@features/home/components/HomeSetupChecklist.tsx", "HomeSetupChecklist");
+const DiscoveryScoreCard = await loadDrawerContent<
+	(props: { model: ScoreCardModel; titleId: string; emphasis: "fill" | "quiet" }) => JSX.Element
+>("@features/discovery/components/DiscoveryScoreCard.tsx", "DiscoveryScoreCard");
 
 // #region Fixtures
 const NOW = "2026-11-30T12:00:00.000Z";
@@ -290,6 +305,31 @@ function textOf(html: string): string {
 	return html.replace(/<[^>]*>/g, " ");
 }
 
+/** The text with its whitespace collapsed, for reading a line as one phrase. */
+function flat(html: string): string {
+	return textOf(html).replace(/\s+/g, " ");
+}
+
+/** A fixture's setup checklist, as the schema parsed it. */
+function setupOf(next: "money" | "workflow" | "done"): HomeChecklist {
+	const home = overview({ next });
+	if (home.tab !== "overview" || !home.overview.checklist.ok) throw new Error("fixture");
+	return home.overview.checklist.data;
+}
+
+/** The setup drawer's content, as it renders once opened. */
+function renderSetup(list: HomeChecklist): string {
+	return renderToString(<HomeSetupChecklist list={list} titleId="home-setup-title" />);
+}
+
+/** The Discovery Score drawer's card at one simulated position, as it renders once opened. */
+function renderScoreCard(position: "gated" | "established"): string {
+	const model = scoreCardModel(simulatedScore(position, "freelancer", "ren")!);
+	return renderToString(
+		<DiscoveryScoreCard model={model} titleId="home-discovery-score-title" emphasis="fill" />,
+	);
+}
+
 const count = (html: string, needle: RegExp) => (html.match(needle) ?? []).length;
 
 /** A `MoneyView` root: its valueless `data-money` attribute. */
@@ -300,8 +340,8 @@ const MONEY = /\sdata-money[\s>]/g;
 Deno.test("every figure is a MoneyView: no server display string is printed by hand", () => {
 	const html = render(overview());
 	assertFalse(html.includes(SENTINEL), "a display string reached the page outside MoneyView");
-	// The wallet pill, the attention row's amount and the basket item's price.
-	assertEquals(count(html, MONEY) >= 3, true, "three figures, each a MoneyView");
+	// The attention row's amount and the basket item's price, plus the style anchor's own.
+	assertEquals(count(html, MONEY) >= 3, true, "two figures, each a MoneyView");
 });
 
 Deno.test("screen sharing masks the wallet, the basket and every other figure, from the first paint", () => {
@@ -332,19 +372,22 @@ Deno.test("screen sharing omits the room's address and the client's name; Join k
 // #endregion
 
 // #region One fill per region
-Deno.test("the band's one fill is + Create; the body's is the setup step — tier 1 when it starts payouts", () => {
+Deno.test("the band's one fill is + Create; the body holds none — the setup step's fill waits in its drawer", () => {
 	const { band, body } = regions(render(overview({ next: "money" })));
 	assertEquals(count(band, /class="ui-lane-create"/g), 1, "one + Create in the band");
 	assertEquals(count(band, /ui-button--filled/g), 0, "nothing else in the band fills");
-	assertEquals(count(body, /ui-button--filled/g), 1, "the body holds one fill");
+	assertEquals(count(body, /ui-button--filled/g), 0, "the body holds no fill: setup is a strip");
+
+	const drawer = renderSetup(setupOf("money"));
+	assertEquals(count(drawer, /ui-button--filled/g), 1, "the drawer holds the one next step");
 	assert(
-		/ui-button--filled ui-button--accent ui-button--rounded/.test(body),
+		/ui-button--filled ui-button--accent ui-button--rounded/.test(drawer),
 		"a payout account starts a money flow",
 	);
 });
 
-Deno.test("a workflow next step fills brand primary; a finished checklist leaves the body no fill", () => {
-	const workflow = regions(render(overview({ next: "workflow" }))).body;
+Deno.test("a workflow next step fills brand primary; a finished checklist leaves no strip", () => {
+	const workflow = renderSetup(setupOf("workflow"));
 	assertEquals(count(workflow, /ui-button--filled/g), 1);
 	assert(/ui-button--filled ui-button--primary/.test(workflow));
 	assertFalse(/ui-button--accent/.test(workflow));
@@ -352,6 +395,78 @@ Deno.test("a workflow next step fills brand primary; a finished checklist leaves
 	const done = render(overview({ next: "done" }));
 	assertEquals(count(regions(done).body, /ui-button--filled/g), 0);
 	assertFalse(done.includes("Get set up"), "a finished checklist is not shown");
+	assertFalse(done.includes("ui-progress-strip"), "nor its strip");
+});
+
+/** A seller's overview carrying a simulated Discovery Score at one position (Decision #675). */
+function withScore(position: "gated" | "established"): HomeViewModel {
+	const home = overview({ next: "money" });
+	if (home.tab !== "overview") throw new Error("the overview fixture is not on the Overview tab");
+	return HomeViewModelSchema.parse({
+		...home,
+		overview: {
+			...home.overview,
+			discovery: {
+				subjectType: "freelancer",
+				handle: "ren",
+				note: null,
+				score: simulatedScore(position, "freelancer", "ren"),
+			},
+		},
+	});
+}
+
+Deno.test("Discovery Score: a seller sees one strip in place of Get set up — figure, tier and the next step", () => {
+	const body = regions(render(withScore("gated"))).body;
+	assert(
+		body.includes('<div id="discovery-score" class="ui-progress-strip'),
+		"a seller's Home carries the score as a strip, still at #discovery-score",
+	);
+	assertFalse(body.includes("Get set up"), "a seller sees only the score (#675 ruling (a))");
+	const strip = flat(body.slice(body.indexOf('id="discovery-score"')));
+	assert(strip.includes("Discovery Score 110 / 1000"), strip.slice(0, 120));
+	assert(strip.includes("Getting Started"), "the tier is a fact on the line");
+	assertEquals(
+		hrefOf(body, "ui-progress-strip__next"),
+		"/settings/verification#identity-check",
+		"the single highest-impact step: identity first",
+	);
+	assert(strip.includes("+120 pts"), "and what it is worth");
+	assert(body.includes('aria-haspopup="dialog"'), "the rest of the row opens the breakdown");
+	assertFalse(body.includes("discovery-score__"), "the full card waits in the drawer");
+	assertEquals(count(body, /ui-button--filled/g), 0, "the strip adds no fill");
+});
+
+Deno.test("Discovery Score: the drawer's card holds one fill, and a growth position at most three insights", () => {
+	const gated = renderScoreCard("gated");
+	assertEquals(count(gated, /ui-button--filled/g), 1, "one fill in the drawer");
+	const fill = gated.match(
+		/<a[^>]*class="[^"]*ui-button--filled ui-button--primary discovery-row__action[^"]*"[^>]*>[\s\S]*?<\/a>/,
+	)?.[0] ?? "";
+	assert(fill.includes('href="/settings/verification#identity-check"'), "identity comes first");
+	assert(textOf(fill).includes("Verify identity"));
+
+	const grown = renderScoreCard("established");
+	assert(grown.includes("Momentum &amp; score insights"));
+	const insights = grown.slice(grown.indexOf('class="discovery-score__insights"'));
+	const list = insights.match(/<ol class="ui-checklist"[^>]*>[\s\S]*?<\/ol>/)?.[0] ?? "";
+	const rows = count(list, /<li\b/g);
+	assert(rows >= 1 && rows <= 3, `${rows} insight rows`);
+});
+
+Deno.test("a buyer keeps the setup checklist — a strip on the page, checklist rows in its drawer", () => {
+	const home = overview({ next: "workflow" });
+	const buyer = HomeViewModelSchema.parse({
+		...home,
+		context: resolveHomeContext({ ...PERSON, isFreelancer: false }),
+	});
+	const body = regions(render(buyer)).body;
+	assert(body.includes('<div id="home-setup" class="ui-progress-strip'));
+	assert(flat(body).includes("Get set up 1 of 3"));
+	assertEquals(hrefOf(body, "ui-progress-strip__next"), "/@maris?edit=availability");
+	assertFalse(body.includes('class="ui-checklist-row'), "the steps wait in the drawer");
+	assertFalse(body.includes('id="discovery-score"'), "no score for a buyer");
+	assert(renderSetup(setupOf("workflow")).includes('class="ui-checklist-row'), "drawn as rows");
 });
 
 Deno.test("row actions are text buttons, and the basket's way to checkout is a link", () => {
@@ -471,7 +586,7 @@ Deno.test("analytics: every tile figure is a MoneyView, masked while sharing; no
 	});
 	const plain = render(home);
 	assertFalse(plain.includes(SENTINEL));
-	assert(count(plain, MONEY) >= 5, "three tiles, the wallet pill and the pipeline row");
+	assert(count(plain, MONEY) >= 5, "three tiles and the pipeline row, plus the style anchor's");
 	assertEquals(count(regions(plain).body, /ui-button--filled/g), 0);
 	assert(
 		plain.includes("Not measured yet"),
@@ -529,5 +644,293 @@ Deno.test("activity: signed figures through MoneyView, the filters as links, the
 	);
 	assertEquals(count(regions(html).body, /ui-button--filled/g), 0, "the stream adds no fill");
 	assert(render(home, true).includes("data-money-masked"));
+});
+// #endregion
+
+// #region Command center (Decision #676)
+/** The `href` of the first link carrying a class, wherever the attributes fall. */
+function hrefOf(html: string, cls: string): string | null {
+	const tag = html.match(new RegExp(`<a[^>]*class="[^"]*\\b${cls}\\b[^"]*"[^>]*>`))?.[0];
+	return tag?.match(/href="([^"]*)"/)?.[1] ?? null;
+}
+
+/** A seller's Overview with the grid's reads, setup finished so the body holds no fill of its own. */
+function commandCenter(over: Record<string, unknown> = {}): HomeViewModel {
+	const home = overview({ next: "done" });
+	if (home.tab !== "overview") throw new Error("the overview fixture is not on the Overview tab");
+	return HomeViewModelSchema.parse({
+		...home,
+		overview: {
+			...home.overview,
+			pulse: {
+				ok: true,
+				data: {
+					side: "seller",
+					currency: "GBP",
+					inEscrowCents: 50000,
+					clearing7dCents: 20000,
+					availableCents: 12345,
+					workload: { currentWi: 2.4, maxWi: 10 },
+				},
+			},
+			proposals: {
+				ok: true,
+				data: {
+					pending: 2,
+					items: [{
+						id: "a-1",
+						projectTitle: "Packaging refresh",
+						detail: "Discovery",
+						href: "/projects/prj-pack000001",
+						sentAt: "2026-11-28T10:00:00.000Z",
+						teamName: null,
+					}],
+				},
+			},
+			drafts: {
+				ok: true,
+				data: [{
+					id: "listing:l-9",
+					kind: "service",
+					title: "Brand sprint",
+					href: "/catalogue/l-9",
+					updatedAt: "2026-11-29T10:00:00.000Z",
+				}],
+			},
+			briefs: {
+				ok: true,
+				data: [{
+					id: "prj-north00001",
+					title: "Northwind packaging",
+					client: "Northwind",
+					classification: "One-off",
+					budget: money(240000),
+					href: "/view/prj-north00001?type=projects",
+				}],
+			},
+			teams: {
+				ok: true,
+				data: {
+					items: [{
+						id: "t-1",
+						name: "Northloop",
+						handle: "northloop",
+						avatarUrl: null,
+						roleLabel: "Owner",
+						memberCount: 6,
+						faces: [{ name: "Ana", avatarUrl: null }, { name: "Ben", avatarUrl: null }],
+						activeProjects: 2,
+						draft: false,
+						href: "/teams/northloop",
+					}],
+					total: 1,
+					href: "/teams",
+					createHref: "/teams?create=1",
+				},
+			},
+			...over,
+		},
+	});
+}
+
+Deno.test("the band greets by first name on the viewer's clock; the avatar and the name open the profile", () => {
+	const { band } = regions(render(overview()));
+	assert(textOf(band).includes("Good afternoon, Maris"), "12:00 in London, first name only");
+	assertEquals(hrefOf(band, "home-band__name-link"), "/@maris");
+	assertEquals(hrefOf(band, "home-band__avatar"), "/@maris");
+	assert(band.includes(". Open your profile"), "the name link says where it goes");
+});
+
+Deno.test("the band's corners: the switcher and + Create, nothing else; availability is a fact under the name", () => {
+	const { band } = regions(render(overview()));
+	const corners = band.slice(
+		band.indexOf('class="home-acts"'),
+		band.indexOf("home-band__identity"),
+	);
+	assert(corners.includes("home-acts__switch"), "the switcher, at the inline start");
+	assert(corners.includes("ui-lane-create"), "+ Create, at the inline end");
+	for (const gone of ["home-acts__presence", "home-acts__settings", "home-acts__wallet"]) {
+		assertFalse(band.includes(gone), gone);
+	}
+	assertFalse(band.includes('href="/settings"'), "no settings gear in the band");
+	assertEquals(count(band, MONEY), 0, "no wallet pill: the money is in the footer");
+	assertFalse(band.includes("home-acts__more"), "no overflow menu");
+
+	const meta = band.slice(band.indexOf("home-band__meta"));
+	assert(textOf(meta).includes("Available now"), "availability is one fact in the identity's line");
+	assertFalse(/<a\b[^>]*>\s*Available now/.test(band), "and a fact, not a control");
+});
+
+Deno.test("the Overview is one spine: Needs you, then active work, the pipeline, and the footer last", () => {
+	const html = render(commandCenter());
+	assertFalse(html.includes("home-grid"), "no columns");
+	const ids = [
+		"home-attn",
+		"home-work",
+		"home-pipeline",
+		"home-drafts",
+		"home-basket",
+		"home-sched",
+		"home-pulse",
+	];
+	const at = ids.map((id) => html.indexOf(`id="${id}"`));
+	ids.forEach((id, i) => {
+		assert(at[i] > 0, `${id} is rendered`);
+		if (i > 0) assert(at[i] > at[i - 1], `${id} follows ${ids[i - 1]}`);
+	});
+
+	const pipeline = textOf(html.slice(at[2], at[3]));
+	for (const title of ["Proposals and matched briefs", "In flight", "Matched open briefs"]) {
+		assert(pipeline.includes(title), title);
+	}
+	const glance = html.slice(at[6]);
+	for (const label of ["In escrow", "Clearing (7 days)", "Available", "My teams"]) {
+		assert(textOf(glance).includes(label), label);
+	}
+	assertEquals(
+		hrefOf(glance, "home-glance__team"),
+		"/teams/northloop",
+		"the team opens its console",
+	);
+	assertEquals(count(regions(html).body, /ui-button--filled/g), 0, "the spine adds no fill");
+});
+
+Deno.test("the spine's figures are MoneyViews, every one masked while sharing", () => {
+	const plain = render(commandCenter());
+	assertFalse(plain.includes(SENTINEL));
+	assert(count(plain, MONEY) >= 6, "the footer's three, the brief's budget and more");
+	const shared = render(commandCenter(), true);
+	assertEquals(count(shared, /data-money-masked/g), count(shared, MONEY));
+});
+
+Deno.test("Needs you: unread notifications are a row of the queue; All caught up only when nothing is left", () => {
+	const home = commandCenter();
+	if (home.tab !== "overview" || !home.overview.attention.notifications.ok) {
+		throw new Error("fixture");
+	}
+	home.overview.attention.items = [];
+
+	const unread = render(home);
+	const queue = unread.slice(unread.indexOf('id="home-attn"'), unread.indexOf('id="home-work"'));
+	assert(/<a href="\/notifications">3 unread notifications<\/a>/.test(queue), "a row to open");
+	assertFalse(textOf(unread).includes("All caught up"), "three unread notices are not caught up");
+
+	home.overview.attention.notifications.data.unread = 0;
+	const calm = render(home);
+	assert(textOf(calm).includes("All caught up"));
+	assert(/href="\/explore\?category=projects"[^>]*>[\s\S]*?Explore open projects/.test(calm));
+	assert(/href="\/projects\?create=1"[^>]*>[\s\S]*?Post a brief/.test(calm));
+});
+
+Deno.test("the footer's fourth figure: a team, where one starts, or the workload; empty drafts are not shown", () => {
+	const none = render(commandCenter({
+		teams: {
+			ok: true,
+			data: { items: [], total: 0, href: "/teams", createHref: "/teams?create=1" },
+		},
+		drafts: { ok: true, data: [] },
+	}));
+	const glance = flat(none.slice(none.indexOf('id="home-pulse"')));
+	assert(glance.includes("None yet") && glance.includes("Start one from Create"), glance);
+	assertFalse(textOf(none).includes("Pick up where you left off"));
+
+	const solo = render(commandCenter({ teams: undefined }));
+	assert(
+		flat(solo.slice(solo.indexOf('id="home-pulse"'))).includes("2.4 / 10.0"),
+		"without a teams read, the workload, tabular",
+	);
+});
+
+Deno.test("analytics: Standing's pillars are segmented gauges beside the commission ladder they earn down", () => {
+	const home = HomeViewModelSchema.parse({
+		...overview(),
+		overview: undefined,
+		tab: "analytics",
+		analytics: {
+			ok: true,
+			data: {
+				side: "seller",
+				currency: "GBP",
+				inEscrowCents: 0,
+				clearing7dCents: 0,
+				availableCents: 0,
+				display: { inEscrow: SENTINEL, clearing7d: SENTINEL, available: SENTINEL },
+				workload: null,
+				standing: {
+					level: 2,
+					label: "Established",
+					score: 72,
+					pillars: {
+						velocity: null,
+						accuracy: null,
+						deadlineAdherence: {
+							key: "on_time",
+							label: "On-time delivery",
+							score: 81,
+							weight: 25,
+							baseline: false,
+						},
+					},
+					terms: [],
+					commission: {
+						currentBp: 800,
+						nextBp: 750,
+						nextLabel: "Trusted",
+						scoreToNext: 3,
+						stagesToNext: 1,
+						ladder: [
+							{ level: 1, label: "New", commissionBp: 800 },
+							{ level: 2, label: "Established", commissionBp: 800 },
+							{ level: 3, label: "Trusted", commissionBp: 750 },
+							{ level: 4, label: "Expert", commissionBp: 700 },
+							{ level: 5, label: "Elite", commissionBp: 650 },
+						],
+						platformFeeBp: 500,
+					},
+				},
+				createMastery: null,
+				earnings30d: [],
+				pipeline: [],
+			},
+		},
+	});
+	const html = render(home);
+	const meter = html.match(/<div class="home-gauge"[^>]*role="meter"[^>]*>[\s\S]*?<\/div>/)?.[0] ??
+		"";
+	assert(meter.includes('aria-valuenow="81"'), "the measured pillar is a meter");
+	assertEquals(count(meter, /data-on="true"/g), 8, "81 lights eight of ten segments");
+	assertEquals(count(html, /data-missing="true"/g) >= 2, true, "two pillars not measured yet");
+	assert(/aria-current="step"[^>]*>[\s\S]*?Established/.test(html), "the current rung is marked");
+	const text = textOf(html);
+	assert(text.includes("8.0%") && text.includes("6.5%"), "the ladder's rates");
+	assert(
+		text.includes("Trusted takes it to 7.5%: 3 more Reliability points and 1 more completed stage"),
+	);
+	assert(text.includes("no plan buys a lower rate"), "Standing is earned, never bought");
+	assert(/5\.0%\s+project fee on each stage never tapers/.test(text));
+	assertEquals(count(regions(html).body, /ui-button--filled/g), 0);
+});
+
+Deno.test("activity: an empty filter says what will appear there, and that it appears by itself", () => {
+	const home = HomeViewModelSchema.parse({
+		...overview(),
+		overview: undefined,
+		tab: "activity",
+		activity: {
+			ok: true,
+			data: {
+				category: "money",
+				categories: ["all", "money", "work"],
+				events: [],
+				cursor: null,
+				nextCursor: null,
+			},
+		},
+	});
+	const html = render(home);
+	assert(html.includes('class="home-feed__empty"'));
+	assert(textOf(html).includes("No money has moved yet"));
+	assert(html.includes('href="/home/activity?category=money"'), "the filters stay to switch away");
+	assertFalse(html.includes("Older activity"));
 });
 // #endregion

@@ -66,6 +66,17 @@ CREATE INDEX IF NOT EXISTS idx_projects_stale_drafts
     ON projects.projects (last_activity_at)
     WHERE status = 'draft' AND source_blueprint_id IS NOT NULL;
 
+-- Linked projects (Decision #678): "which projects were spun off this pipeline / this ticket?" — the
+-- board's card line and the ticket's Linked projects section read by the ticket, the FK's SET NULL
+-- by either. PARTIAL: almost every project is linked to nothing.
+CREATE INDEX IF NOT EXISTS idx_projects_source_project
+    ON projects.projects (source_project_id)
+    WHERE source_project_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_projects_source_ticket
+    ON projects.projects (source_ticket_id)
+    WHERE source_ticket_id IS NOT NULL;
+
 -- Identity-addressed invitations (Decision #108).
 --
 -- The invitee's own SELECT policy arm is `target_user_id = auth.uid()`, and "what am I invited to"

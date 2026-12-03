@@ -104,6 +104,12 @@ VAT is collected only while `tax_collection_enabled` is on (Decision #618 (1)). 
 follows the seats held: a job sets it every 5 minutes, prorated (`581d193a`, #618 (4)). A team's
 owner may grant its billing right to a named admin (`088ccab5`, #618 (5)). `/pricing` sells every
 priced plan: **Choose** opens the Checkout, **Change plan** and **Manage plan** the portal (`86c9048c`).
+It shows each price in the viewer's display currency (§11), and wherever that is not pounds it says
+what Stripe will charge beneath the estimate: "Billed at £12.99 GBP" (Decision #674). The annual
+saving it names is computed from each plan's own two prices, never a stated percentage, and rounded
+down: Pro saves £56.88 a year (36%), Pro Team £68 (19%), Business Pro £88 (18%); a plane whose plans
+save differently says "save up to N%". A plan raises limits and unlocks tools; the page never says it
+buys Standing, reviews or capacity (§16.3, §16.5).
 
 An Enterprise is **free to draft** — creating and configuring one costs nothing; going active and
 adding seats requires the subscription, the same draft-first pattern used everywhere else.
@@ -692,6 +698,25 @@ The abstract intent ("price and be paid in your own currency; see prices in your
   through two quotes is as old as the older. Every converted figure carries the mark from the server
   (its origin's `asOf`, `stale` and `provider`; FBP SV5); rendering it is **Not built yet** (Decision
   #337, ruling M5 (f); FBP UI5).
+- **Which display currency a page is drawn in: GBP-first** (Decision #674; `resolveDisplayPreferences`,
+  `apps/web/utils/currency-resolution.ts`). Resolved on the server before the first figure, in this
+  order, the first that answers winning:
+  1. the signed-in viewer's `preferred_display_currency` (the JWT claim);
+  2. a choice made on this device, the `pj.currency` cookie (the footer's currency control, the
+     checkout band, Settings);
+  3. the country the edge says the request comes from (`x-vercel-ip-country`, `cf-ipcountry`,
+     `x-country-code`), mapped to that country's display currency;
+  4. the country this browser's time zone, then languages, suggested on an earlier visit (the
+     `pj.region` cookie, written by the client on a visit the order answered from step 5 or 6, which
+     also re-draws that visit's figures once);
+  5. the first `Accept-Language` tag that names a region (a bare language never picks a currency,
+     Decision #207);
+  6. **GBP**, never USD.
+
+  The locale follows the account's, then `pj.locale`, then `en-GB`; a guest's `Accept-Language`
+  never picks it. A reader shown pounds sees a plan's price alone; any other reader sees the converted
+  estimate with the GBP charge beneath it. None of this moves a stored amount, a settlement currency
+  or what Stripe bills.
 - **A total over several currencies is an estimate that says so** (FA C13; ruling M5 (f); FBP SV5).
   A balance, the "All accounts" hero, a month's spend or a window's totals sums each currency exactly
   where it is held and converts that sum once, never each line. It carries `estimated` (anything was
@@ -1430,7 +1455,8 @@ and `personalise.ts`.
 **What never moves the score:** verification (discovery weight comes from Standing alone, §16.5) and
 any plan or payment. Paid visibility is the labelled "Promoted" slot (§1.4), never rank, and never a
 mark on a listing's organic card. Pro's former `discovery_boost` entitlement is retired, unread
-(Decision #454).
+(Decision #454). Verification does decide one thing, and it is not the score: with a verified payout
+account it is part of the curated people rails' gate (Discovery Score, below).
 
 **Client Trust Score v1** (Decision #486 (B); PRODUCT_SPEC §Reputation 3). One score per client
 party, a person or a business, kept in `reviews.client_trust_scores`.
@@ -1444,6 +1470,31 @@ party, a person or a business, kept in `reviews.client_trust_scores`.
 | Shown           | From 3 reviews; below that the score is hidden                                                           |
 | Warning         | A shown score below 3.00: the `client_trust` demotion above, and the Informed Consent before a proposal or a hire |
 | Recomputed      | On every reveal, edit, withdrawal or hiding of a revealed review, every dispute ruling, and daily        |
+
+**Discovery Score** (Decisions #670, #675; PRODUCT_SPEC §Reputation & Discovery 2). One earned
+0–1000 score per seller, computed by `search.fn_compute_freelancer_discovery_score` and
+`search.fn_compute_team_discovery_score`, cached in `search.discovery_readiness` with a daily row in
+`search.discovery_score_history`. It never enters the quality score above; it only decides, with the
+gate, whom the curated people rails may show.
+
+| Dial                 | Value                                                                                                    |
+| :------------------- | :------------------------------------------------------------------------------------------------------- |
+| Scale and tiers      | 0–1000 · Getting Started 0–399 · Emerging 400–599 · Established 600–799 · Top Tier 800–1000               |
+| Phases               | Phase 1 (setup) 400 in four steps · Phase 2 (growth) 600 in four factors, counted only once every Phase 1 step is complete |
+| Freelancer setup     | Email & account details 50 (a confirmed email 30 · full name and date of birth 20) · identity & payout 120 (KYC 60 · a verified payout account 60; unlocks Explore) · profile 100 (photo · headline · bio · catalogue skills · published working hours, 20 each) · first offer 130 (a published service or product, or a proposal sent) |
+| Team setup           | Introduce & publish 50 (headline and story 25 · active and public 25) · roster 120 (40 per member through the gate, at most 2 · 40 for two distinct roles; unlocks Explore) · identity 100 (a cover 30 · 15 per showcase piece, at most 2 · an active payout split 40) · first offer 130 (a published team listing, or a team proposal sent) |
+| Catalogue (200)      | Live listings 80 (20 each, at most 4) · shown work 50 (pro rata to 3 pieces: public portfolio items, or a team's showcase) · covers 40 (the share of live listings with a cover) · rated services 30 (the share of services with a rating) |
+| Ratings (180)        | Average 90: a Bayesian mean with 3 phantom 4.0★ reviews, 0 at 4.0 rising to full at 4.8 · volume 50 (pro rata to 10 visible reviews) · repeat buyers 40 (buyers with released escrow on 2+ projects, full at a 30% share) |
+| Standing (140)       | Standing score 60 (pro rata; 0 while a trust penalty is active) · delivery 50 (½ on-time rate · ¼ estimate accuracy, or on-time without estimates · ¼ the efficiency composite; from `standing_min_delivery_history`) · completed stages 30 (3 each, at most 10) |
+| Search (80)          | Catalogue skills 30 (5 each, at most 6; a team's members' and listings' together) · available 20 (limited 10; a team's best member) · replying 30 (a 90-day median first reply under 24 h, or no messages yet; 15 under 48 h; a team's members' median) |
+| Rail bar             | The gate passed **and** a score of at least **400** (`discovery_rail_min_score`, a platform param): Phase 1 complete |
+| Rails it gates       | The Explore Home's "Freelancers to watch out for", its team shelves and the people it recommends from them; never browse, search, the personal rails, Trending or a direct link |
+| Freelancer gate      | Identity verified · a verified payout account · availability neither unavailable nor hidden · a public profile |
+| Team gate            | Active · public · at least 2 active members through the freelancer gate                                  |
+| Growth actions shown | At most 3: the most points still open first, a signal with nowhere to act never offered                 |
+| Week's change        | The score now minus the latest daily score at least 7 days old (else the earliest before today); history kept 35 days |
+| Freshness            | Recomputed by triggers on the facts it reads and swept daily at 03:41 for the time-based ones; the rails read the catalogue cache, so a change shows within its 5-minute lifetime |
+| Never counts         | Any plan, entitlement, subscription, wallet balance, payment or promotion: Free and Pro score the same      |
 
 ### 16.8 Asset protection (Decision #393)
 

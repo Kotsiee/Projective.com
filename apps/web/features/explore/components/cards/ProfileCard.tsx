@@ -6,6 +6,8 @@ import { StatusChip } from "../StatusChip.tsx";
 import { VerifiedBadge } from "../VerifiedBadge.tsx";
 import CardActions from "../../islands/CardActions.island.tsx";
 import { cardAccent } from "../../core/accent.ts";
+import { coverArt, coverPatternId } from "../../core/cover-art.ts";
+import { KhatamField } from "../KhatamField.tsx";
 import { CardReveal, NewFact } from "../CardReveal.tsx";
 import { isNew, languageSummary, profileMetrics, profileSignals } from "../../core/card-signals.ts";
 import { cardMenuFacts } from "../../core/card-menu.ts";
@@ -76,6 +78,7 @@ export function ProfileCard(
 					src={item.cover}
 					placeholder={item.coverPlaceholder}
 					loading="lazy"
+					fallback={<CoverFallback id={item.id} seed={item.owner.handle || item.id} />}
 				/>
 				{signals.length > 0 && (
 					<span class="ex-signals">
@@ -153,5 +156,30 @@ export function ProfileCard(
 			{/* The live catalogue fills `summary` with the headline already shown above; never reveal it twice. */}
 			{item.summary.trim() !== item.craft.trim() && <CardReveal text={item.summary} />}
 		</article>
+	);
+}
+
+/**
+ * The cover a profile shows when it has no photo, or its photo fails (Decision #669): the gateway's
+ * khatam lattice over a tonal wash of the card's own accent, each knob derived from the handle
+ * ({@link coverArt}) so a seller keeps one cover everywhere and a rail of new sellers never repeats in
+ * step. It replaces the image glyph on grey that read as a broken page rather than a new profile.
+ */
+function CoverFallback({ id, seed }: { id: string; seed: string }): JSX.Element {
+	const art = coverArt(seed);
+	return (
+		<span
+			class="ex-pcard__coverart"
+			style={vars({ "--ex-cover-angle": `${art.angle}deg`, "--ex-cover-mix": `${art.mix}%` })}
+		>
+			<KhatamField
+				id={coverPatternId(id)}
+				class="ex-pcard__coverweave"
+				scale={art.scale}
+				rotate={art.rotate}
+				x={art.x}
+				y={art.y}
+			/>
+		</span>
 	);
 }

@@ -611,3 +611,13 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'The most a reviewer may set on one content penalty: severity points and days before it lapses (security.fn_issue_content_penalty refuses more with 22023). Missing: 50 and 730. Only a reason''s default may never lapse (T&S R4, Decision #625).')
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
+
+-- #region Discovery Score (Decisions #670, #675)
+-- The score a freelancer or team needs, beside the marketplace eligibility gate, to appear on
+-- Explore's curated people rails (search.discovery_readiness.rail_eligible): 400, Phase 1 complete
+-- (Decision #675 ruling (b)). finance-model.md §16.7.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('discovery_rail_min_score', '400'::jsonb,
+        'The Discovery Score (0-1000) a freelancer or team needs, with the marketplace eligibility gate, to appear on Explore''s curated people rails: 400 is Phase 1 complete. It never moves ranking (Decisions #670, #675).')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion

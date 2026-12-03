@@ -334,7 +334,21 @@ export function BookingCtaRig(props: BookingCtaRigProps): JSX.Element {
 				</div>
 			)}
 
-			<ContactPopover offer={offer.value} variant={layout === "bar" ? "block" : "ghost"} />
+			{
+				/*
+				 * Contact is the card's SECONDARY when nothing else is: an outlined neutral pill under the
+				 * primary (§D.7.2 item 4). Beside a basket line or a waitlist primary — both already
+				 * outlined — it stays the ghost tertiary, so two outlined pills never compete.
+				 */
+			}
+			<ContactPopover
+				offer={offer.value}
+				variant={layout === "bar"
+					? "block"
+					: waitlist || (cta.secondary?.kind === "add_to_basket" && onAddToBasket)
+					? "ghost"
+					: "outlined"}
+			/>
 
 			{error.value && <p class="evp-cta__reason" role="alert">{error.value}</p>}
 

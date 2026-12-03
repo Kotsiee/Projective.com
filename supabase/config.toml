@@ -71,9 +71,10 @@ enabled = true
 # it live; nothing in the app ships a copy of this data. Their
 # NUMBERS are the dependency order — identities, then the image assets they wear, then entities,
 # listings, projects, money, messages, the search index that projects them all, each seller's
-# Standing, and last 90 days of listing traffic rolled up for the sellers' Analytics (09_search.sql,
-# 11_standing.sql and 13_analytics.sql are hand-written SQL over the earlier files, carrying no data
-# of their own). A lexicographic glob sorts them into
+# Standing, the last 90 days of listing traffic rolled up for the sellers' Analytics, and last each
+# seller's Discovery Readiness (09_search.sql, 11_standing.sql, 13_analytics.sql and
+# 14_discovery_readiness.sql are hand-written SQL over the earlier files, carrying no data of their
+# own). A lexicographic glob sorts them into
 # exactly that order. Every seeded account signs in as <username>@projective.dev / password123.
 #
 # This is a glob rather than a single `seed.sql` of `\ir` includes because the CLI executes seed

@@ -13,11 +13,18 @@ import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
 import { parseDismissed, promoVisible, withDismissed } from "../core/promo-model.ts";
 import type { CtaPromo } from "../types/explore-types.ts";
 import "../styles/explore.css";
+import "../styles/explore-banners.css";
 
 export interface PromoGateProps {
 	id: string;
 	/** The slot's title, for the dismiss control's accessible name. */
 	title: string;
+	/**
+	 * The banner's format (Decision #669). The dismiss control sits over the banner's top-right corner,
+	 * which is charcoal on a `proof` banner, photograph on a `photo` one, and either on a `split` one
+	 * depending on whether its tracks sit side by side — the sheet picks its ink from this.
+	 */
+	format: CtaPromo["format"];
 	audience: CtaPromo["audience"];
 	dismissible: boolean;
 	/** Whether the signed-in viewer can already sell, as the server resolved it. */
@@ -29,13 +36,19 @@ export interface PromoGateProps {
 
 /**
  * PromoGate — the Home section that hosts a gated promo slot: it withholds the slot from an audience
- * it does not address, honours this device's dismissals, and renders the dismiss control.
+ * it does not address, honours this device's dismissals, and renders the dismiss control, an icon-only
+ * ghost `close` button pinned inside the banner's top-right corner.
  *
  * Dismissals live in `localStorage`, so they are applied after hydration. The gated slots sit below
  * the fold, so the reveal-then-hide happens out of view.
+ *
+ * It is also the CSS carrier of the conversion banners (`explore-banners.css`): they are server
+ * components rendered as this island's children, and a sheet a server component imports reaches no
+ * page.
  */
 export default function PromoGate(
-	{ id, title, audience, dismissible, viewerFreelancer, viewerRestricted, children }: PromoGateProps,
+	{ id, title, format, audience, dismissible, viewerFreelancer, viewerRestricted, children }:
+		PromoGateProps,
 ): JSX.Element {
 	const dismissed = useSignal<string[]>([]);
 	const seam = useSignal<DevSeamState | null>(null);
@@ -85,7 +98,11 @@ export default function PromoGate(
 			hidden={!visible}
 			ref={rootRef}
 		>
-			<div class={`ex-promo-gate${dismissible ? " ex-promo-gate--dismissible" : ""}`}>
+			<div
+				class={`ex-promo-gate ex-promo-gate--${format}${
+					dismissible ? " ex-promo-gate--dismissible" : ""
+				}`}
+			>
 				{children}
 				{dismissible && (
 					<Button
@@ -96,7 +113,7 @@ export default function PromoGate(
 						severity="secondary"
 						class="ex-promo-gate__dismiss"
 						icon={<Icon name="close" size="sm" />}
-						aria-label={`Dismiss ${title}`}
+						aria-label={`Dismiss banner: ${title}`}
 						onClick={dismiss}
 					/>
 				)}

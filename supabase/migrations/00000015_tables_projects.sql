@@ -181,7 +181,33 @@ last_activity_at timestamptz NOT NULL DEFAULT now(),
 -- audit half of `status = 'archived'`: the status says what, this says when.
 archived_at timestamptz,
 
+-- Provenance (Decision #678): the pipeline this engagement was spun off from, and optionally the one
+-- ticket of it that asked for the work. A PEER of that pipeline, never a part of it: the linked
+-- project keeps its own status, escrows, rooms, roster, handover and W_i, and nothing on the source
+-- side reads these columns to decide anything about itself, so the source's money, its stage
+-- openings and its RLS are untouched by the link. Who may read the linked project is still decided
+-- by the linked project's own policies, and the same holds the other way round.
+--
+-- Written ONCE, at birth, by projects.create_project, which checks that the creator reviews the
+-- source pipeline (projects.fn_assert_link_source). No client role writes either column: there is no
+-- UPDATE grant on them (00002520, closed by default) and `trg_projects_derived` refuses an anon or
+-- authenticated write (00001895), so a link is never re-pointed after the fact.
+--
+-- SET NULL, never CASCADE, on both: archiving or deleting the source ticket or pipeline must not
+-- take a standalone engagement with it. Only the pointer goes, and `trg_projects_provenance` clears
+-- the ticket with its pipeline so `ck_projects_source_ticket_project` survives the cascade.
+source_project_id uuid,
+-- The ticket's FOREIGN KEY is declared in the trailing `00000035_tables_fk_projects_provenance.sql`:
+-- `projects.tickets` references this table, so the pair is circular and cannot both be inline.
+source_ticket_id uuid,
+
   CONSTRAINT projects_pkey PRIMARY KEY (id),
+  CONSTRAINT projects_source_project_id_fkey FOREIGN KEY (source_project_id) REFERENCES projects.projects(id) ON DELETE SET NULL,
+  -- A ticket link always names its pipeline too, so "spun off from which pipeline?" has one answer
+  -- without a join through a ticket that may since have gone.
+  CONSTRAINT ck_projects_source_ticket_project CHECK (source_ticket_id IS NULL OR source_project_id IS NOT NULL),
+  -- A project is never its own source.
+  CONSTRAINT ck_projects_source_not_self CHECK (source_project_id IS DISTINCT FROM id),
   CONSTRAINT projects_client_business_id_fkey FOREIGN KEY (client_business_id) REFERENCES org.business_profiles(id),
   CONSTRAINT projects_owner_user_id_fkey FOREIGN KEY (owner_user_id) REFERENCES org.users_public(user_id),
   CONSTRAINT projects_owner_team_id_fkey FOREIGN KEY (owner_team_id) REFERENCES org.teams(id),
@@ -747,6 +773,46 @@ CREATE TABLE projects.project_attachments (
     CONSTRAINT project_attachments_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects.projects (id),
     CONSTRAINT project_attachments_file_fkey FOREIGN KEY (attachment_id) REFERENCES files.items (id) ON DELETE CASCADE
 );
+
+-- #region Engagement terms
+-- WHICH agreement governs the work on an engagement (Decision #671): the platform's standard terms,
+-- or a contract the client supplies as a PDF, plus an optional plain-text addendum. At most one row
+-- per project, written by projects.save_project_terms (00001130) on the first save that touches the
+-- contract and never deleted; a project with no row is on the standard terms with no addendum, which
+-- is also what every seeded project reads as (the seeds load with triggers off, so a row created by
+-- trigger would be missing for them).
+--
+-- A table of its own rather than columns on `projects.projects`, because that row is readable by
+-- `anon` for every active public listing (00002520 grants SELECT to anon; the "Public can view
+-- active published projects" policy). Which contract binds the parties, and any extra terms the
+-- client wrote, are for the parties and the people applying, never for an anonymous reader; RLS
+-- filters rows, not columns, so the only way to keep them off the listing read is a second table
+-- with its own policies (00002011).
+--
+-- Escrow holds, payouts and Fair Exit always run on Projective's Escrow Terms, whatever the custom
+-- contract says: this row records the agreement the parties chose for the work itself, and no
+-- door reads it to move money.
+CREATE TABLE projects.project_terms (
+    project_id uuid NOT NULL,
+    -- `platform`: Projective's standard terms (Terms, Escrow Terms, IP Transfer Deed, by version).
+    -- `custom`: the client's own contract, attached below. Text + CHECK, as `nda_source` is: a
+    -- custom choice with nothing attached yet is a real state the form holds and warns about.
+    contract_source text NOT NULL DEFAULT 'platform',
+    -- The custom contract, by reference to the owner's asset, never a copy. ON DELETE SET NULL for
+    -- the reason `nda_document_id` gives: removing a file must not delete a project, and a custom
+    -- choice with no document is the "meant to attach" state publishing already refuses.
+    contract_document_id uuid,
+    -- Extra terms in the client's words, on top of whichever agreement governs. NULL when none.
+    contract_addendum text,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT project_terms_pkey PRIMARY KEY (project_id),
+    CONSTRAINT project_terms_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects.projects (id) ON DELETE CASCADE,
+    CONSTRAINT project_terms_contract_document_id_fkey FOREIGN KEY (contract_document_id) REFERENCES files.items (id) ON DELETE SET NULL,
+    CONSTRAINT ck_project_terms_source CHECK (contract_source IN ('platform', 'custom')),
+    CONSTRAINT ck_project_terms_document CHECK (contract_source = 'custom' OR contract_document_id IS NULL),
+    CONSTRAINT ck_project_terms_addendum CHECK (contract_addendum IS NULL OR char_length(contract_addendum) <= 4000)
+);
+-- #endregion
 
 CREATE TABLE projects.project_required_skills (
     project_id uuid NOT NULL,

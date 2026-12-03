@@ -2,111 +2,69 @@ import type {
 	HomeActiveProject,
 	HomeAttention,
 	HomeBasket,
-	HomeChecklist,
+	HomeBrief,
+	HomeDraft,
 	HomeProposalAllowance,
+	HomeProposals,
+	HomePulse,
 	HomeRead,
+	HomeTeams,
 	HomeUpcoming,
 	HomeViewModel,
 } from "@projective/types/home";
 import { isOwnerRole } from "@projective/types/projects";
-import { MetaLine, MoneyView } from "@projective/ui/display";
+import { MetaLine, MoneyView, StatTile, StatTileRow } from "@projective/ui/display";
 import { ProgressBar } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
-import { Icon } from "@projective/ui/icons";
+import { Icon, type IconName } from "@projective/ui/icons";
 import { ScrollRail } from "@projective/ui/layout";
 import { Obscure } from "@projective/ui/utils";
 import {
 	ATTENTION_ACTION,
 	ATTENTION_ICON,
-	checklistIcon,
 	dayLabel,
+	formatDate,
 	formatTime,
 	timeRemaining,
 } from "../core/home-view.ts";
-import { joinOffered, roomText, setupCtaTone } from "../core/home-regions.ts";
+import { joinOffered, roomText } from "../core/home-regions.ts";
 import { HomeNotice, HomeSection } from "./HomeSection.tsx";
+import { HomeReadinessSlot } from "./HomeReadinessSlot.tsx";
 
 /**
- * HomeOverviewView — `/home`'s Overview (Decision #633): the setup checklist, what needs the viewer,
- * active work, the next 48 hours and the basket, each an unboxed region that fails alone.
+ * HomeOverviewView — `/home`'s Overview (Decisions #633, #676, #677): one centred editorial spine,
+ * action first. The readiness strip (a seller's Discovery Score, a buyer's setup) is one line at the
+ * top; then what needs the viewer — one queue, unread notifications included, "All caught up" only
+ * when it is truly empty; then active work, the primary focus; then proposals and matched briefs,
+ * drafts, the basket and the next 48 hours; and last a four-figure footer of money and teams. Every
+ * section is an unboxed region that fails alone.
  *
- * The page body is one decision region with one fill: the checklist's next step (`setupCtaTone` —
- * tier 1 only where it starts a money flow). Every row action is a text button (§B.8.2), every figure
- * a `MoneyView`, every fact MetaLine text (§B.11), and a meeting's room address and a client's name
- * are omit-tier under screen sharing (§B.14): not rendered, while Join keeps working.
+ * The page body holds no fill: every action is a text button or link (§B.8.2), every figure a
+ * `MoneyView` in the viewer's display currency, every fact MetaLine text (§B.11), and a meeting's room
+ * address and a client's name are omit-tier under screen sharing (§B.14): not rendered, while Join
+ * keeps working.
  */
 
 type Overview = Extract<HomeViewModel, { tab: "overview" }>;
 
-// #region Setup checklist
-function SetupChecklist({ read }: { read: HomeRead<HomeChecklist> }) {
-	if (!read.ok) {
-		return (
-			<HomeSection id="home-setup" title="Get set up">
-				<HomeNotice text={read.message} />
-			</HomeSection>
-		);
-	}
-	const list = read.data;
-	if (list.totalCount === 0 || list.completedCount === list.totalCount) return null;
-	const cta = list.primaryCta;
-	const percent = Math.round((list.completedCount / list.totalCount) * 100);
-	return (
-		<HomeSection id="home-setup" title="Get set up" class="home-setup">
-			<div class="home-setup__progress">
-				<MetaLine
-					items={[{ text: `${list.completedCount} of ${list.totalCount} complete`, tabular: true }]}
-				/>
-				<ProgressBar
-					value={percent}
-					aria-label={`${list.completedCount} of ${list.totalCount} setup steps complete`}
-				/>
-			</div>
-			<ol class="home-list">
-				{list.steps.map((step) => {
-					const primary = !step.done && cta?.key === step.key;
-					const linked = !step.done && step.actionable && !primary;
-					return (
-						<li key={step.key} class="home-setup__step" data-done={String(step.done)}>
-							<div class="home-row">
-								<span class="home-row__glyph" aria-hidden="true">
-									<Icon name={step.done ? "check" : checklistIcon(step.key)} size="sm" />
-								</span>
-								<div class="home-row__text">
-									<p class="home-row__title">
-										{linked ? <a href={step.href}>{step.label}</a> : step.label}
-										{step.done ? <span class="ui-visually-hidden">(done)</span> : null}
-									</p>
-									{!step.done && step.note ? <p class="home-row__note">{step.note}</p> : null}
-								</div>
-								<div class="home-row__end">
-									{primary && cta
-										? <Button href={cta.href} size="sm" label={cta.label} {...setupCtaTone(cta)} />
-										: linked
-										? (
-											<Icon
-												name="chevron-right"
-												size="xs"
-												class="home-setup__chevron"
-												aria-hidden="true"
-											/>
-										)
-										: null}
-								</div>
-							</div>
-						</li>
-					);
-				})}
-			</ol>
-		</HomeSection>
-	);
-}
-// #endregion
+/** Where a seller looks for open work: Explore filtered to open project briefs. */
+export const OPEN_BRIEFS_HREF = "/explore?category=projects";
 
-// #region Needs attention
-function AttentionQueue({ attention, now }: { attention: HomeAttention; now: number }) {
+// #region Needs you
+function AttentionQueue(
+	{ attention, now, exploreHref, postHref }: {
+		attention: HomeAttention;
+		now: number;
+		/** Where to find open work; `null` for a viewer who does not sell. */
+		exploreHref: string | null;
+		/** The Create menu's Create Project; `null` where it is not offered. */
+		postHref: string | null;
+	},
+) {
 	const inbox = attention.notifications.ok ? attention.notifications.data : null;
-	const count = attention.items.length;
+	const unread = inbox && inbox.unread > 0 ? inbox : null;
+	// One queue: the unread notifications are a row of it, so "All caught up" means truly nothing.
+	const count = attention.items.length + (unread ? 1 : 0);
 	return (
 		<HomeSection
 			id="home-attn"
@@ -115,23 +73,74 @@ function AttentionQueue({ attention, now }: { attention: HomeAttention; now: num
 				? <MetaLine as="span" items={[{ text: `${count} open`, tabular: true }]} />
 				: null}
 		>
-			{inbox && inbox.unread > 0
-				? (
-					<a class="home-inbox" href={inbox.href}>
-						<Icon name="bell" size="sm" aria-hidden="true" />
-						<span class="home-inbox__text">
-							{inbox.unread === 1
-								? "1 unread notification"
-								: `${inbox.unread} unread notifications`}
-						</span>
-						<Icon name="chevron-right" size="xs" aria-hidden="true" />
-					</a>
-				)
-				: null}
 			{count === 0
-				? <MetaLine class="home-sec__empty" items={["Nothing needs you right now."]} />
+				? (
+					<div class="home-calm">
+						<p class="home-calm__title">
+							<Icon name="check" size="sm" aria-hidden="true" />
+							<span>All caught up</span>
+						</p>
+						<p class="home-row__note">
+							Deliveries to review, approvals, invitations and claims land here the moment they need
+							you.
+						</p>
+						{exploreHref || postHref
+							? (
+								<div class="home-calm__links">
+									{exploreHref
+										? (
+											<Button
+												href={exploreHref}
+												variant="text"
+												size="sm"
+												label="Explore open projects"
+												icon={<Icon name="arrow-right" />}
+												iconPos="right"
+											/>
+										)
+										: null}
+									{postHref
+										? (
+											<Button
+												href={postHref}
+												variant="text"
+												size="sm"
+												label="Post a brief"
+												icon={<Icon name="arrow-right" />}
+												iconPos="right"
+											/>
+										)
+										: null}
+								</div>
+							)
+							: null}
+					</div>
+				)
 				: (
 					<ol class="home-list">
+						{unread
+							? (
+								<li key="inbox">
+									<div class="home-row">
+										<span class="home-row__glyph" aria-hidden="true">
+											<Icon name="bell" size="sm" />
+										</span>
+										<div class="home-row__text">
+											<p class="home-row__title">
+												<a href={unread.href}>
+													{unread.unread === 1
+														? "1 unread notification"
+														: `${unread.unread} unread notifications`}
+												</a>
+											</p>
+										</div>
+										<div class="home-row__end">
+											<Button href={unread.href} variant="text" size="sm" label="Open" />
+										</div>
+									</div>
+								</li>
+							)
+							: null}
 						{attention.items.map((item) => {
 							const due = timeRemaining(item.dueAt, now);
 							return (
@@ -165,7 +174,6 @@ function AttentionQueue({ attention, now }: { attention: HomeAttention; now: num
 																<MoneyView
 																	minor={item.amount.cents}
 																	currency={item.amount.currency}
-																	displayCurrency={item.amount.currency}
 																	size="body"
 																/>
 															),
@@ -285,14 +293,68 @@ function allowanceFacts(allowance: HomeProposalAllowance) {
 	];
 }
 
+/** The proposals awaiting a client's answer: the first half of "Proposals and matched briefs". */
+function ProposalsInFlight(
+	{ read, locale, timeZone }: {
+		read: HomeRead<HomeProposals>;
+		locale: string;
+		timeZone: string;
+	},
+) {
+	if (!read.ok) return <HomeNotice text={read.message} />;
+	const { pending, items } = read.data;
+	return (
+		<div class="home-props" aria-labelledby="home-props-title">
+			<h3 id="home-props-title" class="home-sub">
+				<span>In flight</span>
+				<MetaLine as="span" items={[{ text: `${pending} awaiting a reply`, tabular: true }]} />
+			</h3>
+			{items.length === 0
+				? (
+					<MetaLine
+						class="home-sec__empty"
+						items={["No proposal is waiting on a client. Send one from any open brief."]}
+					/>
+				)
+				: (
+					<ol class="home-list">
+						{items.map((p) => (
+							<li key={p.id}>
+								<div class="home-row">
+									<span class="home-row__glyph" aria-hidden="true">
+										<Icon name="send" size="sm" />
+									</span>
+									<div class="home-row__text">
+										<p class="home-row__title">
+											<a href={p.href}>{p.projectTitle}</a>
+										</p>
+										<MetaLine
+											items={[
+												p.detail,
+												p.teamName ? `For ${p.teamName}` : null,
+												{ text: `Sent ${formatDate(p.sentAt, locale, timeZone)}`, tabular: true },
+											]}
+										/>
+									</div>
+									<div class="home-row__end">
+										<Button href={p.href} variant="text" size="sm" label="Open brief" />
+									</div>
+								</div>
+							</li>
+						))}
+					</ol>
+				)}
+		</div>
+	);
+}
+
+/** The engagements in flight — the spine's primary focus, right under what needs the viewer. */
 function ActiveWork({ work }: { work: Overview["overview"]["activeWork"] }) {
 	const read = work.projects;
-	const allowance = work.allowance?.ok ? work.allowance.data : null;
 	return (
 		<HomeSection
 			id="home-work"
 			title="Active work"
-			aside={allowance ? <MetaLine as="span" items={allowanceFacts(allowance)} /> : null}
 			link={read.ok && read.data.total > 0
 				? { label: "View all projects", href: read.data.href }
 				: undefined}
@@ -315,90 +377,165 @@ function ActiveWork({ work }: { work: Overview["overview"]["activeWork"] }) {
 }
 // #endregion
 
-// #region Upcoming
-const SITTING_LABEL: Readonly<Record<HomeUpcoming["items"][number]["kind"], string>> = {
-	session: "1-on-1 session",
-	group_session: "Group session",
-	discovery_call: "Discovery call",
+// #region Drafts and matched briefs
+const DRAFT_LABEL: Readonly<Record<HomeDraft["kind"], string>> = {
+	project: "Project brief",
+	service: "Service",
+	product: "Product",
 };
 
-function UpcomingSchedule(
-	{ read, now, locale, timeZone }: {
-		read: HomeRead<HomeUpcoming>;
-		now: number;
+const DRAFT_ICON: Readonly<Record<HomeDraft["kind"], IconName>> = {
+	project: "projects",
+	service: "service",
+	product: "box",
+};
+
+/** Unpublished briefs and listings — "Continue where you left off". Absent when there are none. */
+function Drafts(
+	{ read, locale, timeZone }: {
+		read: HomeRead<HomeDraft[]> | null;
 		locale: string;
 		timeZone: string;
 	},
 ) {
+	if (!read) return null;
+	if (!read.ok) {
+		return (
+			<HomeSection id="home-drafts" title="Pick up where you left off">
+				<HomeNotice text={read.message} />
+			</HomeSection>
+		);
+	}
+	if (read.data.length === 0) return null;
 	return (
-		<HomeSection
-			id="home-sched"
-			title="Next 48 hours"
-			link={{ label: "Open calendar", href: "/calendar" }}
-		>
-			{!read.ok
-				? <HomeNotice text={read.message} />
-				: read.data.items.length === 0
-				? <MetaLine class="home-sec__empty" items={["Nothing is booked in the next 48 hours."]} />
+		<HomeSection id="home-drafts" title="Pick up where you left off">
+			<ol class="home-list">
+				{read.data.map((draft) => (
+					<li key={draft.id}>
+						<div class="home-row">
+							<span class="home-row__glyph" aria-hidden="true">
+								<Icon name={DRAFT_ICON[draft.kind]} size="sm" />
+							</span>
+							<div class="home-row__text">
+								<p class="home-row__title">
+									<a href={draft.href}>{draft.title}</a>
+								</p>
+								<MetaLine
+									items={[
+										DRAFT_LABEL[draft.kind],
+										{
+											text: `Edited ${formatDate(draft.updatedAt, locale, timeZone)}`,
+											tabular: true,
+										},
+									]}
+								/>
+							</div>
+							<div class="home-row__end">
+								<Button href={draft.href} variant="text" size="sm" label="Continue" />
+							</div>
+						</div>
+					</li>
+				))}
+			</ol>
+		</HomeSection>
+	);
+}
+
+/**
+ * Open briefs matching a seller's skills, each with its escrow budget converted to the viewer's
+ * display currency — offered while the seller has fewer than two live engagements, so Home always has
+ * a next move. The second half of "Proposals and matched briefs".
+ */
+function MatchedBriefs({ read }: { read: HomeRead<HomeBrief[]> }) {
+	return (
+		<div class="home-props" aria-labelledby="home-briefs-title">
+			<h3 id="home-briefs-title" class="home-sub">
+				<span>Matched open briefs</span>
+				<Button
+					href={OPEN_BRIEFS_HREF}
+					variant="text"
+					size="sm"
+					label="Explore open projects"
+					icon={<Icon name="arrow-right" />}
+					iconPos="right"
+				/>
+			</h3>
+			{!read.ok ? <HomeNotice text={read.message} /> : read.data.length === 0
+				? (
+					<MetaLine
+						class="home-sec__empty"
+						items={[
+							"No open brief matches your skills yet. Add skills to your profile to see more.",
+						]}
+					/>
+				)
 				: (
 					<ol class="home-list">
-						{read.data.items.map((item) => {
-							const room = roomText(item);
-							return (
-								<li key={item.id}>
-									<div class="home-row">
-										<time class="home-sched__time" dateTime={item.startsAt}>
-											{formatTime(item.startsAt, locale, timeZone)}
-										</time>
-										<div class="home-row__text">
-											<p class="home-row__title">
-												{item.href ? <a href={item.href}>{item.title}</a> : item.title}
-											</p>
-											<MetaLine
-												items={[
-													dayLabel(item.startsAt, now, locale, timeZone),
-													SITTING_LABEL[item.kind],
-													{
-														text: `Until ${formatTime(item.endsAt, locale, timeZone)}`,
-														tabular: true,
-													},
-													room
-														? {
-															text: "Room",
-															node: <Obscure tier="omit" class="home-sched__room">{room}</Obscure>,
-														}
-														: null,
-												]}
-											/>
-										</div>
-										<div class="home-row__end">
-											{joinOffered(item) && item.joinUrl
-												? (
-													<Button
-														href={item.joinUrl}
-														variant="text"
-														size="sm"
-														icon={<Icon name="video" />}
-														label="Join"
-													/>
-												)
-												: (
-													<MetaLine
-														as="span"
-														size="xs"
-														items={[{
-															text: `Join opens ${formatTime(item.joinOpensAt, locale, timeZone)}`,
-															tabular: true,
-														}]}
-													/>
-												)}
-										</div>
+						{read.data.map((brief) => (
+							<li key={brief.id}>
+								<div class="home-row">
+									<span class="home-row__glyph" aria-hidden="true">
+										<Icon name="projects" size="sm" />
+									</span>
+									<div class="home-row__text">
+										<p class="home-row__title">
+											<a href={brief.href}>{brief.title}</a>
+										</p>
+										<MetaLine items={[brief.client, brief.classification]} />
 									</div>
-								</li>
-							);
-						})}
+									<div class="home-row__end home-row__figure">
+										{brief.budget
+											? (
+												<span class="home-brief__budget">
+													<span class="ui-visually-hidden">Escrow budget</span>
+													<MoneyView
+														minor={brief.budget.cents}
+														currency={brief.budget.currency}
+														size="body"
+													/>
+												</span>
+											)
+											: null}
+									</div>
+								</div>
+							</li>
+						))}
 					</ol>
 				)}
+		</div>
+	);
+}
+
+/**
+ * Proposals and matched briefs (Decision #677): a seller's pipeline under their active work — the
+ * proposals awaiting an answer, with the allowance that sends them, then the open briefs that match.
+ * Absent for a buyer, and for a seller with neither part.
+ */
+function ProposalsAndBriefs(
+	{ proposals, briefs, allowance, locale, timeZone }: {
+		proposals: HomeRead<HomeProposals> | null;
+		briefs: HomeRead<HomeBrief[]> | null;
+		allowance: HomeProposalAllowance | null;
+		locale: string;
+		timeZone: string;
+	},
+) {
+	if (!proposals && !briefs) return null;
+	const title = proposals && briefs
+		? "Proposals and matched briefs"
+		: proposals
+		? "Proposals"
+		: "Matched open briefs";
+	return (
+		<HomeSection
+			id="home-pipeline"
+			title={title}
+			aside={allowance ? <MetaLine as="span" items={allowanceFacts(allowance)} /> : null}
+		>
+			{proposals
+				? <ProposalsInFlight read={proposals} locale={locale} timeZone={timeZone} />
+				: null}
+			{briefs ? <MatchedBriefs read={briefs} /> : null}
 		</HomeSection>
 	);
 }
@@ -457,12 +594,7 @@ function BasketRail({ read }: { read: HomeRead<HomeBasket> | null }) {
 						<p class="home-basket__title">
 							{item.href ? <a href={item.href}>{item.title}</a> : item.title}
 						</p>
-						<MoneyView
-							minor={item.priceCents}
-							currency={item.currency}
-							displayCurrency={item.currency}
-							size="body"
-						/>
+						<MoneyView minor={item.priceCents} currency={item.currency} size="body" />
 					</li>
 				))}
 			</ScrollRail>
@@ -471,22 +603,260 @@ function BasketRail({ read }: { read: HomeRead<HomeBasket> | null }) {
 }
 // #endregion
 
-/** The Overview's sections, in reading order. */
+// #region At a glance
+/** A footer figure: the amount as a `MoneyView` in the viewer's display currency, masked when sharing. */
+function money(cents: number, currency: string) {
+	return <MoneyView minor={cents} currency={currency} size="figure" />;
+}
+
+/**
+ * The teams tile: the person's first team (owned first, then the busiest) linked to its console, and
+ * how many more there are — or, with none, where one is started. A failed read gives no tile.
+ */
+function TeamsTile({ read }: { read: HomeRead<HomeTeams> }) {
+	if (!read.ok) return null;
+	const [first] = read.data.items;
+	if (!first) {
+		return (
+			<StatTile
+				label="My teams"
+				value="None yet"
+				caption={read.data.createHref ? "Start one from Create" : "Teams share staged work"}
+			/>
+		);
+	}
+	const more = read.data.total - 1;
+	return (
+		<StatTile
+			label="My teams"
+			value={<a class="home-glance__team" href={first.href}>{first.name}</a>}
+			caption={more > 0 ? `${first.roleLabel}, and ${more} more` : first.roleLabel}
+		/>
+	);
+}
+
+/**
+ * At a glance (Decision #677): the spine's footer, one hairline-parted row of four figures — a
+ * seller's In escrow · Clearing (7 days) · Available and their teams (or, at a team's home, its
+ * workload); a buyer's In escrow · Available · Awaiting approval · Engagements. Every amount is a
+ * `MoneyView` in the viewer's display currency. It sits under the work, so the money is there at a
+ * glance without competing with it.
+ */
+function AtAGlance(
+	{ read, teams, walletHref }: {
+		read: HomeRead<HomePulse> | null | undefined;
+		teams: HomeRead<HomeTeams> | null | undefined;
+		walletHref: string | null;
+	},
+) {
+	if (!read) return null;
+	return (
+		<HomeSection
+			id="home-pulse"
+			title="At a glance"
+			link={walletHref ? { label: "Wallet", href: walletHref } : undefined}
+		>
+			{!read.ok
+				? <HomeNotice text={read.message} />
+				: read.data.side === "seller"
+				? (
+					<StatTileRow label="Money in flight and teams" class="home-glance">
+						<StatTile
+							label="In escrow"
+							value={money(read.data.inEscrowCents, read.data.currency)}
+							caption="Held for active work"
+						/>
+						<StatTile
+							label="Clearing (7 days)"
+							value={money(read.data.clearing7dCents, read.data.currency)}
+							caption="Releasing soon"
+						/>
+						<StatTile
+							label="Available"
+							value={money(read.data.availableCents, read.data.currency)}
+							caption="Ready to pay out"
+						/>
+						{teams?.ok ? <TeamsTile read={teams} /> : read.data.workload
+							? (
+								<StatTile
+									label="Workload"
+									value={`${read.data.workload.currentWi.toFixed(1)} / ${
+										read.data.workload.maxWi.toFixed(1)
+									}`}
+									srValue={`${read.data.workload.currentWi.toFixed(1)} of ${
+										read.data.workload.maxWi.toFixed(1)
+									}`}
+									caption="Live capacity"
+								/>
+							)
+							: null}
+					</StatTileRow>
+				)
+				: (
+					<StatTileRow label="Money committed and engagements" class="home-glance">
+						<StatTile
+							label="In escrow"
+							value={money(read.data.activeEscrowCents, read.data.currency)}
+							caption="Held for your projects"
+						/>
+						<StatTile
+							label="Available"
+							value={money(read.data.availablePoolCents, read.data.currency)}
+							caption="Ready to fund work"
+						/>
+						{read.data.awaitingApprovalCents !== null
+							? (
+								<StatTile
+									label="Awaiting approval"
+									value={money(read.data.awaitingApprovalCents, read.data.currency)}
+									caption="Spend requests"
+								/>
+							)
+							: null}
+						{read.data.activeEngagements !== null
+							? (
+								<StatTile
+									label="Engagements"
+									value={String(read.data.activeEngagements)}
+									caption="Live now"
+								/>
+							)
+							: null}
+					</StatTileRow>
+				)}
+		</HomeSection>
+	);
+}
+// #endregion
+
+// #region Upcoming
+const SITTING_LABEL: Readonly<Record<HomeUpcoming["items"][number]["kind"], string>> = {
+	session: "1-on-1 session",
+	group_session: "Group session",
+	discovery_call: "Discovery call",
+};
+
+function UpcomingSchedule(
+	{ read, now, locale, timeZone }: {
+		read: HomeRead<HomeUpcoming>;
+		now: number;
+		locale: string;
+		timeZone: string;
+	},
+) {
+	// The spine stays short: an empty 48 hours says nothing, while a failed read still says so.
+	if (read.ok && read.data.items.length === 0) return null;
+	return (
+		<HomeSection
+			id="home-sched"
+			title="Next 48 hours"
+			link={{ label: "Open calendar", href: "/calendar" }}
+		>
+			{!read.ok ? <HomeNotice text={read.message} /> : (
+				<ol class="home-list">
+					{read.data.items.map((item) => {
+						const room = roomText(item);
+						return (
+							<li key={item.id}>
+								<div class="home-row">
+									<time class="home-sched__time" dateTime={item.startsAt}>
+										{formatTime(item.startsAt, locale, timeZone)}
+									</time>
+									<div class="home-row__text">
+										<p class="home-row__title">
+											{item.href ? <a href={item.href}>{item.title}</a> : item.title}
+										</p>
+										<MetaLine
+											items={[
+												dayLabel(item.startsAt, now, locale, timeZone),
+												SITTING_LABEL[item.kind],
+												{
+													text: `Until ${formatTime(item.endsAt, locale, timeZone)}`,
+													tabular: true,
+												},
+												room
+													? {
+														text: "Room",
+														node: <Obscure tier="omit" class="home-sched__room">{room}</Obscure>,
+													}
+													: null,
+											]}
+										/>
+									</div>
+									<div class="home-row__end">
+										{joinOffered(item) && item.joinUrl
+											? (
+												<Button
+													href={item.joinUrl}
+													variant="text"
+													size="sm"
+													icon={<Icon name="video" />}
+													label="Join"
+												/>
+											)
+											: (
+												<MetaLine
+													as="span"
+													size="xs"
+													items={[{
+														text: `Join opens ${formatTime(item.joinOpensAt, locale, timeZone)}`,
+														tabular: true,
+													}]}
+												/>
+											)}
+									</div>
+								</div>
+							</li>
+						);
+					})}
+				</ol>
+			)}
+		</HomeSection>
+	);
+}
+// #endregion
+
+/**
+ * The Overview: one centred spine (Decision #677) — the readiness strip, what needs the viewer, their
+ * active work, then the pipeline of proposals and matched briefs, drafts, the basket and the next 48
+ * hours where there is something to show, and the money-and-teams footer last.
+ */
 export function HomeOverviewView({ home }: { home: Overview }) {
 	const now = Date.parse(home.generatedAt);
-	const { overview, viewer } = home;
+	const { overview, viewer, header } = home;
+	const seller = home.context.persona === "freelancer" && home.context.kind !== "restricted";
+	const postHref = header.createActions.find((a) => a.key === "project")?.href ?? null;
+	const allowance = overview.activeWork.allowance?.ok ? overview.activeWork.allowance.data : null;
 	return (
 		<div class="home-overview">
-			<SetupChecklist read={overview.checklist} />
-			<AttentionQueue attention={overview.attention} now={now} />
+			<HomeReadinessSlot overview={overview} />
+			<AttentionQueue
+				attention={overview.attention}
+				now={now}
+				exploreHref={seller ? OPEN_BRIEFS_HREF : null}
+				postHref={postHref}
+			/>
 			<ActiveWork work={overview.activeWork} />
+			<ProposalsAndBriefs
+				proposals={overview.proposals ?? null}
+				briefs={overview.briefs ?? null}
+				allowance={allowance}
+				locale={viewer.locale}
+				timeZone={viewer.timeZone}
+			/>
+			<Drafts
+				read={overview.drafts ?? null}
+				locale={viewer.locale}
+				timeZone={viewer.timeZone}
+			/>
+			<BasketRail read={overview.basket} />
 			<UpcomingSchedule
 				read={overview.upcoming}
 				now={now}
 				locale={viewer.locale}
 				timeZone={viewer.timeZone}
 			/>
-			<BasketRail read={overview.basket} />
+			<AtAGlance read={overview.pulse} teams={overview.teams} walletHref={header.links.wallet} />
 		</div>
 	);
 }

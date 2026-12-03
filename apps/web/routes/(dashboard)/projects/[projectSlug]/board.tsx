@@ -33,5 +33,13 @@ export default define.page<typeof handler>(async function ProjectBoardPage(ctx) 
 		null,
 		query.group ?? undefined,
 	);
-	return <ProjectBoard scope="project" projectId={projectId} initial={initial} query={query} />;
+	return (
+		<ProjectBoard
+			scope="project"
+			projectId={projectId}
+			initial={initial}
+			query={query}
+			restricted={ctx.state.userContext?.restricted ?? false}
+		/>
+	);
 });

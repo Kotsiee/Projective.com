@@ -70,3 +70,39 @@ export const SuggestionsSchema = z.object({
 });
 export type Suggestions = z.infer<typeof SuggestionsSchema>;
 // #endregion
+
+// #region Discovery prompts
+/**
+ * The hero search's "Try" row shows this many prompts at a time, cycling through the pool in
+ * non-repeating batches.
+ */
+export const DISCOVERY_PROMPT_BATCH = 4;
+
+/** The pool is topped up from {@link DISCOVERY_PROMPTS_FALLBACK} until it holds at least this many. */
+export const DISCOVERY_PROMPTS_MIN = 8;
+
+/** The most prompts the pool carries: six batches, enough variety without a long SSR payload. */
+export const DISCOVERY_PROMPTS_MAX = 24;
+
+/**
+ * The longest prompt label. Four at this length fit the hero pill's 46rem measure on one row, so the
+ * row never wraps on desktop and a new batch never changes its height there.
+ */
+export const DISCOVERY_PROMPT_LABEL_MAX = 20;
+
+/**
+ * The pool used when the catalogue gives fewer than {@link DISCOVERY_PROMPTS_MIN} terms (a quiet
+ * marketplace, an unavailable catalogue). Fixed queries the seeded corpus answers, so a press never
+ * lands on an empty page (Decision #350); the first four are the row's original prompts.
+ */
+export const DISCOVERY_PROMPTS_FALLBACK: readonly string[] = [
+	"Design system",
+	"Brand identity",
+	"Mobile app",
+	"Landing page",
+	"Motion design",
+	"UI kit",
+	"Illustration",
+	"Web development",
+];
+// #endregion

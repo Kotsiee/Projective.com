@@ -4,7 +4,8 @@
  * Every `@projective/ui` barrel imports a stylesheet, so the Home components cannot be imported as
  * they are. Each one is loaded from its own source through a `data:` URL instead (the
  * `WorkRoster.test.tsx` technique, applied recursively): its own CSS imports dropped, its relative
- * imports loaded the same way, and each `@projective/ui` specifier swapped for a module that renders
+ * imports and any other feature's `.tsx` (`@features/…`) loaded the same way, and each
+ * `@projective/ui` specifier swapped for a module that renders
  * the primitive's markup without its stylesheet.
  *
  * Three stand-ins are the REAL components — `MetaLine` (`MetaLineMarkup`), `MoneyView` (its CSS-free
@@ -52,12 +53,19 @@ export function VerificationStampBadge({ stamp }) { return stamp === "none" ? nu
 export function StatTileRow({ label, children, class: cls }) { return h("dl", { class: "ui-stat-row " + (cls || ""), "aria-label": label }, children); }
 export function StatTile({ label, value, caption }) { return h("div", { class: "ui-stat-tile" }, [h("dt", null, label), h("dd", null, value), caption ? h("dd", { class: "ui-stat-tile__caption" }, caption) : null]); }
 export function AreaChart({ caption }) { return h("figure", { class: "ui-chart", "data-chart": "area" }, h("figcaption", null, caption)); }
+export function Avatar({ label, shape, class: cls }) { return h("span", { class: "ui-avatar " + (cls || ""), "data-shape": shape ?? "circle", "aria-hidden": "true" }, label); }
+export function AvatarStack({ people, total, "aria-label": label }) { return h("span", { class: "ui-avatar-stack", "aria-label": label, "data-total": total ?? people.length }, people.map((p) => h("span", { class: "ui-avatar" }, p.name))); }
 `),
 	"@projective/ui/fields": stub(BUTTON),
 	"@projective/ui/feedback": stub(`
 export function ProgressBar(props) { return h("div", { role: "progressbar", "aria-valuenow": props.value ?? 0, "aria-label": props["aria-label"], class: "ui-progress" }); }
 export function InlineNotice({ text }) { return h("p", { class: "ui-inline-notice", role: "status" }, text); }
 export function Tooltip({ children }) { return h(Fragment, null, children); }
+// The real Drawer mounts nothing while closed (and the server never opens it); open, it is a dialog.
+export function Drawer({ visible, labelledBy, class: cls, children }) {
+	const open = typeof visible === "object" && visible !== null ? visible.value : Boolean(visible);
+	return open ? h("div", { role: "dialog", "aria-labelledby": labelledBy, class: "ui-drawer " + (cls || "") }, children) : null;
+}
 `),
 	"@projective/ui/icons": stub(
 		`export function Icon({ name }) { return h("i", { class: "ui-icon", "data-icon": name, "aria-hidden": "true" }); }`,
@@ -68,11 +76,43 @@ export function Tooltip({ children }) { return h(Fragment, null, children); }
 	"@projective/ui/utils": stub(`export { ObscureMarkup as Obscure } from "${OBSCURE}";
 export function EmptyState({ title }) { return h("p", { class: "ui-empty" }, title); }`),
 	"@projective/ui/navigation": stub(`
+import { MetaLineMarkup as MetaLine } from "${META_LINE}";
 export function TabStrip({ label, items, activeKey, class: cls }) {
 	return h("nav", { class: "ui-tabstrip " + (cls || ""), "aria-label": label },
 		items.map((item) => h("a", { class: "ui-tabstrip__tab", href: item.href, "aria-current": item.key === activeKey ? "page" : undefined }, item.label)));
 }
 export function LaneCreateButton({ label, href }) { return h(href ? "a" : "button", { class: "ui-lane-create", href }, label); }
+export function ChecklistRow({ href, title, subtitle, done, meta, action, id, class: cls }) {
+	const done_ = done ? h("span", { class: "ui-visually-hidden" }, " (done)") : null;
+	return h("li", { id, class: ["ui-checklist-row", href ? "" : "ui-checklist-row--static", cls || ""].filter(Boolean).join(" "), "data-done": String(Boolean(done)) }, [
+		h("span", { class: "ui-checklist-row__check", "aria-hidden": "true" }),
+		h("span", { class: "ui-checklist-row__text" }, [
+			href ? h("a", { class: "ui-checklist-row__link", href }, [title, done_]) : h("span", { class: "ui-checklist-row__label" }, [title, done_]),
+			subtitle ? h("span", { class: "ui-checklist-row__subtitle" }, subtitle) : null]),
+		meta || action ? h("span", { class: "ui-checklist-row__end" }, [
+			meta ? h("span", { class: "ui-checklist-row__meta" }, meta) : null,
+			action ? h("span", { class: "ui-checklist-row__action" }, action) : null]) : null,
+		href ? h("i", { class: "ui-icon ui-checklist-row__chevron", "data-icon": "chevron-right", "aria-hidden": "true" }) : null]);
+}
+export function ProgressStrip({ value, title, figure, meta = [], next, onOpen, openLabel, expanded, end, id, class: cls }) {
+	const facts = meta.filter((m) => typeof m === "string" && m.length > 0);
+	const heading = [h("span", { class: "ui-progress-strip__title" }, title), figure ? h("span", { class: "ui-progress-strip__figure" }, figure) : null];
+	return h("div", { id, class: ["ui-progress-strip", onOpen ? "" : "ui-progress-strip--static", cls || ""].filter(Boolean).join(" ") }, [
+		h("span", { class: "ui-progress-strip__ring", "aria-hidden": "true", "data-value": value }),
+		h("span", { class: "ui-progress-strip__head" }, [
+			onOpen
+				? h("button", { type: "button", class: "ui-progress-strip__open", "aria-haspopup": "dialog", "aria-expanded": expanded ? "true" : "false" },
+					[...heading, openLabel ? h("span", { class: "ui-visually-hidden" }, ". " + openLabel) : null])
+				: h("span", { class: "ui-progress-strip__label" }, heading),
+			facts.length ? h(MetaLine, { as: "span", class: "ui-progress-strip__meta", items: facts }) : null]),
+		next
+			? h("a", { class: "ui-progress-strip__next", href: next.href }, [
+				h(MetaLine, { as: "span", class: "ui-progress-strip__next-text", items: [
+					{ text: "Next: " + next.label, node: h("span", { class: "ui-progress-strip__next-label" }, [h("span", { class: "ui-progress-strip__next-lead" }, "Next:"), " ", next.label]) },
+					next.meta ? { text: next.meta, tabular: true } : null] }),
+				h("i", { class: "ui-icon", "data-icon": "arrow-right", "aria-hidden": "true" })])
+			: end ? h("span", { class: "ui-progress-strip__end" }, end) : null]);
+}
 export function ActionMenu({ trigger, model, "aria-label": label }) {
 	const api = { ref: null, toggle() {}, open() {}, close() {}, expanded: false, panelId: "stub-menu" };
 	return h(Fragment, null, [trigger ? trigger(api) : null,
@@ -86,6 +126,11 @@ export function ActionMenu({ trigger, model, "aria-label": label }) {
 	),
 	"@features/projects/islands/ProjectNoticeHost.island.tsx": stub(
 		`export default function ProjectNoticeHost() { return null; }`,
+	),
+	// `dev-seam.ts` reaches `dev.ts`, which reads Vite's `import.meta.env.DEV` at module scope —
+	// undefined under `deno test` (the `notification-state.test.ts` technique).
+	"@web/utils/dev-seam.ts": stub(
+		`export function readDevSeam() { return null; }\nexport function subscribeDevSeam() { return () => {}; }`,
 	),
 };
 // #endregion
@@ -106,6 +151,9 @@ function cssFree(file: URL): Promise<string> {
 			if (SWAPS[spec]) target = SWAPS[spec];
 			else if (spec.startsWith(".") && /\.(tsx)$/.test(spec)) {
 				target = await cssFree(new URL(spec, file));
+			} else if (spec.startsWith("@features/") && spec.endsWith(".tsx")) {
+				// Another feature's component or island (the Discovery Score card): CSS-free too.
+				target = await cssFree(new URL(import.meta.resolve(spec)));
 			} else if (spec.startsWith(".")) target = new URL(spec, file).href;
 			else target = import.meta.resolve(spec);
 			source = source.replaceAll(`"${spec}"`, `"${target}"`);
@@ -135,6 +183,16 @@ export async function loadHomePage(): Promise<HomePageFn> {
 	const url = await cssFree(new URL("./HomePage.tsx", import.meta.url));
 	const mod = await import(url) as { HomePage: HomePageFn };
 	return mod.HomePage;
+}
+
+/**
+ * A component that only ever renders inside a closed `Drawer` (the setup checklist, the Discovery
+ * Score card), loaded CSS-free so a test can read what the drawer holds once it opens.
+ */
+export async function loadDrawerContent<T>(specifier: string, name: string): Promise<T> {
+	const url = await cssFree(new URL(import.meta.resolve(specifier)));
+	const mod = await import(url) as Record<string, T>;
+	return mod[name];
 }
 
 /** The screen-share context every stand-in reads. */

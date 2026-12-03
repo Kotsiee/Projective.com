@@ -22,6 +22,7 @@ import {
 } from "../../types/projects-types.ts";
 import type { StageCapacity, StageDependency, StageSetup } from "../../types/projects-types.ts";
 import { setupReveal } from "../../core/setup-state.ts";
+import { stageReshapeEpoch } from "../../core/setup-store.ts";
 import { fieldStatus } from "../../core/setup-validation.ts";
 import { prepaidPriceHint } from "../../core/funding-ui.ts";
 import { Disclosure, Field, FieldGroup, PairRow } from "./setup-primitives.tsx";
@@ -162,6 +163,8 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 		<>
 			<Field label="Name" htmlFor={fieldId("name")} fieldKey={nameKey}>
 				<InputText
+					// Remounted when a preset renames the stage, so the box shows the draft's name.
+					key={`name-${stageReshapeEpoch.value}`}
 					id={fieldId("name")}
 					aria-describedby={`${fieldId("name")}-problem`}
 					value={stage.name}
@@ -252,6 +255,8 @@ export function StageFields(props: StageFieldsProps): JSX.Element {
 							: prepaidPriceHint(stage.prepaidCount) ?? undefined}
 					>
 					<NumberInput
+						// Remounted when a preset or split reprices the stage (`stageReshapeEpoch`).
+						key={`price-${stageReshapeEpoch.value}`}
 						{...MONEY_FIELD}
 						id={fieldId("price")}
 						value={toMajor(stage.unitPriceCents, currency)}

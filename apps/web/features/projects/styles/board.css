@@ -269,6 +269,28 @@
 	margin-block-start: 1px;
 }
 
+/*
+ * The card's linked projects (Decision #678): one quiet meta line — `{Title} · {Status}` — never a
+ * tag (§B.11). One line, truncated, so a long title never grows the card.
+ */
+.tkt__linked {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-inline-size: 0;
+	margin: 0;
+	font-size: var(--text-2xs);
+	line-height: var(--leading-snug);
+	color: var(--text-secondary);
+}
+
+.tkt__linked-text {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .tkt__prio[data-tone="danger"] {
 	color: var(--danger);
 }

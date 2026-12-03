@@ -30,11 +30,30 @@ const FILTER_ICON = {
 	team: "members",
 } as const;
 
-const EMPTY: Readonly<Record<string, string>> = {
-	all: "Nothing has happened here yet.",
-	money: "No money has moved yet.",
-	work: "No submission has been sent yet.",
-	team: "No one has joined yet.",
+/**
+ * What each filter's empty stream says (Decision #676): what WILL appear here, and that it appears
+ * by itself, so an empty page reads as "not yet" rather than "broken".
+ */
+const EMPTY: Readonly<Record<string, { title: string; body: string }>> = {
+	all: {
+		title: "Nothing has happened here yet",
+		body:
+			"Once you send a proposal, fund or win a stage, or submit work, every escrow hold and release, payout, sale and submission is recorded here automatically, newest first.",
+	},
+	money: {
+		title: "No money has moved yet",
+		body:
+			"Escrow held for a stage, its release on approval, payouts, top-ups, sales and refunds appear here as they happen, with the amount each one moved.",
+	},
+	work: {
+		title: "No stage work yet",
+		body:
+			"Each submission sent on your projects, and each review of it, appears here once a stage is under way.",
+	},
+	team: {
+		title: "No membership changes yet",
+		body: "People joining, leaving or changing role in this workspace appear here.",
+	},
 };
 
 /** The events of one page, grouped under the day they happened on, in the viewer's zone. */
@@ -79,7 +98,17 @@ export function HomeActivityView({ home }: { home: Activity }) {
 			{!read.ok
 				? <HomeNotice text={read.message} />
 				: read.data.events.length === 0
-				? <MetaLine class="home-sec__empty" items={[EMPTY[read.data.category] ?? EMPTY.all]} />
+				? (
+					<div class="home-feed__empty">
+						<span class="home-feed__empty-glyph" aria-hidden="true">
+							<Icon name={FILTER_ICON[read.data.category]} size="md" />
+						</span>
+						<p class="home-feed__empty-title">
+							{(EMPTY[read.data.category] ?? EMPTY.all).title}
+						</p>
+						<p class="home-row__note">{(EMPTY[read.data.category] ?? EMPTY.all).body}</p>
+					</div>
+				)
 				: (
 					<>
 						{byDay(read.data.events, now, locale, timeZone).map((group) => (

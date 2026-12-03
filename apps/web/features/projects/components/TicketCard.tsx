@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { Tooltip } from "@projective/ui/feedback";
 import { Tag } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
-import { type BoardCard, TICKET_INTENSITY_LABEL } from "../types/projects-types.ts";
+import { type BoardCard, linkedCardLine, TICKET_INTENSITY_LABEL } from "../types/projects-types.ts";
 import { asksToFund, type FundingSide } from "../core/funding-ui.ts";
 import { FundingStatus } from "./FundingStatus.tsx";
 import { priorityLabel, priorityTone } from "../core/board-model.ts";
@@ -44,6 +44,8 @@ export function TicketCard(
 ): JSX.Element {
 	const showPriority = card.priority === "high" || card.priority === "urgent";
 	const overdue = isOverdue(card.dueDate) && card.status !== "completed";
+	// The projects spun off this ticket that the viewer may read (Decision #678), as one quiet line.
+	const linked = linkedCardLine(card.linkedProjects);
 	return (
 		<div
 			class="tkt"
@@ -82,6 +84,15 @@ export function TicketCard(
 					)
 					: null}
 			</div>
+
+			{linked
+				? (
+					<p class="tkt__linked">
+						<Icon name="link" size="2xs" />
+						<span class="tkt__linked-text">{linked}</span>
+					</p>
+				)
+				: null}
 
 			<div class="tkt__foot">
 				<div class="tkt__meta">

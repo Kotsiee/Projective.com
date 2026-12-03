@@ -39,6 +39,7 @@ import { announce as announceBooking, currentOffer, openBookingPanel } from "../
 import { SeatShare } from "../components/SeatShare.tsx";
 import { type EntityArchetype, offerFor, seatCapacityFor } from "../core/entity-archetype.ts";
 import { cohortTermRows } from "../core/cohort-terms.ts";
+import { protectionFor, sessionScheduleRow, sessionShapeRow } from "../core/lane-terms.ts";
 import { browserZone } from "../core/sitting-time.ts";
 import BuyNowModal from "@web/features/checkout/islands/BuyNowModal.island.tsx";
 import { purchasableKindOf } from "@web/features/checkout/core/purchasable.ts";
@@ -261,7 +262,17 @@ export default function EntityLane(
 	 * the scannable part and the qualifier compete on one line at one weight.
 	 */
 	const ledger: LaneLedgerRow[] = [];
-	if (item.type === "services" && item.delivery) {
+	/*
+	 * A booked format's shape comes from its structured facts (`core/lane-terms.ts`), so "6 × 45 min" is
+	 * one row rather than a free-text Delivery line over a composed Format line saying it again.
+	 */
+	const timed = archetype === "session" || archetype === "cohort";
+	const shape = timed ? sessionShapeRow(view.service) : null;
+	if (shape) {
+		ledger.push(shape);
+		const schedule = archetype === "session" ? sessionScheduleRow(view.service) : null;
+		if (schedule) ledger.push(schedule);
+	} else if (item.type === "services" && item.delivery) {
 		ledger.push({ label: "Delivery", value: item.delivery });
 	}
 	if (archetype === "pipeline" && view.service?.stages.length) {
@@ -276,7 +287,8 @@ export default function EntityLane(
 	// A session's delivery line and its booking summary are frequently the same sentence ("60-minute
 	// session"); one fact is printed once, under the label that reaches the row first.
 	if (
-		view.service?.bookingSummary && !ledger.some((r) => r.value === view.service?.bookingSummary)
+		!shape && view.service?.bookingSummary &&
+		!ledger.some((r) => r.value === view.service?.bookingSummary)
 	) {
 		ledger.push({ label: "Format", value: view.service.bookingSummary });
 	}
@@ -295,14 +307,16 @@ export default function EntityLane(
 	if (revisions) ledger.push({ label: revisions.label, value: revisions.value });
 	const response = view.trust.find((t) => t.icon === "response");
 	if (response) ledger.push({ label: response.label, value: response.value });
-	// `escrows` is deliberately narrow — PRODUCT_SPEC locks escrow-at-checkout to SESSIONS, so a
-	// blanket notice on a One-Off or a Product would be a protection claim the platform has not made.
+	// `escrows` is deliberately narrow — a blanket notice on a One-Off or a Product would be a protection
+	// claim the platform has not made — and each escrowing format states its OWN terms: a stage's
+	// release on approval and Fair Exit, a sitting's 24-Hour Rule (`protectionFor`).
 	if (offer.escrows) {
-		ledger.push({
-			label: "Protection",
-			value: "Held in escrow",
-			note: "Released when you accept",
-		});
+		const protection = protectionFor(archetype);
+		ledger.push(
+			protection
+				? { label: "Protection", value: protection.value, note: protection.note }
+				: { label: "Protection", value: "Held in escrow", note: "Released when you accept" },
+		);
 	}
 	// #endregion
 

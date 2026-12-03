@@ -27,13 +27,14 @@ function sponsored(itemId: string, rail: SponsoredPromo["rail"]): SponsoredPromo
 function cta(id: string, after: CtaPromo["after"]): CtaPromo {
 	return {
 		variant: "cta",
+		format: "photo",
 		id,
 		after,
 		eyebrow: "",
 		title: id,
 		body: "",
-		href: "/join",
-		cta: "Go",
+		points: [],
+		action: { label: "Go", href: "/join" },
 		audience: "everyone",
 		dismissible: true,
 	};

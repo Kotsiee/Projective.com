@@ -956,6 +956,33 @@ a.pjd-track__name:hover {
 	color: var(--on-surface);
 }
 
+/*
+ * A linked project's origin (Decision #678): a meta-register back-link beside the name, never a tag
+ * (§B.11). It yields first when the band is narrow — the name keeps its room.
+ */
+.pjd-head__origin {
+	flex: 0 1 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-inline-size: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	color: var(--text-secondary);
+	text-decoration: none;
+}
+.pjd-head__origin .ui-meta-line {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.pjd-head__origin:hover {
+	color: var(--primary-ink);
+}
+.pjd-head__origin:hover .ui-meta-line {
+	color: inherit;
+}
+
 .pjd-head__links {
 	display: flex;
 	align-items: center;

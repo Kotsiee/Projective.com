@@ -65,6 +65,9 @@ function lightStamp(ink: string): HTMLCanvasElement {
  * frame costs what is lit. Particles are drawn at their share of the peak, which is the wrapper's own
  * opacity (`explore.css`), so overlaps saturate at it rather than stack past it.
  *
+ * Only a move that moved lights anything: the zero-movement events a browser sends when the page shifts
+ * under a still cursor are ignored, so nothing is lit until the reader actually moves the pointer.
+ *
  * It costs nothing at rest: a frame is requested only while a particle is alive. It never starts on a
  * touch-only device; under either reduced-motion channel, read every frame, it drops its particles,
  * clears and stops, leaving the static stencil; out of view (`IntersectionObserver`) it does the same
@@ -170,6 +173,10 @@ export default function HeroPatternGlow(): JSX.Element {
 		};
 		const onMove = (event: PointerEvent) => {
 			if (!visible || motionReduced()) return;
+			// A move with no movement is the browser re-targeting a still cursor because the page moved
+			// under it (first layout, hydration, a font swap, a scroll). Lighting it put a patch of lit
+			// strapwork wherever the cursor happened to rest, before the reader had moved at all.
+			if (event.movementX === 0 && event.movementY === 0) return;
 			const box = host.getBoundingClientRect();
 			cursor.x = event.clientX - box.left;
 			cursor.y = event.clientY - box.top;

@@ -50,10 +50,14 @@ CREATE TRIGGER trg_project_participants_derived
 -- reviewers' UPDATE policy (00002011) still edits the brief; it can no longer lift every mask.
 -- `client_user_id` (Decision #427) is who pays and reviews a seller-owned service: only
 -- marketplace.instantiate_service_blueprint writes it, so neither party can re-point the other side.
+-- A linked project's provenance (Decision #678) is set at birth by projects.create_project alone, after
+-- its review check; a client could otherwise point a project at a pipeline they have no part in.
 DROP TRIGGER IF EXISTS trg_projects_derived ON projects.projects;
 CREATE TRIGGER trg_projects_derived
     BEFORE INSERT OR UPDATE ON projects.projects
-    FOR EACH ROW EXECUTE FUNCTION security.fn_guard_derived_columns('handover_unlocked_at', 'client_user_id');
+    FOR EACH ROW EXECUTE FUNCTION security.fn_guard_derived_columns(
+        'handover_unlocked_at', 'client_user_id', 'source_project_id', 'source_ticket_id'
+    );
 
 DROP TRIGGER IF EXISTS trg_projects_immutable ON projects.projects;
 CREATE TRIGGER trg_projects_immutable

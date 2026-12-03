@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
-import { MetaLine, MoneyView } from "@projective/ui/display";
+import { formatMoney, MoneyView, useCurrencyView } from "@projective/ui/display";
 import { Button } from "@projective/ui/fields";
+import { Icon } from "@projective/ui/icons";
 import type {
 	MoneyFigure,
 	PlanAudience,
@@ -13,33 +14,40 @@ import {
 	planCommit,
 	type PricingBuyer,
 } from "../core/pricing-commit.ts";
+import { annualSavingMinor, type PlanOffer } from "../core/pricing-view.ts";
 import PlanCommit from "../islands/PlanCommit.island.tsx";
 
 /**
- * PlanColumn — one plan on `/pricing` (SBP S6; SUBSCRIPTIONS_AUDIT D1–D4). An UNBOXED column on the
- * page ground (§B.9): the plan's name in the section-header register, its price in the display
- * register through `MoneyView` from its GBP origin (both cycles in the DOM, the page root's
- * `data-cycle` showing one), the period and per-seat meta, its highlights as one `MetaLine` (§B.11),
- * and at most ONE commit:
+ * PlanColumn — one plan on `/pricing` (SBP S6; SUBSCRIPTIONS_AUDIT D1–D4; Decision #674). Five rows
+ * that line up across the plane's columns (`.pricing__columns` is the grid, each column a subgrid):
  *
- * - the plan the viewer holds reads "Your plan" as text — never a disabled button (§3.11);
- * - a custom-priced plan offers "Talk to us", tier 4 outlined, to the sales intake;
- * - a plan with no price reads "Price coming soon" and offers nothing;
- * - a free plan says it is where its holder starts;
- * - a paid plan with no annual price (Agency, Enterprise) is annual by contract: on the annual cycle it
- *   offers "Talk to us", tier 4, instead (PRODUCT_SPEC §7: "an annual contract offers a conversation,
- *   not a checkout");
- * - any other plan offers what the viewer may do with it (`planCommit`, SBP S4): **Choose …** opens
- *   Stripe Billing Checkout (a guest signs in first), **Change plan** opens the customer portal for a
- *   subject already paying, and a viewer who cannot buy it here is told where or who can; the held
- *   plan adds **Manage plan** (the portal) when Stripe bills it. Where plans cannot be bought (the
- *   money switch is off, or Stripe is not configured) it reads "Plan changes open soon".
+ * 1. **the name** in the section-header register, under a "Recommended" eyebrow on the emphasised plan;
+ * 2. **the price** in the display register through `MoneyView`, in the viewer's currency with the GBP
+ *    origin held back from the figure. A converted figure is an estimate, so a "Billed at £12.99 GBP"
+ *    line states what Stripe charges; the page root's `data-currency` hides it for a GBP reader, to
+ *    whom it would only repeat the figure. On the annual cycle a paid plan says what the year saves
+ *    against twelve monthly payments, from its own two prices. Both cycles are drawn in one grid cell,
+ *    `data-cycle-only` naming each, so a cycle switch never moves the column;
+ * 3. **at most ONE commit**, under the price where the decision is made:
+ *    - the plan the viewer holds reads "Your plan" as text — never a disabled button (§3.11);
+ *    - a custom-priced plan offers "Talk to us", tier 4 outlined, to the sales intake;
+ *    - a plan with no price reads "Price coming soon" and offers nothing;
+ *    - a free plan says it is where its holder starts;
+ *    - a paid plan with no annual price (Agency, Enterprise) is annual by contract: on the annual cycle
+ *      it offers "Talk to us", tier 4, instead (PRODUCT_SPEC §7);
+ *    - any other plan offers what the viewer may do with it (`planCommit`, SBP S4): **Choose …** opens
+ *      Stripe Billing Checkout (a guest signs in first), **Change plan** opens the customer portal for
+ *      a subject already paying. The emphasised plan's Choose is the tier-1 accent pill (#619 (a)),
+ *      every other tier 4. The held plan adds **Manage plan** when Stripe bills it;
+ * 4. **the headline figures** (`PlanOffer.stats`): up to three, each a large tabular figure over what
+ *    it counts, with the free plan's figure beside it when that differs ("vs 3 on Free");
+ * 5. **the perks**: a check-list of what else the plan grants, read as "Everything in Free, plus" when
+ *    the plan covers every lever its free plan grants.
  *
- * What differs by cycle is drawn for both cycles in one grid cell, `data-cycle-only` naming each, so a
- * cycle switch swaps what is visible inside boxes whose size never changes.
- *
- * The emphasised plan (the link's `target`, else the plane's paid tier) sits on a solid `--surface-1`
- * region, marked `data-emphasis`; the held plan is marked `data-current`. Server-rendered, no state.
+ * An unboxed column on the page ground, separated from the next by spacing and one hairline (§B.9).
+ * The emphasised plan is the one exception (Decision #674, AMENDS §B.9 for this region only): a
+ * contained region with a directional teal wash of opaque stops and a 1.5px `--primary` edge, marked
+ * `data-emphasis`. The held plan is marked `data-current`. Server-rendered, no state.
  */
 export interface PlanColumnProps {
 	plan: PricingPlan;
@@ -48,6 +56,8 @@ export interface PlanColumnProps {
 	current: boolean;
 	/** Who is looking and what they may buy, resolved once on the server (`pricingBuyer`). */
 	buyer: PricingBuyer;
+	/** What the plan's card says below its price (`planOffer`). */
+	offer: PlanOffer;
 }
 
 /** What a seat is called on a seat-priced plan of each audience (a business pays per manager). */
@@ -73,25 +83,50 @@ interface PriceBlockProps {
 	audience: PlanAudience;
 }
 
-/** One cycle's price: the figure (or "Free"), what it is per, and the seat price past the included. */
+/**
+ * One cycle's price: the figure (or "Free"), what it is per, what Stripe bills in pounds, the annual
+ * saving, and the seat price past the included.
+ */
 function PriceBlock(props: PriceBlockProps): JSX.Element {
 	const { figure, plan } = props;
+	const { locale } = useCurrencyView({}, figure.currency.toUpperCase());
 	if (figure.minor === 0) {
 		return (
 			<div class="pricing-plan__price" data-cycle-only={props.cycle}>
 				<p class="pricing-plan__figure">Free</p>
+				<span class="pricing-plan__per">for as long as you like</span>
 			</div>
 		);
 	}
+	// The billed line names the code once: a locale that already writes it (`GBP 12.99` in en-AU)
+	// takes no second one (Decision #677 (e), the same rule as `originText`).
+	const code = figure.currency.toUpperCase();
+	const billed = formatMoney(figure.minor, code, locale);
+	const codeTail = billed.includes(code) ? null : ` ${code}`;
+	const saving = props.cycle === "annual" && props.per === "annual"
+		? annualSavingMinor(plan)
+		: null;
 	return (
 		<div class="pricing-plan__price" data-cycle-only={props.cycle}>
 			<p class="pricing-plan__figure">
-				<MoneyView minor={figure.minor} currency={figure.currency} />
+				<MoneyView minor={figure.minor} currency={figure.currency} hideOrigin />
 			</p>
 			<span class="pricing-plan__per">
 				{PERIOD[props.per]}
 				{props.cycle === "annual" && props.per === "monthly" ? " · annual terms by contract" : null}
 			</span>
+			<p class="pricing-plan__billed">
+				<span class="ui-visually-hidden">The price above is an estimate in your currency.</span>
+				Billed at <MoneyView minor={figure.minor} currency={figure.currency} exact />
+				{codeTail}
+			</p>
+			{saving !== null
+				? (
+					<p class="pricing-plan__saving">
+						Save <MoneyView minor={saving} currency={figure.currency} hideOrigin /> a year
+					</p>
+				)
+				: null}
 			{plan.perSeat && plan.includedSeats !== undefined
 				? (
 					<span class="pricing-plan__per">
@@ -215,24 +250,77 @@ function Prices(props: PlanColumnProps): JSX.Element {
 	);
 }
 
+/** The headline figures: a description list, each figure drawn above what it counts. */
+function Stats({ offer }: { offer: PlanOffer }): JSX.Element | null {
+	if (offer.stats.length === 0) return null;
+	return (
+		<dl class="pricing-stats">
+			{offer.stats.map((stat) => (
+				<div key={stat.key} class="pricing-stats__item">
+					<dt class="pricing-stats__label">{stat.label}</dt>
+					<dd class="pricing-stats__figure">{stat.figure}</dd>
+					{stat.note || (stat.was && offer.compared)
+						? (
+							<dd class="pricing-stats__note">
+								{[
+									stat.note,
+									stat.was && offer.compared ? `vs ${stat.was} on ${offer.compared}` : null,
+								]
+									.filter(Boolean).join(" · ")}
+							</dd>
+						)
+						: null}
+				</div>
+			))}
+		</dl>
+	);
+}
+
+/** The perks as a check-list, introduced as a delta over the free plan when that is true. */
+function Perks({ offer }: { offer: PlanOffer }): JSX.Element | null {
+	if (offer.perks.length === 0) return null;
+	return (
+		<div class="pricing-plan__perks">
+			{offer.everything && offer.compared
+				? <p class="pricing-plan__lead">{`Everything in ${offer.compared}, plus`}</p>
+				: null}
+			<ul class="pricing-perks">
+				{offer.perks.map((perk) => (
+					<li key={perk} class="pricing-perks__item">
+						<Icon name="check" class="pricing-perks__mark" />
+						<span>{perk}</span>
+					</li>
+				))}
+			</ul>
+		</div>
+	);
+}
+
 export function PlanColumn(props: PlanColumnProps): JSX.Element {
 	const { plan } = props;
 	return (
 		<li
 			class="pricing-plan"
 			data-plan={plan.code}
+			data-tier={plan.tier}
 			data-emphasis={props.emphasised ? "" : undefined}
 			data-current={props.current ? "" : undefined}
 			aria-current={props.current ? "true" : undefined}
 		>
-			<h3 class="pricing-plan__name">{plan.label}</h3>
+			<div class="pricing-plan__head">
+				{props.emphasised && !props.current
+					? <p class="pricing-plan__eyebrow">Recommended</p>
+					: null}
+				<h3 class="pricing-plan__name">{plan.label}</h3>
+			</div>
 			<div class="pricing-plan__prices">
 				<Prices {...props} />
 			</div>
-			<MetaLine items={plan.highlights} class="pricing-plan__highlights" />
 			<div class="pricing-plan__commit">
 				<Commit {...props} />
 			</div>
+			<Stats offer={props.offer} />
+			<Perks offer={props.offer} />
 		</li>
 	);
 }

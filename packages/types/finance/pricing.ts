@@ -84,6 +84,24 @@ export const PricingLeverSchema = z.object({
 });
 export type PricingLever = z.infer<typeof PricingLeverSchema>;
 
+/**
+ * One of a plan's headline figures (Decision #674): the figure in the display register, what it
+ * counts, and the qualifier that keeps it true. `{ figure: "150", label: "proposals a week", note: "+
+ * your Standing bonus" }`. Drawn from the same entitlement rows as the highlights, by
+ * {@link describeStats}, never typed as copy.
+ */
+export const PricingStatSchema = z.object({
+	/** The entitlement it reads, so a page can line a plan's figure up with another plan's. */
+	key: z.string().min(1).max(60),
+	/** The figure: "15", "Unlimited", "2×", "500 GiB". */
+	figure: z.string().min(1).max(40),
+	/** What it counts: "live public projects", "proposals a week", "storage". */
+	label: z.string().min(1).max(80),
+	/** What keeps the figure true, or `null`: "included", "+ your Standing bonus". */
+	note: z.string().min(1).max(80).nullable(),
+});
+export type PricingStat = z.infer<typeof PricingStatSchema>;
+
 /** One plan as `/pricing` draws it. */
 export const PricingPlanSchema = z.object({
 	/** The catalogue's code: a string, so a plan the RPC adds is shown before `PlanCode` learns it. */
@@ -104,6 +122,10 @@ export const PricingPlanSchema = z.object({
 	highlights: z.array(z.string().min(1).max(120)),
 	/** The same entitlements as comparison rows, from {@link describeLevers}, in the same order. */
 	levers: z.array(PricingLeverSchema),
+	/** Up to three headline figures, from {@link describeStats}. */
+	stats: z.array(PricingStatSchema).max(3),
+	/** The highlights the {@link stats} do not already say, in the same order. */
+	perks: z.array(z.string().min(1).max(120)),
 });
 export type PricingPlan = z.infer<typeof PricingPlanSchema>;
 
@@ -428,6 +450,105 @@ export function describeLevers(
 	}
 	return levers;
 }
+
+/**
+ * Where a plan's headline figures come from, by audience (Decision #674): three slots, each taking
+ * the first key in it the plan grants. They are the levers a buyer of that audience compares first,
+ * and none of them is a flag, so every figure is a number the plan's own row decides.
+ */
+const STAT_SLOTS: Readonly<Record<PlanAudience, readonly (readonly EntitlementKey[])[]>> = {
+	individual: [["active_public_projects"], ["weekly_proposals"], ["published_listings"]],
+	team: [["team_seats"], ["team_public_projects"], ["storage_megabytes"]],
+	business: [["business_managers"], ["departments"], ["business_public_projects"]],
+	enterprise: [
+		["enterprise_seats"],
+		["active_public_projects", "business_public_projects"],
+		["departments"],
+	],
+};
+
+/** One count or storage entitlement as a headline figure, or `null` when it grants nothing to show. */
+function statOf(
+	entitlement: PublicPlanEntitlement,
+	key: EntitlementKey,
+	seats?: IncludedSeats,
+): PricingStat | null {
+	const wording = ENTITLEMENT_WORDING[key];
+	if (!wording || entitlement.kind !== "limit") return null;
+	if (wording.kind === "storage") {
+		const amount = storageAmount(entitlement);
+		return amount ? { key, figure: amount, label: "storage", note: null } : null;
+	}
+	if (wording.kind !== "count") return null;
+	if (seats?.key === key && entitlement.isUnlimited) {
+		const label = seats.included === 1 ? wording.one : wording.many;
+		return { key, figure: groupDigits(seats.included), label, note: "included" };
+	}
+	if (entitlement.isUnlimited) return { key, figure: "Unlimited", label: wording.many, note: null };
+	if (entitlement.scaling === "standing_base") {
+		if (entitlement.multiplierBp <= 0) return null;
+		const figure = `${factorOf(entitlement.multiplierBp)}×`;
+		return { key, figure, label: wording.many, note: "of your Standing base" };
+	}
+	const limit = entitlement.limitValue;
+	if (limit === null || limit <= 0) return null;
+	return {
+		key,
+		figure: groupDigits(limit),
+		label: limit === 1 ? wording.one : wording.many,
+		note: entitlement.scaling === "standing_bonus" ? "+ your Standing bonus" : null,
+	};
+}
+
+/**
+ * A plan's headline figures, at most three, in its audience's slot order (Decision #674): "15 live
+ * public projects", "150 proposals a week + your Standing bonus", "2× published listings of your
+ * Standing base". The same omissions as {@link describeEntitlements}: a slot the plan grants nothing
+ * for is skipped, never filled with a zero. A Standing-scaled figure stays relative to the Standing the
+ * subject earned, so a plan is never said to sell one.
+ */
+export function describeStats(
+	entitlements: readonly PublicPlanEntitlement[],
+	audience: PlanAudience,
+	seats?: IncludedSeats,
+): PricingStat[] {
+	const byKey = new Map(
+		entitlements.map((entitlement) => [entitlement.entitlementKey, entitlement]),
+	);
+	const stats: PricingStat[] = [];
+	for (const slot of STAT_SLOTS[audience]) {
+		for (const key of slot) {
+			const entitlement = byKey.get(key);
+			const stat = entitlement ? statOf(entitlement, key, seats) : null;
+			if (stat) {
+				stats.push(stat);
+				break;
+			}
+		}
+	}
+	return stats;
+}
+
+/**
+ * The highlights a plan's headline figures do not already say: {@link describeEntitlements} over every
+ * entitlement outside a slot a figure filled. The whole slot goes, so Enterprise's second live
+ * projects key cannot repeat the figure in words.
+ */
+export function describePerks(
+	entitlements: readonly PublicPlanEntitlement[],
+	audience: PlanAudience,
+	stats: readonly PricingStat[],
+	seats?: IncludedSeats,
+): string[] {
+	const shown = new Set<string>(stats.map((stat) => stat.key));
+	const said = new Set<string>(
+		STAT_SLOTS[audience].filter((slot) => slot.some((key) => shown.has(key))).flat(),
+	);
+	return describeEntitlements(
+		entitlements.filter((entitlement) => !said.has(entitlement.entitlementKey)),
+		seats,
+	);
+}
 // #endregion
 
 // #region Mapper
@@ -459,6 +580,7 @@ export function toPricingPlan(plan: PublicPlan): PricingPlan | null {
 	const seats = seatPriced && seatKey && plan.includedSeats !== null
 		? { key: seatKey, included: plan.includedSeats }
 		: undefined;
+	const stats = describeStats(plan.entitlements, plan.audience, seats);
 	return {
 		code: plan.code,
 		label: plan.label,
@@ -469,6 +591,8 @@ export function toPricingPlan(plan: PublicPlan): PricingPlan | null {
 		...(perSeat ? { perSeat } : {}),
 		highlights: describeEntitlements(plan.entitlements, seats),
 		levers: describeLevers(plan.entitlements, seats),
+		stats,
+		perks: describePerks(plan.entitlements, plan.audience, stats, seats),
 	};
 }
 

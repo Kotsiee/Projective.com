@@ -51,7 +51,9 @@ import type {
  * is a labelled two-cell featured cell at the head of the rail it belongs to, BESIDE the rail's own
  * cells, which stay exactly as ranked — the promoted listing keeps its organic cell too (Decision
  * #454); conversion and editorial slots follow the section their `after` names, and the conversion
- * slots pass through {@link PromoGate} for their audience and the device's dismissals.
+ * slots pass through {@link PromoGate} for their audience and the device's dismissals. The conversion
+ * slots are three banner formats spaced down the scroll (Decision #669): a buyer's escrow `proof` after
+ * Services, a would-be seller's `photo` after Freelancers, and the `split` fork after Articles.
  *
  * One consequence worth naming: Businesses and Individuals have no dedicated body sections. They are
  * reachable from the freelancers-and-teams rail, the header's Explore megamenu and the footer.
@@ -60,7 +62,7 @@ export function ExploreHome(
 	{ feed, authed = false, viewerFreelancer = false, viewerRestricted = false }: {
 		feed: HomeFeed;
 		authed?: boolean;
-		/** Whether the viewer can already sell — withholds the "Become a Freelancer" slot. */
+		/** Whether the viewer can already sell — withholds the freelancer banner ("Offer your skills"). */
 		viewerFreelancer?: boolean;
 		/** Whether the viewer is a restricted (13–17) account — withholds the same slot. */
 		viewerRestricted?: boolean;
@@ -71,6 +73,7 @@ export function ExploreHome(
 	const after = (anchor: PromoAnchor) => (
 		<Promos
 			slots={promosAfter(feed.promos, anchor)}
+			authed={authed}
 			viewerFreelancer={viewerFreelancer}
 			viewerRestricted={viewerRestricted}
 		/>
@@ -79,7 +82,7 @@ export function ExploreHome(
 	return (
 		<>
 			<div class="ex-fold">
-				<ExploreHomeHeader gateway={!authed} />
+				<ExploreHomeHeader gateway={!authed} prompts={feed.prompts} />
 			</div>
 
 			<div class="ex-shelves">
@@ -189,11 +192,13 @@ export function ExploreHome(
 
 /**
  * The conversion and editorial slots after one section, each on the rails' measure. Conversion slots
- * go through {@link PromoGate}, which owns their section so a withheld slot leaves no empty gap.
+ * — the three banners of Decision #669 — go through {@link PromoGate}, which owns their section so a
+ * withheld slot leaves no empty gap.
  */
 function Promos(
-	{ slots, viewerFreelancer, viewerRestricted }: {
+	{ slots, authed, viewerFreelancer, viewerRestricted }: {
 		slots: PromoSlotModel[];
+		authed: boolean;
 		viewerFreelancer: boolean;
 		viewerRestricted: boolean;
 	},
@@ -207,12 +212,13 @@ function Promos(
 							key={slot.id}
 							id={slot.id}
 							title={slot.title}
+							format={slot.format}
 							audience={slot.audience}
 							dismissible={slot.dismissible}
 							viewerFreelancer={viewerFreelancer}
 							viewerRestricted={viewerRestricted}
 						>
-							<PromoSlot slot={slot} />
+							<PromoSlot slot={slot} authed={authed} />
 						</PromoGate>
 					)
 					: (

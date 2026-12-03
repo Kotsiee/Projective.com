@@ -27,6 +27,8 @@ function plan(code: string, monthly: number | null, annual?: number): PricingPla
 		customPriced: false,
 		highlights: [],
 		levers: [],
+		stats: [],
+		perks: [],
 	};
 }
 

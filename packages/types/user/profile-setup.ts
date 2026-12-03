@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ProfileHoursSchema, ProfileStandingSchema } from "../profile/profile.ts";
 import { ProfileSetupProgressSchema } from "../org/onboarding.ts";
 import { VerificationStampSchema } from "../org/standing.ts";
+import { DiscoveryScoreSummarySchema } from "../explore/discovery-score.ts";
 
 /**
  * profile-setup — the account-setup read behind the header account popover: the acting PERSON's own
@@ -31,6 +32,13 @@ export const AccountSetupSchema = z.object({
 	hours: ProfileHoursSchema.nullable(),
 	/** The earned Standing rung; `null` for a buyer-only person, who has no seller standing. */
 	standing: ProfileStandingSchema.nullable(),
+	/**
+	 * The ACTING seller's Discovery Score (Decision #675): the person's own in a personal context, the
+	 * team's in a team context for a member who edits its profile. A seller's popover shows this one
+	 * row in place of the profile-setup nudge; absent or `null` for a buyer, a business, or a read that
+	 * could not be made — the popover then keeps the setup nudge (Decision #155).
+	 */
+	discovery: DiscoveryScoreSummarySchema.nullable().optional(),
 });
 export type AccountSetup = z.infer<typeof AccountSetupSchema>;
 // #endregion

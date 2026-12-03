@@ -103,9 +103,10 @@ export interface ProfileLinks {
 
 /** Resolve the profile-menu destinations from the hydrated context. */
 export function profileLinks(context: UserContext): ProfileLinks {
-	const handle = context.handle?.trim();
+	const handle = context.handle?.trim().replace(/^@+/, "");
 	return {
-		viewProfile: handle ? `/${handle}` : "/settings/profile",
+		// Profiles live at the canonical `/@handle` (ROUTING.md, Decision #3), the address Home links.
+		viewProfile: handle ? `/@${handle}` : "/settings/profile",
 		settings: "/settings",
 		logout: "/logout",
 		displayName: handle ? `@${handle}` : "Your account",

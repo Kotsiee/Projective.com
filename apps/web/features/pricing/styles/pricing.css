@@ -1,23 +1,41 @@
 /*
- * /pricing (SBP S6; SUBSCRIPTIONS_AUDIT §4, §5 D1–D10). Token-only, strict BEM.
+ * /pricing (SBP S6; SUBSCRIPTIONS_AUDIT §4, §5 D1–D10; Decision #674). Token-only, strict BEM.
  *
- *   .pricing          the page root. It carries `data-plane` and `data-cycle`, written by the server
- *                     and then by `PlaneSwitcher`, and CSS shows the plane and the cycle they name:
- *                     every plane's plans and both cycles' prices are in the server HTML, so a switch
- *                     re-fetches nothing and re-renders nothing (§3.11).
+ *   .pricing          the page root. It carries `data-plane`, `data-cycle` and `data-currency`, written by
+ *                     the server and then by `PlaneSwitcher`, and CSS shows what they name: every plane's
+ *                     plans and both cycles' prices are in the server HTML, so a switch re-fetches
+ *                     nothing and re-renders nothing (§3.11).
+ *   .pricing-hero     the opening region. CONTAINED (Decision #674, AMENDS §B.9 for this region, after
+ *                     #669's banners): a solid `--surface-1` ground under an opaque teal wash and the
+ *                     khatam weave masked into one corner, both clipped by the region's radius.
  *   .pricing-plan     one plan: an UNBOXED column on the page ground (§B.9), separated from the next by
- *                     spacing and one hairline; the emphasised plan sits on a SOLID `--surface-1` region,
- *                     never a nested card and never a translucent wash (§B.4.2).
+ *                     spacing and one hairline. Its five rows (name · price · commit · figures · perks)
+ *                     are a subgrid of `.pricing__columns`, so they line up across the plane. The
+ *                     emphasised plan is the one contained column (Decision #674, AMENDS §B.9 and the
+ *                     "full borders only on interactive elements" gate for this region only): an opaque
+ *                     teal wash and a stroke-weight `--primary` edge, clipped by its radius.
+ *   .pricing-stats    a plan's headline figures; .pricing-perks its check-list.
+ *   .pricing-trust    "What no plan buys": one solid `--surface-1` region, four unboxed promises.
  *   .pricing-matrix   the comparison: the `DataTable` (Decision #224) from `--bp-md`, one `<details>` per
  *                     plan below it.
  *   .pricing-band     the plane switcher in the shell's header band: no figure, no purchase control.
  *
- * Delivered by the `PlaneSwitcher` island, the one island every `/pricing` render mounts: a server
- * component's stylesheet reaches no page.
+ * Every wash is a gradient between OPAQUE `color-mix` stops of theme tokens, never a translucent layer
+ * (§B.4.2), so it follows light, dark and contrast; high contrast and forced colours drop the washes and
+ * the weave and keep the solid grounds.
+ *
+ * Delivered by the `PlaneSwitcher` island, the one island every `/pricing` render mounts, and by
+ * `PricingStyleAnchor` when the band does not render: a server component's stylesheet reaches no page.
  */
 
 /* #region Page */
 .pricing {
+	/* The emphasised plan's edge: the house stroke weight (`--icon-stroke`), as a length. */
+	--pricing-edge: calc(var(--icon-stroke) * 1px);
+	/* The washes' brand stop. In light it is `--tint-soft`, so `--primary-ink` over it still clears 4.5:1
+	   (4.61:1; the 12% `--primary-tint` measured 4.36:1 under the eyebrow); dark keeps `--primary-tint`. */
+	--pricing-wash: color-mix(in oklab, var(--primary) var(--tint-soft), var(--surface-1));
+
 	container: pricing / inline-size;
 	display: flex;
 	flex-direction: column;
@@ -29,33 +47,15 @@
 	padding-inline: var(--space-4);
 }
 
+/* Dark takes the stronger step: a soft wash on a near-black ground does not read as tinted at all. */
+:root[data-theme="dark"] .pricing {
+	--pricing-wash: var(--primary-tint);
+}
+
 /* A guest's switcher band floats over the body (`.guest-shell__subheader` is fixed and reserves no
    room), so the page reserves its height in the server HTML: nothing moves when it paints. */
 .guest-shell[data-has-subheader="true"] .pricing {
 	padding-block-start: calc(var(--shell-midnav-header-h) + var(--space-6));
-}
-
-.pricing__head {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-	max-inline-size: var(--measure);
-}
-
-.pricing__title {
-	margin: 0;
-	color: var(--on-surface);
-	font-size: var(--text-3xl);
-	font-weight: var(--fw-medium);
-	line-height: var(--leading-tight);
-	letter-spacing: var(--tracking-tight);
-}
-
-.pricing__lede {
-	margin: 0;
-	color: var(--text-secondary);
-	font-size: var(--text-base);
-	line-height: var(--leading-relaxed);
 }
 
 .pricing__plans {
@@ -64,26 +64,100 @@
 	gap: var(--space-7);
 }
 
-.pricing__plane {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-7);
+/* Only the plane `data-plane` names is shown — its columns and its comparison; the others stay in the
+   HTML for the switch. */
+.pricing[data-plane="individual"] [data-plane-panel]:not([data-plane-panel="individual"]),
+.pricing[data-plane="team"] [data-plane-panel]:not([data-plane-panel="team"]),
+.pricing[data-plane="business"] [data-plane-panel]:not([data-plane-panel="business"]) {
+	display: none;
+}
+/* #endregion */
+
+/* #region Hero */
+.pricing-hero {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	padding: var(--space-7) var(--space-5);
+	border-radius: var(--radius-container-lg);
+	/* The soft teal edge: one stroke along the top, a strong mix of the brand into the ground. */
+	border-block-start: var(--pricing-edge) solid
+		color-mix(in oklab, var(--primary) var(--tint-heavy), var(--surface-1));
+	background: radial-gradient(
+		120% 160% at 100% 0%,
+		var(--pricing-wash) 0%,
+		var(--surface-1) 62%
+	);
 }
 
-.pricing__audience {
-	margin: 0 0 var(--space-3);
-	color: var(--text-secondary);
+@container pricing (min-width: 768px) {
+	.pricing-hero {
+		padding: var(--space-8) var(--space-7);
+	}
+}
+
+/* The khatam strapwork in the top-right corner: strokes in an opaque mix of the brand, dissolving
+   toward the copy through a mask. */
+.pricing-hero__weave {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 0;
+	z-index: -1;
+	display: block;
+	inline-size: min(60%, 36rem);
+	block-size: 100%;
+	color: color-mix(in oklab, var(--primary) 22%, var(--surface-1));
+	pointer-events: none;
+	-webkit-mask-image: radial-gradient(farthest-corner at 100% 0%, var(--on-surface), transparent
+		72%);
+	mask-image: radial-gradient(farthest-corner at 100% 0%, var(--on-surface), transparent 72%);
+}
+
+/* A phone-wide hero is mostly copy: the weave keeps to the corner above it, never behind the lede. */
+@container pricing (max-width: 599px) {
+	.pricing-hero__weave {
+		inline-size: 75%;
+		block-size: 40%;
+	}
+}
+
+[dir="rtl"] .pricing-hero__weave {
+	-webkit-mask-image: radial-gradient(farthest-corner at 0% 0%, var(--on-surface), transparent 72%);
+	mask-image: radial-gradient(farthest-corner at 0% 0%, var(--on-surface), transparent 72%);
+}
+
+.pricing-hero__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	max-inline-size: var(--measure);
+}
+
+.pricing-hero__eyebrow {
+	margin: 0;
+	color: var(--primary-ink);
 	font-size: var(--text-xs);
 	font-weight: var(--fw-semibold);
 	letter-spacing: var(--tracking-wide);
+	line-height: var(--leading-snug);
 	text-transform: uppercase;
 }
 
-/* Only the plane `data-plane` names is shown; the others stay in the HTML for the switch. */
-.pricing[data-plane="individual"] .pricing__plane:not([data-plane-panel="individual"]),
-.pricing[data-plane="team"] .pricing__plane:not([data-plane-panel="team"]),
-.pricing[data-plane="business"] .pricing__plane:not([data-plane-panel="business"]) {
-	display: none;
+.pricing-hero__title {
+	margin: 0;
+	color: var(--on-surface);
+	font-size: var(--text-3xl);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-tight);
+	letter-spacing: var(--tracking-tight);
+	text-wrap: balance;
+}
+
+.pricing-hero__lede {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-base);
+	line-height: var(--leading-relaxed);
 }
 /* #endregion */
 
@@ -121,6 +195,37 @@
 	border-radius: var(--radius-container-lg);
 }
 
+/* The five rows line up across the plane: each column spans five of the list's rows and lays its parts
+   on them. A browser without subgrid keeps the stacked column above. */
+@supports (grid-template-rows: subgrid) {
+	.pricing-plan {
+		display: grid;
+		grid-row: span 5;
+		grid-template-rows: subgrid;
+		row-gap: var(--space-4);
+	}
+
+	.pricing-plan__head {
+		grid-row: 1;
+	}
+
+	.pricing-plan__prices {
+		grid-row: 2;
+	}
+
+	.pricing-plan__commit {
+		grid-row: 3;
+	}
+
+	.pricing-stats {
+		grid-row: 4;
+	}
+
+	.pricing-plan__perks {
+		grid-row: 5;
+	}
+}
+
 /* One hairline between neighbouring plans in the single row, never beside the emphasised region:
    one separation device per boundary (§B.9.3). */
 @container pricing (min-width: 960px) {
@@ -136,7 +241,27 @@
 }
 
 .pricing-plan[data-emphasis] {
-	background: var(--surface-1);
+	overflow: hidden;
+	border: var(--pricing-edge) solid var(--primary);
+	background: linear-gradient(165deg, var(--pricing-wash) 0%, var(--surface-1) 58%);
+}
+
+/* The name sits on the head row's floor, so it lines up whether or not an eyebrow is above it. */
+.pricing-plan__head {
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	gap: var(--space-1);
+}
+
+.pricing-plan__eyebrow {
+	margin: 0;
+	color: var(--primary-ink);
+	font-size: var(--text-2xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	line-height: var(--leading-snug);
+	text-transform: uppercase;
 }
 
 .pricing-plan__name {
@@ -153,6 +278,7 @@
    whose size never changes (CLS 0). */
 .pricing-plan__prices {
 	display: grid;
+	align-content: start;
 }
 
 .pricing-plan__price {
@@ -177,16 +303,6 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* A converted price discloses its GBP origin beside it; at the display size that tail drops to the
-   meta register on its own line rather than shrinking the figure. */
-.pricing-plan__figure .ui-money__origin {
-	display: block;
-	color: var(--text-secondary);
-	font-size: var(--text-sm);
-	font-weight: var(--fw-normal);
-	letter-spacing: var(--tracking-normal);
-}
-
 .pricing-plan__per {
 	color: var(--text-secondary);
 	font-size: var(--text-sm);
@@ -194,17 +310,34 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.pricing-plan__highlights {
+/* What Stripe charges, under a converted estimate. A reader already shown pounds is shown nothing:
+   the line would only repeat the figure above it. */
+.pricing-plan__billed {
+	margin: 0;
 	color: var(--text-secondary);
-	line-height: var(--leading-relaxed);
+	font-size: var(--text-xs);
+	line-height: var(--leading-normal);
+	font-variant-numeric: tabular-nums;
+}
+
+.pricing[data-currency="GBP"] .pricing-plan__billed {
+	display: none;
+}
+
+.pricing-plan__saving {
+	margin: 0;
+	color: var(--primary-ink);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-normal);
+	font-variant-numeric: tabular-nums;
 }
 
 .pricing-plan__commit {
 	display: grid;
+	align-content: start;
 	justify-items: start;
 	gap: var(--space-2);
-	margin-block-start: auto;
-	padding-block-start: var(--space-3);
 }
 
 /* A commit that differs by cycle: both in one cell, the hidden one never focusable (`visibility`). */
@@ -238,6 +371,95 @@
 	color: var(--danger);
 	font-size: var(--text-sm);
 	line-height: var(--leading-normal);
+}
+/* #endregion */
+
+/* #region Headline figures and perks */
+.pricing-stats {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin: 0;
+	padding-block-start: var(--space-4);
+	border-block-start: var(--hairline);
+}
+
+/* The figure leads its own line, what it counts beside it on the baseline, the comparison under both.
+   The markup keeps `dt` before `dd`; only the paint order changes. */
+.pricing-stats__item {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--space-2);
+}
+
+.pricing-stats__figure {
+	order: -1;
+	margin: 0;
+	color: var(--on-surface);
+	font-size: var(--text-xl);
+	font-weight: var(--fw-semibold);
+	line-height: var(--leading-tight);
+	letter-spacing: var(--tracking-tight);
+	font-variant-numeric: tabular-nums;
+}
+
+.pricing-plan:not([data-tier="free"]) .pricing-stats__figure {
+	color: var(--primary-ink);
+}
+
+.pricing-stats__label {
+	color: var(--on-surface);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+.pricing-stats__note {
+	flex-basis: 100%;
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	line-height: var(--leading-normal);
+	font-variant-numeric: tabular-nums;
+}
+
+.pricing-plan__perks {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.pricing-plan__lead {
+	margin: 0;
+	color: var(--on-surface);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-normal);
+}
+
+.pricing-perks {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pricing-perks__item {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: start;
+	column-gap: var(--space-2);
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+}
+
+/* The check sits on the first line's optical centre: half the line box less half the glyph. */
+.pricing-perks__mark {
+	margin-block-start: calc((var(--leading-normal) * 1em - 1em) / 2);
+	color: var(--primary-ink);
 }
 /* #endregion */
 
@@ -354,46 +576,110 @@
 }
 /* #endregion */
 
-/* #region Principles */
-.pricing-principles {
+/* #region Trust band — what no plan buys */
+.pricing-trust {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
-	max-inline-size: var(--measure);
+	gap: var(--space-5);
+	padding: var(--space-6) var(--space-5);
+	border-radius: var(--radius-container-lg);
+	background: var(--surface-1);
 }
 
-.pricing-principles__title {
+@container pricing (min-width: 768px) {
+	.pricing-trust {
+		padding: var(--space-7);
+	}
+}
+
+.pricing-trust__title {
 	margin: 0;
-	color: var(--text-secondary);
-	font-size: var(--text-xs);
-	font-weight: var(--fw-semibold);
-	letter-spacing: var(--tracking-wide);
-	text-transform: uppercase;
+	color: var(--on-surface);
+	font-size: var(--text-xl);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-tight);
+	letter-spacing: var(--tracking-tight);
 }
 
-.pricing-principles__list {
+.pricing-trust__list {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-5);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+@container pricing (min-width: 600px) {
+	.pricing-trust__list {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@container pricing (min-width: 960px) {
+	.pricing-trust__list {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+
+.pricing-trust__item {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
+}
+
+.pricing-trust__icon {
+	color: var(--primary-ink);
+}
+
+.pricing-trust__heading {
 	margin: 0;
-	padding-inline-start: var(--space-5);
 	color: var(--on-surface);
 	font-size: var(--text-base);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+}
+
+.pricing-trust__body {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
 	line-height: var(--leading-relaxed);
 }
 
-.pricing-principles__taper {
+.pricing-trust__taper {
 	margin: 0;
+	padding-block-start: var(--space-4);
+	border-block-start: var(--hairline);
 	color: var(--text-secondary);
 	font-size: var(--text-sm);
 	line-height: var(--leading-normal);
 }
 
-.pricing-principles__link {
-	color: inherit;
+.pricing-trust__link {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	color: var(--primary-ink);
 	font-weight: var(--fw-medium);
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
+}
+
+.pricing-trust__arrow {
+	transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.pricing-trust__link:hover .pricing-trust__arrow {
+	transform: translateX(var(--space-1));
+}
+
+[dir="rtl"] .pricing-trust__arrow {
+	transform: scaleX(-1);
+}
+
+[dir="rtl"] .pricing-trust__link:hover .pricing-trust__arrow {
+	transform: scaleX(-1) translateX(var(--space-1));
 }
 /* #endregion */
 
@@ -453,10 +739,54 @@
 }
 /* #endregion */
 
+/* #region High contrast and forced colours — solid grounds, no wash, no weave */
+:root[data-contrast="high"] .pricing-hero,
+:root[data-contrast="high"] .pricing-plan[data-emphasis] {
+	background: var(--surface-1);
+}
+
+:root[data-contrast="high"] .pricing-hero__weave {
+	display: none;
+}
+
+:root[data-contrast="high"] .pricing-plan:not([data-tier="free"]) .pricing-stats__figure {
+	color: var(--on-surface);
+}
+
+@media (prefers-contrast: more) {
+	:root:not([data-contrast="normal"]) .pricing-hero,
+	:root:not([data-contrast="normal"]) .pricing-plan[data-emphasis] {
+		background: var(--surface-1);
+	}
+
+	:root:not([data-contrast="normal"]) .pricing-hero__weave {
+		display: none;
+	}
+
+	:root:not([data-contrast="normal"]) .pricing-plan:not([data-tier="free"]) .pricing-stats__figure {
+		color: var(--on-surface);
+	}
+}
+
+@media (forced-colors: active) {
+	.pricing-hero,
+	.pricing-plan[data-emphasis],
+	.pricing-trust {
+		border: 1px solid CanvasText;
+		background: Canvas;
+	}
+
+	.pricing-hero__weave {
+		display: none;
+	}
+}
+/* #endregion */
+
 /* #region Reduced motion — both channels */
 @media (prefers-reduced-motion: reduce) {
 	.pricing-matrix__summary,
-	.pricing-matrix__chevron {
+	.pricing-matrix__chevron,
+	.pricing-trust__arrow {
 		transition: none;
 	}
 
@@ -466,7 +796,8 @@
 }
 
 :root[data-motion="reduced"] .pricing-matrix__summary,
-:root[data-motion="reduced"] .pricing-matrix__chevron {
+:root[data-motion="reduced"] .pricing-matrix__chevron,
+:root[data-motion="reduced"] .pricing-trust__arrow {
 	transition: none;
 }
 

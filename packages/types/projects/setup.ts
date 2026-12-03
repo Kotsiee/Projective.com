@@ -607,6 +607,42 @@ export type TimelinePreset = z.infer<typeof TimelinePreset>;
 export const NdaDocumentSource = z.enum(["platform", "custom"]);
 export type NdaDocumentSource = z.infer<typeof NdaDocumentSource>;
 
+/**
+ * Which contract an engagement runs under (`projects.project_terms.contract_source`, Decision #671).
+ *
+ * `platform` is Projective's standard terms: no new legal text, but the platform's own versioned
+ * documents (the Terms, the Escrow Terms a payer accepts at first funding, the IP Transfer Deed a maker
+ * accepts at first paid claim), summarised against this engagement's own facts. `custom` names a PDF
+ * the client attaches. The same two-state shape as {@link NdaDocumentSource}, for the same reason: a
+ * client who chose their own contract and has not attached it yet is a state the form holds and the
+ * publish gate warns on, never one that silently reads as the standard.
+ *
+ * Whichever applies, escrow holds, payouts and Fair Exit always run on the Escrow Terms: the engine
+ * moves money by its own rules and reads no contract.
+ */
+export const ContractSource = z.enum(["platform", "custom"]);
+export type ContractSource = z.infer<typeof ContractSource>;
+
+/** The longest addendum a client may add to either contract (`ck_project_terms_addendum`). */
+export const CONTRACT_ADDENDUM_MAX = 4000;
+
+/** Why a project that chose its own contract cannot publish without it (client gate and service). */
+export const CONTRACT_MISSING_MESSAGE =
+	"Attach your contract PDF, or switch to Projective's standard terms, before publishing.";
+
+/**
+ * The publish gate for the contract: a custom contract needs its PDF. `null` when the engagement may
+ * publish on this count. Shared by the client's `publishSetup` and the service's status transition, so
+ * the button and the door refuse the same thing with the same sentence.
+ */
+export function contractPublishBlocker(
+	rules: { contractSource?: ContractSource; contractDocumentId?: string | null },
+): string | null {
+	return rules.contractSource === "custom" && !rules.contractDocumentId
+		? CONTRACT_MISSING_MESSAGE
+		: null;
+}
+
 export const ProjectRulesSchema = z.object({
 	/**
 	 * Where this engagement should sit **once it publishes** — the owner's intent, not where the row
@@ -640,6 +676,20 @@ export const ProjectRulesSchema = z.object({
 	ndaSource: NdaDocumentSource,
 	/** The `files.items` id of a custom NDA; `null` while `ndaSource === "platform"`. */
 	ndaDocumentId: z.string().max(80).nullable(),
+	/**
+	 * Which contract governs — `projects.project_terms.contract_source` (Decision #671). Stored in its
+	 * own participant-scoped table rather than on `projects.projects`, which anyone may read for an
+	 * active public project; carried here because it is an engagement term the setup form edits beside
+	 * the NDA. Optional so a projection from before the table reads as the standard.
+	 */
+	contractSource: ContractSource.optional(),
+	/** The `files.items` id of a custom contract PDF; `null` while the standard terms apply. */
+	contractDocumentId: z.string().max(80).nullable().optional(),
+	/**
+	 * Additional terms appended to whichever contract applies, or `null` for none. An empty string is
+	 * the form's "opened, nothing typed yet" and is saved as `null`.
+	 */
+	contractAddendum: z.string().max(CONTRACT_ADDENDUM_MAX).nullable().optional(),
 	portfolioDisplayRights: PortfolioDisplayRights,
 	timelinePreset: TimelinePreset,
 	allowDeadlineBonuses: z.boolean(),
@@ -670,6 +720,9 @@ export const DEFAULT_PROJECT_RULES: ProjectRules = {
 	ndaRequired: false,
 	ndaSource: "platform",
 	ndaDocumentId: null,
+	contractSource: "platform",
+	contractDocumentId: null,
+	contractAddendum: null,
 	portfolioDisplayRights: "allowed",
 	timelinePreset: "sequential",
 	allowDeadlineBonuses: false,
@@ -881,6 +934,14 @@ export const ProjectSetupSchema = z.object({
 	 * `null` (or absent) when no business pays for the project — the override control is then hidden.
 	 */
 	autoFundInherited: AutoFundMode.nullable().optional(),
+	/**
+	 * The custom contract's file as the store describes it (name and size), for the Contract section
+	 * and the agreement preview — read-only and SERVER-derived from `projects.project_terms` and
+	 * `files.items` (Decision #671). `null` on the standard terms, while nothing is attached, or when
+	 * the viewer cannot read the file. The id that is in force is {@link ProjectRules.contractDocumentId};
+	 * this only names it. Read from the BASE alone: a patch cannot assert what a stored file is called.
+	 */
+	contractDocument: ProjectAttachmentSchema.nullable().optional(),
 	/** The ladder, in display order. */
 	steps: z.array(ProjectSetupStepSchema),
 	/** 0..100, integer. Server-computed so the bar and the gate cannot disagree. */
@@ -1777,6 +1838,8 @@ export function reconcileSetup(
 		autoFundInherited: base.autoFundInherited ?? null,
 		// From the BASE alone, like `viewerIsClient`'s authority: a fact about the row a patch cannot assert.
 		personal: base.personal ?? false,
+		// From the BASE alone: what a stored file is called is the store's answer, not the form's.
+		contractDocument: base.contractDocument ?? null,
 	};
 
 	const steps = setupSteps(merged);

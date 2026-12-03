@@ -372,6 +372,14 @@ export interface PenaltyRow {
 	discovery_penalty: number | string;
 }
 
+/**
+ * A seller who may stand on the curated people rails (`search.discovery_readiness`, `rail_eligible`
+ * rows only, Decision #670): the person's `user_id` or the team's `id`.
+ */
+export interface RailReadyRow {
+	subject_id: string;
+}
+
 /** A shown Client Trust Score (`reviews.client_trust_scores`, from 3 reviews, Decision #486). */
 export interface ClientTrustRow {
 	subject_id: string;
@@ -470,6 +478,12 @@ export interface Catalog {
 	placements: CatalogPlacement[];
 	/** Every `org.skills` label — the skills typeahead matches against it without a read of its own. */
 	skillLabels: string[];
+	/**
+	 * The profile entity ids (a freelancer's `user_id`, a team's `id`) that pass Discovery Readiness's
+	 * gate and threshold (Decision #670) — who the Home's curated people rails may show
+	 * ({@link onCuratedPeopleRail}). It never orders anything, and nothing else filters by it.
+	 */
+	railReady: ReadonlySet<string>;
 	/** When this load completed. */
 	loadedAt: number;
 }
@@ -806,6 +820,7 @@ async function readCatalog(): Promise<Catalog> {
 		placementRows,
 		skillRows,
 		penalties,
+		railReady,
 		clientTrust,
 		weightsRes,
 		trendingRes,
@@ -864,6 +879,16 @@ async function readCatalog(): Promise<Catalog> {
 						"entity_id, discovery_penalty",
 					)
 						.gt("discovery_penalty", 0),
+			),
+			// Who may stand on the curated people rails (Decision #670). The table is private to each
+			// seller (no client grant), so it is read with the service role; only the ids leave it, and
+			// only the Home's people rails filter by them.
+			readTable<RailReadyRow>(
+				"search.discovery_readiness",
+				"subject_id",
+				() =>
+					getServiceClient().schema("search").from("discovery_readiness").select("subject_id")
+						.eq("rail_eligible", true),
 			),
 			// Shown scores only (from 3 reviews, the table's policy); a warned one demotes the client's
 			// openings (Decision #486 (C)).
@@ -1004,6 +1029,7 @@ async function readCatalog(): Promise<Catalog> {
 		skillRows,
 		placements,
 		penalties,
+		railReady,
 		clientTrust,
 		weights: weightRows,
 		trending: (trendingRes.data ?? []) as TrendingEntityRow[],
@@ -1357,6 +1383,8 @@ interface Inputs {
 	placements: PlacementRow[];
 	/** Penalised entities; absent = nobody is penalised. */
 	penalties?: PenaltyRow[];
+	/** Rail-ready sellers (Decision #670); absent = nobody stands on the curated people rails. */
+	railReady?: RailReadyRow[];
 	/** Client parties' shown trust scores; absent = no client is warned. */
 	clientTrust?: ClientTrustRow[];
 	/** `search.ranking_weights()`; absent = every factor off, so every item scores 0. */
@@ -1788,8 +1816,26 @@ export function assemble(input: Inputs): Catalog {
 		profileById,
 		placements,
 		skillLabels: input.skillRows.map((s) => s.label),
+		railReady: new Set((input.railReady ?? []).map((r) => r.subject_id)),
 		loadedAt: Date.now(),
 	};
+}
+
+/** The item types the Home's curated people rails carry (Decision #670 ruling C). */
+const CURATED_PEOPLE = new Set<ExploreItem["type"]>(["freelancers", "teams"]);
+
+/**
+ * Whether a Home curated people rail may show this item: a freelancer or team must pass Discovery
+ * Readiness's gate and threshold (Decision #670); every other type passes. Category browse, search,
+ * the personal rails and a direct URL never ask.
+ */
+export function onCuratedPeopleRail(
+	catalog: Pick<Catalog, "railReady" | "entityById">,
+	item: ExploreItem,
+): boolean {
+	if (!CURATED_PEOPLE.has(item.type)) return true;
+	const entity = catalog.entityById.get(item.id);
+	return entity !== undefined && catalog.railReady.has(entity.id);
 }
 
 /** Which reputation track speaks for an item: a seller's delivery reviews, or a buyer's client reviews. */

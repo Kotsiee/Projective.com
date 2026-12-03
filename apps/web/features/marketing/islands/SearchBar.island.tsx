@@ -1,7 +1,8 @@
 import "../styles/hero-search.css";
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import { Icon } from "@projective/ui/icons";
+import { DISCOVERY_PROMPT_BATCH, DISCOVERY_PROMPTS_FALLBACK } from "@projective/types/explore";
 import SearchSuggest from "@features/explore/islands/SearchSuggest.island.tsx";
 import { ScopeSelect } from "@features/explore/components/ScopeSelect.tsx";
 import { recordSearch } from "@features/explore/core/search-history.ts";
@@ -12,6 +13,7 @@ import {
 	type SearchScope,
 	searchScopeLabel,
 } from "../core/landing-data.ts";
+import { createPromptRotation } from "../core/prompt-rotation.ts";
 
 /**
  * SearchBar — the single discovery search used across the app.
@@ -28,6 +30,13 @@ import {
  * (which first writes its words into the field's signal), navigates to `/explore` with `?category=` +
  * `?q=` — a real navigation, so the server re-renders the correct layout (Home ↔ Search Results).
  * Reduced-motion shows a static placeholder. The field is the shared `SearchSuggest` typeahead.
+ *
+ * The "Try" row shows four prompts from `prompts` (the Home feed passes the catalogue's own skills and
+ * categories; elsewhere the fixed fallback pool) and every {@link PROMPT_CYCLE_MS} swaps them for the
+ * next non-repeating batch (`core/prompt-rotation.ts`): the four float up and out one after another,
+ * the next four float up and in the same way, and the row's height is held so the hero below never
+ * moves. It holds still while the pointer or focus is in the row, while the row is off screen or the
+ * tab hidden, and for good under either reduced-motion channel.
  */
 
 // #region Static config
@@ -60,11 +69,21 @@ const PHRASES: Record<SearchScope, string[]> = {
 	],
 };
 
-/**
- * The discovery prompts under the bar (Decision #350): fixed queries, so the row is labelled "Try",
- * never "Trending", and each is one the corpus answers, so no press lands on an empty page.
- */
-const PROMPTS = ["Design system", "Brand identity", "Mobile app", "Landing page"];
+/** How long one batch of "Try" prompts rests before the next replaces it. */
+const PROMPT_CYCLE_MS = 5500;
+
+/** Either reduced-motion channel: the OS setting or the app's own override (`data-motion`). */
+function motionReduced(): boolean {
+	return document.documentElement.dataset.motion === "reduced" ||
+		(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+}
+
+/** A CSS time token (`250ms`, `0.25s`) as milliseconds; 0 when unset. */
+function msOf(value: string): number {
+	const n = parseFloat(value);
+	if (!Number.isFinite(n)) return 0;
+	return value.trim().endsWith("ms") ? n : n * 1000;
+}
 // #endregion
 
 export interface SearchBarProps {
@@ -76,6 +95,11 @@ export interface SearchBarProps {
 	initialQuery?: string;
 	/** Bind `/` to focus this bar — the one search a page owns (the Explore Home's). */
 	slashFocus?: boolean;
+	/**
+	 * The "Try" pool, the strongest first (the Home feed's `prompts`, Decision #350's "a press never
+	 * lands empty" kept by the catalogue's two-listing floor). Defaults to the fixed fallback pool.
+	 */
+	prompts?: readonly string[];
 }
 
 /**
@@ -91,13 +115,82 @@ export default function SearchBar({
 	initialCategory = DEFAULT_SEARCH_SCOPE,
 	initialQuery = "",
 	slashFocus = false,
+	prompts = DISCOVERY_PROMPTS_FALLBACK,
 }: SearchBarProps) {
 	const category = useSignal<SearchScope>(toScope(initialCategory));
 	const query = useSignal(initialQuery);
 	const typed = useSignal("");
 	const formRef = useRef<HTMLFormElement>(null);
+	const rotation = useMemo(() => createPromptRotation(prompts, DISCOVERY_PROMPT_BATCH), []);
+	const batch = useSignal(rotation.first);
+	const cycle = useSignal(0); // keys the pills, so each batch mounts fresh and plays its entrance
+	const leaving = useSignal(false);
+	const promptsRef = useRef<HTMLDivElement>(null);
 
 	useSearchTarget({ role: "page", scopeRef: formRef, enabled: slashFocus });
+
+	// #region "Try" rotation
+	// One timer drives it. A tick that finds the row held (pointer or focus inside, off screen, tab
+	// hidden) waits a whole cycle more; a reduced-motion reader never gets a tick at all. The swap is
+	// leave → (all four have floated out) → mount the next batch, which floats in by itself.
+	useEffect(() => {
+		const row = promptsRef.current;
+		if (!row || !rotation.rotates || motionReduced()) return;
+		let held = false;
+		let onScreen = true;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+
+		// Hold the row at the tallest batch it has shown, so a shorter one never pulls the hero up
+		// and a wrap never pushes it down twice.
+		const lock = () => {
+			const h = row.getBoundingClientRect().height;
+			const locked = parseFloat(row.style.getPropertyValue("--prompts-lock")) || 0;
+			if (h > locked) row.style.setProperty("--prompts-lock", `${Math.ceil(h)}px`);
+		};
+		const leaveMs = () => {
+			const style = getComputedStyle(row);
+			return msOf(style.getPropertyValue("--dur-medium")) +
+				(DISCOVERY_PROMPT_BATCH - 1) * msOf(style.getPropertyValue("--dur-stagger"));
+		};
+		const schedule = (ms = PROMPT_CYCLE_MS) => {
+			clearTimeout(timer);
+			timer = setTimeout(tick, ms);
+		};
+		const tick = () => {
+			if (held || !onScreen || document.hidden || motionReduced()) return schedule();
+			lock();
+			leaving.value = true;
+			timer = setTimeout(() => {
+				batch.value = rotation.next(batch.value);
+				cycle.value++;
+				leaving.value = false;
+				requestAnimationFrame(lock);
+				schedule();
+			}, leaveMs());
+		};
+
+		const hold = () => (held = true);
+		const release = () => (held = row.matches(":hover") || row.contains(document.activeElement));
+		// Focus has not moved yet when `focusout` fires; read where it went on the next task.
+		const releaseAfterFocus = () => setTimeout(release);
+		const view = new IntersectionObserver(([entry]) => (onScreen = entry.isIntersecting));
+		view.observe(row);
+		row.addEventListener("pointerenter", hold);
+		row.addEventListener("pointerleave", release);
+		row.addEventListener("focusin", hold);
+		row.addEventListener("focusout", releaseAfterFocus);
+		lock();
+		schedule();
+		return () => {
+			clearTimeout(timer);
+			view.disconnect();
+			row.removeEventListener("pointerenter", hold);
+			row.removeEventListener("pointerleave", release);
+			row.removeEventListener("focusin", hold);
+			row.removeEventListener("focusout", releaseAfterFocus);
+		};
+	}, []);
+	// #endregion
 
 	// #region Typewriter placeholder
 	// Retype/erase the phrases for the active category; restarts when the category flips.
@@ -186,11 +279,18 @@ export default function SearchBar({
 				</button>
 			</form>
 
-			<div class="hero-search__trending">
-				<span class="hero-search__trending-label">Try</span>
-				{PROMPTS.map((t) => (
+			<div
+				ref={promptsRef}
+				class={`hero-search__trending${leaving.value ? " is-leaving" : ""}${
+					cycle.value > 0 ? " is-cycled" : ""
+				}`}
+				role="group"
+				aria-label="Try a search"
+			>
+				<span class="hero-search__trending-label" aria-hidden="true">Try</span>
+				{batch.value.map((t) => (
 					<button
-						key={t}
+						key={`${cycle.value}-${t}`}
 						type="button"
 						class="hero-search__tag"
 						onClick={() => {

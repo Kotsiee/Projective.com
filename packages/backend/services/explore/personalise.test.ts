@@ -2,6 +2,7 @@ import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import {
 	blendContext,
 	decayedAffinity,
+	matchedBriefs,
 	NO_CONTEXT,
 	normaliseTopic,
 	personaliseHome,
@@ -18,6 +19,7 @@ import type {
 	ArticleItem,
 	ExploreItem,
 	ProfileItem,
+	ProjectItem,
 	ServiceItem,
 	SkillRef,
 } from "@projective/types/explore";
@@ -347,5 +349,70 @@ Deno.test("personaliseHome: the sections and Recommended lists re-rank; promos a
 		"a section outside the recommended orders is untouched",
 	);
 	assertEquals(personaliseHome(feed, NO_CONTEXT, 1), feed, "no context: the same feed");
+});
+// #endregion
+
+// #region Matched open briefs (Decision #676)
+function brief(
+	id: string,
+	skills: SkillRef[],
+	budgetMinor?: number,
+	ownerHandle = "@client",
+): ProjectItem {
+	return {
+		id,
+		type: "projects",
+		title: `Brief ${id}`,
+		owner: { handle: ownerHandle, name: "Client", avatar: "", kind: "user" },
+		skills,
+		summary: "",
+		createdAt: daysAgo(4),
+		org: "Northwind",
+		stage: "Discovery",
+		budget: budgetMinor ? `£${budgetMinor / 100}` : "",
+		budgetMinor,
+		currency: budgetMinor ? "GBP" : undefined,
+		classification: "one-off",
+		roles: [],
+		phases: [],
+	};
+}
+
+const BRIEFS: ExploreItem[] = [
+	brief("prj-brand", [skill("Brand identity")], 240000),
+	brief("prj-logo", [skill("Logo design")], 90000),
+	brief("prj-unfunded", [skill("Brand identity")]),
+	brief("prj-motion", [skill("Motion design", "motion")], 50000),
+	brief("prj-mine", [skill("Brand identity")], 120000, "@me"),
+	brief("prj-seen", [skill("Logo design")], 70000),
+	...ITEMS,
+];
+
+function briefCatalog(): RailCatalog {
+	return {
+		items: BRIEFS,
+		byId: new Map(BRIEFS.map((it) => [it.id, it])),
+		scoreById: new Map(),
+		trending: [],
+	};
+}
+
+Deno.test("matched briefs: funded open projects on the seller's topics, never their own or one opened", () => {
+	const seller = viewer({
+		seller: true,
+		interests: ["brand identity", "logo design"],
+		viewed: ["prj-seen"],
+	});
+	const matched = matchedBriefs(briefCatalog(), seller, WEIGHTS, NO_CONTEXT, 5);
+	assertEquals(ids(matched).sort(), ["prj-brand", "prj-logo"]);
+	assert(matched.every((it) => it.type === "projects"), "briefs only — no services or people");
+});
+
+Deno.test("matched briefs: a short list is still shown; no topics, no list; the limit holds", () => {
+	const seller = viewer({ seller: true, interests: ["motion design"] });
+	assertEquals(ids(matchedBriefs(briefCatalog(), seller, WEIGHTS, NO_CONTEXT, 3)), ["prj-motion"]);
+	assertEquals(matchedBriefs(briefCatalog(), viewer({ seller: true }), WEIGHTS, NO_CONTEXT, 3), []);
+	const wide = viewer({ seller: true, interests: ["brand identity", "logo design"] });
+	assertEquals(matchedBriefs(briefCatalog(), wide, WEIGHTS, NO_CONTEXT, 1).length, 1);
 });
 // #endregion

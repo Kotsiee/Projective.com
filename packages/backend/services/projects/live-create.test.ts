@@ -339,3 +339,109 @@ Deno.test("create_project is the service role's door, acting for the person it i
 	);
 });
 // #endregion
+
+// #region Linked projects (Decision #678)
+const PIPELINE_ID = "44444444-4444-4444-8444-444444444444";
+const TICKET_ID = "55555555-5555-4555-8555-555555555555";
+const LINK = { projectSlug: "prj-p2pe33ne23", ticketSlug: "tkt-t2cket2345" };
+
+/** A refusal the create door raises over the link, with its DETAIL. */
+function linkFail(code: string, message: string): PgFailure {
+	return { fail: true, status: 400, body: { code, message, details: "link_source", hint: null } };
+}
+
+Deno.test("a linked create resolves both slugs under the creator's JWT and sends the ids", async () => {
+	await withPostgrest({
+		"projects.projects": [{ id: PIPELINE_ID }],
+		"projects.tickets": [{ id: TICKET_ID }],
+		[RPC]: { id: PROJECT_ID, slug: SLUG },
+	}, async (calls) => {
+		const outcome = await insertProject(
+			OWNER,
+			payloadOf({ format: "one_off", source: LINK }),
+			CLEAR,
+		);
+		assertEquals(outcome, { data: { id: PROJECT_ID, slug: SLUG, invitation: null } });
+		const sent = sentPayload(calls);
+		assertEquals(sent.source_project_id, PIPELINE_ID);
+		assertEquals(sent.source_ticket_id, TICKET_ID);
+		// The slugs never reach the door, and the reads ran as the creator rather than the service role.
+		assertEquals(JSON.stringify(sent).includes("prj-p2pe33ne23"), false);
+		assertEquals(calls.filter((c) => !c.rpc).map((c) => c.name), ["projects", "tickets"]);
+	});
+});
+
+Deno.test("a project-level link sends the pipeline alone", () => {
+	const sent = createProjectPayload(payloadOf(), { projectId: PIPELINE_ID, ticketId: null });
+	assertEquals(sent.source_project_id, PIPELINE_ID);
+	assertEquals("source_ticket_id" in sent, false);
+	const plain = createProjectPayload(payloadOf());
+	assertEquals("source_project_id" in plain || "source_ticket_id" in plain, false);
+});
+
+Deno.test("a pipeline the creator cannot read is refused before the door", async () => {
+	await withPostgrest(
+		{ "projects.projects": [], [RPC]: { id: PROJECT_ID, slug: SLUG } },
+		async (calls) => {
+			const outcome = await insertProject(OWNER, payloadOf({ source: LINK }), CLEAR);
+			assert(outcome && "refusal" in outcome);
+			assertEquals(outcome.refusal.status, 403);
+			assertEquals(outcome.refusal.errors?.source, "not_permitted");
+			assertEquals(calls.some((c) => c.rpc), false, "nothing reached the door");
+		},
+	);
+});
+
+Deno.test("a ticket of another pipeline is refused on the source field", async () => {
+	await withPostgrest(
+		{ "projects.projects": [{ id: PIPELINE_ID }], "projects.tickets": [] },
+		async (calls) => {
+			const outcome = await insertProject(OWNER, payloadOf({ source: LINK }), CLEAR);
+			assert(outcome && "refusal" in outcome);
+			assertEquals(outcome.refusal.status, 422);
+			assertEquals(outcome.refusal.errors?.source, "link_source");
+			assertEquals(calls.some((c) => c.rpc), false);
+		},
+	);
+});
+
+Deno.test("the door's link refusals land on the source field: 403 for authority, 422 for a rule", async () => {
+	const routes = (fail: PgFailure) => ({
+		"projects.projects": [{ id: PIPELINE_ID }],
+		"projects.tickets": [{ id: TICKET_ID }],
+		[RPC]: fail,
+	});
+	await withPostgrest(
+		routes(linkFail("42501", "You can only link a project to a pipeline you manage.")),
+		async () => {
+			const outcome = await insertProject(OWNER, payloadOf({ source: LINK }), CLEAR);
+			assert(outcome && "refusal" in outcome);
+			assertEquals(outcome.refusal.status, 403);
+			assertEquals(outcome.refusal.errors, { source: "not_permitted" });
+		},
+	);
+	await withPostgrest(
+		routes(
+			linkFail("23514", "That ticket was archived. Choose another, or link to the pipeline alone."),
+		),
+		async () => {
+			const outcome = await insertProject(OWNER, payloadOf({ source: LINK }), CLEAR);
+			assert(outcome && "refusal" in outcome);
+			assertEquals(outcome.refusal.status, 422);
+			assertEquals(outcome.refusal.errors, { source: "link_source" });
+			assertStringIncludes(outcome.refusal.message, "archived");
+		},
+	);
+});
+
+Deno.test("both link keys are ones create_project reads", () => {
+	const body = createProjectBody();
+	const sent = createProjectPayload(payloadOf(), { projectId: PIPELINE_ID, ticketId: TICKET_ID });
+	for (const key of ["source_project_id", "source_ticket_id"]) {
+		assert(
+			key in sent && body.includes(`payload->>'${key}'`),
+			`create_project does not read "${key}"`,
+		);
+	}
+});
+// #endregion

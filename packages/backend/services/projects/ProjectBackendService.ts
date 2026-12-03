@@ -22,6 +22,12 @@ import { projectsDb, resolveProjectRef } from "./live-support.ts";
 import { countRefusal, screenSend, sendIsProtected } from "../messaging/send-screen.ts";
 import { fetchProjectBySlug, fetchProjectRows, scopesFromRows } from "./live-queries.ts";
 import { fetchBoardPage, fetchTicketLocation } from "./live-board.ts";
+import { fetchLinkSources, fetchProvenance } from "./live-links.ts";
+import {
+	type LinkSources,
+	NO_LINK_SOURCES,
+	type ProjectProvenance,
+} from "@projective/types/projects";
 import { fetchProjectDetail } from "./live-detail.ts";
 import { fetchFilePage } from "./live-files.ts";
 import {
@@ -234,6 +240,7 @@ import {
 	claimEstimateRefusal,
 	type ClaimTicket,
 	composeWorkspace,
+	contractPublishBlocker,
 	type DeclineTicketPin,
 	cardHistoryFacts,
 	type DeleteStage,
@@ -3418,6 +3425,11 @@ export class ProjectBackendService {
 		if (isStaleSetupWrite(expected, current.updatedAt)) {
 			return refused(staleSetupRefusal(current.updatedAt));
 		}
+		// The live path's contract guard (Decision #671): a custom contract publishes only with its PDF.
+		if (input.status === "active" && current.status === "draft") {
+			const blocker = contractPublishBlocker({ ...current.rules, ...(input.rules ?? {}) });
+			if (blocker) return fail(422, { message: blocker, errors: { contract: "contract_missing" } });
+		}
 		// Keyed by the project's own identity rather than by the routed segment: the same project reached
 		// through its slug and through its uuid must accumulate ONE set of edits, not two. The version
 		// moves on with every save, and strictly, so two saves in one millisecond are two versions.
@@ -4967,6 +4979,9 @@ export class ProjectBackendService {
 				if (outcome === null) return notFound<CreatedProject>("project", input.title);
 				if ("refusal" in outcome) return refused<CreatedProject>(outcome.refusal);
 				created = outcome.data;
+				// A linked project shows on its pipeline's board (Decision #678): re-key that board's reads
+				// for every member, in every isolate.
+				if (input.source) await touchProjects([input.source.projectSlug]);
 			} catch (error) {
 				// A thrown live WRITE never falls back to the stub (see {@link liveWrite}).
 				liveFailed("create", error);
@@ -4985,6 +5000,50 @@ export class ProjectBackendService {
 			? await this.inviteOnCreate(created.slug, input.inviteeHandle, actor)
 			: null;
 		return ok({ ...created, invitation }, { status: 201, message: "Project drafted." });
+	}
+
+	/**
+	 * What the create modal may link a new project to (Decision #678): the running pipelines the viewer
+	 * reviews and the open tickets of the one asked for, preset to `ticket`'s pipeline when the modal
+	 * opened from a ticket. Not cached: it is read once per modal, and a pipeline that just ended must
+	 * drop out at once. With the gate off there is nothing to link to.
+	 */
+	static async linkSources(
+		ask: { pipeline?: string; ticket?: string },
+		actor: ReadActor,
+	): Promise<ServiceResult<LinkSources>> {
+		const denied = requireIdentity<LinkSources>(actor, "link a project");
+		if (denied) return denied;
+		const gate = liveGate(actor);
+		if (gate.road === "refused") return gate.result;
+		if (gate.road !== "live") return ok(NO_LINK_SOURCES);
+		try {
+			return ok(await fetchLinkSources(gate.actor, ask));
+		} catch (error) {
+			liveFailed("linkSources", error);
+			return liveUnavailable();
+		}
+	}
+
+	/**
+	 * Where a linked project came from, for its Overview header (Decision #678): `null` when it is not
+	 * linked, when the viewer may not read the pipeline, and on the fixture road (fixtures carry no
+	 * provenance). `401` without a session, `503` when the read throws; the header treats any
+	 * refusal as no back-link, so an outage never fails the page.
+	 */
+	static async provenance(
+		projectSlug: string,
+		actor: ReadActor,
+	): Promise<ServiceResult<ProjectProvenance | null>> {
+		const gate = liveGate(actor);
+		if (gate.road === "refused") return gate.result;
+		if (gate.road === "off") return ok(null);
+		try {
+			return ok(await fetchProvenance(gate.actor, projectSlug));
+		} catch (error) {
+			liveFailed("provenance", error);
+			return liveUnavailable();
+		}
 	}
 
 	/** Invite `handle` into a just-created draft through {@link hire}, reporting a refusal instead of failing. */

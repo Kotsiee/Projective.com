@@ -33,5 +33,12 @@ export const handler = define.handlers({
 });
 
 export default define.page<typeof handler>(function TeamOverviewPage({ data }) {
-	return <ModuleScreen workspace={data.workspace} module={data.module} view={data.view} />;
+	return (
+		<ModuleScreen
+			workspace={data.workspace}
+			module={data.module}
+			view={data.view}
+			discovery={data.discovery}
+		/>
+	);
 });

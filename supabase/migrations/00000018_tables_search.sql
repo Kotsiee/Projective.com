@@ -160,3 +160,55 @@ CREATE TABLE search.search_weights (
   updated_by  uuid
 );
 -- #endregion
+
+-- #region The Discovery Score's cache and history (Decisions #670, #675)
+-- A seller's Discovery Score — a freelancer's or a team's earned 0–1000 score, its gate and its
+-- breakdown (PRODUCT_SPEC §Reputation & Discovery 2, "Discovery Score"). A CACHE: written only by
+-- search.fn_refresh_discovery_readiness (00001400), kept current by triggers on the facts it reads
+-- (00001800) and by the daily `discovery-readiness-sweep` job for the facts no trigger watches. The
+-- catalogue reads it with the service role and only to decide who a curated rail may show; it never
+-- moves the ranking (Decision #670 ruling A). The score is private to its owner: RLS is on with no
+-- policy and no client role holds a grant (00002520), so the owner reads a fresh computation through
+-- the search.get_discovery_readiness door instead.
+--
+-- `subject_id` is polymorphic (a person's user id, or a team id), like org.entity_standing's, so it
+-- carries no foreign key; the refresh deletes the row of a subject that is no longer a seller.
+-- `discovery_breakdown` is the score document without its subject keys: `score`, `tier`, `phase`
+-- (`setup` · `growth`), `setup_points`, `growth_points`, `is_marketplace_eligible`, `blockers`,
+-- `checklist` (the four Phase 1 steps) and `factors` (the four Phase 2 factors and their signals) —
+-- the shape `DiscoveryScoreDocSchema` (@projective/types/explore) parses.
+CREATE TABLE search.discovery_readiness (
+    subject_type search.profile_entity_type NOT NULL,
+    subject_id uuid NOT NULL,
+    discovery_score smallint NOT NULL DEFAULT 0,
+    discovery_breakdown jsonb NOT NULL DEFAULT '{}'::jsonb,
+    -- The binary gate: a freelancer is payout-ready (KYC + a verified payout account), available and
+    -- public; a team is active, public and has two active payout-ready members.
+    is_marketplace_eligible boolean NOT NULL DEFAULT false,
+    -- The gate AND the score at or above `discovery_rail_min_score` (security.platform_params, 400):
+    -- whether the curated Explore rails may show the subject. Stored rather than generated so the
+    -- threshold stays data, not a constant baked into a column expression.
+    rail_eligible boolean NOT NULL DEFAULT false,
+    computed_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT discovery_readiness_pkey PRIMARY KEY (subject_type, subject_id),
+    CONSTRAINT ck_discovery_readiness_subject CHECK (subject_type IN ('freelancer', 'team')),
+    CONSTRAINT ck_discovery_readiness_score CHECK (discovery_score BETWEEN 0 AND 1000),
+    CONSTRAINT ck_discovery_readiness_breakdown CHECK (jsonb_typeof(discovery_breakdown) = 'object'),
+    CONSTRAINT ck_discovery_readiness_rail CHECK (NOT rail_eligible OR is_marketplace_eligible)
+);
+
+-- One row per seller per UTC day, holding that day's latest Discovery Score: what the owner's
+-- "+N pts this week" compares against (search.fn_discovery_week_delta). Written beside the cache by
+-- the same refresh, pruned to 35 days by the sweep, private like the cache (RLS on, no policy, no
+-- client grant).
+CREATE TABLE search.discovery_score_history (
+    subject_type search.profile_entity_type NOT NULL,
+    subject_id uuid NOT NULL,
+    day date NOT NULL,
+    score smallint NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT discovery_score_history_pkey PRIMARY KEY (subject_type, subject_id, day),
+    CONSTRAINT ck_discovery_score_history_subject CHECK (subject_type IN ('freelancer', 'team')),
+    CONSTRAINT ck_discovery_score_history_score CHECK (score BETWEEN 0 AND 1000)
+);
+-- #endregion

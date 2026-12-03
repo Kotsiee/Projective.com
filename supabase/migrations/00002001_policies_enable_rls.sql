@@ -178,6 +178,8 @@ ALTER TABLE projects.project_activity ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE projects.project_attachments ENABLE ROW LEVEL SECURITY;
 
+ALTER TABLE projects.project_terms ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE projects.project_participants ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE projects.project_stages ENABLE ROW LEVEL SECURITY;
@@ -373,6 +375,12 @@ ALTER TABLE search.interest_events ENABLE ROW LEVEL SECURITY;
 -- is SECURITY DEFINER and reads it regardless.
 -- -----------------------------------------------------------------------------
 ALTER TABLE search.search_weights ENABLE ROW LEVEL SECURITY;
+
+-- The Discovery Score's cache and history (Decisions #670, #675): no policy, no client grant
+-- (00002520). The owner reads through search.get_discovery_readiness; the catalogue with the service
+-- role.
+ALTER TABLE search.discovery_readiness ENABLE ROW LEVEL SECURITY;
+ALTER TABLE search.discovery_score_history ENABLE ROW LEVEL SECURITY;
 
 
 -- --- from 0307_stage_staffing.sql ---

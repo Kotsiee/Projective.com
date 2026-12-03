@@ -419,6 +419,7 @@ none, and a direct `INSERT` is refused.
 | `projects.waitlists`                      | Self, or the blueprint's freelancer.                     | Definer RPCs only for `INSERT` / `UPDATE` (no policy and no client grant, `00002520`; Decision #455): the queue is first in, first out by `queued_at`, so a writable place could jump it or invite itself. `projects.join_waitlist` joins and rejoins, the invite job invites and expires, `fn_confirm_seat` converts ([Functions.md](Functions.md) § Sessions — cohort waitlist). A buyer may `DELETE` their own place while it holds no seat (`waiting` / `expired`). The seller's full queue is `projects.get_listing_waitlist`, which also admits a team's `publish_listings` holders. |
 | `projects.maintenance_contracts`          | Freelancer or project owner (`FOR ALL`).                 | Same.                                       |
 | `projects.project_attachments`            | `has_project_access` or `can_review_project`.            | `can_review_project` `INSERT` / `DELETE`; no `UPDATE`. |
+| `projects.project_terms`                  | `has_project_access`, `can_review_project`, `can_edit_project_details`, or a pending applicant. No `anon`. | `can_edit_project_details` `INSERT` / `UPDATE` (through `save_project_terms`); no `DELETE`. |
 
 Policy names, in table order: _View assignments_; _View seats public or own_ / _Manage seats own_;
 _View seat skills_; _View roles public or own_ / _Manage roles own_; _View budget rules_ / _Owner
@@ -465,6 +466,25 @@ grant. Detaching removes only the link; the `files.items` row stays in the owner
 `projects.create_project` still writes the initial set under `SECURITY DEFINER`. (This section
 previously said the table was `SELECT`-only with writes through definer RPCs; `00002011` now carries
 the two owner write policies above.)
+
+### `projects.project_terms`
+
+| Policy                                         | Command                       | Rule                                                                                                                                                                  |
+| :--------------------------------------------- | :---------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _Parties and applicants view engagement terms_ | `SELECT` (`TO authenticated`) | `has_project_access(project_id) OR can_review_project(project_id) OR can_edit_project_details(project_id)`, or the caller has a `pending` application on the project |
+| _Owner sets engagement terms_                  | `INSERT` (`TO authenticated`) | `WITH CHECK` `can_edit_project_details(project_id)`                                                                                                                   |
+| _Owner changes engagement terms_               | `UPDATE` (`TO authenticated`) | `USING` and `WITH CHECK` `can_edit_project_details(project_id)`                                                                                                       |
+
+These policies are why the table exists (Decision #671): the project row is readable by `anon` for an
+active public listing, and the agreement the parties chose is not. No `TO public` policy and no `anon`
+grant (`00002520` revokes all, then grants `authenticated` `SELECT`, `INSERT` on the four written
+columns and `UPDATE` on all but `project_id`). An applicant reads the terms while their application is
+`pending`, because applying is agreeing to work under them; a withdrawn or rejected applicant no longer
+can. Writes come from the configuring side through `projects.save_project_terms`, an INVOKER upsert
+that needs both write arms. No `DELETE` policy or grant: a project's terms change and are never
+removed. As with attachments, admitting the row never admits the file: the custom contract's bytes
+follow `files.fn_can_read`, so a participant who can read the row may still be refused the PDF
+(Decision #671 flag). Probe: `supabase/probes/project_terms_contract.sql`.
 
 ---
 

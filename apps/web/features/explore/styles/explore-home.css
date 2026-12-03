@@ -348,33 +348,77 @@
 	gap: var(--space-5);
 }
 
-/* The inline section search — currently the Articles section only. */
+/*
+ * The inline section search — currently the Articles section only — as a GHOST field (Decision #669).
+ * It trails the progress track, so at rest it must not read as a second boxed control beside the
+ * arrows: a search glyph and a placeholder on no ground at all. The field earns its box only when the
+ * reader reaches for it (hover tints, focus or a typed query draws the hairline and the field glow).
+ *
+ * The border is ALWAYS 1px — transparent at rest — so no state changes the field's height, and the
+ * header row (and the 3px progress track centred in it) never moves. The widening on focus is a
+ * `flex-basis` change the track absorbs sideways; `--dur-medium` collapses to 0ms under both
+ * reduced-motion channels, so it snaps there.
+ */
 .ex-rail__search {
-	flex: 0 1 14rem;
+	flex: 0 1 13rem;
 	min-inline-size: 0;
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
 	padding: var(--space-1) var(--space-3);
-	border: 1px solid var(--ex-hair);
+	border: 1px solid transparent;
 	border-radius: var(--radius-base);
-	background: var(--ex-tag-bg);
+	background: transparent;
 	color: var(--on-surface-variant);
+	transition:
+		flex-basis var(--dur-medium) var(--spring-standard),
+		background-color var(--dur-fast) var(--ease-standard),
+		border-color var(--dur-fast) var(--ease-standard),
+		box-shadow var(--dur-fast) var(--ease-standard),
+		color var(--dur-fast) var(--ease-standard);
 }
 
-.ex-rail__search:focus-within {
-	border-color: color-mix(in srgb, var(--primary) 50%, transparent);
+/* No hover on touch, so the hover tint is the field's resting ground there — the one cue it is a field. */
+@media (hover: hover) {
+	.ex-rail__search:hover {
+		background: var(--surface-2);
+	}
+}
+
+@media (hover: none) {
+	.ex-rail__search {
+		background: var(--surface-2);
+	}
+}
+
+/* Engaged — focused, or holding a query the rail is filtered by — the field shows its edge and ground. */
+.ex-rail__search:focus-within,
+.ex-rail__search:has(.ex-rail__search-input:not(:placeholder-shown)) {
+	border-color: var(--hairline-strong-color);
+	background: var(--surface);
 	color: var(--on-surface);
 }
 
 /*
- * Keyboard focus ring. The rule above tints the border for every route into the field, but a tint
- * is not a focus indicator, and the inner input sets `outline: none` — so a keyboard user had
- * nothing at all here. The ring is drawn on the WRAPPER because that is the box the reader sees
- * as the control; the input inside it keeps its suppression so only one ring is painted.
+ * The focus indicator is the field glow every `@projective/ui` field paints (`--fld-focus-glow`), not an
+ * outline ring — the app-wide no-focus-ring directive leaves fields their glow. Drawn on the WRAPPER,
+ * the box the reader sees as the control; the input inside keeps `outline: none` so one mark paints.
  */
-.ex-rail__search:has(:focus-visible) {
-	box-shadow: none;
+.ex-rail__search:focus-within {
+	box-shadow: var(--fld-focus-glow);
+}
+
+@media (min-width: 768px) {
+	.ex-rail__search:focus-within,
+	.ex-rail__search:has(.ex-rail__search-input:not(:placeholder-shown)) {
+		flex-basis: 17rem;
+	}
+}
+
+@media (forced-colors: active) {
+	.ex-rail__search {
+		border-color: CanvasText;
+	}
 }
 
 .ex-rail__search-input {
@@ -393,7 +437,8 @@
 }
 
 .ex-rail__search-input::placeholder {
-	color: var(--on-surface-variant);
+	color: var(--fld-placeholder-fg);
+	opacity: 1;
 }
 
 /*

@@ -244,6 +244,10 @@ export const LANDING_SHELL_ISLANDS: readonly BudgetIsland[] = [
 export const LANDING_FOOTER_ISLANDS: readonly BudgetIsland[] = [
 	{ path: "apps/web/features/marketing/islands/FooterLinkGroups.island.tsx", audience: "everyone" },
 	{ path: "apps/web/features/marketing/islands/NewsletterForm.island.tsx", audience: "everyone" },
+	{
+		path: "apps/web/features/marketing/islands/FooterPreferences.island.tsx",
+		audience: "everyone",
+	},
 ];
 
 /** Every landing page with its controller's islands. */

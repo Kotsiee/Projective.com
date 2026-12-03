@@ -68,6 +68,14 @@ CREATE TRIGGER trg_projects_touch_updated_at
     FOR EACH ROW
     EXECUTE FUNCTION projects.fn_touch_updated_at ();
 
+-- A linked project's ticket pointer goes with its pipeline pointer (Decision #678;
+-- projects.fn_projects_provenance, 00001100), so the source FK's SET NULL never trips
+-- ck_projects_source_ticket_project.
+CREATE TRIGGER trg_projects_provenance
+    BEFORE UPDATE OF source_project_id ON projects.projects
+    FOR EACH ROW
+    EXECUTE FUNCTION projects.fn_projects_provenance ();
+
 -- #region Personal projects and under-18 accounts (Decision #192)
 CREATE TRIGGER trg_projects_personal_guard
     BEFORE INSERT OR UPDATE ON projects.projects

@@ -1,0 +1,224 @@
+/*
+ * Discovery Score card (Decision #675) — DESIGN_SYSTEM.md §C.1 "DiscoveryScoreCard".
+ *
+ * One unboxed region: the section header in the label register, the score in the display register
+ * with its tier as MetaLine text, a two-segment `--primary` bar whose break is the 400 mark, then the
+ * rows — the house ChecklistRow, the only bordered things here because they are controls. The gate is
+ * the one tonal line (§B.4). Spacing carries the separation (§B.4.1). Token-only. The host owns the
+ * space above the region (`home-sec`, a console band, the profile's host class).
+ */
+
+.discovery-score {
+	container-type: inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-inline-size: 0;
+	/* The popover's `#discovery-score` link lands the title below the pinned top bar. */
+	scroll-margin-block-start: calc(var(--shell-frame-inset-block, var(--shell-topbar-h)) +
+		var(--space-5));
+}
+
+/* Section header register. */
+.discovery-score__title {
+	margin: 0;
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
+/* #region Headline — the score in the display register, its tier and week as meta */
+.discovery-score__headline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-1) var(--space-3);
+}
+
+.discovery-score__figure {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--space-1);
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.discovery-score__value {
+	font-size: var(--text-3xl);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-tight);
+	color: var(--on-surface);
+}
+
+.discovery-score__max {
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region Bar — setup (0–400) and growth (400–1000), the break is the 400 mark */
+.discovery-score__bar {
+	display: grid;
+	grid-template-columns: 4fr 6fr;
+	gap: var(--space-1);
+}
+
+.discovery-score__segment {
+	position: relative;
+	block-size: 0.5rem;
+	overflow: hidden;
+	border-radius: var(--radius-full);
+	background: var(--surface-2);
+}
+
+.discovery-score__segment::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 0;
+	border-radius: inherit;
+	background: var(--primary);
+	transition: inline-size var(--dur-medium) var(--ease-standard);
+}
+
+.discovery-score__segment--setup::before {
+	inline-size: var(--ds-setup, 0%);
+}
+
+.discovery-score__segment--growth::before {
+	inline-size: var(--ds-growth, 0%);
+}
+
+.discovery-score__scale {
+	display: grid;
+	grid-template-columns: 4fr 6fr;
+	gap: var(--space-1);
+	margin: 0;
+	font-size: var(--text-xs);
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+/* The growth segment's caption: the 400 mark at its start, the top of the scale at its end. */
+.discovery-score__mark {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--space-2);
+}
+/* #endregion */
+
+/* #region The gate — one calm tonal line, its single way forward beside it */
+.discovery-score__gate {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius-md);
+	background: var(--surface-1);
+}
+
+.discovery-score__gate-icon {
+	flex: none;
+	color: var(--text-secondary);
+}
+
+.discovery-score__gate-text {
+	flex: 1 1 16rem;
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+}
+
+.discovery-score__cta {
+	flex: none;
+}
+/* #endregion */
+
+/* #region Rows (the list is the house `.ui-checklist`) */
+.discovery-row__meta {
+	white-space: nowrap;
+}
+/* #endregion */
+
+/* #region Growth — momentum & insights */
+.discovery-score__insights {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.discovery-score__sub {
+	margin: 0;
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+	color: var(--on-surface);
+}
+
+.discovery-score__summary {
+	cursor: pointer;
+	inline-size: fit-content;
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
+
+.discovery-score__summary:hover {
+	color: var(--on-surface);
+}
+
+.discovery-score__factor-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: var(--space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.discovery-score__factor {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--space-3);
+	font-size: var(--text-sm);
+	color: var(--on-surface);
+}
+
+.discovery-score__factor-figure {
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+/* #endregion */
+
+.discovery-score__done,
+.discovery-score__note {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+/* #region Hosts — the space above and beside the region belongs to the page it sits on */
+/* The owner's own profile: under the owner bar, on its 90rem measure and gutter. */
+.discovery-score-host--profile {
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 90rem;
+	margin-inline: auto;
+	padding: var(--space-5) var(--space-5) 0;
+}
+/* #endregion */
+
+/* #region Reduced motion — both channels: the bar jumps to its value */
+@media (prefers-reduced-motion: reduce) {
+	.discovery-score__segment::before {
+		transition-duration: 0ms;
+	}
+}
+:root[data-motion="reduced"] .discovery-score__segment::before {
+	transition-duration: 0ms;
+}
+/* #endregion */

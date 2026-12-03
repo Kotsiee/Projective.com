@@ -13,6 +13,8 @@
  * | `pj_join_age_lock`                  | `routes/api/auth/join.ts` (`JOIN_AGE_LOCK_COOKIE`, Decision #208)    |
  * | `pj.a11y`                           | `utils/a11y-context.ts` `a11ySetCookie` + `features/settings/core/appearance-state.ts` (1 year) |
  * | `pj.currency`                       | `features/shell/core/currency-state.ts` (1 year)                     |
+ * | `pj.locale`                         | `features/shell/core/currency-state.ts` `commitLocale` (1 year, Decision #674) |
+ * | `pj.region`                         | `features/shell/core/currency-state.ts` `applyBrowserRegionHint` (1 year, Decision #674) |
  * | `pj.screen_share`                   | `utils/screen-share-context.ts` `screenShareCookie` (1 year, Decision #297) |
  * | `pj_catalogue_lane`                 | `features/catalogue/islands/CatalogueLane.island.tsx` (Path=/catalogue, 180 days) |
  * | `pj_contact_receipt`                | `features/contact/core/contact-form.ts` `receiptCookie` (Path=/contact, HttpOnly, 10 minutes) |
@@ -116,12 +118,12 @@ const ESSENTIAL: LegalClause = {
 	],
 };
 
-/** `utils/a11y-context.ts` (Decision #150/#151) · `features/shell/core/currency-state.ts` · `utils/screen-share-context.ts` (Decision #297) · `features/catalogue/islands/CatalogueLane.island.tsx` · PRODUCT_SPEC.md §Settings (Accessibility follows the person). */
+/** `utils/a11y-context.ts` (Decision #150/#151) · `features/shell/core/currency-state.ts` (Decision #674) · `utils/screen-share-context.ts` (Decision #297) · `features/catalogue/islands/CatalogueLane.island.tsx` · PRODUCT_SPEC.md §Settings (Accessibility follows the person). */
 const PREFERENCES: LegalClause = {
 	id: "preferences",
 	heading: "Cookies that remember your choices",
 	tldr:
-		"A few cookies remember choices you make — your accessibility settings, display currency, screen sharing mode and catalogue view — so the very first screen of your next visit is right.",
+		"A few cookies remember choices you make — your accessibility settings, language and display currency, screen sharing mode and catalogue view — so the very first screen of your next visit is right.",
 	body: [
 		{
 			type: "dl",
@@ -132,6 +134,16 @@ const PREFERENCES: LegalClause = {
 					"1 year",
 				),
 				cookie("pj.currency", "The currency prices are displayed in.", "1 year"),
+				cookie(
+					"pj.locale",
+					"The language and region dates, numbers and prices are written in.",
+					"1 year",
+				),
+				cookie(
+					"pj.region",
+					"The country your browser's time zone suggests, used to pick a display currency only until you choose one.",
+					"1 year",
+				),
 				cookie(
 					"pj.screen_share",
 					"Whether screen sharing mode is on on this device, so sensitive details stay hidden from the first moment a page loads.",
@@ -285,7 +297,7 @@ export const COOKIES_VERSIONS = defineLegalVersions([
 		summary:
 			"Every cookie Projective sets, what it is for and how long it lasts — and what the site keeps in your browser's own storage.",
 		version: "1.0",
-		updatedAt: "2026-11-23",
+		updatedAt: "2026-12-02",
 		effectiveDate: "2026-10-17",
 		reviewedAt: null,
 		changeSummary: "First published.",

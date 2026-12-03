@@ -5,16 +5,16 @@ import ThemeToggle from "@web/features/theme/islands/ThemeToggle.island.tsx";
 import { MEGA_MENUS } from "../core/megamenu-data.ts";
 import { Icon } from "@projective/ui/icons";
 import { Drawer } from "@projective/ui/feedback";
-// The component, not the `@projective/ui/utils` barrel: this island is in the landing's JS budget.
-import { Kbd } from "@ui/utils/components/Kbd.tsx";
 import { Logo } from "@web/components/Logo.tsx";
+import { Wordmark } from "@web/components/Wordmark.tsx";
 import { withRedirect } from "@features/auth/core/redirect.ts";
-import { headerSearchShortcutLabel } from "@features/shell/core/shortcuts.ts";
 import { useSearchTarget } from "@features/shortcuts/hooks/useSearchTarget.ts";
 import {
 	HEADER_TOP_BAND_PX,
 	isCurrentNavLink,
 	LANDING_NAV_LINKS,
+	pageOwnsFoldSearch,
+	SEARCH_HANDOFF_ATTR,
 } from "@features/landing/core/header.ts";
 
 /** The nav link whose item carries the discovery megamenu. */
@@ -65,15 +65,21 @@ export default function SiteHeader(
 	const menus = products ? MEGA_MENUS : MEGA_MENUS.filter((menu) => menu.key !== "products");
 	const menuOpen = useSignal(false); // mobile slide-out drawer
 	const scrolled = useSignal(false); // scroll-driven docked state
-	const shortcutLabel = useSignal(headerSearchShortcutLabel("")); // the search pill's hint
+	// The page's fold search is on screen, so the pill search steps aside (Explore gateway only).
+	const handedOff = useSignal(pageOwnsFoldSearch(returnTo));
 	const exploreOpen = useSignal(false); // desktop megamenu
 	const pillar = useSignal(menus[0].key); // the pillar the megamenu's second column shows
 	const openAccordion = useSignal<string | null>(null); // expanded mobile drawer accordion
 	const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null); // hover-intent grace timer
 	const searchRef = useRef<HTMLFormElement>(null);
 	const toggleRef = useRef<HTMLButtonElement>(null);
+	const barRef = useRef<HTMLDivElement>(null);
+	// Whichever search is on screen: Ctrl/⌘ + `/` reaches the hero's pill while the header's is away.
+	const shortcutScope = useRef<HTMLElement>(null);
 
-	useSearchTarget({ role: "header", scopeRef: searchRef });
+	// The input renders its own `aria-keyshortcuts`, so the hook paints none (it would land on the
+	// hero's field whenever the shortcut is pointed there).
+	useSearchTarget({ role: "header", scopeRef: shortcutScope, announce: false });
 
 	// #region Megamenu hover intent — a short grace on leave tolerates the trigger→panel gap so the
 	// panel doesn't flicker shut while the pointer crosses the hover-bridge.
@@ -95,15 +101,27 @@ export default function SiteHeader(
 	// #endregion
 
 	// Scroll-driven transformation: floating inset bar at the top → docked full-width bar past the
-	// header band. The platform read rides the same mount: the server renders "Ctrl".
+	// header band. The search hand-off rides the same listener: on the Explore gateway the pill search
+	// stays away until the hero's own pill has passed under the bar's bottom edge, and returns if it
+	// comes back. Measured once on mount too, so a restored scroll position lands in the right state.
 	useEffect(() => {
-		shortcutLabel.value = headerSearchShortcutLabel(globalThis.navigator.userAgent);
+		const anchor = pageOwnsFoldSearch(returnTo)
+			? document.querySelector<HTMLElement>(`[${SEARCH_HANDOFF_ATTR}]`)
+			: null;
 		const onScroll = () => {
 			scrolled.value = globalThis.scrollY > HEADER_TOP_BAND_PX;
+			const bar = barRef.current;
+			handedOff.value = !!anchor && !!bar &&
+				anchor.getBoundingClientRect().bottom > bar.getBoundingClientRect().bottom;
+			shortcutScope.current = handedOff.value ? anchor : searchRef.current;
 		};
 		onScroll();
 		globalThis.addEventListener("scroll", onScroll, { passive: true });
-		return () => globalThis.removeEventListener("scroll", onScroll);
+		globalThis.addEventListener("resize", onScroll, { passive: true });
+		return () => {
+			globalThis.removeEventListener("scroll", onScroll);
+			globalThis.removeEventListener("resize", onScroll);
+		};
 	}, []);
 
 	// Escape dismisses the open megamenu and hands focus back to its disclosure button, since the panel
@@ -135,13 +153,13 @@ export default function SiteHeader(
 		<header
 			class={`site-header${scrolled.value ? " site-header--scrolled" : ""}${
 				menuOpen.value ? " site-header--menu-open" : ""
-			}`}
+			}${handedOff.value ? " site-header--search-away" : ""}`}
 		>
-			<div class="site-header__bar">
+			<div class="site-header__bar" ref={barRef}>
 				{/* Named on the link itself: below --bp-md the wordmark is hidden and the mark is aria-hidden. */}
 				<a class="site-header__brand" href="/" aria-label="Projective">
 					<Logo class="site-header__mark" />
-					<span class="site-header__brand-text">Projective</span>
+					<Wordmark class="site-header__wordmark" />
 				</a>
 
 				<nav class="site-header__nav" aria-label="Main">
@@ -254,8 +272,9 @@ export default function SiteHeader(
 
 				{
 					/* The pill search: a faint fill and one hairline at rest, it widens and lifts while focused
-				    or holding a query. Enter submits; the pill is a label, so a click anywhere focuses. The
-				    hint names the real shortcut (Ctrl/⌘ + `/`; ⌘K is the command palette's). */
+				    or holding a query. Enter submits; the pill is a label, so a click anywhere focuses.
+				    Ctrl/⌘ + `/` focuses it (⌘K is the command palette's); no badge advertises it. While the
+				    Explore gateway's own pill is on screen it is away: faded, inert, its slot held. */
 				}
 				<form
 					ref={searchRef}
@@ -263,6 +282,7 @@ export default function SiteHeader(
 					role="search"
 					action={EXPLORE_HREF}
 					onSubmit={submitSearch}
+					inert={handedOff.value}
 				>
 					<label class="site-header__search-field">
 						<Icon name="search" size="sm" class="site-header__search-icon" />
@@ -275,9 +295,6 @@ export default function SiteHeader(
 							aria-keyshortcuts="Control+/ Meta+/"
 							enterKeyHint="search"
 						/>
-						<span class="site-header__search-hint" aria-hidden="true">
-							<Kbd size="sm">{shortcutLabel.value}</Kbd>
-						</span>
 					</label>
 				</form>
 

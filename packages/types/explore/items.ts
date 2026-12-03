@@ -449,20 +449,100 @@ export const SponsoredPromoSchema = z.object({
 });
 export type SponsoredPromo = z.infer<typeof SponsoredPromoSchema>;
 
-/** A conversion call-to-action ("Become a Freelancer" / "Launch a Team"). */
-export const CtaPromoSchema = z.object({
-	variant: z.literal("cta"),
+/**
+ * One link on a conversion banner: its words, where a guest goes, and where a signed-in reader goes
+ * instead. A guest's road into most commitments starts at `/join`, which a signed-in reader has no
+ * use for, so the two can differ (`/join?intent=freelancer` against `/become-partner`).
+ */
+export const CtaActionSchema = z.object({
+	label: z.string(),
+	href: z.string(),
+	/** A signed-in reader's destination; absent means `href` serves both. */
+	memberHref: z.string().optional(),
+});
+export type CtaAction = z.infer<typeof CtaActionSchema>;
+
+/** One stage of the `proof` banner's escrow picture (Decision #669): an illustration, not a record. */
+export const CtaProofStageSchema = z.object({
+	/** "Stage 1". */
+	label: z.string(),
+	/** "Discovery". */
+	name: z.string(),
+	/** `held` is funded and in escrow, `next` is the stage that funds when it closes, `later` waits. */
+	state: z.enum(["held", "next", "later"]),
+	/** What the stage says beside its name: the held amount, "Next", or nothing. */
+	note: z.string().optional(),
+});
+export type CtaProofStage = z.infer<typeof CtaProofStageSchema>;
+
+/** One member of the `split` banner's sample team: a face and the craft it brings. */
+export const CtaRosterMemberSchema = z.object({
+	name: z.string(),
+	role: z.string(),
+	avatar: z.string(),
+});
+export type CtaRosterMember = z.infer<typeof CtaRosterMemberSchema>;
+
+/** One side of the `split` banner's fork. `ink` is the charcoal side, `tonal` the `--surface-2` one. */
+export const CtaTrackSchema = z.object({
 	id: z.string(),
-	after: PromoAnchorSchema,
+	tone: z.enum(["tonal", "ink"]),
 	eyebrow: z.string(),
 	title: z.string(),
 	body: z.string(),
-	href: z.string(),
-	cta: z.string(),
+	action: CtaActionSchema,
+	/** The sample team drawn above the track's heading; the tonal track carries it. */
+	roster: z.array(CtaRosterMemberSchema).optional(),
+});
+export type CtaTrack = z.infer<typeof CtaTrackSchema>;
+
+/** What every conversion banner carries, whatever its format. */
+const ctaPromoBase = {
+	variant: z.literal("cta"),
+	id: z.string(),
+	after: PromoAnchorSchema,
+	/** The banner's heading, or, for a `split` banner whose tracks carry the headings, its name. */
+	title: z.string(),
 	/** `non_freelancers` withholds the slot from a viewer who can already sell. */
 	audience: z.enum(["everyone", "non_freelancers"]),
 	dismissible: z.boolean(),
-});
+};
+
+/**
+ * A conversion banner, in one of three formats (Decision #669): `proof` (a charcoal and teal panel
+ * whose copy sits beside a picture of a stage held in escrow), `photo` (copy on `--surface-1` beside a
+ * photograph masked into it) and `split` (two tracks side by side, a fork before the footer).
+ */
+export const CtaPromoSchema = z.discriminatedUnion("format", [
+	z.object({
+		...ctaPromoBase,
+		format: z.literal("proof"),
+		eyebrow: z.string(),
+		/** Non-actionable value points, drawn as one middot line (§B.11). */
+		points: z.array(z.string()),
+		action: CtaActionSchema,
+		secondary: CtaActionSchema.optional(),
+		/** The pictured project: its caption and its stages. */
+		proof: z.object({ caption: z.string(), stages: z.array(CtaProofStageSchema).min(1) }),
+	}),
+	z.object({
+		...ctaPromoBase,
+		format: z.literal("photo"),
+		eyebrow: z.string(),
+		body: z.string(),
+		points: z.array(z.string()),
+		action: CtaActionSchema,
+		/** The photograph; absent, the panel draws the khatam lattice in its place. */
+		media: z.string().optional(),
+		/** Its alternative text; empty when the photograph only sets a mood. */
+		mediaAlt: z.string().optional(),
+	}),
+	z.object({
+		...ctaPromoBase,
+		format: z.literal("split"),
+		tracks: z.array(CtaTrackSchema).length(2),
+	}),
+]);
 export type CtaPromo = z.infer<typeof CtaPromoSchema>;
 
 /** An editorial break — a titled list of help reads. */

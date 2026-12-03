@@ -4,26 +4,39 @@ import type { UserContext } from "@projective/types/auth";
 import type { LedgerLine, WalletOverview } from "@projective/types/finance";
 import { type HomeContext, HomeViewModelSchema, resolveHomeContext } from "@projective/types/home";
 import type { ProfileSetupProgress } from "@projective/types/org";
-import type { ProjectSummary } from "@projective/types/projects";
+import type { ListingSummary } from "@projective/types/catalogue";
+import type { ProjectItem } from "@projective/types/explore";
+import type { ProjectSummary, SentApplication, WorkloadCapacity } from "@projective/types/projects";
 import type { CalendarEvent, SchedulePage } from "@projective/types/scheduling";
-import type { SetupStep, WorkspaceDetail, WorkspaceSummary } from "@projective/types/workspace";
+import {
+	type SetupStep,
+	type WorkspaceDetail,
+	workspaceHref,
+	type WorkspaceSummary,
+} from "@projective/types/workspace";
 import {
 	activeProjects,
 	activityCategories,
 	activityCategoryFrom,
 	badgeOf,
+	briefsOf,
 	categorySources,
+	commissionOf,
+	draftsOf,
 	entityChecklist,
 	headerLinks,
 	homeCreateActions,
+	homePulse,
 	isActiveRow,
 	ledgerEvent,
 	memberEvent,
 	personChecklist,
 	type PersonChecklistFacts,
 	principalRows,
+	proposalsView,
 	roomPath,
 	switcherEntries,
+	teamsOf,
 	upcomingItems,
 	walletSummary,
 	workspaceAttention,
@@ -736,5 +749,242 @@ Deno.test("a minimal overview view model satisfies the SSOT schema", () => {
 		},
 	});
 	assert(parsed.success, parsed.success ? "" : JSON.stringify(parsed.error.issues.slice(0, 3)));
+});
+// #endregion
+
+// #region The Overview's grid (Decision #676)
+Deno.test("the seller's pulse: escrow held, clearing, available and held workload, in cents", () => {
+	const pulse = homePulse({
+		home: { kind: "personal", persona: "freelancer" },
+		overview: overview({}),
+		workload: { current: 3.5, cap: 10 } as unknown as WorkloadCapacity,
+		detail: null,
+		activeEngagements: null,
+	});
+	assertEquals(pulse, {
+		side: "seller",
+		currency: "GBP",
+		inEscrowCents: 5000,
+		clearing7dCents: 2000,
+		availableCents: 12345,
+		workload: { currentWi: 3.5, maxWi: 10 },
+	});
+	const unread = homePulse({
+		home: { kind: "personal", persona: "freelancer" },
+		overview: overview({}),
+		workload: null,
+		detail: null,
+		activeEngagements: null,
+	});
+	assertEquals(unread.side === "seller" ? unread.workload : "buyer", null, "no read, no figure");
+});
+
+Deno.test("a buyer's pulse is the buyer analytics' figures, engagements passed through", () => {
+	const pulse = homePulse({
+		home: { kind: "personal", persona: "client" },
+		overview: overview({}),
+		workload: null,
+		detail: null,
+		activeEngagements: 2,
+	});
+	assertEquals(pulse.side, "buyer");
+	if (pulse.side !== "buyer") return;
+	assertEquals(pulse.currency, "GBP");
+	assertEquals(pulse.activeEngagements, 2);
+	assertEquals(pulse.awaitingApprovalCents, null, "only a business has spend awaiting approval");
+});
+
+function sent(over: Partial<SentApplication>): SentApplication {
+	return {
+		id: "a-1",
+		status: "pending",
+		applicantType: "individual",
+		teamId: null,
+		teamName: null,
+		canWithdraw: true,
+		projectSlug: "prj-aaaaaaaaaa",
+		projectTitle: "Helia rebrand",
+		stageSlug: null,
+		stageName: null,
+		roleTitle: null,
+		createdAt: "2026-11-20T10:00:00.000Z",
+		...over,
+	} as SentApplication;
+}
+
+Deno.test("proposals in flight: pending only, newest first, three listed, every pending counted", () => {
+	const view = proposalsView([
+		sent({ id: "a-1", createdAt: "2026-11-20T10:00:00.000Z", stageName: "Discovery" }),
+		sent({ id: "a-2", createdAt: "2026-11-28T10:00:00.000Z", roleTitle: "Motion designer" }),
+		sent({ id: "a-3", status: "accepted", createdAt: "2026-11-29T10:00:00.000Z" }),
+		sent({ id: "a-4", createdAt: "2026-11-25T10:00:00.000Z", teamName: "Loom Studio" }),
+		sent({ id: "a-5", createdAt: "2026-11-10T10:00:00.000Z", projectSlug: "prj-bbbbbbbbbb" }),
+	]);
+	assertEquals(view.pending, 4);
+	assertEquals(view.items.map((i) => i.id), ["a-2", "a-4", "a-1"]);
+	assertEquals(view.items.map((i) => i.detail), ["Motion designer", null, "Discovery"]);
+	assertEquals(view.items[1].teamName, "Loom Studio");
+	assertEquals(view.items[0].href, "/projects/prj-aaaaaaaaaa");
+});
+
+function listing(over: Record<string, unknown>): ListingSummary {
+	return {
+		id: "lst-1",
+		kind: "service",
+		title: "Brand sprint",
+		status: "draft",
+		updatedAt: "2026-11-27T10:00:00.000Z",
+		...over,
+	} as unknown as ListingSummary;
+}
+
+Deno.test("drafts: owned project drafts and draft listings, newest first, three at most", () => {
+	const drafts = draftsOf(
+		[
+			row({
+				id: "p-1",
+				status: "draft",
+				title: "Owned brief",
+				updatedAt: "2026-11-28T10:00:00.000Z",
+			}),
+			row({ id: "p-2", status: "draft", viewerRole: "freelancer" as never }),
+			row({ id: "p-3", status: "active" }),
+		],
+		[
+			listing({ id: "lst-1", updatedAt: "2026-11-29T10:00:00.000Z" }),
+			listing({
+				id: "lst-2",
+				kind: "product",
+				title: "Icon set",
+				updatedAt: "2026-11-26T10:00:00.000Z",
+			}),
+			listing({ id: "lst-3", status: "active" }),
+			listing({ id: "lst-4", updatedAt: "2026-11-01T10:00:00.000Z" }),
+		],
+	);
+	assertEquals(drafts.map((d) => [d.id, d.kind]), [
+		["listing:lst-1", "service"],
+		["project:p-1", "project"],
+		["listing:lst-2", "product"],
+	]);
+	assertEquals(drafts[1].href, "/projects/prj-aaaaaaaaaa/details");
+	assert(drafts[0].href.endsWith("/lst-1"), drafts[0].href);
+	assertEquals(draftsOf(null, null), [], "no reads, no drafts");
+});
+
+function brief(over: Record<string, unknown>): ProjectItem {
+	return {
+		id: "prj-cccccccccc",
+		type: "projects",
+		title: "Packaging refresh",
+		org: "Northwind",
+		classification: "one-off",
+		budgetMinor: 240000,
+		currency: "gbp",
+		budget: "£2,400",
+		owner: { handle: "northwind" },
+		...over,
+	} as unknown as ProjectItem;
+}
+
+Deno.test("a matched brief carries its budget as a structured amount, its type in words, its link", () => {
+	const [first, second] = briefsOf([
+		brief({}),
+		brief({ id: "prj-dddddddddd", classification: "pipeline", budgetMinor: undefined }),
+	]);
+	assertEquals(first.budget, {
+		cents: 240000,
+		currency: "GBP",
+		display: "£2,400",
+		estimated: false,
+	});
+	assertEquals(first.classification, "One-off");
+	assertEquals(first.client, "Northwind");
+	assertEquals(first.href, "/view/prj-cccccccccc?type=projects");
+	assertEquals(second.classification, "Pipeline");
+	assertEquals(second.budget, null, "no budget, no figure");
+});
+
+Deno.test("a brief the principal already works on or has applied to is no lead, and the list stops at three", () => {
+	const items = [
+		"prj-aaaaaaaaaa",
+		"prj-bbbbbbbbbb",
+		"prj-cccccccccc",
+		"prj-dddddddddd",
+		"prj-eeeeeeeeee",
+	]
+		.map((id) => brief({ id }));
+	const taken = new Set(["prj-aaaaaaaaaa", "prj-cccccccccc"]);
+	assertEquals(briefsOf(items, taken).map((b) => b.id), [
+		"prj-bbbbbbbbbb",
+		"prj-dddddddddd",
+		"prj-eeeeeeeeee",
+	]);
+	assertEquals(briefsOf(items).length, 3, "nothing taken, the first three");
+});
+
+function team(over: Record<string, unknown>): WorkspaceSummary {
+	return {
+		id: "t-1",
+		kind: "team",
+		name: "Loom Studio",
+		handle: "loom",
+		avatar: "",
+		status: "active",
+		role: "member",
+		isOwner: false,
+		memberCount: 4,
+		activeProjects: 1,
+		faces: [],
+		...over,
+	} as unknown as WorkspaceSummary;
+}
+
+Deno.test("teams: owned first, then the busiest; archived teams and businesses left out", () => {
+	const faces = Array.from({ length: 7 }, (_, i) => ({ name: `M${i}`, avatar: "" }));
+	const view = teamsOf(
+		[
+			team({ id: "t-1", name: "Busy", activeProjects: 5 }),
+			team({ id: "t-2", name: "Mine", isOwner: true, role: "owner", activeProjects: 0, faces }),
+			team({ id: "t-3", name: "Old", status: "archived", activeProjects: 9 }),
+			team({ id: "b-1", kind: "business", name: "Acme" }),
+			team({ id: "t-4", name: "Draft", status: "draft", activeProjects: 1 }),
+			team({ id: "t-5", name: "Quiet", activeProjects: 0 }),
+		],
+		"/teams/new",
+	);
+	assertEquals(view.items.map((t) => t.name), ["Mine", "Busy", "Draft"]);
+	assertEquals(view.total, 4, "every live or draft team is counted");
+	assertEquals(view.items[0].roleLabel, "Owner");
+	assertEquals(view.items[0].faces.length, 5, "a sample of five faces");
+	assertEquals(view.items[0].avatarUrl, null, "an empty mark falls back to the initial");
+	assertEquals(view.items[2].draft, true);
+	assertEquals(view.items[1].href, workspaceHref("team", "loom"));
+	assertEquals(view.createHref, "/teams/new");
+});
+
+Deno.test("commission: the wallet's rung read as rates, the ladder in level order, the fee beside it", () => {
+	const commission = commissionOf({
+		level: 2,
+		label: "Established",
+		commissionBp: 800,
+		nextCommissionBp: 750,
+		next: { level: 3, label: "Trusted" },
+		scoreToNext: 14.2,
+		stagesToNext: 3,
+		platformFeeBp: 500,
+		ladder: [
+			{ level: 3, label: "Trusted", commissionBp: 750 },
+			{ level: 1, label: "New", commissionBp: 800 },
+			{ level: 5, label: "Elite", commissionBp: 650 },
+			{ level: 2, label: "Established", commissionBp: 800 },
+			{ level: 4, label: "Expert", commissionBp: 700 },
+		],
+	} as unknown as NonNullable<WalletOverview["standing"]>);
+	assertEquals(commission?.currentBp, 800);
+	assertEquals(commission?.nextBp, 750);
+	assertEquals(commission?.nextLabel, "Trusted");
+	assertEquals(commission?.ladder.map((r) => r.commissionBp), [800, 800, 750, 700, 650]);
+	assertEquals(commission?.platformFeeBp, 500, "the flat project fee, which never tapers");
 });
 // #endregion

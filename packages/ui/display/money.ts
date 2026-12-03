@@ -29,6 +29,7 @@ export {
 	formatMoney,
 	fxTable,
 	hydrateFromDom,
+	originText,
 	projectMoney,
 	resolveRate,
 	setAmbientCurrencyResolver,

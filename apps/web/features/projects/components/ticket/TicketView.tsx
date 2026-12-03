@@ -169,6 +169,12 @@ export interface TicketViewProps {
 	onDelete?: (card: BoardCard) => void;
 	/** What Delete does to this ticket (`ticketDeleteMode`); absent reads as `archive`. */
 	deleteMode?: TicketDeleteMode;
+	/**
+	 * Create a standalone project linked to this ticket (Decision #678) — the host's create modal opens,
+	 * preset to it. Passed only on a pipeline, to its client side; the create door checks review
+	 * authority again.
+	 */
+	onCreateLinked?: (card: BoardCard) => void;
 	/** Which workspace owns the buying side — decides whether the owner selector exists at all. */
 	workspaceKind: ContextType;
 	workspaceLabel: string;
@@ -959,6 +965,12 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 												}
 												: undefined}
 											deleteMode={props.deleteMode}
+											onCreateLinked={props.onCreateLinked
+												? () => {
+													menuOpen.value = false;
+													props.onCreateLinked?.(server);
+												}
+												: undefined}
 										/>
 									</Popover>
 								)
@@ -1344,6 +1356,8 @@ function TicketMenu(
 		/** Delete or Archive the ticket (PM-WP4b) — the board's confirmation opens; absent off the board. */
 		onDelete?: () => void;
 		deleteMode?: TicketDeleteMode;
+		/** Create a project linked to this ticket (Decision #678); absent unless the host offers it. */
+		onCreateLinked?: () => void;
 	},
 ): JSX.Element {
 	const deleteMode = props.deleteMode ?? "archive";
@@ -1370,6 +1384,18 @@ function TicketMenu(
 				<Icon name="external-link" size="xs" class="ui-menu-item__icon" />
 				Open in a new tab
 			</a>
+			{props.onCreateLinked
+				? (
+					<button
+						type="button"
+						class="ui-menu-item tkv-menu__item"
+						onClick={props.onCreateLinked}
+					>
+						<Icon name="projects" size="xs" class="ui-menu-item__icon" />
+						Create project from ticket…
+					</button>
+				)
+				: null}
 			{props.onReportWorkload
 				? (
 					<button

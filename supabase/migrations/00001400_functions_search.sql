@@ -1060,3 +1060,992 @@ $$;
 COMMENT ON FUNCTION search.trg_interest_events_view() IS
 'BEFORE INSERT trigger on search.interest_events for event_type = view: drops a view with no visitor, a view by the listing''s seller or an active member of its owning team, and a repeat by the same visitor (user, else session) within 30 minutes of one already stored. The seller''s listing analytics count what is left.';
 -- #endregion
+
+-- #region Discovery Score (Decisions #670, #675)
+-- A seller's Discovery Score: one earned 0–1000 number for a freelancer or a team (PRODUCT_SPEC
+-- §Reputation & Discovery 2, "Discovery Score"; every weight, tier and threshold is in
+-- finance-model.md §16.7). For a seller it replaces the setup checklist, Discovery Readiness's 0–100
+-- checklist and the account popover's setup percentage (Decision #675); a buyer-only account keeps
+-- org.fn_compute_profile_setup_progress (Decision #155).
+--
+--   PHASE 1 — SETUP (0–400) is four checklist steps: the account (50), the earning gate's identity
+--   and payout checks (120), the profile (100) and a first offer (130). Phase 2's points count only
+--   once all four are complete, so a score under 400 always means setup is unfinished.
+--
+--   PHASE 2 — GROWTH (+600) is four factors, each a set of signals: catalogue & offerings (200),
+--   ratings & buyer reviews (180), Standing & delivery (140), search & responsiveness (80).
+--
+--   TIERS: Getting Started under 400, Emerging from 400, Established from 600, Top Tier from 800.
+--
+--   THE GATE (`is_marketplace_eligible`) stays binary (Decision #675 ruling (c)): a freelancer passes
+--   the earning gate (KYC verified AND a verified payout account — the two halves
+--   finance.fn_freelancer_payout_ready asks on every earning door), keeps availability on and keeps a
+--   public profile; a team is active, public, and has two active members through the earning gate.
+--   The checklist step that opens it carries its points.
+--
+-- No item reads a plan, an entitlement, a subscription or a promotion, so no plan buys or boosts a
+-- point (Decisions #454, #670, #675). Neither the score nor the gate moves the ranking (Decision #670
+-- ruling A): together they decide only `rail_eligible`, which the catalogue reads to fill the curated
+-- people rails. The compute functions are internal and STABLE; search.fn_refresh_discovery_readiness
+-- writes the cache and the day's history row; the owner reads a fresh computation, with the week's
+-- movement, through search.get_discovery_readiness.
+
+-- One Phase 1 checklist step. `earned` is clamped to [0, points] and `completed` is earned = points.
+-- `href` is where the step is done (or, once done, where it lives); `unlocks` names what completing it
+-- opens (`explore` on the step that opens the eligibility gate), else NULL.
+CREATE OR REPLACE FUNCTION search.fn_discovery_step(
+    p_id text,
+    p_title text,
+    p_subtitle text,
+    p_points integer,
+    p_earned integer,
+    p_href text,
+    p_unlocks text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT jsonb_build_object(
+        'id', p_id,
+        'title', p_title,
+        'subtitle', p_subtitle,
+        'points', p_points,
+        'earned', LEAST(GREATEST(COALESCE(p_earned, 0), 0), p_points),
+        'completed', LEAST(GREATEST(COALESCE(p_earned, 0), 0), p_points) = p_points,
+        'href', p_href,
+        'unlocks', p_unlocks
+    );
+$$;
+
+-- One Phase 2 signal. A NULL `href` is a signal earned only by doing the work (reviews, Standing):
+-- the next-best-action queue never offers it.
+CREATE OR REPLACE FUNCTION search.fn_discovery_signal(
+    p_id text,
+    p_title text,
+    p_points integer,
+    p_earned integer,
+    p_href text
+)
+RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT jsonb_build_object(
+        'id', p_id,
+        'title', p_title,
+        'points', p_points,
+        'earned', LEAST(GREATEST(COALESCE(p_earned, 0), 0), p_points),
+        'href', p_href
+    );
+$$;
+
+-- One Phase 2 factor: its signals and their sum, capped at the factor's points.
+CREATE OR REPLACE FUNCTION search.fn_discovery_factor(
+    p_id text,
+    p_title text,
+    p_points integer,
+    p_signals jsonb
+)
+RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT jsonb_build_object(
+        'id', p_id,
+        'title', p_title,
+        'points', p_points,
+        'earned', LEAST((
+            SELECT COALESCE(sum((s ->> 'earned')::integer), 0) FROM jsonb_array_elements(p_signals) AS s
+        )::integer, p_points),
+        'signals', p_signals
+    );
+$$;
+
+-- The tier a score sits in.
+CREATE OR REPLACE FUNCTION search.fn_discovery_tier(p_score integer)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT CASE
+        WHEN p_score >= 800 THEN 'top_tier'
+        WHEN p_score >= 600 THEN 'established'
+        WHEN p_score >= 400 THEN 'emerging'
+        ELSE 'getting_started'
+    END;
+$$;
+
+-- The score document both compute functions return: the subject, the score and its tier and phase,
+-- the two phases' points, the gate, the checklist and the factors. Phase 2 counts only once every
+-- checklist step is complete.
+CREATE OR REPLACE FUNCTION search.fn_discovery_doc(
+    p_subject_type text,
+    p_subject_id uuid,
+    p_handle text,
+    p_blockers text[],
+    p_checklist jsonb,
+    p_factors jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_setup integer;
+    v_growth integer;
+    v_done boolean;
+    v_score integer;
+BEGIN
+    SELECT COALESCE(sum((c ->> 'earned')::integer), 0)::integer, COALESCE(bool_and((c ->> 'completed')::boolean), false)
+    INTO v_setup, v_done
+    FROM jsonb_array_elements(p_checklist) AS c;
+    SELECT COALESCE(sum((f ->> 'earned')::integer), 0)::integer
+    INTO v_growth
+    FROM jsonb_array_elements(p_factors) AS f;
+    v_score := LEAST(GREATEST(v_setup + CASE WHEN v_done THEN v_growth ELSE 0 END, 0), 1000);
+    RETURN jsonb_build_object(
+        'subject_type', p_subject_type,
+        'subject_id', p_subject_id,
+        'handle', p_handle,
+        'score', v_score,
+        'tier', search.fn_discovery_tier(v_score),
+        'phase', CASE WHEN v_done THEN 'growth' ELSE 'setup' END,
+        'setup_points', v_setup,
+        'growth_points', v_growth,
+        'is_marketplace_eligible', cardinality(p_blockers) = 0,
+        'blockers', to_jsonb(p_blockers),
+        'checklist', p_checklist,
+        'factors', p_factors
+    );
+END;
+$$;
+
+-- The score a ready seller needs to appear on the curated rails (`discovery_rail_min_score`, 400:
+-- Phase 1 complete, Decision #675 ruling (b)).
+CREATE OR REPLACE FUNCTION search.fn_discovery_rail_min_score()
+RETURNS integer
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT (p.value #>> '{}')::integer FROM security.platform_params p
+        WHERE p.key = 'discovery_rail_min_score'
+    ), 400);
+$$;
+
+-- A person's median first response, in hours, over the last 90 days of direct and service-inquiry
+-- threads somebody else opened: the opener's first message to the person's first reply after it. A
+-- thread still unanswered after 24 hours counts as a miss (an hour figure no reply can beat); one
+-- under 24 hours old and unanswered is not yet a sample. NULL with no sample — a newcomer nobody has
+-- written to yet, whose signal reads earned until the first message arrives.
+CREATE OR REPLACE FUNCTION search.fn_median_first_response_hours(p_user_id uuid)
+RETURNS numeric
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH threads AS (
+        SELECT dp.thread_id
+        FROM comms.dm_participants dp
+        JOIN comms.dm_threads t ON t.id = dp.thread_id
+        WHERE dp.user_id = p_user_id
+            AND t.kind IN ('dm'::comms.conversation_kind, 'service_inquiry'::comms.conversation_kind)
+    ),
+    openers AS (
+        SELECT DISTINCT ON (m.thread_id) m.thread_id, m.sender_user_id, m.created_at
+        FROM comms.dm_messages m
+        JOIN threads th ON th.thread_id = m.thread_id
+        WHERE m.deleted_at IS NULL
+        ORDER BY m.thread_id, m.created_at, m.id
+    ),
+    samples AS (
+        SELECT
+            o.created_at AS opened_at,
+            (
+                SELECT min(r.created_at)
+                FROM comms.dm_messages r
+                WHERE r.thread_id = o.thread_id AND r.sender_user_id = p_user_id
+                    AND r.created_at >= o.created_at
+            ) AS replied_at
+        FROM openers o
+        WHERE o.sender_user_id <> p_user_id
+            AND o.created_at >= now() - interval '90 days'
+    )
+    SELECT (percentile_cont(0.5) WITHIN GROUP (ORDER BY x.hours))::numeric
+    FROM (
+        SELECT CASE
+            WHEN s.replied_at IS NOT NULL THEN extract(epoch FROM s.replied_at - s.opened_at)::double precision / 3600.0
+            ELSE 1000000::double precision
+        END AS hours
+        FROM samples s
+        WHERE s.replied_at IS NOT NULL OR s.opened_at < now() - interval '24 hours'
+    ) x;
+$$;
+
+-- Catalogue & offerings (200), for a freelancer's own listings (p_team_id NULL) or a team's.
+-- `p_work` is the pieces of work the subject shows (a freelancer's public portfolio, a team's
+-- showcase); `p_console` is the catalogue console the listings are managed from.
+CREATE OR REPLACE FUNCTION search.fn_discovery_catalog_factor(
+    p_user_id uuid,
+    p_team_id uuid,
+    p_work integer,
+    p_work_href text,
+    p_console text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_listings integer;
+    v_covered integer;
+    v_services integer;
+    v_rated integer;
+BEGIN
+    SELECT
+        count(*)::integer,
+        count(*) FILTER (WHERE EXISTS (
+            SELECT 1 FROM catalogue.listing_media m WHERE m.listing_id = l.id AND m.position = 1
+        ))::integer,
+        count(*) FILTER (WHERE l.kind = 'service'::catalogue.listing_kind)::integer,
+        count(*) FILTER (
+            WHERE l.kind = 'service'::catalogue.listing_kind AND COALESCE(l.rating_count, 0) > 0
+        )::integer
+    INTO v_listings, v_covered, v_services, v_rated
+    FROM catalogue.listings l
+    WHERE l.status = 'published'::catalogue.listing_status
+        AND CASE
+            WHEN p_team_id IS NULL THEN l.owner_user_id = p_user_id AND l.owner_team_id IS NULL
+            ELSE l.owner_team_id = p_team_id
+        END;
+
+    RETURN search.fn_discovery_factor('catalog', 'Catalogue & offerings', 200, jsonb_build_array(
+        search.fn_discovery_signal('catalog_listings', 'Publish four services or digital products', 80,
+            20 * LEAST(v_listings, 4), p_console || '?create=1'),
+        search.fn_discovery_signal('catalog_portfolio', 'Show three pieces of work', 50,
+            round(50 * LEAST(COALESCE(p_work, 0), 3) / 3.0)::integer, p_work_href),
+        search.fn_discovery_signal('catalog_media', 'Give every listing a cover image', 40,
+            CASE WHEN v_listings = 0 THEN 0 ELSE round(40.0 * v_covered / v_listings)::integer END,
+            CASE WHEN v_listings = 0 THEN NULL ELSE p_console END),
+        search.fn_discovery_signal('catalog_rated', 'Earn a rating on every service', 30,
+            CASE WHEN v_services = 0 THEN 0 ELSE round(30.0 * v_rated / v_services)::integer END, NULL)
+    ));
+END;
+$$;
+
+-- Ratings & buyer reviews (180) for a freelancer or a team: the visible reviews that rate the subject
+-- as a provider, and the buyers whose escrow released to it more than once.
+CREATE OR REPLACE FUNCTION search.fn_discovery_ratings_factor(p_subject_type text, p_subject_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_reviews integer;
+    v_sum numeric;
+    v_weighted numeric;
+    v_buyers integer;
+    v_repeat integer;
+BEGIN
+    SELECT count(*)::integer, COALESCE(sum(r.rating), 0)
+    INTO v_reviews, v_sum
+    FROM reviews.entity_reviews r
+    WHERE r.target_entity_type::text = p_subject_type AND r.target_entity_id = p_subject_id AND r.is_visible;
+    -- A weighted (Bayesian) average: three phantom 4.0★ reviews, so one perfect review never reads as
+    -- a 5.0 record. 4.0 earns nothing; 4.8 and above earns the signal in full.
+    v_weighted := (v_sum + 4.0 * 3) / (v_reviews + 3);
+
+    -- One engagement is one project; a repeat buyer paid for released work on two or more.
+    WITH engagements AS (
+        SELECT DISTINCT COALESCE(e.payer_business_id, e.payer_user_id) AS buyer, ps.project_id
+        FROM finance.escrows e
+        JOIN projects.project_stages ps ON ps.id = e.project_stage_id
+        WHERE e.payee_type::text = p_subject_type AND e.payee_id = p_subject_id
+            AND e.status::text = 'released'
+    ),
+    per_buyer AS (
+        SELECT g.buyer, count(*) AS n FROM engagements g WHERE g.buyer IS NOT NULL GROUP BY g.buyer
+    )
+    SELECT count(*)::integer, (count(*) FILTER (WHERE b.n >= 2))::integer
+    INTO v_buyers, v_repeat
+    FROM per_buyer b;
+
+    RETURN search.fn_discovery_factor('ratings', 'Ratings & buyer reviews', 180, jsonb_build_array(
+        search.fn_discovery_signal('ratings_average', 'Hold a 4.8★ average', 90,
+            CASE WHEN v_reviews = 0 THEN 0
+                ELSE round(90 * LEAST(GREATEST((v_weighted - 4.0) / 0.8, 0), 1))::integer END, NULL),
+        search.fn_discovery_signal('ratings_volume', 'Collect ten reviews', 50,
+            round(50 * LEAST(v_reviews, 10) / 10.0)::integer, NULL),
+        -- A 30% repeat-buyer rate earns the signal in full.
+        search.fn_discovery_signal('ratings_repeat', 'Win repeat buyers', 40,
+            CASE WHEN v_buyers = 0 THEN 0
+                ELSE round(40 * LEAST((v_repeat::numeric / v_buyers) / 0.3, 1))::integer END, NULL)
+    ));
+END;
+$$;
+
+-- Standing & delivery (140) for a freelancer or a team, from org.entity_standing: the Standing score
+-- (nothing while a trust penalty is active), deadline adherence and estimate accuracy once Standing's
+-- minimum delivery history is met (`standing_min_delivery_history`), and completed stages.
+CREATE OR REPLACE FUNCTION search.fn_discovery_standing_factor(
+    p_subject org.standing_subject,
+    p_subject_id uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_es org.entity_standing%ROWTYPE;
+    v_found boolean;
+    v_min integer;
+BEGIN
+    SELECT * INTO v_es FROM org.entity_standing es
+    WHERE es.subject_type = p_subject AND es.subject_id = p_subject_id;
+    v_found := FOUND;
+    v_min := COALESCE((
+        SELECT (p.value #>> '{}')::integer FROM security.platform_params p
+        WHERE p.key = 'standing_min_delivery_history'
+    ), 5);
+
+    RETURN search.fn_discovery_factor('standing', 'Standing & delivery', 140, jsonb_build_array(
+        search.fn_discovery_signal('standing_score', 'Raise your Standing', 60,
+            CASE WHEN NOT v_found OR v_es.penalty_severity > 0 THEN 0
+                ELSE round(60 * v_es.score / 100.0)::integer END, NULL),
+        -- On-time delivery weighs half; estimate accuracy (on-time when no estimate was given) and the
+        -- load-and-efficiency composite a quarter each.
+        search.fn_discovery_signal('standing_delivery', 'Deliver on time and on estimate', 50,
+            CASE WHEN NOT v_found OR v_es.delivery_samples < v_min THEN 0
+                ELSE round(50 * (
+                    0.5 * v_es.on_time_rate
+                    + 0.25 * COALESCE(v_es.estimate_accuracy, v_es.on_time_rate)
+                    + 0.25 * v_es.reliability_efficiency
+                ))::integer END, NULL),
+        search.fn_discovery_signal('standing_stages', 'Complete ten stages', 30,
+            CASE WHEN NOT v_found THEN 0 ELSE 3 * LEAST(v_es.stages_completed, 10) END, NULL)
+    ));
+END;
+$$;
+
+-- A freelancer's Discovery Score document (search.fn_discovery_doc). NULL for anyone who is not a
+-- freelancer. Internal: no client may call it.
+CREATE OR REPLACE FUNCTION search.fn_compute_freelancer_discovery_score(p_user_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_user org.users_public%ROWTYPE;
+    v_fp org.freelancer_profiles%ROWTYPE;
+    v_profile text;
+    v_email boolean;
+    v_details boolean;
+    v_kyc boolean;
+    v_payout boolean;
+    v_avatar boolean;
+    v_headline boolean;
+    v_bio boolean;
+    v_skills boolean;
+    v_hours boolean;
+    v_missing text[];
+    v_listings integer;
+    v_proposals integer;
+    v_work integer;
+    v_catalogue_skills integer;
+    v_response numeric;
+    v_blockers text[] := '{}'::text[];
+    v_checklist jsonb;
+    v_factors jsonb;
+BEGIN
+    SELECT * INTO v_user FROM org.users_public u WHERE u.user_id = p_user_id;
+    IF NOT FOUND OR NOT v_user.is_freelancer THEN
+        RETURN NULL;
+    END IF;
+    SELECT * INTO v_fp FROM org.freelancer_profiles f WHERE f.user_id = p_user_id;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    v_profile := '/@' || v_user.username;
+
+    -- The gate, in the order the person meets it (finance-model.md §10: identity, then payout).
+    v_kyc := v_fp.kyc_status IS NOT DISTINCT FROM 'verified'::finance.kyc_status;
+    v_payout := COALESCE(v_fp.payout_ready, false);
+    IF NOT v_kyc THEN
+        v_blockers := v_blockers || 'identity'::text;
+    END IF;
+    IF NOT v_payout THEN
+        v_blockers := v_blockers || 'payout'::text;
+    END IF;
+    IF COALESCE(v_fp.availability_status, 'available') IN ('unavailable', 'hidden') THEN
+        v_blockers := v_blockers || 'availability'::text;
+    END IF;
+    IF v_user.visibility IS DISTINCT FROM 'public' THEN
+        v_blockers := v_blockers || 'visibility'::text;
+    END IF;
+
+    -- Phase 1. The account and profile facts are org.fn_compute_profile_setup_progress's own
+    -- (Decision #155), so a step done for one counts for the other.
+    v_email := EXISTS (
+        SELECT 1 FROM org.user_emails ue WHERE ue.user_id = p_user_id AND ue.verified_at IS NOT NULL
+    );
+    v_details := NULLIF(btrim(concat_ws(' ', v_user.first_name, v_user.last_name)), '') IS NOT NULL
+        AND v_user.dob IS NOT NULL;
+    v_avatar := v_user.avatar_file_id IS NOT NULL;
+    v_headline := btrim(COALESCE(v_user.headline, '')) <> '';
+    v_bio := org.fn_bio_has_text(v_user.bio);
+    v_skills := COALESCE(cardinality(v_fp.skills), 0) > 0;
+    v_hours := EXISTS (
+        SELECT 1
+        FROM scheduling.schedules sc
+        JOIN scheduling.availability_rules ar ON ar.schedule_id = sc.id AND ar.is_active
+        WHERE sc.owner_type = 'user'::scheduling.owner_type AND sc.owner_id = p_user_id AND sc.is_published
+    );
+    v_missing := array_remove(ARRAY[
+        CASE WHEN NOT v_avatar THEN 'photo' END,
+        CASE WHEN NOT v_headline THEN 'headline' END,
+        CASE WHEN NOT v_bio THEN 'bio' END,
+        CASE WHEN NOT v_skills THEN 'skills' END,
+        CASE WHEN NOT v_hours THEN 'working hours' END
+    ], NULL);
+    -- A first offer: a published listing of the person's own, or a proposal sent to a project.
+    SELECT count(*)::integer INTO v_listings
+    FROM catalogue.listings l
+    WHERE l.owner_user_id = p_user_id AND l.owner_team_id IS NULL
+        AND l.status = 'published'::catalogue.listing_status;
+    SELECT count(*)::integer INTO v_proposals
+    FROM projects.project_applications a
+    WHERE a.applicant_type = 'freelancer' AND a.applicant_profile_id = p_user_id;
+
+    v_checklist := jsonb_build_array(
+        search.fn_discovery_step('setup_account', 'Verify email & account details',
+            CASE
+                WHEN v_email AND v_details THEN 'Email confirmed and account details complete'
+                WHEN NOT v_email AND NOT v_details THEN 'Confirm your email, then add your name and date of birth'
+                WHEN NOT v_email THEN 'Confirm your email address'
+                ELSE 'Add your full name and date of birth'
+            END,
+            50, CASE WHEN v_email THEN 30 ELSE 0 END + CASE WHEN v_details THEN 20 ELSE 0 END,
+            CASE
+                WHEN NOT v_email THEN '/settings/account#emails'
+                WHEN NOT v_details THEN v_profile || '#basics'
+                ELSE '/settings/account'
+            END),
+        search.fn_discovery_step('setup_payouts', 'Verify your identity and add a payout account',
+            CASE
+                WHEN v_kyc AND v_payout THEN 'Identity verified and payouts ready'
+                WHEN NOT v_kyc AND NOT v_payout THEN 'Clients can hire you, and escrow can pay you, once both checks pass'
+                WHEN NOT v_kyc THEN 'Your payout account is ready; verify your identity next'
+                ELSE 'Identity verified; add the account escrow pays into'
+            END,
+            120, CASE WHEN v_kyc THEN 60 ELSE 0 END + CASE WHEN v_payout THEN 60 ELSE 0 END,
+            CASE
+                WHEN NOT v_kyc THEN '/settings/verification#identity-check'
+                WHEN NOT v_payout THEN '/settings/verification#payouts'
+                ELSE '/settings/verification'
+            END,
+            'explore'),
+        search.fn_discovery_step('setup_profile', 'Add your photo, headline, bio, skills & working hours',
+            CASE
+                WHEN cardinality(v_missing) = 0 THEN 'Photo, headline, bio, skills and hours are all in'
+                ELSE 'Still to add: ' || array_to_string(v_missing, ', ')
+            END,
+            100, 20 * (v_avatar::integer + v_headline::integer + v_bio::integer + v_skills::integer + v_hours::integer),
+            CASE
+                WHEN NOT v_avatar THEN v_profile
+                WHEN NOT v_headline OR NOT v_bio THEN v_profile || '#about'
+                WHEN NOT v_skills THEN v_profile || '#skills'
+                WHEN NOT v_hours THEN v_profile || '#availability'
+                ELSE v_profile
+            END),
+        search.fn_discovery_step('setup_first_offer', 'Publish a service, digital product, or send your first proposal',
+            CASE
+                WHEN v_listings > 0 THEN 'You have a live listing in the catalogue'
+                WHEN v_proposals > 0 THEN 'Your first proposal is out'
+                ELSE 'A live listing or a proposal puts you in front of buyers'
+            END,
+            130, CASE WHEN v_listings > 0 OR v_proposals > 0 THEN 130 ELSE 0 END,
+            CASE WHEN v_listings > 0 THEN '/catalogue' ELSE '/catalogue?create=service' END)
+    );
+
+    -- Phase 2.
+    v_work := (
+        SELECT count(*) FROM org.portfolios p
+        WHERE p.user_id = p_user_id AND p.is_public AND p.archived_at IS NULL
+    )::integer;
+    -- Skills the catalogue knows (`org.skills` slugs): what search matches on.
+    v_catalogue_skills := (
+        SELECT count(DISTINCT sk.id) FROM unnest(v_fp.skills) AS s (slug)
+        JOIN org.skills sk ON sk.slug = s.slug
+    )::integer;
+    v_response := search.fn_median_first_response_hours(p_user_id);
+
+    v_factors := jsonb_build_array(
+        search.fn_discovery_catalog_factor(p_user_id, NULL, v_work, v_profile || '#work', '/catalogue'),
+        search.fn_discovery_ratings_factor('freelancer', p_user_id),
+        search.fn_discovery_standing_factor('freelancer'::org.standing_subject, p_user_id),
+        search.fn_discovery_factor('search', 'Search & responsiveness', 80, jsonb_build_array(
+            search.fn_discovery_signal('search_skills', 'List six skills from the skills catalogue', 30,
+                5 * LEAST(v_catalogue_skills, 6), v_profile || '#skills'),
+            search.fn_discovery_signal('search_available', 'Show as available for work', 20,
+                CASE COALESCE(v_fp.availability_status, 'available')
+                    WHEN 'available' THEN 20 WHEN 'limited' THEN 10 ELSE 0 END,
+                v_profile || '#availability'),
+            search.fn_discovery_signal('search_response', 'Reply to new messages within a day', 30,
+                CASE WHEN v_response IS NULL OR v_response < 24 THEN 30 WHEN v_response < 48 THEN 15 ELSE 0 END,
+                '/messages')
+        ))
+    );
+
+    RETURN search.fn_discovery_doc('freelancer', p_user_id, v_user.username, v_blockers, v_checklist, v_factors);
+END;
+$$;
+
+-- A team's Discovery Score document, in the same shape (`handle` is the team's slug). NULL for no
+-- such team.
+CREATE OR REPLACE FUNCTION search.fn_compute_team_discovery_score(p_team_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_team org.teams%ROWTYPE;
+    v_console text;
+    v_ready_members integer;
+    v_ready_roles integer;
+    v_intro boolean;
+    v_live boolean;
+    v_showcase integer;
+    v_cover boolean;
+    v_split boolean;
+    v_listings integer;
+    v_proposals integer;
+    v_skills integer;
+    v_available integer;
+    v_response numeric;
+    v_blockers text[] := '{}'::text[];
+    v_checklist jsonb;
+    v_factors jsonb;
+BEGIN
+    SELECT * INTO v_team FROM org.teams t WHERE t.id = p_team_id;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    v_console := '/teams/' || v_team.slug;
+
+    -- Members who could be seated today: active, and through the earning gate.
+    SELECT count(*)::integer, count(DISTINCT m.role_id)::integer
+    INTO v_ready_members, v_ready_roles
+    FROM org.team_members m
+    WHERE m.team_id = p_team_id AND m.status = 'active'
+        AND finance.fn_freelancer_payout_ready(m.user_id);
+
+    IF v_team.status IS DISTINCT FROM 'active' THEN
+        v_blockers := v_blockers || 'inactive'::text;
+    END IF;
+    IF v_team.visibility IS DISTINCT FROM 'public' THEN
+        v_blockers := v_blockers || 'visibility'::text;
+    END IF;
+    IF v_ready_members < 2 THEN
+        v_blockers := v_blockers || 'members'::text;
+    END IF;
+
+    -- Phase 1.
+    v_intro := btrim(COALESCE(v_team.headline, '')) <> '' AND org.fn_bio_has_text(v_team.bio);
+    v_live := v_team.status IS NOT DISTINCT FROM 'active' AND v_team.visibility IS NOT DISTINCT FROM 'public';
+    SELECT count(*)::integer INTO v_showcase
+    FROM org.profile_showcase_items s
+    WHERE s.owner_type = 'team' AND s.owner_id = p_team_id;
+    v_cover := v_team.banner_file_id IS NOT NULL;
+    v_split := EXISTS (SELECT 1 FROM finance.split_rules r WHERE r.team_id = p_team_id AND r.active);
+    SELECT count(*)::integer INTO v_listings
+    FROM catalogue.listings l
+    WHERE l.owner_team_id = p_team_id AND l.status = 'published'::catalogue.listing_status;
+    SELECT count(*)::integer INTO v_proposals
+    FROM projects.project_applications a
+    WHERE a.applicant_type = 'team' AND a.applicant_profile_id = p_team_id;
+
+    v_checklist := jsonb_build_array(
+        search.fn_discovery_step('setup_team_profile', 'Introduce the team and make it public',
+            CASE
+                WHEN v_intro AND v_live THEN 'Headline and story written; the team is public'
+                WHEN NOT v_intro AND NOT v_live THEN 'Write a headline and story, then publish the team'
+                WHEN NOT v_intro THEN 'Write the team''s headline and story'
+                ELSE 'Publish the team and make it public'
+            END,
+            50, CASE WHEN v_intro THEN 25 ELSE 0 END + CASE WHEN v_live THEN 25 ELSE 0 END,
+            CASE WHEN NOT v_intro OR v_live THEN v_console || '/profile' ELSE v_console || '/settings' END),
+        search.fn_discovery_step('setup_roster', 'Seat two verified members in different roles',
+            CASE
+                WHEN v_ready_members >= 2 AND v_ready_roles >= 2 THEN 'Two verified members in different roles'
+                WHEN v_ready_members >= 2 THEN 'Give your verified members different roles'
+                WHEN v_ready_members = 1 THEN 'One verified member seated; one more to go'
+                ELSE 'Members count once their identity and payout account are verified'
+            END,
+            120, 40 * LEAST(v_ready_members, 2) + CASE WHEN v_ready_roles >= 2 THEN 40 ELSE 0 END,
+            v_console || '/members',
+            'explore'),
+        search.fn_discovery_step('setup_team_identity', 'Add a cover, two showcase pieces and a payout split',
+            CASE
+                WHEN v_cover AND v_showcase >= 2 AND v_split THEN 'Cover, showcase and payout split are in'
+                ELSE 'Still to add: ' || array_to_string(array_remove(ARRAY[
+                    CASE WHEN NOT v_cover THEN 'cover image' END,
+                    CASE WHEN v_showcase < 2 THEN 'showcase pieces' END,
+                    CASE WHEN NOT v_split THEN 'payout split' END
+                ], NULL), ', ')
+            END,
+            100, CASE WHEN v_cover THEN 30 ELSE 0 END + 15 * LEAST(v_showcase, 2) + CASE WHEN v_split THEN 40 ELSE 0 END,
+            CASE
+                WHEN NOT v_cover OR v_showcase < 2 THEN v_console || '/profile'
+                WHEN NOT v_split THEN v_console || '/payouts'
+                ELSE v_console || '/profile'
+            END),
+        -- A Pipeline is a service too: any published team listing counts.
+        search.fn_discovery_step('setup_first_offer', 'Publish a team service or product, or send a team proposal',
+            CASE
+                WHEN v_listings > 0 THEN 'The team has a live listing in the catalogue'
+                WHEN v_proposals > 0 THEN 'The team''s first proposal is out'
+                ELSE 'A live listing or a proposal puts the team in front of buyers'
+            END,
+            130, CASE WHEN v_listings > 0 OR v_proposals > 0 THEN 130 ELSE 0 END,
+            CASE WHEN v_listings > 0 THEN v_console || '/catalogue' ELSE v_console || '/catalogue?create=service' END)
+    );
+
+    -- Phase 2. The team's searchable skills are its active members' catalogue skills and its published
+    -- listings' skills together.
+    SELECT count(DISTINCT x.skill_id)::integer INTO v_skills
+    FROM (
+        SELECT sk.id AS skill_id
+        FROM org.team_members m
+        JOIN org.freelancer_profiles f ON f.user_id = m.user_id
+        CROSS JOIN LATERAL unnest(f.skills) AS s (slug)
+        JOIN org.skills sk ON sk.slug = s.slug
+        WHERE m.team_id = p_team_id AND m.status = 'active'
+        UNION
+        SELECT ls.skill_id
+        FROM catalogue.listing_skills ls
+        JOIN catalogue.listings l ON l.id = ls.listing_id
+        WHERE l.owner_team_id = p_team_id AND l.status = 'published'::catalogue.listing_status
+    ) x;
+    -- The best availability among active members: one available member keeps the team bookable.
+    SELECT COALESCE(max(CASE COALESCE(f.availability_status, 'available')
+            WHEN 'available' THEN 20 WHEN 'limited' THEN 10 ELSE 0 END), 0)::integer
+    INTO v_available
+    FROM org.team_members m
+    JOIN org.freelancer_profiles f ON f.user_id = m.user_id
+    WHERE m.team_id = p_team_id AND m.status = 'active';
+    -- The median of the active members' own median first responses.
+    SELECT (percentile_cont(0.5) WITHIN GROUP (ORDER BY r.hours))::numeric
+    INTO v_response
+    FROM (
+        SELECT search.fn_median_first_response_hours(m.user_id) AS hours
+        FROM org.team_members m
+        WHERE m.team_id = p_team_id AND m.status = 'active'
+    ) r
+    WHERE r.hours IS NOT NULL;
+
+    v_factors := jsonb_build_array(
+        search.fn_discovery_catalog_factor(NULL, p_team_id, v_showcase, v_console || '/profile', v_console || '/catalogue'),
+        search.fn_discovery_ratings_factor('team', p_team_id),
+        search.fn_discovery_standing_factor('team'::org.standing_subject, p_team_id),
+        search.fn_discovery_factor('search', 'Search & responsiveness', 80, jsonb_build_array(
+            search.fn_discovery_signal('search_skills', 'Cover six catalogue skills across the team', 30,
+                5 * LEAST(v_skills, 6), v_console || '/catalogue'),
+            search.fn_discovery_signal('search_available', 'Keep a member available for work', 20,
+                v_available, v_console || '/members'),
+            search.fn_discovery_signal('search_response', 'Reply to new messages within a day', 30,
+                CASE WHEN v_response IS NULL OR v_response < 24 THEN 30 WHEN v_response < 48 THEN 15 ELSE 0 END,
+                '/messages')
+        ))
+    );
+
+    RETURN search.fn_discovery_doc('team', p_team_id, v_team.slug, v_blockers, v_checklist, v_factors);
+END;
+$$;
+
+-- Recompute one subject's cached row and today's history row; a subject that is no longer a seller
+-- loses both.
+CREATE OR REPLACE FUNCTION search.fn_refresh_discovery_readiness(
+    p_subject_type search.profile_entity_type,
+    p_subject_id uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_doc jsonb;
+    v_score smallint;
+    v_eligible boolean;
+BEGIN
+    IF p_subject_id IS NULL THEN
+        RETURN;
+    END IF;
+    v_doc := CASE p_subject_type
+        WHEN 'freelancer'::search.profile_entity_type THEN search.fn_compute_freelancer_discovery_score(p_subject_id)
+        WHEN 'team'::search.profile_entity_type THEN search.fn_compute_team_discovery_score(p_subject_id)
+        ELSE NULL
+    END;
+    IF v_doc IS NULL THEN
+        DELETE FROM search.discovery_readiness r
+        WHERE r.subject_type = p_subject_type AND r.subject_id = p_subject_id;
+        DELETE FROM search.discovery_score_history h
+        WHERE h.subject_type = p_subject_type AND h.subject_id = p_subject_id;
+        RETURN;
+    END IF;
+    v_score := (v_doc ->> 'score')::smallint;
+    v_eligible := (v_doc ->> 'is_marketplace_eligible')::boolean;
+    INSERT INTO search.discovery_readiness AS r (
+        subject_type, subject_id, discovery_score, discovery_breakdown,
+        is_marketplace_eligible, rail_eligible, computed_at
+    )
+    VALUES (
+        p_subject_type, p_subject_id, v_score,
+        v_doc - ARRAY['subject_type', 'subject_id', 'handle'],
+        v_eligible, v_eligible AND v_score >= search.fn_discovery_rail_min_score(), now()
+    )
+    ON CONFLICT (subject_type, subject_id) DO UPDATE SET
+        discovery_score = EXCLUDED.discovery_score,
+        discovery_breakdown = EXCLUDED.discovery_breakdown,
+        is_marketplace_eligible = EXCLUDED.is_marketplace_eligible,
+        rail_eligible = EXCLUDED.rail_eligible,
+        computed_at = EXCLUDED.computed_at;
+    -- One history row per subject per UTC day, holding the day's latest score.
+    INSERT INTO search.discovery_score_history AS h (subject_type, subject_id, day, score, recorded_at)
+    VALUES (p_subject_type, p_subject_id, (now() AT TIME ZONE 'UTC')::date, v_score, now())
+    ON CONFLICT (subject_type, subject_id, day) DO UPDATE SET
+        score = EXCLUDED.score,
+        recorded_at = EXCLUDED.recorded_at
+    WHERE h.score IS DISTINCT FROM EXCLUDED.score;
+END;
+$$;
+
+-- How far a score moved this week: the score now against the latest history row at least seven days
+-- old, else the earliest row before today. NULL when there is nothing to compare with (a seller whose
+-- first row is today's).
+CREATE OR REPLACE FUNCTION search.fn_discovery_week_delta(
+    p_subject_type search.profile_entity_type,
+    p_subject_id uuid,
+    p_score integer
+)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT p_score - COALESCE(
+        (
+            SELECT h.score FROM search.discovery_score_history h
+            WHERE h.subject_type = p_subject_type AND h.subject_id = p_subject_id
+                AND h.day <= (now() AT TIME ZONE 'UTC')::date - 7
+            ORDER BY h.day DESC LIMIT 1
+        ),
+        (
+            SELECT h.score FROM search.discovery_score_history h
+            WHERE h.subject_type = p_subject_type AND h.subject_id = p_subject_id
+                AND h.day < (now() AT TIME ZONE 'UTC')::date
+            ORDER BY h.day ASC LIMIT 1
+        )
+    );
+$$;
+
+-- A person and every team they are an active member of: a member's earning gate is a team's too.
+CREATE OR REPLACE FUNCTION search.fn_refresh_discovery_readiness_for_user(p_user_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_team uuid;
+BEGIN
+    IF p_user_id IS NULL THEN
+        RETURN;
+    END IF;
+    PERFORM search.fn_refresh_discovery_readiness('freelancer'::search.profile_entity_type, p_user_id);
+    FOR v_team IN
+        SELECT DISTINCT m.team_id FROM org.team_members m
+        WHERE m.user_id = p_user_id AND m.status = 'active'
+    LOOP
+        PERFORM search.fn_refresh_discovery_readiness('team'::search.profile_entity_type, v_team);
+    END LOOP;
+END;
+$$;
+
+-- Every seller, and every cached row whose subject may have stopped being one; then history older
+-- than 35 days is pruned (the week's movement needs eight days). The daily
+-- `discovery-readiness-sweep` job (00005060) and the seed's backfill run it; the facts no trigger
+-- watches (the median first response, repeat buyers, listing covers, review aggregates on listings)
+-- change only here. Returns the count of subjects refreshed.
+CREATE OR REPLACE FUNCTION search.fn_sweep_discovery_readiness()
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_subject record;
+    v_count integer := 0;
+BEGIN
+    FOR v_subject IN
+        SELECT 'freelancer'::search.profile_entity_type AS subject_type, f.user_id AS subject_id
+        FROM org.freelancer_profiles f
+        UNION
+        SELECT 'team'::search.profile_entity_type, t.id FROM org.teams t
+        UNION
+        SELECT r.subject_type, r.subject_id FROM search.discovery_readiness r
+    LOOP
+        PERFORM search.fn_refresh_discovery_readiness(v_subject.subject_type, v_subject.subject_id);
+        v_count := v_count + 1;
+    END LOOP;
+    DELETE FROM search.discovery_score_history h
+    WHERE h.day < (now() AT TIME ZONE 'UTC')::date - 35;
+    RETURN v_count;
+END;
+$$;
+
+-- The subjects one changed row bears on, for the trigger below. `p_kind` names how the row points at
+-- its subject; `cascade` marks a person whose teams must follow (their earning gate is the team's).
+CREATE OR REPLACE FUNCTION search.fn_readiness_subjects(p_kind text, p_row jsonb)
+RETURNS TABLE (subject_type search.profile_entity_type, subject_id uuid, cascade boolean)
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT x.subject_type, x.subject_id, x.cascade
+    FROM (
+        SELECT 'freelancer'::search.profile_entity_type AS subject_type,
+               (p_row ->> 'user_id')::uuid AS subject_id, true AS cascade
+        WHERE p_kind = 'person'
+        UNION ALL
+        SELECT 'freelancer', (p_row ->> 'user_id')::uuid, false WHERE p_kind = 'person_only'
+        UNION ALL
+        SELECT 'team', (p_row ->> 'team_id')::uuid, false WHERE p_kind = 'team_ref'
+        UNION ALL
+        SELECT 'team', (p_row ->> 'id')::uuid, false WHERE p_kind = 'team'
+        UNION ALL
+        SELECT CASE WHEN p_row ->> 'owner_team_id' IS NULL THEN 'freelancer' ELSE 'team' END::search.profile_entity_type,
+               COALESCE(p_row ->> 'owner_team_id', p_row ->> 'owner_user_id')::uuid, false
+        WHERE p_kind = 'listing'
+        UNION ALL
+        SELECT 'team', (p_row ->> 'owner_id')::uuid, false
+        WHERE p_kind = 'showcase' AND p_row ->> 'owner_type' = 'team'
+        UNION ALL
+        SELECT (p_row ->> 'subject_type')::search.profile_entity_type, (p_row ->> 'subject_id')::uuid, false
+        WHERE p_kind = 'standing' AND p_row ->> 'subject_type' IN ('freelancer', 'team')
+        UNION ALL
+        SELECT (p_row ->> 'target_entity_type')::search.profile_entity_type, (p_row ->> 'target_entity_id')::uuid, false
+        WHERE p_kind = 'review' AND p_row ->> 'target_entity_type' IN ('freelancer', 'team')
+        UNION ALL
+        SELECT (p_row ->> 'applicant_type')::search.profile_entity_type, (p_row ->> 'applicant_profile_id')::uuid, false
+        WHERE p_kind = 'application' AND p_row ->> 'applicant_type' IN ('freelancer', 'team')
+        UNION ALL
+        SELECT 'freelancer', (p_row ->> 'owner_id')::uuid, false
+        WHERE p_kind = 'schedule' AND p_row ->> 'owner_type' = 'user'
+    ) x
+    WHERE x.subject_id IS NOT NULL;
+$$;
+
+-- One trigger function for every fact the score reads (00001800 attaches it; TG_ARGV[0] is the
+-- row's kind for search.fn_readiness_subjects). An UPDATE that moves a row to another subject
+-- refreshes both; each subject is refreshed once.
+CREATE OR REPLACE FUNCTION search.trg_discovery_readiness()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_rows jsonb[];
+    v_subject record;
+BEGIN
+    v_rows := CASE TG_OP
+        WHEN 'INSERT' THEN ARRAY[to_jsonb(NEW)]
+        WHEN 'DELETE' THEN ARRAY[to_jsonb(OLD)]
+        ELSE ARRAY[to_jsonb(OLD), to_jsonb(NEW)]
+    END;
+    FOR v_subject IN
+        SELECT s.subject_type, s.subject_id, bool_or(s.cascade) AS cascade
+        FROM unnest(v_rows) AS r (doc)
+        CROSS JOIN LATERAL search.fn_readiness_subjects(TG_ARGV[0], r.doc) AS s
+        GROUP BY s.subject_type, s.subject_id
+    LOOP
+        IF v_subject.cascade THEN
+            PERFORM search.fn_refresh_discovery_readiness_for_user(v_subject.subject_id);
+        ELSE
+            PERFORM search.fn_refresh_discovery_readiness(v_subject.subject_type, v_subject.subject_id);
+        END IF;
+    END LOOP;
+    RETURN NULL;
+END;
+$$;
+
+-- THE OWNER'S DOOR. A fresh computation, so a step done a moment ago already counts: a freelancer
+-- reads their own (auth.uid(); no id is taken), a team's `edit_profile` holder reads the team's.
+-- Anyone else is refused 42501 — a team that does not exist reads the same. Adds the rail threshold,
+-- whether the subject would be on the curated rails now, and the week's movement (`week_delta`, NULL
+-- with no history to compare). NULL for a person who is not a freelancer.
+CREATE OR REPLACE FUNCTION search.get_discovery_readiness(p_subject_type text, p_team_id uuid DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_min integer := search.fn_discovery_rail_min_score();
+    v_doc jsonb;
+    v_score integer;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'auth: sign in first';
+    END IF;
+    IF p_subject_type = 'freelancer' THEN
+        v_doc := search.fn_compute_freelancer_discovery_score(v_uid);
+    ELSIF p_subject_type = 'team' THEN
+        IF p_team_id IS NULL
+            OR NOT org.fn_member_can('team', p_team_id, 'edit_profile'::org.workspace_capability) THEN
+            RAISE EXCEPTION USING ERRCODE = '42501',
+                MESSAGE = 'discovery score: only a member who edits the team''s profile can read its score';
+        END IF;
+        v_doc := search.fn_compute_team_discovery_score(p_team_id);
+    ELSE
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'subject_type: freelancer or team';
+    END IF;
+    IF v_doc IS NULL THEN
+        RETURN NULL;
+    END IF;
+    v_score := (v_doc ->> 'score')::integer;
+    RETURN v_doc || jsonb_build_object(
+        'rail_min_score', v_min,
+        'rail_eligible', (v_doc ->> 'is_marketplace_eligible')::boolean AND v_score >= v_min,
+        'week_delta', search.fn_discovery_week_delta(
+            p_subject_type::search.profile_entity_type, (v_doc ->> 'subject_id')::uuid, v_score
+        )
+    );
+END;
+$$;
+-- #endregion

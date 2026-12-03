@@ -321,7 +321,8 @@ export function PriceOrigin(
  *
  * Avatar · name · the verification crest (the authority that checked the owner, explained on hover —
  * Decision #155) · one aggregate score as ONE anchor to the reviews · then the earned signals as
- * TEXT (§B.11.4). Beneath it, the profile hero's own meta register: `@handle · kind · Standing`.
+ * TEXT (§B.11.4), then — on the same line, after a middot — the profile hero's own meta register:
+ * `@handle · kind · Standing`.
  *
  * Shared by every archetype's hero, including a project's (where the "seller" is the client who
  * posted the brief). The signals carry an explanation rather than a fill: six earned badges beside
@@ -373,11 +374,18 @@ export function SellerLine(
 			/>
 			{reviewsHref && (
 				<span class="evp-seller__ratingcount">
-					{rating.count} {rating.count === 1 ? "review" : "reviews"}
+					({rating.count} {rating.count === 1 ? "review" : "reviews"})
 				</span>
 			)}
 		</>
 	);
+	/*
+	 * ONE line (Decision #673): `Studio Fern · ★ 4.9 (2 reviews) · @studiofern · Team · New standing`.
+	 * The identity meta used to break onto a second row of its own; side by side, the byline costs the
+	 * fold one line instead of two. The middots are `aria-hidden` separators between groups, never
+	 * characters in the text, so a screen reader hears a list of facts rather than punctuation.
+	 */
+	const dot = <span class="evp-seller__dot" aria-hidden="true">·</span>;
 
 	return (
 		<div class="evp-seller">
@@ -397,7 +405,13 @@ export function SellerLine(
 					class="evp-seller__crest"
 				/>
 			</a>
-			{headline && <span class="evp-seller__headline">{headline}</span>}
+			{headline && (
+				<>
+					{dot}
+					<span class="evp-seller__headline">{headline}</span>
+				</>
+			)}
+			{score && dot}
 			{score && (reviewsHref
 				? (
 					<a
@@ -411,7 +425,9 @@ export function SellerLine(
 					</a>
 				)
 				: <span class="evp-seller__rating">{score}</span>)}
+			{signals.length > 0 && dot}
 			<TrustSignals signals={signals} />
+			{dot}
 
 			{
 				/*

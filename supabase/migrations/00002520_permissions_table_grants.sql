@@ -1100,6 +1100,19 @@ GRANT UPDATE (
     is_personal, updated_at, handover_unlocked_at, source_blueprint_id, last_activity_at, archived_at
 ) ON projects.projects TO authenticated;
 
+-- --- projects: an engagement's terms are the parties' (Decision #671) ---
+--
+-- The schema-wide grant (00002500) is narrowed to what projects.save_project_terms (INVOKER) writes:
+-- the contract choice, its document and the addendum. The key is set on insert and never re-pointed,
+-- and nothing deletes a terms row. Never granted to anon: the table exists to keep this off the
+-- public listing read.
+REVOKE ALL ON projects.project_terms FROM anon, authenticated;
+GRANT SELECT ON projects.project_terms TO authenticated;
+GRANT INSERT (project_id, contract_source, contract_document_id, contract_addendum)
+    ON projects.project_terms TO authenticated;
+GRANT UPDATE (contract_source, contract_document_id, contract_addendum, updated_at)
+    ON projects.project_terms TO authenticated;
+
 -- --- marketplace: a service card's copy is public copy (T&S SN4, #621 (C)) ---
 --
 -- The schema-wide grant (00002500) is taken back for the blueprint: its copy is written by the
@@ -1207,4 +1220,15 @@ REVOKE ALL ON TABLE security.erasure_log_exports FROM PUBLIC, anon, authenticate
 GRANT SELECT ON TABLE security.legal_hold_identities TO service_role;
 GRANT SELECT ON TABLE security.erasure_log TO service_role;
 GRANT SELECT ON TABLE security.erasure_log_exports TO service_role;
+-- #endregion
+
+-- #region search.discovery_readiness + search.discovery_score_history (Decisions #670, #675)
+-- Private to its owner, and read by the catalogue with the service role. The schema-wide SELECT
+-- (00002500) is taken back, so no guest and no other user reads anybody's score or its history; the
+-- owner reads a fresh computation through search.get_discovery_readiness. RLS (00002001) with no
+-- policy is the second wall.
+REVOKE ALL ON search.discovery_readiness FROM PUBLIC, anon, authenticated;
+GRANT ALL ON search.discovery_readiness TO service_role;
+REVOKE ALL ON search.discovery_score_history FROM PUBLIC, anon, authenticated;
+GRANT ALL ON search.discovery_score_history TO service_role;
 -- #endregion

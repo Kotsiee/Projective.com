@@ -216,13 +216,76 @@
 	outline: none;
 }
 
+/*
+ * The rotation (`SearchBar`, every 5.5s): the outgoing four float up and out, then the next four
+ * float up and in from below, each pill `--dur-stagger` after the one before it. The row's height is
+ * held at the tallest batch it has shown (`--prompts-lock`, measured by the island), and its rows
+ * centre in that height, so a swap never moves the hero. Entrance keyframes fill `backwards` only,
+ * so once a pill has landed its own `:active` press `scale()` is free to apply. No animation runs
+ * until the first swap (`is-cycled`), so the server-rendered batch paints still.
+ */
+.hero-search__trending {
+	min-block-size: var(--prompts-lock, auto);
+	align-content: center;
+}
+
+@keyframes hero-search-prompt-out {
+	to {
+		opacity: 0;
+		transform: translateY(-8px);
+	}
+}
+
+@keyframes hero-search-prompt-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
+/* Each pill's place in the cascade; both shorthands below read it, so neither resets the other. */
+.hero-search__trending .hero-search__tag:nth-of-type(2) {
+	--prompt-step: 1;
+}
+
+.hero-search__trending .hero-search__tag:nth-of-type(3) {
+	--prompt-step: 2;
+}
+
+.hero-search__trending .hero-search__tag:nth-of-type(4) {
+	--prompt-step: 3;
+}
+
+.hero-search__trending.is-leaving .hero-search__tag {
+	pointer-events: none;
+	animation: hero-search-prompt-out var(--dur-medium) var(--ease-standard)
+		calc(var(--dur-stagger) * var(--prompt-step, 0)) forwards;
+}
+
+.hero-search__trending.is-cycled:not(.is-leaving) .hero-search__tag {
+	animation: hero-search-prompt-in var(--dur-medium) var(--spring-standard)
+		calc(var(--dur-stagger) * var(--prompt-step, 0)) backwards;
+}
+
+/* The island never rotates under reduced motion; this is the belt to that brace. */
+@media (prefers-reduced-motion: reduce) {
+	.hero-search__trending .hero-search__tag {
+		animation: none;
+	}
+}
+
+:root[data-motion="reduced"] .hero-search__trending .hero-search__tag {
+	animation: none;
+}
+
 /* #endregion */
 
 /* #region Hero variant — the command pill */
 /*
  * The hero variant — the ONE discovery bar on the Explore hero (`/`, `/explore`), the results
- * header (`/explore?q=…`) and `/features` (Decisions #350, #358): a 60px pill on a solid
- * `--surface-1` step with one `--hairline-strong` contour and a low lift. Focus anywhere inside it rings the PILL in a soft
+ * header (`/explore?q=…`) and `/features` (Decisions #350, #358): a 60px pill on solid `--surface`
+ * (the ramp's top step, white in light mode, so it lifts clear of the `--bg` canvas where
+ * `--surface-1` sat almost level with it) with one `--hairline-strong` contour and a low lift. Focus anywhere inside it rings the PILL in a soft
  * `--primary` glow (an outer `box-shadow` of a solid mix, so nothing moves — §B.12.3); the controls
  * inside keep the app's no-ring rule (Decision #350 FLAG (b)).
  */
@@ -235,7 +298,7 @@
 	padding-inline: 0 var(--space-2);
 	border: 1px solid var(--hairline-strong-color);
 	border-radius: var(--radius-full);
-	background: var(--surface-1);
+	background: var(--surface);
 	box-shadow: var(--elevation-low);
 	transition:
 		border-color var(--dur-fast) var(--ease-standard),
@@ -243,7 +306,7 @@
 }
 
 .hero-search--hero .hero-search__bar:focus-within {
-	border-color: color-mix(in srgb, var(--primary) 55%, var(--surface-1));
+	border-color: color-mix(in srgb, var(--primary) 55%, var(--surface));
 	box-shadow:
 		var(--elevation-low),
 		0 0 0 4px color-mix(in srgb, var(--primary) 16%, var(--bg));

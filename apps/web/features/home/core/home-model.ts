@@ -1,5 +1,10 @@
 import type { UserContext } from "@projective/types/auth";
-import { consoleHref } from "@projective/types/catalogue";
+import {
+	consoleHref,
+	type ListingSummary,
+	workspaceHref as listingWorkspaceHref,
+} from "@projective/types/catalogue";
+import type { ProjectItem } from "@projective/types/explore";
 import type {
 	ActivityView,
 	Basket,
@@ -18,19 +23,24 @@ import {
 	type HomeActivityEvent,
 	type HomeActivityKind,
 	type HomeBasket,
+	type HomeBrief,
 	type HomeBuyerAnalytics,
 	type HomeChecklist,
 	type HomeChecklistAudience,
 	type HomeChecklistStep,
 	type HomeContext,
 	type HomeCreateAction,
+	type HomeDraft,
 	type HomeHeaderLinks,
 	type HomeIdentity,
 	type HomeMoney,
 	type HomeProposalAllowance,
+	type HomeProposals,
+	type HomePulse,
 	type HomeSellerAnalytics,
 	type HomeStandingTerm,
 	type HomeSwitcherEntry,
+	type HomeTeams,
 	type HomeUpcoming,
 	type HomeUpcomingItem,
 	type HomeVerificationBadge,
@@ -49,6 +59,7 @@ import type { ProfileView } from "@projective/types/profile";
 import {
 	isOwnerRole,
 	type ProjectSummary,
+	type SentApplication,
 	type WorkloadCapacity,
 } from "@projective/types/projects";
 import type { CalendarEvent, SchedulePage } from "@projective/types/scheduling";
@@ -86,6 +97,7 @@ import {
 } from "@features/workspaces/core/overview-model.ts";
 import { walletHref } from "@features/wallet/core/wallet-model.ts";
 import { walletIntentHref } from "@features/wallet/core/wallet-intent.ts";
+import { itemHref } from "@features/explore/core/routing.ts";
 
 /**
  * home-model — the pure builders that turn the reads `home-ssr.ts` made into the `/home` view model
@@ -752,6 +764,27 @@ function standingTerms(overview: WalletOverview): HomeStandingTerm[] {
 }
 
 /**
+ * The marketplace commission Standing earns down, as the wallet read it (`standing_commission_tiers`
+ * joined to the rung): the current rate, the next rung's, what the next rung still needs, the
+ * ladder, and the flat platform fee beside it, which never tapers (finance-model.md §16.3–§16.4).
+ */
+export function commissionOf(
+	standing: NonNullable<WalletOverview["standing"]>,
+): NonNullable<HomeSellerAnalytics["standing"]>["commission"] {
+	return {
+		currentBp: standing.commissionBp,
+		nextBp: standing.nextCommissionBp,
+		nextLabel: standing.next?.label ?? null,
+		scoreToNext: standing.scoreToNext,
+		stagesToNext: standing.stagesToNext,
+		ladder: [...standing.ladder]
+			.sort((a, b) => a.level - b.level)
+			.map((rung) => ({ level: rung.level, label: rung.label, commissionBp: rung.commissionBp })),
+		platformFeeBp: standing.platformFeeBp,
+	};
+}
+
+/**
  * A seller-side home's analytics: the wallet's money in flight (escrow held, money clearing through
  * the pending days, available), the workload against the cap, Standing with its terms, and the
  * month's money in with what is expected next.
@@ -786,6 +819,7 @@ export function sellerAnalytics(input: {
 				score: standing.score,
 				pillars: { velocity: null, accuracy: null, deadlineAdherence: term("on_time") },
 				terms,
+				commission: commissionOf(standing),
 			}
 			: null,
 		createMastery: null,
@@ -999,6 +1033,175 @@ export function headerLinks(input: {
 		topUp: !restricted && input.canTopUp
 			? walletIntentHref(input.walletParam, "top_up", null)
 			: null,
+	};
+}
+// #endregion
+
+// #region The Overview's grid (Decision #676)
+/** How many drafts, briefs, teams and pending proposals the Overview lists. */
+export const GRID_LIST_LIMIT = 3;
+
+/**
+ * The side column's four figures, from the wallet overview the header already read: a seller's
+ * escrow held, money clearing, money available and held workload; a buyer's escrow committed, pool,
+ * a business's spend awaiting approval, and live engagements.
+ */
+export function homePulse(input: {
+	home: Pick<HomeContext, "kind" | "persona">;
+	overview: WalletOverview;
+	workload: WorkloadCapacity | null;
+	detail: WorkspaceDetail | null;
+	activeEngagements: number | null;
+}): HomePulse {
+	const { overview } = input;
+	if (input.home.persona === "freelancer") {
+		return {
+			side: "seller",
+			currency: overview.available.currency,
+			inEscrowCents: overview.locked.minor,
+			clearing7dCents: overview.pending.minor,
+			availableCents: overview.available.minor,
+			workload: input.workload
+				? { currentWi: input.workload.current, maxWi: input.workload.cap }
+				: null,
+		};
+	}
+	const buyer = buyerAnalytics({
+		overview,
+		activity: null,
+		detail: input.detail,
+		bench: null,
+		activeEngagements: input.activeEngagements,
+	});
+	return {
+		side: "buyer",
+		currency: buyer.currency,
+		activeEscrowCents: buyer.activeEscrowCents,
+		availablePoolCents: buyer.availablePoolCents,
+		awaitingApprovalCents: buyer.awaitingApprovalCents,
+		activeEngagements: buyer.activeEngagements,
+	};
+}
+
+/** A seller's proposals still awaiting the client's answer, newest first. */
+export function proposalsView(sent: readonly SentApplication[]): HomeProposals {
+	const pending = sent.filter((a) => a.status === "pending")
+		.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+	return {
+		pending: pending.length,
+		items: pending.slice(0, GRID_LIST_LIMIT).map((a) => ({
+			id: a.id,
+			projectTitle: a.projectTitle,
+			detail: a.stageName ?? a.roleTitle ?? null,
+			href: `/projects/${a.projectSlug}`,
+			sentAt: a.createdAt,
+			teamName: a.teamName,
+		})),
+	};
+}
+
+/**
+ * What the principal started and has not published, newest first: the project briefs they own that
+ * are still drafts (finished on the project's setup, Decision #144) and their draft listings
+ * (finished in the item workspace).
+ */
+export function draftsOf(
+	rows: readonly ProjectSummary[] | null,
+	listings: readonly ListingSummary[] | null,
+	limit = GRID_LIST_LIMIT,
+): HomeDraft[] {
+	const projects: HomeDraft[] = (rows ?? [])
+		.filter((r) => r.status === "draft" && isOwnerRole(r.viewerRole))
+		.map((r) => ({
+			id: `project:${r.id}`,
+			kind: "project",
+			title: r.title,
+			href: `/projects/${r.slug}/details`,
+			updatedAt: r.updatedAt,
+		}));
+	const listed: HomeDraft[] = (listings ?? [])
+		.filter((l) => l.status === "draft")
+		.map((l) => ({
+			id: `listing:${l.id}`,
+			kind: l.kind === "product" ? "product" : "service",
+			title: l.title,
+			href: listingWorkspaceHref(l.id, {}),
+			updatedAt: l.updatedAt,
+		}));
+	return [...projects, ...listed]
+		.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+		.slice(0, limit);
+}
+
+const CLASSIFICATION_LABEL: Readonly<Record<string, string>> = {
+	pipeline: "Pipeline",
+	"one-off": "One-off",
+};
+
+/**
+ * Matched open briefs as the Overview lists them, their budget a structured amount. A brief whose
+ * project slug is in `taken` (one the principal already works on or has sent a proposal to) is no
+ * lead, so it is left out before the list is cut to `limit`.
+ */
+export function briefsOf(
+	items: readonly ProjectItem[],
+	taken: ReadonlySet<string> = new Set(),
+	limit = GRID_LIST_LIMIT,
+): HomeBrief[] {
+	return items.filter((item) => !taken.has(item.id)).slice(0, limit).map((item) => ({
+		id: item.id,
+		title: item.title,
+		client: item.org,
+		classification: CLASSIFICATION_LABEL[item.classification] ?? item.classification,
+		budget: typeof item.budgetMinor === "number" && item.currency
+			? {
+				cents: item.budgetMinor,
+				currency: item.currency.toUpperCase(),
+				display: item.budget,
+				estimated: false,
+			}
+			: null,
+		href: itemHref(item),
+	}));
+}
+
+const TEAM_ROLE_LABEL: Readonly<Record<WorkspaceSummary["role"], string>> = {
+	owner: "Owner",
+	admin: "Admin",
+	lead: "Lead",
+	member: "Member",
+};
+
+/**
+ * A person's live and draft teams (archived ones left out), the ones they own first, then the busiest:
+ * each with a sample of faces, its live projects and its console.
+ */
+export function teamsOf(
+	summaries: readonly WorkspaceSummary[],
+	createHref: string | null,
+	limit = GRID_LIST_LIMIT,
+): HomeTeams {
+	const teams = summaries.filter((t) => t.kind === "team" && t.status !== "archived")
+		.sort((a, b) =>
+			Number(b.isOwner) - Number(a.isOwner) || b.activeProjects - a.activeProjects ||
+			a.name.localeCompare(b.name)
+		);
+	return {
+		items: teams.slice(0, limit).map((t) => ({
+			id: t.id,
+			name: t.name,
+			handle: t.handle,
+			avatarUrl: t.avatar || null,
+			roleLabel: TEAM_ROLE_LABEL[t.role] ?? "Member",
+			memberCount: t.memberCount,
+			faces: t.faces.slice(0, 5).map((f) => ({ name: f.name, avatarUrl: f.avatar || null })),
+			activeProjects: t.activeProjects,
+			draft: t.status === "draft",
+			href: workspaceHref("team", t.handle),
+		})),
+		total: teams.length,
+		href: "/teams",
+		createHref,
 	};
 }
 // #endregion

@@ -1010,3 +1010,11 @@ a.shell-setup__step:hover {
 }
 
 /* #endregion */
+/* #region Discovery Score row (Decision #675) — the figure beside the label, in the meta register */
+.shell-discovery__value {
+    min-inline-size: 0;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+}
+/* #endregion */

@@ -25,6 +25,7 @@ import {
 	DEV_DISCOVERY_VIEWERS,
 	DEV_PRICING_VIEWERS,
 	DEV_PLAN_CHECKOUTS,
+	DEV_REQUEST_COUNTRIES,
 	DEV_DISPUTE_STATES,
 	DEV_SESSION_CANCEL_WINDOWS,
 	DEV_SESSION_FILES,
@@ -67,6 +68,7 @@ import {
 	DEV_AAL,
 	DEV_PAYOUT_READINESS,
 	DEV_PROFILE_SETUPS,
+	DEV_DISCOVERY_SCORES,
 	DEV_PROJECT_ACCESSES,
 	DEV_PROJECT_ONBOARDINGS,
 	DEV_PROJECT_STATUSES,
@@ -720,6 +722,21 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 					/>
 				</Field>
 
+				{
+					/* The Discovery Score on Home, the owner's profile, the team Overview and the account
+				    popover (Decision #675). Every value is a server fact — KYC, payout, listings, reviews,
+				    Standing — so this is the only runtime route to each phase and tier on one seeded persona. */
+				}
+				<Field label="Discovery score" hint="score card · popover row">
+					<Segment
+						name="Discovery score"
+						options={DEV_DISCOVERY_SCORES}
+						value={o.discoveryScore}
+						disabled={!o.enabled}
+						onChange={(discoveryScore) => patchDevContext({ discoveryScore })}
+					/>
+				</Field>
+
 				<Field label="Verification stamp" hint="crest · celebration">
 					<Segment
 						name="Verification stamp"
@@ -1337,6 +1354,20 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						onChange={(planCheckout) => {
 							patchDevContext({ planCheckout });
 							reloadPricingPage();
+						}}
+					/>
+				</Field>
+
+				<Field label="Request country" hint="edge geo header · currency · reloads">
+					<Segment
+						name="Request country"
+						options={DEV_REQUEST_COUNTRIES}
+						value={o.requestCountry}
+						disabled={!o.enabled}
+						onChange={(requestCountry) => {
+							patchDevContext({ requestCountry });
+							// Every figure on any page was drawn in the resolved currency.
+							globalThis.location?.reload();
 						}}
 					/>
 				</Field>

@@ -2,6 +2,83 @@
 	"version": "0.0.1",
 	"configurations": [
 		{
+			"name": "web-linked",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14678'; deno task dev --port 14678 --strictPort"
+			],
+			"port": 14678,
+			"autoPort": false
+		},
+		{
+			"name": "web-discovery-score",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14675'; deno task dev --port 14675 --strictPort"
+			],
+			"port": 14675,
+			"autoPort": false
+		},
+		{
+			"name": "web-svc-detail",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14743'; deno task dev --port 14743 --strictPort"
+			],
+			"port": 14743,
+			"autoPort": false
+		},
+		{
+			"name": "web-psu-contract",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14812'; deno task dev --port 14812 --strictPort"
+			],
+			"port": 14812,
+			"autoPort": false
+		},
+		{
+			"name": "web-toploader",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14971'; deno task dev:mock --port 14971 --strictPort"
+			],
+			"port": 14971,
+			"autoPort": false
+		},
+		{
+			"name": "web-banners",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14957'; deno task dev --port 14957 --strictPort"
+			],
+			"port": 14957,
+			"autoPort": false
+		},
+		{
+			"name": "web-hero",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14931'; deno task dev --port 14931 --strictPort"
+			],
+			"port": 14931,
+			"autoPort": false
+		},
+		{
 			"name": "web-onetap",
 			"runtimeExecutable": "powershell",
 			"runtimeArgs": [

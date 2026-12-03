@@ -70,6 +70,14 @@ GRANT EXECUTE ON FUNCTION projects.create_project (uuid, jsonb) TO service_role;
 REVOKE ALL ON FUNCTION projects.save_project_brief (uuid, uuid, jsonb, timestamptz) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION projects.save_project_brief (uuid, uuid, jsonb, timestamptz) TO service_role;
 
+-- Linked projects (Decision #678). The link is checked inside the create door's body, never by a
+-- client: projects.fn_assert_link_source and the provenance trigger stay internal. The create modal's
+-- pipeline list is the caller's own, read with their JWT.
+REVOKE ALL ON FUNCTION projects.fn_assert_link_source (uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION projects.fn_projects_provenance () FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION projects.get_linkable_pipelines () FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.get_linkable_pipelines () TO authenticated;
+
 -- Granted beside their functions in 00001130 too, but those run before the region at the top of this
 -- file resets every grant, so they are restated here. Each is a door the app calls with the user's
 -- JWT, and each resolves the caller from auth.uid().
@@ -119,6 +127,7 @@ GRANT EXECUTE ON FUNCTION projects.delete_stage (uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.reorder_stages (uuid, uuid[]) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.set_project_status (uuid, public.project_status, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.sanitize_single_room_topology (uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION projects.save_project_terms (uuid, jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION projects.move_ticket (uuid, public.ticket_status, uuid, integer, timestamptz, boolean) TO authenticated;
 -- The transactional write batch (DL S7) is SECURITY INVOKER: every statement it runs meets the
 -- caller's own RLS and grants, and every RPC it calls is one of the doors above. Its reference
@@ -3622,4 +3631,11 @@ REVOKE ALL ON FUNCTION ops.fn_listing_sellers (uuid) FROM PUBLIC, anon, authenti
 REVOKE ALL ON FUNCTION ops.fn_listing_console_url (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION ops.fn_report_subject_team (text, uuid, jsonb) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION ops.fn_lift_takedown (uuid, uuid, text) FROM PUBLIC, anon, authenticated, service_role;
+-- #endregion
+
+-- #region search: Discovery Readiness (Decision #670)
+-- The owner's door: a freelancer reads their own readiness (auth.uid(), no id taken) and a team's
+-- `edit_profile` holder the team's. The compute, refresh, sweep and trigger functions stay closed
+-- (the first region): only definers and the service role reach them.
+GRANT EXECUTE ON FUNCTION search.get_discovery_readiness (text, uuid) TO authenticated, service_role;
 -- #endregion

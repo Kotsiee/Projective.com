@@ -216,12 +216,12 @@ export function inlineMetaFor(view: EntityView, archetype: EntityArchetype): str
 
 	switch (item.type) {
 		case "services":
-			meta.push(item.category);
+			meta.push(sentenceCase(item.category));
 			if (view.service) meta.push(view.service.modelLabel);
 			if (item.delivery) meta.push(item.delivery);
 			break;
 		case "products":
-			meta.push(item.category);
+			meta.push(sentenceCase(item.category));
 			if (view.product) {
 				meta.push(view.product.formatLabel);
 				meta.push(`${view.product.files.length} files`);
@@ -266,6 +266,15 @@ export function inlineMetaFor(view: EntityView, archetype: EntityArchetype): str
 		seen.add(key);
 		return true;
 	});
+}
+
+/**
+ * A stored category slug as the line prints it — `product` → `Product`. The listing's category is a
+ * lower-case vocabulary token, and it led the line raw beside the title-cased format and skill labels.
+ */
+function sentenceCase(value: string): string {
+	const s = value.trim();
+	return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 // #endregion
 

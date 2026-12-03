@@ -58,11 +58,12 @@ import { Textarea } from "@projective/ui/fields";
 export interface ContactPopoverProps {
 	offer: ServiceBookingOffer;
 	/**
-	 * A compact ghost control in the lane, a full-width one in the mobile buy bar, or the condensed
-	 * header band's small ghost button (glyph + "Contact me"), which sits before the band's primary.
-	 * Every variant opens this same panel.
+	 * A compact ghost control in the lane, the lane's outlined neutral pill when it is the card's only
+	 * secondary action (§D.7.2 item 4, Decision #673), a full-width one in the mobile buy bar, or the
+	 * condensed header band's small ghost button (glyph + "Contact me"), which sits before the band's
+	 * primary. Every variant opens this same panel.
 	 */
-	variant?: "ghost" | "block" | "band";
+	variant?: "ghost" | "outlined" | "block" | "band";
 }
 
 export default function ContactPopover(
@@ -194,6 +195,8 @@ export default function ContactPopover(
 						}}
 						class={variant === "band"
 							? "ui-button ui-button--secondary ui-button--text ui-button--size-sm ui-button--rounded evp-stickyhead__contact"
+							: variant === "outlined"
+							? "ui-button ui-button--neutral ui-button--outlined ui-button--size-sm ui-button--rounded ui-button--fluid evp-cta__btn evp-cta__btn--contact"
 							: variant === "block"
 							? "evp-cta__ghost sbk-contact__trigger--block"
 							: "evp-cta__ghost"}
@@ -202,7 +205,7 @@ export default function ContactPopover(
 						aria-haspopup="menu"
 						onClick={api.toggle}
 					>
-						{variant === "band"
+						{variant === "band" || variant === "outlined"
 							? (
 								<>
 									<span class="ui-button__icon">

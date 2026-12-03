@@ -203,6 +203,16 @@ export function formatMoney(minor: number, code: string, locale: string): string
 		return `${major.toFixed(exp)} ${(code ?? "").toUpperCase()}`;
 	}
 }
+
+/**
+ * A converted figure's origin as its estimate note names it: the formatted amount and its ISO code,
+ * so a bare symbol is never ambiguous (`$90.00 USD`). Where the locale already writes the code
+ * (`54 000,00 USD` in `fr-FR`), the code is not repeated.
+ */
+export function originText(origin: { display: string; currency: string }): string {
+	const code = origin.currency.toUpperCase();
+	return origin.display.includes(code) ? origin.display : `${origin.display} ${code}`;
+}
 // #endregion
 
 // #region Conversion

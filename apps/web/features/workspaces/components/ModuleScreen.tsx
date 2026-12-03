@@ -22,6 +22,7 @@ import EntityFilesScreen, { type EntityDriveBoot } from "../islands/EntityFilesS
 import EntityCalendarScreen from "../islands/EntityCalendarScreen.island.tsx";
 import type { BusinessBillingView } from "@projective/types/finance";
 import type { EntityCalendarRead } from "../core/workspace-ssr.ts";
+import type { OwnScore } from "@features/discovery/core/score-ssr.ts";
 
 /**
  * ModuleScreen — the single dispatcher from a module key to its body.
@@ -54,6 +55,8 @@ export interface ModuleScreenProps {
 	calendar?: EntityCalendarRead | null;
 	/** The Files module's first drive location, read server-side (Decision #315). */
 	drive?: EntityDriveBoot | null;
+	/** A team's Discovery Score, read server-side for its Overview (Decision #675). */
+	discovery?: OwnScore | null;
 }
 
 /** Render the body for one module. */
@@ -67,7 +70,7 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 
 	switch (module) {
 		case "overview":
-			return <WorkspaceOverview workspace={ws} />;
+			return <WorkspaceOverview workspace={ws} discovery={props.discovery ?? null} />;
 
 		case "members":
 		case "invitations":

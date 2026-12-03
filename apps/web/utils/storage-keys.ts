@@ -42,6 +42,13 @@ export const SessionKeys = {
 	 */
 	SETTINGS_DRAFTS: "pj.session.settings.drafts",
 	/**
+	 * The top navigation progress line's hand-off (`{ t, p }` JSON: when it last stepped, and to
+	 * what). Written while a page navigation's bar is showing and consumed ONCE by the arriving page's
+	 * pre-paint script, so the line that trickled on the old page finishes its sweep on the new one.
+	 * Literal MUST match `NAV_PROGRESS_PREPAINT_SCRIPT` in `features/shell/core/navigation-progress.ts`.
+	 */
+	NAV_PROGRESS_HANDOFF: "pj.session.navProgress",
+	/**
 	 * DEV-ONLY. The Developer-Tools Context Switcher's active persona/ownership/role overrides, as a
 	 * JSON blob. Session-scoped (transient) on purpose: a reload should not leave a developer stuck
 	 * simulating a fake persona. Read/written only by `apps/web/features/devtools/*`, which is excluded

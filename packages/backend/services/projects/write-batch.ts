@@ -36,6 +36,7 @@ export type BatchFunction =
 	| "delete_stage"
 	| "reorder_stages"
 	| "sanitize_single_room_topology"
+	| "save_project_terms"
 	| "move_ticket";
 
 /** One planned statement. `field` names the form section a failure is reported against. */

@@ -38,6 +38,7 @@ export type SetupSectionKey =
 	| "stages"
 	| "roles"
 	| "attachments"
+	| "contract"
 	| "rules";
 
 /**
@@ -83,7 +84,12 @@ export interface SetupSectionMeta {
  * The staged branch keeps its list in the same slot, where a run of priced stages belongs.
  */
 /** The sections a personal project's form leaves out: money, hiring and the terms of a hire. */
-const PERSONAL_HIDDEN_SECTIONS: ReadonlySet<SetupSectionKey> = new Set(["budget", "roles", "rules"]);
+const PERSONAL_HIDDEN_SECTIONS: ReadonlySet<SetupSectionKey> = new Set([
+	"budget",
+	"roles",
+	"contract",
+	"rules",
+]);
 
 export function setupSections(setup: ProjectSetup): SetupSectionMeta[] {
 	const roleStaffed = setup.structure === "single_task";
@@ -115,6 +121,9 @@ export function setupSections(setup: ProjectSetup): SetupSectionMeta[] {
 		// other terms a freelancer agrees to live. A rail row naming two subjects would send the reader
 		// here looking for one of them.
 		{ key: "attachments", label: "Attachments", icon: "attachment" },
+		// Which agreement governs the work (Decision #671), directly above the terms a freelancer
+		// agrees to, so the two read as one statement of what is being signed up to.
+		{ key: "contract", label: "Contract", icon: "seal-check" },
 		{ key: "rules", label: "Terms & visibility", icon: "shield" },
 	);
 	// A personal project (Decision #192) is priced by nobody, staffed by nobody and listed nowhere.

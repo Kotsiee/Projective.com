@@ -12,6 +12,7 @@ import { type ConsoleRedirect, routeConsole, toRosterNotice } from "./console-ro
 import { resolveRoster, resolveWorkspaceConsole } from "./workspace-ssr.ts";
 import { ROSTER_DIR_PARAM, ROSTER_SORT_PARAM, rosterTabFromSearch } from "./roster-model.ts";
 import { resolveSubView } from "./sub-views.ts";
+import { type OwnScore, readOwnScore } from "@features/discovery/core/score-ssr.ts";
 import WorkspaceRoster from "../islands/WorkspaceRoster.island.tsx";
 
 /**
@@ -36,6 +37,11 @@ export interface ConsoleData {
 	view: string | null;
 	/** The Billing module's projection — read only for a business's `billing` module, else `null`. */
 	billing?: BusinessBillingView | null;
+	/**
+	 * The team's Discovery Score (Decision #675) — read only for a team's Overview, for a member who
+	 * may edit the team's profile, else `null`.
+	 */
+	discovery?: OwnScore | null;
 }
 
 /**
@@ -104,6 +110,10 @@ export async function consoleOutcome(
 	const billing = kind === "business" && bootstrap.activeModule === "billing"
 		? (await BillingBackendService.view(workspace.id, actor)).data ?? null
 		: null;
+	const discovery = kind === "team" && bootstrap.activeModule === "overview" &&
+			workspace.viewerCapabilities.includes("edit_profile")
+		? await readOwnScore(actor, { type: "team", teamId: workspace.id })
+		: null;
 
 	return {
 		kind: "data",
@@ -117,6 +127,7 @@ export async function consoleOutcome(
 				url.searchParams.get("view"),
 			),
 			billing,
+			discovery,
 		},
 	};
 }

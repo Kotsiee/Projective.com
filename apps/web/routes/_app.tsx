@@ -8,6 +8,8 @@ import ImageFallbackBridge from "@web/features/shell/islands/ImageFallbackBridge
 import OfflineBridge from "@web/features/shell/islands/OfflineBridge.island.tsx";
 import DownloadRiskBridge from "@web/features/shell/islands/DownloadRiskBridge.island.tsx";
 import WebVitalsBridge from "@web/features/shell/islands/WebVitalsBridge.island.tsx";
+import NavigationProgressBridge from "@web/features/shell/islands/NavigationProgressBridge.island.tsx";
+import { NAV_PROGRESS_PREPAINT_SCRIPT } from "@web/features/shell/core/navigation-progress.ts";
 import ExploreHistoryTracker from "@web/features/explore/islands/ExploreHistoryTracker.island.tsx";
 import { DevMount } from "@web/features/devtools/components/DevMount.tsx";
 import { a11yRootAttributes, DEFAULT_A11Y } from "@web/utils/a11y-context.ts";
@@ -151,6 +153,12 @@ export default define.page(function App({ Component, state }) {
 					}}
 				/>
 				<script dangerouslySetInnerHTML={{ __html: SCREEN_SHARE_PREPAINT_SCRIPT }} />
+				{
+					/* Finish the top progress line the previous page left trickling: a full-page navigation
+					   unloads the page whose bar was moving, so the snap to 100% happens here, from the
+					   step it reached, before first paint and before anything hydrates. */
+				}
+				<script dangerouslySetInnerHTML={{ __html: NAV_PROGRESS_PREPAINT_SCRIPT }} />
 				<script
 					// Set data-sidebar before first paint so the global rail renders at the cached width with
 					// no flash-of-wrong-state (the ShellSidebar island re-syncs after hydration). The default
@@ -209,6 +217,13 @@ export default define.page(function App({ Component, state }) {
 			</head>
 			<body>
 				{
+					/* The top navigation progress line (DESIGN_SYSTEM §C.1 feedback): starts on every
+				    same-origin page load after a 120ms grace, and is the one line any island drives with
+				    `topLoader.track(…)`. First in the body so the arrival sweep above has its element at
+				    first paint. Invisible and `aria-hidden` while idle. */
+				}
+				<NavigationProgressBridge />
+				{
 					/* Money presentation: seeds the shared currency store from SSR and re-projects every
 				    server-rendered figure when the viewer switches currency. Renders nothing. Mounted here
 				    (not in the authed shell) so guest surfaces with prices on them stay in sync too. */
@@ -217,6 +232,7 @@ export default define.page(function App({ Component, state }) {
 					displayCurrency={currency?.displayCurrency ?? "GBP"}
 					locale={currency?.locale ?? "en-GB"}
 					table={currency?.table ?? null}
+					source={currency?.source ?? "default"}
 				/>
 				<ScreenShareBridge />
 				{

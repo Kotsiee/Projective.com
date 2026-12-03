@@ -7,7 +7,7 @@
  * anything (Home's only contours are the primitives' controls), and a single hairline as the only
  * line. The markup source is held to the component laws a render test cannot see from one fixture:
  * no pill around metadata (§B.11), no raw SVG or symbol glyph (§B.7), money only through `MoneyView`
- * (§B.14), no fill placed by hand (§B.8.2 — the band's `LaneCreateButton` and the checklist's
+ * (§B.14), no fill placed by hand (§B.8.2 — the band's `LaneCreateButton` and the setup drawer's
  * `setupCtaTone` are the only fills), the omit-tier secrets wrapped, the band's tabs a `TabStrip`, and
  * no island reaching the server.
  */
@@ -122,7 +122,6 @@ Deno.test("home markup: money only through MoneyView — no server display strin
 			"components/HomeOverviewView.tsx",
 			"components/HomeAnalyticsView.tsx",
 			"components/HomeActivityView.tsx",
-			"islands/HomeHeaderActions.island.tsx",
 		]
 	) {
 		const file = FILES.find((f) => f.name === name);
@@ -130,14 +129,22 @@ Deno.test("home markup: money only through MoneyView — no server display strin
 	}
 });
 
+Deno.test("home markup: the Overview's figures read in the viewer's display currency, never pinned (Decision #677)", () => {
+	const overview = FILES.find((f) => f.name === "components/HomeOverviewView.tsx")!;
+	assert(
+		!/displayCurrency=/.test(overview.src),
+		"an Overview MoneyView pins its own currency: one page would mix € and USD",
+	);
+});
+
 Deno.test("home markup: no fill placed by hand — the band's Create and the setup step are the only fills (§B.8.2)", () => {
 	assertNone(
 		hits(/severity="accent"|variant="filled"|\bstructural\b(?!\s*tier)/),
 		"a hand-placed fill:",
 	);
-	const overview = FILES.find((f) => f.name === "components/HomeOverviewView.tsx");
+	const setup = FILES.find((f) => f.name === "components/HomeSetupChecklist.tsx");
 	assert(
-		overview && /setupCtaTone\(cta\)/.test(overview.src),
+		setup && /setupCtaTone\(cta\)/.test(setup.src),
 		"the setup step takes its tier from setupCtaTone",
 	);
 	assertNone(

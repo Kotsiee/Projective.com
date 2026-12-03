@@ -245,6 +245,12 @@ export interface HomeFeed {
 	 * for every viewer.
 	 */
 	trending: DiscoveryRail | null;
+	/**
+	 * The hero search's "Try" pool: the skills and listing categories the live catalogue answers
+	 * best (two or more listings each, the most-listed first), deduplicated and topped up with the
+	 * fixed fallback to at least `DISCOVERY_PROMPTS_MIN`. The same for every viewer.
+	 */
+	prompts: string[];
 }
 
 /**

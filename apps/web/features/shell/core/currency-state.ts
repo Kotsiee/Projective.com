@@ -6,6 +6,7 @@ import {
 	formatMoney,
 	fxTable,
 	type MoneyValue,
+	originText,
 	projectMoney,
 	resolveRate,
 	setDisplayCurrency,
@@ -14,6 +15,7 @@ import {
 } from "@projective/ui/display/money";
 import { toDisplayCurrency } from "@projective/types/finance";
 import { LocalKeys, writeStored } from "@web/utils/storage-keys.ts";
+import { CURRENCY_COOKIE, LOCALE_COOKIE, REGION_COOKIE } from "@web/utils/preference-cookies.ts";
 import { CurrencyService } from "@web/features/shell/core/CurrencyService.ts";
 
 /**
@@ -41,8 +43,11 @@ import { CurrencyService } from "@web/features/shell/core/CurrencyService.ts";
  */
 
 // #region Persistence
-/** The cookie the SERVER reads to paint the first byte in the right currency (see currency-context). */
-const CURRENCY_COOKIE = "pj.currency";
+/*
+ * The cookies the SERVER reads to paint the first byte (`@web/utils/currency-resolution.ts`). Their
+ * names live in the import-free `preference-cookies.ts`: the resolver reads the locale tables, and
+ * this module is in every page's JavaScript through `CurrencyBridge`.
+ */
 
 /** One year, in seconds — a display preference should outlive a browsing session comfortably. */
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
@@ -57,10 +62,42 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
  */
 function persistCurrency(code: string): void {
 	writeStored("local", LocalKeys.DISPLAY_CURRENCY, code);
+	writeCookie(CURRENCY_COOKIE, code);
+}
+
+/** A year-long, `SameSite=Lax`, script-readable preference cookie; nothing on the server. */
+function writeCookie(name: string, value: string): void {
 	if (typeof document === "undefined") return;
-	document.cookie = `${CURRENCY_COOKIE}=${
-		encodeURIComponent(code)
+	document.cookie = `${name}=${
+		encodeURIComponent(value)
 	}; path=/; max-age=${COOKIE_MAX_AGE}; samesite=lax`;
+}
+// #endregion
+
+// #region The browser's hint
+/**
+ * Apply what this browser says about where its reader is (Decision #674), once, when the server had
+ * only a language tag or nothing to go on (`CurrencyBridge` checks the `source`).
+ *
+ * `preferenceHints` reads the time zone first and the languages second, the same reading sign-up uses
+ * (Decision #207), so a reader in London whose browser was installed in `en-US` is told GBP, not USD.
+ * The country goes into the `pj.region` cookie, so the next visit's first byte is right without this
+ * step. If its currency differs from what SSR painted, and the reader has not switched since, the
+ * store moves to it and the bridge's sweep re-projects the page. It is never written as a choice
+ * (`pj.currency`): that cookie is the reader's alone.
+ *
+ * The locale tables load lazily, so a page whose server already knew pays nothing for this.
+ */
+export async function applyBrowserRegionHint(served: string): Promise<void> {
+	if (typeof navigator === "undefined" || typeof document === "undefined") return;
+	const { preferenceHints } = await import("@projective/types/org");
+	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+	const hints = preferenceHints(languages, zone);
+	if (!hints.country) return;
+	writeCookie(REGION_COOKIE, hints.country);
+	const code = hints.displayCurrency;
+	if (code && code !== served && displayCurrency.peek() === served) setDisplayCurrency(code);
 }
 // #endregion
 
@@ -74,7 +111,11 @@ export function bootstrapCurrencyFromSsr(
 // #endregion
 
 // #region The DOM sweep
-/** The spoken form — kept identical to `MoneyView`'s, so swept and rendered nodes read the same. */
+/**
+ * The spoken form — kept identical to `MoneyView`'s, so swept and rendered nodes read the same. The
+ * origin goes through `originText`, which adds the code only when the locale's own text lacks it
+ * ("US$1,200 USD", never "USD 1,200 USD"; Decision #677 (e)).
+ */
 function spokenLabel(
 	display: string,
 	origin: { display: string; currency: string } | null,
@@ -82,7 +123,7 @@ function spokenLabel(
 ): string {
 	if (!origin) return display;
 	const formatted = rate.toLocaleString("en-GB", { maximumFractionDigits: 6 });
-	return `approximately ${display}, converted from ${origin.display} ${origin.currency} at a rate of ${formatted}`;
+	return `approximately ${display}, converted from ${originText(origin)} at a rate of ${formatted}`;
 }
 
 /**
@@ -169,7 +210,7 @@ export function reprojectServerMoney(
 				originEl.setAttribute("aria-hidden", "true");
 				amountEl.after(originEl);
 			}
-			originEl.textContent = `(~${projected.origin!.display} ${projected.origin!.currency})`;
+			originEl.textContent = `(~${originText(projected.origin!)})`;
 		} else {
 			originEl?.remove();
 		}
@@ -204,9 +245,14 @@ export function reprojectServerMoney(
  * — it is still persisted locally and in the cookie, so it is genuinely the viewer's currency for
  * this browser; only the cross-device copy is missing.
  *
- * Returns `true` when the server confirmed the change.
+ * Returns `true` when the server confirmed the change. A guest (`account: false`, Decision #674) has no
+ * account to save to: steps 1–3 run, step 4 is skipped rather than answered with a 401, and the device
+ * copy IS the whole of the choice, so it returns `true`.
  */
-export async function commitDisplayCurrency(requested: string): Promise<boolean> {
+export async function commitDisplayCurrency(
+	requested: string,
+	options: { account?: boolean } = {},
+): Promise<boolean> {
 	const code = toDisplayCurrency(requested);
 	const locale = displayLocale.value;
 
@@ -225,6 +271,7 @@ export async function commitDisplayCurrency(requested: string): Promise<boolean>
 		}
 	}
 
+	if (options.account === false) return true;
 	const stored = await CurrencyService.setDisplayCurrency(code);
 	if (!stored) return false;
 
@@ -237,6 +284,25 @@ export async function commitDisplayCurrency(requested: string): Promise<boolean>
 		return false;
 	}
 	return true;
+}
+
+/**
+ * Apply a formatting-locale change (Decision #674): the `pj.locale` cookie for this device, the
+ * account's preference too when there is one (the same `PATCH`, which re-issues the session so the
+ * claim follows, Decision #193), then a reload. A locale reaches every server-rendered date and
+ * number, not only the money the sweep can redraw, so the page is drawn again rather than patched.
+ *
+ * Returns `false` when an account save was asked for and refused; the device copy is written either
+ * way, and the reload still happens, so the reader sees what this device will show.
+ */
+export async function commitLocale(
+	locale: string,
+	options: { account?: boolean } = {},
+): Promise<boolean> {
+	writeCookie(LOCALE_COOKIE, locale);
+	const saved = options.account === false ? true : await CurrencyService.setLocale(locale);
+	if (typeof location !== "undefined") location.reload();
+	return saved;
 }
 
 /** The store's live currency signal, re-exported so an island imports one module rather than two. */

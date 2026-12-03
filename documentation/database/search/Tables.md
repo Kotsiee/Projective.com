@@ -196,3 +196,45 @@ columns above.
 `idx_services_tags`, `00004004`), and `fts` is `search.fn_listing_fts` over the blueprint title (A),
 those tags (B) and the description (C). Kept by `search.sync_service_to_index` and, on a tag change,
 `search.fn_listing_tags_touch`.
+
+## `search.discovery_readiness` — a seller's Discovery Score (Decisions #670, #675)
+
+One row per freelancer and per team (`00000018`): the cached Discovery Score, the earned 0–1000
+score that replaced Get set up and Discovery Readiness for sellers (PRODUCT_SPEC §Reputation &
+Discovery 2, "Discovery Score"). Written only by `search.fn_refresh_discovery_readiness`, the
+triggers of `00001800`, the daily `discovery-readiness-sweep` job (`00005060`) and
+`seeds/14_discovery_readiness.sql` ([Functions.md](Functions.md#discovery-score-decisions-670-675)).
+It never moves ranking. The table keeps its #670 name.
+
+| Column                    | Type                          | Notes                                                                                                   |
+| :------------------------ | :---------------------------- | :------------------------------------------------------------------------------------------------------ |
+| `subject_type`            | `search.profile_entity_type`  | PK part; `freelancer` or `team` only (`ck_discovery_readiness_subject`)                                 |
+| `subject_id`              | `uuid`                        | PK part; the person's `user_id` or the team's `id` (no FK: the row is deleted when the subject stops qualifying) |
+| `discovery_score`         | `smallint` 0–1000             | the Discovery Score (`ck_discovery_readiness_score`)                                                    |
+| `discovery_breakdown`     | `jsonb` object                | the score document without its subject keys: `score`, `tier`, `phase`, `setup_points`, `growth_points`, `is_marketplace_eligible`, `blockers`, `checklist`, `factors` (`DiscoveryScoreDocSchema`) |
+| `is_marketplace_eligible` | `boolean`                     | the binary gate: no blocker                                                                             |
+| `rail_eligible`           | `boolean`                     | gate **and** score ≥ `discovery_rail_min_score` (400); `ck_discovery_readiness_rail` forbids it without the gate |
+| `computed_at`             | `timestamptz`                 | when the row was last computed                                                                          |
+
+Private to its owner: RLS on with no policy, and no client role is granted the table (`00002520`
+revokes the table-level SELECT `00002500` gives on `search`). The owner reads a fresh computation
+through `search.get_discovery_readiness`; the Explore catalogue reads `rail_eligible` with the
+service role (`live-catalog.ts`). Partial index `idx_discovery_readiness_rail` (`00004004`) holds
+the rail-eligible rows.
+
+## `search.discovery_score_history` — a seller's score by day (Decision #675)
+
+One row per seller per UTC day (`00000018`), holding that day's latest score: what the owner's
+"+N pts this week" compares against (`search.fn_discovery_week_delta`). Written by the same refresh
+as the cache, pruned to 35 days by `search.fn_sweep_discovery_readiness`.
+
+| Column         | Type                         | Notes                                                                 |
+| :------------- | :--------------------------- | :-------------------------------------------------------------------- |
+| `subject_type` | `search.profile_entity_type` | PK part; `freelancer` or `team` (`ck_discovery_score_history_subject`) |
+| `subject_id`   | `uuid`                       | PK part; no FK (polymorphic, like the cache)                          |
+| `day`          | `date`                       | PK part; the UTC day                                                  |
+| `score`        | `smallint` 0–1000            | the day's latest score (`ck_discovery_score_history_score`)           |
+| `recorded_at`  | `timestamptz`                | when the day's row was last written                                   |
+
+Private like the cache: RLS on with no policy, every privilege revoked from `PUBLIC`, `anon` and
+`authenticated` (`00002520`).

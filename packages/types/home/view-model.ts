@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { StageDisplayStatus } from "../projects/stage-status.ts";
 import { ProjectViewerRole } from "../projects/summary.ts";
+import { DiscoveryScoreSchema, DiscoverySubjectType } from "../explore/discovery-score.ts";
 import { HomeContextSchema, HomeTab } from "./context.ts";
 
 /**
@@ -91,6 +92,13 @@ export const HomeIdentitySchema = z.object({
 		reviewCount: z.number().int().min(0),
 		warned: z.boolean(),
 	}).nullable(),
+	/**
+	 * A person who sells: the Workload Intensity they hold against their Global Soft Cap
+	 * (`ProjectWorkloadService.mine`), shown as live capacity and never charged for. `null` for a team,
+	 * a buyer, a minor, or when unreadable; absent on a view model built before Decision #676.
+	 */
+	workload: z.object({ currentWi: z.number().min(0), maxWi: z.number().min(0) }).nullable()
+		.optional(),
 });
 export type HomeIdentity = z.infer<typeof HomeIdentitySchema>;
 
@@ -383,6 +391,125 @@ export type HomeBasket = z.infer<typeof HomeBasketSchema>;
 // #endregion
 
 // #region Overview
+/**
+ * The viewer's own Discovery Score (Decisions #670, #675): a freelancer's in their personal home, a
+ * team's in its home for a member who edits its profile. Private to the owner — Home is the owner's
+ * page. `score` is `null` when there is nothing to show; `note` is set when the read failed.
+ */
+export const HomeDiscoverySchema = z.object({
+	subjectType: DiscoverySubjectType,
+	/** The person's username or the team's slug (no `@`), for the dev simulation's routes. */
+	handle: z.string().max(80),
+	score: DiscoveryScoreSchema.nullable(),
+	note: z.string().max(300).nullable(),
+});
+export type HomeDiscovery = z.infer<typeof HomeDiscoverySchema>;
+
+// #region Overview — the command center's grid (Decision #676)
+/**
+ * The money-and-capacity snapshot the Overview's side column opens with: four figures, all read from
+ * the wallet overview every tab already reads (and, for a person who sells, their held Workload
+ * Intensity). A seller-side home's escrow held, money clearing, money available and workload; a
+ * buyer-side home's escrow committed, pool, spend awaiting approval and live engagements.
+ */
+export const HomePulseSchema = z.discriminatedUnion("side", [
+	z.object({
+		side: z.literal("seller"),
+		currency: z.string().length(3),
+		inEscrowCents: cents,
+		clearing7dCents: cents,
+		availableCents: cents,
+		/** Held Workload Intensity against the Global Soft Cap; `null` for a team or when unreadable. */
+		workload: z.object({ currentWi: z.number().min(0), maxWi: z.number().min(0) }).nullable(),
+	}),
+	z.object({
+		side: z.literal("buyer"),
+		currency: z.string().length(3),
+		activeEscrowCents: cents,
+		availablePoolCents: cents,
+		/** A business's spend requests awaiting approval; `null` for a person. */
+		awaitingApprovalCents: cents.nullable(),
+		/** Live engagements; `null` when the feed could not be read. */
+		activeEngagements: z.number().int().min(0).nullable(),
+	}),
+]);
+export type HomePulse = z.infer<typeof HomePulseSchema>;
+
+/** The proposals a seller has out, awaiting the client's answer. */
+export const HomeProposalsSchema = z.object({
+	pending: z.number().int().min(0),
+	/** The newest pending ones, at most three. */
+	items: z.array(z.object({
+		id: z.string().max(64),
+		projectTitle: z.string().max(200),
+		/** The stage or role it is for, when it names one. */
+		detail: z.string().max(200).nullable(),
+		href,
+		sentAt: iso,
+		/** The team it was filed for; `null` when the person applied for themself. */
+		teamName: z.string().max(120).nullable(),
+	})).max(3),
+});
+export type HomeProposals = z.infer<typeof HomeProposalsSchema>;
+
+/** Something the principal started and has not published: a project brief, a service or a product. */
+export const HomeDraftSchema = z.object({
+	id: z.string().max(120),
+	kind: z.enum(["project", "service", "product"]),
+	title: z.string().max(200),
+	/** Where it is finished: the project's setup, or the listing's editor. */
+	href,
+	updatedAt: iso,
+});
+export type HomeDraft = z.infer<typeof HomeDraftSchema>;
+
+/** An open brief that matches a seller's skills, with its escrow budget. */
+export const HomeBriefSchema = z.object({
+	id: z.string().max(120),
+	title: z.string().max(200),
+	/** The client's name as the brief shows it publicly. */
+	client: z.string().max(160),
+	/** "Pipeline" or "One-off". */
+	classification: z.string().max(40),
+	budget: HomeMoneySchema.nullable(),
+	href,
+});
+export type HomeBrief = z.infer<typeof HomeBriefSchema>;
+
+/** One team the person belongs to: its mark, a sample of its people, and its live work. */
+export const HomeTeamSchema = z.object({
+	id: z.string().max(64),
+	name: z.string().max(120),
+	handle: z.string().max(40),
+	avatarUrl: z.string().max(600).nullable(),
+	/** The viewer's role there ("Owner", "Member"). */
+	roleLabel: z.string().max(40),
+	memberCount: z.number().int().min(0),
+	/** Up to five member faces — a sample; the count is {@link memberCount}. */
+	faces: z.array(z.object({
+		name: z.string().max(120),
+		avatarUrl: z.string().max(600).nullable(),
+	})).max(5),
+	activeProjects: z.number().int().min(0),
+	/** Whether the team is still a draft (not yet published). */
+	draft: z.boolean(),
+	/** The team's console. */
+	href,
+});
+export type HomeTeam = z.infer<typeof HomeTeamSchema>;
+
+/** The person's teams, the first few, with where to start one. */
+export const HomeTeamsSchema = z.object({
+	items: z.array(HomeTeamSchema),
+	total: z.number().int().min(0),
+	/** The teams roster (`/teams`). */
+	href,
+	/** Create Team, when the shell's Create menu offers it here; else `null`. */
+	createHref: href.nullable(),
+});
+export type HomeTeams = z.infer<typeof HomeTeamsSchema>;
+// #endregion
+
 export const HomeOverviewSchema = z.object({
 	checklist: homeRead(HomeChecklistSchema),
 	attention: HomeAttentionSchema,
@@ -390,6 +517,21 @@ export const HomeOverviewSchema = z.object({
 	upcoming: homeRead(HomeUpcomingSchema),
 	/** `null` for a restricted account: it holds no basket (Decision #192). */
 	basket: homeRead(HomeBasketSchema).nullable(),
+	/** Absent or `null` for a viewer who is not a seller here (a client, a business, a minor). */
+	discovery: HomeDiscoverySchema.nullable().optional(),
+	/** The side column's four figures; `null` for a restricted account, which holds no wallet. */
+	pulse: homeRead(HomePulseSchema).nullable().optional(),
+	/** A seller's proposals awaiting an answer; `null` on a buyer-side or restricted home. */
+	proposals: homeRead(HomeProposalsSchema).nullable().optional(),
+	/** Unpublished project briefs and listings, newest first; `null` on a restricted home. */
+	drafts: homeRead(z.array(HomeDraftSchema)).nullable().optional(),
+	/**
+	 * Open briefs matching a seller's skills — offered only while the seller has fewer than two live
+	 * engagements, so Home always has a next move. `null` when not offered.
+	 */
+	briefs: homeRead(z.array(HomeBriefSchema)).nullable().optional(),
+	/** A person's teams, on a personal seller home only; `null` elsewhere. */
+	teams: homeRead(HomeTeamsSchema).nullable().optional(),
 });
 export type HomeOverview = z.infer<typeof HomeOverviewSchema>;
 // #endregion
@@ -444,6 +586,30 @@ export const HomeSellerAnalyticsSchema = z.object({
 			deadlineAdherence: HomeStandingTermSchema.nullable(),
 		}),
 		terms: z.array(HomeStandingTermSchema),
+		/**
+		 * The marketplace commission Standing earns down (finance-model.md §16.3: 8% at New and
+		 * Established, 7.5%, 7%, 6.5% at Elite), read from the wallet's `standing_commission_tiers`
+		 * join, never restated here. The flat platform fee rides beside it because it never tapers.
+		 * Absent on a view model built before #676.
+		 */
+		commission: z.object({
+			currentBp: z.number().int().min(0),
+			/** The rate at the next rung; `null` at the top, or when the next rung does not lower it. */
+			nextBp: z.number().int().min(0).nullable(),
+			/** The next rung's name; `null` at the top. */
+			nextLabel: z.string().max(40).nullable(),
+			/** Index points and completed stages still needed for the next rung. */
+			scoreToNext: z.number().min(0),
+			stagesToNext: z.number().int().min(0),
+			/** The ladder, lowest rung first. */
+			ladder: z.array(z.object({
+				level: z.number().int().min(1).max(5),
+				label: z.string().max(40),
+				commissionBp: z.number().int().min(0),
+			})).max(5),
+			/** The project service fee, which no Standing and no plan lowers. */
+			platformFeeBp: z.number().int().min(0),
+		}).nullable().optional(),
 	}).nullable(),
 	/** CREATE mastery per letter; `null` while no read of `org.create_mastery` exists. */
 	createMastery: z.array(z.object({

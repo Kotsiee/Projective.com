@@ -1,6 +1,6 @@
 import "../styles/explore.css";
 import "../styles/explore-results.css";
-import { Avatar, RatingStars } from "@projective/ui/display";
+import { Avatar, AvatarStack, MetaLine, RatingStars } from "@projective/ui/display";
 import { EmptyState } from "@projective/ui/utils";
 
 /**
@@ -27,9 +27,10 @@ import { EmptyState } from "@projective/ui/utils";
  * both dev servers before this import existed (`.ex-filters__summary` resolved `list-style:
  * disclosure-open`).
  *
- * This island therefore imports `explore.css` plus the library components (Avatar, RatingStars, and
- * the EmptyState the Home renders when its feed cannot be resolved) purely so their
- * stylesheets are bundled once per Explore page. It renders a `hidden`, `aria-hidden` stub — never
+ * This island therefore imports `explore.css` plus the library components (Avatar, RatingStars, the
+ * EmptyState the Home renders when its feed cannot be resolved, and the MetaLine and AvatarStack the
+ * Home's conversion banners draw — Decision #669) purely so their stylesheets are bundled once per
+ * Explore page. Both of the last two render nothing for an empty list. It renders a `hidden`, `aria-hidden` stub — never
  * visible and out of the accessibility tree — whose only job is to keep those modules (and thus their
  * CSS) in the island bundle.
  */
@@ -39,6 +40,8 @@ export default function CardStyleAnchor() {
 			<Avatar size="sm" />
 			<RatingStars value={0} />
 			<EmptyState title="" />
+			<MetaLine items={[]} />
+			<AvatarStack people={[]} />
 		</div>
 	);
 }

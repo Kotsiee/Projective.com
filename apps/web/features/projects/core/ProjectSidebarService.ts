@@ -6,6 +6,7 @@ import type {
 	CreatedProject,
 	CreateProject,
 	DeleteStageResult,
+	LinkSources,
 	ProjectDetail,
 	ProjectFeedPayload,
 	ProjectSetup,
@@ -80,6 +81,19 @@ export const ProjectSidebarService = {
 	 */
 	create(payload: CreateProject): Promise<ProjectsResult<CreatedProject>> {
 		return postProjects<CreatedProject>("/api/projects/create", payload);
+	},
+
+	/**
+	 * What a new project may be linked to (Decision #678): the viewer's running pipelines and the
+	 * open tickets of `pipeline`, or — from a ticket — the link preset to `ticket` and its pipeline's
+	 * tickets.
+	 */
+	linkSources(ask: { pipeline?: string; ticket?: string }): Promise<ProjectsResult<LinkSources>> {
+		const qs = new URLSearchParams();
+		if (ask.pipeline) qs.set("pipeline", ask.pipeline);
+		if (ask.ticket) qs.set("ticket", ask.ticket);
+		const q = qs.toString();
+		return getProjects<LinkSources>(`/api/projects/link-sources${q ? `?${q}` : ""}`);
 	},
 
 	/**

@@ -5,15 +5,17 @@ import type { IconName } from "@projective/ui/icons";
 import { ProfileProgressAvatar } from "@web/features/shell/components/ProfileProgressAvatar.tsx";
 import HomeHeaderActions from "../islands/HomeHeaderActions.island.tsx";
 import HomeTabStrip from "../islands/HomeTabStrip.island.tsx";
-import { homeTabs } from "../core/home-view.ts";
+import { greetingAt, greetingName, homeTabs } from "../core/home-view.ts";
 
 /**
- * HomeBand — the band every `/home` tab shares (Decision #633): the controls row (the acting-as
- * switcher, then the wallet pill, More and `+ Create`), the centred editorial identity — the setup
- * ring around the avatar, the display-register name with its verification crest, and one MetaLine of
- * facts (handle · Standing or client trust · availability · how far set up) — and the underlined tab
- * strip of the three addresses. Nothing here is a pill: the facts are text (§B.11), the crest is an
- * icon (§B.11.4).
+ * HomeBand — the header every `/home` tab shares (Decisions #633, #676, #677). The sheet's two
+ * corners hold only the acting-as switcher (inline start) and `+ Create` (inline end), in
+ * `HomeHeaderActions`. Centred under them, with generous space around it, the identity: the avatar
+ * inside its setup ring, the greeting in the display register — both links to the principal's profile
+ * (a person's `/@handle`, an entity's console) — and one centred MetaLine of facts (handle ·
+ * Standing or client trust · availability · workload). Then the underlined tab strip of the three
+ * addresses, centred on one hairline. Nothing here is a pill: the facts are text (§B.11), the crest
+ * is an icon (§B.11.4).
  */
 
 const STAMP_OF: Readonly<Record<HomeVerificationBadge, VerificationStamp>> = {
@@ -30,12 +32,19 @@ const TAB_ICON: Readonly<Record<string, IconName>> = {
 };
 
 export function HomeBand({ home }: { home: HomeViewModel }) {
-	const { identity, links, switcher, wallet, createActions } = home.header;
+	const { identity, links, switcher, createActions } = home.header;
 	const pct = identity.profileCompletenessPct;
 	const trust = identity.clientTrustScore;
+	const workload = identity.workload ?? null;
 	const handle = identity.handle ? `@${identity.handle}` : null;
+	const person = home.context.kind === "personal" || home.context.kind === "restricted";
+	const heading = person
+		? `${greetingAt(home.generatedAt, home.viewer.timeZone)}, ${
+			greetingName(identity.displayName, true)
+		}`
+		: identity.displayName;
 	const facts = [
-		// An account with no display name is shown by its handle already; the line does not repeat it.
+		// An account with no display name is addressed by its handle already; the line does not repeat it.
 		handle && handle !== identity.displayName ? handle : null,
 		identity.standingRung ? `${identity.standingRung.label} standing` : null,
 		trust
@@ -45,29 +54,39 @@ export function HomeBand({ home }: { home: HomeViewModel }) {
 				title: `${trust.reviewCount} ${trust.reviewCount === 1 ? "review" : "reviews"}`,
 			}
 			: null,
-		identity.availabilityLabel,
-		pct !== null && pct < 100 ? { text: `${pct}% set up`, tabular: true } : null,
+		// Derived from the working hours (Decision #408), never asserted: a fact, read-only here.
+		identity.availabilityStatus && identity.availabilityLabel
+			? { text: identity.availabilityLabel, title: "Set from your working hours" }
+			: null,
+		workload
+			? {
+				text: `Workload ${workload.currentWi.toFixed(1)} / ${workload.maxWi.toFixed(1)}`,
+				tabular: true,
+				title: "Workload Intensity you hold, against your capacity",
+			}
+			: null,
 	];
 	return (
 		<header class="home-band">
-			<div class="home-band__bar">
-				<HomeHeaderActions
-					switcher={switcher}
-					wallet={wallet}
-					links={links}
-					createActions={createActions}
-				/>
-			</div>
+			<HomeHeaderActions switcher={switcher} createActions={createActions} />
 			<div class="home-band__identity">
-				<ProfileProgressAvatar
-					label={identity.displayName}
-					image={identity.avatarUrl ?? undefined}
-					size="md"
-					percent={pct}
-					presence={identity.availabilityStatus}
-				/>
+				{/* The avatar repeats the heading's link for the pointer; the keyboard reaches it once. */}
+				<a class="home-band__avatar" href={links.profile} tabIndex={-1} aria-hidden="true">
+					<ProfileProgressAvatar
+						label={identity.displayName}
+						image={identity.avatarUrl ?? undefined}
+						size="md"
+						percent={pct}
+						presence={identity.availabilityStatus}
+					/>
+				</a>
 				<h1 class="home-band__name">
-					<span>{identity.displayName}</span>
+					<a class="home-band__name-link" href={links.profile}>
+						{heading}
+						<span class="ui-visually-hidden">
+							{person ? ". Open your profile" : ". Open its profile"}
+						</span>
+					</a>
 					<VerificationStampBadge stamp={STAMP_OF[identity.verificationBadge]} size="sm" />
 				</h1>
 				<MetaLine class="home-band__meta" items={facts} />

@@ -26,6 +26,7 @@ import type {
 	EmbeddingsOverride,
 } from "@projective/types/explore";
 import type { PlanCheckoutSim, PricingViewerSim } from "@features/pricing/core/pricing-sim.ts";
+import type { GeoSim } from "./currency-resolution.ts";
 import { IS_DEV } from "./dev.ts";
 
 // #region Contract
@@ -138,6 +139,29 @@ export type DevLayoutDirection = "ltr" | "rtl" | "auto";
  * header can change, and a seeded persona sits at one position only.
  */
 export type DevProfileSetup = "auto" | "new" | "live" | "complete";
+
+/**
+ * The simulated Discovery Score of the viewer's own seller profile or team (Decisions #670, #675) —
+ * the score card on Home, the owner's profile and the team console's Overview, and the account
+ * popover's score row. `auto` shows the real `search.get_discovery_readiness` answer. The rest
+ * substitute its RESULT (the rule lives in SQL):
+ *  - `gated` — Getting Started, the eligibility gate shut (a freelancer's identity and payout, a
+ *    team's members).
+ *  - `setup` — Getting Started, the gate open and one setup step left.
+ *  - `emerging` — setup complete, early growth (400–599).
+ *  - `established` — growth under way (600–799).
+ *  - `top_tier` — 800 and up.
+ *
+ * Its own axis because every value is a server fact (KYC, payout, listings, reviews, Standing) no
+ * control on the card can change, and a seeded persona sits at one position only.
+ */
+export type DevDiscoveryScore =
+	| "auto"
+	| "gated"
+	| "setup"
+	| "emerging"
+	| "established"
+	| "top_tier";
 
 /**
  * The simulated verification stamp (Decision #155) — the crest in the account popover and on the
@@ -572,6 +596,15 @@ export type DevDiscoveryActivity = DiscoveryActivitySim;
 export type DevPricingViewer = PricingViewerSim;
 
 /**
+ * The country the edge says a request comes from (Decision #674): `auto` (the real geo header, if any),
+ * or one country forced. It stands in for the `x-vercel-ip-country` / `cf-ipcountry` / `x-country-code`
+ * header at the geo step of the GBP-first currency order, so a GB, US or DE visit can be walked
+ * locally; an explicit currency choice and the account's setting still outrank it. SERVER-side: the
+ * switcher mirrors it into the `pj.dev.geo` cookie (`utils/currency-resolution.ts`) and the page reloads.
+ */
+export type DevRequestCountry = GeoSim;
+
+/**
  * The line `/pricing` shows after a plan checkout (SBP S4): `auto` (Stripe's real return and the plan's
  * real state), or `success` · `cancelled` · `payment_failed` forced. SERVER-side, through its own
  * `pj.dev.plan-checkout` cookie (`features/pricing/core/pricing-sim.ts`); it changes the notice only.
@@ -895,6 +928,12 @@ export interface DevSeamState {
 	/** The simulated setup position of the viewer's own profile (account popover ring + nudge + pip). */
 	profileSetup: DevProfileSetup;
 	/**
+	 * The simulated Discovery Score of the viewer's own seller profile or team (Decision #675).
+	 * `readDevSeam` always fills it; optional so hand-built seam fixtures need not, and absent reads as
+	 * `auto`.
+	 */
+	discoveryScore?: DevDiscoveryScore;
+	/**
 	 * How the `/wallet` hero's live aurora is chosen (gated · forced static · forced animated).
 	 * `readDevSeam` always fills it; it is optional so hand-built seam fixtures need not, and absent
 	 * reads as `auto`.
@@ -1000,6 +1039,8 @@ export interface DevSeamState {
 	pricingViewer?: DevPricingViewer;
 	/** The simulated `/pricing` checkout outcome. Optional like `walletAurora`; absent reads as `auto`. */
 	planCheckout?: DevPlanCheckout;
+	/** The simulated request country. Optional like `walletAurora`; absent reads as `auto`. */
+	requestCountry?: DevRequestCountry;
 	/** The embeddings switch override. Optional like `walletAurora`; absent reads as `auto`. */
 	embeddings?: DevEmbeddings;
 	/** The context-ranking override. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1135,6 +1176,14 @@ const PROJECT_ONBOARDINGS: readonly DevProjectOnboarding[] = [
 ];
 const LAYOUT_DIRECTIONS: readonly DevLayoutDirection[] = ["ltr", "rtl", "auto"];
 const PROFILE_SETUPS: readonly DevProfileSetup[] = ["auto", "new", "live", "complete"];
+const DISCOVERY_SCORES: readonly DevDiscoveryScore[] = [
+	"auto",
+	"gated",
+	"setup",
+	"emerging",
+	"established",
+	"top_tier",
+];
 const WALLET_AURORAS: readonly DevWalletAurora[] = ["auto", "static", "animated"];
 const SETTINGS_ATTENTIONS: readonly DevSettingsAttention[] = ["auto", "clear", "all"];
 const ACCOUNT_LIFECYCLES: readonly DevAccountLifecycle[] = [
@@ -1347,6 +1396,17 @@ const PLAN_CHECKOUTS: readonly DevPlanCheckout[] = [
 	"cancelled",
 	"payment_failed",
 ];
+/** `GEO_SIM_COUNTRIES`, restated so this module stays free of the resolver's value imports. */
+const REQUEST_COUNTRIES: readonly DevRequestCountry[] = [
+	"auto",
+	"GB",
+	"US",
+	"DE",
+	"CA",
+	"AU",
+	"IN",
+	"BR",
+];
 const EMBEDDINGS_MODES: readonly DevEmbeddings[] = ["auto", "on", "off"];
 const CONTEXT_RANKING_MODES: readonly DevContextRanking[] = ["auto", "on", "off"];
 const EMAIL_CONFIRMATIONS: readonly DevEmailConfirmation[] = [
@@ -1434,6 +1494,8 @@ export function readDevSeam(): DevSeamState | null {
 		// Absent = `auto`, the same "no second spelling for no override" rule as `projectOnboarding`.
 		profileSetup: coerce(ds.devProfileSetup, PROFILE_SETUPS, "auto"),
 		// Absent = `auto` here too.
+		discoveryScore: coerce(ds.devDiscoveryScore, DISCOVERY_SCORES, "auto"),
+		// Absent = `auto` here too.
 		walletAurora: coerce(ds.devWalletAurora, WALLET_AURORAS, "auto"),
 		settingsAttention: coerce(ds.devSettingsAttention, SETTINGS_ATTENTIONS, "auto"),
 		accountLifecycle: coerce(ds.devAccountLifecycle, ACCOUNT_LIFECYCLES, "auto"),
@@ -1486,6 +1548,7 @@ export function readDevSeam(): DevSeamState | null {
 		discoveryActivity: coerce(ds.devDiscoveryActivity, DISCOVERY_ACTIVITIES, "auto"),
 		pricingViewer: coerce(ds.devPricingViewer, PRICING_VIEWERS, "auto"),
 		planCheckout: coerce(ds.devPlanCheckout, PLAN_CHECKOUTS, "auto"),
+		requestCountry: coerce(ds.devRequestCountry, REQUEST_COUNTRIES, "auto"),
 		embeddings: coerce(ds.devEmbeddings, EMBEDDINGS_MODES, "auto"),
 		contextRanking: coerce(ds.devContextRanking, CONTEXT_RANKING_MODES, "auto"),
 		emailConfirmation: coerce(ds.devEmailConfirmation, EMAIL_CONFIRMATIONS, "auto"),

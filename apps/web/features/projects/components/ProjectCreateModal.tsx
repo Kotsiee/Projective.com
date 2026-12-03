@@ -4,19 +4,31 @@ import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { Backdrop, BodyPortal, usePresence } from "@projective/ui/overlay";
 import { useDismiss, useFocusTrap, useOverlayStack } from "@projective/ui/hooks";
-import { Button, Checkbox, FormControl, InputText } from "@projective/ui/fields";
+import { Button, Checkbox, FormControl, InputText, Textarea } from "@projective/ui/fields";
 import type { FieldStatus } from "@projective/ui/fields";
 import { toDisplayCurrency, toMinorUnits } from "@projective/types/finance";
 import { PERSONAL_PROJECT_NOTE } from "@projective/types/auth";
 import { HintPopover, InlineNotice } from "@projective/ui/feedback";
-import { createInputForType, PROJECT_TYPE_LABEL } from "../types/projects-types.ts";
-import type { CreatedProject, CreateProject, ProjectTypeChoice } from "../types/projects-types.ts";
+import {
+	canPrefillFromTicket,
+	createInputForType,
+	prefillFromTicket,
+	PROJECT_TYPE_LABEL,
+} from "../types/projects-types.ts";
+import type {
+	CreatedProject,
+	CreateProject,
+	LinkSources,
+	LinkSourceTicket,
+	ProjectTypeChoice,
+} from "../types/projects-types.ts";
 import { ProjectSidebarService } from "../core/ProjectSidebarService.ts";
 import { formFocusEntry, formKeyNav, formPointerDown } from "../core/form-keys.ts";
 import { CloseIcon } from "./glyphs.tsx";
 import { InvitedFreelancerField, TypeSelect, TypeStepCards } from "./ProjectCreateTypeCards.tsx";
 import { ProjectCreatePricingFields } from "./ProjectCreatePricingFields.tsx";
 import type { PricingFieldKey } from "./ProjectCreatePricingFields.tsx";
+import { PROJECT_LEVEL, ProjectCreateLinkSection } from "./ProjectCreateLinkSection.tsx";
 
 /**
  * ProjectCreateModal — the ONE surface that mints a project, wherever the client starts from.
@@ -37,7 +49,12 @@ import type { PricingFieldKey } from "./ProjectCreatePricingFields.tsx";
  *  - **Type** — Task · One-off · Pipeline, the three the product offers ({@link ProjectTypeChoice});
  *  - **Invited freelancer** — CONTEXTUAL: rendered only when the modal was opened from a seller's
  *    profile, and SENT — once the draft exists the service invites them through the hire path
- *    (Decision #195). A refused invitation keeps the draft and says why before navigating.
+ *    (Decision #195). A refused invitation keeps the draft and says why before navigating;
+ *  - **Link to an existing pipeline** — OPTIONAL and progressively disclosed
+ *    ({@link ProjectCreateLinkSection}, Decision #678): shown only when the creator reviews a running
+ *    pipeline, and open from the start when the modal came from a ticket ({@link
+ *    ProjectCreateModalProps.linkPreset}). A ticket link also shows a **Brief**, which the ticket can
+ *    pre-fill.
  *
  * # One form, two pacings
  *
@@ -61,6 +78,8 @@ const TITLE_MAX = 160;
 
 const PERSONAL_HINT_ID = "pjc-personal-hint";
 const PERSONAL_HINT = "Private to you, with no members, hiring or payments. It stays personal.";
+/** The create schema's bound on the brief. */
+const BRIEF_MAX = 2000;
 // #endregion
 
 /** The seller a project is being created FOR, when the modal was opened from their profile. */
@@ -98,6 +117,12 @@ export interface ProjectCreateModalProps {
 	 * a first step arriving with an answer already filled in is a default the client never chose.
 	 */
 	flow?: "single" | "stepped";
+	/**
+	 * Opened from a ticket's "Create project from ticket…" (Decision #678): the `tkt-` slug the new
+	 * project is linked to. The modal reads the ticket's pipeline, presets the link, pre-fills the name
+	 * and brief from the ticket and starts in the pipeline's currency.
+	 */
+	linkPreset?: { ticket: string };
 	onClose: () => void;
 	/**
 	 * Called with the created project's minted `prj-` **slug** — the only project address that routes
@@ -107,7 +132,7 @@ export interface ProjectCreateModalProps {
 }
 
 /** Which control a server-side field error belongs to. */
-type FieldKey = "title" | "format" | PricingFieldKey;
+type FieldKey = "title" | "format" | "description" | "source" | PricingFieldKey;
 
 /**
  * The refusal paths this surface can render. A Zod issue whose path names anything else (`scopeId`,
@@ -119,6 +144,8 @@ const FIELD_KEYS: ReadonlySet<string> = new Set<FieldKey>([
 	"format",
 	"currency",
 	"baselineAmountCents",
+	"description",
+	"source",
 ]);
 
 /** Mount once; drive it with `open`. */
@@ -190,7 +217,29 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 
 	const submitting = useSignal(false);
 	const formError = useSignal<string | null>(null);
+
+	// The link (Decision #678). `linkSources` is null until the read answers; an empty answer hides the
+	// section. `linkRequest` drops a stale answer when the pipeline changes again mid-read.
+	const brief = useSignal("");
+	const linkSources = useSignal<LinkSources | null>(null);
+	const linkOpen = useSignal(false);
+	const linkPipeline = useSignal("");
+	const linkTicket = useSignal(PROJECT_LEVEL);
+	const linkTickets = useSignal<LinkSourceTicket[]>([]);
+	const loadingTickets = useSignal(false);
+	const linkRequest = useRef(0);
 	// #endregion
+
+	/** Read what a project may be linked to; `null` when a newer read has started or this one failed. */
+	const loadSources = async (
+		ask: { pipeline?: string; ticket?: string },
+	): Promise<LinkSources | null> => {
+		const n = ++linkRequest.current;
+		const res = await ProjectSidebarService.linkSources(ask);
+		if (n !== linkRequest.current || !res.ok || !res.data) return null;
+		return res.data;
+	};
+	const presetTicket = props.linkPreset?.ticket;
 
 	// Seed the form whenever the modal (re)opens, so a dismissed half-filled draft never leaks into
 	// the next attempt.
@@ -208,7 +257,34 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		fieldErrors.value = {};
 		submitting.value = false;
 		formError.value = null;
-	}, [open, initialType, stepped, defaultCurrency]);
+		brief.value = "";
+		linkSources.value = null;
+		linkOpen.value = false;
+		linkPipeline.value = "";
+		linkTicket.value = PROJECT_LEVEL;
+		linkTickets.value = [];
+		loadingTickets.value = false;
+		void loadSources(presetTicket ? { ticket: presetTicket } : {}).then((data) => {
+			if (!data) return;
+			linkSources.value = data;
+			const preset = data.preset;
+			if (!preset) return;
+			// From a ticket: the link is set, the ticket's name and brief fill the empty fields, and the
+			// project starts in its pipeline's currency.
+			linkOpen.value = true;
+			linkPipeline.value = preset.projectSlug;
+			linkTicket.value = preset.ticketSlug ?? PROJECT_LEVEL;
+			linkTickets.value = data.tickets;
+			const source = data.tickets.find((t) => t.slug === preset.ticketSlug);
+			if (source) {
+				const filled = prefillFromTicket({ title: title.value, description: brief.value }, source);
+				title.value = filled.title;
+				brief.value = filled.description;
+			}
+			const pipeline = data.pipelines.find((p) => p.slug === preset.projectSlug);
+			if (pipeline) currency.value = toDisplayCurrency(pipeline.currency);
+		});
+	}, [open, initialType, stepped, defaultCurrency, presetTicket]);
 
 	/** The title's own verdict, independent of whether it has been shown yet. */
 	const titleVerdict = useComputed<FieldStatus>(() => {
@@ -278,6 +354,54 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		clearFieldError("baselineAmountCents");
 	};
 
+	const onBriefChange = (value: string) => {
+		brief.value = value;
+		clearFieldError("description");
+	};
+
+	const toggleLink = () => {
+		linkOpen.value = !linkOpen.value;
+		// Closing the section drops the link, so nothing hidden is sent.
+		if (!linkOpen.value) {
+			linkPipeline.value = "";
+			linkTicket.value = PROJECT_LEVEL;
+			linkTickets.value = [];
+			clearFieldError("source");
+		}
+	};
+
+	const onPipelineChange = async (slug: string) => {
+		linkPipeline.value = slug;
+		linkTicket.value = PROJECT_LEVEL;
+		linkTickets.value = [];
+		clearFieldError("source");
+		if (!slug) {
+			loadingTickets.value = false;
+			return;
+		}
+		loadingTickets.value = true;
+		const data = await loadSources({ pipeline: slug });
+		if (linkPipeline.value !== slug) return;
+		loadingTickets.value = false;
+		if (data) linkTickets.value = data.tickets;
+	};
+
+	const onTicketChange = (slug: string) => {
+		linkTicket.value = slug;
+		clearFieldError("source");
+	};
+
+	const linkedTicket = linkTickets.value.find((t) => t.slug === linkTicket.value) ?? null;
+	const prefillFields = { title: title.value, description: brief.value };
+
+	/** Fill the still-empty name and brief from the linked ticket; anything typed stays. */
+	const prefill = () => {
+		if (!linkedTicket) return;
+		const filled = prefillFromTicket(prefillFields, linkedTicket);
+		if (filled.title !== title.value) onTitleChange(filled.title);
+		if (filled.description !== brief.value) onBriefChange(filled.description);
+	};
+
 	const focusTitleField = () => {
 		titleFieldRef.current?.querySelector<HTMLInputElement>("input")?.focus();
 	};
@@ -312,11 +436,15 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 
 	const buildPayload = (chosen: ProjectTypeChoice): CreateProject => {
 		const [format, hasStages] = createInputForType(chosen);
+		const ticketSlug = linkTicket.value === PROJECT_LEVEL ? undefined : linkTicket.value;
 		return {
 			title: title.value.trim(),
 			format,
 			hasStages,
-			description: "",
+			description: brief.value.trim().slice(0, BRIEF_MAX),
+			source: linkPipeline.value
+				? { projectSlug: linkPipeline.value, ...(ticketSlug ? { ticketSlug } : {}) }
+				: undefined,
 			currency: currency.value,
 			baselineAmountCents: personal ? null : toMinorUnits(amount.value, currency.value),
 			inviteeHandle: seller?.handle,
@@ -361,7 +489,8 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		for (const [path, message] of Object.entries(res.errors ?? {})) {
 			const key = path.split(".")[0];
 			if (!FIELD_KEYS.has(key)) continue;
-			next[key as FieldKey] = message;
+			// A link refusal carries a code under `source`; the sentence is the refusal's message.
+			next[key as FieldKey] = key === "source" && res.message ? res.message : message;
 			seen.add(key as FieldKey);
 		}
 		fieldErrors.value = next;
@@ -501,6 +630,48 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 										currencyError={fieldErrors.value.currency}
 										amountError={fieldErrors.value.baselineAmountCents}
 									/>
+								)}
+
+								{linkSources.value && linkSources.value.pipelines.length > 0 && (
+									<ProjectCreateLinkSection
+										pipelines={linkSources.value.pipelines}
+										tickets={linkTickets.value}
+										open={linkOpen.value}
+										preset={!!linkSources.value.preset}
+										pipeline={linkPipeline.value}
+										ticket={linkTicket.value}
+										loadingTickets={loadingTickets.value}
+										canPrefill={!!linkedTicket && canPrefillFromTicket(prefillFields, linkedTicket)}
+										error={fieldErrors.value.source}
+										onToggle={toggleLink}
+										onPipelineChange={(slug) => void onPipelineChange(slug)}
+										onTicketChange={onTicketChange}
+										onPrefill={prefill}
+									/>
+								)}
+								{(linkedTicket || brief.value.trim().length > 0) && (
+									<div {...fieldProps("description")}>
+										<FormControl
+											label="Brief"
+											hint="Optional. You can write the full brief in the project."
+											status={statusOf("description")}
+											error={fieldErrors.value.description}
+										>
+											{({ id, describedBy }) => (
+												<Textarea
+													id={id}
+													aria-describedby={describedBy}
+													value={brief}
+													onValueChange={onBriefChange}
+													rows={3}
+													autoResize
+													maxRows={8}
+													maxLength={BRIEF_MAX}
+													status={statusOf("description")}
+												/>
+											)}
+										</FormControl>
+									</div>
 								)}
 
 								{seller && (

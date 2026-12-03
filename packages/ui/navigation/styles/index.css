@@ -10,6 +10,8 @@
 @import "./middle-nav.css";
 @import "./page-canvas.css";
 @import "./nav.css";
+@import "./checklist-row.css";
+@import "./progress-strip.css";
 @import "./lane.css";
 @import "./splitter.css";
 @import "./mobile-menu.css";

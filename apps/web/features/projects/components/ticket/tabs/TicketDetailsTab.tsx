@@ -1,9 +1,14 @@
 import type { JSX } from "preact";
 import { RichTextEditor } from "@projective/ui/editor";
 import { Icon } from "@projective/ui/icons";
+import { MetaLine } from "@projective/ui/display";
 import { sanitizeRichText } from "@projective/types/richtext";
 import type { BoardCard, TicketTask } from "../../../types/projects-types.ts";
-import { formatTicketMoney, TICKET_INTENSITY_LABEL } from "../../../types/projects-types.ts";
+import {
+	formatTicketMoney,
+	linkedProjectMeta,
+	TICKET_INTENSITY_LABEL,
+} from "../../../types/projects-types.ts";
 import { formatDueDate, hasContent } from "../../../core/ticket-model.ts";
 import type { TicketStageView } from "../../../core/ticket-view.ts";
 import { TaskListEditor } from "../TaskListEditor.tsx";
@@ -229,6 +234,35 @@ export function TicketDetailsTab(props: TicketDetailsTabProps): JSX.Element {
 								</article>
 							);
 						})}
+					</section>
+				)
+				: null}
+
+			{
+				/*
+				 * The standalone projects spun off this ticket (Decision #678) — only those the viewer may
+				 * read, so a freelancer on this pipeline never sees this section. Peers, not children: each
+				 * row opens the other project; nothing here reaches into it.
+				 */
+			}
+			{!creating && card.linkedProjects && card.linkedProjects.length > 0
+				? (
+					<section class="tkv-doc__sec" aria-label="Linked projects">
+						<h3 class="tkv-h">
+							Linked projects
+							<span class="tkv-h__count">{card.linkedProjects.length}</span>
+						</h3>
+						<ul class="tkv-linked">
+							{card.linkedProjects.map((ref) => (
+								<li key={ref.slug} class="tkv-linked__item">
+									<a class="tkv-linked__title" href={`/projects/${ref.slug}`}>
+										{ref.title}
+										<Icon name="arrow-up-right" size="2xs" />
+									</a>
+									<MetaLine items={linkedProjectMeta(ref)} size="xs" />
+								</li>
+							))}
+						</ul>
 					</section>
 				)
 				: null}

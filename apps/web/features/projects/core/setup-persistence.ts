@@ -1,5 +1,6 @@
 import { signal } from "@preact/signals";
 import {
+	contractPublishBlocker,
 	type ProjectRules,
 	type ProjectSetup,
 	STALE_SETUP_WRITE,
@@ -49,6 +50,10 @@ function normalisedRules(setup: ProjectSetup): ProjectRules {
 	return {
 		...rules,
 		ndaDocumentId: rules.ndaSource === "custom" ? rules.ndaDocumentId : null,
+		// The same pairing for the contract (`ck_project_terms_document`), and a blank addendum is none.
+		contractSource: rules.contractSource ?? "platform",
+		contractDocumentId: rules.contractSource === "custom" ? rules.contractDocumentId ?? null : null,
+		contractAddendum: rules.contractAddendum?.trim() ? rules.contractAddendum : null,
 		allowDeadlineBonuses: setup.format !== "session" && rules.allowDeadlineBonuses,
 	};
 }
@@ -410,7 +415,7 @@ export async function publishSetup(): Promise<boolean> {
 	// Ordered so the more specific answer wins: "give the project a name" and "this project is
 	// archived" both name the thing to do about it, where "finish the required steps" only says that
 	// one of five is outstanding.
-	const blocker = firstBlocker(draft);
+	const blocker = firstBlocker(draft) ?? contractPublishBlocker(draft.rules);
 	if (blocker) {
 		reportError(blocker);
 		setupReveal.value = true;

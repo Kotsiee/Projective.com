@@ -11,6 +11,7 @@ import { LegalCommitStampSchema } from "../legal/acceptance.ts";
 import { SubmissionTreeNodeSchema } from "./submissions.ts";
 import { StageDisplaySchema } from "./stage-status.ts";
 import { BoardWorkloadReportSchema } from "./workload.ts";
+import { LinkedProjectRefSchema } from "./linked.ts";
 
 /**
  * projects.board — the Zod SSOT for the Kanban board read (`/projects/[projectId]/board`, the
@@ -253,6 +254,8 @@ export const TicketHistoryKind = z.enum([
 	"due",
 	/** An automatic funding act — auto-fund queued, held, basketed or sent for approval (PRODUCT_SPEC §Escrow, Wallets & Finance #4). */
 	"funding",
+	/** A standalone project was created linked to this ticket (`spawned_project`, Decision #678). */
+	"linked_project",
 ]);
 export type TicketHistoryKind = z.infer<typeof TicketHistoryKind>;
 
@@ -1096,6 +1099,12 @@ export const BoardCardSchema = z.object({
 	 * until it settles. Absent → none the viewer can see.
 	 */
 	disputed: z.boolean().optional(),
+	/**
+	 * The standalone projects spun off this ticket that the viewer may read (Decision #678), newest
+	 * first and never an archived one. Read under each linked project's own RLS, so a freelancer
+	 * seated on this pipeline sees none of them. Absent reads as none.
+	 */
+	linkedProjects: z.array(LinkedProjectRefSchema).max(24).optional(),
 	commentCount: z.number().int().min(0),
 	attachmentCount: z.number().int().min(0),
 	checklistDone: z.number().int().min(0),

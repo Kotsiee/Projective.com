@@ -1,10 +1,14 @@
 import type { JSX } from "preact";
 import NewsletterForm from "../islands/NewsletterForm.island.tsx";
 import FooterLinkGroups from "../islands/FooterLinkGroups.island.tsx";
+import FooterPreferences from "../islands/FooterPreferences.island.tsx";
+import { useCurrencyView } from "@projective/ui/display/money";
+import { PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
 import { InstagramIcon, LinkedInIcon, TikTokIcon, XIcon, YouTubeIcon } from "./footer-icons.tsx";
 import { footerGroups, newsletterNote } from "../core/footer-links.ts";
 import { legalToday } from "@features/legal/core/registry.ts";
 import { Logo } from "@web/components/Logo.tsx";
+import { Wordmark } from "@web/components/Wordmark.tsx";
 import "../styles/footer.css";
 
 /**
@@ -24,8 +28,9 @@ import "../styles/footer.css";
  * (Decision #279). Copy avoids enterprise jargon ("safe & easy payments", never "escrow") and
  * PRODUCT_SPEC's banned page words ("squad", "micro-agency"). The link stacks are native `<details>`
  * so they collapse into accessible accordions below `--bp-md`; from there up they render open
- * (`FooterLinkGroups`). Two islands, both dumb — the link stacks and the newsletter (`fetch`es
- * `/api/newsletter/subscribe`).
+ * (`FooterLinkGroups`). Three islands, all dumb — the link stacks, the newsletter (`fetch`es
+ * `/api/newsletter/subscribe`) and the language and currency controls under the copyright
+ * (`FooterPreferences`, Decision #674).
  *
  * Token-only, strict BEM; one solid tonal step off the canvas (`--surface-1`) under a single top
  * hairline, and non-interactive groups separate by spacing + weight, never boxed (§B.4).
@@ -71,13 +76,20 @@ export interface PublicFooterProps {
 	 * pages pass `true`.
 	 */
 	claimsGate?: boolean;
+	/**
+	 * Whether the reader is signed in, so a language or currency picked here is saved to their account
+	 * as well as this device (default `false`; `publicFooterFor` passes `true` on the authed branch).
+	 */
+	account?: boolean;
 }
 
 export function PublicFooter(
-	{ products = true, claimsGate = false }: PublicFooterProps = {},
+	{ products = true, claimsGate = false, account = false }: PublicFooterProps = {},
 ): JSX.Element {
 	// Rendered on the server for every request, so the year turns over without a deploy.
 	const year = new Date().getUTCFullYear();
+	// The request's currency and locale, from the ambient scope every server-drawn figure reads.
+	const view = useCurrencyView({}, PLATFORM_BASE_CURRENCY);
 	return (
 		// The page's one `contentinfo` landmark needs no name of its own — borrowing the brand link's
 		// ("Projective — home") would announce the footer as a link to the home page.
@@ -87,12 +99,17 @@ export function PublicFooter(
 				<div class="lp-footer__brand-col">
 					<a class="lp-footer__brand" href="/" aria-label="Projective — home">
 						<Logo class="lp-footer__brand-mark" />
-						<span class="lp-footer__brand-text">Projective</span>
+						<Wordmark class="lp-footer__brand-word" />
 					</a>
 					<p class="lp-footer__tagline">
 						The marketplace for collaborative talent and ready-made teams.
 					</p>
 					<p class="lp-footer__copy">© {year} Projective. All rights reserved.</p>
+					<FooterPreferences
+						currency={view.displayCurrency}
+						locale={view.locale}
+						account={account}
+					/>
 				</div>
 				{/* #endregion */}
 

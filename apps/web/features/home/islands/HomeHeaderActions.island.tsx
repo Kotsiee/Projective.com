@@ -1,13 +1,5 @@
-import type {
-	HomeCreateAction,
-	HomeHeaderLinks,
-	HomeRead,
-	HomeSwitcherEntry,
-	HomeWalletSummary,
-} from "@projective/types/home";
+import type { HomeCreateAction, HomeRead, HomeSwitcherEntry } from "@projective/types/home";
 import type { MenuItem } from "@ui/types/mod.ts";
-import { MoneyView } from "@projective/ui/display";
-import { Tooltip } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
 import { Icon, type IconName } from "@projective/ui/icons";
 import { ActionMenu, LaneCreateButton } from "@projective/ui/navigation";
@@ -15,22 +7,21 @@ import { useContextSwitch } from "@features/workspaces/core/useContextSwitch.ts"
 import "../styles/home.css";
 
 /**
- * HomeHeaderActions — the `/home` band's controls (Decision #633): the acting-as switcher where the
- * viewer has more than one principal, then, at the inline end, the wallet pill, the More menu and
- * `+ Create`. It is also the band's stylesheet carrier (`home.css`), mounted on every tab.
+ * HomeHeaderActions — the `/home` sheet's two corners (Decisions #633, #676, #677): at the inline start,
+ * the acting-as switcher where the viewer has more than one principal; at the inline end, `+ Create`.
+ * Nothing else sits up here — the identity is centred below, availability is a fact in its MetaLine,
+ * and the money is in the Overview's footer strip — so the corners stay sparse. It is also the band's
+ * stylesheet carrier (`home.css`), mounted on every tab.
  *
- * `+ Create` is the band's one fill — the structural tier-2 `LaneCreateButton` (§B.8.1) — and its
- * entries are the shell's own Create menu, so the two never disagree (#633 (a)). The wallet pill is a
- * tier-4 link whose figure is a `MoneyView` (masked while screen sharing); the More menu and the
- * switcher are text controls. Everything they link to was resolved by the server.
+ * `+ Create` is the band's one fill — the structural tier-2 `LaneCreateButton`, a pill in the
+ * monochrome inversion (§B.8.1). Tier 1 (`severity="accent"`) wears the same fill since Decision #424
+ * but is reserved for money and conversion commits, which Create is not. Its entries are the shell's
+ * own Create menu, so the two never disagree (#633 (a)). The switcher is a text control.
  */
 
 // #region Props
 export interface HomeHeaderActionsProps {
 	switcher: HomeRead<HomeSwitcherEntry[]>;
-	/** `null` for a 13–17 account, which holds no wallet. */
-	wallet: HomeRead<HomeWalletSummary> | null;
-	links: HomeHeaderLinks;
 	createActions: HomeCreateAction[];
 }
 // #endregion
@@ -86,19 +77,6 @@ export default function HomeHeaderActions(props: HomeHeaderActionsProps) {
 		command: () => switchTo(entry),
 	}));
 
-	const moreRows: Array<MenuItem | null> = [
-		props.links.topUp
-			? { key: "top-up", label: "Top up wallet", icon: "plus", url: props.links.topUp }
-			: null,
-		{ key: "profile", label: "View profile", icon: "user", url: props.links.profile },
-		props.links.wallet
-			? { key: "wallet", label: "Wallet & payouts", icon: "wallet", url: props.links.wallet }
-			: null,
-		{ key: "settings", label: "Account settings", icon: "settings", url: props.links.settings },
-	];
-	const moreItems = moreRows.filter((item): item is MenuItem => item !== null);
-
-	const wallet = props.wallet;
 	const createItems: MenuItem[] = props.createActions.map((action) => ({
 		key: action.key,
 		label: action.label,
@@ -145,58 +123,6 @@ export default function HomeHeaderActions(props: HomeHeaderActionsProps) {
 				: null}
 
 			<div class="home-acts__end">
-				{wallet && props.links.wallet
-					? (
-						<Button
-							href={props.links.wallet}
-							severity="neutral"
-							variant="outlined"
-							rounded
-							size="sm"
-							class="home-acts__wallet"
-							icon={<Icon name="wallet" />}
-						>
-							{wallet.ok
-								? (
-									<span class="home-acts__balance">
-										<span class="ui-visually-hidden">Available in your wallet:</span>
-										<MoneyView
-											minor={wallet.data.availableCents}
-											currency={wallet.data.currency}
-											displayCurrency={wallet.data.currency}
-											size="body"
-										/>
-									</span>
-								)
-								: "Wallet"}
-						</Button>
-					)
-					: null}
-
-				<ActionMenu
-					model={moreItems}
-					placement="bottom-end"
-					aria-label="More from Home"
-					trigger={(api) => (
-						<Tooltip content="More" placement="bottom">
-							<Button
-								triggerRef={api.ref}
-								variant="text"
-								severity="secondary"
-								size="sm"
-								iconOnly
-								class="home-acts__more"
-								icon={<Icon name="kebab-horizontal" />}
-								aria-label="More"
-								aria-haspopup="menu"
-								aria-expanded={api.expanded}
-								aria-controls={api.panelId}
-								onClick={api.toggle}
-							/>
-						</Tooltip>
-					)}
-				/>
-
 				{createItems.length === 1
 					? (
 						<LaneCreateButton

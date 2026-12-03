@@ -834,6 +834,29 @@ AS $$
     END;
 $$;
 
+-- A profile story's plain text, across the same three stored shapes as org.fn_bio_has_text (tags and
+-- `&nbsp;` stripped, runs of whitespace collapsed, trimmed); '' for anything else. Discovery
+-- Readiness measures a story's length with it (Decision #670).
+CREATE OR REPLACE FUNCTION org.fn_bio_text(p_bio jsonb)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT btrim(regexp_replace(CASE
+        WHEN p_bio IS NULL OR jsonb_typeof(p_bio) <> 'object' THEN ''
+        WHEN jsonb_typeof(p_bio -> 'text') = 'string' THEN p_bio ->> 'text'
+        WHEN jsonb_typeof(p_bio -> 'ops') = 'array' THEN (
+            SELECT COALESCE(string_agg(op ->> 'insert', '' ORDER BY ord), '')
+            FROM jsonb_array_elements(p_bio -> 'ops') WITH ORDINALITY AS e (op, ord)
+            WHERE jsonb_typeof(op -> 'insert') = 'string'
+        )
+        WHEN jsonb_typeof(p_bio -> 'html') = 'string' THEN
+            regexp_replace(p_bio ->> 'html', '<[^>]*>|&nbsp;', ' ', 'g')
+        ELSE ''
+    END, '\s+', ' ', 'g'), ' ');
+$$;
+
 -- How far a person's own profile is set up — the ONE completeness rule, read by the account popover's
 -- ring (`ProfileSetupProgress`, @projective/types/org). Every step is DERIVED from stored state;
 -- nothing is awarded for visiting a page. The weights total 100:

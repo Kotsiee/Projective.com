@@ -9,3 +9,4 @@ export * from "./telemetry.ts";
 export * from "./signals.ts";
 export * from "./embeddings.ts";
 export * from "./listing-card.ts";
+export * from "./discovery-score.ts";

@@ -148,9 +148,10 @@
 /*
  * The cross-sell used to be 73% of the page: two sections, each fanning out into up to five labelled
  * single-type blocks, one of them an unbounded product masonry. The height came from the number of
- * BLOCKS, not the number of items — a rail scrolls, a stack of blocks does not — so the cap is on
- * blocks, and the masonry is gone from this surface (it belongs on Explore, where products are the
- * feed rather than a footnote).
+ * BLOCKS, not the number of items — a rail scrolls, a stack of blocks does not. A section is now ONE
+ * shelf whose facet chips filter it by format (Decision #673); only active projects, whose cards are
+ * sized to the rail, keep a rail of their own. The masonry is gone from this surface (it belongs on
+ * Explore, where products are the feed rather than a footnote).
  *
  * `--vw-region-gap` above it is the largest interval on the page: this is where you stop reading about
  * this product and start being sold others.
@@ -164,21 +165,10 @@
 
 .vw-related {
     container-type: inline-size;
-    min-inline-size: 0;
-}
-
-.vw-related__set {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-}
-
-.vw-related__set > .ex-rail:first-of-type {
-    margin-block-start: var(--space-2);
-}
-
-.vw-related__set > .ex-rail + .ex-rail {
-    margin-block-start: var(--space-3);
+    gap: var(--space-5);
+    min-inline-size: 0;
 }
 
 .evp-railsrow {

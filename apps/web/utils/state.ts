@@ -4,6 +4,7 @@ import type { FxRateTable } from "@projective/types/finance";
 import type { ProfileEditModel, ProfileView } from "@projective/types/profile";
 import type { DiscoveryRanking, DiscoveryRankingReason } from "@projective/types/explore";
 import type { A11yOverlays } from "@web/utils/a11y-context.ts";
+import type { CurrencySource } from "@web/utils/currency-resolution.ts";
 import type { PageMeta } from "@features/marketing/core/seo.ts";
 import type { PricingBand } from "@features/pricing/core/pricing-view.ts";
 import type {
@@ -61,6 +62,8 @@ export interface State {
 		displayCurrency: string;
 		locale: string;
 		table: FxRateTable;
+		/** Which step of the GBP-first order answered the currency (`utils/currency-resolution.ts`). */
+		source: CurrencySource;
 	};
 	/**
 	 * The viewer's accessibility overlays (contrast · font · colour vision · motion), read from the

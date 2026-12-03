@@ -53,10 +53,10 @@
 /* #endregion */
 
 /* #region Lane 1 — brand */
+/* The 7:2 lockup (Decision #668): no gap, because the wordmark's viewBox carries the lockup's own. */
 .lp-footer__brand {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--space-3);
 	text-decoration: none;
 	color: var(--on-surface);
 	inline-size: fit-content;
@@ -70,10 +70,10 @@
 	color: var(--primary);
 }
 
-.lp-footer__brand-text {
-	font-size: 1.35rem;
-	font-weight: 600;
-	letter-spacing: -0.02em;
+/* The outlined wordmark, at the mark's height; it inks in the link's `--on-surface`. */
+.lp-footer__brand-word {
+	block-size: 1.85rem;
+	inline-size: auto;
 }
 
 .lp-footer__tagline {

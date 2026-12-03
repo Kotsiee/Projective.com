@@ -58,6 +58,7 @@ function isFullPageSurface(segments: string[]): boolean {
 export function publicFooterFor(url: URL): ComponentChildren | null {
 	const segments = url.pathname.split("/").filter(Boolean);
 	if (isFullPageSurface(segments)) return null;
-	return <PublicFooter />;
+	// The authed branch only: a language or currency picked in the footer is saved to the account.
+	return <PublicFooter account />;
 }
 // #endregion

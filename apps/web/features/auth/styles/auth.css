@@ -1054,16 +1054,13 @@ body:has(.auth) {
 		linear-gradient(158deg, var(--primary), color-mix(in srgb, var(--primary) 58%, var(--scrim)));
 }
 
+/* The 7:2 lockup (Decision #668): no gap, because the wordmark's viewBox carries the lockup's own. */
 .join-aside__brand {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--space-3);
 	align-self: flex-start;
 	color: var(--on-primary);
 	text-decoration: none;
-	font-weight: var(--fw-semibold);
-	font-size: var(--text-base);
-	letter-spacing: -0.01em;
 	border-radius: var(--radius-sm);
 	flex: none;
 }
@@ -1082,6 +1079,12 @@ body:has(.auth) {
 	inline-size: auto;
 	color: var(--on-primary);
 	filter: drop-shadow(var(--elevation-medium));
+}
+
+/* The outlined wordmark at the mark's height, inking in the link's `--on-primary`. */
+.join-aside__word {
+	block-size: 1.6rem;
+	inline-size: auto;
 }
 
 /* The single, large, adaptive illustration — the focal point of the whole panel. */

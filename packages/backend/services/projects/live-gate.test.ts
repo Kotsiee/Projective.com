@@ -170,6 +170,8 @@ const READS: Record<string, ReadCase> = {
 		ProjectBackendService.previewProjectCancel({ projectId: c.slug }, a),
 	previewProjectComplete: (c, a) =>
 		ProjectBackendService.previewProjectComplete({ projectId: c.slug }, a),
+	linkSources: (_, a) => ProjectBackendService.linkSources({}, a),
+	provenance: (c, a) => ProjectBackendService.provenance(c.slug, a),
 };
 
 /** Every public write of the service — covered by `liveWrite` and its siblings, not by this table. */

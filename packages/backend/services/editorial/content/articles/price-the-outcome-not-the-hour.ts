@@ -12,7 +12,7 @@ export const PRICE_THE_OUTCOME_NOT_THE_HOUR: EditorialArticleRecord = {
 	authorSlug: "projective-editorial",
 	status: "published",
 	publishedAt: "2026-10-01T08:00:00Z",
-	updatedAt: "2026-10-01T08:00:00Z",
+	updatedAt: "2026-12-02T08:00:00Z",
 	sections: [
 		{
 			id: "why-there-is-no-hourly-rate",
@@ -135,7 +135,7 @@ export const PRICE_THE_OUTCOME_NOT_THE_HOUR: EditorialArticleRecord = {
 				{
 					type: "p",
 					content:
-						"Projective charges a flat 5% service fee on each release of escrow, plus the card processor's own costs. The fee does not shrink as your standing grows and is not bundled into any plan, so a price you quote today means the same thing next year. It is worked out in whole minor units and rounded down, and every preview uses the same rule, so the fee you are shown is the fee that is charged.",
+						"Projective charges a flat 5% service fee on each release of escrow, and nothing else comes out of it: Projective pays the card processing costs itself. The fee does not shrink as your standing grows and is not bundled into any plan, so a price you quote today means the same thing next year. It is worked out in whole minor units and rounded down, and every preview uses the same rule, so the fee you are shown is the fee that is charged.",
 				},
 				{
 					type: "p",

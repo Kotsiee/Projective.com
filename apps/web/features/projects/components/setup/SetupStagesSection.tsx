@@ -39,6 +39,7 @@ import {
 import { CAPACITY_OPTIONS, COUNT_FIELD, minorUnit, MONEY_FIELD, toMajor } from "./setup-format.ts";
 import { StageRoleList, TaskList } from "./SetupStageEditors.tsx";
 import { StageFields } from "./SetupStageFields.tsx";
+import { SetupStagePresets } from "./SetupStagePresets.tsx";
 
 /**
  * SetupStagesSection — where the work is delivered: the drag-reorderable stage / milestone / session
@@ -290,12 +291,18 @@ export function StageListSection(
 	if (!staged) return null;
 
 	const label = staffingSectionLabel(setup);
+	// The one-press structures (single · 50/50 · 30/40/30 · split evenly) price stages, so they are
+	// offered only where the owner prices them: never on a personal project, a session run, or a
+	// service whose stages its freelancer adds.
+	const offersPresets = !setup.personal && !session &&
+		!(setup.kind === "service" && !setup.viewerIsClient);
 	// Resolved once for the list rather than per row: it is an answer about the whole run, and asking
 	// it per row would let two rows of one project disagree about whether the project has a sequence.
 	const timed = stageTimingApplies(setup.structure, setup.stages);
 
 	return (
 		<Section sectionKey="stages" title={label} hint={hint}>
+			{offersPresets && <SetupStagePresets setup={setup} itemLabel={itemLabel} />}
 			<DndContext onDragEnd={(e) => reorder(e.active.id, e.canceled ? null : e.over)}>
 				<ul class="psu-list" aria-label={label}>
 					{setup.stages.map((stage, index) => (

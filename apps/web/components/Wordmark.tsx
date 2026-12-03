@@ -1,0 +1,59 @@
+import type { JSX } from "preact";
+
+// #region Types
+
+/** Props for {@link Wordmark}. */
+export interface WordmarkProps {
+	/** Class applied to the root `<svg>`. Size it with `block-size` equal to the {@link Logo} beside it. */
+	class?: string;
+	/**
+	 * Accessible name. Leave it unset inside a brand link that already names itself (every brand slot is
+	 * an `<a aria-label="Projective — home">`); the wordmark is then `aria-hidden`.
+	 */
+	alt?: string;
+}
+
+// #endregion
+
+// #region Geometry
+
+/**
+ * The wordmark's outline, drawn in the mark's own coordinate space: 485 units tall (the height of the
+ * `Logo` viewBox) with x = 0 at the mark's right edge, so the lockup gap is built into the word's left
+ * side. Typeface: Poppins (SIL OFL 1.1) at 550, interpolated from its Medium and SemiBold masters, with
+ * bespoke glyphs (Decision #668): the i/j dots are the mark's bowl in miniature (three rounded
+ * quadrants, one sharp corner bottom-left), and `t` and `r` share one 31° shear cut.
+ */
+const WORDMARK_VIEWBOX = "0 0 1603.06 485";
+const WORDMARK_D =
+	"M241.6 198.44Q241.6 216.03 233.29 231.52Q224.97 247.02 206.98 256.62Q188.98 266.23 161.22 266.23L122 266.23L122 355L81 355L81 130.16L161.22 130.16Q187.21 130.16 205.36 139.12Q223.52 148.08 232.56 163.57Q241.6 179.07 241.6 198.44ZM160.25 232.98Q180.1 232.98 189.79 223.94Q199.47 214.9 199.47 198.44Q199.47 163.57 160.25 163.57L122 163.57L122 232.98L160.25 232.98ZM298.41 203.44Q306.81 189.56 320.53 181.73Q334.25 173.9 352.48 173.9L352.48 216.68L341.83 216.68Q320.37 216.68 309.39 227.17Q298.41 237.66 298.41 263.64L298.41 355L257.42 355L257.42 201.24L298.41 176.65L298.41 176.65L298.41 203.44ZM461.11 357.91C410.66 357.91 369.76 316.68 369.76 265.82C369.76 214.97 410.66 173.74 461.11 173.74C511.57 173.74 552.47 214.97 552.47 265.82C552.47 316.68 511.57 357.91 461.11 357.91ZM460.87 322.23C488.19 322.23 510.34 296.98 510.34 265.82C510.34 234.67 488.19 209.41 460.87 209.41C433.55 209.41 411.4 234.67 411.4 265.82C411.4 296.98 433.55 322.23 460.87 322.23ZM582.81 154.21L607.37 154.21C620.94 154.21 631.93 143.22 631.93 129.65C631.93 116.09 620.94 105.09 607.37 105.09C593.81 105.09 582.81 116.09 582.81 129.65ZM623.81 176.65L623.81 387.12Q623.81 415.04 609.93 427.47Q596.05 439.9 569.9 439.9L550.37 439.9L550.37 405.2L563.12 405.2Q573.93 405.2 578.37 401Q582.81 396.8 582.81 387.28L582.81 176.65L623.81 176.65ZM831.7 261.71Q831.7 271.55 830.41 279.46L697.09 279.46Q698.7 299.8 711.77 311.74Q724.85 323.69 743.89 323.69Q771.33 323.69 782.79 300.44L827.02 300.44Q819.11 325.62 797.56 341.76Q776.01 357.91 744.38 357.91Q718.72 357.91 698.38 346.45Q678.04 334.99 666.58 314.08Q655.12 293.18 655.12 265.74Q655.12 238.14 666.34 217.24Q677.56 196.34 697.81 185.04Q718.07 173.74 744.38 173.74Q769.72 173.74 789.65 184.72Q809.59 195.69 820.64 215.71Q831.7 235.72 831.7 261.71ZM697.41 249.44L789.09 249.44Q788.77 230.56 775.53 219.18Q762.29 207.8 742.93 207.8Q725.01 207.8 712.5 218.93Q699.99 230.07 697.41 249.44ZM851.07 265.74Q851.07 238.14 862.29 217.32Q873.5 196.5 893.36 185.12Q913.21 173.74 938.87 173.74Q971.64 173.74 993.11 189.72Q1014.57 205.7 1022 234.91L977.77 234.91Q973.41 222.49 963.49 215.46Q953.56 208.44 938.71 208.44Q917.73 208.44 905.38 223.45Q893.03 238.46 893.03 265.74Q893.03 292.86 905.38 307.95Q917.73 323.04 938.71 323.04Q968.41 323.04 977.77 296.73L1022 296.73Q1014.41 324.82 992.78 341.36Q971.15 357.91 938.87 357.91Q913.21 357.91 893.36 346.45Q873.5 334.99 862.29 314.16Q851.07 293.34 851.07 265.74ZM1142.89 208.9L1101.57 208.9L1101.57 303.35Q1101.57 322.59 1119 322.59L1142.89 322.59L1142.89 355L1115.77 355Q1060.57 355 1060.57 303.35L1060.57 208.9L1041.53 208.9L1041.53 177.13L1060.57 177.13L1060.57 153.63L1101.57 129.03L1101.57 177.13L1142.89 177.13ZM1164.52 154.21L1189.08 154.21C1202.64 154.21 1213.64 143.22 1213.64 129.65C1213.64 116.09 1202.64 105.09 1189.08 105.09C1175.51 105.09 1164.52 116.09 1164.52 129.65ZM1164.52 176.65L1205.52 176.65L1205.52 355L1164.52 355L1164.52 176.65ZM1272.66 176.65L1320.44 317.72L1368.21 176.65L1411.79 176.65L1344.81 355L1295.42 355L1228.76 176.65L1272.66 176.65ZM1603.06 261.71Q1603.06 271.55 1601.77 279.46L1468.45 279.46Q1470.06 299.8 1483.13 311.74Q1496.21 323.69 1515.25 323.69Q1542.69 323.69 1554.15 300.44L1598.38 300.44Q1590.47 325.62 1568.92 341.76Q1547.37 357.91 1515.74 357.91Q1490.07 357.91 1469.74 346.45Q1449.4 334.99 1437.94 314.08Q1426.48 293.18 1426.48 265.74Q1426.48 238.14 1437.7 217.24Q1448.92 196.34 1469.17 185.04Q1489.43 173.74 1515.74 173.74Q1541.08 173.74 1561.01 184.72Q1580.95 195.69 1592 215.71Q1603.06 235.72 1603.06 261.71ZM1468.77 249.44L1560.45 249.44Q1560.12 230.56 1546.89 219.18Q1533.65 207.8 1514.29 207.8Q1496.37 207.8 1483.86 218.93Q1471.35 230.07 1468.77 249.44Z";
+
+// #endregion
+
+/**
+ * Wordmark — "Projective" as outlined paths in `currentColor`, the right-hand half of the 7:2 lockup.
+ *
+ * It is a separate SVG from {@link Logo} rather than one lockup so each brand slot keeps the mark's own
+ * sizing and motion (the SiteHeader's 22 → 20px step) and can drop the word below `--bp-md`. Set both
+ * to the same `block-size` with no gap between them and the pair reproduces the canonical lockup
+ * (`static/logo-wordmark.svg`) exactly: the word's cap band is centred on the mark's midline and sized to
+ * its bowl. The word inherits `color` (`--on-surface` on a surface, `--on-primary` on the deep auth
+ * aside); there is no font dependency.
+ */
+export function Wordmark({ class: klass, alt }: WordmarkProps): JSX.Element {
+	const labelled = Boolean(alt);
+	return (
+		<svg
+			class={klass}
+			viewBox={WORDMARK_VIEWBOX}
+			fill="none"
+			xmlns="http://www.w3.org/2000/svg"
+			role={labelled ? "img" : undefined}
+			aria-label={labelled ? alt : undefined}
+			aria-hidden={labelled ? undefined : "true"}
+			focusable="false"
+		>
+			<path d={WORDMARK_D} fill="currentColor" />
+		</svg>
+	);
+}

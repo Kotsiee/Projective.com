@@ -3751,6 +3751,85 @@ COMMENT ON FUNCTION projects.save_project_brief (uuid, uuid, jsonb, timestamptz)
 'The one writer of a project''s brief (title, description, description_text, screening_questions), called by the project service as service_role after it has screened the text (T&S SN4, #621 (C), #650 (B)). Checks the acting user may edit the project''s details, that it is not archived and, when given, the expected updated_at (PS409). Returns {updated_at}. No client role executes it.';
 -- #endregion
 
+-- #region Engagement terms (Decision #671)
+-- The one writer of projects.project_terms: which agreement governs the work (Projective's standard
+-- terms or the client's own PDF) and any addendum. An upsert, because a project has no terms row until
+-- the first save that touches its contract (the seeds load with triggers off, so a row made by trigger
+-- would be missing for every seeded project); the row's absence reads as the standard terms.
+--
+-- SECURITY INVOKER, called from projects.apply_write_batch as the caller: the INSERT and UPDATE meet the
+-- table's own policies (projects.can_edit_project_details, 00002011) and its column grants (00002520).
+-- The checks here are the ones RLS cannot state: the patch names only the three contract fields, a
+-- project that is archived is refused like every other setup write, and a custom contract must be a
+-- PDF the caller can read (files.fn_can_read), so nobody can point their engagement at another
+-- person's file by guessing its id. Only the keys present in the patch change; choosing the standard
+-- terms clears the document in the same statement (ck_project_terms_document).
+CREATE OR REPLACE FUNCTION projects.save_project_terms(p_project_id uuid, p_patch jsonb)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_patch jsonb := COALESCE(p_patch, '{}'::jsonb);
+    v_doc uuid;
+    v_mime text;
+    v_archived timestamptz;
+BEGIN
+    IF pg_catalog.jsonb_typeof(v_patch) IS DISTINCT FROM 'object' OR v_patch = '{}'::jsonb THEN
+        RAISE EXCEPTION 'Contract: a change needs a non-empty object.' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM pg_catalog.jsonb_object_keys(v_patch) AS k (key)
+         WHERE k.key NOT IN ('contract_source', 'contract_document_id', 'contract_addendum')
+    ) THEN
+        RAISE EXCEPTION 'Contract: only the agreement, its document and the additional terms can change here.'
+            USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    IF NOT projects.can_edit_project_details (p_project_id) THEN
+        RAISE EXCEPTION 'not_written' USING ERRCODE = 'PW403';
+    END IF;
+    SELECT p.archived_at INTO v_archived FROM projects.projects p WHERE p.id = p_project_id;
+    IF v_archived IS NOT NULL THEN
+        RAISE EXCEPTION 'This project is archived. Restore it before making changes.'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+
+    v_doc := NULLIF(v_patch ->> 'contract_document_id', '')::uuid;
+    IF v_doc IS NOT NULL THEN
+        IF NOT files.fn_can_read (v_doc) THEN
+            RAISE EXCEPTION 'Attach a contract from your own files.' USING ERRCODE = 'insufficient_privilege';
+        END IF;
+        SELECT i.mime_type INTO v_mime FROM files.items i WHERE i.id = v_doc;
+        IF v_mime IS DISTINCT FROM 'application/pdf' THEN
+            RAISE EXCEPTION 'Attach your contract as a PDF.' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+    END IF;
+
+    INSERT INTO projects.project_terms AS t (project_id, contract_source, contract_document_id, contract_addendum)
+    VALUES (
+        p_project_id,
+        COALESCE(v_patch ->> 'contract_source', 'platform'),
+        CASE WHEN v_patch ->> 'contract_source' = 'platform' THEN NULL ELSE v_doc END,
+        NULLIF(pg_catalog.btrim(v_patch ->> 'contract_addendum'), '')
+    )
+    ON CONFLICT (project_id) DO UPDATE
+       SET contract_source = CASE WHEN v_patch ? 'contract_source'
+                                  THEN EXCLUDED.contract_source ELSE t.contract_source END,
+           contract_document_id = CASE WHEN v_patch ->> 'contract_source' = 'platform' THEN NULL
+                                       WHEN v_patch ? 'contract_document_id' THEN EXCLUDED.contract_document_id
+                                       ELSE t.contract_document_id END,
+           contract_addendum = CASE WHEN v_patch ? 'contract_addendum'
+                                    THEN EXCLUDED.contract_addendum ELSE t.contract_addendum END,
+           updated_at = pg_catalog.now();
+END;
+$$;
+
+COMMENT ON FUNCTION projects.save_project_terms (uuid, jsonb) IS
+'The one writer of projects.project_terms (Decision #671): upserts which agreement governs an engagement (platform | custom), the custom contract PDF and the addendum, changing only the keys present in p_patch. SECURITY INVOKER (RLS: projects.can_edit_project_details); refuses an archived project and a document the caller cannot read (files.fn_can_read) or that is not a PDF. Called through projects.apply_write_batch. Escrow, payouts and Fair Exit never read it.';
+-- #endregion
+
 CREATE OR REPLACE FUNCTION projects.apply_write_batch(p_ops jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -3882,6 +3961,8 @@ BEGIN
                         ARRAY(SELECT x::uuid FROM jsonb_array_elements_text(v_args -> 'p_ordered_ids') AS x));
                 WHEN 'sanitize_single_room_topology' THEN
                     v_value := projects.sanitize_single_room_topology((v_args ->> 'p_project_id')::uuid);
+                WHEN 'save_project_terms' THEN
+                    PERFORM projects.save_project_terms((v_args ->> 'p_project_id')::uuid, v_args -> 'p_patch');
                 WHEN 'move_ticket' THEN
                     v_value := projects.move_ticket(
                         (v_args ->> 'p_ticket_id')::uuid,

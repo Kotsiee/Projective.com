@@ -226,6 +226,18 @@ export function RailFrame(
 			<header class="ex-rail__head">
 				<RailHeading id={id} lead={lead} tail={tail} href={href} level={level} />
 
+				<span class="ex-rail__progress" aria-hidden="true">
+					<span
+						class="ex-rail__progressfill"
+						style={vars({ "--ex-rail-progress": progress.value })}
+					/>
+				</span>
+
+				{
+					/* The section search sits AFTER the progress track (Decision #669): title · progress ·
+					   search · arrows, the same reading order every rail header has, with the search as one
+					   more trailing control rather than a field wedged between the title and its separator. */
+				}
 				{search && (
 					<form
 						class="ex-rail__search"
@@ -247,13 +259,6 @@ export function RailFrame(
 						/>
 					</form>
 				)}
-
-				<span class="ex-rail__progress" aria-hidden="true">
-					<span
-						class="ex-rail__progressfill"
-						style={vars({ "--ex-rail-progress": progress.value })}
-					/>
-				</span>
 
 				{action}
 

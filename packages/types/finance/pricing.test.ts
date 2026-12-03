@@ -5,6 +5,8 @@ import { EntitlementKey } from "./entitlements.ts";
 import {
 	describeEntitlements,
 	describeLevers,
+	describePerks,
+	describeStats,
 	HIGHLIGHT_ORDER,
 	parsePricingQuery,
 	planeOf,
@@ -364,6 +366,94 @@ Deno.test("toPricingPlan: a seat-priced plan names its included seats and the se
 	const capped = toPricingPlan(plan({ includedSeats: null, perSeatCents: null }));
 	assertStrictEquals(capped?.includedSeats, undefined);
 	assertStrictEquals(capped?.perSeat, undefined);
+});
+
+Deno.test("describeStats: an individual plan's three figures, Standing-scaled ones kept relative", () => {
+	const stats = describeStats([
+		limit("published_listings", null, { scaling: "standing_base", multiplierBp: 20000 }),
+		limit("active_public_projects", 15),
+		limit("weekly_proposals", 150, { scaling: "standing_bonus" }),
+		limit("storage_megabytes", 153600),
+	], "individual");
+	assertEquals(stats, [
+		{ key: "active_public_projects", figure: "15", label: "live public projects", note: null },
+		{
+			key: "weekly_proposals",
+			figure: "150",
+			label: "proposals a week",
+			note: "+ your Standing bonus",
+		},
+		{
+			key: "published_listings",
+			figure: "2×",
+			label: "published listings",
+			note: "of your Standing base",
+		},
+	]);
+});
+
+Deno.test("describeStats: a seat-priced plan's seats read 'included'; storage reads its amount", () => {
+	const seats = { key: "team_seats" as const, included: 15 };
+	const stats = describeStats(
+		[
+			limit("team_seats", null, { isUnlimited: true }),
+			limit("team_public_projects", null, { isUnlimited: true }),
+			limit("storage_megabytes", 2048000),
+		],
+		"team",
+		seats,
+	);
+	assertEquals(stats.map((stat) => [stat.figure, stat.label, stat.note]), [
+		["15", "seats", "included"],
+		["Unlimited", "live public projects", null],
+		["2,000 GiB", "storage", null],
+	]);
+});
+
+Deno.test("describeStats: a slot the plan grants nothing for is skipped, never a zero", () => {
+	const stats = describeStats([
+		limit("business_managers", 2),
+		limit("departments", 0),
+		limit("business_public_projects", 3),
+	], "business");
+	assertEquals(stats.map((stat) => stat.key), ["business_managers", "business_public_projects"]);
+});
+
+Deno.test("describePerks: what the figures say is not said again, Enterprise's second key included", () => {
+	const entitlements = [
+		limit("enterprise_seats", null, { isUnlimited: true }),
+		limit("active_public_projects", null, { isUnlimited: true }),
+		limit("business_public_projects", null, { isUnlimited: true }),
+		limit("departments", null, { isUnlimited: true }),
+		limit("storage_megabytes", 2048000),
+		limit("audit_log_retention_days", 730),
+	];
+	const seats = { key: "enterprise_seats" as const, included: 15 };
+	const stats = describeStats(entitlements, "enterprise", seats);
+	assertEquals(stats.map((stat) => stat.key), [
+		"enterprise_seats",
+		"active_public_projects",
+		"departments",
+	]);
+	assertEquals(describePerks(entitlements, "enterprise", stats, seats), [
+		"2,000 GiB storage",
+		"730-day audit log",
+	]);
+});
+
+Deno.test("toPricingPlan: carries the figures and the perks beside the highlights", () => {
+	const shaped = toPricingPlan(
+		plan({
+			entitlements: [
+				limit("team_seats", 10),
+				limit("storage_megabytes", 512000),
+				flag("split_template_finders_fee", true),
+			],
+		}),
+	);
+	assertEquals(shaped?.stats.map((stat) => stat.figure), ["10", "500 GiB"]);
+	assertEquals(shaped?.perks, ["Finder's fee splits"]);
+	assertEquals(shaped?.highlights, ["10 seats", "500 GiB storage", "Finder's fee splits"]);
 });
 
 Deno.test("toPricingPlan: a plan priced outside GBP is outside the SSOT", () => {

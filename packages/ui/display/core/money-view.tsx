@@ -12,6 +12,7 @@ import {
 	formatMoney,
 	type MoneyParts,
 	type MoneyValue,
+	originText,
 	type ProjectedMoney,
 	projectMoney,
 	splitMoney,
@@ -130,7 +131,9 @@ function toValue(props: MoneyViewProps, locale: string): MoneyValue {
 function spokenLabel(projected: ProjectedMoney): string {
 	if (!projected.origin) return projected.display;
 	const rate = projected.rate.toLocaleString("en-GB", { maximumFractionDigits: 6 });
-	return `approximately ${projected.display}, converted from ${projected.origin.display} ${projected.origin.currency} at a rate of ${rate}`;
+	return `approximately ${projected.display}, converted from ${
+		originText(projected.origin)
+	} at a rate of ${rate}`;
 }
 
 function referenceText(reference: MoneyReference): string {
@@ -304,7 +307,7 @@ export function MoneyView(props: MoneyViewProps): JSX.Element {
 			{origin
 				? (
 					<span class="ui-money__origin ui-money__num" aria-hidden="true">
-						(~{origin.display} {origin.currency})
+						(~{originText(origin)})
 					</span>
 				)
 				: null}

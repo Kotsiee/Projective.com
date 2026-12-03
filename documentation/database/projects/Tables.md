@@ -55,6 +55,8 @@ and high-level metadata.
 | `source_blueprint_id`       | uuid                          | FK → `marketplace.service_blueprints.id`, `ON DELETE SET NULL`; `NULL` when hand-built.                 |
 | `last_activity_at`          | timestamptz                   | NOT NULL `DEFAULT now()`. Last meaningful activity — what the draft sweep measures idleness by.         |
 | `archived_at`               | timestamptz                   | Set iff `status = 'archived'` (`ck_projects_archived_at`).                                              |
+| `source_project_id`         | uuid                          | The pipeline this project was born linked to (Decision #678), or `NULL`. FK → `projects.projects.id`, `ON DELETE SET NULL`. A peer, never a parent: nothing cascades, rolls up or settles through it. Written once by `projects.create_project` (checked by `projects.fn_assert_link_source`); no client grant, and `trg_projects_derived` refuses a client-role write. |
+| `source_ticket_id`          | uuid                          | The pipeline ticket it was spun off from, or `NULL` (a project-level link, or none). FK → `projects.tickets.id`, `ON DELETE SET NULL`, declared in `00000035_tables_fk_projects_provenance.sql` (`tickets` is created after `projects`). Needs `source_project_id` (`ck_projects_source_ticket_project`); cleared with it by `trg_projects_provenance`. Archiving the ticket leaves it as it is. |
 
 **Constraints:** `projects_slug_key` UNIQUE (`slug`) · `ck_projects_slug_shape` · `ck_projects_client_not_owner`
 (`client_user_id IS DISTINCT FROM owner_user_id`) · `ck_projects_nda_document`
@@ -62,19 +64,25 @@ and high-level metadata.
 (`(status = 'archived') = (archived_at IS NOT NULL)`) · `ck_projects_format_structure` (the shape
 is a pair, and only these pairs are storable: `one_off` + `one_off` \| `single_task` \|
 `single_stage`, `pipeline` + `standard` \| `single_stage`, `session` + `standard` — mirrors
-`STORED_SHAPE_PAIRS` in `@projective/types/projects/setup.ts`). **Indexes:** `idx_projects_source_blueprint`
+`STORED_SHAPE_PAIRS` in `@projective/types/projects/setup.ts`) · `ck_projects_source_ticket_project`
+(`source_ticket_id IS NULL OR source_project_id IS NOT NULL`) · `ck_projects_source_not_self`
+(`source_project_id IS DISTINCT FROM id`) · `projects_source_project_id_fkey` /
+`projects_source_ticket_id_fkey` (both `ON DELETE SET NULL`, Decision #678). **Indexes:** `idx_projects_source_blueprint`
 (`source_blueprint_id, owner_user_id, status` WHERE `source_blueprint_id IS NOT NULL`) ·
 `idx_projects_stale_drafts` (`last_activity_at` WHERE `status = 'draft' AND source_blueprint_id IS NOT
 NULL`) · `idx_projects_client_business` (`client_business_id` WHERE NOT NULL — the business console
 detail, its archive blockers and the bench) · `idx_projects_client_user` (`client_user_id, source_blueprint_id,
-status` WHERE NOT NULL — the buyer's feed, every client-person policy arm and the listing's draft read). **Triggers:** `trg_projects_slug`
+status` WHERE NOT NULL — the buyer's feed, every client-person policy arm and the listing's draft read) ·
+`idx_projects_source_project` (`source_project_id` WHERE NOT NULL) · `idx_projects_source_ticket`
+(`source_ticket_id` WHERE NOT NULL — the board's linked-project read and the FKs' `SET NULL`). **Triggers:** `trg_projects_slug`
 (`security.fn_slug_guard('prj')`) · `trg_sync_project_search`
 · `trg_update_project_counts` · `trg_project_handover_on_complete` · `trg_project_shape_lock` (freezes
 `format`/`structure_variation` once a seat is taken) · `trg_enforce_structure_variation_switch`
 (DEFERRED constraint trigger, AFTER UPDATE OF `structure_variation`: the switched-to shape's
 stage/ticket caps, judged at commit) · `trg_check_public_project_footprint` ·
 `trg_projects_touch_updated_at` (`projects.fn_touch_updated_at`, every `UPDATE` — `updated_at` is
-what the Overview's "details changed" lane mark reads, Decision #146).
+what the Overview's "details changed" lane mark reads, Decision #146) · `trg_projects_provenance` (BEFORE
+UPDATE OF `source_project_id`: a cleared pipeline pointer clears the ticket pointer, Decision #678).
 
 **`slug` is the address; `id` does not route.** `/projects/:projectSlug` carries a `prj-` slug and
 nothing else — not the uuid, and not the title-derived slug this column used to hold. Both of those
@@ -917,7 +925,7 @@ client — there is no write policy at all, deliberately. See [Policies.md](Poli
 | `id`                | uuid          | PK, `DEFAULT gen_random_uuid()`.                                       |
 | `ticket_id`         | uuid          | NOT NULL. FK → `projects.tickets.id`, `ON DELETE CASCADE`.             |
 | `actor_id`          | uuid          | NOT NULL. FK → `auth.users.id`, `ON DELETE RESTRICT`.                  |
-| `action_type`       | text          | NOT NULL, no CHECK (e.g. `created`, `stage_moved`, `status_changed`, `reassigned`, `metadata_updated`). |
+| `action_type`       | text          | NOT NULL, no CHECK (e.g. `created`, `stage_moved`, `status_changed`, `reassigned`, `metadata_updated`, `spawned_project` — a linked project was created from the ticket, `changes` = `{project_id, format, structure_variation}` and never its title, Decision #678). |
 | `previous_stage_id` | uuid          | FK → `projects.project_stages.id`, `ON DELETE SET NULL`.               |
 | `new_stage_id`      | uuid          | FK → `projects.project_stages.id`, `ON DELETE SET NULL`.               |
 | `previous_status`   | ticket_status |                                                                        |
@@ -1318,6 +1326,37 @@ read via `projects.has_project_access` or `projects.can_review_project` (the bri
 participant works against), write review authority only — the owner or an active client-business
 member (Decision #163). See [Policies.md](Policies.md). Note that admitting a **link** never admits a **file** —
 the bytes are governed separately by `files.fn_can_read`.
+
+### `projects.project_terms`
+
+Which agreement governs the work on an engagement (Decision #671): Projective's standard terms, or a
+contract the client supplies as a PDF, plus an optional addendum in the client's words. At most one
+row per project, written by [`projects.save_project_terms`](Functions.md) on the first save that
+touches the contract and never deleted. **No row reads as the standard terms with no addendum**,
+which is what every seeded project is: the seeds load with triggers off, so a row a trigger made on
+insert would be missing for them.
+
+A table of its own rather than columns on `projects.projects`, because that row is readable by `anon`
+for every active public listing, and RLS filters rows, not columns. Which contract binds the parties,
+and the terms the client added, are for the parties and the people applying (see
+[Policies.md](Policies.md)).
+
+| Column                 | Type        | Notes                                                                                                              |
+| :--------------------- | :---------- | :----------------------------------------------------------------------------------------------------------------- |
+| `project_id`           | uuid        | NOT NULL, PK. FK → `projects.projects.id`, `ON DELETE CASCADE`.                                                    |
+| `contract_source`      | text        | NOT NULL `DEFAULT 'platform'`. CHECK `ck_project_terms_source`: `platform` · `custom`.                              |
+| `contract_document_id` | uuid        | The custom contract, by reference. FK → `files.items.id`, `ON DELETE SET NULL`. CHECK `ck_project_terms_document`: NULL unless `custom`. |
+| `contract_addendum`    | text        | Additional terms; NULL when none. CHECK `ck_project_terms_addendum`: at most 4,000 characters.                      |
+| `updated_at`           | timestamptz | NOT NULL `DEFAULT now()`; stamped by every save.                                                                   |
+
+`custom` with no document is a real state: the client chose their own contract and has not attached it
+yet. Publishing refuses it (`contractPublishBlocker`, `packages/types/projects/setup.ts`; the project
+service answers `422` `contract_missing`). `ON DELETE SET NULL` on the document follows `nda_document_id`:
+removing a file must not delete a project, and it returns the row to that refused state. While a row
+names a file, account erasure holds the file (`org.fn_erasure_file_held`).
+
+No door reads this row to move money: escrow holds, payouts and Fair Exit run on Projective's Escrow
+Terms whatever a custom contract says.
 
 ---
 

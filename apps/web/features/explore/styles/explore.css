@@ -149,58 +149,10 @@
 	border-radius: var(--radius-xs);
 }
 
-.ex-btn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: var(--space-2);
-	padding: var(--space-3) var(--space-5);
-	border-radius: var(--radius-xl);
-	font-size: var(--text-md);
-	font-weight: var(--fw-semibold);
-	line-height: 1;
-	text-decoration: none;
-	cursor: pointer;
-	border: 1px solid transparent;
-	-webkit-tap-highlight-color: transparent;
-	touch-action: manipulation;
-	transform: translateZ(0) scale(1);
-	transition:
-		transform var(--dur-fast) var(--spring-standard),
-		background-color var(--dur-slow) var(--ease-standard),
-		border-color var(--dur-slow) var(--ease-standard);
-}
-
-.ex-btn:active {
-	transform: translateZ(0) scale(var(--btn-press-scale));
-	transition-duration: var(--dur-press);
-}
-
-.ex-btn--solid {
-	background: var(--primary);
-	color: var(--on-primary);
-	box-shadow: var(--elevation-low);
-}
-
-.ex-btn--solid:hover {
-	border-color: color-mix(in srgb, var(--on-primary) 60%, transparent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.ex-btn,
-	.ex-btn:active {
-		transform: none;
-	}
-}
-
-:root[data-motion="reduced"] .ex-btn,
-:root[data-motion="reduced"] .ex-btn:active {
-	transform: none;
-}
-
-.ex-btn:focus-visible {
-	outline: none;
-}
+/*
+ * `.ex-btn` / `.ex-btn--solid` — REMOVED (Decision #669). The borderless conversion slot was their one
+ * consumer; the conversion banners commit through the house `Button` (`severity="accent" rounded`).
+ */
 
 /* #endregion */
 
@@ -1045,6 +997,38 @@
 	block-size: 100%;
 	object-fit: cover;
 	display: block;
+}
+
+/*
+ * The cover a profile paints with no photo, or a photo that failed (Decision #669) — the frame's
+ * fallback slot, filled edge to edge instead of a centred image glyph. A tonal wash from the card's own
+ * accent into `--surface-2` (the banner's ground), at an angle and strength the handle picks, under the
+ * gateway's khatam lattice in a quiet mix of the same accent. Every stop is an opaque mix of two theme
+ * tokens, so it follows light, dark and contrast with the rest of the card; the banner's own fade mask
+ * still dissolves it into the body.
+ */
+.ex-pcard__coverart {
+	--ex-cover-ink: var(--ex-accent, var(--primary));
+
+	position: absolute;
+	inset: 0;
+	display: block;
+	background: linear-gradient(
+		var(--ex-cover-angle, 135deg),
+		color-mix(in oklab, var(--ex-cover-ink) var(--ex-cover-mix, 18%), var(--surface-2)) 0%,
+		var(--surface-2) 72%
+	);
+	color: color-mix(in oklab, var(--ex-cover-ink) 36%, var(--surface-2));
+}
+
+.ex-pcard__coverweave {
+	position: absolute;
+	inset: 0;
+	display: block;
+}
+
+:root[data-contrast="high"] .ex-pcard__coverart {
+	color: color-mix(in oklab, var(--ex-cover-ink) 55%, var(--surface-2));
 }
 
 /* The cover's hover zoom is gone with the rest of the family's hover motion — see the base card's
@@ -2167,13 +2151,14 @@
 /*
  * PromoSlot — the Home's one reserved promo surface (`sponsored` · `cta` · `editorial`).
  *
- * BORDERLESS AND UNBOXED (Decision #349). No variant draws a region of its own: the conversion and
- * editorial slots are typography on the page canvas, set apart by asymmetric space — the Home's
- * `--space-7` section gap above, `--space-3` below, so each reads as the head of what follows rather
- * than a box between two rails — and the sponsored slot is a ghost like the cards around it, taking one solid tonal step
- * only on hover. Titles sit at the rail-heading register (`--ex-rail-title-size`), never larger. Each
- * reflows on the `expromo` container — the featured rail cell for a sponsored slot, the promo section
- * for the others — so the slot answers the width it actually has rather than the viewport's.
+ * BORDERLESS AND UNBOXED (Decision #349), except the conversion slot. The editorial slot is
+ * typography on the page canvas, set apart by asymmetric space — the Home's `--space-7` section gap
+ * above, `--space-3` below, so it reads as the head of what follows rather than a box between two
+ * rails — and the sponsored slot is a ghost like the cards around it, taking one solid tonal step only
+ * on hover. Their titles sit at the rail-heading register (`--ex-rail-title-size`), never larger. The
+ * conversion slot is a contained banner since Decision #669 (`explore-banners.css`). Each reflows on the
+ * `expromo` container — the featured rail cell for a sponsored slot, the promo section for the others
+ * — so the slot answers the width it actually has rather than the viewport's.
  */
 .ex-promo {
 	position: relative;
@@ -2306,43 +2291,9 @@
 }
 
 /*
- * Conversion — copy and one action. Stacked by default; the action moves beside the copy once the
- * section is wide enough to hold both on one line.
+ * Conversion — the `.ex-promo--cta` copy-and-action row is gone: the conversion slots are the three
+ * banner formats of Decision #669, styled with their dismiss control in `explore-banners.css`.
  */
-.ex-promo--cta {
-	grid-template-columns: minmax(0, 1fr);
-	justify-items: start;
-	align-items: center;
-	padding-block: 0 var(--space-3);
-}
-
-.ex-promo__copy {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	min-inline-size: 0;
-}
-
-@container expromo (min-width: 40rem) {
-	.ex-promo--cta {
-		grid-template-columns: minmax(0, 1fr) auto;
-		column-gap: var(--space-6);
-	}
-}
-
-.ex-promo-gate {
-	position: relative;
-}
-
-.ex-promo-gate--dismissible .ex-promo__copy {
-	padding-inline-end: var(--space-7);
-}
-
-.ex-promo-gate__dismiss {
-	position: absolute;
-	inset-block-start: var(--space-2);
-	inset-inline-end: var(--space-2);
-}
 
 /* Editorial — a titled list of help reads under the shared rail heading. */
 .ex-promo--editorial {
@@ -2473,10 +2424,11 @@
 	padding: var(--space-7) var(--ex-pad-x);
 }
 
-/* The guest's fold: the page's full width and most of the first viewport. */
+/* The guest's fold: the page's full width and two-thirds of the first viewport, so the first rail's
+   heading and the top of its cards show above the fold on a desktop viewport. */
 .ex-hero--gateway {
-	min-block-size: 78vh;
-	min-block-size: 78svh;
+	min-block-size: 68vh;
+	min-block-size: 68svh;
 	padding-block: var(--space-8) var(--space-7);
 }
 
@@ -2510,15 +2462,21 @@
 		radial-gradient(ellipse 55% 45% at 20% 68%, var(--ex-fade-ink) 10%, transparent 60%);
 }
 
-/* The stencil (`HeroWeave`), shared by both Explore headers: the ribbons are `--on-surface` at 5% —
-   lighter than `--bg` in dark mode, darker in light, translucent so any light beneath shows through.
-   The canvas reads `stroke` as its ink: it sits outside the global colour crossfade, where `color`
-   would still be mid-transition, and stale, when the canvas repaints for a theme change. */
+/* The stencil (`HeroWeave`), shared by both Explore headers: the ribbons are `--on-surface` at 5% in
+   light and 8% in dark — lighter than `--bg` in dark mode, darker in light, translucent so any light
+   beneath shows through. Dark takes the higher share because a light line on a near-black canvas
+   reads fainter than the same share of a dark line on white, and the star should be as quiet in
+   both. The canvas reads `stroke` as its ink: it sits outside the global colour crossfade, where
+   `color` would still be mid-transition, and stale, when the canvas repaints for a theme change. */
 .ex-weave {
 	display: block;
 	inline-size: 100%;
 	block-size: 100%;
 	stroke: color-mix(in srgb, var(--on-surface) 5%, transparent);
+}
+
+:root[data-theme="dark"] .ex-weave {
+	stroke: color-mix(in srgb, var(--on-surface) 8%, transparent);
 }
 
 .ex-hero__content {

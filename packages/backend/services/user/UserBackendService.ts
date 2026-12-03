@@ -30,6 +30,8 @@ import { invalidateCatalog } from "../explore/live-catalog.ts";
 import { actorFrom, canReadLive, type ReadActor } from "../read-actor.ts";
 import { freelancerUnlockFailure } from "./freelancer-unlock.ts";
 import { fetchSetupProgress, SetupProgressReadError } from "./setup-progress.ts";
+import { DiscoveryScoreBackendService } from "../explore/DiscoveryScoreBackendService.ts";
+import { type DiscoveryScoreSummary, discoveryScoreSummaryOf } from "@projective/types/explore";
 
 /**
  * UserBackendService — the FAT server-side service for the **acting user's own account**.
@@ -126,6 +128,26 @@ function toColumnPatch(patch: UserPreferencesUpdate): Record<string, unknown> {
 	}
 	return columns;
 }
+
+/**
+ * The acting seller's Discovery Score summary (Decision #675): the person's own in a personal context,
+ * the team's in a team context; `null` in a business or enterprise context, for a team member who may
+ * not read the team's score, or when the read cannot be made — the popover then keeps its setup nudge.
+ */
+async function actingDiscoveryScore(
+	context: UserContext,
+	actor: ReadActor,
+): Promise<DiscoveryScoreSummary | null> {
+	const subject = context.contextType === "personal"
+		? { type: "freelancer" as const }
+		: context.contextType === "team" && context.contextId
+		? { type: "team" as const, teamId: context.contextId }
+		: null;
+	if (!subject) return null;
+	const res = await DiscoveryScoreBackendService.forOwner(actor, subject);
+	const score = res.ok ? res.data?.score ?? null : null;
+	return score ? discoveryScoreSummaryOf(score) : null;
+}
 // #endregion
 
 export class UserBackendService {
@@ -185,7 +207,10 @@ export class UserBackendService {
 	 * Composed from the reads every other surface already trusts: the person's handle from their party
 	 * card (so a session acting as a team still reads the PERSON, not the team's slug), the progress
 	 * from `org.fn_compute_profile_setup_progress` ({@link getSetupProgress}'s read), and the stamp,
-	 * hours and standing from `org.get_profile_view` — the same document `/[handle]` renders.
+	 * hours and standing from `org.get_profile_view` — the same document `/[handle]` renders. Beside
+	 * them, the ACTING seller's Discovery Score summary (Decision #675) — the person's own in a
+	 * personal context, the team's in a team context — from the same door Home's card reads, so the
+	 * popover's row and Home always show one number.
 	 *
 	 * Chrome-safe like {@link me}: when the read cannot be made (stub mode, no token, an unreachable
 	 * database) it answers `setup: null` with a 200, and the popover draws no ring rather than a ring at
@@ -206,9 +231,10 @@ export class UserBackendService {
 			const handle = cards.get(context.userId)?.username?.trim();
 			if (!handle) return ok({ setup: null });
 
-			const [profile, progress] = await Promise.all([
+			const [profile, progress, discovery] = await Promise.all([
 				fetchProfileView(handle, actor),
 				UserBackendService.getSetupProgress(actor),
+				actingDiscoveryScore(context, actor),
 			]);
 			if (!profile || !progress.ok || !progress.data) return ok({ setup: null });
 
@@ -221,6 +247,10 @@ export class UserBackendService {
 				// The owner's read can see draft hours; the pip may only ever say what a visitor sees.
 				hours: hoursPublished ? profile.hours : null,
 				standing: profile.stats.standing,
+				// A person who is not a freelancer has no score of their own (the door answers `null`).
+				discovery: context.contextType === "personal" && profile.kind !== "freelancer"
+					? null
+					: discovery,
 			};
 			return ok({ setup });
 		} catch {

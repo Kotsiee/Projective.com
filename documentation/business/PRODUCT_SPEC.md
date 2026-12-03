@@ -3452,6 +3452,114 @@ the same reason — it describes how stages run against one another, and there i
 that merely has one stage so far is not this: it is a run that has not been built yet, and the form
 keeps asking (`teamRolesRequired` / `timelinePresetApplies`, `packages/types/projects/setup.ts`).
 
+**The live preview and escrow panel** (Decision #671). Beside the configuration, a panel shows the
+engagement as its two sides will meet it, redrawn from the draft on every edit before anything is
+saved: the title with its type, currency and visibility; the price per ticket (or for the
+engagement); each stage on a vertical escrow timeline with its price and when its money is held
+(before work starts, as it opens under the Chain Reaction, or when the client funds it); the sum
+held before any work starts; and the protections that always apply — the agreement in force, No
+hold no work, and Fair Exit. A **Client / Freelancer** switch reads the same figures from either
+side: the client funds each stage's price with nothing added, and the payee is released that price
+less the flat 5% stage-completion fee, truncated to the minor unit (`finance-model.md`). The
+Freelancer side adds one line on team splits: a team is paid as one payee and divides its net by its
+own split rule, which the client's form never sets, so the panel states the rule and invents no
+split. It is a view and edits nothing. From 1280px it is docked in the frame's right panel, whose
+toggle in the header collapses it (the frame remembers the choice); below that the same toggle opens
+it as a drawer. A personal project, having no money, has no panel.
+
+**One-press stage structures** (Decision #671). Above the stages the client may type one total and
+press a structure — **Single delivery** (100%), **Kickoff and delivery** (50 / 50) or **Three
+stages** (30 / 40 / 30) — or **Split total evenly** across the stages already there. A structure
+reshapes the list in place: it renames, reprices and appends, and never removes a stage (removing
+one has its own guard, §Stage Management 3), so a longer list is refused with the number to remove
+first. A stage the client has named keeps its name; only a default name takes the structure's. A
+split truncates each part and gives the remainder to the last stage, so the parts always add back to
+the total typed. A price frozen by an onboarded seat (§Stage Management 4) is never rewritten: a
+structure or split that would change one is refused with that reason. Every stage stays editable
+afterwards.
+
+**The agreement the work is offered under** (Decision #671). A **Contract** section chooses which
+agreement governs the engagement:
+
+- **Standard Projective Agreement** (the default). The engagement runs on Projective's published
+  Terms of Service, Escrow Terms and IP Transfer Deed. Its **Preview** summarises this
+  configuration: the parties, each stage and its price, when money is held and released, ownership,
+  the portfolio right, the NDA and Fair Exit. Its first line says it is a summary and not the
+  agreement, and its last part names the binding documents by the version in force, each linked.
+  Projective writes no new legal text for it.
+- **Upload custom PDF**. The client's own contract, a PDF of at most 10 MB, picked from their
+  library or uploaded. **A project on a custom contract cannot be published until its PDF is
+  attached.** Whatever the contract says, escrow holds, payouts and Fair Exit always run on
+  Projective's Escrow Terms, and every surface that shows a custom contract states this as a fact.
+  Whether the Terms should also carry an express precedence clause is a question for counsel
+  (Decision #671).
+
+Either may carry **additional terms** in the client's own words (at most 4,000 characters), shown in
+the preview and flagged on the panel as "+ Custom addendum". The panel's footer names the agreement
+in force ("Standard Projective Agreement" or "Custom PDF + Escrow Protection"), and its **View
+terms** opens the same preview. The choice is never on the public project page: the client side, the
+engagement's members and a freelancer with a pending application can read it.
+
+**Direct Client Proposal** — a freelancer or team configuring an engagement for a named client to
+accept — is planned, not built. Its open questions (who owns the draft, how the client accepts, how
+the addressee is stored, and whether it counts against the proposal allowance) are logged with
+Decision #671.
+
+#### 3. Linked projects
+
+A pipeline often turns up work that is bigger than a ticket: a logo request that needs its own
+brief, team and budget. The client may spin that work off as a **standalone project linked to the
+pipeline**, and optionally to the ticket it came from (Decision #678).
+
+**Where it starts.**
+
+- From a ticket: the ticket's menu offers **Create project from ticket…**, on a pipeline, to its
+  client side. It opens the same Quick-Init modal with the link already set, the name and a
+  **Brief** pre-filled from the ticket, and the pipeline's currency.
+- From the ordinary create: the modal carries an optional **Link to an existing pipeline**
+  section, shown only when the client manages at least one linkable pipeline. Choosing a pipeline
+  offers its tickets, defaulting to **Project level (no specific ticket)**. **Use the ticket's
+  title and brief** fills only the fields still empty; nothing typed is overwritten.
+
+Any of the three types may be linked: a Task, a One-Off or a Pipeline.
+
+**A peer, never a child.** A linked project is a full project of its own: its own status, stages,
+escrow, handover, rooms, roster and W_i. Nothing on the pipeline changes when one is created. The
+pipeline's escrow, its stage opening and its completion never wait on, release with or settle with
+a linked project, and the reverse holds too. The link is two facts stored on the new project: which
+pipeline, and which ticket. It is written once, at creation, and no one re-points it afterwards.
+
+**Who may link.** Only someone who reviews the pipeline (its owner, or a member of the paying
+business with review authority) may link a project to it. A cancelled or archived pipeline takes
+no new links; a completed one still can, so follow-up work keeps its origin. The ticket must be one of that pipeline's own, and
+not archived. A freelancer seated on the pipeline cannot link to it, and nobody can link across to
+another client's pipeline. An under-18 creator's linked project is personal, like any project they
+create. A personal pipeline may spawn a paid linked project: the personal box starts unticked.
+
+**The two teams stay apart.** Each project's roster sees only what that project shows them:
+
+- A freelancer on the pipeline does not see its linked projects, on the board or in the ticket.
+- A freelancer on a linked project does not see the pipeline or the ticket it came from.
+
+The client, who reads both, sees:
+
+- on the ticket, a **Linked projects** list (each with its type and status, and a link that opens
+  it);
+- on the ticket's board card, one quiet line, `{Title} · {Status}`;
+- on the linked project's Overview header, a back-link: **Spawned from {Pipeline} · {Ticket}**,
+  or **Linked to {Pipeline}**.
+
+The ticket's history records **created a linked project**, by id and type, never by name, so
+a reader who cannot open the project learns only that one exists.
+
+**Nothing cascades.** Archiving the ticket, or the pipeline, leaves every linked project as it is.
+A ticket deleted outright (only a pristine one can be) takes its pointer with it, and the project
+stands, still linked to the pipeline.
+
+**Not built yet.** Carrying a ticket's files into the new project, and copying a completed linked
+project's approved deliverables back onto the ticket, both need files attached to a ticket, which
+does not exist yet: a ticket counts its attachments but stores none (Decision #678).
+
 ---
 
 ### Stage Management
@@ -3908,6 +4016,68 @@ How these apply (Decision #178; the concrete dials are in `finance-model.md` §1
 - **A viewing history is private.** It is recorded only for a signed-in person, read only by them,
   and never shown to anyone else; Trending is an aggregate over at least three people.
 
+##### Discovery Score (Decisions #670, #675)
+
+A seller's setup and discovery standing is **one earned number from 0 to 1000**, the Discovery
+Score, read the way a credit score is: it says how ready a solo freelancer or a team (a
+micro-agency) is to be found and hired, and what would raise it. It replaced the setup checklist,
+Discovery Readiness and the account popover's profile-setup ring for every seller (Decision #675). A
+buyer-only account has no score and keeps its setup checklist (Decision #155).
+
+**Four tiers.** 0–399 _Getting Started_ · 400–599 _Emerging_ · 600–799 _Established_ · 800–1000 _Top
+Tier_.
+
+**Phase 1 — setup (0–400): four steps.**
+
+- A freelancer's: verify the email and account details (+50); verify their identity and add a
+  verified payout account (+120); add a photo, headline, bio, catalogue skills and published working
+  hours (+100); publish a service or digital product, or send a first proposal (+130).
+- A team's: introduce the team and make it public (+50); seat two members who passed the earning
+  gate, in different roles (+120); add a cover image, two showcase pieces and a stage-payout split
+  (+100); publish a team service or product, or send a team proposal (+130).
+
+**Phase 2 — growth (400–1000): four factors.**
+
+- Catalogue and offerings (up to +200): up to four live listings, shown work, cover images and
+  rated services.
+- Ratings and buyer reviews (up to +180): a 4.8★ average (Bayesian, so three reviews cannot fake
+  it), ten reviews and repeat buyers.
+- Standing and delivery (up to +140): the Standing score, deadline and estimate accuracy once
+  Standing has enough history, and completed stages.
+- Search and responsiveness (up to +80): catalogue skills, availability and replying within a day.
+
+**Phase 2 counts only once every Phase 1 step is complete**, so a score under 400 always means
+setup is unfinished, and a seller who undoes a step drops back into setup.
+
+**The gate stays binary beside the score.** A freelancer is marketplace-eligible once their
+identity is verified and a verified payout account is in place (the step that awards Phase 1's
+largest points and says it unlocks Explore), they are not set to unavailable or hidden, and their
+profile is public. A team is eligible while it is active and public and at least two of its active
+members pass that gate themselves. Points never open the gate.
+
+**Explore.** A seller stands on the Explore Home's curated people rails ("Freelancers to watch out
+for", its team shelves and the people it recommends from them) when they pass the gate **and** score
+at least 400, that is, once setup is complete. The bar is the platform parameter
+`discovery_rail_min_score`. Nothing else changes: a rail's order is still the one quality score
+above. Category browse, search, the personal rails, Trending and a direct link show a seller below
+the bar exactly as before. The score never moves a rank (Decision #670 (A)).
+
+**Earned only (zero pay-to-win).** No plan, entitlement, subscription, wallet balance, payment or
+promotion earns a point, opens the gate or hides the score. Every seller sees their score and its
+insights for free, on every plan.
+
+**Where it shows.** The score is private to its owner. Home's Overview opens with it: during setup,
+the score, its tier, a two-segment bar marking 400, and the four steps as rows the seller can press.
+After setup it is a compact _Momentum & score insights_ strip: the score, the week's change and the
+three actions that would add the most points, with what each factor earns behind a disclosure. The
+same card sits on the freelancer's own profile and on a team console's Overview for the members who
+edit the team's profile. The account popover carries one row, "Discovery Score · 170 / 1000", that
+opens it. No public card, profile or Explore surface ever shows a score.
+
+The score is recomputed when the facts it reads change, and daily for the time-based ones. A daily
+history, kept for 35 days, gives the week's change. The weights, the tiers, the bar and the history
+window are in `finance-model.md` §16.7.
+
 #### 3. Reciprocal Reviews
 
 Trust is a two-way street. Projective enforces a review system that protects both the workforce and
@@ -4065,12 +4235,15 @@ profile and moves the moment the provider's verdict lands. A verification landin
 reaching 100% is congratulated in place — a brief animation and one notification that says only
 what the milestone unlocks — never a blocking screen and never a claim the platform does not honour
 (no discovery boost is attached to verification; discovery weight comes from Standing alone).
+Verification does decide one thing in discovery: with a verified payout account it is part of the
+curated people rails' gate (§2, Discovery Score, Decisions #670, #675), which never moves a rank.
 
-**Profile setup progress** (the account popover's ring) is computed in one place on the server: the
-account details, a confirmed email and chosen skills or interests — the 40% a finished sign-up
-reads — then a profile photo, a headline and story, and published working hours (20% each). The one
-suggested next step puts a seller's earning gate (identity, then payout) before everything but an
-unconfirmed email.
+**Profile setup progress** is a buyer's setup rule (Decision #155): computed in one place on the
+server, it is the account details, a confirmed email and chosen skills or interests (the 40% a
+finished sign-up reads), then a profile photo, a headline and story, and published working hours
+(20% each). It drives a buyer's account-popover ring and Home's "Get set up". A seller's setup and
+discovery are one rule instead, the **Discovery Score** (§2, Decision #675): the popover's ring runs
+to its 400-point setup mark, and its row replaces the setup nudge.
 
 ##### Buyers are not gamified
 
@@ -5170,9 +5343,9 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               | `/login`                  |                          | User login                                                                                     |
 |               | `/join`                   |                          | User registration (account creation — canonical; renamed from `/register`, 2026-07-13)         |
 |               | `/forgot-password`        |                          | Password recovery                                                                              |
-| **Dashboard** | `/home`                   | `index`                  | **The command center** of whoever the session acts as — the person (as a freelancer or a client), a team, a business, or a 13–17 account's narrowed home (Decision #633). A header of who they are (setup ring, verification crest, availability, Standing rung or client trust), the principals they can switch to, the balance they can spend and what they can create; then the setup checklist for their kind of account, what needs them now (most urgent first, each with the deadline the platform enforces: a submission's auto-approval, a claim's lapse, a report's window), their four most recent live engagements with each stage's status, their proposal allowance (sellers), the sittings and discovery calls of the next 48 hours with a Join once the room opens, and their basket. A 13–17 account sees no money, selling or basket here. Overview · Analytics · Activity are one underlined tab strip under the header (Analytics never shown to a 13–17 account). The inbox (`/notifications`) and the saved items (`/saved`) stay top-level addresses of their own, never tabs of Home; `/dashboard` stays retired — Home is the dashboard (Decision #296 (B)) |
-|               | `/home`                   | `analytics`              | Money in flight (escrow held, clearing, available), workload against the cap, Standing and its terms, and the last 30 days — earnings and what is expected next for a seller; escrow, the pool, spend awaiting approval, spend and the bench's re-hire rate for a buyer. Never a 13–17 account's: it is sent to `/home` |
-|               | `/home`                   | `activity`               | Everything that happened to the acting account's money, submissions and (for a team or business) membership, newest first, a page at a time, filtered by All · Escrow & payouts · Stages & submissions · Team & membership                                                                                                                       |
+| **Dashboard** | `/home`                   | `index`                  | **The command center** of whoever the session acts as — the person (as a freelancer or a client), a team, a business, or a 13–17 account's narrowed home (Decision #633). A single-rail page with no section lane (Decision #676), laid out as one centred column (Decision #677). The principals they can switch to sit in its top-left corner and what they can create in its top-right. Centred below, the header greets them by name on their own clock. Their avatar and name open their profile, beside their verification crest. Under the name, one line gives their handle, Standing rung or client trust, their availability as derived from their working hours (read-only here, set on the calendar) and a seller's live workload. Under the tabs, one line shows a seller's Discovery Score (Decision #675) or a buyer's setup progress with the single next step, and the full breakdown opens beside the page. Then comes one stack. First is what needs them now, most urgent first, unread notifications included, each with the deadline the platform enforces: a submission's auto-approval, a claim's lapse, a report's window. Only when nothing does, it says they are caught up and offers a way to find work or post a brief. Next are their four most recent live engagements with each stage's status. Then come a seller's proposals still awaiting a client's answer, with their proposal allowance, and open funded briefs matched to the seller's skills while they hold fewer than two live engagements (never one they already work on or have proposed to). After those come the drafts they have not published, their basket, and the sittings and discovery calls of the next 48 hours with a Join once the room opens. Last is their money at a glance: escrow held, clearing and available, with a seller's team (or live workload); for a buyer, escrow, available funds, approvals and engagements. Every figure on it is in their display currency. A 13–17 account sees no money, selling or basket here. Overview · Analytics · Activity are one underlined tab strip under the header (Analytics never shown to a 13–17 account). The inbox (`/notifications`) and the saved items (`/saved`) stay top-level addresses of their own, never tabs of Home; `/dashboard` stays retired — Home is the dashboard (Decision #296 (B)) |
+|               | `/home`                   | `analytics`              | Money in flight (escrow held, clearing, available), workload against the cap, Standing and its terms beside the marketplace commission its rung earns and the rungs above it (finance-model.md §16.3: earned through delivered work only, never bought with a plan; the flat project fee beside it never tapers), and the last 30 days — earnings and what is expected next for a seller; escrow, the pool, spend awaiting approval, spend and the bench's re-hire rate for a buyer. Never a 13–17 account's: it is sent to `/home` |
+|               | `/home`                   | `activity`               | Everything that happened to the acting account's money, submissions and (for a team or business) membership, newest first, a page at a time, filtered by All · Escrow & payouts · Stages & submissions · Team & membership; an empty filter says what will appear there                                                                                                                       |
 |               | `/become-partner`         |                          | Freelancer conversion funnel (Client/Operator → unlock freelancer suite)                       |
 |               | `/businesses`             | `index`                  | Show all businesses (any adult account — Decision #230 (a))                                   |
 |               | `/businesses/create`      |                          | Create a new business                                                                          |
@@ -5489,7 +5662,10 @@ in [`flows/LANDING.md`](../flows/LANDING.md).
 - **Brand Teal:** #288690
 - **Brand White:** #FFFFFF
 - **Aspect Ratio 1:1:** Icon-only (Favicons, Profile Placeholders).
-- **Aspect Ratio 7:2:** Wordmark (Primary Header Navigation).\
+- **Aspect Ratio 7:2:** Wordmark (Primary Header Navigation). The wordmark is "Projective" drawn as
+  outlines, never live text, in a calm medium weight (never bold): Poppins at 550, its i/j dots the
+  mark's bowl in miniature and one shear cut shared by `t` and `r`. The word takes the surrounding
+  ink in light, dark and high contrast; the mark beside it is unchanged (Decision #668).
 
 ### Color Palette (Semantic Mapping)
 

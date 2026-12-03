@@ -1,7 +1,9 @@
 import { useEffect } from "preact/hooks";
 import { useSignalEffect } from "@preact/signals";
 import type { FxRateTable } from "@projective/types/finance";
+import type { CurrencySource } from "@web/utils/currency-resolution.ts";
 import {
+	applyBrowserRegionHint,
 	bootstrapCurrencyFromSsr,
 	displayCurrency,
 	displayLocale,
@@ -16,12 +18,14 @@ export interface CurrencyBridgeProps {
 	locale: string;
 	/** The SSR-resolved FX rate table. */
 	table: FxRateTable | null;
+	/** Which step of the GBP-first order answered the currency (Decision #674). */
+	source: CurrencySource;
 }
 
 /**
  * CurrencyBridge — the one always-mounted island that keeps money presentation coherent.
  *
- * It renders **nothing**. Two jobs:
+ * It renders **nothing**. Three jobs (the third, the browser's time-zone hint, is commented in place):
  *
  *  1. **Bootstrap** the shared `@projective/ui/display` currency store from the values SSR already
  *     resolved, so the client's store and the server's rendering agree from the first frame rather
@@ -48,6 +52,16 @@ export default function CurrencyBridge(props: CurrencyBridgeProps): null {
 			table: props.table,
 		});
 	}, [props.displayCurrency, props.locale, props.table]);
+
+	// 3. **The browser's hint** (Decision #674): when the server had only a language tag or nothing at
+	//    all, this browser's time zone may know better. Once, after the bootstrap above; it never
+	//    overrides an account, a choice or the edge's country.
+	useEffect(() => {
+		if (props.source !== "language" && props.source !== "default") return;
+		applyBrowserRegionHint(props.displayCurrency).catch(() => {
+			// A hint that cannot load leaves the page in the currency it was served in.
+		});
+	}, []);
 
 	useSignalEffect(() => {
 		const code = displayCurrency.value;

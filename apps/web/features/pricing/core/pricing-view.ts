@@ -6,6 +6,7 @@ import {
 	type PricingPlan,
 	PricingPlane,
 	type PricingQuery,
+	type PricingStat,
 } from "@projective/types/finance";
 
 /**
@@ -62,6 +63,8 @@ export interface PricingBand {
 	cycle: PricingCycle;
 	/** Whether each plane has an annual price. */
 	annual: Readonly<Record<PricingPlane, boolean>>;
+	/** What the annual cycle saves on each plane, for the cycle switch's label (Decision #674). */
+	annualSaving: Readonly<Record<PricingPlane, PlaneSaving | null>>;
 	/** The emphasised `target` and its plane, kept in the address while its plane is shown. */
 	target: string | null;
 	targetPlane: PricingPlane | null;
@@ -114,6 +117,114 @@ export function pricingSearch(
 	if (parts.cycle === "annual") params.set("cycle", "annual");
 	const query = params.toString();
 	return query ? `?${query}` : "";
+}
+// #endregion
+
+// #region Offer
+/**
+ * What paying a year at once saves against twelve monthly payments, in GBP minor units (Decision
+ * #674), or `null` when the plan has no price for one of the cycles or saves nothing. Read from the
+ * plan's own two prices, never from a percentage a page could state: Pro's £99 a year saves more than
+ * a fifth, and Pro Team's £280 a little less.
+ */
+export function annualSavingMinor(plan: PricingPlan): number | null {
+	const monthly = plan.prices.monthly?.minor;
+	const annual = plan.prices.annual?.minor;
+	if (monthly === undefined || annual === undefined || monthly <= 0) return null;
+	const saving = monthly * 12 - annual;
+	return saving > 0 ? saving : null;
+}
+
+/** What the annual cycle saves on one plane, for its switch. */
+export interface PlaneSaving {
+	/** The largest saving of any of the plane's plans, as a whole percentage rounded DOWN. */
+	percent: number;
+	/** Whether another plan on the plane saves less, so the label must say "up to". */
+	upTo: boolean;
+}
+
+/**
+ * The saving the plane's cycle switch may claim, or `null` when no plan on it saves anything. Rounded
+ * down, so the label never promises a point more than a plan gives.
+ */
+export function planeAnnualSaving(
+	catalogue: PricingCatalogue,
+	plane: PricingPlane,
+): PlaneSaving | null {
+	const percents = planeColumns(catalogue, plane).flatMap(({ plan }) => {
+		const saving = annualSavingMinor(plan);
+		const year = (plan.prices.monthly?.minor ?? 0) * 12;
+		const percent = saving === null || year <= 0 ? 0 : Math.floor((saving * 100) / year);
+		return percent > 0 ? [percent] : [];
+	});
+	if (percents.length === 0) return null;
+	const percent = Math.max(...percents);
+	return { percent, upTo: percents.some((other) => other !== percent) };
+}
+
+/** The cycle switch's Annual label: the plane's saving, or plain "Annual" when no plan saves anything. */
+export function annualLabel(saving: PlaneSaving | null): string {
+	if (!saving) return "Annual";
+	return `Annual · save ${saving.upTo ? "up to " : ""}${saving.percent}%`;
+}
+
+/** One headline figure, beside the same lever's figure on the free plan when that differs. */
+export interface StatView extends PricingStat {
+	/** The free plan's figure for this lever ("3"), or `null` when it is the same or it has none. */
+	was: string | null;
+}
+
+/** How one plan's card reads below its price (Decision #674). */
+export interface PlanOffer {
+	/** Its headline figures. */
+	stats: StatView[];
+	/** The free plan of its audience it is read against, or `null` for a free plan or none. */
+	compared: string | null;
+	/**
+	 * Whether the perks read as "Everything in {compared}, plus": only when the plan grants every
+	 * lever its free plan does, so the sentence is true.
+	 */
+	everything: boolean;
+	/** The perks to list: on an "everything" plan, only those the free plan does not already grant. */
+	perks: string[];
+}
+
+/** The free plan of an audience, or `null`. */
+function freePlanOf(catalogue: PricingCatalogue, audience: PlanAudience): PricingPlan | null {
+	for (const group of catalogue.planes) {
+		const found = group.audiences.find((candidate) => candidate.audience === audience);
+		const free = found?.plans.find((plan) => plan.tier === "free");
+		if (free) return free;
+	}
+	return null;
+}
+
+/**
+ * A plan's offer: its figures, each beside its free plan's, and its perks, as a delta over the free
+ * plan when the plan covers everything the free one grants (else the whole list, unprefixed).
+ */
+export function planOffer(
+	catalogue: PricingCatalogue,
+	audience: PlanAudience,
+	plan: PricingPlan,
+): PlanOffer {
+	const free = plan.tier === "free" ? null : freePlanOf(catalogue, audience);
+	const base = free && free.code !== plan.code ? free : null;
+	const stats = plan.stats.map((stat) => {
+		const before = base?.stats.find((other) => other.key === stat.key);
+		return { ...stat, was: before && before.figure !== stat.figure ? before.figure : null };
+	});
+	const everything = base !== null &&
+		base.levers.every((lever) => plan.levers.some((own) => own.label === lever.label));
+	const perks = everything && base
+		? plan.perks.filter((perk) => !base.highlights.includes(perk))
+		: plan.perks;
+	return {
+		stats,
+		compared: base?.label ?? null,
+		everything: everything && perks.length > 0,
+		perks,
+	};
 }
 // #endregion
 

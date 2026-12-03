@@ -54,6 +54,44 @@ export function homeTabs(kind: HomeContextKind, current: HomeTab): HomeTabLink[]
 }
 // #endregion
 
+// #region Greeting (Decision #676)
+/** The hour (0–23) of an instant on the viewer's own clock; `null` for an unknown zone. */
+export function localHour(iso: string, timeZone: string): number | null {
+	const at = new Date(iso);
+	if (Number.isNaN(at.getTime())) return null;
+	try {
+		const hour = new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone })
+			.formatToParts(at).find((p) => p.type === "hour")?.value;
+		const n = hour === undefined ? NaN : Number(hour);
+		return Number.isInteger(n) ? n % 24 : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The band's salutation for the hour on the viewer's clock: morning from 5, afternoon from 12,
+ * evening from 18; through the small hours, and whenever the zone cannot be read, "Welcome back".
+ */
+export function greetingAt(iso: string, timeZone: string): string {
+	const hour = localHour(iso, timeZone);
+	if (hour === null || hour < 5) return "Welcome back";
+	if (hour < 12) return "Good morning";
+	if (hour < 18) return "Good afternoon";
+	return "Good evening";
+}
+
+/**
+ * The name a greeting addresses: a person's first name, or their handle when they gave no name (the
+ * identity then reads `@handle`). An entity's home is addressed by the entity's whole name.
+ */
+export function greetingName(displayName: string, person: boolean): string {
+	const name = displayName.trim();
+	if (!person || name.startsWith("@")) return name;
+	return name.split(/\s+/)[0] ?? name;
+}
+// #endregion
+
 // #region Attention
 /** The verb on an attention row's one action — repeated per row, so always a text button (§B.8.2). */
 export const ATTENTION_ACTION: Readonly<Record<HomeAttentionKind, string>> = {
